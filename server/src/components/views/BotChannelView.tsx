@@ -7,8 +7,8 @@ import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
 import { ChatConversation } from "#components/ChatConversation.tsx";
 import { ContextMenu, ContextMenuSeparator } from "#components/ContextMenu.tsx";
 import { ContextMenuItem } from "#components/ContextMenuItem.tsx";
-import { Icon } from "#components/Icon.tsx";
 import { DockedPanel } from "#components/DockedPanel.tsx";
+import { Icon } from "#components/Icon.tsx";
 import {
   useAgentRunnerAgents,
   useBotActions,
@@ -24,9 +24,9 @@ import {
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { useIsMobile } from "#composeables/useIsMobile.ts";
-import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
+import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 
 /** Where a bot runs, and whether it can answer from there. */
 function runsOn(channel: ChatSession): string {
@@ -277,7 +277,7 @@ export function BotChannelView() {
                 {/* Keyed by session: the composer's attachments, undo history and
                     scroll state must not carry over to the next bot. */}
                 <Show when={current().id} keyed>
-                  {() => (
+                  {(channelId) => (
                     <ChatConversation
                       chat={channelChat}
                       class="flex-1"
@@ -297,7 +297,7 @@ export function BotChannelView() {
                       authorOf={people.authorOf}
                       threadOf={(seq) => threads().get(seq)}
                       onOpenThread={(seq) => void openThread(seq)}
-                      roleProposals={roleProposals(current().id)}
+                      roleProposals={roleProposals(channelId)}
                     />
                   )}
                 </Show>
@@ -322,7 +322,7 @@ export function BotChannelView() {
                         )}
                       </Show>
                       <Show when={open().id} keyed>
-                        {() => (
+                        {(threadId) => (
                           <ChatConversation
                             chat={threadChat}
                             class="flex-1"
@@ -337,7 +337,7 @@ export function BotChannelView() {
                             }
                             bot={bot()}
                             authorOf={people.authorOf}
-                            roleProposals={roleProposals(open().id)}
+                            roleProposals={roleProposals(threadId)}
                           />
                         )}
                       </Show>
