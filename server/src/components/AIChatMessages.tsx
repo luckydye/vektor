@@ -18,6 +18,8 @@ import { withTransformParams } from "#files/transformUrl.ts";
 import { formatTime } from "#utils/dateFormat.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
 import { formatFileSize } from "#utils/utils.ts";
+import { ContextMenu, type ContextMenuHandle } from "./ContextMenu.tsx";
+import { ContextMenuItem } from "./ContextMenuItem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
 import "./AvatarElement.ts";
@@ -44,6 +46,10 @@ interface Props {
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   /** Opens a message's thread, starting it when there is none. */
   onOpenThread?: (seq: number) => void;
+  /** Whether the viewer may rewind the chat to `message`, to edit it. */
+  canRevert?: (message: AIChatMessage) => boolean;
+  /** Rewinds the chat to the message `seq`, to edit it. */
+  onRevert?: (seq: number) => void;
   /** Where a document a turn wrote or updated opens; unset draws no links. */
   documentHref?: (document: ChatDocumentRef) => string;
   /** Offers older messages above the first. */
@@ -540,7 +546,7 @@ function RoleProposal(props: {
                 <Show
                   when={part.kind === "add"}
                   fallback={
-                    <del class="text-neutral-500 decoration-red-500/70 line-through">
+                    <del class="text-neutral-500 line-through decoration-red-500/70">
                       {part.text}
                     </del>
                   }
@@ -611,6 +617,14 @@ function EventFields(props: {
 
 /** Within this long, one author's messages share one header. */
 const GROUP_GAP_MS = 7 * 60_000;
+
+/** How long a finger rests on a message before its menu opens. */
+const LONG_PRESS_MS = 500;
+/** How far a finger may drift before the press counts as a scroll. */
+const LONG_PRESS_SLOP = 10;
+
+/** Something to do with a message, as the toolbar and the long-press menu offer it. */
+type MessageAction = { icon: IconName; label: string; run: () => void };
 
 export function AIChatMessages(props: Props) {
   const lang = useLocale();
@@ -855,14 +869,13 @@ export function AIChatMessages(props: Props) {
   /** Links under a turn to the documents it wrote or updated. */
   function renderDocumentLinks(message: AIChatMessage) {
     const documents = turnDocuments().get(message);
-    const href = props.documentHref;
-    if (!documents || !href) return null;
+    if (!documents || !props.documentHref) return null;
     return (
       <div class="mt-1 flex flex-wrap gap-1.5">
         <For each={documents}>
           {(document) => (
             <a
-              href={href(document)}
+              href={props.documentHref?.(document)}
               class="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-100"
             >
               <Icon class="h-3.5 w-3.5 shrink-0 text-neutral-500" name="document" />
@@ -880,31 +893,117 @@ export function AIChatMessages(props: Props) {
     );
   }
 
+  /**
+   * What can be done with a message, in order: the hover toolbar on a mouse
+   * and the long-press menu on touch offer the same list.
+   */
+  function messageActions(message: AIChatMessage): MessageAction[] {
+    const seq = message.seq;
+    const copied = copiedAssistantMessageTimestamp() === message.timestamp;
+    return [
+      {
+        icon: copied ? "confirmation" : "copy",
+        label: copied ? "Copied!" : "Copy text",
+        run: () => void copyAssistantMessage(message),
+      },
+      ...(seq !== undefined && props.onRevert && props.canRevert?.(message)
+        ? [
+            {
+              icon: "undo" as const,
+              label: "Edit from here",
+              run: () => props.onRevert?.(seq),
+            },
+          ]
+        : []),
+      ...(seq !== undefined && props.onOpenThread
+        ? [
+            {
+              icon: "comment" as const,
+              label: props.threadOf?.(seq) ? "Open thread" : "Reply in thread",
+              run: () => props.onOpenThread?.(seq),
+            },
+          ]
+        : []),
+    ];
+  }
+
   /** The actions floating over a hovered message's top-right corner. */
   function renderToolbar(message: AIChatMessage) {
-    const seq = message.seq;
-    const open = props.onOpenThread;
-    const copied = () => copiedAssistantMessageTimestamp() === message.timestamp;
     return (
-      <div class="absolute top-1 right-2 z-10 flex items-center rounded-md bg-neutral-10 opacity-0 shadow-xs ring-1 ring-neutral-500/15 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100 pointer-coarse:hidden">
-        <IconButton
-          class="h-7 w-7 text-neutral-500 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
-          icon={copied() ? "confirmation" : "copy"}
-          label={copied() ? "Copied!" : "Copy text"}
-          tooltipPos="top"
-          onClick={() => void copyAssistantMessage(message)}
-        />
-        <Show when={seq !== undefined && open}>
-          <IconButton
-            class="h-7 w-7 text-neutral-500 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
-            icon="comment"
-            label={props.threadOf?.(seq as number) ? "Open thread" : "Reply in thread"}
-            tooltipPos="top"
-            onClick={() => open?.(seq as number)}
-          />
-        </Show>
+      <div class="absolute top-1 right-2 z-10 flex pointer-coarse:hidden items-center rounded-md bg-neutral-10 opacity-0 shadow-xs ring-1 ring-neutral-500/15 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100">
+        <For each={messageActions(message)}>
+          {(action) => (
+            <IconButton
+              class="h-7 w-7 text-neutral-500 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
+              icon={action.icon}
+              label={action.label}
+              tooltipPos="top"
+              onClick={action.run}
+            />
+          )}
+        </For>
       </div>
     );
+  }
+
+  /** The message whose actions the long-press menu shows, and where the press was. */
+  const [menu, setMenu] = createSignal<{
+    message: AIChatMessage;
+    x: number;
+    y: number;
+  } | null>(null);
+  let menuTrigger: ContextMenuHandle | undefined;
+
+  /**
+   * Holding a finger on a message opens its actions, where a mouse hovers for
+   * them. Moving the finger first is a scroll, and the press is dropped.
+   */
+  function longPress(message: AIChatMessage) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start: { x: number; y: number } | null = null;
+    let opened = false;
+    const cancel = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      start = null;
+    };
+    onCleanup(cancel);
+    return {
+      onTouchStart(event: TouchEvent) {
+        cancel();
+        opened = false;
+        const touch = event.touches[0];
+        if (event.touches.length !== 1 || !touch) return;
+        start = { x: touch.clientX, y: touch.clientY };
+        const at = start;
+        timer = setTimeout(() => {
+          timer = undefined;
+          opened = true;
+          setMenu({ message, ...at });
+          menuTrigger?.show();
+          navigator.vibrate?.(10);
+        }, LONG_PRESS_MS);
+      },
+      onTouchMove(event: TouchEvent) {
+        const touch = event.touches[0];
+        if (!start || !touch) return;
+        if (
+          Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > LONG_PRESS_SLOP
+        )
+          cancel();
+      },
+      onTouchEnd(event: TouchEvent) {
+        cancel();
+        // The lifted finger would click whatever is under it, and outside the
+        // menu that click closes it again.
+        if (opened) event.preventDefault();
+      },
+      onTouchCancel: cancel,
+      onContextMenu(event: MouseEvent) {
+        // A touch browser's own long-press menu would cover ours.
+        if (matchMedia("(pointer: coarse)").matches) event.preventDefault();
+      },
+    };
   }
 
   /**
@@ -914,10 +1013,22 @@ export function AIChatMessages(props: Props) {
   function renderRow(message: AIChatMessage, body: JSX.Element, actions: boolean) {
     const start = () => groupStarts().has(message);
     const sender = () => senderOf(message);
+    const press = actions ? longPress(message) : undefined;
     return (
+      // biome-ignore lint/a11y/noStaticElementInteractions: the long press is a touch shortcut to the actions the toolbar and menu offer as buttons.
       <div
+        // On touch the menu's Copy replaces selecting text, which the long press would start.
         class="group/message relative mx-2 flex gap-4 rounded-lg px-2 py-0.5 transition-colors hover:bg-neutral-500/5"
-        classList={{ "mt-4": start() }}
+        classList={{
+          "mt-4": start(),
+          "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]":
+            actions,
+        }}
+        onTouchStart={press?.onTouchStart}
+        onTouchMove={press?.onTouchMove}
+        onTouchEnd={press?.onTouchEnd}
+        onTouchCancel={press?.onTouchCancel}
+        onContextMenu={press?.onContextMenu}
       >
         <div class="w-10 shrink-0">
           <Show
@@ -990,7 +1101,7 @@ export function AIChatMessages(props: Props) {
           {(line) => (
             <div
               classList={{
-                "text-neutral-400": line.startsWith("$ "),
+                "text-neutral-400": line.startsWith("$"),
                 "text-red-600": line.startsWith("stderr:"),
               }}
             >
@@ -1358,6 +1469,43 @@ export function AIChatMessages(props: Props) {
           }}
         </Show>
       </div>
+
+      {/* One menu for the long press on any message: a bottom sheet on phones,
+          a popover at the finger on larger touch screens. */}
+      <ContextMenu
+        ref={(trigger) => {
+          menuTrigger = trigger;
+        }}
+        ariaLabel="Message actions"
+        placements="bottom-start,top-start"
+        class="contents"
+        trigger={
+          <span
+            slot="trigger"
+            aria-hidden="true"
+            class="pointer-events-none fixed h-px w-px"
+            style={{ left: `${menu()?.x ?? 0}px`, top: `${menu()?.y ?? 0}px` }}
+          />
+        }
+      >
+        <Show when={menu()}>
+          {(open) => (
+            <For each={messageActions(open().message)}>
+              {(action) => (
+                <ContextMenuItem
+                  onClick={() => {
+                    menuTrigger?.hide();
+                    action.run();
+                  }}
+                >
+                  <Icon name={action.icon} class="h-4 w-4 flex-none" />
+                  <span class="text-neutral-900">{action.label}</span>
+                </ContextMenuItem>
+              )}
+            </For>
+          )}
+        </Show>
+      </ContextMenu>
     </div>
   );
 }

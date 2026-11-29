@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import { gunzipSync, gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gunzipSync, gzip as gzipCallback } from "node:zlib";
 import type { Bash } from "just-bash";
 import type { AgentSpace, VektorMcpConfig } from "#agent/tools.ts";
 import type {
@@ -75,6 +76,13 @@ export type AgentWorkerRequest =
 export type AgentWorkerResponse =
   | { type: "event"; turnId: number; event: AgentEvent }
   | { type: "setup"; turnId: number; setup: AgentTurnSetup }
+  | {
+      type: "step";
+      turnId: number;
+      messages: ChatMessage[];
+      /** The shell as it is now, at most every `STEP_SNAPSHOT_INTERVAL_MS`. */
+      shellSnapshot?: string;
+    }
   | { type: "done"; turnId: number; result: AgentResult }
   | {
       type: "failed";
@@ -148,6 +156,23 @@ function sweepExpiredSessions(now: number) {
   }
 }
 
+const gzip = promisify(gzipCallback);
+
+/**
+ * What the shell looks like without reading any file: every path with its
+ * kind, size and mtime, the working directory and the environment. Equal
+ * fingerprints mean a snapshot would capture nothing new.
+ */
+async function shellFingerprint(bash: Bash): Promise<string> {
+  const entries: string[] = [];
+  for (const path of bash.fs.getAllPaths().sort()) {
+    const stat = await bash.fs.lstat(path);
+    const kind = stat.isSymbolicLink ? "l" : stat.isDirectory ? "d" : "f";
+    entries.push(`${path}\0${kind}\0${stat.size}\0${stat.mtime.getTime()}\0${stat.mode}`);
+  }
+  return JSON.stringify([bash.getCwd(), bash.getEnv(), entries]);
+}
+
 async function captureShellState(bash: Bash): Promise<string> {
   const entries: SerializedShellEntry[] = [];
   for (const path of bash.fs.getAllPaths().sort()) {
@@ -187,7 +212,9 @@ async function captureShellState(bash: Bash): Promise<string> {
     env: bash.getEnv(),
     entries,
   };
-  return gzipSync(Buffer.from(JSON.stringify(state), "utf-8")).toString("base64");
+  // Compressed on zlib's thread pool: the worker runs every session's turns,
+  // and they keep going while a large shell is packed.
+  return (await gzip(Buffer.from(JSON.stringify(state), "utf-8"))).toString("base64");
 }
 
 function parseShellState(snapshot: string): SerializedShellState {
@@ -309,11 +336,18 @@ const workerHost: AgentHost = {
 
 const turnControllers = new Map<number, AbortController>();
 
+/** Capturing the shell walks all of it, so a step carries it only this often. */
+const STEP_SNAPSHOT_INTERVAL_MS = 60_000;
+
 async function runTurn(turnId: number, request: AgentTurnRequest): Promise<void> {
   const controller = new AbortController();
   turnControllers.set(turnId, controller);
+  let lastSnapshotAt = Date.now();
   try {
     const session = await getOrCreateSession(request);
+    // The shell as the session last saved it: restored from that snapshot, or
+    // kept in memory since the turn that saved it ended.
+    let savedFingerprint = await shellFingerprint(session.bash);
     const { provider } = request;
     const result = await runAgentPrompt({
       ...request,
@@ -333,6 +367,24 @@ async function runTurn(turnId: number, request: AgentTurnRequest): Promise<void>
       signal: controller.signal,
       onEvent: (event) => ctx.postMessage({ type: "event", turnId, event }),
       onSetup: (setup) => ctx.postMessage({ type: "setup", turnId, setup }),
+      onStep: async (messages) => {
+        let shellSnapshot: string | undefined;
+        if (Date.now() - lastSnapshotAt >= STEP_SNAPSHOT_INTERVAL_MS) {
+          lastSnapshotAt = Date.now();
+          // Most steps change no file; those skip reading and packing the shell.
+          const fingerprint = await shellFingerprint(session.bash);
+          if (fingerprint !== savedFingerprint) {
+            shellSnapshot = await captureShellState(session.bash);
+            savedFingerprint = fingerprint;
+          }
+        }
+        ctx.postMessage({
+          type: "step",
+          turnId,
+          messages,
+          ...(shellSnapshot ? { shellSnapshot } : {}),
+        });
+      },
     });
     session.updatedAt = Date.now();
     ctx.postMessage({

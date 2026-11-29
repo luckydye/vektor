@@ -20,7 +20,12 @@ interface Props {
   trigger?: JSX.Element;
   /** Classes for the wrapping trigger element; defaults to `flex-none`. */
   class?: string;
+  /** The menu's trigger element, to open and close it from code. */
+  ref?: (trigger: ContextMenuHandle) => void;
 }
+
+/** What `ref` hands over: the popover trigger's own methods. */
+export type ContextMenuHandle = HTMLElement & { show(): void; hide(): void };
 
 // A plain element, not an <a-list-item>: a-list only collects list items, so
 // keyboard navigation skips the separator.
@@ -57,7 +62,10 @@ export function ContextMenu(props: Props) {
   }
 
   return (
-    <a-popover-trigger class={`group relative z-10 ${props.class ?? "flex-none"}`}>
+    <a-popover-trigger
+      ref={(element: HTMLElement) => props.ref?.(element as ContextMenuHandle)}
+      class={`group relative z-10 ${props.class ?? "flex-none"}`}
+    >
       <Show
         when={props.trigger}
         fallback={
@@ -83,7 +91,7 @@ export function ContextMenu(props: Props) {
               becomes the backdrop root, so the panel's backdrop-filter would
               blur nothing until the fade ends. */}
           <div
-            class={`min-w-[100px] ${menuOrigin(props.placements)} scale-95 opacity-0 rounded-xl surface-menu p-5xs transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100`}
+            class={`min-w-[100px] ${menuOrigin(props.placements)} surface-menu scale-95 rounded-xl p-5xs opacity-0 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100`}
           >
             <a-list
               on:change={handleSubmit}

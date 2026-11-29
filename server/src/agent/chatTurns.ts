@@ -24,6 +24,7 @@ import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#db/space/aiUsage.ts";
 import {
   appendChatMessages,
+  type ChatRoundDraft,
   type ChatSessionSummary,
   getChatMessage,
   getChatSession,
@@ -31,6 +32,8 @@ import {
   lastUserSeq,
   listChatMessagesAfter,
   type NewChatMessage,
+  parseChatRoundDraft,
+  revertChatMessages,
   type StoredChatMessage,
   type StoredChatSession,
   updateChatSessionState,
@@ -43,6 +46,7 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import { closeChat } from "#runners/agents.ts";
 import { runChatOnRunner } from "#runners/chat.ts";
 import { type AgentEvent, runAgentInWorker } from "./agent.ts";
 import { callModel } from "./model.ts";
@@ -87,6 +91,10 @@ type ChatLoop = {
   pending: QueuedChatPost[];
   /** A private session's rounds run with the token its latest post came with. */
   jobToken: string | null;
+  /** Set by `stopChat`: no further round starts. */
+  stopping: boolean;
+  /** Resolves once the loop has ended, its memory compaction included. */
+  ended: Promise<void>;
 };
 
 /** Keyed by `spaceId:sessionId`. */
@@ -126,6 +134,41 @@ export function cancelChatRound(spaceId: string, sessionId: string): void {
   if (round && !round.done) round.abort();
 }
 
+/**
+ * Stops the session's loop for good and resolves once it has ended: the round
+ * in progress is cancelled and writes what it finished, and no other round
+ * starts. A post that arrives afterwards starts a new loop.
+ */
+async function stopChat(spaceId: string, sessionId: string): Promise<void> {
+  const loop = loops.get(loopKey(spaceId, sessionId));
+  if (!loop || loop.done) return;
+  loop.stopping = true;
+  cancelChatRound(spaceId, sessionId);
+  await loop.ended;
+}
+
+/**
+ * Rewinds a session to just before its row `seq`, stopping any round first so
+ * nothing is written behind the rewind. Refused for a row already folded into
+ * the bot's memory, which cannot be unlearned.
+ */
+export async function revertChat(
+  store: SpaceStore,
+  session: StoredChatSession,
+  seq: number,
+): Promise<{ ok: true } | { ok: false; reason: "in-memory" }> {
+  await stopChat(store.spaceId, session.id);
+  // Read after stopping: the loop compacts memory as it ends.
+  const current = await getChatSession(store, session.id);
+  if (!current) throw new Error(`Chat session ${session.id} was deleted`);
+  if (seq <= current.memoryThroughSeq) return { ok: false, reason: "in-memory" };
+  await revertChatMessages(store, session.id, seq);
+  // A node agent's own session remembers the rewound turns; the next round opens a fresh one.
+  if (session.node) closeChat({ spaceId: store.spaceId, chatId: session.id });
+  announce(session, "reverted");
+  return { ok: true };
+}
+
 function emitRoundEvent(round: ChatRound, event: AgentEvent) {
   round.events.push(event);
   for (const listener of round.listeners) listener(event);
@@ -163,9 +206,7 @@ export function postChatMessage(
   const loop = loops.get(loopKey(session.spaceId, session.id));
   const running = loop?.round;
   const waiting =
-    loop && running && !running.done
-      ? { loop, id: crypto.randomUUID() }
-      : null;
+    loop && running && !running.done ? { loop, id: crypto.randomUUID() } : null;
   if (waiting) {
     waiting.loop.pending.push({ id: waiting.id, text: post.text });
     announce(session, "queued");
@@ -298,9 +339,11 @@ function waitForRound(
       waiters: [],
       pending: [],
       jobToken: null,
+      stopping: false,
+      ended: Promise.resolve(),
     };
     loops.set(key, loop);
-    void runLoop(platform, session.spaceId, session.id, loop);
+    loop.ended = runLoop(platform, session.spaceId, session.id, loop);
   }
   loop.wanted = Math.max(loop.wanted, seq);
   if (session.visibility === "private") loop.jobToken = jobToken;
@@ -314,7 +357,7 @@ function waitForRound(
 
 function announce(
   session: StoredChatSession,
-  state: "started" | "ended" | "posted" | "queued",
+  state: "started" | "ended" | "posted" | "queued" | "reverted",
 ) {
   if (session.visibility !== "space") return;
   sendSyncEvent(session.spaceId, {
@@ -330,6 +373,8 @@ async function runLoop(
   loop: ChatLoop,
 ): Promise<void> {
   const key = loopKey(spaceId, sessionId);
+  /** The wanted row a pass already looked for again; a rewound one is never found. */
+  let rechecked = 0;
   try {
     for (;;) {
       const store = await openSpaceStore(platform, spaceId);
@@ -338,12 +383,23 @@ async function runLoop(
       const target = await lastUserSeq(store, sessionId);
       if (target <= session.repliedThroughSeq) {
         // A post that registered after the read above is answered by another pass.
-        if (loop.wanted > session.repliedThroughSeq) continue;
+        if (loop.wanted > session.repliedThroughSeq && loop.wanted !== rechecked) {
+          rechecked = loop.wanted;
+          continue;
+        }
         // Anyone still waiting posted a row an earlier round already answered.
         for (const waiter of loop.waiters) {
           if (loop.round) waiter.resolve(loop.round);
           else waiter.reject(new Error("The message was already answered"));
         }
+        loop.waiters = [];
+        break;
+      }
+      // Checked with no await before the round is set, so `stopChat` either
+      // sees this round to cancel or stops it from starting.
+      if (loop.stopping) {
+        for (const waiter of loop.waiters)
+          waiter.reject(new Error("The chat was rewound"));
         loop.waiters = [];
         break;
       }
@@ -569,9 +625,7 @@ async function sessionSections(
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
         "do what the person asked right away.\n\n" +
-        (session.node &&
-          !context.channel.managedBy &&
-          session.nodeAgent !== "vektor"
+        (session.node && !context.channel.managedBy && session.nodeAgent !== "vektor"
           ? "Your replies render markdown. To send a screenshot or any file from this machine, upload it with " +
             "`upload_artifact` and put its url in your reply — `![description](url)` shows an image inline; " +
             "[name](url) links any other file. Never inline a file's base64 contents.\n\n"
@@ -719,6 +773,38 @@ function rowsFromMessages(
   });
 }
 
+/** What a resumed round is told about the restart that interrupted it. */
+const RESUME_NOTE =
+  "(From Vektor: a server restart interrupted your answer to the messages above. The work you had " +
+  "done before it is above; continue from where it stopped rather than starting over. Sub-agents you " +
+  "had started were stopped, and shell files from the last minute may be gone; redo what you still need.)";
+
+/**
+ * Starts again the loops of the sessions `restoreInterruptedChatTurns`
+ * prepared. Called once the server takes requests, since a round's tools
+ * call its API.
+ */
+export async function resumeChatTurns(
+  platform: Platform,
+  spaceId: string,
+  sessionIds: string[],
+): Promise<void> {
+  const store = await openSpaceStore(platform, spaceId);
+  for (const sessionId of sessionIds) {
+    const session = await getChatSession(store, sessionId);
+    if (!session) continue;
+    // A private round runs with its poster's token, which did not survive the restart.
+    const jobToken = createJobToken(spaceId, Date.now().toString(), session.createdBy, {
+      app: "agent",
+    });
+    waitForRound(platform, session, await lastUserSeq(store, sessionId), jobToken).catch(
+      (error) => {
+        appLogger.error("Resuming a chat round failed", { spaceId, sessionId, error });
+      },
+    );
+  }
+}
+
 const partialText = (events: AgentEvent[]) =>
   events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
 
@@ -738,8 +824,38 @@ async function runRound(
   );
   const latest = batch.filter(isAnsweredRow).at(-1) as StoredChatMessage;
   const names = await authorNames(store, rows);
-  // Rows posted after the target wait for the next round.
-  const history = rows.filter((row) => row.seq <= round.target);
+  // Work a restart interrupted, brought back from its draft past the target.
+  const restored = rows.filter(
+    (row) => row.seq > round.target && row.metadata.interrupted,
+  );
+  // Other rows posted after the target wait for the next round.
+  const history = rows.filter((row) => row.seq <= round.target || restored.includes(row));
+  const draft = parseChatRoundDraft(session.roundDraft);
+  const resumes = draft?.target === round.target ? draft.resumes : 0;
+
+  /**
+   * The round's work so far, saved off the log after each step so a restart
+   * can resume it; `events` is how much of `round.events` it covers.
+   */
+  let checkpoint: { rows: NewChatMessage[]; events: number } = { rows: [], events: 0 };
+  let saving: Promise<void> = Promise.resolve();
+  const saveDraft = (draftRows: NewChatMessage[], snapshot?: string) => {
+    checkpoint = { rows: draftRows, events: round.events.length };
+    saving = saving.then(() =>
+      updateChatSessionState(store, session.id, {
+        roundDraft: JSON.stringify({
+          target: round.target,
+          rows: draftRows,
+          resumes,
+        } satisfies ChatRoundDraft),
+        ...(snapshot ? { shellSnapshot: snapshot } : {}),
+      }),
+    );
+    // Awaited, and its failure reported, before the round's rows are written.
+    saving.catch(() => {});
+  };
+  // Even before its first step, so a restart is counted against the round.
+  saveDraft([]);
 
   let written: NewChatMessage[];
   let shellSnapshot: string | null | undefined;
@@ -766,13 +882,26 @@ async function runRound(
         runner: session.node,
         agent: session.nodeAgent,
         jobToken: context.jobToken,
-        text: batch
-          .filter((row) => row.role === "user")
-          .map((row) => toModelMessage(row, names, true).content)
-          .join("\n\n"),
+        text: [
+          ...batch
+            .filter((row) => row.role === "user")
+            .map((row) => toModelMessage(row, names, true).content),
+          // The node's own session died with the restart, so it is told what it had done.
+          ...(resumes > 0
+            ? [
+                RESUME_NOTE,
+                ...restored
+                  .filter((row) => row.visible)
+                  .map((row) => rowLine(row, names)),
+              ]
+            : []),
+        ].join("\n\n"),
         preamble,
         signal,
-        onEvent: (event) => emitRoundEvent(round, event),
+        onEvent: (event) => {
+          emitRoundEvent(round, event);
+          if (event.type === "tool_result") saveDraft(rowsFromEvents(round.events));
+        },
       });
       written = rowsFromEvents(round.events);
       if (written.length === 0)
@@ -785,13 +914,12 @@ async function runRound(
         resolveUserAIProvider(platform, spaceId, context.ownerId),
         sessionSections(store, session, context, names),
       ]);
-      const messages = await hydrateMessageImages(
-        platform,
-        spaceId,
-        history.map((row) =>
+      const messages = await hydrateMessageImages(platform, spaceId, [
+        ...history.map((row) =>
           toModelMessage(row, names, row.seq > session.repliedThroughSeq),
         ),
-      );
+        ...(resumes > 0 ? [{ role: "user" as const, content: RESUME_NOTE }] : []),
+      ]);
       const result = await runAgentInWorker(platform, {
         chatId: session.id,
         messages,
@@ -808,14 +936,18 @@ async function runRound(
         shellSnapshot: session.shellSnapshot,
         signal,
         onEvent: (event) => emitRoundEvent(round, event),
+        onStep: (step) =>
+          saveDraft(rowsFromMessages(step.messages, round.events), step.shellSnapshot),
       });
       written = rowsFromMessages(result.messages, round.events);
       shellSnapshot = result.shellSnapshot ?? null;
     }
   } catch (error) {
     if (signal.aborted) {
-      const text = partialText(round.events);
+      // The steps it finished stay; only what streamed after them is text alone.
+      const text = partialText(round.events.slice(checkpoint.events));
       written = [
+        ...checkpoint.rows,
         ...(text.trim() ? [{ role: "assistant" as const, content: text }] : []),
         { role: "assistant", content: "Response stopped.", metadata: { isError: true } },
       ];
@@ -825,7 +957,7 @@ async function runRound(
       written = [
         ...(error instanceof AgentTurnError
           ? rowsFromMessages(error.messages, round.events)
-          : []),
+          : checkpoint.rows),
         {
           role: "assistant",
           content: `Sorry, I encountered an error: ${round.error}`,
@@ -835,10 +967,15 @@ async function runRound(
     }
   }
 
-  await appendChatMessages(store, session.id, written);
-  await updateChatSessionState(store, session.id, {
-    repliedThroughSeq: round.target,
-    ...(shellSnapshot === undefined ? {} : { shellSnapshot }),
+  await saving;
+  // Together, so a restart in between neither loses the rows nor resumes an answered round.
+  await store.tx(async (tx) => {
+    await appendChatMessages(tx, session.id, written);
+    await updateChatSessionState(tx, session.id, {
+      repliedThroughSeq: round.target,
+      roundDraft: null,
+      ...(shellSnapshot === undefined ? {} : { shellSnapshot }),
+    });
   });
 
   if (session.visibility === "private" && !session.node && !round.error) {

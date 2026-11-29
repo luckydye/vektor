@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNull,
   lt,
@@ -76,7 +77,12 @@ export type ChatMessageMetadata = {
   quiet?: boolean;
   /** On an editor's row applying the bot's role proposal made by this tool call. */
   roleApplied?: { callId: string };
+  /** Work of a round a restart interrupted, brought back from its draft for the resumed round. */
+  interrupted?: true;
 };
+
+/** Rows still in the session: every read but the record leaves out rewound ones. */
+const liveRow = () => eq(chatMessage.reverted, false);
 
 /**
  * Rows a round must answer: posted by someone, and not quiet. Kept beside
@@ -84,6 +90,7 @@ export type ChatMessageMetadata = {
  */
 const answerableRow = () =>
   and(
+    liveRow(),
     eq(chatMessage.role, "user"),
     sql`${chatMessage.authorId} IS NOT NULL`,
     sql`coalesce(json_extract(${chatMessage.metadata}, '$.quiet'), 0) = 0`,
@@ -182,7 +189,10 @@ export async function getChatSession(
   s: SpaceStore,
   sessionId: string,
 ): Promise<StoredChatSession | null> {
-  const [row] = await s.db.select().from(chatSession).where(eq(chatSession.id, sessionId));
+  const [row] = await s.db
+    .select()
+    .from(chatSession)
+    .where(eq(chatSession.id, sessionId));
   return row ? toStoredChatSession(s, row) : null;
 }
 
@@ -209,10 +219,7 @@ export async function countConsecutiveBotMessages(
 }
 
 /** How many bots a bot channel has spawned and still manages. */
-export async function countManagedBots(
-  s: SpaceStore,
-  parentId: string,
-): Promise<number> {
+export async function countManagedBots(s: SpaceStore, parentId: string): Promise<number> {
   const [row] = await s.db
     .select({ count: count() })
     .from(chatSession)
@@ -220,13 +227,21 @@ export async function countManagedBots(
   return Number(row?.count ?? 0);
 }
 
+/** A thread goes with the message it replies to when that is rewound. */
+const rootNotReverted = () =>
+  sql`NOT EXISTS (SELECT 1 FROM chat_message root WHERE root.seq = ${chatSession.threadRootSeq} AND root.reverted = 1)`;
+
 /** Bot channels, newest activity first, with how many threads each has. */
 export async function listChannels(
   s: SpaceStore,
 ): Promise<Array<StoredChatSession & { threadCount: number }>> {
   const threads = s.db
-    .select({ parentId: chatSession.parentSessionId, threadCount: count().as("thread_count") })
+    .select({
+      parentId: chatSession.parentSessionId,
+      threadCount: count().as("thread_count"),
+    })
     .from(chatSession)
+    .where(rootNotReverted())
     .groupBy(chatSession.parentSessionId)
     .as("threads");
   const rows = await s.db
@@ -254,6 +269,7 @@ export async function listThreads(
     .from(chatMessage)
     .where(
       and(
+        liveRow(),
         eq(chatMessage.visible, true),
         sql`(${chatMessage.role} = 'user' OR (${chatMessage.role} = 'assistant' AND ${chatMessage.content} != ''))`,
       ),
@@ -264,7 +280,7 @@ export async function listThreads(
     .select({ session: chatSession, messageCount: counts.messageCount })
     .from(chatSession)
     .leftJoin(counts, eq(counts.sessionId, chatSession.id))
-    .where(eq(chatSession.parentSessionId, parentSessionId))
+    .where(and(eq(chatSession.parentSessionId, parentSessionId), rootNotReverted()))
     .orderBy(desc(chatSession.updatedAt));
   return rows.map((row) => ({
     ...toStoredChatSession(s, row.session),
@@ -341,10 +357,7 @@ export async function updateChannel(
       .update(chatSession)
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(chatSession.id, channelId));
-    const grant = and(
-      eq(acl.userId, botPrincipal(channelId)),
-      eq(acl.kind, AclKind.BOT),
-    );
+    const grant = and(eq(acl.userId, botPrincipal(channelId)), eq(acl.kind, AclKind.BOT));
     if (patch.title !== undefined) {
       await tx.db.update(acl).set({ name: patch.title }).where(grant);
     }
@@ -480,6 +493,7 @@ export async function listVisibleChatMessages(
     .where(
       and(
         eq(chatMessage.sessionId, sessionId),
+        liveRow(),
         eq(chatMessage.visible, true),
         page.beforeSeq === undefined ? undefined : lt(chatMessage.seq, page.beforeSeq),
       ),
@@ -498,7 +512,9 @@ export async function listChatMessagesAfter(
   const rows = await s.db
     .select()
     .from(chatMessage)
-    .where(and(eq(chatMessage.sessionId, sessionId), gt(chatMessage.seq, afterSeq)))
+    .where(
+      and(eq(chatMessage.sessionId, sessionId), liveRow(), gt(chatMessage.seq, afterSeq)),
+    )
     .orderBy(asc(chatMessage.seq));
   return rows.map(toStoredChatMessage);
 }
@@ -518,6 +534,7 @@ export async function listChatMessagesForToolCall(
     .where(
       and(
         eq(chatMessage.sessionId, sessionId),
+        liveRow(),
         sql`instr(${chatMessage.metadata}, ${JSON.stringify(callId)}) > 0`,
       ),
     )
@@ -533,8 +550,32 @@ export async function getChatMessage(
   const [row] = await s.db
     .select()
     .from(chatMessage)
-    .where(and(eq(chatMessage.sessionId, sessionId), eq(chatMessage.seq, seq)));
+    .where(
+      and(eq(chatMessage.sessionId, sessionId), liveRow(), eq(chatMessage.seq, seq)),
+    );
   return row ? toStoredChatMessage(row) : null;
+}
+
+/**
+ * Rewinds a session to just before row `seq`: it and every row after it leave
+ * the transcript and the model's context, but stay in the table. A running
+ * round's draft goes too; the caller has stopped the round.
+ */
+export async function revertChatMessages(
+  s: SpaceStore,
+  sessionId: string,
+  seq: number,
+): Promise<void> {
+  await s.tx(async (tx) => {
+    await tx.db
+      .update(chatMessage)
+      .set({ reverted: true })
+      .where(and(eq(chatMessage.sessionId, sessionId), gte(chatMessage.seq, seq)));
+    await tx.db
+      .update(chatSession)
+      .set({ roundDraft: null, updatedAt: new Date() })
+      .where(eq(chatSession.id, sessionId));
+  });
 }
 
 /** The newest row a round must answer, or 0 when there is none. */
@@ -552,36 +593,90 @@ export async function updateChatSessionState(
   state: Partial<
     Pick<
       ChatSessionRow,
-      "repliedThroughSeq" | "memory" | "memoryThroughSeq" | "shellSnapshot"
+      "repliedThroughSeq" | "memory" | "memoryThroughSeq" | "shellSnapshot" | "roundDraft"
     >
   >,
 ): Promise<void> {
   await s.db.update(chatSession).set(state).where(eq(chatSession.id, sessionId));
 }
 
+/** A running round's work so far, saved after each step it completes. */
+export type ChatRoundDraft = {
+  /** The newest user row the round answers. */
+  target: number;
+  /** Its rows so far, written to the log only when it ends or is resumed. */
+  rows: NewChatMessage[];
+  /** How often a restart already resumed this round. */
+  resumes: number;
+};
+
+export function parseChatRoundDraft(value: string | null): ChatRoundDraft | null {
+  return value ? (JSON.parse(value) as ChatRoundDraft) : null;
+}
+
+/** How often a round is resumed before a restart counts as its failure. */
+const MAX_ROUND_RESUMES = 2;
+
 /**
- * Close every round a previous process left running. Rounds live in that
- * process's memory, so after a restart a user row past the watermark has no
- * agent behind it. Call before the server takes requests: past that point such
- * a row may have a live round.
+ * Prepare every round a previous process left running for resuming. Rounds
+ * live in that process's memory, so after a restart a user row past the
+ * watermark has no agent behind it. Its draft goes to the log, marked as
+ * interrupted work, and the session is returned to start its loop again; one
+ * already resumed too often is closed instead, so a round that brings the
+ * server down cannot do so forever. Call before the server takes requests:
+ * past that point such a row may have a live round.
  */
-export async function failInterruptedChatTurns(s: SpaceStore): Promise<void> {
+export async function restoreInterruptedChatTurns(s: SpaceStore): Promise<string[]> {
   const rows = await s.db
-    .select({ id: chatSession.id, target: max(chatMessage.seq) })
+    .select({
+      id: chatSession.id,
+      draft: chatSession.roundDraft,
+      target: max(chatMessage.seq),
+    })
     .from(chatSession)
     .innerJoin(chatMessage, eq(chatMessage.sessionId, chatSession.id))
     .where(and(answerableRow(), gt(chatMessage.seq, chatSession.repliedThroughSeq)))
     .groupBy(chatSession.id);
 
+  const resumable: string[] = [];
   for (const row of rows) {
     if (row.target === null) continue;
-    await appendChatMessages(s, row.id, [
-      {
-        role: "assistant",
-        content: "Sorry, this response was interrupted by a server restart.",
-        metadata: { isError: true },
-      },
-    ]);
-    await updateChatSessionState(s, row.id, { repliedThroughSeq: row.target });
+    const target = row.target;
+    const draft = parseChatRoundDraft(row.draft);
+    // A draft for an earlier target belongs to a round that ended; this one never started.
+    const current = draft?.target === target ? draft : null;
+    const resumes = current?.resumes ?? 0;
+    await s.tx(async (tx) => {
+      await appendChatMessages(tx, row.id, [
+        ...(current?.rows ?? []).map((message) => ({
+          ...message,
+          metadata: { ...message.metadata, interrupted: true as const },
+        })),
+        ...(resumes >= MAX_ROUND_RESUMES
+          ? [
+              {
+                role: "assistant" as const,
+                content: "Sorry, this response was interrupted by server restarts.",
+                metadata: { isError: true },
+              },
+            ]
+          : []),
+      ]);
+      await updateChatSessionState(
+        tx,
+        row.id,
+        resumes >= MAX_ROUND_RESUMES
+          ? { repliedThroughSeq: target, roundDraft: null }
+          : {
+              roundDraft: JSON.stringify({
+                target,
+                rows: [],
+                resumes: resumes + 1,
+              } satisfies ChatRoundDraft),
+            },
+      );
+    });
+    if (resumes < MAX_ROUND_RESUMES) resumable.push(row.id);
   }
+  return resumable;
 }

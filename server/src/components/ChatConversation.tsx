@@ -2,8 +2,10 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { ChatDocumentRef } from "#api/client.ts";
 import type { ChatAuthor } from "#composeables/useBotChannels.ts";
 import type { ChatSessionHandle } from "#composeables/useChatSession.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
 import { usePersistedState } from "#composeables/usePersistedState.ts";
 import { useSpace } from "#composeables/useSpace.ts";
+import { useToast } from "#composeables/useToast.ts";
 import { spacePath } from "#utils/utils.ts";
 import { AIChatMessages, type RoleProposals } from "./AIChatMessages.tsx";
 import { Icon } from "./Icon.tsx";
@@ -39,9 +41,23 @@ type PinnedScreen = {
 export function ChatConversation(props: Props) {
   const chat = () => props.chat;
   const { currentSpace } = useSpace();
+  const toast = useToast();
   /** A document the turn wrote or updated opens at its own page. */
   const documentHref = (document: ChatDocumentRef) =>
     spacePath(currentSpace()?.slug, `/doc/${document.slug ?? document.id}`);
+
+  async function revert(seq: number) {
+    const confirmed = await confirmDialog(
+      "Remove this message and everything after it? Its text goes back into the composer to edit. Changes the bot already made to documents stay.",
+      { tone: "danger", confirmLabel: "Edit from here" },
+    );
+    if (!confirmed) return;
+    try {
+      await chat().revertTo(seq);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to rewind the chat");
+    }
+  }
   /** Per chat, so a conversation that does not need the screen stays uncluttered. */
   const screensHidden = usePersistedState({
     key: () => {
@@ -192,6 +208,8 @@ export function ChatConversation(props: Props) {
         threadOf={props.threadOf}
         onOpenThread={props.onOpenThread}
         documentHref={documentHref}
+        canRevert={props.readonlyReason ? undefined : chat().canRevert}
+        onRevert={(seq) => void revert(seq)}
         onLoadOlder={chat().hasMore() ? () => void chat().loadOlder() : undefined}
         roleProposals={props.roleProposals}
       />

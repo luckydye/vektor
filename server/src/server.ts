@@ -10,6 +10,7 @@ import { attachRealtimeWebSocketServer } from "#platform/bun/realtimeServer.ts";
 import { stopSerializationPool } from "#platform/bun/serializationPool.ts";
 import type { Platform } from "#platform/platform.ts";
 import { stopAgentWorker } from "./agent/agent.ts";
+import { resumeChatTurns } from "./agent/chatTurns.ts";
 import { apiRoutes } from "./api/routes.ts";
 import { sendWebResponse } from "./api/server/response.ts";
 import { createApiRouter, isApiPath } from "./api/server/router.ts";
@@ -18,8 +19,8 @@ import { config, isTrustProxyEnabled } from "./config.ts";
 import { listActiveSpaceIds } from "./db/auth/spaceIndex.ts";
 import { initializeDatabases, sweepIdleSpaceDbs } from "./db/client/db.ts";
 import { openSpaceStore } from "./db/client/store.ts";
-import { failInterruptedChatTurns } from "./db/space/chatSessions.ts";
 import { migrateCanvases } from "./db/space/canvasMigration.ts";
+import { restoreInterruptedChatTurns } from "./db/space/chatSessions.ts";
 import { purgeExpiredSpaces } from "./db/space/spaces.ts";
 import { startDiscordBots, stopDiscordBots } from "./integrations/discordBot.ts";
 import { isEmailDeliveryAvailable } from "./notifications/email.ts";
@@ -192,9 +193,14 @@ export async function startServer(platform: Platform): Promise<void> {
   await initializeDatabases(platform);
 
   // Agent turns live in process memory, so one a previous process left running
-  // has no agent behind it. Before listening: afterwards a turn may be live.
+  // has no agent behind it: its saved work goes back to the log, and it resumes
+  // once the server listens. Before listening: afterwards a turn may be live.
+  const interruptedTurns = new Map<string, string[]>();
   for (const spaceId of await listActiveSpaceIds(platform)) {
-    await failInterruptedChatTurns(await openSpaceStore(platform, spaceId));
+    interruptedTurns.set(
+      spaceId,
+      await restoreInterruptedChatTurns(await openSpaceStore(platform, spaceId)),
+    );
   }
 
   // Before listening: no canvas is served from its JSON snapshot any more.
@@ -318,6 +324,12 @@ export async function startServer(platform: Platform): Promise<void> {
 
   server.listen(port, host, () => {
     appLogger.info("Server listening", { host, port });
+    // A round's tools call this server's API, so it resumes only now.
+    for (const [spaceId, sessionIds] of interruptedTurns) {
+      resumeChatTurns(platform, spaceId, sessionIds).catch((error) => {
+        appLogger.error("Resuming chat rounds failed", { spaceId, error });
+      });
+    }
   });
 
   // Each space's pass arms its own next wake from what it finds due.

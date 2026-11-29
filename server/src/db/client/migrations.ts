@@ -11,7 +11,11 @@ import * as spaceSchema from "#db/schema/space.ts";
 import type { Database } from "./connection.ts";
 import type { Migration } from "./migrator.ts";
 import { exec, many } from "./query.ts";
-import { addColumnIfMissing, columnExists, generateCreateTableSQL } from "./schemaUtils.ts";
+import {
+  addColumnIfMissing,
+  columnExists,
+  generateCreateTableSQL,
+} from "./schemaUtils.ts";
 
 export async function createTables(db: Database, tables: SQLiteTable[]): Promise<void> {
   for (const table of tables) {
@@ -156,8 +160,14 @@ async function managedBots(db: Database): Promise<void> {
   ]);
 }
 
+async function chatRounds(db: Database): Promise<void> {
+  await addColumnIfMissing(db, spaceSchema.chatSession.roundDraft);
+  await addColumnIfMissing(db, spaceSchema.chatMessage.reverted);
+}
+
 export const spaceMigrations: Migration[] = [
   { id: 23, name: "baseline", up: baseline },
   { id: 24, name: "chat sessions", up: chatSessions },
   { id: 25, name: "managed bots", up: managedBots },
+  { id: 26, name: "chat rounds", up: chatRounds },
 ];

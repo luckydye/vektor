@@ -427,6 +427,11 @@ export const chatSession = sqliteTable("chat_session", {
   memoryThroughSeq: integer("memory_through_seq").notNull().default(0),
   /** The last user row a round answered. */
   repliedThroughSeq: integer("replied_through_seq").notNull().default(0),
+  /**
+   * The running round's work so far, as JSON (`ChatRoundDraft`): kept off the
+   * log until the round ends, so a restart can bring it back and resume.
+   */
+  roundDraft: text("round_draft"),
   /** The channel a thread belongs to. */
   parentSessionId: text("parent_session_id"),
   /** The channel row a thread replies to. */
@@ -456,6 +461,11 @@ export const chatMessage = sqliteTable(
     visible: integer("visible", { mode: "boolean" }).notNull().default(true),
     /** JSON `ChatMessageMetadata`. */
     metadata: text("metadata").notNull().default("{}"),
+    /**
+     * Rewound by someone editing an earlier message: out of the transcript and
+     * the model's context, kept for the record.
+     */
+    reverted: integer("reverted", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   },
   (t) => [index("chat_message_session_seq_idx").on(t.sessionId, t.seq)],

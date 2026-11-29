@@ -18,6 +18,12 @@ import type {
 
 export type { AgentEvent, AgentResult, AgentTurnSetup, ChatMessage };
 
+/** A turn's messages after a completed step, and its shell when one was captured. */
+export type AgentStepHandler = (step: {
+  messages: ChatMessage[];
+  shellSnapshot?: string;
+}) => void;
+
 /**
  * The main thread's side of the agent worker (`worker.ts`). Turns run there,
  * one worker for all of them so a session's shell stays where its turns run;
@@ -30,6 +36,7 @@ type PendingTurn = {
   reject: (error: Error) => void;
   onEvent?: (event: AgentEvent) => void | Promise<void>;
   onSetup?: (setup: AgentTurnSetup) => void;
+  onStep?: AgentStepHandler;
   /** Answers the worker's token requests for an integration provider. */
   provider?: AIProvider;
 };
@@ -102,6 +109,8 @@ function handleWorkerMessage(
     void turn.onEvent?.(message.event);
   } else if (message.type === "setup") {
     turn.onSetup?.(message.setup);
+  } else if (message.type === "step") {
+    turn.onStep?.({ messages: message.messages, shellSnapshot: message.shellSnapshot });
   } else if (message.type === "done") {
     turns.delete(message.turnId);
     turn.resolve(message.result);
@@ -194,9 +203,10 @@ export async function runAgentInWorker(
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
     onSetup?: (setup: AgentTurnSetup) => void;
+    onStep?: AgentStepHandler;
   },
 ): Promise<AgentResult> {
-  const { signal, onEvent, onSetup, provider, ...request } = options;
+  const { signal, onEvent, onSetup, onStep, provider, ...request } = options;
   const [integrationSurface, spaceSystemPrompt] = await Promise.all([
     getIntegrationAgentSurface(platform, options.spaceId, options.connectedProviders),
     getSpaceSystemPrompt(await openSpaceStore(platform, options.spaceId)),
@@ -209,7 +219,7 @@ export async function runAgentInWorker(
   signal?.addEventListener("abort", abort, { once: true });
   try {
     return await new Promise<AgentResult>((resolve, reject) => {
-      turns.set(turnId, { resolve, reject, onEvent, onSetup, provider });
+      turns.set(turnId, { resolve, reject, onEvent, onSetup, onStep, provider });
       const message: AgentWorkerRequest = {
         type: "run",
         turnId,

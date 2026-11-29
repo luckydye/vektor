@@ -3,8 +3,8 @@ import type { Attribution } from "#acl/apps.ts";
 import type { NodeSummary } from "#agent/nodes/protocol.ts";
 import { CanvasCatchUpRefused, type CanvasJoined } from "#canvas/document/canvasSync.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
-import type { DocumentProperties } from "#documents/properties.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
+import type { DocumentProperties } from "#documents/properties.ts";
 import {
   type CanvasFlushedPayload,
   type CanvasReloadPayload,
@@ -3050,6 +3050,24 @@ export class ApiClient {
         { callId },
       );
     },
+
+    /**
+     * Rewinds `sessionId` to the viewer's message `seq`, hiding it and all after
+     * it; returns the message to post again.
+     */
+    revert: async (
+      spaceId: string,
+      sessionId: string,
+      seq: number,
+    ): Promise<{
+      content: string;
+      attachments: NonNullable<AIChatMessage["attachments"]>;
+    }> =>
+      await this.apiPost(
+        this.baseUrl,
+        `/api/v1/spaces/${encodeURIComponent(spaceId)}/chat/sessions/${encodeURIComponent(sessionId)}/revert`,
+        { seq },
+      ),
 
     cancel: async (spaceId: string, sessionId: string): Promise<void> => {
       await this.apiFetch<void>(this.baseUrl, "/api/v1/chat/acp", {

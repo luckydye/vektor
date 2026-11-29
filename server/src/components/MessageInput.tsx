@@ -33,6 +33,8 @@ export type PendingAttachment = {
 export interface MessageInputHandle {
   focus: () => void;
   clearAttachments: () => void;
+  /** Attaches files as if picked, e.g. to restore a message being edited. */
+  addFiles: (files: Iterable<File>) => void;
   removeAttachment: (id: string) => void;
   pendingAttachments: () => PendingAttachment[];
   el: () => HTMLElement | null;
@@ -125,7 +127,7 @@ export function MessageInput(props: Props) {
     revokePreviewUrl(removed.previewUrl);
   }
 
-  function addFiles(fileList: FileList) {
+  function addFiles(fileList: Iterable<File>) {
     const next: PendingAttachment[] = [];
     for (const file of Array.from(fileList)) {
       next.push({
@@ -231,6 +233,7 @@ export function MessageInput(props: Props) {
   props.ref?.({
     focus,
     clearAttachments,
+    addFiles,
     removeAttachment,
     pendingAttachments: () => [...pendingAttachments],
     el: () => editorElement()?.el ?? null,
@@ -308,7 +311,10 @@ export function MessageInput(props: Props) {
         </div>
       </Show>
 
-      <div class="relative flex items-start gap-2" classList={{ "pr-7": !merged.attachments }}>
+      <div
+        class="relative flex items-start gap-2"
+        classList={{ "pr-7": !merged.attachments }}
+      >
         {merged.left}
 
         <rich-text-editor
@@ -349,7 +355,7 @@ export function MessageInput(props: Props) {
       </div>
 
       <Show when={merged.attachments}>
-        <div class="mt-2 -mx-1 -mb-1 flex items-center justify-between">
+        <div class="-mx-1 mt-2 -mb-1 flex items-center justify-between">
           <IconButton
             icon="add-attachments"
             label="Attach files"

@@ -404,6 +404,11 @@ export async function runAgentPrompt(options: {
   provider?: AIProvider;
   /** Receives the turn's setup before its first model call, for the persisted history. */
   onSetup?: (setup: AgentTurnSetup) => void;
+  /**
+   * Receives the turn's messages so far after each step whose tool calls all
+   * have results, so they can be kept against a restart.
+   */
+  onStep?: (messages: ChatMessage[]) => void | Promise<void>;
   /** Set on a sub-agent's run: its messaging tools and inbox, and no way to start sub-agents. */
   link?: AgentLink;
 }): Promise<AgentResult> {
@@ -438,6 +443,7 @@ export async function runAgentPrompt(options: {
           onChunk: undefined,
           onEvent: undefined,
           onSetup: undefined,
+          onStep: undefined,
           signal: subagentSignal,
           link: subagentLink,
         }).then((result) => result.content),
@@ -651,6 +657,7 @@ export async function runAgentPrompt(options: {
         });
       }
       agentMessages.push(...images);
+      await options.onStep?.(turnMessages());
     }
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;

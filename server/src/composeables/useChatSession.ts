@@ -191,10 +191,7 @@ function propertyText(value: unknown): string | undefined {
  * reported. Results carry a document as `{ document }` or a list of them, and
  * reading one title is what lets a later properties update link to it.
  */
-function collectDocumentRefs(
-  value: unknown,
-  found: Map<string, ChatDocumentRef>,
-): void {
+function collectDocumentRefs(value: unknown, found: Map<string, ChatDocumentRef>): void {
   if (Array.isArray(value)) {
     for (const item of value) collectDocumentRefs(item, found);
     return;
@@ -406,6 +403,11 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
 }
 
 export type ChatSessionHandle = ReturnType<typeof useChatSession>;
+
+/** What a message with attachments and no text says. */
+function attachmentsOnlyText(count: number): string {
+  return `Uploaded ${count} attachment${count > 1 ? "s" : ""}`;
+}
 
 /** Where a chat's unfinished message lives: in this browser, per space and session. */
 function chatDraftKey(spaceId: string | null, sessionId: string | null): string | null {
@@ -619,9 +621,7 @@ export function useChatSession(options: {
       }
     }
 
-    const userDisplayText =
-      message ||
-      `Uploaded ${uploadedAttachments.length} attachment${uploadedAttachments.length > 1 ? "s" : ""}`;
+    const userDisplayText = message || attachmentsOnlyText(uploadedAttachments.length);
     const additionalContext = [
       buildDocumentReferenceContext(message),
       buildAttachmentContext(uploadedAttachments),
@@ -669,6 +669,52 @@ export function useChatSession(options: {
     );
   }
 
+  /** Whether the viewer may rewind to `message`: one of their own logged posts. */
+  function canRevert(message: AIChatMessage): boolean {
+    const userId = options.currentUserId();
+    return (
+      message.role === "user" &&
+      message.seq !== undefined &&
+      !!userId &&
+      message.authorId === userId &&
+      !message.quiet
+    );
+  }
+
+  /**
+   * Rewinds the session to the viewer's message `seq` and puts that message
+   * back in the composer, its attachments included, to edit and post again.
+   */
+  async function revertTo(seq: number) {
+    const spaceId = currentSpaceId();
+    const sessionId = options.sessionId();
+    if (!spaceId || !sessionId) return;
+    const reverted = await api.chatSessions.revert(spaceId, sessionId, seq);
+    if (options.sessionId() !== sessionId) return;
+    // The server stopped any round; what this page streams of it is rewound too.
+    detachStream();
+    discardQueued();
+    // Uploads are files again, as if just picked: posting uploads them anew.
+    const files = await Promise.all(
+      reverted.attachments.map(async (attachment) => {
+        const response = await fetch(attachment.url, { credentials: "same-origin" });
+        if (!response.ok) throw new Error(`Could not restore ${attachment.name}`);
+        return new File([await response.blob()], attachment.name, {
+          type: attachment.type,
+        });
+      }),
+    );
+    if (options.sessionId() !== sessionId) return;
+    const placeholder =
+      reverted.attachments.length > 0 &&
+      reverted.content === attachmentsOnlyText(reverted.attachments.length);
+    setMessageInput(placeholder ? "" : reverted.content);
+    messageInputEl()?.clearAttachments();
+    messageInputEl()?.addFiles(files);
+    await load();
+    messageInputEl()?.focus();
+  }
+
   return {
     currentSpaceId,
     sessionId: options.sessionId,
@@ -686,6 +732,8 @@ export function useChatSession(options: {
     canSend,
     sendMessage,
     cancelGeneration,
+    canRevert,
+    revertTo,
     /** Messages the server holds behind the round it is answering. */
     queued,
   };

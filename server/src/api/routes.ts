@@ -16,15 +16,16 @@ import * as accessToken from "./routes/spaces/access-token.ts";
 import * as accessTokens from "./routes/spaces/access-tokens.ts";
 import * as agentTrigger from "./routes/spaces/agent-trigger.ts";
 import * as agentTriggers from "./routes/spaces/agent-triggers.ts";
-import * as chatSession from "./routes/spaces/chat-session.ts";
-import * as chatSessionEvents from "./routes/spaces/chat-session-events.ts";
-import * as chatSessionRoleProposals from "./routes/spaces/chat-session-role-proposals.ts";
-import * as chatSessionMessages from "./routes/spaces/chat-session-messages.ts";
-import * as chatSessions from "./routes/spaces/chat-sessions.ts";
 import * as spaceAuditLogs from "./routes/spaces/audit-logs.ts";
 import * as availableRunners from "./routes/spaces/available-runners.ts";
 import * as categories from "./routes/spaces/categories.ts";
 import * as category from "./routes/spaces/category.ts";
+import * as chatSession from "./routes/spaces/chat-session.ts";
+import * as chatSessionEvents from "./routes/spaces/chat-session-events.ts";
+import * as chatSessionMessages from "./routes/spaces/chat-session-messages.ts";
+import * as chatSessionRevert from "./routes/spaces/chat-session-revert.ts";
+import * as chatSessionRoleProposals from "./routes/spaces/chat-session-role-proposals.ts";
+import * as chatSessions from "./routes/spaces/chat-sessions.ts";
 import * as spaceComments from "./routes/spaces/comments.ts";
 import * as document from "./routes/spaces/document.ts";
 import * as documentAccess from "./routes/spaces/document-access.ts";
@@ -145,6 +146,10 @@ export const apiRoutes: ApiRoute[] = [
   {
     pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/role-proposals",
     module: chatSessionRoleProposals,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/revert",
+    module: chatSessionRevert,
   },
 
   { pattern: "/api/v1/spaces/[spaceId]/categories", module: categories },
