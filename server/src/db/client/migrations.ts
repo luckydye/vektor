@@ -161,8 +161,8 @@ async function managedBots(db: Database): Promise<void> {
 }
 
 async function chatRounds(db: Database): Promise<void> {
-  await addColumnIfMissing(db, spaceSchema.chatSession.roundDraft);
   await addColumnIfMissing(db, spaceSchema.chatMessage.reverted);
+  await addColumnIfMissing(db, spaceSchema.chatMessage.pending);
 }
 
 export const spaceMigrations: Migration[] = [

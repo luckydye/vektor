@@ -77,12 +77,18 @@ export type ChatMessageMetadata = {
   quiet?: boolean;
   /** On an editor's row applying the bot's role proposal made by this tool call. */
   roleApplied?: { callId: string };
-  /** Work of a round a restart interrupted, brought back from its draft for the resumed round. */
+  /** Work of a round a restart interrupted, kept for the round that resumes it. */
   interrupted?: true;
+  /** On the model-only row telling a resumed round about the restart that interrupted it. */
+  restart?: true;
 };
 
-/** Rows still in the session: every read but the record leaves out rewound ones. */
-const liveRow = () => eq(chatMessage.reverted, false);
+/**
+ * Rows in the session as everyone sees it: not rewound, and not the steps of
+ * a round still running, which its viewers follow on its stream.
+ */
+const liveRow = () =>
+  and(eq(chatMessage.reverted, false), eq(chatMessage.pending, false));
 
 /**
  * Rows a round must answer: posted by someone, and not quiet. Kept beside
@@ -118,6 +124,8 @@ export type NewChatMessage = {
   content: string;
   visible?: boolean;
   metadata?: ChatMessageMetadata;
+  /** A step of the round still running; see the `pending` column. */
+  pending?: boolean;
 };
 
 /** A session as clients list it; never its shell or memory. */
@@ -470,6 +478,7 @@ export async function appendChatMessages(
           authorId: message.authorId ?? null,
           content: message.content,
           visible: message.visible ?? true,
+          pending: message.pending ?? false,
           metadata: JSON.stringify(message.metadata ?? {}),
           createdAt: now,
         })
@@ -558,8 +567,8 @@ export async function getChatMessage(
 
 /**
  * Rewinds a session to just before row `seq`: it and every row after it leave
- * the transcript and the model's context, but stay in the table. A running
- * round's draft goes too; the caller has stopped the round.
+ * the transcript and the model's context, but stay in the table. The caller
+ * has stopped the session's round.
  */
 export async function revertChatMessages(
   s: SpaceStore,
@@ -573,9 +582,23 @@ export async function revertChatMessages(
       .where(and(eq(chatMessage.sessionId, sessionId), gte(chatMessage.seq, seq)));
     await tx.db
       .update(chatSession)
-      .set({ roundDraft: null, updatedAt: new Date() })
+      .set({ updatedAt: new Date() })
       .where(eq(chatSession.id, sessionId));
   });
+}
+
+/**
+ * The round's pending steps join the session: called as the round ends, in
+ * the transaction that writes its last rows.
+ */
+export async function settlePendingChatMessages(
+  s: SpaceStore,
+  sessionId: string,
+): Promise<void> {
+  await s.db
+    .update(chatMessage)
+    .set({ pending: false })
+    .where(and(eq(chatMessage.sessionId, sessionId), eq(chatMessage.pending, true)));
 }
 
 /** The newest row a round must answer, or 0 when there is none. */
@@ -593,25 +616,11 @@ export async function updateChatSessionState(
   state: Partial<
     Pick<
       ChatSessionRow,
-      "repliedThroughSeq" | "memory" | "memoryThroughSeq" | "shellSnapshot" | "roundDraft"
+      "repliedThroughSeq" | "memory" | "memoryThroughSeq" | "shellSnapshot"
     >
   >,
 ): Promise<void> {
   await s.db.update(chatSession).set(state).where(eq(chatSession.id, sessionId));
-}
-
-/** A running round's work so far, saved after each step it completes. */
-export type ChatRoundDraft = {
-  /** The newest user row the round answers. */
-  target: number;
-  /** Its rows so far, written to the log only when it ends or is resumed. */
-  rows: NewChatMessage[];
-  /** How often a restart already resumed this round. */
-  resumes: number;
-};
-
-export function parseChatRoundDraft(value: string | null): ChatRoundDraft | null {
-  return value ? (JSON.parse(value) as ChatRoundDraft) : null;
 }
 
 /** How often a round is resumed before a restart counts as its failure. */
@@ -620,63 +629,63 @@ const MAX_ROUND_RESUMES = 2;
 /**
  * Prepare every round a previous process left running for resuming. Rounds
  * live in that process's memory, so after a restart a user row past the
- * watermark has no agent behind it. Its draft goes to the log, marked as
- * interrupted work, and the session is returned to start its loop again; one
- * already resumed too often is closed instead, so a round that brings the
- * server down cannot do so forever. Call before the server takes requests:
- * past that point such a row may have a live round.
+ * watermark has no agent behind it. The steps it had finished join the log,
+ * marked as interrupted work, followed by `note` as a row only the model
+ * reads; its session is returned to start its loop again. Those notes count
+ * the restarts, so a round that keeps bringing the server down is closed
+ * instead. Call before the server takes requests: past that point such a row
+ * may have a live round.
  */
-export async function restoreInterruptedChatTurns(s: SpaceStore): Promise<string[]> {
-  const rows = await s.db
-    .select({
-      id: chatSession.id,
-      draft: chatSession.roundDraft,
-      target: max(chatMessage.seq),
-    })
+export async function restoreInterruptedChatTurns(
+  s: SpaceStore,
+  note: string,
+): Promise<string[]> {
+  const rounds = await s.db
+    .select({ id: chatSession.id, target: max(chatMessage.seq) })
     .from(chatSession)
     .innerJoin(chatMessage, eq(chatMessage.sessionId, chatSession.id))
     .where(and(answerableRow(), gt(chatMessage.seq, chatSession.repliedThroughSeq)))
     .groupBy(chatSession.id);
 
   const resumable: string[] = [];
-  for (const row of rows) {
-    if (row.target === null) continue;
-    const target = row.target;
-    const draft = parseChatRoundDraft(row.draft);
-    // A draft for an earlier target belongs to a round that ended; this one never started.
-    const current = draft?.target === target ? draft : null;
-    const resumes = current?.resumes ?? 0;
-    await s.tx(async (tx) => {
-      await appendChatMessages(tx, row.id, [
-        ...(current?.rows ?? []).map((message) => ({
-          ...message,
-          metadata: { ...message.metadata, interrupted: true as const },
-        })),
-        ...(resumes >= MAX_ROUND_RESUMES
-          ? [
-              {
-                role: "assistant" as const,
-                content: "Sorry, this response was interrupted by server restarts.",
-                metadata: { isError: true },
-              },
-            ]
-          : []),
-      ]);
-      await updateChatSessionState(
-        tx,
-        row.id,
-        resumes >= MAX_ROUND_RESUMES
-          ? { repliedThroughSeq: target, roundDraft: null }
-          : {
-              roundDraft: JSON.stringify({
-                target,
-                rows: [],
-                resumes: resumes + 1,
-              } satisfies ChatRoundDraft),
-            },
+  for (const { id, target } of rounds) {
+    if (target === null) continue;
+    const [restarts] = await s.db
+      .select({ count: count() })
+      .from(chatMessage)
+      .where(
+        and(
+          eq(chatMessage.sessionId, id),
+          liveRow(),
+          gt(chatMessage.seq, target),
+          sql`json_extract(${chatMessage.metadata}, '$.restart') = 1`,
+        ),
       );
+    const exhausted = Number(restarts?.count ?? 0) >= MAX_ROUND_RESUMES;
+    await s.tx(async (tx) => {
+      await tx.db
+        .update(chatMessage)
+        .set({
+          pending: false,
+          metadata: sql`json_set(${chatMessage.metadata}, '$.interrupted', json('true'))`,
+        })
+        .where(and(eq(chatMessage.sessionId, id), eq(chatMessage.pending, true)));
+      if (exhausted) {
+        await appendChatMessages(tx, id, [
+          {
+            role: "assistant",
+            content: "Sorry, this response was interrupted by server restarts.",
+            metadata: { isError: true },
+          },
+        ]);
+        await updateChatSessionState(tx, id, { repliedThroughSeq: target });
+      } else {
+        await appendChatMessages(tx, id, [
+          { role: "user", content: note, visible: false, metadata: { restart: true } },
+        ]);
+      }
     });
-    if (resumes < MAX_ROUND_RESUMES) resumable.push(row.id);
+    if (!exhausted) resumable.push(id);
   }
   return resumable;
 }

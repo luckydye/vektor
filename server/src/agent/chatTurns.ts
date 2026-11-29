@@ -24,7 +24,6 @@ import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#db/space/aiUsage.ts";
 import {
   appendChatMessages,
-  type ChatRoundDraft,
   type ChatSessionSummary,
   getChatMessage,
   getChatSession,
@@ -32,10 +31,10 @@ import {
   lastUserSeq,
   listChatMessagesAfter,
   type NewChatMessage,
-  parseChatRoundDraft,
   revertChatMessages,
   type StoredChatMessage,
   type StoredChatSession,
+  settlePendingChatMessages,
   updateChatSessionState,
 } from "#db/space/chatSessions.ts";
 import { listOAuthIntegrationsForUser } from "#db/space/oauthIntegrations.ts";
@@ -773,8 +772,11 @@ function rowsFromMessages(
   });
 }
 
-/** What a resumed round is told about the restart that interrupted it. */
-const RESUME_NOTE =
+/**
+ * What a resumed round is told about the restart that interrupted it: logged
+ * as a row only the model reads, after the steps that were saved.
+ */
+export const RESUME_NOTE =
   "(From Vektor: a server restart interrupted your answer to the messages above. The work you had " +
   "done before it is above; continue from where it stopped rather than starting over. Sub-agents you " +
   "had started were stopped, and shell files from the last minute may be gone; redo what you still need.)";
@@ -824,40 +826,44 @@ async function runRound(
   );
   const latest = batch.filter(isAnsweredRow).at(-1) as StoredChatMessage;
   const names = await authorNames(store, rows);
-  // Work a restart interrupted, brought back from its draft past the target.
+  // What a restart interrupted this round in, past its target: the steps it
+  // had finished, and the notes telling it about the restart.
   const restored = rows.filter(
-    (row) => row.seq > round.target && row.metadata.interrupted,
+    (row) => row.seq > round.target && (row.metadata.interrupted || row.metadata.restart),
   );
+  const restartNote = restored.findLast((row) => row.metadata.restart);
   // Other rows posted after the target wait for the next round.
   const history = rows.filter((row) => row.seq <= round.target || restored.includes(row));
-  const draft = parseChatRoundDraft(session.roundDraft);
-  const resumes = draft?.target === round.target ? draft.resumes : 0;
 
   /**
-   * The round's work so far, saved off the log after each step so a restart
-   * can resume it; `events` is how much of `round.events` it covers.
+   * Each finished step goes to the log at once, pending until the round ends,
+   * so a restart finds it. `messages` and `events` are how much of the turn's
+   * messages and of `round.events` the steps written so far cover.
    */
-  let checkpoint: { rows: NewChatMessage[]; events: number } = { rows: [], events: 0 };
+  const steps: NewChatMessage[] = [];
+  let written = { messages: 0, events: 0 };
   let saving: Promise<void> = Promise.resolve();
-  const saveDraft = (draftRows: NewChatMessage[], snapshot?: string) => {
-    checkpoint = { rows: draftRows, events: round.events.length };
-    saving = saving.then(() =>
-      updateChatSessionState(store, session.id, {
-        roundDraft: JSON.stringify({
-          target: round.target,
-          rows: draftRows,
-          resumes,
-        } satisfies ChatRoundDraft),
-        ...(snapshot ? { shellSnapshot: snapshot } : {}),
-      }),
-    );
-    // Awaited, and its failure reported, before the round's rows are written.
+  const saveStep = (
+    rowsOfStep: NewChatMessage[],
+    covers: { messages: number },
+    snapshot?: string,
+  ) => {
+    steps.push(...rowsOfStep);
+    written = { messages: covers.messages, events: round.events.length };
+    saving = saving.then(async () => {
+      await appendChatMessages(
+        store,
+        session.id,
+        rowsOfStep.map((row) => ({ ...row, pending: true })),
+      );
+      if (snapshot)
+        await updateChatSessionState(store, session.id, { shellSnapshot: snapshot });
+    });
+    // Awaited, and its failure reported, before the round's last rows are written.
     saving.catch(() => {});
   };
-  // Even before its first step, so a restart is counted against the round.
-  saveDraft([]);
 
-  let written: NewChatMessage[];
+  let closing: NewChatMessage[];
   let shellSnapshot: string | null | undefined;
   try {
     const context = await roundContext(platform, store, session, loop);
@@ -887,11 +893,11 @@ async function runRound(
             .filter((row) => row.role === "user")
             .map((row) => toModelMessage(row, names, true).content),
           // The node's own session died with the restart, so it is told what it had done.
-          ...(resumes > 0
+          ...(restartNote
             ? [
-                RESUME_NOTE,
+                restartNote.content,
                 ...restored
-                  .filter((row) => row.visible)
+                  .filter((row) => row.metadata.interrupted && row.visible)
                   .map((row) => rowLine(row, names)),
               ]
             : []),
@@ -900,12 +906,14 @@ async function runRound(
         signal,
         onEvent: (event) => {
           emitRoundEvent(round, event);
-          if (event.type === "tool_result") saveDraft(rowsFromEvents(round.events));
+          if (event.type === "tool_result") {
+            saveStep(rowsFromEvents(round.events.slice(written.events)), { messages: 0 });
+          }
         },
       });
-      written = rowsFromEvents(round.events);
-      if (written.length === 0)
-        written = [{ role: "assistant", content: result.content }];
+      closing = rowsFromEvents(round.events.slice(written.events));
+      if (closing.length === 0 && steps.length === 0)
+        closing = [{ role: "assistant", content: result.content }];
     } else {
       const isPrivate = session.visibility === "private";
       const [userProfile, integrations, provider, sections] = await Promise.all([
@@ -914,12 +922,13 @@ async function runRound(
         resolveUserAIProvider(platform, spaceId, context.ownerId),
         sessionSections(store, session, context, names),
       ]);
-      const messages = await hydrateMessageImages(platform, spaceId, [
-        ...history.map((row) =>
+      const messages = await hydrateMessageImages(
+        platform,
+        spaceId,
+        history.map((row) =>
           toModelMessage(row, names, row.seq > session.repliedThroughSeq),
         ),
-        ...(resumes > 0 ? [{ role: "user" as const, content: RESUME_NOTE }] : []),
-      ]);
+      );
       const result = await runAgentInWorker(platform, {
         chatId: session.id,
         messages,
@@ -936,28 +945,32 @@ async function runRound(
         shellSnapshot: session.shellSnapshot,
         signal,
         onEvent: (event) => emitRoundEvent(round, event),
+        // A step's messages always follow the ones written before it.
         onStep: (step) =>
-          saveDraft(rowsFromMessages(step.messages, round.events), step.shellSnapshot),
+          saveStep(
+            rowsFromMessages(step.messages.slice(written.messages), round.events),
+            { messages: step.messages.length },
+            step.shellSnapshot,
+          ),
       });
-      written = rowsFromMessages(result.messages, round.events);
+      closing = rowsFromMessages(result.messages.slice(written.messages), round.events);
       shellSnapshot = result.shellSnapshot ?? null;
     }
   } catch (error) {
     if (signal.aborted) {
       // The steps it finished stay; only what streamed after them is text alone.
-      const text = partialText(round.events.slice(checkpoint.events));
-      written = [
-        ...checkpoint.rows,
+      const text = partialText(round.events.slice(written.events));
+      closing = [
         ...(text.trim() ? [{ role: "assistant" as const, content: text }] : []),
         { role: "assistant", content: "Response stopped.", metadata: { isError: true } },
       ];
     } else {
       appLogger.error("Chat round failed", { spaceId, sessionId: session.id, error });
       round.error = error instanceof Error ? error.message : "Agent request failed";
-      written = [
+      closing = [
         ...(error instanceof AgentTurnError
-          ? rowsFromMessages(error.messages, round.events)
-          : checkpoint.rows),
+          ? rowsFromMessages(error.messages.slice(written.messages), round.events)
+          : []),
         {
           role: "assistant",
           content: `Sorry, I encountered an error: ${round.error}`,
@@ -970,10 +983,10 @@ async function runRound(
   await saving;
   // Together, so a restart in between neither loses the rows nor resumes an answered round.
   await store.tx(async (tx) => {
-    await appendChatMessages(tx, session.id, written);
+    await settlePendingChatMessages(tx, session.id);
+    await appendChatMessages(tx, session.id, closing);
     await updateChatSessionState(tx, session.id, {
       repliedThroughSeq: round.target,
-      roundDraft: null,
       ...(shellSnapshot === undefined ? {} : { shellSnapshot }),
     });
   });
@@ -985,7 +998,9 @@ async function runRound(
       session: {
         id: session.id,
         title: session.title,
-        messages: [...history, ...written].filter((row) => row.visible !== false),
+        messages: [...history, ...steps, ...closing].filter(
+          (row) => row.visible !== false,
+        ),
       },
     });
   }

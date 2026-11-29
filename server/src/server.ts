@@ -10,7 +10,7 @@ import { attachRealtimeWebSocketServer } from "#platform/bun/realtimeServer.ts";
 import { stopSerializationPool } from "#platform/bun/serializationPool.ts";
 import type { Platform } from "#platform/platform.ts";
 import { stopAgentWorker } from "./agent/agent.ts";
-import { resumeChatTurns } from "./agent/chatTurns.ts";
+import { RESUME_NOTE, resumeChatTurns } from "./agent/chatTurns.ts";
 import { apiRoutes } from "./api/routes.ts";
 import { sendWebResponse } from "./api/server/response.ts";
 import { createApiRouter, isApiPath } from "./api/server/router.ts";
@@ -199,7 +199,10 @@ export async function startServer(platform: Platform): Promise<void> {
   for (const spaceId of await listActiveSpaceIds(platform)) {
     interruptedTurns.set(
       spaceId,
-      await restoreInterruptedChatTurns(await openSpaceStore(platform, spaceId)),
+      await restoreInterruptedChatTurns(
+        await openSpaceStore(platform, spaceId),
+        RESUME_NOTE,
+      ),
     );
   }
 

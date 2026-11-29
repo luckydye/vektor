@@ -156,8 +156,11 @@ async function rowsWhen(
 describe("cut-short chat rounds", () => {
   it("resumes a round from the steps it had finished after a restart", async () => {
     const { spaceId, sessionId } = await startRound();
-    // The second step's checkpoint is written beside the third model call.
+    // The second step is written beside the third model call.
     await Bun.sleep(1_000);
+    // Written, but pending: the transcript shows the round's steps only once it ends.
+    const midRound = await rowsWhen(spaceId, sessionId, () => true);
+    expect(midRound.map((row) => row.content)).toEqual(["Find me a workshop"]);
     server.kill("SIGKILL");
     await server.exited;
 
