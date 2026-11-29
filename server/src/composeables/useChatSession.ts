@@ -421,6 +421,8 @@ export function useChatSession(options: {
   sessionId: Accessor<string | null>;
   /** Whether a round is running, as the session list last said. */
   running: Accessor<boolean>;
+  /** Messages waiting for the running round, as the session list last said. */
+  queued: Accessor<string[] | undefined>;
   /** The viewer, whose posts show at once. */
   currentUserId: Accessor<string | null>;
 }) {
@@ -446,6 +448,9 @@ export function useChatSession(options: {
   const [uploadingIn, setUploadingIn] = createSignal<string | null>(null);
   const isUploadingFiles = () => uploadingIn() === options.sessionId();
   const [uploadError, setUploadError] = createSignal("");
+
+  /** Messages the server has queued behind the running round. */
+  const queued = () => options.queued() ?? [];
 
   /**
    * Replaces the transcript with the newest page of the log. `unlessStreaming`
@@ -503,7 +508,6 @@ export function useChatSession(options: {
     cancelGeneration,
     reconnectSession,
     detachStream,
-    queued,
     discardQueued,
   } = useAIChat({
     currentSessionId: options.sessionId,
@@ -682,7 +686,7 @@ export function useChatSession(options: {
     canSend,
     sendMessage,
     cancelGeneration,
-    /** Messages sent while the bot answers, waiting for its next round. */
+    /** Messages the server holds behind the round it is answering. */
     queued,
   };
 }

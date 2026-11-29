@@ -18,7 +18,7 @@ export const realtimeTopics = {
   series: (name: string) => `series:${name}`,
   /** Any series in the space was appended to. */
   spaceEvents: "space:events",
-  /** A bot channel or thread was created, edited or deleted, or a round started or ended. */
+  /** A bot channel or thread changed, or a round or its queue did. */
   chat: "space:chat",
 } as const;
 

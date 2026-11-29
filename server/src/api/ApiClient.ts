@@ -761,6 +761,8 @@ export interface ChatSession {
   updatedAt: number;
   /** Whether a round is answering right now. */
   running: boolean;
+  /** Messages waiting for the running round, oldest first. */
+  queued?: string[];
   /** On a listed channel. */
   threadCount?: number;
   /** On a listed channel with a node: whether its owner's node is connected. */

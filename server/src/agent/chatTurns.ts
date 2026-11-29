@@ -67,6 +67,12 @@ export type ChatRound = {
   abort: () => void;
 };
 
+/** A post held until the running round's reply is written. */
+type QueuedChatPost = {
+  id: string;
+  text: string;
+};
+
 type ChatLoop = {
   round: ChatRound | null;
   done: boolean;
@@ -77,6 +83,8 @@ type ChatLoop = {
     resolve: (round: ChatRound) => void;
     reject: (error: Error) => void;
   }>;
+  /** Posts waiting for the running round to be answered first. */
+  pending: QueuedChatPost[];
   /** A private session's rounds run with the token its latest post came with. */
   jobToken: string | null;
 };
@@ -104,6 +112,12 @@ export function chatRound(spaceId: string, sessionId: string): ChatRound | null 
 export function isChatRunning(spaceId: string, sessionId: string): boolean {
   const loop = loops.get(loopKey(spaceId, sessionId));
   return !!loop && !loop.done;
+}
+
+/** The posts waiting behind the running round, in the order they arrived. */
+function chatQueue(spaceId: string, sessionId: string): string[] {
+  const loop = loops.get(loopKey(spaceId, sessionId));
+  return loop && !loop.done ? loop.pending.map((post) => post.text) : [];
 }
 
 /** Stops the round in progress; its whole batch counts as answered. */
@@ -146,9 +160,20 @@ export function postChatMessage(
   /** The poster's job token; a private session's rounds run with it. */
   jobToken: string,
 ): Promise<ChatRound> {
-  const running = loops.get(loopKey(session.spaceId, session.id))?.round;
+  const loop = loops.get(loopKey(session.spaceId, session.id));
+  const running = loop?.round;
+  const waiting =
+    loop && running && !running.done
+      ? { loop, id: crypto.randomUUID() }
+      : null;
+  if (waiting) {
+    waiting.loop.pending.push({ id: waiting.id, text: post.text });
+    announce(session, "queued");
+  }
   const after = running && !running.done ? running.promise : Promise.resolve();
-  return after.then(() => appendPost(platform, session, post, jobToken));
+  return after.then(() =>
+    appendPost(platform, session, post, jobToken, waiting ?? undefined),
+  );
 }
 
 async function appendPost(
@@ -156,6 +181,8 @@ async function appendPost(
   session: StoredChatSession,
   post: ChatPost,
   jobToken: string,
+  /** The queue entry to drop once the post is written. */
+  waiting?: { loop: ChatLoop; id: string },
 ): Promise<ChatRound> {
   const store = await openSpaceStore(platform, session.spaceId);
   const [seq] = await appendChatMessages(store, session.id, [
@@ -182,7 +209,16 @@ async function appendPost(
           },
         ]
       : []),
-  ]);
+  ]).finally(() => {
+    // The row is written (or the write failed); the queue no longer holds it.
+    if (waiting) {
+      const index = waiting.loop.pending.findIndex((entry) => entry.id === waiting.id);
+      if (index >= 0) {
+        waiting.loop.pending.splice(index, 1);
+        announce(session, "queued");
+      }
+    }
+  });
   return waitForRound(platform, session, seq, jobToken);
 }
 
@@ -255,7 +291,14 @@ function waitForRound(
   const key = loopKey(session.spaceId, session.id);
   let loop = loops.get(key);
   if (!loop || loop.done) {
-    loop = { round: null, done: false, wanted: 0, waiters: [], jobToken: null };
+    loop = {
+      round: null,
+      done: false,
+      wanted: 0,
+      waiters: [],
+      pending: [],
+      jobToken: null,
+    };
     loops.set(key, loop);
     void runLoop(platform, session.spaceId, session.id, loop);
   }
@@ -269,7 +312,10 @@ function waitForRound(
   });
 }
 
-function announce(session: StoredChatSession, state: "started" | "ended" | "posted") {
+function announce(
+  session: StoredChatSession,
+  state: "started" | "ended" | "posted" | "queued",
+) {
   if (session.visibility !== "space") return;
   sendSyncEvent(session.spaceId, {
     topic: realtimeTopics.chat,
@@ -879,9 +925,13 @@ async function compactMemory(
   }
 }
 
-/** A session as clients list it, with whether a round is running. */
+/** A session as clients list it, with whether a round runs and what waits behind it. */
 export function withRunning<T extends ChatSessionSummary>(
   session: T,
-): T & { running: boolean } {
-  return { ...session, running: isChatRunning(session.spaceId, session.id) };
+): T & { running: boolean; queued: string[] } {
+  return {
+    ...session,
+    running: isChatRunning(session.spaceId, session.id),
+    queued: chatQueue(session.spaceId, session.id),
+  };
 }

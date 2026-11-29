@@ -1,4 +1,4 @@
-import { type Accessor, createSignal } from "solid-js";
+import type { Accessor } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
 import type { AgentEvent } from "#agent/core.ts";
@@ -188,38 +188,6 @@ export function useAIChat(options: {
    */
   let queuedStream: { stream: Promise<AcpStream>; controller: AbortController } | null =
     null;
-  /**
-   * What the queued messages say, shown until the transcript has them. The
-   * server appends a queued message only once the reply it waited for is
-   * written, so it is matched by text among rows newer than when it was sent.
-   */
-  const [queuedPosts, setQueuedPosts] = createSignal<
-    Array<{ text: string; afterSeq: number }>
-  >([]);
-  const queued = () => queuedPosts().map((post) => post.text);
-  const setQueued = (list: []) => setQueuedPosts(list);
-
-  /** Drops the queued messages the transcript now shows. */
-  function settleQueued() {
-    const rows = options.messages().filter((message) => message.role === "user");
-    setQueuedPosts((posts) =>
-      posts.filter(
-        (post) =>
-          !rows.some(
-            (row) =>
-              row.seq !== undefined &&
-              row.seq > post.afterSeq &&
-              row.content === post.text,
-          ),
-      ),
-    );
-  }
-
-  function newestSeq(): number {
-    return options
-      .messages()
-      .reduce((max, message) => Math.max(max, message.seq ?? 0), 0);
-  }
 
   function open(
     method: "session/prompt" | "session/load",
@@ -229,18 +197,19 @@ export function useAIChat(options: {
     return openAcpStream({ url: "/api/v1/chat/acp", method, params, signal });
   }
 
-  /** Drops a queued stream; what it posted stays posted and is answered all the same. */
+  /**
+   * Stops reading a queued round; what it posted stays posted and is answered
+   * all the same.
+   */
   function discardQueued() {
     queuedStream?.controller.abort();
     queuedStream = null;
-    setQueued([]);
   }
 
   /** Streams a turn of the current session into the transcript. */
   async function streamTurn(
     method: "session/prompt" | "session/load",
     params: Record<string, unknown>,
-    queuedText?: string,
   ) {
     const sessionId = options.currentSessionId();
     const spaceId = options.currentSpaceId();
@@ -254,10 +223,6 @@ export function useAIChat(options: {
       // Read, and its failure reported, once the current round ends.
       stream.catch(() => {});
       queuedStream = { stream, controller };
-      if (queuedText) {
-        const afterSeq = newestSeq();
-        setQueuedPosts((list) => [...list, { text: queuedText, afterSeq }]);
-      }
       return;
     }
     const controller = new AbortController();
@@ -291,7 +256,6 @@ export function useAIChat(options: {
         );
       });
       await options.refreshCurrentSession();
-      settleQueued();
     } catch (error) {
       if (
         !(error instanceof DOMException && error.name === "AbortError") &&
@@ -319,18 +283,10 @@ export function useAIChat(options: {
       }
     }
 
-    const next = queuedStream;
-    queuedStream = null;
-    if (!next) {
-      // Nothing left to answer them; whatever the transcript lacks is not coming.
-      setQueued([]);
-      return;
-    }
-    if (options.currentSessionId() !== sessionId) {
-      next.controller.abort();
-      setQueued([]);
-      return;
-    }
+    const stillCurrent = options.currentSessionId() === sessionId;
+    const next = stillCurrent ? queuedStream : null;
+    if (next) queuedStream = null;
+    if (!next) return;
     await readTurn(sessionId, next.stream, next.controller);
   }
 
@@ -340,18 +296,14 @@ export function useAIChat(options: {
     imageAttachments: ImageChatAttachment[] = [],
     attachments: ChatAttachment[] = [],
   ) {
-    await streamTurn(
-      "session/prompt",
-      {
-        documentId: options.documentId() || undefined,
-        prompt: [{ type: "text", text: userMessage }],
-        imageAttachments,
-        attachments,
-        additionalContext: additionalContext || undefined,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      },
-      userMessage,
-    );
+    await streamTurn("session/prompt", {
+      documentId: options.documentId() || undefined,
+      prompt: [{ type: "text", text: userMessage }],
+      imageAttachments,
+      attachments,
+      additionalContext: additionalContext || undefined,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
   }
 
   /** Attach to the turn the server is running in the current session. */
@@ -385,7 +337,6 @@ export function useAIChat(options: {
     reconnectSession,
     cancelGeneration,
     detachStream,
-    queued,
     discardQueued,
   };
 }

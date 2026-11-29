@@ -89,11 +89,13 @@ export function BotChannelView() {
   const channelChat = useChatSession({
     sessionId: () => channel()?.id ?? null,
     running: () => channel()?.running ?? false,
+    queued: () => channel()?.queued,
     currentUserId: people.currentUserId,
   });
   const threadChat = useChatSession({
     sessionId: () => thread()?.id ?? null,
     running: () => thread()?.running ?? false,
+    queued: () => thread()?.queued,
     currentUserId: people.currentUserId,
   });
   const threadRoot = createMemo(() => {
