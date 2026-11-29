@@ -280,18 +280,23 @@ export function useAIChat(options: {
     const thinkingMessageIndex: MessageIndex = { value: null };
 
     try {
-      await readAcpStream(await stream, (event) =>
+      await readAcpStream(await stream, (event) => {
+        // A round that outlived its session belongs to the session it started in.
+        if (options.currentSessionId() !== sessionId) return;
         applyStreamEvent(
           event,
           assistantMessageIndex,
           thinkingMessageIndex,
           responseStartIndex,
-        ),
-      );
+        );
+      });
       await options.refreshCurrentSession();
       settleQueued();
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) {
+      if (
+        !(error instanceof DOMException && error.name === "AbortError") &&
+        options.currentSessionId() === sessionId
+      ) {
         const errorMessage =
           error instanceof Error ? error.message : "AI generation failed";
         pushMessage({
@@ -301,11 +306,17 @@ export function useAIChat(options: {
         });
       }
     } finally {
-      clearTransientStatusMessages(responseStartIndex);
-      removeThinkingMessages(responseStartIndex);
-      abortController = null;
-      options.setIsGenerating(false);
-      options.scrollToBottomIfFollowing();
+      // Switching sessions clears the transcript; leave the one that replaced it alone.
+      if (options.currentSessionId() === sessionId) {
+        clearTransientStatusMessages(responseStartIndex);
+        removeThinkingMessages(responseStartIndex);
+        options.scrollToBottomIfFollowing();
+      }
+      // A detached round must not reset the one that replaced it.
+      if (abortController === controller) {
+        abortController = null;
+        options.setIsGenerating(false);
+      }
     }
 
     const next = queuedStream;
@@ -348,14 +359,24 @@ export function useAIChat(options: {
     await streamTurn("session/load", {});
   }
 
+  /**
+   * Stops reading the round streamed here without cancelling it on the server;
+   * coming back to the session reattaches to it.
+   */
+  function detachStream() {
+    const controller = abortController;
+    abortController = null;
+    options.setIsGenerating(false);
+    controller?.abort();
+  }
+
   function cancelGeneration() {
     const sessionId = options.currentSessionId();
     const spaceId = options.currentSpaceId();
     if (sessionId && spaceId) {
       void api.chatSessions.cancel(spaceId, sessionId);
     }
-    abortController?.abort();
-    abortController = null;
+    detachStream();
   }
 
   return {
@@ -363,6 +384,7 @@ export function useAIChat(options: {
     completeResponse,
     reconnectSession,
     cancelGeneration,
+    detachStream,
     queued,
     discardQueued,
   };

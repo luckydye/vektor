@@ -1,7 +1,10 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import type { ChatDocumentRef } from "#api/client.ts";
 import type { ChatAuthor } from "#composeables/useBotChannels.ts";
 import type { ChatSessionHandle } from "#composeables/useChatSession.ts";
 import { usePersistedState } from "#composeables/usePersistedState.ts";
+import { useSpace } from "#composeables/useSpace.ts";
+import { spacePath } from "#utils/utils.ts";
 import { AIChatMessages, type RoleProposals } from "./AIChatMessages.tsx";
 import { Icon } from "./Icon.tsx";
 import { MessageInput } from "./MessageInput.tsx";
@@ -35,6 +38,10 @@ type PinnedScreen = {
 /** A session's transcript with its composer, and any remote screens pinned above. */
 export function ChatConversation(props: Props) {
   const chat = () => props.chat;
+  const { currentSpace } = useSpace();
+  /** A document the turn wrote or updated opens at its own page. */
+  const documentHref = (document: ChatDocumentRef) =>
+    spacePath(currentSpace()?.slug, `/doc/${document.slug ?? document.id}`);
   /** Per chat, so a conversation that does not need the screen stays uncluttered. */
   const screensHidden = usePersistedState({
     key: () => {
@@ -184,6 +191,7 @@ export function ChatConversation(props: Props) {
         authorOf={props.authorOf}
         threadOf={props.threadOf}
         onOpenThread={props.onOpenThread}
+        documentHref={documentHref}
         onLoadOlder={chat().hasMore() ? () => void chat().loadOlder() : undefined}
         roleProposals={props.roleProposals}
       />

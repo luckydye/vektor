@@ -11,6 +11,7 @@ import { createStore, reconcile } from "solid-js/store";
 import {
   type AIChatMessage,
   api,
+  type ChatDocumentRef,
   type ChatMessageRow,
   isUploadAborted,
 } from "#api/client.ts";
@@ -25,6 +26,12 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useSync } from "#composeables/useSync.ts";
 import { useUploads } from "#composeables/useUploads.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import {
+  readStored,
+  removeStored,
+  storedText,
+  writeStored,
+} from "#utils/clientStorage.ts";
 import { formatFileSize } from "#utils/utils.ts";
 
 const PAGE_SIZE = 100;
@@ -141,6 +148,150 @@ export function roleProposalStatus(
     : "outdated";
 }
 
+/** Tools whose turn gets a link to the document they wrote or updated. */
+const DOCUMENT_CHANGING_TOOLS = new Set([
+  "write_document",
+  "edit_document",
+  "edit_canvas",
+  "update_document_properties",
+]);
+
+/** Tools whose results name documents, so a later change can show its title. */
+const DOCUMENT_REFERENCE_TOOLS = new Set([
+  ...DOCUMENT_CHANGING_TOOLS,
+  "read_document",
+  "get_current_document",
+  "search_documents",
+  "read_canvas",
+]);
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A property value as text: a string, a list of them, or `{ value }`. */
+function propertyText(value: unknown): string | undefined {
+  if (typeof value === "string") return value.trim() || undefined;
+  if (Array.isArray(value) && value.every((item) => typeof item === "string"))
+    return value.join(", ").trim() || undefined;
+  if (value && typeof value === "object" && "value" in value)
+    return propertyText((value as { value: unknown }).value);
+  return undefined;
+}
+
+/**
+ * Every document a tool result mentions, by id, with the title and slug it
+ * reported. Results carry a document as `{ document }` or a list of them, and
+ * reading one title is what lets a later properties update link to it.
+ */
+function collectDocumentRefs(
+  value: unknown,
+  found: Map<string, ChatDocumentRef>,
+): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectDocumentRefs(item, found);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id === "string") {
+    const properties = record.properties as Record<string, unknown> | undefined;
+    const title = propertyText(properties?.title) ?? propertyText(record.title);
+    const slug = typeof record.slug === "string" ? record.slug : undefined;
+    if (title || slug) {
+      found.set(record.id, {
+        id: record.id,
+        ...(title ? { title } : {}),
+        ...(slug ? { slug } : {}),
+      });
+    }
+  }
+  for (const child of Object.values(record)) collectDocumentRefs(child, found);
+}
+
+/**
+ * The documents each row's tool call wrote or updated, resolved against what
+ * the transcript knows about them. Only a successful call counts.
+ */
+function changedDocumentsIn(
+  rows: ChatMessageRow[],
+): Map<ChatMessageRow, ChatDocumentRef[]> {
+  /** The calls that change a document, whose arguments name the document. */
+  const calls = new Map<
+    string,
+    { name: string; arguments: Record<string, unknown> | null }
+  >();
+  for (const row of rows) {
+    for (const call of row.metadata.tool_calls ?? []) {
+      if (!DOCUMENT_CHANGING_TOOLS.has(call.function.name)) continue;
+      calls.set(call.id, {
+        name: call.function.name,
+        arguments: parseJsonObject(call.function.arguments),
+      });
+    }
+  }
+
+  // A title reported anywhere in the loaded transcript names the document, even
+  // in a turn that only updated its properties.
+  const known = new Map<string, ChatDocumentRef>();
+  for (const row of rows) {
+    if (row.role !== "tool" || row.metadata.isError) continue;
+    const name =
+      row.metadata.toolName ??
+      (row.metadata.tool_call_id
+        ? calls.get(row.metadata.tool_call_id)?.name
+        : undefined);
+    if (!name || !DOCUMENT_REFERENCE_TOOLS.has(name)) continue;
+    const result = parseJsonObject(row.content);
+    if (result) collectDocumentRefs(result, known);
+  }
+
+  const changed = new Map<ChatMessageRow, ChatDocumentRef[]>();
+  for (const row of rows) {
+    if (row.role !== "tool" || row.metadata.isError) continue;
+    const call = row.metadata.tool_call_id
+      ? calls.get(row.metadata.tool_call_id)
+      : undefined;
+    const name = call?.name ?? row.metadata.toolName;
+    if (!name || !DOCUMENT_CHANGING_TOOLS.has(name)) continue;
+
+    const result = parseJsonObject(row.content);
+    const mentioned = new Map<string, ChatDocumentRef>();
+    if (result) collectDocumentRefs(result, mentioned);
+    const argumentDocumentId = call?.arguments?.documentId;
+    const documentId =
+      typeof argumentDocumentId === "string" && argumentDocumentId.trim()
+        ? argumentDocumentId
+        : mentioned.keys().next().value;
+    if (!documentId) continue;
+
+    const properties = call?.arguments?.properties;
+    const argumentTitle =
+      properties && typeof properties === "object" && !Array.isArray(properties)
+        ? propertyText((properties as Record<string, unknown>).title)
+        : undefined;
+    const reported = mentioned.get(documentId);
+    const earlier = known.get(documentId);
+    const reportedSlug =
+      result && typeof result.slug === "string" ? result.slug : undefined;
+    changed.set(row, [
+      {
+        id: documentId,
+        title: reported?.title ?? argumentTitle ?? earlier?.title,
+        slug: reported?.slug ?? reportedSlug ?? earlier?.slug,
+      },
+    ]);
+  }
+  return changed;
+}
+
 /**
  * A session's log rows as the transcript draws them: an assistant row's tool
  * calls become tool messages of their own, paired with their results by id.
@@ -152,6 +303,7 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
    * only carry the role as it read when proposed, which completes the proposal.
    */
   const proposals = new Map<string, NonNullable<AIChatMessage["proposal"]>>();
+  const changed = changedDocumentsIn(rows);
   return rows.flatMap((row): AIChatMessage[] => {
     const timestamp = row.createdAt;
     const { metadata } = row;
@@ -185,12 +337,14 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
         proposal.previous = previousRole(row.content);
         return [];
       }
+      const documents = changed.get(row);
       return [
         {
           role: "tool",
           content: row.content,
           timestamp,
           seq: row.seq,
+          ...(documents ? { documents } : {}),
           toolName: metadata.toolName,
           toolCallId: metadata.tool_call_id,
           toolPhase: "result",
@@ -253,6 +407,11 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
 
 export type ChatSessionHandle = ReturnType<typeof useChatSession>;
 
+/** Where a chat's unfinished message lives: in this browser, per space and session. */
+function chatDraftKey(spaceId: string | null, sessionId: string | null): string | null {
+  return spaceId && sessionId ? `chat-draft:${spaceId}:${sessionId}` : null;
+}
+
 /**
  * One chat session's transcript and composer: its rows, the round streaming
  * into it, and posting. Another viewer's round is followed when the session
@@ -270,12 +429,22 @@ export function useChatSession(options: {
   const [messages, setMessages] = createStore<AIChatMessage[]>([]);
   const [hasMore, setHasMore] = createSignal(false);
   const [isGenerating, setIsGenerating] = createSignal(false);
-  const [messageInput, setMessageInput] = createSignal("");
+  const [messageInput, setMessageInputValue] = createSignal("");
+  /** Sets the draft and remembers it, so leaving a chat and coming back keeps it. */
+  function setMessageInput(value: string) {
+    setMessageInputValue(value);
+    const key = chatDraftKey(currentSpaceId(), options.sessionId());
+    if (!key) return;
+    if (value) writeStored(key, value, storedText);
+    else removeStored(key);
+  }
   const [messagesRef, setMessagesRef] = createSignal<AIChatMessagesHandle | null>(null);
   const [messageInputEl, setMessageInputEl] = createSignal<MessageInputHandle | null>(
     null,
   );
-  const [isUploadingFiles, setIsUploadingFiles] = createSignal(false);
+  /** The session whose attachments are uploading; other sessions can still post. */
+  const [uploadingIn, setUploadingIn] = createSignal<string | null>(null);
+  const isUploadingFiles = () => uploadingIn() === options.sessionId();
   const [uploadError, setUploadError] = createSignal("");
 
   /**
@@ -333,6 +502,7 @@ export function useChatSession(options: {
     completeResponse,
     cancelGeneration,
     reconnectSession,
+    detachStream,
     queued,
     discardQueued,
   } = useAIChat({
@@ -361,13 +531,19 @@ export function useChatSession(options: {
 
   createEffect(
     on(options.sessionId, (sessionId) => {
-      if (!sessionId || sessionId === loadedSession) return;
+      if (sessionId === loadedSession) return;
       loadedSession = sessionId;
+      // The round streamed for the session we left keeps running server-side,
+      // but its transcript and its answering state are not this session's.
+      detachStream();
       discardQueued();
       setMessages([]);
       setHasMore(false);
-      setMessageInput("");
+      // The draft belongs to the chat it was typed in.
+      const draftKey = chatDraftKey(currentSpaceId(), sessionId);
+      setMessageInputValue(draftKey ? (readStored(draftKey, storedText) ?? "") : "");
       setUploadError("");
+      if (!sessionId) return;
       const running = untrack(options.running);
       void (running ? follow() : load()).then(() => messagesRef()?.scrollToBottom());
     }),
@@ -397,7 +573,8 @@ export function useChatSession(options: {
   async function sendMessage() {
     if (!canSend()) return;
     const spaceId = currentSpaceId();
-    if (!spaceId) return;
+    const sessionId = options.sessionId();
+    if (!spaceId || !sessionId) return;
 
     const message = messageInput().trim();
     const attachmentsToUpload = [...(messageInputEl()?.pendingAttachments() ?? [])];
@@ -405,12 +582,14 @@ export function useChatSession(options: {
 
     let uploadedAttachments: UploadedAttachment[] = [];
     if (attachmentsToUpload.length > 0) {
-      setIsUploadingFiles(true);
+      setUploadingIn(sessionId);
       try {
         const results = await uploadFiles(
           attachmentsToUpload.map((attachment) => attachment.file),
           { spaceId, errorToast: false },
         );
+        // Uploads take a while; the viewer may have opened another chat since.
+        if (options.sessionId() !== sessionId) return;
         uploadedAttachments = results.map((result, index) => {
           const attachment = attachmentsToUpload[index];
           return {
@@ -425,14 +604,14 @@ export function useChatSession(options: {
           };
         });
       } catch (error) {
-        if (!isUploadAborted(error)) {
+        if (!isUploadAborted(error) && options.sessionId() === sessionId) {
           setUploadError(
             error instanceof Error ? error.message : "Failed to upload attachments",
           );
         }
         return;
       } finally {
-        setIsUploadingFiles(false);
+        if (uploadingIn() === sessionId) setUploadingIn(null);
       }
     }
 

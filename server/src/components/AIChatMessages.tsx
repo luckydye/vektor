@@ -9,7 +9,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import type { AIChatMessage } from "#api/client.ts";
+import type { AIChatMessage, ChatDocumentRef } from "#api/client.ts";
 import type { ChatAuthor } from "#composeables/useBotChannels.ts";
 import type { RoleChange, RoleProposalStatus } from "#composeables/useChatSession.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
@@ -44,6 +44,8 @@ interface Props {
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   /** Opens a message's thread, starting it when there is none. */
   onOpenThread?: (seq: number) => void;
+  /** Where a document a turn wrote or updated opens; unset draws no links. */
+  documentHref?: (document: ChatDocumentRef) => string;
   /** Offers older messages above the first. */
   onLoadOlder?: () => void;
   /** Shows the bot's role proposals, and lets an editor apply them. */
@@ -670,6 +672,54 @@ export function AIChatMessages(props: Props) {
     return starts;
   });
 
+  /** The documents each turn changed, keyed by the turn's last drawn message. */
+  const turnDocuments = createMemo(() => {
+    // A title reported anywhere in the loaded transcript names the document,
+    // even in a turn that only updated its properties.
+    const known = new Map<string, ChatDocumentRef>();
+    for (const message of props.messages) {
+      for (const document of message.documents ?? []) {
+        const earlier = known.get(document.id);
+        known.set(document.id, {
+          id: document.id,
+          title: document.title ?? earlier?.title,
+          slug: document.slug ?? earlier?.slug,
+        });
+      }
+    }
+
+    const links = new Map<AIChatMessage, ChatDocumentRef[]>();
+    let changed: ChatDocumentRef[] = [];
+    let anchor: AIChatMessage | null = null;
+    const flush = () => {
+      if (!anchor || changed.length === 0) return;
+      const byId = new Map<string, ChatDocumentRef>();
+      for (const document of changed) {
+        const earlier = known.get(document.id);
+        byId.set(document.id, {
+          id: document.id,
+          title: document.title ?? earlier?.title,
+          slug: document.slug ?? earlier?.slug,
+        });
+      }
+      links.set(anchor, [...byId.values()]);
+    };
+    for (const message of props.messages) {
+      if (message.role === "user") {
+        flush();
+        changed = [];
+        anchor = null;
+        continue;
+      }
+      // A screen is a tile above the transcript, not a row in its flow.
+      if (message.role === "screen") continue;
+      if (message.documents?.length) changed.push(...message.documents);
+      if (isMessageShown(message)) anchor = message;
+    }
+    flush();
+    return links;
+  });
+
   /** Who a message is from, as its group header shows them, and the tag beside the name. */
   function senderOf(message: AIChatMessage): {
     name: string;
@@ -802,6 +852,34 @@ export function AIChatMessages(props: Props) {
     );
   }
 
+  /** Links under a turn to the documents it wrote or updated. */
+  function renderDocumentLinks(message: AIChatMessage) {
+    const documents = turnDocuments().get(message);
+    const href = props.documentHref;
+    if (!documents || !href) return null;
+    return (
+      <div class="mt-1 flex flex-wrap gap-1.5">
+        <For each={documents}>
+          {(document) => (
+            <a
+              href={href(document)}
+              class="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-100"
+            >
+              <Icon class="h-3.5 w-3.5 shrink-0 text-neutral-500" name="document" />
+              <span class="min-w-0 truncate font-medium text-primary-700">
+                {document.title ?? "Document"}
+              </span>
+              <Icon
+                class="h-3 w-3 shrink-0 text-neutral-400"
+                name="chevron-right-small"
+              />
+            </a>
+          )}
+        </For>
+      </div>
+    );
+  }
+
   /** The actions floating over a hovered message's top-right corner. */
   function renderToolbar(message: AIChatMessage) {
     const seq = message.seq;
@@ -871,6 +949,7 @@ export function AIChatMessages(props: Props) {
           </Show>
           {body}
           {renderThreadChip(message)}
+          {renderDocumentLinks(message)}
         </div>
         <Show when={actions}>{renderToolbar(message)}</Show>
       </div>

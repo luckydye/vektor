@@ -678,6 +678,14 @@ export interface Comment {
   } | null;
 }
 
+/** A document a tool call wrote or updated, for the link drawn under its turn. */
+export interface ChatDocumentRef {
+  id: string;
+  /** The title as the tool reported it, when it did. */
+  title?: string;
+  slug?: string;
+}
+
 export interface AIChatMessage {
   role:
     | "user"
@@ -709,6 +717,8 @@ export interface AIChatMessage {
   quiet?: boolean;
   /** A remote sub-agent's screen, on a `screen` message; live only during its turn. */
   screen?: { spaceId: string; sessionId: string; runner: string };
+  /** On a document-changing tool result: the documents it wrote or updated. */
+  documents?: ChatDocumentRef[];
   toolName?: string;
   toolCallId?: string;
   toolPhase?: "call" | "result";

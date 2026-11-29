@@ -120,6 +120,14 @@ export function BotChannelView() {
   });
 
   const [showEditor, setShowEditor] = createSignal(false);
+  // The editor edits the bot it was opened for, never whichever is shown next.
+  createEffect(
+    on(
+      () => channel()?.id,
+      () => setShowEditor(false),
+      { defer: true },
+    ),
+  );
   const agentsByRunner = useAgentRunnerAgents(showEditor);
 
   usePageTitle(() => channel()?.title);
@@ -264,27 +272,33 @@ export function BotChannelView() {
                     </ContextMenu>
                   </Show>
                 </div>
-                <ChatConversation
-                  chat={channelChat}
-                  class="flex-1"
-                  placeholder={`Message ${current().title}`}
-                  emptyTitle={`This is ${current().title}'s channel`}
-                  emptyHint={
-                    current().rolePrompt ??
-                    "Ask anything; everyone in the space sees the conversation."
-                  }
-                  readonlyReason={readonlyReason()}
-                  typing={
-                    current().running || channelChat.isGenerating()
-                      ? current().title
-                      : undefined
-                  }
-                  bot={bot()}
-                  authorOf={people.authorOf}
-                  threadOf={(seq) => threads().get(seq)}
-                  onOpenThread={(seq) => void openThread(seq)}
-                  roleProposals={roleProposals(current().id)}
-                />
+                {/* Keyed by session: the composer's attachments, undo history and
+                    scroll state must not carry over to the next bot. */}
+                <Show when={current().id} keyed>
+                  {() => (
+                    <ChatConversation
+                      chat={channelChat}
+                      class="flex-1"
+                      placeholder={`Message ${current().title}`}
+                      emptyTitle={`This is ${current().title}'s channel`}
+                      emptyHint={
+                        current().rolePrompt ??
+                        "Ask anything; everyone in the space sees the conversation."
+                      }
+                      readonlyReason={readonlyReason()}
+                      typing={
+                        current().running || channelChat.isGenerating()
+                          ? current().title
+                          : undefined
+                      }
+                      bot={bot()}
+                      authorOf={people.authorOf}
+                      threadOf={(seq) => threads().get(seq)}
+                      onOpenThread={(seq) => void openThread(seq)}
+                      roleProposals={roleProposals(current().id)}
+                    />
+                  )}
+                </Show>
               </div>
 
               <DockedPanel
@@ -305,22 +319,26 @@ export function BotChannelView() {
                           </div>
                         )}
                       </Show>
-                      <ChatConversation
-                        chat={threadChat}
-                        class="flex-1"
-                        placeholder="Reply…"
-                        emptyTitle="Start the thread"
-                        emptyHint={`${current().title} answers here, with the message above in mind.`}
-                        readonlyReason={readonlyReason()}
-                        typing={
-                          open().running || threadChat.isGenerating()
-                            ? current().title
-                            : undefined
-                        }
-                        bot={bot()}
-                        authorOf={people.authorOf}
-                        roleProposals={roleProposals(open().id)}
-                      />
+                      <Show when={open().id} keyed>
+                        {() => (
+                          <ChatConversation
+                            chat={threadChat}
+                            class="flex-1"
+                            placeholder="Reply…"
+                            emptyTitle="Start the thread"
+                            emptyHint={`${current().title} answers here, with the message above in mind.`}
+                            readonlyReason={readonlyReason()}
+                            typing={
+                              open().running || threadChat.isGenerating()
+                                ? current().title
+                                : undefined
+                            }
+                            bot={bot()}
+                            authorOf={people.authorOf}
+                            roleProposals={roleProposals(open().id)}
+                          />
+                        )}
+                      </Show>
                     </div>
                   )}
                 </Show>
