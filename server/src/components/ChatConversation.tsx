@@ -7,7 +7,12 @@ import { usePersistedState } from "#composeables/usePersistedState.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { spacePath } from "#utils/utils.ts";
-import { AIChatMessages, type RoleProposals } from "./AIChatMessages.tsx";
+import {
+  AIChatMessages,
+  formatCollapsedToolInput,
+  type RoleProposals,
+  toolLabel,
+} from "./AIChatMessages.tsx";
 import { Icon } from "./Icon.tsx";
 import { MessageInput } from "./MessageInput.tsx";
 import { RemoteScreen } from "./RemoteScreen.tsx";
@@ -25,6 +30,8 @@ interface Props {
   authorOf?: (authorId: string) => ChatAuthor | undefined;
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   onOpenThread?: (seq: number) => void;
+  /** Opens a document a turn wrote beside the chat. */
+  onOpenDocument?: (document: ChatDocumentRef) => void;
   /** The bot's name while it answers, for the line under the composer. */
   typing?: string;
   roleProposals?: RoleProposals;
@@ -98,6 +105,12 @@ export function ChatConversation(props: Props) {
     return { columns, rows: Math.ceil(count / columns) };
   });
   const [screenHeight, setScreenHeight] = createSignal(320);
+  /** The tool call a running round is on, so its command can be shown below. */
+  const runningTool = createMemo(() => {
+    if (!chat().isGenerating()) return null;
+    const last = chat().messages.at(-1);
+    return last?.role === "tool" && last.toolPhase === "call" ? last : null;
+  });
   const hasDraft = () =>
     !!chat().messageInput().trim() ||
     !!chat().messageInputEl()?.pendingAttachments().length;
@@ -208,6 +221,7 @@ export function ChatConversation(props: Props) {
         threadOf={props.threadOf}
         onOpenThread={props.onOpenThread}
         documentHref={documentHref}
+        onOpenDocument={props.onOpenDocument}
         canRevert={props.readonlyReason ? undefined : chat().canRevert}
         onRevert={(seq) => void revert(seq)}
         onLoadOlder={chat().hasMore() ? () => void chat().loadOlder() : undefined}
@@ -290,17 +304,39 @@ export function ChatConversation(props: Props) {
             </div>
           </div>
         </Show>
-        {/* Reserved even when empty, so the composer does not jump. */}
-        <div class="flex h-6 items-center gap-1.5 text-neutral-500 text-size-extra-small">
-          <Show when={props.typing}>
-            <span class="flex items-center gap-0.5 [&>.typing-dot]:h-1 [&>.typing-dot]:w-1">
-              <span class="typing-dot" />
-              <span class="typing-dot" style={{ "animation-delay": "160ms" }} />
-              <span class="typing-dot" style={{ "animation-delay": "320ms" }} />
-            </span>
-            <span>
-              <span class="font-semibold">{props.typing}</span> is answering…
-            </span>
+        {/* Reserved even when empty, so the composer does not jump: the turn's
+            running command lives here instead of scrolling the transcript. */}
+        <div class="flex h-6 items-center gap-1.5 overflow-hidden text-neutral-500 text-size-extra-small">
+          <Show
+            when={runningTool()}
+            fallback={
+              <Show when={props.typing}>
+                <span class="flex items-center gap-0.5 [&>.typing-dot]:h-1 [&>.typing-dot]:w-1">
+                  <span class="typing-dot" />
+                  <span class="typing-dot" style={{ "animation-delay": "160ms" }} />
+                  <span class="typing-dot" style={{ "animation-delay": "320ms" }} />
+                </span>
+                <span>
+                  <span class="font-semibold">{props.typing}</span> is answering…
+                </span>
+              </Show>
+            }
+          >
+            {(tool) => (
+              <>
+                <Icon
+                  class="h-3 w-3 shrink-0 animate-spin text-neutral-400"
+                  name="spinner"
+                />
+                <span class="shrink-0 font-medium">{toolLabel(tool().toolName)}</span>
+                <span
+                  class="min-w-0 truncate font-mono"
+                  title={formatCollapsedToolInput(tool(), chat().messages)}
+                >
+                  {formatCollapsedToolInput(tool(), chat().messages)}
+                </span>
+              </>
+            )}
           </Show>
         </div>
       </div>

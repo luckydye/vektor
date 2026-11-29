@@ -59,6 +59,7 @@ function update(id: string, patch: Partial<DockedWindowState>) {
 function register(
   id: string,
   opts?: Partial<Pick<DockedWindowState, "mode" | "side" | "width">>,
+  restoreOpen = true,
 ) {
   if (windows().has(id)) return;
   const state: DockedWindowState = {
@@ -73,7 +74,13 @@ function register(
   if (persisted) {
     queueMicrotask(() => {
       if (!windows().has(id)) return;
-      writeWindows((map) => map.set(id, persisted));
+      const current = windows().get(id);
+      writeWindows((map) =>
+        map.set(id, {
+          ...persisted,
+          open: restoreOpen ? persisted.open : (current?.open ?? false),
+        }),
+      );
     });
   }
 }
@@ -87,7 +94,9 @@ function open(
   id: string,
   opts?: Partial<Pick<DockedWindowState, "mode" | "side" | "width">>,
 ) {
-  register(id, opts);
+  // Opening registers the window; there is no earlier open state to restore,
+  // only a remembered size and position.
+  register(id, opts, false);
   update(id, { open: true });
 }
 

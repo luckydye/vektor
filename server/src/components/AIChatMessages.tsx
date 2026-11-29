@@ -52,6 +52,8 @@ interface Props {
   onRevert?: (seq: number) => void;
   /** Where a document a turn wrote or updated opens; unset draws no links. */
   documentHref?: (document: ChatDocumentRef) => string;
+  /** Opens a document beside the chat; a modified click still follows the link. */
+  onOpenDocument?: (document: ChatDocumentRef) => void;
   /** Offers older messages above the first. */
   onLoadOlder?: () => void;
   /** Shows the bot's role proposals, and lets an editor apply them. */
@@ -280,7 +282,7 @@ function formatToolPreview(
   return formatValuePreview(result);
 }
 
-function formatCollapsedToolInput(
+export function formatCollapsedToolInput(
   message: AIChatMessage,
   messages: readonly AIChatMessage[],
 ): string {
@@ -319,7 +321,7 @@ function groupToolRuns(messages: readonly AIChatMessage[]): Map<AIChatMessage, T
 }
 
 /** What a tool does, as a row's label: `search_documents` → "Search documents". */
-function toolLabel(name: string | undefined): string {
+export function toolLabel(name: string | undefined): string {
   if (!name) return "Tool";
   if (name === "bash") return "Command";
   const words = name.replace(/_/g, " ");
@@ -338,15 +340,33 @@ function toolIcon(name: string | undefined): IconName {
   return "function";
 }
 
-/** Tool labels in first-use order with repeat counts, e.g. `Command ×2, Search documents`. */
-function summarizeToolRun(run: ToolRun): string {
+/** What one kind of tool did, in plain words: `bash` ×4 → "Ran 4 commands". */
+function describeToolCalls(name: string | undefined, count: number): string {
+  const tool = name ?? "";
+  if (tool === "bash") return count === 1 ? "Ran a command" : `Ran ${count} commands`;
+  if (tool.startsWith("search_") || tool.startsWith("find_") || tool === "web_search")
+    return count === 1 ? "Searched" : `Searched ${count} times`;
+  if (/^(get|read|list)_/.test(tool))
+    return count === 1 ? "Read a document" : `Read ${count} documents`;
+  if (/^(create|update|edit|write)_/.test(tool))
+    return count === 1 ? "Edited a document" : `Edited ${count} documents`;
+  if (/^(delete|remove)_/.test(tool))
+    return count === 1 ? "Deleted a document" : `Deleted ${count} documents`;
+  if (tool === "upload_artifact")
+    return count === 1 ? "Uploaded a file" : `Uploaded ${count} files`;
+  const label = toolLabel(name);
+  return count === 1 ? label : `${label} ×${count}`;
+}
+
+/** A run of tool calls, as one plain-words line: `Ran 4 commands, Searched 2 times`. */
+function describeToolRun(run: ToolRun): string {
   const counts = new Map<string, number>();
   for (const { message } of run.items) {
-    const name = toolLabel(message.toolName);
+    const name = message.toolName ?? "";
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   return [...counts]
-    .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
+    .map(([name, count]) => describeToolCalls(name, count))
     .join(", ");
 }
 
@@ -637,24 +657,6 @@ export function AIChatMessages(props: Props) {
   let scrollAnimationFrame: number | null = null;
   let clearCopiedAssistantMessageTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const waitingState = createMemo(
-    (): { kind: "tool_executing"; tool: AIChatMessage } | { kind: "waiting" } | null => {
-      if (!props.isGenerating) return null;
-      const last = props.messages.at(-1);
-      if (last?.role === "tool" && last.toolPhase === "call") {
-        return { kind: "tool_executing", tool: last };
-      }
-      if (
-        last?.role === "assistant" ||
-        last?.role === "thinking" ||
-        last?.role === "status"
-      ) {
-        return null;
-      }
-      return { kind: "waiting" };
-    },
-  );
-
   const toolRuns = createMemo(() => groupToolRuns(props.messages));
 
   /** Only a run's first message renders; it draws the whole run. */
@@ -876,6 +878,20 @@ export function AIChatMessages(props: Props) {
           {(document) => (
             <a
               href={props.documentHref?.(document)}
+              onClick={(event) => {
+                const open = props.onOpenDocument;
+                if (
+                  !open ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                open(document);
+              }}
               class="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-100"
             >
               <Icon class="h-3.5 w-3.5 shrink-0 text-neutral-500" name="document" />
@@ -1096,7 +1112,7 @@ export function AIChatMessages(props: Props) {
   /** A tool's output, with a `$ command` line muted and stderr lines red. */
   function renderToolOutput(message: AIChatMessage) {
     return (
-      <pre class="max-h-80 overflow-auto whitespace-pre-wrap border-neutral-200 border-t bg-neutral-50 px-3 py-2 font-mono text-neutral-700 text-size-extra-small leading-relaxed">
+      <pre class="mx-2 mb-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-500/10 px-2.5 py-2 font-mono text-neutral-600 text-size-extra-small leading-relaxed">
         <For each={toolPreview(message).split("\n")}>
           {(line) => (
             <div
@@ -1105,7 +1121,7 @@ export function AIChatMessages(props: Props) {
                 "text-red-600": line.startsWith("stderr:"),
               }}
             >
-              {line || " "}
+              {line || " "}
             </div>
           )}
         </For>
@@ -1113,30 +1129,29 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /** One tool call as a row: what it did, its key input, and how it ended. */
+  /** One tool call inside an expanded run: what it did, its input, how it ended. */
   function renderToolRow(message: AIChatMessage, key: string) {
     const open = () => isToolMessageExpanded(key);
     return (
       <div class="min-w-0">
         <button
           type="button"
-          class="flex w-full min-w-0 items-center gap-2 px-3 pointer-coarse:py-2.5 py-1.5 text-left text-size-small transition-colors hover:bg-neutral-500/5"
+          class="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-neutral-500/5"
           onClick={() => toggleToolMessageExpanded(key)}
         >
           <Icon
-            class="h-3.5 w-3.5 shrink-0 text-neutral-500"
+            class="h-3.5 w-3.5 shrink-0 text-neutral-400"
             name={toolIcon(message.toolName)}
           />
-          <span class="shrink-0 font-medium text-neutral-800">
+          <span class="shrink-0 font-medium text-neutral-800 text-size-small">
             {toolLabel(message.toolName)}
           </span>
           <span class="min-w-0 flex-1 truncate font-mono text-neutral-500 text-size-extra-small">
             {collapsedToolInput(message)}
           </span>
-          <Icon
-            class={`h-3.5 w-3.5 shrink-0 ${message.isError ? "text-red-600" : "text-green-600"}`}
-            name={message.isError ? "cancel" : "confirmation"}
-          />
+          <Show when={message.isError}>
+            <Icon class="h-3.5 w-3.5 shrink-0 text-red-600" name="cancel" />
+          </Show>
           {chevron(open())}
         </button>
         <Show when={open()}>{renderToolOutput(message)}</Show>
@@ -1144,41 +1159,36 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /** A run of tool calls as one card; several fold behind a summary line. */
+  /**
+   * A run of tool calls as one quiet line, so the conversation reads as the
+   * answer rather than its plumbing; expanding it lists each call.
+   */
   function renderToolRun(run: () => ToolRun) {
     const failed = () => run().items.filter(({ message }) => message.isError).length;
+    const open = () => isToolMessageExpanded(run().key);
     return (
-      <div class="my-1 min-w-0 overflow-hidden rounded-lg border border-neutral-200 bg-neutral-10">
-        <Show
-          when={run().items.length > 1}
-          fallback={renderToolRow(run().items[0].message, run().items[0].key)}
+      <div class="my-1 min-w-0">
+        <button
+          type="button"
+          class="-ml-1.5 inline-flex max-w-full items-center gap-2 rounded-lg py-1 pr-1.5 pl-1.5 text-left text-neutral-500 text-size-small transition-colors hover:bg-neutral-500/5 hover:text-neutral-700 pointer-coarse:py-2"
+          onClick={() => toggleToolMessageExpanded(run().key)}
         >
-          <button
-            type="button"
-            class="flex w-full min-w-0 items-center gap-2 px-3 pointer-coarse:py-2.5 py-1.5 text-left text-size-small transition-colors hover:bg-neutral-500/5"
-            onClick={() => toggleToolMessageExpanded(run().key)}
-          >
-            <Icon class="h-3.5 w-3.5 shrink-0 text-neutral-500" name="function" />
-            <span class="shrink-0 font-medium text-neutral-800">
-              {run().items.length} tool calls
-            </span>
-            <span class="min-w-0 flex-1 truncate text-neutral-500">
-              {summarizeToolRun(run())}
-            </span>
-            <Show when={failed()}>
-              <span class="shrink-0 rounded-full bg-red-500/10 px-1.5 font-medium text-red-600 text-size-extra-small">
-                {failed()} failed
-              </span>
-            </Show>
-            {chevron(isToolMessageExpanded(run().key))}
-          </button>
-          <Show when={isToolMessageExpanded(run().key)}>
-            <div class="divide-y divide-neutral-200 border-neutral-200 border-t">
-              <Index each={run().items}>
-                {(item) => renderToolRow(item().message, item().key)}
-              </Index>
-            </div>
+          <Icon
+            class="h-3.5 w-3.5 shrink-0 text-neutral-400"
+            name={toolIcon(run().items[0].message.toolName)}
+          />
+          <span class="min-w-0 truncate font-medium">{describeToolRun(run())}</span>
+          <Show when={failed()}>
+            <span class="shrink-0 font-medium text-red-600">{failed()} failed</span>
           </Show>
+          {chevron(open())}
+        </button>
+        <Show when={open()}>
+          <div class="mt-1 mb-1.5 overflow-hidden rounded-xl border border-neutral-200/70 bg-neutral-10 p-1 shadow-xs">
+            <Index each={run().items}>
+              {(item) => renderToolRow(item().message, item().key)}
+            </Index>
+          </div>
         </Show>
       </div>
     );
@@ -1441,33 +1451,6 @@ export function AIChatMessages(props: Props) {
             </Show>
           )}
         </For>
-
-        <Show when={waitingState()?.kind === "tool_executing"}>
-          {(_) => {
-            const state = waitingState();
-            if (state?.kind !== "tool_executing") return null;
-            return (
-              <div class="pr-4 pl-18">
-                <div class="my-1 flex min-w-0 animate-message-slide-in items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-10 px-3 py-1.5 text-size-small">
-                  <Icon
-                    class="h-3.5 w-3.5 shrink-0 text-neutral-500"
-                    name={toolIcon(state.tool.toolName)}
-                  />
-                  <span class="shrink-0 font-medium text-neutral-800">
-                    {toolLabel(state.tool.toolName)}
-                  </span>
-                  <span class="min-w-0 flex-1 truncate font-mono text-neutral-500 text-size-extra-small">
-                    {collapsedToolInput(state.tool)}
-                  </span>
-                  <Icon
-                    class="h-3.5 w-3.5 shrink-0 animate-spin text-neutral-400"
-                    name="spinner"
-                  />
-                </div>
-              </div>
-            );
-          }}
-        </Show>
       </div>
 
       {/* One menu for the long press on any message: a bottom sheet on phones,

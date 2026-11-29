@@ -1333,6 +1333,16 @@ export function createCanvasController(
     return screenPointIn(event, cachedViewportRect);
   }
 
+  /**
+   * A docked panel can move without resizing — the sidebar collapsing, another
+   * docked panel opening — and the resize observer does not see that. Refresh
+   * before a gesture starts so its first coordinates are against the real rect.
+   */
+  function refreshViewportRect() {
+    const rect = dom.viewport?.getBoundingClientRect();
+    if (rect) cachedViewportRect = rect;
+  }
+
   const transform = () => buildTransform(state.camera, state.screen, FIT_REFERENCE);
 
   // --- camera ----------------------------------------------------------------
@@ -3064,6 +3074,7 @@ export function createCanvasController(
   }
 
   function startElementDrag(shape: CanvasShape, event: PointerEvent) {
+    refreshViewportRect();
     if (event.button !== 0) return;
     if (shape.locked) {
       event.preventDefault();
@@ -3128,6 +3139,7 @@ export function createCanvasController(
   }
 
   function startSelectionScale(selection: ScalableSelection, event: PointerEvent) {
+    refreshViewportRect();
     if (event.button !== 0) return;
     const { bounds } = selection;
     const shapes = selection.elements.flatMap((element) => {
@@ -3189,6 +3201,7 @@ export function createCanvasController(
 
   /** Starts a rotate on whichever store the element lives in. */
   function startRotation(element: CanvasElementHandle, event: PointerEvent) {
+    refreshViewportRect();
     const stroke = strokesById().get(element.id);
     if (stroke) return startStrokeRotation(stroke, event);
     const shape = shapesById().get(element.id);
@@ -3201,6 +3214,7 @@ export function createCanvasController(
     event: PointerEvent,
     handle: ResizeHandle = { x: 1, y: 1 },
   ) {
+    refreshViewportRect();
     const stroke = strokesById().get(element.id);
     if (stroke) return startStrokeResize(stroke, event);
     const shape = shapesById().get(element.id);
@@ -3778,6 +3792,7 @@ export function createCanvasController(
   }
 
   function handleViewportPointerDown(event: PointerEvent) {
+    refreshViewportRect();
     if (event.pointerType === "touch" && !event.isPrimary) return;
     // A click while presenting advances, like a clicker; nothing is editable.
     if (state.presenting) {
@@ -3879,6 +3894,7 @@ export function createCanvasController(
   }
 
   function handleViewportDoubleClick(event: MouseEvent) {
+    refreshViewportRect();
     // A double-click is an empty-canvas shortcut for text. A section title is
     // the exception: it opens that title for editing.
     if (state.activeTool === "draw") return;
@@ -4426,6 +4442,7 @@ export function createCanvasController(
   }
 
   function handleDragOver(event: DragEvent) {
+    refreshViewportRect();
     routeExtensionInput(
       "drop",
       event,
@@ -4436,6 +4453,7 @@ export function createCanvasController(
   }
 
   function handleDrop(event: DragEvent) {
+    refreshViewportRect();
     routeExtensionInput(
       "drop",
       event,
@@ -4478,6 +4496,7 @@ export function createCanvasController(
     // Always prevent the native context menu / iOS callout.
     event.preventDefault();
     if (!dom.viewport) return;
+    refreshViewportRect();
 
     // Don't open the menu when the draw tool is active.
     if (state.activeTool === "draw") return;

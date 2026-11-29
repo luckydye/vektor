@@ -20,6 +20,8 @@ import { extensions } from "#extensions/manager.ts";
 interface Props {
   spaceId: string;
   documentId?: string;
+  /** Fills its container instead of the viewport, for a docked panel. */
+  fill?: boolean;
 }
 
 /** The canvas room and load endpoint of one document, over the app's realtime client. */
@@ -83,7 +85,7 @@ export function CanvasView(props: Props) {
 
   return (
     <Show when={hasMounted()}>
-      <div class="h-screen max-md:h-(--app-height)">
+      <div class={props.fill ? "h-full" : "h-screen max-md:h-(--app-height)"}>
         <Canvas
           documentId={documentId()}
           spaceId={props.spaceId}

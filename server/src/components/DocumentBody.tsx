@@ -29,6 +29,8 @@ interface Props {
   properties: DocumentProperties;
   readonly: boolean;
   spaceId: string;
+  /** Fills its container instead of the viewport, for a docked panel. */
+  fill?: boolean;
 }
 
 const RichTextDocumentView: Component<Props> = (props) => (
@@ -81,7 +83,13 @@ const DatabaseView: Component<Props> = (props) => {
 };
 
 const documentViews: Readonly<Record<string, Component<Props>>> = {
-  canvas: (props) => <CanvasView documentId={props.documentId} spaceId={props.spaceId} />,
+  canvas: (props) => (
+    <CanvasView
+      documentId={props.documentId}
+      spaceId={props.spaceId}
+      fill={props.fill}
+    />
+  ),
   database: DatabaseView,
   repository: (props) => (
     <RepositoryView documentId={props.documentId} spaceId={props.spaceId} />

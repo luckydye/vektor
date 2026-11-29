@@ -70,10 +70,11 @@ export function DatabaseDocumentView(props: Props) {
   const [mounted, setMounted] = createSignal(false);
 
   onMount(() => {
-    const slot = document.querySelector<HTMLElement>("#document-toolbar-slot");
-    if (!slot) throw new Error("Database views need the document toolbar slot");
-    setToolbarSlot(slot);
     setMounted(true);
+    const slot = document.querySelector<HTMLElement>("#document-toolbar-slot");
+    // A database view without a toolbar slot still renders; it just has no
+    // switcher (e.g. a host that renders it without page chrome).
+    if (slot) setToolbarSlot(slot);
   });
   const [configuredViewIds, setConfiguredViewIds] = createSignal(
     parseConfiguredViewIds(props.viewConfig),

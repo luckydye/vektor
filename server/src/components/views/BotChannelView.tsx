@@ -1,13 +1,18 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import { canEdit } from "#acl/permissions.ts";
-import type { ChatSession } from "#api/client.ts";
+import type { ChatDocumentRef, ChatSession } from "#api/client.ts";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
 import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
 import { ChatConversation } from "#components/ChatConversation.tsx";
 import { ContextMenu, ContextMenuSeparator } from "#components/ContextMenu.tsx";
 import { ContextMenuItem } from "#components/ContextMenuItem.tsx";
 import { DockedPanel } from "#components/DockedPanel.tsx";
+import {
+  DOCUMENT_PANEL,
+  DOCUMENT_PANEL_DEFAULTS,
+  DocumentPanel,
+} from "#components/DocumentPanel.tsx";
 import { Icon } from "#components/Icon.tsx";
 import {
   useAgentRunnerAgents,
@@ -138,6 +143,22 @@ export function BotChannelView() {
   // Each side reacts only to the other changing, so neither can bounce back.
   const { open: openWindow, close: closeWindow, windows } = useDockedWindows();
   const panelOpen = () => windows().get(THREAD_PANEL)?.open ?? false;
+  /** The document a chip opened, shown beside the chat. */
+  const [panelDocument, setPanelDocument] = createSignal<ChatDocumentRef | null>(null);
+
+  function openDocument(reference: ChatDocumentRef) {
+    setPanelDocument(reference);
+    openWindow(DOCUMENT_PANEL, DOCUMENT_PANEL_DEFAULTS);
+  }
+
+  // Chips belong to the channel they were shown in.
+  createEffect(
+    on(
+      () => channel()?.id,
+      () => setPanelDocument(null),
+      { defer: true },
+    ),
+  );
   createEffect(
     on(
       () => searchParams.thread,
@@ -297,6 +318,7 @@ export function BotChannelView() {
                       authorOf={people.authorOf}
                       threadOf={(seq) => threads().get(seq)}
                       onOpenThread={(seq) => void openThread(seq)}
+                      onOpenDocument={openDocument}
                       roleProposals={roleProposals(channelId)}
                     />
                   )}
@@ -337,6 +359,7 @@ export function BotChannelView() {
                             }
                             bot={bot()}
                             authorOf={people.authorOf}
+                            onOpenDocument={openDocument}
                             roleProposals={roleProposals(threadId)}
                           />
                         )}
@@ -345,6 +368,16 @@ export function BotChannelView() {
                   )}
                 </Show>
               </DockedPanel>
+
+              <Show when={panelDocument()}>
+                {(reference) => (
+                  <Show when={currentSpace()}>
+                    {(space) => (
+                      <DocumentPanel reference={reference()} spaceId={space().id} />
+                    )}
+                  </Show>
+                )}
+              </Show>
 
               <BotEditorDialog
                 show={showEditor()}

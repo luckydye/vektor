@@ -32,6 +32,8 @@ interface Props {
   defaultMode?: "docked" | "floating";
   /** On mobile, render as a drawer on the right edge that a left swipe anywhere opens. */
   swipeToOpen?: boolean;
+  /** Content for the left side of the header, such as a view switcher. */
+  headerStart?: JSX.Element;
   /** Controls shown in the header, before the close button. */
   actions?: JSX.Element;
   children?: JSX.Element;
@@ -319,18 +321,35 @@ export function DockedPanel(props: Props) {
           class="docked-panel fixed z-50 flex flex-col overflow-hidden rounded-lg border border-neutral-100 bg-neutral-10 shadow-xl"
           style={overlayStyle()}
         >
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: the header is the drag surface; the close button inside it is the control. */}
-          <div
-            class="flex shrink-0 cursor-move select-none items-center gap-2 border-neutral-100 border-b bg-neutral-10 px-3 py-2.5"
-            onMouseDown={onDragStart}
-          >
-            <Icon class="h-3.5 w-3.5 shrink-0 text-neutral-400" name="drag-dots" />
-            <span class="flex-1 font-semibold text-neutral-800 text-size-medium">
-              {props.title}
-            </span>
-            <div class="panel-close flex items-center gap-0.5">
+          <div class="flex h-12 shrink-0 items-center gap-2 border-neutral-100 border-b px-2.5">
+            <Show when={props.headerStart}>
+              <div class="flex min-w-0 flex-1 items-center">{props.headerStart}</div>
+            </Show>
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: the title is the drag surface; the buttons beside it are controls. */}
+            <div
+              class="flex min-w-0 cursor-move select-none items-center gap-1.5"
+              classList={{
+                "flex-1": !props.headerStart,
+                "max-w-[45%] shrink-0": !!props.headerStart,
+              }}
+              onMouseDown={onDragStart}
+            >
+              <Icon class="h-3 w-3 shrink-0 text-neutral-300" name="drag-dots" />
+              <span
+                class="min-w-0 truncate font-semibold text-neutral-800 text-size-small"
+                title={props.title}
+              >
+                {props.title}
+              </span>
+            </div>
+            <div class="panel-close flex shrink-0 items-center gap-0.5">
               {props.actions}
-              <IconButton icon="cancel" label={t("Close")} onClick={onClose} />
+              <IconButton
+                icon="cancel"
+                label={t("Close")}
+                class="text-neutral-400"
+                onClick={onClose}
+              />
             </div>
           </div>
 
