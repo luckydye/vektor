@@ -360,6 +360,8 @@ export async function commandMcp(): Promise<void> {
     accessToken: token,
     ...(config().CLI_JOB_TOKEN ? { jobToken: config().CLI_JOB_TOKEN } : {}),
     connectedProviders: [],
+    // This process runs beside the agent, on the same machine and files.
+    localFiles: true,
   };
 
   const decoder = new TextDecoder();

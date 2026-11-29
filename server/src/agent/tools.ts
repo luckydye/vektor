@@ -5,6 +5,8 @@
  * which wraps them in JSON-RPC. Nothing here knows about JSON-RPC.
  */
 
+import { stat } from "node:fs/promises";
+import { basename } from "node:path";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { CANVAS_OPERATION_SCHEMA } from "#canvas/agent/schema.ts";
 import type { ChatSessionSummary, StoredChatMessage } from "#db/space/chatSessions.ts";
@@ -52,6 +54,11 @@ export type VektorMcpConfig = {
   connectedProviders?: string[];
   /** Every space the agent works in, `spaceId` included; set only when there are several. */
   spaces?: AgentSpace[];
+  /**
+   * Whether this process shares the agent's filesystem — the node's stdio MCP
+   * server does, the server's own processes do not.
+   */
+  localFiles?: boolean;
 };
 
 export function assertObject(value: unknown, label: string): Record<string, unknown> {
@@ -233,6 +240,9 @@ export async function listTools(config: VektorMcpConfig): Promise<McpTool[]> {
     },
   }));
 }
+
+/** Files larger than this are too much to read into memory for one upload. */
+const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
 
 async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
   return [
@@ -445,6 +455,37 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
         required: ["documentId", "properties"],
       },
     },
+    ...(config.localFiles
+      ? [
+          {
+            name: "upload_artifact",
+            description:
+              "Upload a file from this machine (a screenshot, image, video, PDF, …) to the current space. " +
+              "Returns {url, key, name, type, size}. Put the url in your reply: markdown ![description](url) shows an image " +
+              "inline, and [name](url) links any other file. Use this to send screenshots or generated files to the user, " +
+              "instead of inlining their contents.",
+            inputSchema: {
+              type: "object",
+              properties: {
+                path: {
+                  type: "string",
+                  description:
+                    "Absolute path of the local file to upload, e.g. /tmp/screenshot.png.",
+                },
+                filename: {
+                  type: "string",
+                  description: "Name to store it under. Defaults to the file's own name.",
+                },
+                contentType: {
+                  type: "string",
+                  description: "MIME type. Guessed from the file name when omitted.",
+                },
+              },
+              required: ["path"],
+            },
+          } satisfies McpTool,
+        ]
+      : []),
     {
       name: "run_workflow",
       description:
@@ -1216,6 +1257,29 @@ export async function callTool(
         ),
         Object.keys(properties),
       );
+    }
+    case "upload_artifact": {
+      if (!config.localFiles)
+        throw new Error("upload_artifact is only available to an agent on its own machine.");
+      const path = expectString(args, "path");
+      const info = await stat(path).catch(() => null);
+      if (!info?.isFile()) throw new Error(`No file at ${path}`);
+      if (info.size > MAX_ARTIFACT_BYTES)
+        throw new Error(
+          `File is ${Math.ceil(info.size / 1024 / 1024)} MB; uploads are limited to ${MAX_ARTIFACT_BYTES / 1024 / 1024} MB.`,
+        );
+      const filename = expectString(args, "filename", { optional: true }) ?? basename(path);
+      const file = Bun.file(path);
+      const contentType =
+        expectString(args, "contentType", { optional: true }) ||
+        file.type ||
+        "application/octet-stream";
+      const uploaded = (await uploadFile(config, {
+        filename,
+        contentBase64: Buffer.from(await file.arrayBuffer()).toString("base64"),
+        contentType,
+      })) as { key: string; url: string };
+      return { ...uploaded, name: filename, type: contentType, size: info.size };
     }
     case "run_workflow": {
       const documentId = expectString(args, "documentId");
