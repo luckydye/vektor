@@ -224,7 +224,7 @@ export function ChatConversation(props: Props) {
         onOpenDocument={props.onOpenDocument}
         canRevert={props.readonlyReason ? undefined : chat().canRevert}
         onRevert={(seq) => void revert(seq)}
-        onLoadOlder={chat().hasMore() ? () => void chat().loadOlder() : undefined}
+        onLoadOlder={chat().hasMore() ? chat().loadOlder : undefined}
         roleProposals={props.roleProposals}
       />
 

@@ -34,7 +34,7 @@ import {
 } from "#utils/clientStorage.ts";
 import { formatFileSize } from "#utils/utils.ts";
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 200;
 
 type UploadedAttachment = ChatAttachment & { url: string };
 

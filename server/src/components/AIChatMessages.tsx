@@ -54,8 +54,8 @@ interface Props {
   documentHref?: (document: ChatDocumentRef) => string;
   /** Opens a document beside the chat; a modified click still follows the link. */
   onOpenDocument?: (document: ChatDocumentRef) => void;
-  /** Offers older messages above the first. */
-  onLoadOlder?: () => void;
+  /** Loads the page of messages above the first, keeping the reader in place. */
+  onLoadOlder?: () => Promise<void>;
   /** Shows the bot's role proposals, and lets an editor apply them. */
   roleProposals?: RoleProposals;
 }
@@ -638,6 +638,8 @@ function EventFields(props: {
 /** Within this long, one author's messages share one header. */
 const GROUP_GAP_MS = 7 * 60_000;
 
+/** How close to the top, while scrolling up, older messages start loading. */
+const LOAD_OLDER_THRESHOLD = 160;
 /** How long a finger rests on a message before its menu opens. */
 const LONG_PRESS_MS = 500;
 /** How far a finger may drift before the press counts as a scroll. */
@@ -1241,13 +1243,69 @@ export function AIChatMessages(props: Props) {
    * must not read as the reader scrolling away.
    */
   let ownScroll = false;
+  let lastScrollTop = 0;
+  const [loadingOlder, setLoadingOlder] = createSignal(false);
+
+  /** Loads the page above the first, keeping the first visible message in place. */
+  async function loadOlderFromScroll() {
+    const loadOlder = props.onLoadOlder;
+    const container = messagesContainer;
+    if (!loadOlder || !container || loadingOlder()) return;
+
+    setLoadingOlder(true);
+    // Feed keyed rows keep the existing DOM nodes, so this row remains after the
+    // older page is prepended and tells us how far the content above it grew.
+    const anchor = container.querySelector<HTMLElement>(".animate-message-slide-in");
+    const anchorTop = anchor?.getBoundingClientRect().top;
+    try {
+      await loadOlder();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (anchor && anchorTop !== undefined) {
+        const moved = anchor.getBoundingClientRect().top - anchorTop;
+        if (moved !== 0) {
+          container.scrollTop += moved;
+          ownScroll = true;
+        }
+      }
+      lastScrollTop = container.scrollTop;
+    } catch {
+      // Leave the reader where they are; the next upward scroll retries.
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
+
+  // A page may render shorter than the viewport — tool calls count as log rows
+  // but fold into a single line — so there would be nothing to scroll. Keep
+  // loading older pages until the transcript overflows or runs out.
+  createEffect(() => {
+    props.messages.length;
+    loadingOlder();
+    if (!messagesContainer || loadingOlder() || !props.onLoadOlder) return;
+    if (
+      messagesContainer.scrollHeight <=
+      messagesContainer.clientHeight + LOAD_OLDER_THRESHOLD
+    ) {
+      void loadOlderFromScroll();
+    }
+  });
 
   function onMessagesScroll() {
+    const container = messagesContainer;
     if (ownScroll) {
       ownScroll = false;
+      if (container) lastScrollTop = container.scrollTop;
       return;
     }
+    if (!container) return;
+
+    const current = container.scrollTop;
+    const scrollingUp = current < lastScrollTop;
+    lastScrollTop = current;
     setShouldFollowMessages(isNearBottom());
+    if (scrollingUp && current < LOAD_OLDER_THRESHOLD) {
+      void loadOlderFromScroll();
+    }
   }
 
   function scheduleScrollToBottom() {
@@ -1302,6 +1360,7 @@ export function AIChatMessages(props: Props) {
     // push the newest messages below the fold.
     const resize = new ResizeObserver(follow);
     if (messagesContainer) resize.observe(messagesContainer);
+    lastScrollTop = messagesContainer?.scrollTop ?? 0;
     onCleanup(() => {
       resize.disconnect();
       messagesContainer?.removeEventListener("load", follow, true);
@@ -1335,19 +1394,6 @@ export function AIChatMessages(props: Props) {
               <p class="mt-1 text-neutral-500 text-size-small">{props.emptyHint}</p>
             </div>
           </div>
-        </Show>
-        <Show when={props.onLoadOlder}>
-          {(loadOlder) => (
-            <div class="text-center">
-              <button
-                type="button"
-                class="rounded-full px-3 py-1 text-neutral-500 text-size-small hover:bg-neutral-100"
-                onClick={() => loadOlder()()}
-              >
-                Show earlier messages
-              </button>
-            </div>
-          )}
         </Show>
         <Show when={props.sessionStartedAt}>
           <div class="text-center text-neutral-400 text-size-extra-small">
