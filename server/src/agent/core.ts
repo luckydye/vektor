@@ -10,14 +10,13 @@ import {
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
 import { getAIProvider } from "#db/space/aiConfig.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
-import { extensionCommand } from "./commands/extension.ts";
+import { runAgentCode } from "./code.ts";
 import { htmlTableToCsvCommand, htmlToCsvCommand } from "./commands/htmlToCsv.ts";
 import { integrationCommand } from "./commands/integration.ts";
 import systemPromptRaw from "./commands/recipes/system-prompt.txt" with { type: "text" };
 import { getRecipe, queryRecipes } from "./commands/recipes.ts";
 import { runtimeStubCommands } from "./commands/runtimeStubs.ts";
 import { createSandboxFetch } from "./commands/sandboxFetch.ts";
-import { uploadCommand } from "./commands/upload.ts";
 import { vektorCommand } from "./commands/vektor.ts";
 import { unzipCommand, zipCommand, zipinfoCommand } from "./commands/zip.ts";
 import { generateImage, generateImageTool } from "./imageGeneration.ts";
@@ -301,12 +300,43 @@ async function prepareAgentTurn(options: {
         name: "bash",
         description:
           "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
-          "Besides the usual utilities it has vektor (every Vektor tool, for scripted loops), upload, curl, jq, zip/unzip/zipinfo, html-to-markdown, extension, and the connected integrations' commands. " +
+          "Besides the usual utilities it has vektor (every Vektor tool, plus upload and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
+          "Use the javascript tool for JSON or data transforms beyond a simple filter. " +
           "Output past about 6000 characters is cut in the middle.",
         parameters: {
           type: "object",
           properties: { command: { type: "string" } },
           required: ["command"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "javascript",
+        description:
+          "Run JavaScript in a sandbox to transform data or script tool calls. Top-level await works; " +
+          "`return` a value to get it back as the result. Globals: `input` (the optional input value), " +
+          "`vektor(name, args)` calls any Vektor tool, `fetch(url, init)` (safe HTTP), and " +
+          "`readFile`/`readBytes`/`writeFile`/`listFiles`/`exists` use the bash workspace. " +
+          "All of these are async, so await them: `const text = await readFile(\"data.json\")`. " +
+          "`console.log` is captured. No imports, require, node or bun built-ins. Use this instead of jq " +
+          "for anything beyond a one-line filter.",
+        parameters: {
+          type: "object",
+          properties: {
+            code: {
+              type: "string",
+              description:
+                "JavaScript source. Use `await` and `return`; write files with `writeFile` when the result is large.",
+            },
+            input: {
+              type: ["object", "array", "string", "number", "boolean", "null"],
+              description:
+                "Optional JSON value available as `input` in the script. Prefer `vektor` for data that is already in Vektor.",
+            },
+          },
+          required: ["code"],
         },
       },
     },
@@ -530,7 +560,7 @@ export async function runAgentPrompt(options: {
           agentMessages.push({
             role: "user",
             content:
-              "Continue the requested task now. Use the available structured tools for Vektor and filesystem work, and bash for commands; do not only describe or plan the action. Otherwise provide a visible answer.",
+              "Continue the requested task now. Use the structured tools and javascript for Vektor and filesystem work, and bash for commands; do not only describe or plan the action. Otherwise provide a visible answer.",
           });
           continue;
         }
@@ -581,6 +611,19 @@ export async function runAgentPrompt(options: {
               result = output || "(no output)";
             }
             isError = res.exitCode !== 0;
+          } else if (toolCall.function.name === "javascript") {
+            const code = record.code;
+            if (typeof code !== "string" || !code.trim()) {
+              throw new Error('javascript requires a non-empty "code".');
+            }
+            result = await runAgentCode({
+              code,
+              data: record.input,
+              bash,
+              config: mcpConfig,
+              fetch,
+              signal,
+            });
           } else if (toolCall.function.name === "recipes") {
             const name = record.name;
             const search = record.search;
@@ -685,7 +728,6 @@ export function createAgentShell(
       unzipCommand,
       htmlToCsvCommand,
       htmlTableToCsvCommand,
-      uploadCommand(mcpConfigRef),
       vektorCommand(mcpConfigRef),
       ...(bootstrap?.integrationCommands ?? []).map((command) => {
         if (!bootstrap?.host) {
@@ -697,7 +739,6 @@ export function createAgentShell(
           userId: bootstrap.userId ?? null,
         });
       }),
-      extensionCommand(mcpConfigRef),
       ...runtimeStubCommands,
     ],
   });

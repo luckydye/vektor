@@ -1,24 +1,40 @@
 import { defineCommand } from "just-bash";
 import { callTool, isToolImage, listTools, type VektorMcpConfig } from "#agent/tools.ts";
+import { handleExtension } from "./extension.ts";
+import { handleUpload } from "./upload.ts";
 
 const usage =
   "usage: vektor <tool> [json-arguments]   (arguments are read from stdin when omitted)\n" +
-  "       vektor <tool> --help             (the tool's argument schema)\n";
+  "       vektor <tool> --help             (the tool's argument schema)\n" +
+  "       vektor upload <file> [-t content-type] [-d document-id]\n" +
+  "       vektor extension install <zip-file>\n" +
+  "       vektor extension init <name>\n";
 
 /** The structured Vektor tools, callable from scripts: the same registry, no second implementation. */
 export function vektorCommand(mcpConfigRef: { current: VektorMcpConfig }) {
   return defineCommand("vektor", async (args, ctx) => {
-    const [name, rawArguments] = args;
-    const tools = await listTools(mcpConfigRef.current);
+    const [name, ...rest] = args;
+
+    if (name === "upload") {
+      return handleUpload(rest, ctx, mcpConfigRef.current);
+    }
+    if (name === "extension") {
+      return handleExtension(rest, ctx, mcpConfigRef.current);
+    }
+
     if (!name || name === "--help") {
+      const tools = await listTools(mcpConfigRef.current);
       const list = tools.map((tool) => `  ${tool.name}  ${tool.description}\n`).join("");
       return { stdout: `${usage}\n${list}`, stderr: "", exitCode: name ? 0 : 2 };
     }
 
+    const tools = await listTools(mcpConfigRef.current);
     const tool = tools.find((candidate) => candidate.name === name);
     if (!tool) {
       return { stdout: "", stderr: `vektor: unknown tool "${name}"\n${usage}`, exitCode: 2 };
     }
+
+    const rawArguments = rest[0];
     if (rawArguments === "--help") {
       return {
         stdout: `${tool.description}\n${JSON.stringify(tool.inputSchema, null, 2)}\n`,

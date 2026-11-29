@@ -246,10 +246,10 @@ export const JOB_SCOPE = String.raw`
 `;
 
 /**
- * The job VM's prelude: the native text codecs, then the scope as globals.
- * `log` is the VM's own `__log`, which renews the inactivity deadline.
+ * The native text codecs every guest needs. Kept separate from the job scope so
+ * a smaller host (the agent's code tool) can use the codecs without the job API.
  */
-export const PRELUDE = String.raw`
+export const RUNTIME_PRELUDE = String.raw`
 (() => {
   const g = globalThis;
 
@@ -281,7 +281,16 @@ export const PRELUDE = String.raw`
   // is not one rather than silently truncating it.
   g.btoa = (input) => __b64Encode(String(input));
   g.atob = (input) => __b64Decode(String(input));
+})();
+`;
 
+/**
+ * The job VM's prelude: the native text codecs, then the scope as globals.
+ * `log` is the VM's own `__log`, which renews the inactivity deadline.
+ */
+export const PRELUDE = `${RUNTIME_PRELUDE}
+(() => {
+  const g = globalThis;
   const call = (name, ...args) =>
     name === "log" ? __log(args[0]) : __hostCall(name, ...args);
   Object.assign(g, (${JOB_SCOPE})(call));

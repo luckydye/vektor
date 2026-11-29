@@ -53,14 +53,16 @@ document tools — there is no dedicated database tool.
     {"documentId":"<rowId>","properties":{"status":"active","priority":"3"}}
 - Edit a cell: `update_document_properties` on the row with only the changed
   columns. Set a value to null to clear a cell.
-- Change many rows: loop in `bash`, reading rows and writing cells with
-  `vektor`:
-    vektor search_documents '{"parentId":"<dbId>","limit":500}' |
-      jq -r '.documents[] | [.id, .properties.title] | @tsv' |
-      while IFS=$'\t' read -r id title; do
-        id="$id" jq -nc '{documentId:env.id,properties:{status:"done"}}' |
-          vektor update_document_properties
-      done
+- Change many rows: the `javascript` tool loops over them and calls `vektor`:
+    const { results } = await vektor("search_documents", {
+      parentId: "<dbId>", limit: 500,
+    });
+    for (const row of results) {
+      await vektor("update_document_properties", {
+        documentId: row.id, properties: { status: "done" },
+      });
+    }
+    return results.length;
 - Rename a row: set the row's `title` property.
 - Delete a row: `delete_document` on the row id (archives it by default).
 - Remove a column: rewrite `_schema` without that column; optionally clear each

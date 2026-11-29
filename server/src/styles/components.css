@@ -269,15 +269,16 @@ details[open] .details-chevron {
   margin: 0.75rem 0;
   border-color: var(--color-neutral-200);
 }
+.markdown-content .markdown-table-scroll {
+  margin: 0.75rem 0;
+  overflow-x: auto;
+}
 .markdown-content table {
-  display: block;
   width: 100%;
   max-width: 100%;
-  margin: 0.75rem 0;
   border: 1px solid var(--color-neutral-200);
   border-collapse: separate;
   border-spacing: 0;
-  overflow-x: auto;
   table-layout: auto;
 }
 .markdown-content :is(th, td) {
@@ -289,6 +290,7 @@ details[open] .details-chevron {
   overflow: visible;
   overflow-wrap: normal;
   text-overflow: clip;
+  vertical-align: top;
   word-break: normal;
 }
 .markdown-content th {
@@ -301,10 +303,6 @@ details[open] .details-chevron {
 }
 .markdown-content tr:last-child > * {
   border-bottom: 0;
-}
-.markdown-content :is(th, td:first-child) {
-  width: 1%;
-  white-space: nowrap;
 }
 .markdown-content td code {
   overflow-wrap: anywhere;

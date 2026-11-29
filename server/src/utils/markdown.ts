@@ -22,6 +22,12 @@ import {
 const markdownRenderer = new marked.Renderer();
 markdownRenderer.html = ({ text }: { text: string }) => escapeHtml(text);
 
+// A table is the one block that can be wider than the column that holds it.
+// Wrap it so it can scroll sideways without stretching every chat message.
+const renderTable = markdownRenderer.table.bind(markdownRenderer);
+markdownRenderer.table = (token) =>
+  `<div class="markdown-table-scroll">${renderTable(token)}</div>`;
+
 function getDocumentReferenceId(href: string): string | null {
   if (href.startsWith("doc:")) return href.slice("doc:".length) || null;
   return href.match(/^\/[^/]+\/doc\/([^/?#]+)/)?.[1] ?? null;

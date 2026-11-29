@@ -638,7 +638,7 @@ describe("agent model loop", () => {
     await bash.fs.writeFile(filePath, "report body", "utf8");
 
     try {
-      const result = await bash.exec("upload report.txt -t text/plain -d document-1");
+      const result = await bash.exec("vektor upload report.txt -t text/plain -d document-1");
       expect(result.exitCode).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ url: "/uploads/report.txt" });
     } finally {
@@ -674,7 +674,7 @@ describe("agent model loop", () => {
     }, platform.fetch);
 
     try {
-      expect((await bash.exec("extension init test-extension")).exitCode).toBe(0);
+      expect((await bash.exec("vektor extension init test-extension")).exitCode).toBe(0);
       expect(
         (
           await bash.exec(
@@ -682,7 +682,7 @@ describe("agent model loop", () => {
           )
         ).exitCode,
       ).toBe(0);
-      const result = await bash.exec("extension install test-extension.zip");
+      const result = await bash.exec("vektor extension install test-extension.zip");
       expect(result.exitCode).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ id: "test-extension" });
     } finally {

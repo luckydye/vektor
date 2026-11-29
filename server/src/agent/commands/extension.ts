@@ -1,15 +1,16 @@
 import { posix } from "node:path";
-import { defineCommand } from "just-bash";
+import type { CommandContext, ExecResult } from "just-bash";
 import { installExtension, type VektorMcpConfig } from "#agent/tools.ts";
 import { extractManifest } from "#extensions/manifest.ts";
 
-const USAGE = "usage: extension install <zip-file> | extension init <name>\n";
+const USAGE =
+  "usage: vektor extension install <zip-file> | vektor extension init <name>\n";
 
 async function handleInstall(
   args: string[],
-  ctx: Parameters<Parameters<typeof defineCommand>[1]>[1],
+  ctx: CommandContext,
   mcpConfig: VektorMcpConfig,
-): ReturnType<Parameters<typeof defineCommand>[1]> {
+): Promise<ExecResult> {
   const [fileArg] = args;
   if (!fileArg) {
     return { stdout: "", stderr: USAGE, exitCode: 2 };
@@ -19,7 +20,7 @@ async function handleInstall(
   if (!(await ctx.fs.exists(filePath))) {
     return {
       stdout: "",
-      stderr: `extension: ${fileArg}: No such file or directory\n`,
+      stderr: `vektor extension install: ${fileArg}: No such file or directory\n`,
       exitCode: 1,
     };
   }
@@ -32,7 +33,7 @@ async function handleInstall(
   } catch (err) {
     return {
       stdout: "",
-      stderr: `extension install: invalid package: ${err instanceof Error ? err.message : String(err)}\n`,
+      stderr: `vektor extension install: invalid package: ${err instanceof Error ? err.message : String(err)}\n`,
       exitCode: 1,
     };
   }
@@ -54,8 +55,8 @@ async function handleInstall(
 
 async function handleInit(
   args: string[],
-  ctx: Parameters<Parameters<typeof defineCommand>[1]>[1],
-): ReturnType<Parameters<typeof defineCommand>[1]> {
+  ctx: CommandContext,
+): Promise<ExecResult> {
   const [nameArg] = args;
   if (!nameArg) {
     return { stdout: "", stderr: USAGE, exitCode: 2 };
@@ -65,7 +66,7 @@ async function handleInit(
   if (!/^[a-z0-9-]+$/.test(nameArg)) {
     return {
       stdout: "",
-      stderr: `extension init: name must be lowercase alphanumeric and hyphens only\n`,
+      stderr: `vektor extension init: name must be lowercase alphanumeric and hyphens only\n`,
       exitCode: 1,
     };
   }
@@ -115,16 +116,21 @@ export function deactivate(ctx) {
   };
 }
 
-export function extensionCommand(mcpConfigRef: { current: VektorMcpConfig }) {
-  return defineCommand("extension", async (args, ctx) => {
-    const [subcommand, ...rest] = args;
+export async function handleExtension(
+  args: string[],
+  ctx: CommandContext,
+  config: VektorMcpConfig,
+): Promise<ExecResult> {
+  const [subcommand, ...rest] = args;
 
-    if (subcommand === "install") {
-      return handleInstall(rest, ctx, mcpConfigRef.current);
-    }
-    if (subcommand === "init") {
-      return handleInit(rest, ctx);
-    }
-    return { stdout: "", stderr: USAGE, exitCode: 2 };
-  });
+  if (subcommand === "--help") {
+    return { stdout: USAGE, stderr: "", exitCode: 0 };
+  }
+  if (subcommand === "install") {
+    return handleInstall(rest, ctx, config);
+  }
+  if (subcommand === "init") {
+    return handleInit(rest, ctx);
+  }
+  return { stdout: "", stderr: USAGE, exitCode: 2 };
 }

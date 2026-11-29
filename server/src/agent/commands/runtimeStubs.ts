@@ -3,8 +3,8 @@ import { defineCommand } from "just-bash";
 /**
  * Stubs for runtimes the model reaches for out of habit (node, python, …)
  * that are NOT installed in the sandbox. Instead of a cryptic
- * "command not found", they redirect to shell pipelines and workflows, so the
- * agent recovers in a single step.
+ * "command not found", they point at the javascript tool, so the agent recovers
+ * in a single step.
  */
 function unavailableRuntime(name: string, hint: string) {
   return defineCommand(name, async () => ({
@@ -15,7 +15,7 @@ function unavailableRuntime(name: string, hint: string) {
 }
 
 const HINT =
-  "Shape text and JSON with jq, awk or sed; run JavaScript as a workflow (see the `workflow` recipe).";
+  "Use the javascript tool for JavaScript (it can read/write these files and call vektor); jq, awk and sed still work for simple pipelines.";
 
 export const runtimeStubCommands = [
   unavailableRuntime("node", HINT),

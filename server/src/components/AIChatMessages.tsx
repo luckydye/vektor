@@ -324,6 +324,7 @@ function groupToolRuns(messages: readonly AIChatMessage[]): Map<AIChatMessage, T
 export function toolLabel(name: string | undefined): string {
   if (!name) return "Tool";
   if (name === "bash") return "Command";
+  if (name === "javascript") return "Code";
   const words = name.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -331,7 +332,7 @@ export function toolLabel(name: string | undefined): string {
 /** An icon for the kind of thing a tool does, read from its name. */
 function toolIcon(name: string | undefined): IconName {
   if (!name) return "function";
-  if (name === "bash") return "source-code";
+  if (name === "bash" || name === "javascript") return "source-code";
   if (name.startsWith("search_") || name.startsWith("find_") || name === "web_search")
     return "search";
   if (/^(get|read|list)_/.test(name)) return "document";
@@ -344,6 +345,7 @@ function toolIcon(name: string | undefined): IconName {
 function describeToolCalls(name: string | undefined, count: number): string {
   const tool = name ?? "";
   if (tool === "bash") return count === 1 ? "Ran a command" : `Ran ${count} commands`;
+  if (tool === "javascript") return count === 1 ? "Ran code" : `Ran code ${count} times`;
   if (tool.startsWith("search_") || tool.startsWith("find_") || tool === "web_search")
     return count === 1 ? "Searched" : `Searched ${count} times`;
   if (/^(get|read|list)_/.test(tool))

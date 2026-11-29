@@ -19,22 +19,27 @@
 
 ## Runtime
 - Use the Vektor tools directly; never call them through `bash` for single
-  actions. Use `bash` only to run commands, or to script a loop when one result
-  feeds many calls (every row of a database, each uploaded file):
-  `vektor <tool> '<json>'` runs the same tools and prints their JSON result.
+  actions. Use `bash` only to run commands. When one result feeds many calls
+  (every row of a database, each uploaded file), script it with the
+  `javascript` tool and `vektor(name, args)`; `vektor <tool> '<json>'` in bash
+  runs the same tools when a shell pipeline is simpler.
 - Write text files with a quoted heredoc (`cat > notes.md <<'EOF'`), which needs
   no escaping.
-- `jq` has no `--arg`/`--argjson`; pass shell values as environment:
-  `id="$id" jq -nc '{documentId: env.id}'`.
-- The shell has no node/npm/bun/python. JavaScript runs as a workflow
-  (`workflow` recipe).
+- Use the `javascript` tool for JSON and data transforms: it can `return` a
+  value, call `vektor(name, args)`, and read/write the same files as `bash`
+  (`readFile`, `readBytes`, `writeFile`, `listFiles`, `exists`). Those helpers
+  are async — always `await` them. Keep jq for one-line filters; do not build
+  long jq programs.
+- The shell has no node/npm/bun/python, and the `javascript` tool has no
+  imports or Node built-ins.
 - zip/unzip/zipinfo work on the virtual filesystem only. List an archive with
   `zipinfo a.zip` (`unzip -l a.zip` fails). `zip` always recurses.
-- `upload <file>` returns JSON with `url` and `key`. Never share sandbox paths;
-  upload the deliverable and share its returned URL.
+- `vektor upload <file>` returns JSON with `url` and `key`. Never share sandbox
+  paths; upload the deliverable and share its returned URL.
 - Use `curl` + `html-to-markdown` for web pages.
-- `extension init <name>` creates an action-only scaffold.
-  `extension install <zip>` installs it. Never install unless explicitly asked.
+- `vektor extension init <name>` creates an action-only scaffold.
+  `vektor extension install <zip>` installs it. Never install unless explicitly
+  asked.
 
 ## Recipes
 - Call `recipes` with no arguments to list all, `{"name":"..."}` to fetch one,

@@ -9,7 +9,7 @@ keywords: header, image, cover, poster, artwork, upload, document
    it with `curl`, save the original image—not a search-result thumbnail—to a
    local file.
 3. Follow the `upload` recipe, then upload the local image:
-   upload poster.jpg
+   vektor upload poster.jpg
 4. Copy the returned `url` into the document's `headerImage` property:
    {"documentId":"<document-id>","properties":{"headerImage":"<uploaded-url>"}}
    Use `update_document_properties` for this call. Do not PATCH an undocumented top-level `headerImage` field.

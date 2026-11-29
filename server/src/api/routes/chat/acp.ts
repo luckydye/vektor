@@ -135,7 +135,7 @@ function tryParseJson(s: string): unknown {
 }
 
 function getToolKind(toolName: string): string {
-  if (toolName === "bash") return "execute";
+  if (toolName === "bash" || toolName === "javascript") return "execute";
   if (
     toolName.startsWith("get_") ||
     toolName.startsWith("read_") ||

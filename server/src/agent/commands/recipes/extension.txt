@@ -210,7 +210,7 @@ Zip from inside the extension directory so `manifest.json` is at the ZIP root:
 cd my-ext
 zip ../my-ext.zip .
 zipinfo ../my-ext.zip
-extension install ../my-ext.zip
+vektor extension install ../my-ext.zip
 ```
 
 Run `zipinfo` before installation. The listing must show `manifest.json` and
