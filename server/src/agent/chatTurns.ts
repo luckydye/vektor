@@ -132,15 +132,31 @@ export type ChatPost = {
 
 /**
  * Appends a user row (and its additional context, as a row only the model
- * reads). `round` resolves once the round that answers it has started.
+ * reads). Resolves once the round that answers it has started.
+ *
+ * A post that arrives while a round runs is held until that round's reply is
+ * written, so the log reads in the order things were answered: the reply to
+ * what came before, then the post, then its own reply. The caller does not
+ * wait for that: a streaming response starts at once and simply begins later.
  */
-export async function postChatMessage(
+export function postChatMessage(
   platform: Platform,
   session: StoredChatSession,
   post: ChatPost,
   /** The poster's job token; a private session's rounds run with it. */
   jobToken: string,
-): Promise<{ seq: number; round: Promise<ChatRound> }> {
+): Promise<ChatRound> {
+  const running = loops.get(loopKey(session.spaceId, session.id))?.round;
+  const after = running && !running.done ? running.promise : Promise.resolve();
+  return after.then(() => appendPost(platform, session, post, jobToken));
+}
+
+async function appendPost(
+  platform: Platform,
+  session: StoredChatSession,
+  post: ChatPost,
+  jobToken: string,
+): Promise<ChatRound> {
   const store = await openSpaceStore(platform, session.spaceId);
   const [seq] = await appendChatMessages(store, session.id, [
     {
@@ -167,7 +183,7 @@ export async function postChatMessage(
         ]
       : []),
   ]);
-  return { seq, round: waitForRound(platform, session, seq, jobToken) };
+  return waitForRound(platform, session, seq, jobToken);
 }
 
 /** An event from an outside service, posted to a session. */
@@ -450,7 +466,8 @@ function toModelMessage(
     const name = authorName(row, names);
     content = `${name}: ${row.content}`;
     const data = row.metadata.event?.data;
-    if (data !== undefined) content += `\n\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``;
+    if (data !== undefined)
+      content += `\n\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``;
     // The batch being answered states where each poster is.
     const { documentId, timeZone } = row.metadata;
     if (facts && (documentId || timeZone)) {
@@ -600,7 +617,10 @@ function rowsFromEvents(events: AgentEvent[]): NewChatMessage[] {
 }
 
 /** A server turn's model messages as rows, tool results labelled for the UI. */
-function rowsFromMessages(messages: ChatMessage[], events: AgentEvent[]): NewChatMessage[] {
+function rowsFromMessages(
+  messages: ChatMessage[],
+  events: AgentEvent[],
+): NewChatMessage[] {
   const failed = new Set(
     events.flatMap((event) =>
       event.type === "tool_result" && event.isError ? [event.toolCallId] : [],
@@ -612,8 +632,15 @@ function rowsFromMessages(messages: ChatMessage[], events: AgentEvent[]): NewCha
     ),
   );
   return messages.flatMap((message): NewChatMessage[] => {
-    const { role, content, tool_calls, tool_call_id, thinking, images, imageAttachments } =
-      message;
+    const {
+      role,
+      content,
+      tool_calls,
+      tool_call_id,
+      thinking,
+      images,
+      imageAttachments,
+    } = message;
     if (role === "system") return [];
     return [
       {
@@ -695,7 +722,8 @@ async function runRound(
         onEvent: (event) => emitRoundEvent(round, event),
       });
       written = rowsFromEvents(round.events);
-      if (written.length === 0) written = [{ role: "assistant", content: result.content }];
+      if (written.length === 0)
+        written = [{ role: "assistant", content: result.content }];
     } else {
       const isPrivate = session.visibility === "private";
       const [userProfile, integrations, provider, sections] = await Promise.all([
@@ -707,7 +735,9 @@ async function runRound(
       const messages = await hydrateMessageImages(
         platform,
         spaceId,
-        history.map((row) => toModelMessage(row, names, row.seq > session.repliedThroughSeq)),
+        history.map((row) =>
+          toModelMessage(row, names, row.seq > session.repliedThroughSeq),
+        ),
       );
       const result = await runAgentInWorker(platform, {
         chatId: session.id,
@@ -806,7 +836,9 @@ async function compactMemory(
     for (const [index, row] of rows.entries()) {
       total += row.content.length;
       if (total < MEMORY_BUDGET_CHARS / 2) continue;
-      const next = rows.findIndex((candidate, at) => at > index && isAnsweredRow(candidate));
+      const next = rows.findIndex(
+        (candidate, at) => at > index && isAnsweredRow(candidate),
+      );
       if (next !== -1 && next <= limit) end = next - 1;
       break;
     }

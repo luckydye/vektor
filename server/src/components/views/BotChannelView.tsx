@@ -23,6 +23,8 @@ import {
 } from "#composeables/useChatSession.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
+import { useIsMobile } from "#composeables/useIsMobile.ts";
+import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 
@@ -39,7 +41,9 @@ const THREAD_PANEL_DEFAULTS = { side: "right", width: 400 } as const;
 
 /** Closes the menu an item was picked from. */
 function closeMenu(event: Event) {
-  (event.currentTarget as Element).dispatchEvent(new CustomEvent("exit", { bubbles: true }));
+  (event.currentTarget as Element).dispatchEvent(
+    new CustomEvent("exit", { bubbles: true }),
+  );
 }
 
 /** A bot's channel: its timeline and composer, and a thread beside it. */
@@ -51,6 +55,8 @@ export function BotChannelView() {
   const channels = useBotChannels();
   const people = useChatPeople();
   const actions = useBotActions();
+  const isMobile = useIsMobile();
+  const viewport = useVisualViewport();
 
   const channel = createMemo(
     () => channels()?.find((candidate) => candidate.id === params.sessionId) ?? null,
@@ -64,7 +70,9 @@ export function BotChannelView() {
   });
   const threads = useChatThreads(() => channel()?.id ?? null);
   const thread = createMemo(
-    () => [...threads().values()].find((candidate) => candidate.id === searchParams.thread) ?? null,
+    () =>
+      [...threads().values()].find((candidate) => candidate.id === searchParams.thread) ??
+      null,
   );
   const role = () => currentSpace()?.userRole;
   const mayEdit = () => canEdit(role());
@@ -99,7 +107,9 @@ export function BotChannelView() {
     // Against the role it was made against, where that is known.
     changes: (proposal) =>
       roleChanges(
-        proposal.previous !== undefined ? proposal.previous : (channel()?.rolePrompt ?? null),
+        proposal.previous !== undefined
+          ? proposal.previous
+          : (channel()?.rolePrompt ?? null),
         proposal.rolePrompt,
       ),
     status: (proposal) => roleProposalStatus(proposal, channel()?.rolePrompt ?? null),
@@ -124,14 +134,16 @@ export function BotChannelView() {
       (threadId) => {
         // After the first registration, which restores the remembered state in a
         // microtask of its own and would otherwise close the panel again.
-        if (threadId) queueMicrotask(() => openWindow(THREAD_PANEL, THREAD_PANEL_DEFAULTS));
+        if (threadId)
+          queueMicrotask(() => openWindow(THREAD_PANEL, THREAD_PANEL_DEFAULTS));
         else if (panelOpen()) closeWindow(THREAD_PANEL);
       },
     ),
   );
   createEffect(
     on(panelOpen, (isOpen, wasOpen) => {
-      if (wasOpen && !isOpen && searchParams.thread) setSearchParams({ thread: undefined });
+      if (wasOpen && !isOpen && searchParams.thread)
+        setSearchParams({ thread: undefined });
       // Remembered as open from an earlier visit, but no thread is picked.
       if (isOpen && !searchParams.thread) closeWindow(THREAD_PANEL);
     }),
@@ -157,7 +169,21 @@ export function BotChannelView() {
   }
 
   return (
-    <div class="relative flex h-dvh flex-col overflow-hidden max-md:h-(--app-height)">
+    <div
+      class="relative flex h-dvh flex-col overflow-hidden max-md:h-(--app-height)"
+      // `--app-height` is the layout viewport, which an on-screen keyboard
+      // covers; on mobile the view fits the visible part so the composer stays
+      // above it. iOS pans the page by `offsetTop` to the focused field, so the
+      // view follows along.
+      style={
+        isMobile()
+          ? {
+              height: `calc(${viewport().height}px - env(safe-area-inset-top))`,
+              transform: `translateY(${viewport().offsetTop}px)`,
+            }
+          : undefined
+      }
+    >
       <inset-view class="flex min-h-0 flex-1 md:mr-(--inset-right) md:ml-(--inset-left)">
         <Show
           when={channel()}
@@ -175,7 +201,9 @@ export function BotChannelView() {
                     avatar={current().avatar}
                     class="h-6 w-6 rounded-full text-size-small"
                   />
-                  <span class="shrink-0 font-semibold text-neutral-900">{current().title}</span>
+                  <span class="shrink-0 font-semibold text-neutral-900">
+                    {current().title}
+                  </span>
                   <Show when={current().managedBy}>
                     <span
                       class="shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
@@ -227,7 +255,10 @@ export function BotChannelView() {
                           void deleteBot();
                         }}
                       >
-                        <Icon name="delete-entry" class="h-4 w-4 flex-none text-red-600" />
+                        <Icon
+                          name="delete-entry"
+                          class="h-4 w-4 flex-none text-red-600"
+                        />
                         <span class="text-red-600">Delete bot</span>
                       </ContextMenuItem>
                     </ContextMenu>
@@ -238,10 +269,15 @@ export function BotChannelView() {
                   class="flex-1"
                   placeholder={`Message ${current().title}`}
                   emptyTitle={`This is ${current().title}'s channel`}
-                  emptyHint={current().rolePrompt ?? "Ask anything; everyone in the space sees the conversation."}
+                  emptyHint={
+                    current().rolePrompt ??
+                    "Ask anything; everyone in the space sees the conversation."
+                  }
                   readonlyReason={readonlyReason()}
                   typing={
-                    current().running || channelChat.isGenerating() ? current().title : undefined
+                    current().running || channelChat.isGenerating()
+                      ? current().title
+                      : undefined
                   }
                   bot={bot()}
                   authorOf={people.authorOf}
@@ -263,7 +299,9 @@ export function BotChannelView() {
                       <Show when={threadRoot()}>
                         {(root) => (
                           <div class="shrink-0 border-neutral-100 border-b bg-neutral-50 px-4 py-2 text-neutral-600 text-size-small">
-                            <div class="line-clamp-4 whitespace-pre-wrap">{root().content}</div>
+                            <div class="line-clamp-4 whitespace-pre-wrap">
+                              {root().content}
+                            </div>
                           </div>
                         )}
                       </Show>

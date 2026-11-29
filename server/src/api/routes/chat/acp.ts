@@ -349,7 +349,10 @@ function requireStringParam(params: Record<string, unknown>, name: string): stri
   return value;
 }
 
-function optionalStringParam(params: Record<string, unknown>, name: string): string | null {
+function optionalStringParam(
+  params: Record<string, unknown>,
+  name: string,
+): string | null {
   const value = params[name] ?? null;
   if (value !== null && typeof value !== "string") {
     throw badRequestResponse(`params.${name} must be a string`);
@@ -381,7 +384,8 @@ async function requireNodeAgent(
   const runner = (await agentRunners(platform, { spaceId, userId })).find(
     (candidate) => candidate.name === node,
   );
-  if (!runner) throw badRequestResponse(`No node or runner "${node}" can run agents for you`);
+  if (!runner)
+    throw badRequestResponse(`No node or runner "${node}" can run agents for you`);
   if (!agent) throw badRequestResponse("params.nodeAgent is required with params.node");
   if (!runner.description.agents.includes(agent)) {
     throw badRequestResponse(`"${node}" has no "${agent}" agent`);
@@ -408,7 +412,7 @@ async function newSession(
 
   if (parentSessionId) {
     if (visibility !== "space") {
-      throw badRequestResponse("A thread needs params.visibility \"space\"");
+      throw badRequestResponse('A thread needs params.visibility "space"');
     }
     const rootSeq = params.threadRootSeq;
     if (typeof rootSeq !== "number" || !Number.isSafeInteger(rootSeq)) {
@@ -598,7 +602,7 @@ export const POST: ApiRouteHandler = (context) =>
           return badRequestResponse("Chats on a node take no image attachments");
         }
 
-        const { round } = await postChatMessage(
+        const round = postChatMessage(
           platform,
           session,
           {

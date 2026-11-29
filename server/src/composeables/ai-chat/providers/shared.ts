@@ -36,21 +36,23 @@ export async function* parseSSEStream(
   }
 }
 
+/** An ACP request whose stream has not been read yet. */
+export type AcpStream = { requestId: string; response: Response };
+
 /**
- * Sends a streaming JSON-RPC request to the ACP endpoint and maps the
- * `session/update` notifications it streams back to agent events.
+ * Sends a streaming JSON-RPC request to the ACP endpoint.
  *
- * `session/prompt` starts a turn in a server-side session and streams it;
- * `session/load` attaches to the session's running turn, replaying it so far.
+ * `session/prompt` posts a message to a server-side session and streams the
+ * round answering it; `session/load` attaches to the session's running round.
+ * Either replays the round from its start, so the stream may be read later.
  * The server holds the conversation; a prompt carries only the new message.
  */
-export async function fetchStreamingCompletion(options: {
+export async function openAcpStream(options: {
   url: string;
   method: "session/prompt" | "session/load";
   params: { sessionId: string; spaceId: string } & Record<string, unknown>;
-  onEvent?: (event: AgentEvent) => void;
   signal?: AbortSignal;
-}): Promise<{ stopReason: string }> {
+}): Promise<AcpStream> {
   const requestId = crypto.randomUUID();
 
   const response = await fetch(options.url, {
@@ -70,7 +72,15 @@ export async function fetchStreamingCompletion(options: {
     throw new Error(`ACP error ${response.status}: ${await response.text()}`);
   }
   if (!response.body) throw new Error("No response body");
+  return { requestId, response };
+}
 
+/** Reads an ACP stream, mapping its `session/update` notifications to agent events. */
+export async function readAcpStream(
+  { requestId, response }: AcpStream,
+  onEvent: (event: AgentEvent) => void,
+): Promise<{ stopReason: string }> {
+  if (!response.body) throw new Error("No response body");
   let stopReason = "end_turn";
   const toolNames = new Map<string, string>();
 
@@ -97,7 +107,7 @@ export async function fetchStreamingCompletion(options: {
     if (!update) continue;
 
     const event = parseAcpUpdate(update, toolNames);
-    if (event) options.onEvent?.(event);
+    if (event) onEvent(event);
   }
 
   return { stopReason };

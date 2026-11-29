@@ -1,9 +1,13 @@
-import type { Accessor } from "solid-js";
+import { type Accessor, createSignal } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
 import type { AgentEvent } from "#agent/core.ts";
 import { type AIChatMessage, api } from "#api/client.ts";
-import { fetchStreamingCompletion } from "./ai-chat/providers/shared.ts";
+import {
+  type AcpStream,
+  openAcpStream,
+  readAcpStream,
+} from "./ai-chat/providers/shared.ts";
 
 type MessageIndex = { value: number | null };
 
@@ -177,35 +181,115 @@ export function useAIChat(options: {
     options.scrollToBottomIfFollowing();
   }
 
+  /**
+   * A message sent while a round streams. It is posted at once, so the server
+   * answers it in its next round together with anything else sent meanwhile;
+   * its stream, which replays that round, is read once the current one ends.
+   */
+  let queuedStream: { stream: Promise<AcpStream>; controller: AbortController } | null =
+    null;
+  /**
+   * What the queued messages say, shown until the transcript has them. The
+   * server appends a queued message only once the reply it waited for is
+   * written, so it is matched by text among rows newer than when it was sent.
+   */
+  const [queuedPosts, setQueuedPosts] = createSignal<
+    Array<{ text: string; afterSeq: number }>
+  >([]);
+  const queued = () => queuedPosts().map((post) => post.text);
+  const setQueued = (list: []) => setQueuedPosts(list);
+
+  /** Drops the queued messages the transcript now shows. */
+  function settleQueued() {
+    const rows = options.messages().filter((message) => message.role === "user");
+    setQueuedPosts((posts) =>
+      posts.filter(
+        (post) =>
+          !rows.some(
+            (row) =>
+              row.seq !== undefined &&
+              row.seq > post.afterSeq &&
+              row.content === post.text,
+          ),
+      ),
+    );
+  }
+
+  function newestSeq(): number {
+    return options
+      .messages()
+      .reduce((max, message) => Math.max(max, message.seq ?? 0), 0);
+  }
+
+  function open(
+    method: "session/prompt" | "session/load",
+    params: Record<string, unknown> & { sessionId: string; spaceId: string },
+    signal: AbortSignal,
+  ) {
+    return openAcpStream({ url: "/api/v1/chat/acp", method, params, signal });
+  }
+
+  /** Drops a queued stream; what it posted stays posted and is answered all the same. */
+  function discardQueued() {
+    queuedStream?.controller.abort();
+    queuedStream = null;
+    setQueued([]);
+  }
+
   /** Streams a turn of the current session into the transcript. */
   async function streamTurn(
     method: "session/prompt" | "session/load",
     params: Record<string, unknown>,
+    queuedText?: string,
   ) {
     const sessionId = options.currentSessionId();
     const spaceId = options.currentSpaceId();
-    if (options.isGenerating() || !sessionId || !spaceId) return;
+    if (!sessionId || !spaceId) return;
+    if (options.isGenerating()) {
+      if (method !== "session/prompt") return;
+      // Every queued message lands in the same next round; only the newest stream is read.
+      queuedStream?.controller.abort();
+      const controller = new AbortController();
+      const stream = open(method, { sessionId, spaceId, ...params }, controller.signal);
+      // Read, and its failure reported, once the current round ends.
+      stream.catch(() => {});
+      queuedStream = { stream, controller };
+      if (queuedText) {
+        const afterSeq = newestSeq();
+        setQueuedPosts((list) => [...list, { text: queuedText, afterSeq }]);
+      }
+      return;
+    }
+    const controller = new AbortController();
+    await readTurn(
+      sessionId,
+      open(method, { sessionId, spaceId, ...params }, controller.signal),
+      controller,
+    );
+  }
+
+  async function readTurn(
+    sessionId: string,
+    stream: Promise<AcpStream>,
+    controller: AbortController,
+  ) {
     options.setIsGenerating(true);
-    abortController = new AbortController();
+    abortController = controller;
     const responseStartIndex = options.messages().length;
     const assistantMessageIndex: MessageIndex = { value: null };
     const thinkingMessageIndex: MessageIndex = { value: null };
 
     try {
-      await fetchStreamingCompletion({
-        url: "/api/v1/chat/acp",
-        method,
-        params: { sessionId, spaceId, ...params },
-        onEvent: (event) =>
-          applyStreamEvent(
-            event,
-            assistantMessageIndex,
-            thinkingMessageIndex,
-            responseStartIndex,
-          ),
-        signal: abortController.signal,
-      });
+      await readAcpStream(await stream, (event) =>
+        applyStreamEvent(
+          event,
+          assistantMessageIndex,
+          thinkingMessageIndex,
+          responseStartIndex,
+        ),
+      );
       await options.refreshCurrentSession();
+      settleQueued();
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
         const errorMessage =
@@ -223,6 +307,20 @@ export function useAIChat(options: {
       options.setIsGenerating(false);
       options.scrollToBottomIfFollowing();
     }
+
+    const next = queuedStream;
+    queuedStream = null;
+    if (!next) {
+      // Nothing left to answer them; whatever the transcript lacks is not coming.
+      setQueued([]);
+      return;
+    }
+    if (options.currentSessionId() !== sessionId) {
+      next.controller.abort();
+      setQueued([]);
+      return;
+    }
+    await readTurn(sessionId, next.stream, next.controller);
   }
 
   async function completeResponse(
@@ -231,14 +329,18 @@ export function useAIChat(options: {
     imageAttachments: ImageChatAttachment[] = [],
     attachments: ChatAttachment[] = [],
   ) {
-    await streamTurn("session/prompt", {
-      documentId: options.documentId() || undefined,
-      prompt: [{ type: "text", text: userMessage }],
-      imageAttachments,
-      attachments,
-      additionalContext: additionalContext || undefined,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
+    await streamTurn(
+      "session/prompt",
+      {
+        documentId: options.documentId() || undefined,
+        prompt: [{ type: "text", text: userMessage }],
+        imageAttachments,
+        attachments,
+        additionalContext: additionalContext || undefined,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      },
+      userMessage,
+    );
   }
 
   /** Attach to the turn the server is running in the current session. */
@@ -261,5 +363,7 @@ export function useAIChat(options: {
     completeResponse,
     reconnectSession,
     cancelGeneration,
+    queued,
+    discardQueued,
   };
 }

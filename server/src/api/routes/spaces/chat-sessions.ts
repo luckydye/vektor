@@ -183,7 +183,7 @@ export const POST: ApiRouteHandler = (context) =>
     });
 
     if (task) {
-      const { round } = await postChatMessage(
+      postChatMessage(
         platform,
         bot,
         {
@@ -194,8 +194,7 @@ export const POST: ApiRouteHandler = (context) =>
           fromBot: parent.id,
         },
         jobToken,
-      );
-      round.catch((error) =>
+      ).catch((error) =>
         appLogger.error("Managed bot task failed", {
           spaceId,
           sessionId: bot.id,

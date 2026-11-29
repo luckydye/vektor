@@ -16,8 +16,6 @@ import {
   MAX_CONSECUTIVE_BOT_MESSAGES,
 } from "#db/space/chatSessions.ts";
 import { appLogger } from "#observability/logger.ts";
-import { sendSyncEvent } from "#realtime/events.ts";
-import { realtimeTopics } from "#realtime/protocol.ts";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -55,10 +53,12 @@ export const GET: ApiRouteHandler = (context) =>
     );
     return jsonResponse({
       // Inline images are the model's; the UI shows the uploads they came from.
-      messages: messages.map(({ metadata: { images: _images, ...metadata }, ...row }) => ({
-        ...row,
-        metadata,
-      })),
+      messages: messages.map(
+        ({ metadata: { images: _images, ...metadata }, ...row }) => ({
+          ...row,
+          metadata,
+        }),
+      ),
       hasMore: messages.length === limit,
     });
   }, "Failed to list chat messages");
@@ -109,7 +109,9 @@ export const POST: ApiRouteHandler = (context) =>
       }
     }
 
-    const { seq, round } = await postChatMessage(
+    // Not awaited: during a round the post waits for that round's reply, and
+    // the round answering it announces itself when it starts.
+    postChatMessage(
       platform,
       session,
       {
@@ -120,19 +122,8 @@ export const POST: ApiRouteHandler = (context) =>
         ...(fromBot ? { fromBot } : {}),
       },
       jobToken,
-    );
-    round.catch((error) =>
+    ).catch((error) =>
       appLogger.error("Chat message round failed", { spaceId, sessionId, error }),
     );
-    if (fromBot) {
-      sendSyncEvent(spaceId, {
-        topic: realtimeTopics.chat,
-        data: {
-          sessionId,
-          parentSessionId: session.parentSessionId,
-          state: "posted",
-        },
-      });
-    }
-    return jsonResponse({ seq });
+    return jsonResponse({ posted: true });
   }, "Failed to post chat message");

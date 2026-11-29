@@ -248,7 +248,10 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
       inputSchema: {
         type: "object",
         properties: {
-          q: { type: "string", description: "Search text. Omit to browse by filters or parent." },
+          q: {
+            type: "string",
+            description: "Search text. Omit to browse by filters or parent.",
+          },
           limit: {
             type: "number",
             description:
@@ -536,7 +539,10 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             description:
               "Bucket width in ms (with select). Omit for one bucket over the whole range.",
           },
-          groupBy: { type: "string", description: "Field to group buckets by (with select)" },
+          groupBy: {
+            type: "string",
+            description: "Field to group buckets by (with select)",
+          },
           filter: {
             type: "string",
             description:
@@ -653,7 +659,10 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             inputSchema: {
               type: "object" as const,
               properties: {
-                botId: { type: "string", description: "The bot's channel id, from list_bots." },
+                botId: {
+                  type: "string",
+                  description: "The bot's channel id, from list_bots.",
+                },
                 message: { type: "string", description: "What to tell the bot." },
               },
               required: ["botId", "message"],
@@ -667,7 +676,10 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             inputSchema: {
               type: "object" as const,
               properties: {
-                name: { type: "string", description: "The bot's name, shown in its channel." },
+                name: {
+                  type: "string",
+                  description: "The bot's name, shown in its channel.",
+                },
                 rolePrompt: {
                   type: "string",
                   description:
@@ -1323,7 +1335,7 @@ export async function callTool(
     case "send_bot_message": {
       const botId = expectString(args, "botId");
       const message = expectString(args, "message");
-      const { seq } = (await apiRequest(
+      await apiRequest(
         config,
         `/api/v1/spaces/${config.spaceId}/chat/sessions/${encodeURIComponent(botId)}/messages`,
         {
@@ -1331,11 +1343,10 @@ export async function callTool(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: message }),
         },
-      )) as { seq: number };
+      );
       return {
         botId,
-        seq,
-        note: "Delivered; it starts that bot's next turn. Use read_chat to read the reply.",
+        note: "Delivered; that bot answers it in its next turn, after any it is busy with. Use read_chat to read the reply.",
       };
     }
     case "spawn_bot": {

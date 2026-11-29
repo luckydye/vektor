@@ -421,8 +421,14 @@ export type RoleProposals = {
 type RoleProposalData = NonNullable<AIChatMessage["proposal"]>;
 
 const PROPOSAL_STATUS = {
-  pending: { label: "Pending", class: "bg-amber-500/15 text-amber-700 dark:text-amber-400" },
-  applied: { label: "Applied", class: "bg-green-500/15 text-green-700 dark:text-green-400" },
+  pending: {
+    label: "Pending",
+    class: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  },
+  applied: {
+    label: "Applied",
+    class: "bg-green-500/15 text-green-700 dark:text-green-400",
+  },
   outdated: { label: "Outdated", class: "bg-neutral-500/15 text-neutral-600" },
 } as const;
 
@@ -464,7 +470,9 @@ function RoleProposal(props: {
         </span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <span class="font-semibold text-neutral-900 text-size-small">Role update</span>
+            <span class="font-semibold text-neutral-900 text-size-small">
+              Role update
+            </span>
             <span
               class={`flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-wide ${PROPOSAL_STATUS[status()].class}`}
             >
@@ -546,7 +554,9 @@ function RoleProposal(props: {
       </Show>
 
       <Show when={error()}>
-        <p class="border-neutral-100 border-t px-3 py-2 text-red-600 text-size-small">{error()}</p>
+        <p class="border-neutral-100 border-t px-3 py-2 text-red-600 text-size-small">
+          {error()}
+        </p>
       </Show>
     </div>
   );
@@ -675,7 +685,11 @@ export function AIChatMessages(props: Props) {
     }
     const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
     if (author?.bot) {
-      return { name: author.name, avatar: botAvatar(author.bot.avatar), tag: "Scheduled" };
+      return {
+        name: author.name,
+        avatar: botAvatar(author.bot.avatar),
+        tag: "Scheduled",
+      };
     }
     if (author?.event) {
       return {
@@ -704,7 +718,10 @@ export function AIChatMessages(props: Props) {
   function renderUserContent(message: AIChatMessage) {
     return (
       <>
-        <MarkdownContent content={message.content} class="text-size-medium leading-relaxed" />
+        <MarkdownContent
+          content={message.content}
+          class="text-size-medium leading-relaxed"
+        />
         <Show when={message.eventFields?.length || message.quiet}>
           <EventFields fields={message.eventFields ?? []} quiet={!!message.quiet} />
         </Show>
@@ -736,7 +753,12 @@ export function AIChatMessages(props: Props) {
                   </Show>
                   <Show when={attachment.type.startsWith("audio/")}>
                     {/* biome-ignore lint/a11y/useMediaCaption: a user's upload comes with no captions to offer. */}
-                    <audio src={attachment.url} controls preload="metadata" class="block w-full" />
+                    <audio
+                      src={attachment.url}
+                      controls
+                      preload="metadata"
+                      class="block w-full"
+                    />
                   </Show>
                   <a
                     href={attachment.url}
@@ -834,7 +856,9 @@ export function AIChatMessages(props: Props) {
         <div class="min-w-0 flex-1">
           <Show when={start()}>
             <div class="flex items-baseline gap-2">
-              <span class="font-semibold text-neutral-900 text-size-medium">{sender().name}</span>
+              <span class="font-semibold text-neutral-900 text-size-medium">
+                {sender().name}
+              </span>
               <Show when={sender().tag}>
                 <span class="rounded bg-primary-500/15 px-1 font-semibold text-[0.6rem] text-primary-700 uppercase">
                   {sender().tag}
@@ -909,8 +933,13 @@ export function AIChatMessages(props: Props) {
           class="flex w-full min-w-0 items-center gap-2 px-3 pointer-coarse:py-2.5 py-1.5 text-left text-size-small transition-colors hover:bg-neutral-500/5"
           onClick={() => toggleToolMessageExpanded(key)}
         >
-          <Icon class="h-3.5 w-3.5 shrink-0 text-neutral-500" name={toolIcon(message.toolName)} />
-          <span class="shrink-0 font-medium text-neutral-800">{toolLabel(message.toolName)}</span>
+          <Icon
+            class="h-3.5 w-3.5 shrink-0 text-neutral-500"
+            name={toolIcon(message.toolName)}
+          />
+          <span class="shrink-0 font-medium text-neutral-800">
+            {toolLabel(message.toolName)}
+          </span>
           <span class="min-w-0 flex-1 truncate font-mono text-neutral-500 text-size-extra-small">
             {collapsedToolInput(message)}
           </span>
@@ -1069,7 +1098,12 @@ export function AIChatMessages(props: Props) {
     const follow = () => scrollToBottomIfFollowing();
     messagesContainer?.addEventListener("load", follow, true);
     messagesContainer?.addEventListener("loadedmetadata", follow, true);
+    // The container shrinking (an on-screen keyboard opening) would otherwise
+    // push the newest messages below the fold.
+    const resize = new ResizeObserver(follow);
+    if (messagesContainer) resize.observe(messagesContainer);
     onCleanup(() => {
+      resize.disconnect();
       messagesContainer?.removeEventListener("load", follow, true);
       messagesContainer?.removeEventListener("loadedmetadata", follow, true);
     });
@@ -1084,159 +1118,166 @@ export function AIChatMessages(props: Props) {
       {/* A readable column: lines spanning a wide screen are hard to follow. */}
       {/* min-h-full with the padding inside: h-full plus padding always overflows by the padding. */}
       <div class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4">
-      <Show when={props.messages.length === 0 && !props.isGenerating}>
-        <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <div class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-500/10">
-            <Show
-              when={props.bot?.avatar}
-              fallback={<Icon class="h-5 w-5 text-primary-600" name="agent-chat" />}
-            >
-              <span class="text-size-large">{props.bot?.avatar}</span>
-            </Show>
-          </div>
-          <div>
-            <p class="font-medium text-neutral-800 text-size-medium">{props.emptyTitle}</p>
-            <p class="mt-1 text-neutral-500 text-size-small">{props.emptyHint}</p>
-          </div>
-        </div>
-      </Show>
-      <Show when={props.onLoadOlder}>
-        {(loadOlder) => (
-          <div class="text-center">
-            <button
-              type="button"
-              class="rounded-full px-3 py-1 text-neutral-500 text-size-small hover:bg-neutral-100"
-              onClick={() => loadOlder()()}
-            >
-              Show earlier messages
-            </button>
-          </div>
-        )}
-      </Show>
-      <Show when={props.sessionStartedAt}>
-        <div class="text-center text-neutral-400 text-size-extra-small">
-          {formatSessionStartTime(props.sessionStartedAt, lang)}
-        </div>
-      </Show>
-      <For each={props.messages}>
-        {(message) => (
-          <Show when={isMessageShown(message)}>
-            <div class="animate-message-slide-in">
-              <Show when={message.role === "system"}>
-                <div class="my-2 text-center text-neutral-500 text-size-small">
-                  {message.content}
-                </div>
-              </Show>
-
-              <Show when={message.role === "status"}>
-                {renderRow(
-                  message,
-                  <div class="my-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2">
-                    <div class="mb-1 font-medium text-neutral-500 text-size-extra-small">
-                      Agent log
-                    </div>
-                    <pre class="whitespace-pre-wrap font-mono text-neutral-700 text-size-extra-small leading-relaxed">
-                      {message.content}
-                    </pre>
-                  </div>,
-                  false,
-                )}
-              </Show>
-
-              <Show when={message.role === "thinking"}>
-                {renderRow(
-                  message,
-                  // Open while it streams in (no `seq` yet), folded away once logged.
-                  <details
-                    class="group/thinking my-1 border-neutral-200 border-l-2 pl-3"
-                    open={message.seq === undefined}
-                  >
-                    <summary class="flex cursor-pointer list-none items-center gap-1.5 font-medium text-neutral-500 text-size-small hover:text-neutral-800">
-                      <Icon class="h-3.5 w-3.5" name="thinking" />
-                      Thinking
-                      <Icon
-                        class="h-3 w-3 transition-transform group-open/thinking:rotate-90"
-                        name="chevron-right-small"
-                      />
-                    </summary>
-                    <pre class="thinking-content mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap font-sans text-neutral-500 text-size-small leading-relaxed">
-                      {message.content}
-                    </pre>
-                  </details>,
-                  false,
-                )}
-              </Show>
-
-              <Show when={message.role === "assistant"}>
-                {renderRow(
-                  message,
-                  <MarkdownContent
-                    content={message.content}
-                    class={`text-size-medium leading-relaxed ${message.isError ? "text-red-600" : "text-neutral-800"}`}
-                  />,
-                  true,
-                )}
-              </Show>
-
+        <Show when={props.messages.length === 0 && !props.isGenerating}>
+          <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+            <div class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-500/10">
               <Show
-                when={
-                  message.role === "proposal" && props.roleProposals && message.proposal
-                    ? { proposal: message.proposal, proposals: props.roleProposals }
-                    : undefined
-                }
+                when={props.bot?.avatar}
+                fallback={<Icon class="h-5 w-5 text-primary-600" name="agent-chat" />}
               >
-                {(shown) =>
-                  renderRow(
+                <span class="text-size-large">{props.bot?.avatar}</span>
+              </Show>
+            </div>
+            <div>
+              <p class="font-medium text-neutral-800 text-size-medium">
+                {props.emptyTitle}
+              </p>
+              <p class="mt-1 text-neutral-500 text-size-small">{props.emptyHint}</p>
+            </div>
+          </div>
+        </Show>
+        <Show when={props.onLoadOlder}>
+          {(loadOlder) => (
+            <div class="text-center">
+              <button
+                type="button"
+                class="rounded-full px-3 py-1 text-neutral-500 text-size-small hover:bg-neutral-100"
+                onClick={() => loadOlder()()}
+              >
+                Show earlier messages
+              </button>
+            </div>
+          )}
+        </Show>
+        <Show when={props.sessionStartedAt}>
+          <div class="text-center text-neutral-400 text-size-extra-small">
+            {formatSessionStartTime(props.sessionStartedAt, lang)}
+          </div>
+        </Show>
+        <For each={props.messages}>
+          {(message) => (
+            <Show when={isMessageShown(message)}>
+              <div class="animate-message-slide-in">
+                <Show when={message.role === "system"}>
+                  <div class="my-2 text-center text-neutral-500 text-size-small">
+                    {message.content}
+                  </div>
+                </Show>
+
+                <Show when={message.role === "status"}>
+                  {renderRow(
                     message,
-                    <RoleProposal
-                      proposal={shown().proposal}
-                      proposals={shown().proposals}
-                      nameOf={(id) => (id ? props.authorOf?.(id)?.name : undefined) ?? "Someone"}
-                    />,
+                    <div class="my-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2">
+                      <div class="mb-1 font-medium text-neutral-500 text-size-extra-small">
+                        Agent log
+                      </div>
+                      <pre class="whitespace-pre-wrap font-mono text-neutral-700 text-size-extra-small leading-relaxed">
+                        {message.content}
+                      </pre>
+                    </div>,
                     false,
-                  )
-                }
-              </Show>
+                  )}
+                </Show>
 
-              <Show when={message.role === "tool" && toolRuns().get(message)}>
-                {(run) => renderRow(message, renderToolRun(run), false)}
-              </Show>
+                <Show when={message.role === "thinking"}>
+                  {renderRow(
+                    message,
+                    // Open while it streams in (no `seq` yet), folded away once logged.
+                    <details
+                      class="group/thinking my-1 border-neutral-200 border-l-2 pl-3"
+                      open={message.seq === undefined}
+                    >
+                      <summary class="flex cursor-pointer list-none items-center gap-1.5 font-medium text-neutral-500 text-size-small hover:text-neutral-800">
+                        <Icon class="h-3.5 w-3.5" name="thinking" />
+                        Thinking
+                        <Icon
+                          class="h-3 w-3 transition-transform group-open/thinking:rotate-90"
+                          name="chevron-right-small"
+                        />
+                      </summary>
+                      <pre class="thinking-content mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap font-sans text-neutral-500 text-size-small leading-relaxed">
+                        {message.content}
+                      </pre>
+                    </details>,
+                    false,
+                  )}
+                </Show>
 
-              <Show when={message.role === "user"}>
-                {renderRow(
-                  message,
-                  <div class="text-neutral-800">{renderUserContent(message)}</div>,
-                  true,
-                )}
-              </Show>
-            </div>
-          </Show>
-        )}
-      </For>
+                <Show when={message.role === "assistant"}>
+                  {renderRow(
+                    message,
+                    <MarkdownContent
+                      content={message.content}
+                      class={`text-size-medium leading-relaxed ${message.isError ? "text-red-600" : "text-neutral-800"}`}
+                    />,
+                    true,
+                  )}
+                </Show>
 
-      <Show when={waitingState()?.kind === "tool_executing"}>
-        {(_) => {
-          const state = waitingState();
-          if (state?.kind !== "tool_executing") return null;
-          return (
-            <div class="pr-4 pl-18">
-              <div class="my-1 flex min-w-0 animate-message-slide-in items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-10 px-3 py-1.5 text-size-small">
-                <Icon
-                  class="h-3.5 w-3.5 shrink-0 text-neutral-500"
-                  name={toolIcon(state.tool.toolName)}
-                />
-                <span class="shrink-0 font-medium text-neutral-800">
-                  {toolLabel(state.tool.toolName)}
-                </span>
-                <span class="min-w-0 flex-1 truncate font-mono text-neutral-500 text-size-extra-small">
-                  {collapsedToolInput(state.tool)}
-                </span>
-                <Icon class="h-3.5 w-3.5 shrink-0 animate-spin text-neutral-400" name="spinner" />
+                <Show
+                  when={
+                    message.role === "proposal" && props.roleProposals && message.proposal
+                      ? { proposal: message.proposal, proposals: props.roleProposals }
+                      : undefined
+                  }
+                >
+                  {(shown) =>
+                    renderRow(
+                      message,
+                      <RoleProposal
+                        proposal={shown().proposal}
+                        proposals={shown().proposals}
+                        nameOf={(id) =>
+                          (id ? props.authorOf?.(id)?.name : undefined) ?? "Someone"
+                        }
+                      />,
+                      false,
+                    )
+                  }
+                </Show>
+
+                <Show when={message.role === "tool" && toolRuns().get(message)}>
+                  {(run) => renderRow(message, renderToolRun(run), false)}
+                </Show>
+
+                <Show when={message.role === "user"}>
+                  {renderRow(
+                    message,
+                    <div class="text-neutral-800">{renderUserContent(message)}</div>,
+                    true,
+                  )}
+                </Show>
               </div>
-            </div>
-          );
-        }}
-      </Show>
+            </Show>
+          )}
+        </For>
+
+        <Show when={waitingState()?.kind === "tool_executing"}>
+          {(_) => {
+            const state = waitingState();
+            if (state?.kind !== "tool_executing") return null;
+            return (
+              <div class="pr-4 pl-18">
+                <div class="my-1 flex min-w-0 animate-message-slide-in items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-10 px-3 py-1.5 text-size-small">
+                  <Icon
+                    class="h-3.5 w-3.5 shrink-0 text-neutral-500"
+                    name={toolIcon(state.tool.toolName)}
+                  />
+                  <span class="shrink-0 font-medium text-neutral-800">
+                    {toolLabel(state.tool.toolName)}
+                  </span>
+                  <span class="min-w-0 flex-1 truncate font-mono text-neutral-500 text-size-extra-small">
+                    {collapsedToolInput(state.tool)}
+                  </span>
+                  <Icon
+                    class="h-3.5 w-3.5 shrink-0 animate-spin text-neutral-400"
+                    name="spinner"
+                  />
+                </div>
+              </div>
+            );
+          }}
+        </Show>
       </div>
     </div>
   );

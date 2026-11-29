@@ -75,6 +75,9 @@ export function ChatConversation(props: Props) {
     return { columns, rows: Math.ceil(count / columns) };
   });
   const [screenHeight, setScreenHeight] = createSignal(320);
+  const hasDraft = () =>
+    !!chat().messageInput().trim() ||
+    !!chat().messageInputEl()?.pendingAttachments().length;
 
   function resizeScreen(event: PointerEvent) {
     const handle = event.currentTarget as HTMLElement;
@@ -83,7 +86,10 @@ export function ChatConversation(props: Props) {
     const startHeight = screenHeight();
     const move = (moved: PointerEvent) =>
       setScreenHeight(
-        Math.min(window.innerHeight * 0.8, Math.max(120, startHeight + moved.clientY - startY)),
+        Math.min(
+          window.innerHeight * 0.8,
+          Math.max(120, startHeight + moved.clientY - startY),
+        ),
       );
     const stop = () => {
       handle.removeEventListener("pointermove", move);
@@ -130,7 +136,10 @@ export function ChatConversation(props: Props) {
                         return (
                           <Show when={entry()}>
                             {(pinned) => (
-                              <RemoteScreen screen={pinned().screen} task={pinned().task} />
+                              <RemoteScreen
+                                screen={pinned().screen}
+                                task={pinned().task}
+                              />
                             )}
                           </Show>
                         );
@@ -157,7 +166,8 @@ export function ChatConversation(props: Props) {
               onClick={() => screensHidden.commit(false)}
             >
               <Icon class="h-3.5 w-3.5" name="chevron-right-small" />
-              Show {screenKeys().length === 1 ? "screen" : `${screenKeys().length} screens`}
+              Show{" "}
+              {screenKeys().length === 1 ? "screen" : `${screenKeys().length} screens`}
             </button>
           </Show>
         </div>
@@ -187,6 +197,20 @@ export function ChatConversation(props: Props) {
             </div>
           }
         >
+          <Show when={chat().queued().length}>
+            <div class="mb-1.5 flex flex-col gap-1">
+              <For each={chat().queued()}>
+                {(text) => (
+                  <div class="flex min-w-0 items-center gap-2 rounded-lg border border-neutral-200 border-dashed px-3 py-1.5 text-size-small">
+                    <span class="shrink-0 font-medium text-neutral-500 text-size-extra-small uppercase">
+                      Queued
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-neutral-700">{text}</span>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
           <div class="overflow-hidden rounded-lg bg-neutral-100 transition-colors focus-within:bg-neutral-50 focus-within:ring-1 focus-within:ring-neutral-200">
             <div class="px-3 pt-2.5 pb-2">
               <MessageInput
@@ -206,19 +230,20 @@ export function ChatConversation(props: Props) {
                 onSubmit={() => void chat().sendMessage()}
                 actions={
                   <div class="flex min-w-0 items-center gap-1">
+                    {/* While the bot answers, a typed message sends (queued); an empty composer offers stop. */}
                     <Show
-                      when={chat().isGenerating()}
+                      when={chat().isGenerating() && !hasDraft()}
                       fallback={
                         <button
                           type="button"
                           onClick={() => void chat().sendMessage()}
-                          disabled={
-                            !chat().canSend() ||
-                            (!chat().messageInput().trim() &&
-                              !chat().messageInputEl()?.pendingAttachments().length)
-                          }
+                          disabled={!chat().canSend() || !hasDraft()}
                           class="flex h-7 pointer-coarse:h-9 pointer-coarse:w-9 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-white transition-colors enabled:hover:bg-primary-700 disabled:bg-neutral-100 disabled:text-neutral-400"
-                          title="Send (↵)"
+                          title={
+                            chat().isGenerating()
+                              ? "Queue for the next reply (↵)"
+                              : "Send (↵)"
+                          }
                         >
                           <Icon class="h-3.5 w-3.5" name="send-message" />
                         </button>

@@ -1,5 +1,12 @@
 import { diffWords } from "diff";
-import { type Accessor, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  untrack,
+} from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import {
   type AIChatMessage,
@@ -60,7 +67,8 @@ function fieldValue(value: unknown): string {
   const text =
     value === null || typeof value !== "object"
       ? String(value)
-      : Array.isArray(value) && value.every((item) => item === null || typeof item !== "object")
+      : Array.isArray(value) &&
+          value.every((item) => item === null || typeof item !== "object")
         ? value.join(", ")
         : JSON.stringify(value);
   return text.length > MAX_FIELD_CHARS ? `${text.slice(0, MAX_FIELD_CHARS - 1)}…` : text;
@@ -96,7 +104,8 @@ function proposedRole(args: string): { rolePrompt: string } | null {
 function previousRole(result: string): string | null | undefined {
   try {
     const parsed = JSON.parse(result) as { previous?: unknown };
-    if (parsed.previous === null || typeof parsed.previous === "string") return parsed.previous;
+    if (parsed.previous === null || typeof parsed.previous === "string")
+      return parsed.previous;
     return undefined;
   } catch {
     return undefined;
@@ -169,7 +178,9 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
       ];
     }
     if (row.role === "tool") {
-      const proposal = metadata.tool_call_id ? proposals.get(metadata.tool_call_id) : undefined;
+      const proposal = metadata.tool_call_id
+        ? proposals.get(metadata.tool_call_id)
+        : undefined;
       if (proposal) {
         proposal.previous = previousRole(row.content);
         return [];
@@ -275,7 +286,9 @@ export function useChatSession(options: {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
     if (!spaceId || !sessionId) return;
-    const page = await api.chatSessions.messages(spaceId, sessionId, { limit: PAGE_SIZE });
+    const page = await api.chatSessions.messages(spaceId, sessionId, {
+      limit: PAGE_SIZE,
+    });
     // Switched to another session meanwhile.
     if (options.sessionId() !== sessionId) return;
     if (unlessStreaming && isGenerating()) return;
@@ -315,19 +328,25 @@ export function useChatSession(options: {
     setHasMore(page.hasMore);
   }
 
-  const { buildDocumentReferenceContext, completeResponse, cancelGeneration, reconnectSession } =
-    useAIChat({
-      currentSessionId: options.sessionId,
-      currentSpaceId,
-      documentId: () => "",
-      messages: () => messages,
-      setMessages,
-      isGenerating,
-      setIsGenerating,
-      refreshCurrentSession: load,
-      scrollToBottomIfFollowing: () => messagesRef()?.scrollToBottomIfFollowing(),
-      scrollThinkingToBottom: () => messagesRef()?.scrollThinkingToBottom(),
-    });
+  const {
+    buildDocumentReferenceContext,
+    completeResponse,
+    cancelGeneration,
+    reconnectSession,
+    queued,
+    discardQueued,
+  } = useAIChat({
+    currentSessionId: options.sessionId,
+    currentSpaceId,
+    documentId: () => "",
+    messages: () => messages,
+    setMessages,
+    isGenerating,
+    setIsGenerating,
+    refreshCurrentSession: load,
+    scrollToBottomIfFollowing: () => messagesRef()?.scrollToBottomIfFollowing(),
+    scrollThinkingToBottom: () => messagesRef()?.scrollThinkingToBottom(),
+  });
 
   /** Shows what was posted, then streams the round answering it. */
   async function follow() {
@@ -344,6 +363,7 @@ export function useChatSession(options: {
     on(options.sessionId, (sessionId) => {
       if (!sessionId || sessionId === loadedSession) return;
       loadedSession = sessionId;
+      discardQueued();
       setMessages([]);
       setHasMore(false);
       setMessageInput("");
@@ -371,7 +391,8 @@ export function useChatSession(options: {
     if (!isGenerating() && options.sessionId()) void load(true);
   });
 
-  const canSend = createMemo(() => !isGenerating() && !isUploadingFiles());
+  // Sending while a round runs queues the message for the next one.
+  const canSend = createMemo(() => !isUploadingFiles());
 
   async function sendMessage() {
     if (!canSend()) return;
@@ -436,13 +457,17 @@ export function useChatSession(options: {
           : [],
     );
 
-    setMessages(messages.length, {
-      role: "user",
-      content: userDisplayText,
-      timestamp: Date.now(),
-      authorId: options.currentUserId(),
-      attachments: uploadedAttachments,
-    });
+    // While a round streams the message is queued and shown above the composer
+    // instead; the transcript gets it once that round ends.
+    if (!isGenerating()) {
+      setMessages(messages.length, {
+        role: "user",
+        content: userDisplayText,
+        timestamp: Date.now(),
+        authorId: options.currentUserId(),
+        attachments: uploadedAttachments,
+      });
+    }
     setMessageInput("");
     messageInputEl()?.clearAttachments();
     messagesRef()?.scrollToBottom();
@@ -478,5 +503,7 @@ export function useChatSession(options: {
     canSend,
     sendMessage,
     cancelGeneration,
+    /** Messages sent while the bot answers, waiting for its next round. */
+    queued,
   };
 }
