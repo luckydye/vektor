@@ -1489,10 +1489,17 @@ export function AIChatMessages(props: Props) {
                 <Show when={message.role === "assistant"}>
                   {renderRow(
                     message,
-                    <MarkdownContent
-                      content={message.content}
-                      class={`text-size-medium leading-relaxed ${message.isError ? "text-red-600" : "text-neutral-800"}`}
-                    />,
+                    <Show
+                      when={!message.stopped}
+                      fallback={
+                        <div class="text-neutral-400 text-size-small">{message.content}</div>
+                      }
+                    >
+                      <MarkdownContent
+                        content={message.content}
+                        class={`text-size-medium leading-relaxed ${message.isError ? "text-red-600" : "text-neutral-800"}`}
+                      />
+                    </Show>,
                     true,
                   )}
                 </Show>

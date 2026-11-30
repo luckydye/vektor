@@ -723,6 +723,8 @@ export interface AIChatMessage {
   toolCallId?: string;
   toolPhase?: "call" | "result";
   isError?: boolean;
+  /** A round the user stopped; rendered quietly rather than as a failure. */
+  stopped?: boolean;
   attachments?: Array<{
     key: string;
     url: string;

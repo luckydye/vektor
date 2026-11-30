@@ -65,6 +65,8 @@ export type ChatMessageMetadata = {
   attachments?: ChatAttachment[];
   /** A failed, cancelled or interrupted round's closing row. */
   isError?: boolean;
+  /** A round the user stopped; shown quietly rather than as a failure. */
+  stopped?: true;
   /** The document the poster had open. */
   documentId?: string;
   /** The poster's IANA time zone. */

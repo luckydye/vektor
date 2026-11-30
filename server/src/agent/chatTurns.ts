@@ -962,7 +962,7 @@ async function runRound(
       const text = partialText(round.events.slice(written.events));
       closing = [
         ...(text.trim() ? [{ role: "assistant" as const, content: text }] : []),
-        { role: "assistant", content: "Response stopped.", metadata: { isError: true } },
+        { role: "assistant", content: "Response stopped.", metadata: { stopped: true } },
       ];
     } else {
       appLogger.error("Chat round failed", { spaceId, sessionId: session.id, error });

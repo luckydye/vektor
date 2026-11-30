@@ -369,6 +369,7 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
               timestamp,
               seq: row.seq,
               isError: metadata.isError,
+              ...(metadata.stopped ? { stopped: true } : {}),
             },
           ]
         : []),
