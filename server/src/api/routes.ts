@@ -21,6 +21,7 @@ import * as availableRunners from "./routes/spaces/available-runners.ts";
 import * as categories from "./routes/spaces/categories.ts";
 import * as category from "./routes/spaces/category.ts";
 import * as chatSession from "./routes/spaces/chat-session.ts";
+import * as chatSessionDirectMessage from "./routes/spaces/chat-session-direct-message.ts";
 import * as chatSessionEvents from "./routes/spaces/chat-session-events.ts";
 import * as chatSessionMessages from "./routes/spaces/chat-session-messages.ts";
 import * as chatSessionRevert from "./routes/spaces/chat-session-revert.ts";
@@ -134,6 +135,10 @@ export const apiRoutes: ApiRoute[] = [
   {
     pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]",
     module: chatSession,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/direct-message",
+    module: chatSessionDirectMessage,
   },
   {
     pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/messages",

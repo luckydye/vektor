@@ -1215,6 +1215,8 @@ The bot acts as its own principal, `app:discord`, not as the people writing to i
 
 Nothing about a conversation is stored in Vektor. Each turn, the agent reads the channel's last 30 messages from Discord. The bot fetches a channel once, then keeps it current from Discord's live events, including edits and deletions, for its 200 most recently active channels. A reconnect clears that memory. In a server channel, those are the bot's own replies and the messages that mention it, because Discord withholds other messages' text from bots. In a DM, it reads every message. Each reply ends with a small grey line listing the tools that turn called, such as `-# search roadmap · read_document roadmap-q4 (Space A)`. That way later turns know what the bot looked at and changed, even though tool results aren't kept.
 
+Any bot in a space with this extension and token can also message its owner with the `direct_message` tool. That sends a Discord DM from the space's bot to the person who created the bot channel, provided they linked Discord in that space.
+
 ## Attribution
 
 Every audit entry records which app acted, and for whom: the agent, an MCP client, a workflow, the Discord bot, or the extension whose job ran. Activity feeds show the person with the app's badge on their avatar and "via <app>" next to their name. The app's name comes from the signed job token, so a job cannot claim to be another app. An extension job started by a person directly is credited to the extension. One started by the agent, or from Discord, keeps the app that started it.

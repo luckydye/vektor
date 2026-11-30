@@ -20,10 +20,10 @@ import { createJobToken } from "#jobs/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
-const EXTENSION_ID = "discord";
+export const DISCORD_EXTENSION_ID = "discord";
 // In every space, the bot acts as this principal with that space's grants.
-const DISCORD_BOT_PRINCIPAL = appPrincipal(EXTENSION_ID);
-const SECRET_NAME = "DISCORD_BOT_TOKEN";
+const DISCORD_BOT_PRINCIPAL = appPrincipal(DISCORD_EXTENSION_ID);
+export const DISCORD_BOT_TOKEN_SECRET = "DISCORD_BOT_TOKEN";
 const RECONCILE_INTERVAL_MS = 30_000;
 const DISCORD_API = "https://discord.com/api/v10";
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -93,6 +93,48 @@ export function splitDiscordMessage(text: string): string[] {
   }
   parts.push(rest);
   return parts;
+}
+
+/**
+ * Sends one Discord API request as the bot with `botToken`, returning the
+ * parsed body. Discord is a fixed endpoint, so the bare `fetch` is safe here.
+ */
+async function discordRequest(
+  botToken: string,
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+): Promise<unknown> {
+  const res = await fetch(`${DISCORD_API}${path}`, {
+    method,
+    headers: { Authorization: `Bot ${botToken}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Discord ${path} failed (${res.status}): ${await res.text()}`);
+  }
+  return res.status === 204 ? null : await res.json();
+}
+
+/**
+ * Sends `text` to a Discord user as a direct message from the bot whose token
+ * is `botToken`. Long text is split like any other reply.
+ */
+export async function sendDiscordDirectMessage(
+  botToken: string,
+  recipientId: string,
+  text: string,
+): Promise<void> {
+  const channel = (await discordRequest(botToken, "POST", "/users/@me/channels", {
+    recipient_id: recipientId,
+  })) as { id: string };
+  for (const content of splitDiscordMessage(text)) {
+    await discordRequest(botToken, "POST", `/channels/${channel.id}/messages`, {
+      content,
+      // A message to the owner must never ping @everyone or arbitrary users.
+      allowed_mentions: { parse: [] },
+    });
+  }
 }
 
 /** The images of `message` a model can look at. */
@@ -215,15 +257,7 @@ export function connectDiscordBot(
     path: string,
     body?: unknown,
   ): Promise<unknown> {
-    const res = await fetch(`${DISCORD_API}${path}`, {
-      method,
-      headers: { Authorization: `Bot ${botToken}`, "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!res.ok) {
-      throw new Error(`Discord ${path} failed (${res.status}): ${await res.text()}`);
-    }
-    return res.status === 204 ? null : await res.json();
+    return await discordRequest(botToken, method, path, body);
   }
 
   async function reply(message: DiscordMessage, text: string): Promise<void> {
@@ -347,12 +381,12 @@ export function connectDiscordBot(
         if (!space) throw new Error(`Space ${spaceId} not found`);
         const linked = await getOAuthIntegrationByExternalAccount(
           await openSpaceStore(platform, spaceId),
-          EXTENSION_ID,
+          DISCORD_EXTENSION_ID,
           message.author.id,
         );
         // Credit only: the bot keeps its own access whoever it answers.
         const attribution: Attribution = {
-          app: EXTENSION_ID,
+          app: DISCORD_EXTENSION_ID,
           onBehalfOf: {
             ...(linked ? { userId: linked.userId } : {}),
             name: message.author.global_name ?? message.author.username,
@@ -583,8 +617,8 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
     for (const spaceId of await listActiveSpaceIds(platform)) {
       try {
         const store = await openSpaceStore(platform, spaceId);
-        if (!(await getExtension(store, EXTENSION_ID))) continue;
-        const secret = await getSpaceSecretMetadata(store, SECRET_NAME);
+        if (!(await getExtension(store, DISCORD_EXTENSION_ID))) continue;
+        const secret = await getSpaceSecretMetadata(store, DISCORD_BOT_TOKEN_SECRET);
         if (secret) wanted.set(spaceId, secret.updatedAt.getTime());
       } catch (error) {
         appLogger.error("Discord bot reconcile failed for space", { spaceId, error });
@@ -598,7 +632,7 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
       if (spaceTokens.has(spaceId)) continue;
       const botToken = await getSpaceSecretValue(
         await openSpaceStore(platform, spaceId),
-        SECRET_NAME,
+        DISCORD_BOT_TOKEN_SECRET,
       );
       if (botToken) spaceTokens.set(spaceId, { secretUpdatedAt, botToken });
     }
