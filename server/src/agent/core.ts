@@ -297,35 +297,20 @@ async function prepareAgentTurn(options: {
     {
       type: "function",
       function: {
-        name: "bash",
-        description:
-          "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
-          "Besides the usual utilities it has vektor (every Vektor tool, plus upload and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
-          "Use the javascript tool for JSON or data transforms beyond a simple filter. " +
-          "Output past about 6000 characters is cut in the middle.",
-        parameters: {
-          type: "object",
-          properties: { command: { type: "string" } },
-          required: ["command"],
-        },
-      },
-    },
-    {
-      type: "function",
-      function: {
         name: "javascript",
         description:
           "Run JavaScript in a sandbox to transform data or script tool calls. Top-level await works; " +
           "`return` a value to get it back as the result. Globals: `input` (the optional input value), " +
-          "`vektor(name, args)` calls any Vektor tool, `fetch` makes safe HTTP requests, and the bash " +
-          "workspace is available through `readFile`/`writeFile` (UTF-8 text), " +
-          "`readBytes`/`writeBytes` (binary `Uint8Array`), `listFiles`, `exists` and `fileInfo`. " +
-          "Check `fileInfo` before reading a large file. All helpers are async, so await them. " +
-          "Large return values are summarized instead of being put in context; write full results " +
-          "to a file. The VM is reused for this chat to avoid cold starts, but calls are isolated: " +
-          "`globalThis` is read-only and local state does not carry over. Pass data with `input` or " +
-          "files. No imports, require, node or bun built-ins. Use this instead of jq for anything " +
-          "beyond a one-line filter.",
+          "`vektor(name, args)` calls any Vektor tool, `fetch` makes safe HTTP requests and returns " +
+          "`text()`, `json()`, `bytes()` or `arrayBuffer()`, and the bash workspace is available through " +
+          "`readFile`/`writeFile` (UTF-8 text), `readBytes`/`writeBytes` (binary `Uint8Array`), " +
+          "`listFiles`, `exists` and `fileInfo`. Use this for binary/image/HTTP parsing instead of " +
+          "`curl` + `od`/`awk` shell pipelines. Check `fileInfo` before reading a large file. All helpers " +
+          "are async, so await them. Large return values are summarized instead of being put in context; " +
+          "write full results to a file. The VM is reused for this chat to avoid cold starts, but calls " +
+          "are isolated: `globalThis` is read-only and local state does not carry over. Pass data with " +
+          "`input` or files. No imports, require, node or bun built-ins. Prefer this over bash for any " +
+          "data transformation beyond a one-line filter.",
         parameters: {
           type: "object",
           properties: {
@@ -341,6 +326,23 @@ async function prepareAgentTurn(options: {
             },
           },
           required: ["code"],
+        },
+      },
+    },
+    {
+      type: "function",
+      function: {
+        name: "bash",
+        description:
+          "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
+          "Besides the usual utilities it has vektor (every Vektor tool, plus upload and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
+          "Use the javascript tool for JSON, binary, image or HTTP data work; do not build " +
+          "jq/awk/sed/od/tr pipelines. " +
+          "Output past about 6000 characters is cut in the middle.",
+        parameters: {
+          type: "object",
+          properties: { command: { type: "string" } },
+          required: ["command"],
         },
       },
     },

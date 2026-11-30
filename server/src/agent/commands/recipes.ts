@@ -3,6 +3,7 @@
 // type treats markdown as page content,
 // which would conflict with the plain string these imports need.
 import canvasRaw from "./recipes/canvas.txt" with { type: "text" };
+import codeRaw from "./recipes/code.txt" with { type: "text" };
 import createDocRaw from "./recipes/create-doc.txt" with { type: "text" };
 import databaseRaw from "./recipes/database.txt" with { type: "text" };
 import editJsonRaw from "./recipes/edit-json.txt" with { type: "text" };
@@ -36,6 +37,7 @@ const RECIPES: Record<string, Recipe> = {
   "edit-text": parseRecipe(editTextRaw),
   "edit-json": parseRecipe(editJsonRaw),
   canvas: parseRecipe(canvasRaw),
+  code: parseRecipe(codeRaw),
   "create-doc": parseRecipe(createDocRaw),
   database: parseRecipe(databaseRaw),
   "find-docs": parseRecipe(findDocsRaw),

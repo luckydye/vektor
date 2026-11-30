@@ -1,0 +1,43 @@
+---
+title: Script data and binary work in JavaScript
+keywords: code, javascript, binary, tiff, image, bytes, fetch, http, json, csv, awk, od, jq
+---
+
+Use the `javascript` tool for data transformation, HTTP payloads and binary
+parsing. Do not build shell pipelines with `jq`, `awk`, `sed`, `od`, `tr` or
+`tail -c`; they are slower and much easier to get wrong.
+
+## HTTP → JSON
+
+    const response = await fetch(url);
+    const data = await response.json();
+    return { count: data.items.length, first: data.items[0] };
+
+## HTTP → binary (TIFF, PNG, zip, …)
+
+    const response = await fetch(url);
+    const bytes = await response.bytes();
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { size: bytes.length, firstWord: view.getUint16(0, false) };
+
+## Files
+
+    const text = await readFile("in.json");
+    const bytes = await readBytes("in.bin");
+    await writeFile("out.json", JSON.stringify(value));
+    await writeBytes("out.bin", new Uint8Array([0, 1, 2]));
+
+## Vektor tools
+
+    const docs = await vektor("search_documents", { limit: 10 });
+    for (const doc of docs.results) {
+      await vektor("update_document_properties", {
+        documentId: doc.id,
+        properties: { reviewed: "yes" },
+      });
+    }
+    return docs.results.length;
+
+All helpers are async; always `await` them. Return a small summary; write large
+results to a file and read them in parts. Each call is isolated, so pass data
+with `input` or files, not `globalThis`.

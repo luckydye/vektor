@@ -291,7 +291,8 @@ describe("agent model loop", () => {
           const toolNames = (options.tools as Array<{ function: { name: string } }>).map(
             (tool) => tool.function.name,
           );
-          expect(toolNames[0]).toBe("bash");
+          expect(toolNames[0]).toBe("javascript");
+          expect(toolNames).toContain("bash");
           expect(toolNames).toContain("search_documents");
           expect(toolNames).toContain("edit_document");
         }
