@@ -317,7 +317,7 @@ async function prepareAgentTurn(options: {
         description:
           "Run JavaScript in a sandbox to transform data or script tool calls. Top-level await works; " +
           "`return` a value to get it back as the result. Globals: `input` (the optional input value), " +
-          "`vektor(name, args)` calls any Vektor tool, `fetch(url, init)` (safe HTTP), and the bash " +
+          "`vektor(name, args)` calls any Vektor tool, `fetch` makes safe HTTP requests, and the bash " +
           "workspace is available through `readFile`/`writeFile` (UTF-8 text), " +
           "`readBytes`/`writeBytes` (binary `Uint8Array`), `listFiles`, `exists` and `fileInfo`. " +
           "Check `fileInfo` before reading a large file. All helpers are async, so await them. " +
@@ -515,8 +515,7 @@ export async function runAgentPrompt(options: {
   // A chat reuses the VM its session owns; a one-off run (a sub-agent, a test)
   // gets its own for the turn, still reused by every call in that turn.
   const codeVm =
-    options.codeVm ??
-    new CodeVm({ bash, config: { current: mcpConfig }, fetch });
+    options.codeVm ?? new CodeVm({ bash, config: { current: mcpConfig }, fetch });
   // The turn context follows the input, so it is the first of the turn's own messages and persists with them.
   const agentMessages: ChatMessage[] = [
     { role: "system", content: systemPrompt },

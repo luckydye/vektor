@@ -21,7 +21,7 @@ export function runScriptVm(options: {
   let touch = () => {};
   const result = getNativeExec().then(
     (native) =>
-      new Promise<unknown>((resolve, reject) => {
+      new Promise<Record<string, unknown>>((resolve, reject) => {
         let vmId: number | null = null;
         let settled = false;
 
@@ -66,8 +66,7 @@ export function runScriptVm(options: {
                   const value = await capability(...args);
                   if (vmId !== null) native.vmResolve(vmId, callId, value ?? null);
                 } catch (error) {
-                  const message =
-                    error instanceof Error ? error.message : String(error);
+                  const message = error instanceof Error ? error.message : String(error);
                   if (vmId !== null) native.vmReject(vmId, callId, message);
                 }
               })();
@@ -75,7 +74,7 @@ export function runScriptVm(options: {
             }
 
             case "done":
-              finish(() => resolve(event.output));
+              finish(() => resolve((event.output ?? {}) as Record<string, unknown>));
               return;
 
             case "error":

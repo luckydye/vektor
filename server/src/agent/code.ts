@@ -1,11 +1,15 @@
 import { posix } from "node:path";
 import type { Bash } from "just-bash";
-import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import { RUNTIME_PRELUDE } from "#jobs/runtime/prelude.ts";
+import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import type { VmEvent } from "#native/exec/index.d.ts";
 import { getNativeExec, type NativeExecAddon } from "#platform/bun/native.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
-import { callTool as callVektorTool, isToolImage, type VektorMcpConfig } from "./tools.ts";
+import {
+  callTool as callVektorTool,
+  isToolImage,
+  type VektorMcpConfig,
+} from "./tools.ts";
 
 /**
  * The agent's JavaScript tool: a Boa VM (the same runtime as workflows) with a
@@ -158,9 +162,7 @@ function decodeBytes(value: unknown): unknown {
     typeof value === "object" &&
     typeof (value as { __bytes?: unknown }).__bytes === "string"
   ) {
-    return Uint8Array.from(
-      Buffer.from((value as { __bytes: string }).__bytes, "base64"),
-    );
+    return Uint8Array.from(Buffer.from((value as { __bytes: string }).__bytes, "base64"));
   }
   return value;
 }
@@ -217,7 +219,7 @@ function summarizeResult(value: unknown): unknown {
 export class CodeVm {
   readonly #bash: Bash;
   readonly #config: { current: VektorMcpConfig };
-  readonly #fetch: SafeFetch;
+  readonly #safeFetch: SafeFetch;
   readonly #capabilities: CapabilityTable;
 
   #native: NativeExecAddon | null = null;
@@ -235,7 +237,7 @@ export class CodeVm {
   }) {
     this.#bash = options.bash;
     this.#config = options.config;
-    this.#fetch = options.fetch;
+    this.#safeFetch = options.fetch;
 
     this.#capabilities = {
       vektor: (async (name: unknown, args: unknown) => {
@@ -310,9 +312,7 @@ export class CodeVm {
       }) as never,
 
       sleep: (async (ms: unknown) => {
-        await new Promise((resolve) =>
-          setTimeout(resolve, Math.max(0, Number(ms) || 0)),
-        );
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
         return null;
       }) as never,
 
@@ -323,7 +323,7 @@ export class CodeVm {
           body?: unknown;
           redirect?: RequestRedirect;
         };
-        const response = await this.#fetch(String(rawUrl), {
+        const response = await this.#safeFetch(String(rawUrl), {
           method: (init.method ?? "GET").toUpperCase(),
           headers: init.headers,
           body: (decodeBytes(init.body) ?? undefined) as BodyInit | undefined,
@@ -344,11 +344,7 @@ export class CodeVm {
     };
   }
 
-  async eval(
-    code: string,
-    data?: unknown,
-    signal?: AbortSignal,
-  ): Promise<CodeResult> {
+  async eval(code: string, data?: unknown, signal?: AbortSignal): Promise<CodeResult> {
     if (typeof code !== "string" || !code.trim()) {
       throw new Error('javascript requires a non-empty "code".');
     }
@@ -356,7 +352,10 @@ export class CodeVm {
       throw new Error("A javascript call is already running in this chat.");
     }
 
-    const native = (this.#native ??= await getNativeExec());
+    if (!this.#native) {
+      this.#native = await getNativeExec();
+    }
+    const native = this.#native;
     if (this.#vmId === null) {
       const generation = ++this.#generation;
       this.#vmId = native.vmCreate(
