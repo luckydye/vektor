@@ -9,6 +9,7 @@ import type {
   IntegrationAIProvider,
 } from "#api/provider/types.ts";
 import { createBunFetch } from "#platform/bun/fetch.ts";
+import { CodeVm } from "./code.ts";
 import {
   type AgentEvent,
   type AgentHost,
@@ -101,6 +102,8 @@ const ctx = self as unknown as {
 
 type AgentSession = {
   bash: Bash;
+  /** The chat's resident JavaScript VM, created on the first code call. */
+  codeVm: CodeVm;
   mcpConfigRef: { current: VektorMcpConfig };
   connectedProviders: string[];
   /** Fixed at the session's first turn, like its system prompt. */
@@ -151,6 +154,7 @@ function getSessionKey(options: {
 function sweepExpiredSessions(now: number) {
   for (const [key, session] of sessionStore.entries()) {
     if (now - session.updatedAt > SESSION_TTL_MS) {
+      session.codeVm.dispose();
       sessionStore.delete(key);
     }
   }
@@ -279,14 +283,16 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
       connectedProviders: options.connectedProviders,
     } satisfies VektorMcpConfig,
   };
+  const bash = createAgentShell(mcpConfigRef, workerFetch, {
+    cwd: parsedShellState?.cwd,
+    env: parsedShellState?.env,
+    integrationCommands: options.integrationSurface.commands,
+    userId: options.userId ?? null,
+    host: workerHost,
+  });
   const session: AgentSession = {
-    bash: createAgentShell(mcpConfigRef, workerFetch, {
-      cwd: parsedShellState?.cwd,
-      env: parsedShellState?.env,
-      integrationCommands: options.integrationSurface.commands,
-      userId: options.userId ?? null,
-      host: workerHost,
-    }),
+    bash,
+    codeVm: new CodeVm({ bash, config: mcpConfigRef, fetch: workerFetch }),
     mcpConfigRef,
     connectedProviders: options.connectedProviders,
     integrationSurface: options.integrationSurface,
@@ -364,6 +370,7 @@ async function runTurn(turnId: number, request: AgentTurnRequest): Promise<void>
       host: workerHost,
       fetch: workerFetch,
       bash: session.bash,
+      codeVm: session.codeVm,
       signal: controller.signal,
       onEvent: (event) => ctx.postMessage({ type: "event", turnId, event }),
       onSetup: (setup) => ctx.postMessage({ type: "setup", turnId, setup }),

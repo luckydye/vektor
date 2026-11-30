@@ -10,7 +10,7 @@ import {
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
 import { getAIProvider } from "#db/space/aiConfig.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
-import { runAgentCode } from "./code.ts";
+import { CodeVm } from "./code.ts";
 import { htmlTableToCsvCommand, htmlToCsvCommand } from "./commands/htmlToCsv.ts";
 import { integrationCommand } from "./commands/integration.ts";
 import systemPromptRaw from "./commands/recipes/system-prompt.txt" with { type: "text" };
@@ -317,11 +317,15 @@ async function prepareAgentTurn(options: {
         description:
           "Run JavaScript in a sandbox to transform data or script tool calls. Top-level await works; " +
           "`return` a value to get it back as the result. Globals: `input` (the optional input value), " +
-          "`vektor(name, args)` calls any Vektor tool, `fetch(url, init)` (safe HTTP), and " +
-          "`readFile`/`readBytes`/`writeFile`/`listFiles`/`exists` use the bash workspace. " +
-          "All of these are async, so await them: `const text = await readFile(\"data.json\")`. " +
-          "`console.log` is captured. No imports, require, node or bun built-ins. Use this instead of jq " +
-          "for anything beyond a one-line filter.",
+          "`vektor(name, args)` calls any Vektor tool, `fetch(url, init)` (safe HTTP), and the bash " +
+          "workspace is available through `readFile`/`writeFile` (UTF-8 text), " +
+          "`readBytes`/`writeBytes` (binary `Uint8Array`), `listFiles`, `exists` and `fileInfo`. " +
+          "Check `fileInfo` before reading a large file. All helpers are async, so await them. " +
+          "Large return values are summarized instead of being put in context; write full results " +
+          "to a file. The VM is reused for this chat to avoid cold starts, but calls are isolated: " +
+          "`globalThis` is read-only and local state does not carry over. Pass data with `input` or " +
+          "files. No imports, require, node or bun built-ins. Use this instead of jq for anything " +
+          "beyond a one-line filter.",
         parameters: {
           type: "object",
           properties: {
@@ -423,6 +427,8 @@ export async function runAgentPrompt(options: {
   host?: AgentHost;
   fetch: SafeFetch;
   bash?: Bash;
+  /** The chat's warm JavaScript VM; a turn-scoped one is created when unset. */
+  codeVm?: CodeVm;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void | Promise<void>;
   onEvent?: (event: AgentEvent) => void | Promise<void>;
@@ -470,6 +476,7 @@ export async function runAgentPrompt(options: {
           messages: [{ role: "user", content: task }],
           sessionSections: undefined,
           bash: undefined,
+          codeVm: undefined,
           onChunk: undefined,
           onEvent: undefined,
           onSetup: undefined,
@@ -505,6 +512,11 @@ export async function runAgentPrompt(options: {
       userId: options.userId,
       host,
     });
+  // A chat reuses the VM its session owns; a one-off run (a sub-agent, a test)
+  // gets its own for the turn, still reused by every call in that turn.
+  const codeVm =
+    options.codeVm ??
+    new CodeVm({ bash, config: { current: mcpConfig }, fetch });
   // The turn context follows the input, so it is the first of the turn's own messages and persists with them.
   const agentMessages: ChatMessage[] = [
     { role: "system", content: systemPrompt },
@@ -616,14 +628,7 @@ export async function runAgentPrompt(options: {
             if (typeof code !== "string" || !code.trim()) {
               throw new Error('javascript requires a non-empty "code".');
             }
-            result = await runAgentCode({
-              code,
-              data: record.input,
-              bash,
-              config: mcpConfig,
-              fetch,
-              signal,
-            });
+            result = await codeVm.eval(code, record.input, signal);
           } else if (toolCall.function.name === "recipes") {
             const name = record.name;
             const search = record.search;
@@ -709,6 +714,7 @@ export async function runAgentPrompt(options: {
       turnMessages(),
     );
   } finally {
+    if (!options.codeVm) codeVm.dispose();
     hub?.cancelAll();
   }
 }

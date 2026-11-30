@@ -57,6 +57,7 @@ const DEFAULT_LOOP_ITERATION_LIMIT: u64 = 50_000_000;
 /// Host → VM. Sent from the JS thread, applied on the VM thread.
 pub enum VmCommand {
     Resolve { call_id: String, value: Json },
+    ResolveBytes { call_id: String, bytes: Vec<u8> },
     Reject { call_id: String, message: String },
     Touch,
     Abort,
@@ -69,6 +70,8 @@ pub enum VmEventKind {
         call_id: String,
         name: String,
         args: Json,
+        /// Raw bytes from `__hostCallBytes`; never base64-encoded.
+        bytes: Option<Vec<u8>>,
     },
     Done { output: Json },
     Error { message: String },
@@ -144,6 +147,8 @@ struct PendingCall {
     name: String,
     /// Serialized so `serde_json::Value` need not implement `Trace`.
     args_json: String,
+    /// Raw bytes passed through `__hostCallBytes`, if any.
+    bytes: Option<Vec<u8>>,
     /// `Option` so it can be `take()`n without moving out of a `Drop` type.
     resolvers: Option<ResolvingFunctions>,
 }
@@ -212,6 +217,7 @@ impl Vm {
                         call_id,
                         name,
                         args_json,
+                        bytes: None,
                         resolvers: Some(resolvers),
                     });
                     Ok(promise.into())
@@ -221,6 +227,68 @@ impl Vm {
         };
         context
             .register_global_callable(js_string!("__hostCall"), 1, host_call)
+            .map_err(|e| e.to_string())?;
+
+        // __hostCallBytes(name, bytes, ...args) → Promise
+        // The second argument is a Uint8Array that crosses to JS as a raw
+        // Buffer. `readBytes`/`writeBytes` use this so file contents are never
+        // base64-encoded on the bridge.
+        let pending_bytes_cap = pending.clone();
+        let counter_bytes_cap = counter.clone();
+        let host_call_bytes = unsafe {
+            NativeFunction::from_closure_with_captures(
+                |_, args, (pending, counter), context| {
+                    let Some(name) = args.first() else {
+                        return Err(JsNativeError::typ()
+                            .with_message(
+                                "__hostCallBytes(name, bytes, ...args) requires a capability name",
+                            )
+                            .into());
+                    };
+                    let name = name.to_string(context)?.to_std_string_escaped();
+
+                    let Some(bytes_object) = args.get(1).and_then(JsValue::as_object) else {
+                        return Err(JsNativeError::typ()
+                            .with_message("__hostCallBytes requires a Uint8Array")
+                            .into());
+                    };
+                    let Some(bytes) = read_bytes(&bytes_object, context) else {
+                        return Err(JsNativeError::typ()
+                            .with_message("__hostCallBytes requires a Uint8Array")
+                            .into());
+                    };
+
+                    let mut call_args = Vec::with_capacity(args.len().saturating_sub(2));
+                    for arg in args.iter().skip(2) {
+                        call_args.push(
+                            js_to_json(arg, context)
+                                .map_err(|e| JsNativeError::typ().with_message(e.to_string()))?,
+                        );
+                    }
+                    let args_json = serde_json::to_string(&Json::Array(call_args))
+                        .unwrap_or_else(|_| "[]".to_string());
+
+                    let call_id = {
+                        let mut c = counter.borrow_mut();
+                        *c += 1;
+                        format!("c{}", *c)
+                    };
+
+                    let (promise, resolvers) = JsPromise::new_pending(context);
+                    pending.borrow_mut().push_back(PendingCall {
+                        call_id,
+                        name,
+                        args_json,
+                        bytes: Some(bytes),
+                        resolvers: Some(resolvers),
+                    });
+                    Ok(promise.into())
+                },
+                (pending_bytes_cap, counter_bytes_cap),
+            )
+        };
+        context
+            .register_global_callable(js_string!("__hostCallBytes"), 2, host_call_bytes)
             .map_err(|e| e.to_string())?;
 
         // __log(message)
@@ -377,13 +445,14 @@ impl Vm {
     }
 
     /// Move one queued host call into flight and describe it for the host.
-    fn take_call(&mut self) -> Option<(String, String, Json)> {
+    fn take_call(&mut self) -> Option<(String, String, Json, Option<Vec<u8>>)> {
         let mut call = self.pending.borrow_mut().pop_front()?;
         let args = serde_json::from_str(&call.args_json).unwrap_or(Json::Array(Vec::new()));
+        let bytes = call.bytes.take();
         if let Some(resolvers) = call.resolvers.take() {
             self.in_flight.insert(call.call_id.clone(), resolvers);
         }
-        Some((call.call_id.clone(), call.name.clone(), args))
+        Some((call.call_id.clone(), call.name.clone(), args, bytes))
     }
 
     fn resolve(&mut self, call_id: &str, value: Json) {
@@ -395,6 +464,20 @@ impl Vm {
                 let _ = resolvers
                     .resolve
                     .call(&JsValue::undefined(), &[js], &mut self.context);
+            }
+            Err(error) => self.reject(call_id, &error.to_string()),
+        }
+    }
+
+    fn resolve_bytes(&mut self, call_id: &str, bytes: Vec<u8>) {
+        let Some(resolvers) = self.in_flight.remove(call_id) else {
+            return;
+        };
+        match JsUint8Array::from_iter(bytes, &mut self.context) {
+            Ok(array) => {
+                let _ = resolvers
+                    .resolve
+                    .call(&JsValue::undefined(), &[array.into()], &mut self.context);
             }
             Err(error) => self.reject(call_id, &error.to_string()),
         }
@@ -472,11 +555,12 @@ pub fn run_vm(
             progressed = true;
         }
 
-        while let Some((call_id, name, args)) = vm.take_call() {
+        while let Some((call_id, name, args, bytes)) = vm.take_call() {
             if !emit(VmEventKind::Call {
                 call_id,
                 name,
                 args,
+                bytes,
             }) {
                 return;
             }
@@ -600,6 +684,10 @@ fn apply(vm: &mut Vm, command: VmCommand) -> CommandEffect {
             vm.resolve(&call_id, value);
             CommandEffect::Continue
         }
+        VmCommand::ResolveBytes { call_id, bytes } => {
+            vm.resolve_bytes(&call_id, bytes);
+            CommandEffect::Continue
+        }
         VmCommand::Reject { call_id, message } => {
             vm.reject(&call_id, &message);
             CommandEffect::Continue
@@ -661,6 +749,7 @@ mod tests {
                         call_id,
                         name,
                         args: _,
+                        bytes: _,
                     } => {
                         events.lock().unwrap().push(("call".to_string(), name.clone()));
                         match answers.get(&name) {
@@ -933,6 +1022,78 @@ mod tests {
         );
 
         assert_eq!(output.expect("no output")["threw"], json!(true));
+    }
+
+    #[test]
+    fn raw_bytes_cross_the_host_call_bridge_without_base64() {
+        let (id, cmd_rx) = register_session();
+        let output = Mutex::new(None);
+        let seen = Mutex::new(Vec::new());
+
+        run_vm(
+            String::new(),
+            r#"
+            const first = await __hostCallBytes("readBytes", new Uint8Array([9, 8, 7]), "x");
+            await __hostCallBytes("writeBytes", first, "y");
+            return { isUint8: first instanceof Uint8Array, length: first.length, last: first[2] };
+            "#
+            .to_string(),
+            json!({}),
+            VmConfig {
+                timeout_ms: 5_000,
+                loop_iteration_limit: 100_000,
+            },
+            cmd_rx,
+            |event| {
+                match event {
+                    VmEventKind::Call {
+                        call_id,
+                        name,
+                        args,
+                        bytes,
+                    } => {
+                        seen.lock().unwrap().push((name.clone(), args, bytes.clone()));
+                        match name.as_str() {
+                            "readBytes" => send_command(
+                                id,
+                                VmCommand::ResolveBytes {
+                                    call_id,
+                                    bytes: vec![1, 2, 3],
+                                },
+                            ),
+                            "writeBytes" => send_command(
+                                id,
+                                VmCommand::Resolve {
+                                    call_id,
+                                    value: Json::Null,
+                                },
+                            ),
+                            _ => panic!("unexpected capability {name}"),
+                        }
+                    }
+                    VmEventKind::Done { output: out } => {
+                        *output.lock().unwrap() = Some(out);
+                    }
+                    VmEventKind::Error { message } => panic!("{message}"),
+                    _ => {}
+                }
+                true
+            },
+        );
+        unregister_session(id);
+
+        let out = output.into_inner().unwrap().expect("no output");
+        assert_eq!(out["isUint8"], json!(true));
+        assert_eq!(out["length"].as_f64(), Some(3.0));
+        assert_eq!(out["last"].as_f64(), Some(3.0));
+
+        let seen = seen.into_inner().unwrap();
+        assert_eq!(seen[0].0, "readBytes");
+        assert_eq!(seen[0].1, json!(["x"]));
+        assert_eq!(seen[0].2.as_deref(), Some(&[9u8, 8, 7][..]));
+        assert_eq!(seen[1].0, "writeBytes");
+        assert_eq!(seen[1].1, json!(["y"]));
+        assert_eq!(seen[1].2.as_deref(), Some(&[1u8, 2, 3][..]));
     }
 
     #[test]

@@ -104,6 +104,8 @@ pub struct VmEvent {
     pub name: Option<String>,
     /// Present on "call" — the arguments, as an array.
     pub args: Option<Json>,
+    /// Present on "call" — raw bytes from `__hostCallBytes`.
+    pub bytes: Option<Buffer>,
     /// Present on "log" and "error".
     pub message: Option<String>,
     /// Present on "done".
@@ -117,6 +119,7 @@ impl From<VmEventKind> for VmEvent {
             call_id: None,
             name: None,
             args: None,
+            bytes: None,
             message: None,
             output: None,
         };
@@ -129,11 +132,13 @@ impl From<VmEventKind> for VmEvent {
                 call_id,
                 name,
                 args,
+                bytes,
             } => {
                 base.r#type = "call".to_string();
                 base.call_id = Some(call_id);
                 base.name = Some(name);
                 base.args = Some(args);
+                base.bytes = bytes.map(Buffer::from);
             }
             VmEventKind::Done { output } => {
                 base.r#type = "done".to_string();
@@ -208,6 +213,18 @@ pub fn vm_create(
 #[napi]
 pub fn vm_resolve(id: u32, call_id: String, value: Json) {
     send_command(id, VmCommand::Resolve { call_id, value });
+}
+
+/// Resolve a pending host call with raw bytes; the guest sees a `Uint8Array`.
+#[napi]
+pub fn vm_resolve_bytes(id: u32, call_id: String, bytes: Buffer) {
+    send_command(
+        id,
+        VmCommand::ResolveBytes {
+            call_id,
+            bytes: bytes.as_ref().to_vec(),
+        },
+    );
 }
 
 /// Reject a pending host call; the guest sees a thrown `Error`.

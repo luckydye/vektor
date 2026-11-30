@@ -48,6 +48,8 @@ export interface VmEvent {
   name?: string;
   /** Present on "call" — the positional arguments. */
   args?: unknown[];
+  /** Present on "call" — raw bytes from `__hostCallBytes`. */
+  bytes?: Buffer;
   /** Present on "log" and "error". */
   message?: string;
   /** Present on "done" — the script's return value. */
@@ -75,6 +77,9 @@ export function vmCreate(
 
 /** Resolve a pending host call. Unknown ids are ignored. */
 export function vmResolve(id: number, callId: string, value: unknown): void;
+
+/** Resolve a pending host call with raw bytes; the guest sees a `Uint8Array`. */
+export function vmResolveBytes(id: number, callId: string, bytes: Buffer): void;
 
 /** Reject a pending host call; guest code sees a thrown Error. */
 export function vmReject(id: number, callId: string, message: string): void;
