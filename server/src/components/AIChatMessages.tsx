@@ -754,13 +754,6 @@ export function AIChatMessages(props: Props) {
       return { name: bot.name, avatar: botAvatar(bot.avatar), tag: "Bot" };
     }
     const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
-    if (author?.bot) {
-      return {
-        name: author.name,
-        avatar: botAvatar(author.bot.avatar),
-        tag: "Scheduled",
-      };
-    }
     if (author?.event) {
       return {
         name: author.name,
@@ -783,6 +776,48 @@ export function AIChatMessages(props: Props) {
         />
       ),
     };
+  }
+
+  /** A bot's post: a task it scheduled, so an internal event rather than a person's message. */
+  function internalAuthorOf(message: AIChatMessage): ChatAuthor | undefined {
+    const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
+    return author?.bot ? author : undefined;
+  }
+
+  /**
+   * A scheduled run, drawn as a divider with the prompt folded away. The prompt
+   * is an instruction the bot sent itself, not something a reader needs; the
+   * divider keeps it from reading as a message from a person.
+   */
+  function renderInternalRow(message: AIChatMessage, author: ChatAuthor) {
+    return (
+      <div class="mx-2 my-1 px-2">
+        <details class="group/trigger">
+          <summary class="flex cursor-pointer list-none items-center gap-2 text-neutral-400 text-size-extra-small">
+            <span class="h-px flex-1 bg-neutral-200" />
+            <span class="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 transition-colors hover:bg-neutral-500/5 hover:text-neutral-600">
+              <Icon class="h-3 w-3 shrink-0 text-neutral-400" name="refresh" />
+              <span class="font-medium text-neutral-600">{author.name}</span>
+              <span>ran a scheduled task</span>
+              <span class="text-neutral-300">
+                {formatTime(message.timestamp, lang)}
+              </span>
+              <Icon
+                class="h-3 w-3 shrink-0 transition-transform group-open/trigger:rotate-90"
+                name="chevron-right-small"
+              />
+            </span>
+            <span class="h-px flex-1 bg-neutral-200" />
+          </summary>
+          <div class="mt-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-size-extra-small leading-relaxed">
+            <div class="mb-1 font-medium text-neutral-400">Trigger prompt</div>
+            <pre class="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-neutral-500">
+              {message.content}
+            </pre>
+          </div>
+        </details>
+      </div>
+    );
   }
 
   function renderUserContent(message: AIChatMessage) {
@@ -1489,11 +1524,16 @@ export function AIChatMessages(props: Props) {
                 </Show>
 
                 <Show when={message.role === "user"}>
-                  {renderRow(
-                    message,
-                    <div class="text-neutral-800">{renderUserContent(message)}</div>,
-                    true,
-                  )}
+                  <Show
+                    when={internalAuthorOf(message)}
+                    fallback={renderRow(
+                      message,
+                      <div class="text-neutral-800">{renderUserContent(message)}</div>,
+                      true,
+                    )}
+                  >
+                    {(author) => renderInternalRow(message, author())}
+                  </Show>
                 </Show>
               </div>
             </Show>
