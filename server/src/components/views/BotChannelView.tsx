@@ -127,11 +127,19 @@ export function BotChannelView() {
   });
 
   const [showEditor, setShowEditor] = createSignal(false);
-  // The editor edits the bot it was opened for, never whichever is shown next.
+  /** The document a chip opened, shown beside the chat. */
+  const [panelDocument, setPanelDocument] = createSignal<ChatDocumentRef | null>(null);
+  // The editor and the document panel belong to the bot and channel they were
+  // opened for. A chat event refills the channel list with equal channels, and
+  // `on` runs on any notification, so only a real id change counts.
   createEffect(
     on(
       () => channel()?.id,
-      () => setShowEditor(false),
+      (channelId, previousChannelId) => {
+        if (channelId === previousChannelId) return;
+        setShowEditor(false);
+        setPanelDocument(null);
+      },
       { defer: true },
     ),
   );
@@ -143,22 +151,12 @@ export function BotChannelView() {
   // Each side reacts only to the other changing, so neither can bounce back.
   const { open: openWindow, close: closeWindow, windows } = useDockedWindows();
   const panelOpen = () => windows().get(THREAD_PANEL)?.open ?? false;
-  /** The document a chip opened, shown beside the chat. */
-  const [panelDocument, setPanelDocument] = createSignal<ChatDocumentRef | null>(null);
 
   function openDocument(reference: ChatDocumentRef) {
     setPanelDocument(reference);
     openWindow(DOCUMENT_PANEL, DOCUMENT_PANEL_DEFAULTS);
   }
 
-  // Chips belong to the channel they were shown in.
-  createEffect(
-    on(
-      () => channel()?.id,
-      () => setPanelDocument(null),
-      { defer: true },
-    ),
-  );
   createEffect(
     on(
       () => searchParams.thread,
