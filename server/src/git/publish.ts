@@ -12,6 +12,9 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BlobStore } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
+import { gitRefsUpdatedKind } from "#realtime/changes.ts";
+import { sendSyncEvent } from "#realtime/events.ts";
+import { realtimeTopics } from "#realtime/protocol.ts";
 import { localPackNames, markCache } from "./cache.ts";
 import { git } from "./run.ts";
 import {
@@ -181,6 +184,11 @@ export async function publishPush(
   if ("conflict" in result) return { published: false, refUpdates };
 
   await markCache(dir, result.etag);
+  // Viewers of the repository — a browse, a live preview — refetch on this.
+  sendSyncEvent(spaceId, {
+    topic: realtimeTopics.document(documentId),
+    data: { kind: gitRefsUpdatedKind, refs: refUpdates },
+  });
   await repack(storage, spaceId, documentId, dir, {
     state: result.state,
     etag: result.etag,

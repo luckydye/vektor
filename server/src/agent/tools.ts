@@ -423,6 +423,65 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
       },
     },
     {
+      name: "read_repository",
+      description:
+        'Read a repository document (type "repository"): its git history and files. view "overview" gives the ' +
+        'branches and head commit, "tree" lists a directory, "file" returns a file\'s text (null for binary), "log" the commits.',
+      inputSchema: {
+        type: "object",
+        properties: {
+          documentId: { type: "string", description: "Repository document id" },
+          view: { type: "string", enum: ["overview", "tree", "file", "log"] },
+          path: { type: "string", description: 'File or directory path; "" is the root.' },
+          rev: { type: "string", description: "Branch, tag or commit (default main)." },
+        },
+        required: ["documentId", "view"],
+      },
+    },
+    {
+      name: "commit_files",
+      description:
+        'Commit files to a repository document (type "repository"; create one with write_document, type "repository", content ""). ' +
+        "Use it for artifacts: websites (index.html at the root is previewed live beside the chat), images, documents, decks. " +
+        "Every call is one commit on the branch and is visible at once; commit after each meaningful step. " +
+        "Returns {commit, parent, branch}.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          documentId: { type: "string", description: "Repository document id" },
+          message: { type: "string", description: "Commit message" },
+          files: {
+            type: "array",
+            description:
+              "Each {path} with exactly one of: content (text), base64 (binary bytes), " +
+              "upload (an upload url or key from this space, e.g. a generated image), or delete: true.",
+            items: {
+              type: "object",
+              properties: {
+                path: { type: "string" },
+                content: { type: "string" },
+                base64: { type: "string" },
+                upload: { type: "string" },
+                delete: { type: "boolean" },
+              },
+              required: ["path"],
+            },
+          },
+          branch: { type: "string", description: "Branch to commit to (default main)." },
+          parent: {
+            type: "string",
+            description:
+              "Commit id you built on; the commit is refused if the branch has moved since.",
+          },
+          replace: {
+            type: "boolean",
+            description: "Make files the complete tree, dropping every file not listed.",
+          },
+        },
+        required: ["documentId", "message", "files"],
+      },
+    },
+    {
       name: "delete_document",
       description:
         "Delete a document from the current Vektor space. By default archives the document (recoverable). Set permanent to true to delete permanently, which needs owner permission.",
@@ -931,6 +990,52 @@ export async function uploadFile(
   });
 }
 
+/** Bytes of an upload in the space, read with the agent's own access. */
+async function readUpload(config: VektorMcpConfig, upload: string): Promise<Buffer> {
+  const path = upload.includes("/uploads/")
+    ? new URL(upload, config.apiUrl).pathname
+    : `/api/v1/spaces/${config.spaceId}/uploads/${upload}`;
+  const response = await apiResponse(config, path, { headers: { Accept: "*/*" } });
+  return Buffer.from(await response.arrayBuffer());
+}
+
+/** One commit to a repository document; uploads are read here and sent as bytes. */
+export async function commitFiles(config: VektorMcpConfig, args: Record<string, unknown>) {
+  const documentId = expectString(args, "documentId");
+  if (!Array.isArray(args.files)) throw new Error("files must be an array");
+  const files = await Promise.all(
+    args.files.map(async (entry) => {
+      const file = assertObject(entry, "file");
+      const path = expectString(file, "path");
+      if (file.delete === true) return { path, delete: true };
+      if (typeof file.content === "string") return { path, content: file.content };
+      if (typeof file.base64 === "string") return { path, base64: file.base64 };
+      if (typeof file.upload === "string") {
+        return { path, base64: (await readUpload(config, file.upload)).toString("base64") };
+      }
+      throw new Error(`${path} needs content, base64, upload or delete`);
+    }),
+  );
+  return await apiRequest(
+    config,
+    `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/git`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: new URL(config.apiUrl).origin,
+      },
+      body: JSON.stringify({
+        message: expectString(args, "message"),
+        branch: expectString(args, "branch", { optional: true }),
+        parent: expectString(args, "parent", { optional: true }),
+        replace: args.replace === true,
+        files,
+      }),
+    },
+  );
+}
+
 export async function installExtension(
   config: VektorMcpConfig,
   options: { filename: string; contentBase64: string },
@@ -1243,6 +1348,29 @@ export async function callTool(
         ),
       );
     }
+    case "read_repository": {
+      const documentId = expectString(args, "documentId");
+      const view = expectString(args, "view");
+      const views: Record<string, string> = {
+        overview: "overview",
+        tree: "tree",
+        file: "blob",
+        log: "log",
+      };
+      if (!views[view]) throw new Error(`Unknown view "${view}"`);
+      return await apiRequest(
+        config,
+        `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/git${buildQuery(
+          {
+            view: views[view],
+            path: typeof args.path === "string" ? args.path : undefined,
+            rev: expectString(args, "rev", { optional: true }),
+          },
+        )}`,
+      );
+    }
+    case "commit_files":
+      return await commitFiles(config, args);
     case "delete_document": {
       const documentId = expectString(args, "documentId");
       const permanent = args.permanent === true;

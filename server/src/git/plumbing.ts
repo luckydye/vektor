@@ -249,3 +249,19 @@ export async function raw(
   if (!pointer) return { body: bytes, size: bytes.byteLength };
   return readLfsObject(storage, spaceId, documentId, pointer.oid);
 }
+
+/** The commit `rev` names, or null when it names none. */
+export async function resolveCommit(
+  storage: BlobStore,
+  spaceId: string,
+  documentId: string,
+  defaultBranch: string,
+  rev: string,
+): Promise<string | null> {
+  const dir = await repoDir(storage, spaceId, documentId, defaultBranch);
+  if (!dir) return null;
+  const output = await git(dir, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).catch(
+    () => null,
+  );
+  return output?.trim() || null;
+}

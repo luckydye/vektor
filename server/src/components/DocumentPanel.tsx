@@ -95,6 +95,7 @@ export function DocumentPanel(props: Props) {
               <DocumentBody
                 content={doc().content ?? ""}
                 documentId={doc().id}
+                documentSlug={doc().slug}
                 documentType={doc().type ?? "document"}
                 extensions={extensions()}
                 extensionsLoading={extensionsLoading()}

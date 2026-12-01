@@ -1,7 +1,7 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import { canEdit } from "#acl/permissions.ts";
-import type { ChatDocumentRef, ChatSession } from "#api/client.ts";
+import type { AIChatMessage, ChatDocumentRef, ChatSession } from "#api/client.ts";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
 import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
 import { ChatConversation } from "#components/ChatConversation.tsx";
@@ -22,6 +22,7 @@ import {
   useChatThreads,
 } from "#composeables/useBotChannels.ts";
 import {
+  lastCommittedRepository,
   roleChanges,
   roleProposalStatus,
   useChatSession,
@@ -156,6 +157,33 @@ export function BotChannelView() {
     setPanelDocument(reference);
     openWindow(DOCUMENT_PANEL, DOCUMENT_PANEL_DEFAULTS);
   }
+
+  /**
+   * While the bot works, each commit it makes opens its repository beside the
+   * chat, where the preview follows the branch as further commits land. A
+   * commit already in the history when the view loads opens nothing.
+   */
+  function followCommits(messages: () => readonly AIChatMessage[], running: () => boolean) {
+    createEffect(
+      on(
+        () => lastCommittedRepository(messages())?.commit,
+        (commit, previous) => {
+          if (!commit || commit === previous || !untrack(running)) return;
+          const latest = untrack(() => lastCommittedRepository(messages()));
+          if (latest) openDocument(latest.document);
+        },
+        { defer: true },
+      ),
+    );
+  }
+  followCommits(
+    () => channelChat.messages,
+    () => (channel()?.running ?? false) || channelChat.isGenerating(),
+  );
+  followCommits(
+    () => threadChat.messages,
+    () => (thread()?.running ?? false) || threadChat.isGenerating(),
+  );
 
   createEffect(
     on(

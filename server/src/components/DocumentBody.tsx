@@ -17,6 +17,8 @@ import {
 interface Props {
   content: string;
   documentId: string;
+  /** Names the repository in its clone URL. */
+  documentSlug: string;
   documentType: string;
   extensions: ExtensionInfo[];
   /**
@@ -92,7 +94,11 @@ const documentViews: Readonly<Record<string, Component<Props>>> = {
   ),
   database: DatabaseView,
   repository: (props) => (
-    <RepositoryView documentId={props.documentId} spaceId={props.spaceId} />
+    <RepositoryView
+      documentId={props.documentId}
+      documentSlug={props.documentSlug}
+      spaceId={props.spaceId}
+    />
   ),
   workflow: (props) => (
     <WorkflowView

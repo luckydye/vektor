@@ -36,9 +36,14 @@ export async function gitBytes(dir: string, args: string[]): Promise<Buffer | nu
 }
 
 /** Run git in `dir`, returning stdout. Throws with stderr on a non-zero exit. */
-export async function git(dir: string, args: string[]): Promise<string> {
+export async function git(
+  dir: string,
+  args: string[],
+  stdin?: Uint8Array,
+): Promise<string> {
   const proc = Bun.spawn(["git", ...args], {
     cwd: dir,
+    stdin: stdin ?? "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });

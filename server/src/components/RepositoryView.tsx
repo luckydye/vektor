@@ -11,7 +11,7 @@ import { isServer } from "solid-js/web";
 import type { GitTreeEntry } from "#api/ApiClient.ts";
 import { api } from "#api/client.ts";
 import { useQuery } from "#composeables/query.ts";
-import { useRoute } from "#composeables/useRoute.ts";
+import { useRepositoryUpdates } from "#composeables/useRepositoryUpdates.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { ensureLanguage, highlightToHtml, normalizeLanguage } from "#editor/prism.ts";
@@ -21,6 +21,7 @@ import { Icon } from "./Icon.tsx";
 
 interface Props {
   documentId: string;
+  documentSlug: string;
   spaceId: string;
 }
 
@@ -69,6 +70,13 @@ function isImage(path: string): boolean {
 function isReadme(name: string): boolean {
   return /^readme(\.mdx?)?$/i.test(name);
 }
+
+function isHtml(path: string): boolean {
+  return /\.html?$/i.test(path);
+}
+
+/** The page a repository opens on as a website. */
+const SITE_ENTRY = "index.html";
 
 /**
  * Copy `text`, falling back to a selection-based copy.
@@ -229,7 +237,6 @@ function TreeLevel(props: LevelProps) {
  */
 export function RepositoryView(props: Props) {
   const { currentSpace } = useSpace();
-  const { documentSlug } = useRoute();
   const locale = useLocale();
 
   const [expanded, setExpanded] = createSignal(new Set<string>());
@@ -240,6 +247,13 @@ export function RepositoryView(props: Props) {
   // they drew.
   const [treeOpen, setTreeOpen] = createSignal(true);
   const [copyState, setCopyState] = createSignal<"idle" | "copied" | "failed">("idle");
+  /** An HTML file shows as the page it renders unless its source is asked for. */
+  const [showSource, setShowSource] = createSignal(false);
+
+  useRepositoryUpdates(
+    () => props.spaceId,
+    () => props.documentId,
+  );
 
   /**
    * Everything here goes through the shared query cache.
@@ -281,8 +295,26 @@ export function RepositoryView(props: Props) {
     (root.data() ?? []).find((entry) => entry.type === "blob" && isReadme(entry.name)),
   );
 
-  /** The file being read: whatever is selected, or the README by default. */
-  const openPath = createMemo(() => selected() || (readmeEntry()?.path ?? ""));
+  const siteEntry = createMemo(() =>
+    (root.data() ?? []).find((entry) => entry.type === "blob" && entry.name === SITE_ENTRY),
+  );
+
+  /** The file being read: whatever is selected, else the site's entry page, else the README. */
+  const openPath = createMemo(
+    () => selected() || (siteEntry()?.path ?? readmeEntry()?.path ?? ""),
+  );
+
+  /** Where the branch's files are served as a website, pinned to its head commit. */
+  const preview = useQuery({
+    queryKey: () => ["git", props.spaceId, props.documentId, "preview", repo().branch],
+    queryFn: () => api.git.preview(props.spaceId, props.documentId, repo().branch),
+    enabled: () => !isServer && repo().branch !== "" && isHtml(openPath()),
+  });
+  const previewUrl = createMemo(() => {
+    const base = preview.data()?.url;
+    if (!base || showSource() || !isHtml(openPath())) return null;
+    return `${base}${openPath().split("/").map(encodeURIComponent).join("/")}`;
+  });
 
   const content = useQuery({
     queryKey: () => [
@@ -347,14 +379,12 @@ export function RepositoryView(props: Props) {
     return `/api/v1/spaces/${props.spaceId}/documents/${props.documentId}/git?${params}`;
   });
 
-  // A memo rather than a plain function: `documentSlug()` reads router
-  // primitives, which throw outside a tracking context — and the copy handler
-  // is exactly that. The origin is a signal because there is no window during
-  // server rendering, and a memo over a direct read would cache that emptiness.
+  // The origin is a signal because there is no window during server
+  // rendering, and a memo over a direct read would cache that emptiness.
   const [origin, setOrigin] = createSignal("");
   onMount(() => setOrigin(window.location.origin));
   const cloneUrl = createMemo(
-    () => `${origin()}/${currentSpace()?.slug}/git/${documentSlug()}.git`,
+    () => `${origin()}/${currentSpace()?.slug}/git/${props.documentSlug}.git`,
   );
 
   async function copyCloneUrl() {
@@ -506,8 +536,17 @@ export function RepositoryView(props: Props) {
           <div class="order-1 flex min-w-0 flex-1 flex-col">
             <div class="flex h-11 shrink-0 items-center gap-2 border-neutral-500/15 border-b px-3 text-size-small">
               <span class="truncate text-neutral-500">
-                {openPath() || documentSlug()}
+                {openPath() || props.documentSlug}
               </span>
+              <Show when={isHtml(openPath())}>
+                <button
+                  type="button"
+                  class="focus-ring ml-auto flex shrink-0 items-center rounded-md px-2 py-1 text-neutral-500 hover:bg-neutral-500/10 hover:text-foreground"
+                  onClick={() => setShowSource(!showSource())}
+                >
+                  {showSource() ? "Show page" : "Show source"}
+                </button>
+              </Show>
               <button
                 type="button"
                 class="focus-ring ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-neutral-500 hover:bg-neutral-500/10 hover:text-foreground"
@@ -518,12 +557,26 @@ export function RepositoryView(props: Props) {
               </button>
             </div>
 
+            <Show when={previewUrl()}>
+              {(url) => (
+                <iframe
+                  src={url()}
+                  title={openPath()}
+                  // The response is sandboxed by its CSP as well; this keeps a
+                  // page that is somehow served without it off this origin too.
+                  sandbox="allow-scripts allow-forms allow-popups"
+                  class="min-h-0 w-full flex-1 bg-white"
+                />
+              )}
+            </Show>
             <Show
-              when={content.data()}
+              when={!previewUrl() && content.data()}
               fallback={
-                <p class="px-4 py-16 text-center text-neutral-500 text-size-small">
-                  Select a file to read it.
-                </p>
+                <Show when={!previewUrl()}>
+                  <p class="px-4 py-16 text-center text-neutral-500 text-size-small">
+                    Select a file to read it.
+                  </p>
+                </Show>
               }
             >
               {(blob) => (
