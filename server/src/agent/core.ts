@@ -335,7 +335,7 @@ async function prepareAgentTurn(options: {
         name: "bash",
         description:
           "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
-          "Besides the usual utilities it has vektor (every Vektor tool, plus upload and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
+          "Besides the usual utilities it has vektor (every Vektor tool, plus upload, commit and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
           "Use the javascript tool for JSON, binary, image or HTTP data work; do not build " +
           "jq/awk/sed/od/tr pipelines. " +
           "Output past about 6000 characters is cut in the middle.",

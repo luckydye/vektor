@@ -80,6 +80,11 @@ async function mayReach(
   // The repository is a document, so this is document access: grants inherit
   // down the tree and a share link reaches it, exactly as for anything else.
   const target = { type: ResourceType.DOCUMENT, id: documentId };
+  if (caller.job) {
+    // A user-less job token is the space's own background work.
+    if (!caller.job.userId) return true;
+    return canAccess(platform, spaceId, target, caller.job.userId, required);
+  }
   if (caller.token) {
     if (caller.token.spaceId !== spaceId) return false;
     return canAccess(platform, spaceId, target, caller.token.result.tokenId, required);

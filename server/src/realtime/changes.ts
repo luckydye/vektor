@@ -46,6 +46,9 @@ function categoryTopics(
 
 export const documentLockChangedKind = "document_lock_changed";
 
+/** A repository document's branches moved: a push or a server-side commit published. */
+export const gitRefsUpdatedKind = "git_refs_updated";
+
 /**
  * Which audit events reach clients. An event not listed here is recorded in the
  * audit log without any websocket traffic — the empty list is the decision, not

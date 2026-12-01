@@ -1,5 +1,6 @@
 import { defineCommand } from "just-bash";
 import { callTool, isToolImage, listTools, type VektorMcpConfig } from "#agent/tools.ts";
+import { handleCommit } from "./commit.ts";
 import { handleExtension } from "./extension.ts";
 import { handleUpload } from "./upload.ts";
 
@@ -7,6 +8,7 @@ const usage =
   "usage: vektor <tool> [json-arguments]   (arguments are read from stdin when omitted)\n" +
   "       vektor <tool> --help             (the tool's argument schema)\n" +
   "       vektor upload <file> [-t content-type] [-d document-id]\n" +
+  "       vektor commit <repository-id> <path...> -m <message> [-b branch] [--replace]\n" +
   "       vektor extension install <zip-file>\n" +
   "       vektor extension init <name>\n";
 
@@ -17,6 +19,9 @@ export function vektorCommand(mcpConfigRef: { current: VektorMcpConfig }) {
 
     if (name === "upload") {
       return handleUpload(rest, ctx, mcpConfigRef.current);
+    }
+    if (name === "commit") {
+      return handleCommit(rest, ctx, mcpConfigRef.current);
     }
     if (name === "extension") {
       return handleExtension(rest, ctx, mcpConfigRef.current);

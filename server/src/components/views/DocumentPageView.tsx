@@ -796,6 +796,7 @@ export function DocumentPageView(props: Props) {
                       >
                         <RevisionView
                           documentId={doc()?.id as string}
+                          documentSlug={doc()?.slug as string}
                           documentType={documentType()}
                           spaceId={currentSpace()?.id as string}
                         />

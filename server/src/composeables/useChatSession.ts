@@ -154,6 +154,7 @@ const DOCUMENT_CHANGING_TOOLS = new Set([
   "edit_document",
   "edit_canvas",
   "update_document_properties",
+  "commit_files",
 ]);
 
 /** Tools whose results name documents, so a later change can show its title. */
@@ -738,4 +739,42 @@ export function useChatSession(options: {
     /** Messages the server holds behind the round it is answering. */
     queued,
   };
+}
+
+/** A commit result `{commit, document}` as the commit tool or `vektor commit` print it. */
+function commitResultIn(content: string): { commit: string; document: ChatDocumentRef } | null {
+  // The tool's result is the object itself; a shell prints it on a line of its own.
+  for (const candidate of [content, ...content.split("\n")]) {
+    if (!candidate.trimStart().startsWith("{")) continue;
+    const result = parseJsonObject(candidate);
+    const document = result?.document as ChatDocumentRef | undefined;
+    if (
+      typeof result?.commit === "string" &&
+      /^[0-9a-f]{40}$/.test(result.commit) &&
+      typeof document?.id === "string"
+    ) {
+      return { commit: result.commit, document };
+    }
+  }
+  return null;
+}
+
+/**
+ * The repository the bot's latest commit in `messages` went to, whether through
+ * `commit_files` or `vektor commit` in its shell. Read from the tool results
+ * themselves rather than the transcript's document links, which a streaming
+ * round does not have yet.
+ */
+export function lastCommittedRepository(
+  messages: readonly AIChatMessage[],
+): { commit: string; document: ChatDocumentRef } | null {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message.role !== "tool" || message.toolPhase !== "result" || message.isError) {
+      continue;
+    }
+    const found = commitResultIn(message.content);
+    if (found) return found;
+  }
+  return null;
 }

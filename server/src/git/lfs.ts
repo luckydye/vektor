@@ -57,6 +57,23 @@ export async function readLfsObject(
   return stored && body ? { body, size: stored.size } : null;
 }
 
+/** The pointer file git-lfs commits in place of `pointer`'s object. */
+export function lfsPointerText(pointer: LfsPointer): string {
+  return `${POINTER_VERSION}\noid sha256:${pointer.oid}\nsize ${pointer.size}\n`;
+}
+
+/** Store `bytes` as an LFS object of the repository, returning its pointer. */
+export async function storeLfsObject(
+  storage: BlobStore,
+  spaceId: string,
+  documentId: string,
+  bytes: Uint8Array,
+): Promise<LfsPointer> {
+  const oid = createHash("sha256").update(bytes).digest("hex");
+  await storage.put(spaceId, lfsObjectPath(documentId, oid), Buffer.from(bytes));
+  return { oid, size: bytes.byteLength };
+}
+
 export function isLfsOid(oid: string): boolean {
   return /^[0-9a-f]{64}$/.test(oid);
 }

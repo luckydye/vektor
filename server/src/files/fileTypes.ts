@@ -141,3 +141,28 @@ export const MIME_TYPES: Record<string, string> = {
 export function mimeTypeForExtension(extension: string | undefined): string {
   return (extension && MIME_TYPES[extension.toLowerCase()]) || "application/octet-stream";
 }
+
+/**
+ * Content types for files a browser loads as parts of a page — an extension's
+ * assets, a repository previewed as a website. Kept apart from
+ * {@link MIME_TYPES}: an upload must never be served as something a page would
+ * run.
+ */
+const WEB_MIME_TYPES: Record<string, string> = {
+  ...MIME_TYPES,
+  html: "text/html",
+  htm: "text/html",
+  css: "text/css",
+  js: "application/javascript",
+  mjs: "application/javascript",
+  woff: "font/woff",
+  woff2: "font/woff2",
+  ttf: "font/ttf",
+  wasm: "application/wasm",
+};
+
+export function webMimeTypeForPath(path: string): string {
+  const name = path.split("/").pop() ?? "";
+  const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() : undefined;
+  return (extension && WEB_MIME_TYPES[extension]) || "application/octet-stream";
+}

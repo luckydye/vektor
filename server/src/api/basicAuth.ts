@@ -17,6 +17,7 @@ import { one } from "#db/client/query.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { user } from "#db/schema/auth.ts";
 import { type ValidateTokenResult, validateAccessToken } from "#db/space/accessTokens.ts";
+import { parseJobToken } from "#jobs/jobToken.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /**
@@ -44,11 +45,18 @@ export interface BasicAuthUser {
    * own ACL.
    */
   token?: BasicAuthToken;
+  /**
+   * Set for callers that sent a job token as the password — an agent working
+   * in the space. Its authority is that of `userId`, or the space's own when
+   * the token carries no user, exactly as on the API.
+   */
+  job?: { userId: string | null };
 }
 
 /**
  * Authenticate a request using HTTP Basic auth.
- * Username is the user's email, password is an access token (at_...).
+ * Username is the user's email, password is an access token (at_...) — or,
+ * for an agent, any username and its job token as the password.
  *
  * The token is checked only in `spaceId`, the space the request URL names. The
  * returned identity carries the token, and callers must authorize against {@link BasicAuthUser.token}.
@@ -78,6 +86,17 @@ export async function verifyBasicAuth(
   }
 
   if (!(await isActiveSpace(platform, spaceId))) return null;
+
+  // Any username: the token alone says who is acting.
+  const job = parseJobToken(token, spaceId);
+  if (job) {
+    return {
+      id: job.userId ?? spaceId,
+      email: "noreply@vektor",
+      name: "Vektor",
+      job: { userId: job.userId },
+    };
+  }
 
   const authDb = getAuthDb(platform);
   const foundUser = await one(authDb.select().from(user).where(eq(user.email, email)));

@@ -2018,6 +2018,14 @@ export class ApiClient {
         path,
       }),
 
+    /** A URL serving `rev`'s files as a website, pinned to the commit it resolved to. */
+    preview: (spaceId: string, documentId: string, rev: string) =>
+      this.apiGet<{ commit: string; url: string }>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/documents/${documentId}/git`,
+        { view: "preview", rev },
+      ),
+
     log: (spaceId: string, documentId: string, rev: string, limit = 30) =>
       this.apiGet<{ commits: GitCommit[] }>(
         this.baseUrl,

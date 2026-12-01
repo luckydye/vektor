@@ -13,33 +13,10 @@ import {
   cacheExtensionArchive,
   getCachedExtensionArchive,
 } from "#extensions/packageCache.ts";
+import { webMimeTypeForPath } from "#files/fileTypes.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { EXTENSION_ASSET_CSP, EXTENSION_ASSET_CSP_SCRIPT } from "#utils/csp.ts";
-
-const MIME_TYPES: Record<string, string> = {
-  js: "application/javascript",
-  mjs: "application/javascript",
-  json: "application/json",
-  css: "text/css",
-  html: "text/html",
-  svg: "image/svg+xml",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  woff: "font/woff",
-  woff2: "font/woff2",
-  ttf: "font/ttf",
-  txt: "text/plain",
-  wasm: "application/wasm",
-};
-
-function getMimeType(filePath: string): string {
-  const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
-  return MIME_TYPES[ext] ?? "application/octet-stream";
-}
 
 /**
  * Serve a file from the extension package
@@ -106,7 +83,7 @@ export const GET: ApiRouteHandler = (context) =>
       return notFoundResponse("Asset");
     }
 
-    const mimeType = getMimeType(assetPath);
+    const mimeType = webMimeTypeForPath(assetPath);
     const ext = assetPath.split(".").pop()?.toLowerCase() ?? "";
     // JS/CSS are loaded via dynamic import() / <link>. Any CSP on the module
     // script response (sandbox or default-src) causes Chrome to hang the
