@@ -90,10 +90,13 @@ const documentViews: Readonly<Record<string, Component<Props>>> = {
   ),
   database: DatabaseView,
   repository: (props) => (
+    // A docked panel fills its container; a repository there is the page it
+    // serves, not the browser around it.
     <RepositoryView
       documentId={props.documentId}
       documentSlug={props.documentSlug}
       spaceId={props.spaceId}
+      previewOnly={props.fill}
     />
   ),
   workflow: (props) => (

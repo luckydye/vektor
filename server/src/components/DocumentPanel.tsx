@@ -14,7 +14,7 @@ export const DOCUMENT_PANEL = "bot-document";
 export const DOCUMENT_PANEL_DEFAULTS = { side: "left", width: 520 } as const;
 
 /** Document types whose views fill the panel instead of scrolling inside it. */
-const fullHeightTypes = new Set(["canvas", "database", "workflow"]);
+const fullHeightTypes = new Set(["canvas", "database", "workflow", "repository"]);
 
 /** Document types that show the page title and property chips above the body. */
 const textDocumentTypes = new Set(["document", "record"]);

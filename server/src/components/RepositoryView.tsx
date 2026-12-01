@@ -23,6 +23,8 @@ interface Props {
   documentId: string;
   documentSlug: string;
   spaceId: string;
+  /** Draw only the site's rendered page, without the file browser around it. */
+  previewOnly?: boolean;
 }
 
 /** What every request in this view needs to name a revision of a repository. */
@@ -318,6 +320,14 @@ export function RepositoryView(props: Props) {
     return `${base}${openPath().split("/").map(encodeURIComponent).join("/")}`;
   });
 
+  const previewFallback = createMemo(() => {
+    if (overview.isLoading() || root.isLoading() || preview.isLoading()) {
+      return "Loading…";
+    }
+    if (preview.isError()) return "Could not load the preview.";
+    return "This repository has no index.html to preview.";
+  });
+
   const content = useQuery({
     queryKey: () => [
       "git",
@@ -339,7 +349,8 @@ export function RepositoryView(props: Props) {
         html: blob.text && isReadme(path) ? renderMessageMarkdown(blob.text) : null,
       };
     },
-    enabled: () => !isServer && repo().branch !== "" && openPath() !== "",
+    enabled: () =>
+      !isServer && !props.previewOnly && repo().branch !== "" && openPath() !== "",
     // The file on screen stays while the next one loads, so picking a file never
     // empties the pane.
     placeholderData: (previous) => previous,
@@ -424,6 +435,31 @@ export function RepositoryView(props: Props) {
       if (!next.delete(path)) next.add(path);
       return next;
     });
+  }
+
+  // A docked preview is the page the bot is building, not a way to browse the
+  // repository that holds it: the file tree and commit chrome would take the
+  // room the page needs.
+  if (props.previewOnly) {
+    return (
+      <Show
+        when={previewUrl()}
+        fallback={
+          <p class="flex h-full items-center justify-center px-4 text-center text-neutral-500 text-size-small">
+            {previewFallback()}
+          </p>
+        }
+      >
+        {(url) => (
+          <iframe
+            src={url()}
+            title={openPath()}
+            sandbox="allow-scripts allow-forms allow-popups"
+            class="min-h-0 w-full flex-1 border-0 bg-white"
+          />
+        )}
+      </Show>
+    );
   }
 
   return (
