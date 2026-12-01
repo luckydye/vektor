@@ -47,7 +47,8 @@ export class CommitRequestError extends Error {}
 
 /** A name or email git would read as part of the identity line's syntax. */
 function assertIdentityPart(value: string, label: string): void {
-  if (!value || /[<>\n\r\0]/.test(value)) throw new CommitRequestError(`Invalid author ${label}`);
+  if (!value || /[<>\n\r\0]/.test(value))
+    throw new CommitRequestError(`Invalid author ${label}`);
 }
 
 /** The fast-import stream for one commit. */
@@ -113,7 +114,9 @@ async function currentAttributes(
   if (given) return "delete" in given ? "" : Buffer.from(given.content).toString("utf8");
   if (!parent || request.replace) return "";
   const listed = await git(dir, ["ls-tree", "--name-only", parent, "--", ATTRIBUTES]);
-  return listed.trim() ? await git(dir, ["cat-file", "blob", `${parent}:${ATTRIBUTES}`]) : "";
+  return listed.trim()
+    ? await git(dir, ["cat-file", "blob", `${parent}:${ATTRIBUTES}`])
+    : "";
 }
 
 /**
@@ -164,7 +167,7 @@ async function moveBinariesToLfs(
  * process; a writer on another process is caught by `publishPush`'s
  * compare-and-swap, which surfaces here as a conflict.
  */
-export function commitFiles(
+export async function commitFiles(
   storage: BlobStore,
   spaceId: string,
   repository: RepositoryDocument,

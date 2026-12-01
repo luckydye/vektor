@@ -742,7 +742,9 @@ export function useChatSession(options: {
 }
 
 /** A commit result `{commit, document}` as the commit tool or `vektor commit` print it. */
-function commitResultIn(content: string): { commit: string; document: ChatDocumentRef } | null {
+function commitResultIn(
+  content: string,
+): { commit: string; document: ChatDocumentRef } | null {
   // The tool's result is the object itself; a shell prints it on a line of its own.
   for (const candidate of [content, ...content.split("\n")]) {
     if (!candidate.trimStart().startsWith("{")) continue;

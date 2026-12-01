@@ -432,7 +432,10 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
         properties: {
           documentId: { type: "string", description: "Repository document id" },
           view: { type: "string", enum: ["overview", "tree", "file", "log"] },
-          path: { type: "string", description: 'File or directory path; "" is the root.' },
+          path: {
+            type: "string",
+            description: 'File or directory path; "" is the root.',
+          },
           rev: { type: "string", description: "Branch, tag or commit (default main)." },
         },
         required: ["documentId", "view"],
@@ -1000,7 +1003,10 @@ async function readUpload(config: VektorMcpConfig, upload: string): Promise<Buff
 }
 
 /** One commit to a repository document; uploads are read here and sent as bytes. */
-export async function commitFiles(config: VektorMcpConfig, args: Record<string, unknown>) {
+export async function commitFiles(
+  config: VektorMcpConfig,
+  args: Record<string, unknown>,
+) {
   const documentId = expectString(args, "documentId");
   if (!Array.isArray(args.files)) throw new Error("files must be an array");
   const files = await Promise.all(
@@ -1011,7 +1017,10 @@ export async function commitFiles(config: VektorMcpConfig, args: Record<string, 
       if (typeof file.content === "string") return { path, content: file.content };
       if (typeof file.base64 === "string") return { path, base64: file.base64 };
       if (typeof file.upload === "string") {
-        return { path, base64: (await readUpload(config, file.upload)).toString("base64") };
+        return {
+          path,
+          base64: (await readUpload(config, file.upload)).toString("base64"),
+        };
       }
       throw new Error(`${path} needs content, base64, upload or delete`);
     }),
@@ -1405,7 +1414,9 @@ export async function callTool(
     }
     case "upload_artifact": {
       if (!config.localFiles)
-        throw new Error("upload_artifact is only available to an agent on its own machine.");
+        throw new Error(
+          "upload_artifact is only available to an agent on its own machine.",
+        );
       const path = expectString(args, "path");
       const info = await stat(path).catch(() => null);
       if (!info?.isFile()) throw new Error(`No file at ${path}`);
@@ -1413,7 +1424,8 @@ export async function callTool(
         throw new Error(
           `File is ${Math.ceil(info.size / 1024 / 1024)} MB; uploads are limited to ${MAX_ARTIFACT_BYTES / 1024 / 1024} MB.`,
         );
-      const filename = expectString(args, "filename", { optional: true }) ?? basename(path);
+      const filename =
+        expectString(args, "filename", { optional: true }) ?? basename(path);
       const file = Bun.file(path);
       const contentType =
         expectString(args, "contentType", { optional: true }) ||

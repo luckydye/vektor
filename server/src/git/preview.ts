@@ -25,7 +25,9 @@ function sign(payload: string): string {
   const secret = config().AUTH_SECRET?.trim();
   // Fail closed: an empty key would make preview tokens forgeable.
   if (!secret) throw new Error("AUTH_SECRET must be configured to sign previews");
-  return createHmac("sha256", secret).update(`repository-preview:${payload}`).digest("base64url");
+  return createHmac("sha256", secret)
+    .update(`repository-preview:${payload}`)
+    .digest("base64url");
 }
 
 export function createPreviewToken(grant: PreviewGrant): string {

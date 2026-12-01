@@ -36,7 +36,11 @@ export function vektorCommand(mcpConfigRef: { current: VektorMcpConfig }) {
     const tools = await listTools(mcpConfigRef.current);
     const tool = tools.find((candidate) => candidate.name === name);
     if (!tool) {
-      return { stdout: "", stderr: `vektor: unknown tool "${name}"\n${usage}`, exitCode: 2 };
+      return {
+        stdout: "",
+        stderr: `vektor: unknown tool "${name}"\n${usage}`,
+        exitCode: 2,
+      };
     }
 
     const rawArguments = rest[0];

@@ -86,11 +86,7 @@ const DatabaseView: Component<Props> = (props) => {
 
 const documentViews: Readonly<Record<string, Component<Props>>> = {
   canvas: (props) => (
-    <CanvasView
-      documentId={props.documentId}
-      spaceId={props.spaceId}
-      fill={props.fill}
-    />
+    <CanvasView documentId={props.documentId} spaceId={props.spaceId} fill={props.fill} />
   ),
   database: DatabaseView,
   repository: (props) => (

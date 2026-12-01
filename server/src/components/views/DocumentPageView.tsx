@@ -531,7 +531,7 @@ export function DocumentPageView(props: Props) {
       {/* These types have no title block, so their properties ride the toolbar
           in a pill of their own, folding away sideways. */}
       <Show when={hasToolbarProperties() && hasToolbarPropertyChips()}>
-        <div class="pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-lg border border-neutral-100 bg-background dark:border-neutral-200 px-1 max-md:hidden">
+        <div class="pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-lg border border-neutral-100 bg-background px-1 max-md:hidden dark:border-neutral-200">
           <Show when={documentDetailsVisible()}>
             <div class="min-w-0">{documentPropertiesBlock("toolbar", "others")}</div>
             <div class="mx-0.5 h-4 w-px shrink-0 bg-neutral-200" />
@@ -547,7 +547,7 @@ export function DocumentPageView(props: Props) {
       class={twMerge(
         // Above the details block below it, which raises itself to z-20 for
         // its popovers and would otherwise scroll over this sticky bar.
-        "@container sticky top-0 z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-3xs page-spacing",
+        "@container page-spacing sticky top-0 z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-3xs",
         !transparent && "border-neutral-50 border-b bg-neutral-10",
       )}
     >
@@ -592,7 +592,7 @@ export function DocumentPageView(props: Props) {
     >
       <inset-view
         class={twMerge(
-          "flex flex-row justify-between gap-6 bg-neutral-10 page-spacing py-3xs md:gap-4",
+          "page-spacing flex flex-row justify-between gap-6 bg-neutral-10 py-3xs md:gap-4",
           alignDetailsWithBody(layout) && "pl-6! print:pl-0!",
         )}
       >
@@ -601,7 +601,7 @@ export function DocumentPageView(props: Props) {
       <inset-view
         id="document-properties"
         class={twMerge(
-          "mb-xl block page-spacing",
+          "page-spacing mb-xl block",
           alignDetailsWithBody(layout) && "pl-6! print:pl-0!",
         )}
       >
@@ -796,7 +796,6 @@ export function DocumentPageView(props: Props) {
                       >
                         <RevisionView
                           documentId={doc()?.id as string}
-                          documentSlug={doc()?.slug as string}
                           documentType={documentType()}
                           spaceId={currentSpace()?.id as string}
                         />
@@ -804,6 +803,7 @@ export function DocumentPageView(props: Props) {
                         <DocumentBody
                           content={doc()?.content ?? ""}
                           documentId={doc()?.id as string}
+                          documentSlug={doc()?.slug as string}
                           documentType={documentType()}
                           extensions={extensions()}
                           extensionsLoading={extensionsLoading()}
@@ -815,7 +815,7 @@ export function DocumentPageView(props: Props) {
                     </div>
 
                     <Show when={!isDraft() && !editing() && isRegularDocument()}>
-                      <inset-view class="mt-2xs flex items-center justify-end page-spacing">
+                      <inset-view class="page-spacing mt-2xs flex items-center justify-end">
                         <Show when={doc()?.updatedAt}>
                           <div class="flex flex-wrap items-center gap-2 text-neutral-500 text-size-medium">
                             <Show when={hasMounted() && updatedAtStr()}>
