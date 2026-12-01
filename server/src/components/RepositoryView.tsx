@@ -296,7 +296,9 @@ export function RepositoryView(props: Props) {
   );
 
   const siteEntry = createMemo(() =>
-    (root.data() ?? []).find((entry) => entry.type === "blob" && entry.name === SITE_ENTRY),
+    (root.data() ?? []).find(
+      (entry) => entry.type === "blob" && entry.name === SITE_ENTRY,
+    ),
   );
 
   /** The file being read: whatever is selected, else the site's entry page, else the README. */

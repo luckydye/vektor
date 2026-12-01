@@ -28,8 +28,8 @@ import { optionalPropertyValueToText } from "#documents/properties.ts";
 import { documentIsReadonly, repositoryDocumentType } from "#documents/types.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import {
-  type CommitFile,
   CommitConflictError,
+  type CommitFile,
   CommitRequestError,
   commitFiles,
 } from "#git/commit.ts";
@@ -103,7 +103,8 @@ function parseCommitFiles(value: unknown): CommitFile[] {
       base64?: unknown;
       delete?: unknown;
     };
-    if (typeof file.path !== "string") throw badRequestResponse("Every file needs a path");
+    if (typeof file.path !== "string")
+      throw badRequestResponse("Every file needs a path");
     if (file.delete === true) return { path: file.path, delete: true };
     if (typeof file.content === "string") {
       return { path: file.path, content: Buffer.from(file.content, "utf8") };
@@ -126,31 +127,33 @@ function parseCommitFiles(value: unknown): CommitFile[] {
  * @body
  */
 export const POST: ApiRouteHandler = (context) =>
-  withApiErrorHandling(async () => {
-    const { auth, store, spaceId, document } = await authorizeRepository(
-      context,
-      Permission.EDITOR,
-    );
-    if (document.archived || documentIsReadonly(document)) {
-      throw forbiddenResponse("Repository is archived or read-only");
-    }
+  withApiErrorHandling(
+    async () => {
+      const { auth, store, spaceId, document } = await authorizeRepository(
+        context,
+        Permission.EDITOR,
+      );
+      if (document.archived || documentIsReadonly(document)) {
+        throw forbiddenResponse("Repository is archived or read-only");
+      }
 
-    const body = await parseJsonBody<{
-      branch?: unknown;
-      parent?: unknown;
-      message?: unknown;
-      replace?: unknown;
-      files?: unknown;
-    }>(context.req.raw);
-    if (typeof body.message !== "string") throw badRequestResponse("message is required");
-    if (body.branch !== undefined && typeof body.branch !== "string") {
-      throw badRequestResponse("branch must be a string");
-    }
-    if (body.parent !== undefined && typeof body.parent !== "string") {
-      throw badRequestResponse("parent must be a string");
-    }
+      const body = await parseJsonBody<{
+        branch?: unknown;
+        parent?: unknown;
+        message?: unknown;
+        replace?: unknown;
+        files?: unknown;
+      }>(context.req.raw);
+      if (typeof body.message !== "string")
+        throw badRequestResponse("message is required");
+      if (body.branch !== undefined && typeof body.branch !== "string") {
+        throw badRequestResponse("branch must be a string");
+      }
+      if (body.parent !== undefined && typeof body.parent !== "string") {
+        throw badRequestResponse("parent must be a string");
+      }
 
-    const result = await commitFiles(
+      const result = await commitFiles(
         store.platform.blobStore,
         spaceId,
         { id: document.id, slug: document.slug, writable: true, defaultBranch: "main" },
@@ -163,22 +166,25 @@ export const POST: ApiRouteHandler = (context) =>
           files: parseCommitFiles(body.files),
         },
       );
-    return jsonResponse({
-      ...result,
-      document: {
-        id: document.id,
-        slug: document.slug,
-        title: optionalPropertyValueToText(document.properties?.title),
-      },
-    });
-  }, {
-    fallbackMessage: "Failed to commit",
-    onError: (error) => {
-      if (error instanceof CommitConflictError) return errorResponse(error.message, 409);
-      if (error instanceof CommitRequestError) return badRequestResponse(error.message);
-      return undefined;
+      return jsonResponse({
+        ...result,
+        document: {
+          id: document.id,
+          slug: document.slug,
+          title: optionalPropertyValueToText(document.properties?.title),
+        },
+      });
     },
-  });
+    {
+      fallbackMessage: "Failed to commit",
+      onError: (error) => {
+        if (error instanceof CommitConflictError)
+          return errorResponse(error.message, 409);
+        if (error instanceof CommitRequestError) return badRequestResponse(error.message);
+        return undefined;
+      },
+    },
+  );
 
 /**
  * Repository state for a repository document

@@ -260,8 +260,11 @@ export async function resolveCommit(
 ): Promise<string | null> {
   const dir = await repoDir(storage, spaceId, documentId, defaultBranch);
   if (!dir) return null;
-  const output = await git(dir, ["rev-parse", "--verify", "--quiet", `${rev}^{commit}`]).catch(
-    () => null,
-  );
+  const output = await git(dir, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${rev}^{commit}`,
+  ]).catch(() => null);
   return output?.trim() || null;
 }

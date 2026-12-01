@@ -163,7 +163,10 @@ export function BotChannelView() {
    * chat, where the preview follows the branch as further commits land. A
    * commit already in the history when the view loads opens nothing.
    */
-  function followCommits(messages: () => readonly AIChatMessage[], running: () => boolean) {
+  function followCommits(
+    messages: () => readonly AIChatMessage[],
+    running: () => boolean,
+  ) {
     createEffect(
       on(
         () => lastCommittedRepository(messages())?.commit,

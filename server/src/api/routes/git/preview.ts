@@ -44,7 +44,9 @@ export const GET: ApiRouteHandler = (context) =>
 
     const type = webMimeTypeForPath(path);
     return new Response(
-      content.body instanceof ReadableStream ? content.body : new Uint8Array(content.body),
+      content.body instanceof ReadableStream
+        ? content.body
+        : new Uint8Array(content.body),
       {
         headers: {
           "Content-Type": type,
@@ -54,7 +56,9 @@ export const GET: ApiRouteHandler = (context) =>
           "X-Content-Type-Options": "nosniff",
           // Scripts and stylesheets carry no CSP: Chrome hangs module imports
           // that have one. They only run inside the sandboxed document.
-          ...(DOCUMENT_TYPES.has(type) ? { "Content-Security-Policy": EXTENSION_ASSET_CSP } : {}),
+          ...(DOCUMENT_TYPES.has(type)
+            ? { "Content-Security-Policy": EXTENSION_ASSET_CSP }
+            : {}),
         },
       },
     );
