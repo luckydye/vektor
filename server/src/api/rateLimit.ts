@@ -29,6 +29,16 @@ const MINUTE = 60 * SECOND;
 export const DEFAULT_MAX = 600;
 export const DEFAULT_WINDOW_SECONDS = 60;
 
+/**
+ * How much wider a resolved caller's ceiling is than an anonymous one's. A
+ * signed-in caller is accountable and can be switched off individually through
+ * `VEKTOR_RATE_LIMIT_BLOCK`, so a ceiling that exists to bound strangers — a
+ * page load fanning out into dozens of reads, a user iterating on a workflow —
+ * looks like a flood to it and lifts for them. Routes whose ceiling bounds what
+ * the host pays per call (`boundsJobs`) keep it.
+ */
+export const AUTHENTICATED_WINDOW_FACTOR = 10;
+
 const MAX_TRACKED_KEYS = 50_000;
 
 /**
@@ -58,14 +68,13 @@ interface RouteRule extends RateLimitRule {
    */
   instance?: boolean;
   /**
-   * Ceiling for a caller the server resolved to a user or a job, where `max`
-   * then applies only to anonymous ones.
+   * Explicit ceiling for a caller the server resolved to a user or a job, where
+   * `max` then applies only to anonymous ones. Set it where the resolved caller
+   * needs a different ceiling than `max * AUTHENTICATED_WINDOW_FACTOR`, as for a
+   * video player seeking through a file.
    *
-   * Set where the tight ceiling exists to bound strangers rather than cost: a
-   * signed-in caller is accountable, can be switched off individually through
-   * `VEKTOR_RATE_LIMIT_BLOCK`, and is the one whose ordinary use — a video
-   * player seeking through a file, a client walking a large listing — looks
-   * like a flood from a fixed window's point of view.
+   * Routes without it lift to that product for a signed-in caller, unless
+   * `boundsJobs` marks them as cost-bound.
    */
   authenticatedMax?: number;
 }
@@ -102,12 +111,7 @@ const ROUTE_RULES: readonly RouteRule[] = [
   // server did not resolve; a signed-in one gets room for a view that runs a
   // job per item it shows — an extension rendering a grid of thumbnails issues
   // a burst no person clicking could, and is not abuse.
-  {
-    pattern: "/api/v1/spaces/[spaceId]/jobs/run",
-    max: 30,
-    authenticatedMax: 300,
-    windowMs: MINUTE,
-  },
+  { pattern: "/api/v1/spaces/[spaceId]/jobs/run", max: 30, windowMs: MINUTE },
   {
     pattern: "/api/v1/spaces/[spaceId]/workflows/runs",
     methods: ["POST"],
@@ -147,9 +151,10 @@ export function isRateLimitEnabled(): boolean {
   return !(raw === "0" || raw === "false");
 }
 
-export function defaultRateLimitRule(): RateLimitRule {
+export function defaultRateLimitRule(authenticated = false): RateLimitRule {
+  const max = positiveInt(config().RATE_LIMIT_MAX, DEFAULT_MAX);
   return {
-    max: positiveInt(config().RATE_LIMIT_MAX, DEFAULT_MAX),
+    max: authenticated ? max * AUTHENTICATED_WINDOW_FACTOR : max,
     windowMs: positiveInt(config().RATE_LIMIT_WINDOW, DEFAULT_WINDOW_SECONDS) * SECOND,
   };
 }
@@ -171,9 +176,16 @@ export function ruleForRoute(
   authenticated = false,
 ): RateLimitRule {
   const rule = matchRule(pattern, method, job);
-  if (!rule) return defaultRateLimitRule();
+  // A job is an automated fan-out rather than a person, so it keeps the
+  // anonymous default even when the token names a user.
+  if (!rule) return defaultRateLimitRule(authenticated && !job);
 
-  const max = authenticated ? (rule.authenticatedMax ?? rule.max) : rule.max;
+  if (!authenticated) return { max: rule.max, windowMs: rule.windowMs };
+  if (rule.authenticatedMax !== undefined) {
+    return { max: rule.authenticatedMax, windowMs: rule.windowMs };
+  }
+
+  const max = rule.boundsJobs ? rule.max : rule.max * AUTHENTICATED_WINDOW_FACTOR;
   return { max, windowMs: rule.windowMs };
 }
 
@@ -347,10 +359,11 @@ interface RateLimitRequest {
 }
 
 /**
- * How much wider the address window is than a caller's own. One address is a
- * whole office behind a NAT, so it has to sit clear of the per-caller ceilings.
+ * How much wider the address window is than the signed-in default ceiling. One
+ * address is a whole office behind a NAT, so it is sized well clear of what one
+ * caller may spend.
  */
-const ADDRESS_WINDOW_FACTOR = 10;
+export const ADDRESS_WINDOW_FACTOR = 10;
 
 function blockedCheck(key: string): RateLimitCheck {
   return {
@@ -365,8 +378,10 @@ function blockedCheck(key: string): RateLimitCheck {
 /**
  * The pre-auth check: one window per address, sized to shed floods rather than
  * to bound a caller. Running before the session lookup is what lets it bound
- * that lookup, and the address is all it can key on there. Null when limiting
- * is disabled, so callers skip the headers entirely.
+ * that lookup, and the address is all it can key on there. It is sized against
+ * the widest per-caller ceiling, so a signed-in caller cannot spend the whole
+ * address window alone. Null when limiting is disabled, so callers skip the
+ * headers entirely.
  */
 export function checkAddressRateLimit(
   request: RateLimitRequest,
@@ -380,7 +395,7 @@ export function checkAddressRateLimit(
 
   const rule = defaultRateLimitRule();
   const decision = limiter.check(`${key}|address`, {
-    max: rule.max * ADDRESS_WINDOW_FACTOR,
+    max: rule.max * AUTHENTICATED_WINDOW_FACTOR * ADDRESS_WINDOW_FACTOR,
     windowMs: rule.windowMs,
   });
   return { key, ...decision };

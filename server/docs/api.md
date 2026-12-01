@@ -169,22 +169,26 @@ only validated inside the space it names. Keys come from identities the server r
 from the credentials presented: sending a different `Authorization` value per request does
 not buy a new budget.
 
-A second, much wider window per IP sits in front of authentication (ten times the default
-ceiling). It bounds the session lookup itself, so an address flooding the API is turned away
-before it costs a database read.
+A second, much wider window per IP sits in front of authentication: ten times the signed-in
+default ceiling. It bounds the session lookup itself, so an address flooding the API is
+turned away before it costs a database read.
 
-Ordinary routes share one bucket — 600 requests per minute by default, configurable with
-`VEKTOR_RATE_LIMIT_MAX` and `VEKTOR_RATE_LIMIT_WINDOW`. Routes that do more work per call
-have tighter limits that those settings cannot raise:
+Ordinary routes share one bucket — 600 requests per minute for an anonymous caller and
+6,000 for a signed-in one, configurable with `VEKTOR_RATE_LIMIT_MAX` and
+`VEKTOR_RATE_LIMIT_WINDOW`. Routes that do more work per call have tighter limits that those
+settings cannot raise. A ceiling that only exists to bound strangers lifts tenfold for a
+signed-in caller; one that bounds what the host pays per call does not:
 
-| Route | Limit |
-|---|---|
-| `POST /spaces/:spaceId/search/rebuild` | 5/hour |
-| `POST /chat/completions`, `POST /chat/acp` | 30/min |
-| `POST /spaces` | 10/min, instance-wide |
-| `POST /spaces/:spaceId/jobs/run` | 30/min |
-| `POST /spaces/:spaceId/workflows/runs` | 30/min |
-| `GET /spaces/:spaceId/uploads/*path` | 300/min |
+| Route | Anonymous | Signed in |
+|---|---|---|
+| `POST /spaces/:spaceId/search/rebuild` | 5/hour | 5/hour |
+| `POST /chat/completions`, `POST /chat/acp` | 30/min | 30/min |
+| `POST /spaces` | 10/min, instance-wide | 10/min, instance-wide |
+| `POST /spaces/:spaceId/jobs/run` | 30/min | 300/min |
+| `POST /spaces/:spaceId/workflows/runs` | 30/min | 300/min |
+| `GET /search` | 60/min | 600/min |
+| `GET /url-metadata`, `GET /proxy-media` | 120/min | 1,200/min |
+| `GET /spaces/:spaceId/uploads/*path` | 300/min | 10,000/min |
 
 `POST /spaces` is the exception to the keying above: every caller counts against one
 shared window, because each space allocates a database file on the host and a per-caller

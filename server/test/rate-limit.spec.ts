@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  ADDRESS_WINDOW_FACTOR,
+  AUTHENTICATED_WINDOW_FACTOR,
   checkAddressRateLimit,
   checkRateLimit,
   DEFAULT_MAX,
@@ -160,6 +162,15 @@ describe("ruleForRoute", () => {
     });
   });
 
+  it("gives a signed-in caller a wider default bucket", () => {
+    const pattern = "/api/v1/spaces/[spaceId]/documents";
+    const anonymous = ruleForRoute(pattern, "GET");
+    const signedIn = ruleForRoute(pattern, "GET", false, true);
+
+    expect(signedIn.max).toBe(anonymous.max * AUTHENTICATED_WINDOW_FACTOR);
+    expect(signedIn.windowMs).toBe(anonymous.windowMs);
+  });
+
   it("honours the configured default", () => {
     process.env.VEKTOR_RATE_LIMIT_MAX = "10";
     process.env.VEKTOR_RATE_LIMIT_WINDOW = "30";
@@ -182,10 +193,34 @@ describe("ruleForRoute", () => {
     expect(signedIn.windowMs).toBe(anonymous.windowMs);
   });
 
-  it("leaves a route without an authenticated ceiling unchanged", () => {
+  it("lifts a ceiling that only bounds strangers for a signed-in caller", () => {
+    const workflows = "/api/v1/spaces/[spaceId]/workflows/runs";
+    expect(ruleForRoute(workflows, "POST", false, true).max).toBe(
+      ruleForRoute(workflows, "POST").max * AUTHENTICATED_WINDOW_FACTOR,
+    );
+
+    const search = "/api/v1/search";
+    expect(ruleForRoute(search, "GET", false, true).max).toBe(
+      ruleForRoute(search, "GET").max * AUTHENTICATED_WINDOW_FACTOR,
+    );
+  });
+
+  it("keeps a cost-bound ceiling unchanged for a signed-in caller", () => {
     const rebuild = "/api/v1/spaces/[spaceId]/search/rebuild";
     expect(ruleForRoute(rebuild, "POST", false, true)).toEqual(
       ruleForRoute(rebuild, "POST"),
+    );
+
+    const completions = "/api/v1/chat/completions";
+    expect(ruleForRoute(completions, "POST", false, true)).toEqual(
+      ruleForRoute(completions, "POST"),
+    );
+  });
+
+  it("keeps the anonymous default for a job without a bound rule", () => {
+    const pattern = "/api/v1/spaces/[spaceId]/documents";
+    expect(ruleForRoute(pattern, "GET", true, true)).toEqual(
+      ruleForRoute(pattern, "GET"),
     );
   });
 
@@ -448,8 +483,9 @@ describe("checkAddressRateLimit", () => {
   it("sheds a flooding address well above the per-caller ceiling", () => {
     process.env.VEKTOR_RATE_LIMIT_MAX = "10";
     const limiter = new RateLimiter();
+    const max = 10 * AUTHENTICATED_WINDOW_FACTOR * ADDRESS_WINDOW_FACTOR;
 
-    for (let i = 0; i < 100; i++)
+    for (let i = 0; i < max; i++)
       expect(checkAddressRateLimit(request, limiter)?.allowed).toBe(true);
 
     expect(checkAddressRateLimit(request, limiter)).toMatchObject({ allowed: false });
@@ -461,8 +497,9 @@ describe("checkAddressRateLimit", () => {
   it("counts every route against the one address window", () => {
     process.env.VEKTOR_RATE_LIMIT_MAX = "10";
     const limiter = new RateLimiter();
+    const max = 10 * AUTHENTICATED_WINDOW_FACTOR * ADDRESS_WINDOW_FACTOR;
 
-    for (let i = 0; i < 100; i++) checkAddressRateLimit(request, limiter);
+    for (let i = 0; i < max; i++) checkAddressRateLimit(request, limiter);
     expect(checkAddressRateLimit(request, limiter)).toMatchObject({ allowed: false });
   });
 

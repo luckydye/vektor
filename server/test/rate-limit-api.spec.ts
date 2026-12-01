@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AUTHENTICATED_WINDOW_FACTOR } from "#api/rateLimit.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -20,6 +21,9 @@ const apiRequest = createApiRequest(BASE_URL);
 
 /** Low enough to reach in a test, high enough for the server's own readiness probe. */
 const MAX = 20;
+
+/** No-auth mode resolves every request to the local user, so it gets the wider bucket. */
+const BUDGET = MAX * AUTHENTICATED_WINDOW_FACTOR;
 
 const BLOCKED_IP = "9.9.9.9";
 
@@ -74,7 +78,7 @@ describe("API rate limiting", () => {
     expect(response.status).toBe(200);
     const remaining = Number(response.headers.get("X-Limit-Remaining"));
     expect(remaining).toBeGreaterThanOrEqual(0);
-    expect(remaining).toBeLessThan(MAX);
+    expect(remaining).toBeLessThan(BUDGET);
   });
 
   it("counts one caller in one bucket however their credentials vary", async () => {
