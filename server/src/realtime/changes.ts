@@ -50,26 +50,62 @@ export const documentLockChangedKind = "document_lock_changed";
 export const gitRefsUpdatedKind = "git_refs_updated";
 
 /**
+ * What a document audit event announces, as the payload's `kind`: the past
+ * tense of the change, like `document_created`.
+ */
+function documentEventKind(event: string): string {
+  switch (event) {
+    case "create":
+      return "document_created";
+    case "save":
+      return "document_saved";
+    case "publish":
+      return "document_published";
+    case "unpublish":
+      return "document_unpublished";
+    case "restore":
+      return "document_restored";
+    case "archive":
+      return "document_archived";
+    case "delete":
+      return "document_deleted";
+    case "acl_grant":
+      return "document_acl_granted";
+    case "acl_revoke":
+      return "document_acl_revoked";
+    default:
+      return `document_${event}`;
+  }
+}
+
+/**
  * Which audit events reach clients. An event not listed here is recorded in the
  * audit log without any websocket traffic — the empty list is the decision, not
  * an oversight.
+ *
+ * Document events carry the document they concern, so a realtime trigger can
+ * name it: `kind` says what happened and `documentId` what it happened to.
+ * Without that a listener only learns that something in the space changed.
  */
 function auditTopics(event: string, docId: string): RealtimeEventInput[] {
+  const data = { kind: documentEventKind(event), documentId: docId };
   switch (event) {
     case "lock":
-    case "unlock":
+    case "unlock": {
+      const lock = { kind: documentLockChangedKind, documentId: docId, event };
       return [
-        realtimeTopics.documents,
-        {
-          topic: realtimeTopics.document(docId),
-          data: { kind: documentLockChangedKind, documentId: docId },
-        },
+        { topic: realtimeTopics.documents, data: lock },
+        { topic: realtimeTopics.document(docId), data: lock },
       ];
+    }
     case "save":
-      return [realtimeTopics.documents, realtimeTopics.document(docId)];
+      return [
+        { topic: realtimeTopics.documents, data },
+        { topic: realtimeTopics.document(docId), data },
+      ];
     case "acl_grant":
     case "acl_revoke":
-      return [realtimeTopics.acl];
+      return [{ topic: realtimeTopics.acl, data }];
     case "publish":
     case "unpublish":
     case "restore":
@@ -77,9 +113,9 @@ function auditTopics(event: string, docId: string): RealtimeEventInput[] {
     case "delete":
     case "create":
       return [
-        realtimeTopics.documents,
-        realtimeTopics.documentTree,
-        realtimeTopics.document(docId),
+        { topic: realtimeTopics.documents, data },
+        { topic: realtimeTopics.documentTree, data },
+        { topic: realtimeTopics.document(docId), data },
       ];
     default:
       return [];
@@ -91,7 +127,7 @@ export function changeToEvents(change: SpaceChange): RealtimeEventInput[] {
     case "category":
       return categoryTopics(change.action, change.data);
     case "extensions":
-      return [realtimeTopics.extensions];
+      return [{ topic: realtimeTopics.extensions, data: { kind: "extensions_changed" } }];
     case "audit":
       return auditTopics(change.event, change.documentId);
     case "documentProperties":

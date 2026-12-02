@@ -95,7 +95,10 @@ export const POST: ApiRouteHandler = (context) =>
       }
       replaceLiveDocumentContent(spaceId, documentId, written.document.type, content);
     }
-    sendSyncEvent(spaceId, realtimeTopics.document(documentId));
+    sendSyncEvent(spaceId, {
+      topic: realtimeTopics.document(documentId),
+      data: { kind: "document_restored", documentId },
+    });
 
     return jsonResponse({
       revision: {

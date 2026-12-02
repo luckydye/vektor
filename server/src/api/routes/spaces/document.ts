@@ -649,8 +649,14 @@ export const PUT: ApiRouteHandler = (context) =>
 
         sendSyncEvent(
           spaceId,
-          realtimeTopics.categoryDocuments,
-          realtimeTopics.documentTree,
+          {
+            topic: realtimeTopics.categoryDocuments,
+            data: { kind: "document_restored", documentId: id },
+          },
+          {
+            topic: realtimeTopics.documentTree,
+            data: { kind: "document_restored", documentId: id },
+          },
         );
         return jsonResponse({ success: true }, 200, {
           ETag: documentEtag(restored.changeSeq),

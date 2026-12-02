@@ -352,10 +352,16 @@ function flushRunLogs(platform: Platform, runId: string, run: RunState): void {
 }
 
 function emitRunChanged(runId: string, run: RunState): void {
+  const data = {
+    kind: "workflow_run_changed",
+    runId,
+    documentId: run.documentId,
+    status: run.status,
+  };
   sendSyncEvent(
     run.spaceId,
-    { topic: realtimeTopics.workflowRun(runId) },
-    { topic: realtimeTopics.workflowRuns },
+    { topic: realtimeTopics.workflowRun(runId), data },
+    { topic: realtimeTopics.workflowRuns, data },
   );
 }
 
