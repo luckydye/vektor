@@ -12,11 +12,7 @@ import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { user } from "#db/schema/auth.ts";
-import {
-  DOCUMENT_CONTRIBUTION_AUDIT_EVENTS,
-  getAuditLogsForDocument,
-  parseAuditAttribution,
-} from "#db/space/auditLogs.ts";
+import { listDocumentContributorIds } from "#db/space/auditLogs.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /**
@@ -39,25 +35,12 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = await openSpaceStore(context.var.platform, spaceId);
-    const { rows: logs } = await getAuditLogsForDocument(store, documentId, 1000);
-
-    // Extract unique user IDs from audit logs, and the people apps acted for
-    const userIds = new Set<string>();
-    for (const log of logs) {
-      if (
-        !DOCUMENT_CONTRIBUTION_AUDIT_EVENTS.includes(
-          log.event as (typeof DOCUMENT_CONTRIBUTION_AUDIT_EVENTS)[number],
-        )
-      ) {
-        continue;
-      }
-      if (log.userId) userIds.add(log.userId);
-      const onBehalfOf = parseAuditAttribution(log)?.onBehalfOf?.userId;
-      if (onBehalfOf) userIds.add(onBehalfOf);
-    }
+    // The audit query selects only the actor columns and distinct rows, rather
+    // than pulling a thousand full entries with their JSON details.
+    const userIdsArray = [...new Set(await listDocumentContributorIds(store, documentId))];
 
     // If no contributors found, return empty array
-    if (userIds.size === 0) {
+    if (userIdsArray.length === 0) {
       return jsonResponse({ contributors: [] });
     }
 
@@ -65,7 +48,6 @@ export const GET: ApiRouteHandler = (context) =>
     // client shows the contributor name and an id-seeded avatar; email is PII
     // and is never needed here, so it is not selected or returned.
     const authDb = getAuthDb(context.var.platform);
-    const userIdsArray = Array.from(userIds);
     const contributors = await many(
       authDb
         .select({

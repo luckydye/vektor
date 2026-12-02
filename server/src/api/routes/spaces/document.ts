@@ -387,12 +387,17 @@ export const GET: ApiRouteHandler = (context) =>
     const store = await openSpaceStore(context.var.platform, spaceId);
 
     // Resolve slug → ID: try by ID first, fall back to slug so client-side
-    // routing and cross-host callers can pass URL slugs directly.
+    // routing and cross-host callers can pass URL slugs directly. The metadata
+    // read here is reused below: auth re-checks existence, so reading it twice
+    // only added a round trip to every document open.
     let id = rawId;
-    const preCheck = await getDocument(store, rawId);
-    if (!preCheck) {
+    let meta = await getDocument(store, rawId);
+    if (!meta) {
       const bySlug = await getDocumentBySlug(store, rawId);
-      if (bySlug) id = bySlug.id;
+      if (bySlug) {
+        id = bySlug.id;
+        meta = bySlug;
+      }
     }
 
     // Draft/live content is unpublished, so it requires editor; the published
@@ -409,7 +414,6 @@ export const GET: ApiRouteHandler = (context) =>
       requiredRole,
     );
 
-    const meta = await getDocument(store, id);
     if (!meta) {
       throw notFoundResponse("Document");
     }

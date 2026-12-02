@@ -329,27 +329,52 @@ function toDocumentMeta(
   return { ...row, parentId: row.parentId || null, properties };
 }
 
-/** Loads a document's metadata; callers that need the body call `getDocumentContent`. */
-export async function getDocument(
+/**
+ * A document's metadata, properties and property types in one read. The left
+ * join is what makes it one round trip rather than two; every document read in
+ * the page path was paying for the second.
+ */
+async function readDocumentById(
   s: SpaceStore,
   id: string,
 ): Promise<DocumentMeta | null> {
-  const doc = await one(
-    s.db.select(documentMetaColumns).from(document).where(eq(document.id, id)),
+  const rows = await many(
+    s.db
+      .select({
+        document: documentMetaColumns,
+        property: { key: property.key, value: property.value, type: property.type },
+      })
+      .from(document)
+      .leftJoin(property, eq(property.documentId, document.id))
+      .where(eq(document.id, id)),
   );
 
-  if (!doc) {
-    return null;
+  const doc = rows[0]?.document;
+  if (!doc) return null;
+
+  const props: { key: string; value: string; type: string | null }[] = [];
+  for (const row of rows) {
+    if (row.property?.key != null) {
+      props.push({
+        key: row.property.key,
+        value: row.property.value,
+        type: row.property.type,
+      });
+    }
   }
-
-  const props = await many(
-    s.db.select().from(property).where(eq(property.documentId, id)),
-  );
 
   return {
     ...toDocumentMeta(doc, toDocumentProperties(props)),
     propertyTypes: Object.fromEntries(props.map((row) => [row.key, row.type])),
   };
+}
+
+/** Loads a document's metadata; callers that need the body call `getDocumentContent`. */
+export async function getDocument(
+  s: SpaceStore,
+  id: string,
+): Promise<DocumentMeta | null> {
+  return await readDocumentById(s, id);
 }
 
 /** The document carrying this property key and value, if one does. */
@@ -368,7 +393,7 @@ export async function findDocumentByProperty(
 }
 
 /**
- * `getDocument` for many ids: two queries instead of two per document.
+ * `getDocument` for many ids: one query instead of two per document.
  *
  * For callers that resolve a list of references — a page of workflow runs, an
  * activity log — where the metadata is wanted and the bodies are not.
@@ -380,17 +405,36 @@ export async function getDocumentsByIds(
   const byId = new Map<string, DocumentMeta>();
   const unique = [...new Set(ids)];
   if (unique.length === 0) return byId;
-  const [docs, props] = await Promise.all([
-    many(
-      s.db.select(documentMetaColumns).from(document).where(inArray(document.id, unique)),
-    ),
-    many(s.db.select().from(property).where(inArray(property.documentId, unique))),
-  ]);
 
-  const propertiesByDocument = toDocumentPropertiesByDocument(props);
+  const rows = await many(
+    s.db
+      .select({
+        document: documentMetaColumns,
+        property: { key: property.key, value: property.value },
+      })
+      .from(document)
+      .leftJoin(property, eq(property.documentId, document.id))
+      .where(inArray(document.id, unique)),
+  );
 
-  for (const doc of docs) {
-    byId.set(doc.id, toDocumentMeta(doc, propertiesByDocument.get(doc.id) ?? {}));
+  const docsById = new Map<string, DocumentMetaRow>();
+  const propertyRows: { documentId: string; key: string; value: string }[] = [];
+  for (const row of rows) {
+    if (!docsById.has(row.document.id)) {
+      docsById.set(row.document.id, row.document);
+    }
+    if (row.property?.key != null) {
+      propertyRows.push({
+        documentId: row.document.id,
+        key: row.property.key,
+        value: row.property.value,
+      });
+    }
+  }
+
+  const propertiesByDocument = toDocumentPropertiesByDocument(propertyRows);
+  for (const [id, doc] of docsById) {
+    byId.set(id, toDocumentMeta(doc, propertiesByDocument.get(id) ?? {}));
   }
 
   return byId;
@@ -1612,64 +1656,68 @@ export async function getDocumentBreadcrumbs(
   s: SpaceStore,
   documentId: string,
 ): Promise<BreadcrumbItem[]> {
+  // One query for the whole chain, rather than two per ancestor. The CTE carries
+  // only the tree columns, so a cyclic `parent_id` collapses instead of gaining
+  // depth forever; the title/category rows are joined in the same statement.
+  const rows = await many<{
+    id: string;
+    slug: string;
+    parentId: string | null;
+    key: string | null;
+    value: string | null;
+  }>(
+    s.db,
+    sql`
+      WITH RECURSIVE ancestors(id, slug, parent_id) AS (
+        SELECT ${document.id}, ${document.slug}, ${document.parentId}
+          FROM ${document} WHERE ${eq(document.id, documentId)}
+        UNION
+        SELECT d.id, d.slug, d.parent_id
+          FROM ${document} d JOIN ancestors a ON d.id = a.parent_id
+      )
+      SELECT a.id, a.slug, a.parent_id as parentId, p.key, p.value
+      FROM ancestors a
+      LEFT JOIN ${property} p
+        ON p.document_id = a.id AND p.key IN ('title', 'category')
+    `,
+  );
+
+  const nodes = new Map<
+    string,
+    { slug: string; parentId: string | null; title?: string; category?: string }
+  >();
+  for (const row of rows) {
+    let node = nodes.get(row.id);
+    if (!node) {
+      node = { slug: row.slug, parentId: row.parentId };
+      nodes.set(row.id, node);
+    }
+    if (row.key === "title" && row.value !== null) node.title = row.value;
+    else if (row.key === "category" && row.value !== null) node.category = row.value;
+  }
+
   const breadcrumbs: BreadcrumbItem[] = [];
-
-  let currentId: string | null = documentId;
   const visited = new Set<string>();
-
-  while (currentId) {
-    if (visited.has(currentId)) {
-      break;
-    }
+  let currentId: string | null = documentId;
+  while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
+    const node = nodes.get(currentId);
+    if (!node) break;
 
-    // Fixed before the query: `currentId` is reassigned from the row this loads,
-    // and inferring the row's type through a narrowed `currentId` is circular.
-    const id: string = currentId;
-    const doc = await one(
-      s.db
-        .select({
-          id: document.id,
-          slug: document.slug,
-          parentId: document.parentId,
-        })
-        .from(document)
-        .where(eq(document.id, id)),
-    );
-
-    if (!doc) {
-      break;
-    }
-
-    const props = await many(
-      s.db
-        .select()
-        .from(property)
-        .where(
-          and(
-            eq(property.documentId, doc.id),
-            inArray(property.key, ["title", "category"]),
-          ),
-        ),
-    );
-
-    const titleValue = props.find((p) => p.key === "title")?.value;
-    const categoryValue = props.find((p) => p.key === "category")?.value;
-    const title = titleValue
-      ? propertyValueToText(parseStoredPropertyValue(titleValue))
+    const title = node.title
+      ? propertyValueToText(parseStoredPropertyValue(node.title))
       : "Untitled";
-    const categorySlug = categoryValue
-      ? propertyValueToScalar(parseStoredPropertyValue(categoryValue))
+    const categorySlug = node.category
+      ? propertyValueToScalar(parseStoredPropertyValue(node.category))
       : undefined;
 
     breadcrumbs.unshift({
-      id: doc.id,
-      slug: doc.slug,
+      id: currentId,
+      slug: node.slug,
       title,
       ...(categorySlug ? { categorySlug } : {}),
     });
-
-    currentId = doc.parentId;
+    currentId = node.parentId;
   }
 
   return breadcrumbs;

@@ -140,17 +140,27 @@ export async function updateIndexedSpaceMetadata(
   }
 }
 
-export async function getIndexedSpace(
+const indexedSpaceKey = (spaceId: string) => `indexedSpace:${spaceId}`;
+
+export function getIndexedSpace(
   platform: Platform,
   spaceId: string,
 ): Promise<ActiveSpaceIndexRecord | null> {
-  const record = await one(
-    getAuthDb(platform)
-      .select()
-      .from(spaceIndex)
-      .where(and(eq(spaceIndex.spaceId, spaceId), eq(spaceIndex.status, "active"))),
-  );
-  return asActiveSpace(record);
+  // A route often resolves the space and then the ACL guard asks about it
+  // again; hold the answer for the request. A miss is forgotten so a creation
+  // racing this request can still be seen, as `isActiveSpace` does.
+  const key = indexedSpaceKey(spaceId);
+  return requestScope.memoize(key, async () => {
+    const record = await one(
+      getAuthDb(platform)
+        .select()
+        .from(spaceIndex)
+        .where(and(eq(spaceIndex.spaceId, spaceId), eq(spaceIndex.status, "active"))),
+    );
+    const active = asActiveSpace(record);
+    if (!active) requestScope.forget(key);
+    return active;
+  });
 }
 
 const activeSpaceKey = (spaceId: string) => `activeSpace:${spaceId}`;

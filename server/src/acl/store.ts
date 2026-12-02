@@ -503,46 +503,27 @@ async function readPermission(
 ): Promise<AclEntry | null> {
   const { db } = await openSpaceStore(platform, spaceId);
 
-  // The two halves are independent reads; issue them together so a decision
-  // costs one round trip rather than two.
-  const [userResult, groupResults] = await Promise.all([
-    one(
-      db
-        .select()
-        .from(acl)
-        .where(
-          and(
-            eq(acl.resourceType, resourceType),
-            eq(acl.resourceId, resourceId),
-            eq(acl.userId, userId),
-            isNull(acl.groupId),
-            live(),
+  // One read for both the user's own grant and the grants held by the groups
+  // they are in: two queries halve nothing when they share a connection.
+  const rows = await many(
+    db
+      .select()
+      .from(acl)
+      .where(
+        and(
+          eq(acl.resourceType, resourceType),
+          eq(acl.resourceId, resourceId),
+          or(
+            and(eq(acl.userId, userId), isNull(acl.groupId)),
+            and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
           ),
+          live(),
         ),
-    ),
-    many(
-      db
-        .select()
-        .from(acl)
-        .where(
-          and(
-            eq(acl.resourceType, resourceType),
-            eq(acl.resourceId, resourceId),
-            isNull(acl.userId),
-            inArray(acl.groupId, effectiveGroups),
-            live(),
-          ),
-        ),
-    ),
-  ]);
-
-  const allPermissions: AclRow[] = groupResults;
-  if (userResult) {
-    allPermissions.push(userResult);
-  }
+      ),
+  );
 
   return bestAclEntry(
-    await capRowsToIssuer(platform, spaceId, resourceType, allPermissions),
+    await capRowsToIssuer(platform, spaceId, resourceType, rows as AclRow[]),
   );
 }
 
@@ -576,41 +557,25 @@ async function getBestPermissionForResourceIds(
   const effectiveGroups =
     userGroups && userGroups.length > 0 ? userGroups : [PUBLIC_GROUP];
 
-  const [userResults, groupResults] = await Promise.all([
-    many(
-      db
-        .select()
-        .from(acl)
-        .where(
-          and(
-            eq(acl.resourceType, resourceType),
-            inArray(acl.resourceId, resourceIds),
-            eq(acl.userId, userId),
-            isNull(acl.groupId),
-            live(),
+  const rows = await many(
+    db
+      .select()
+      .from(acl)
+      .where(
+        and(
+          eq(acl.resourceType, resourceType),
+          inArray(acl.resourceId, resourceIds),
+          or(
+            and(eq(acl.userId, userId), isNull(acl.groupId)),
+            and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
           ),
+          live(),
         ),
-    ),
-    many(
-      db
-        .select()
-        .from(acl)
-        .where(
-          and(
-            eq(acl.resourceType, resourceType),
-            inArray(acl.resourceId, resourceIds),
-            isNull(acl.userId),
-            inArray(acl.groupId, effectiveGroups),
-            live(),
-          ),
-        ),
-    ),
-  ]);
+      ),
+  );
 
-  const allPermissions: AclRow[] = groupResults;
-  allPermissions.push(...userResults);
   return bestAclEntry(
-    await capRowsToIssuer(platform, spaceId, resourceType, allPermissions),
+    await capRowsToIssuer(platform, spaceId, resourceType, rows as AclRow[]),
   );
 }
 
@@ -1168,6 +1133,25 @@ export async function hasPermission(
   }
 
   if (resourceType === ResourceType.DOCUMENT) {
+    // A space-wide role already reaches every document in the space, and a
+    // narrower grant can only add to it (the resolution takes the strongest),
+    // so it decides the question without walking the document's ancestors,
+    // tree, categories and direct ACL rows. This is most document requests.
+    const spacePermission = await getPermission(
+      platform,
+      spaceId,
+      ResourceType.SPACE,
+      spaceId,
+      userId,
+      userGroups,
+    );
+    if (
+      spacePermission &&
+      meetsPermissionLevel(spacePermission.permission, requiredPermission)
+    ) {
+      return true;
+    }
+
     const documentPermission = await getDocumentPermission(
       platform,
       spaceId,
