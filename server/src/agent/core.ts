@@ -610,7 +610,9 @@ export async function runAgentPrompt(options: {
             if (typeof command !== "string" || !command.trim()) {
               throw new Error('bash requires a non-empty "command".');
             }
-            const res = await bash.exec(command);
+            // The turn's signal stops commands when the round is cancelled, so
+            // Stop cancels the running command instead of leaving it to finish.
+            const res = await bash.exec(command, { signal });
             const stdout = res.stdout.trim();
             const stderr = res.stderr.trim();
             const output = [stdout, stderr ? `stderr: ${stderr}` : ""]
@@ -662,6 +664,10 @@ export async function runAgentPrompt(options: {
           isError = true;
           result = error instanceof Error ? error.message : String(error);
         }
+
+        // A cancelled round stops here: the command's partial output and any
+        // later tool calls belong to work the user already stopped.
+        signal?.throwIfAborted();
 
         if (isToolImage(result)) {
           images.push({
