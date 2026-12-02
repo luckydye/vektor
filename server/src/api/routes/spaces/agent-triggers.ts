@@ -3,7 +3,8 @@
  *
  * GET:  list the caller's agent triggers
  * POST: create a trigger that gives the agent a prompt at a due time, as a new
- *       chat session of the caller or as a post in `sessionId`
+ *       chat session of the caller or as a post in `sessionId`, or that watches
+ *       a realtime topic and posts the matching event there
  *
  * Body: {
  *   prompt: string,
@@ -11,7 +12,10 @@
 
  *   runAt?: string,           // ISO 8601 instant, for a one-shot trigger
  *   cronExpression?: string,  // standard 5-field cron, for a recurring one
- *   timezone?: string         // IANA timezone for the cron expression
+ *   timezone?: string,        // IANA timezone for the cron expression
+ *   topic?: string,           // a realtime topic, for an event trigger
+ *   match?: object,           // JSON pattern over the event's data
+ *   quiet?: boolean           // note the event instead of starting a round
  * }
  */
 
@@ -26,11 +30,15 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
+import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import {
   type AgentSchedule,
   createAgentSchedule,
-  listAgentSchedules,
+  createEventTrigger,
+  eventMatchOf,
+  InvalidEventTriggerError,
+  listAgentTriggers,
 } from "#db/space/agentSchedules.ts";
 import { validateCronExpression } from "#db/space/workflowSchedules.ts";
 
@@ -59,6 +67,9 @@ export function toAgentTriggerDto(trigger: AgentSchedule) {
     sessionId: trigger.sessionId,
     cronExpression: trigger.cronExpression,
     timezone: trigger.timezone,
+    topic: trigger.topic,
+    match: eventMatchOf(trigger),
+    quiet: trigger.quiet,
     enabled: trigger.enabled,
     nextRunAt: trigger.nextRunAt?.toISOString() ?? null,
     lastRunAt: trigger.lastRunAt?.toISOString() ?? null,
@@ -76,7 +87,7 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const userId = await requireTriggerOwner(context, spaceId);
     const store = await openSpaceStore(context.var.platform, spaceId);
-    const triggers = await listAgentSchedules(store, userId);
+    const triggers = await listAgentTriggers(store, userId);
     return jsonResponse({ triggers: triggers.map(toAgentTriggerDto) });
   }, "Failed to list agent triggers");
 
@@ -91,23 +102,63 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const userId = await requireTriggerOwner(context, spaceId);
-    const { prompt, runAt, cronExpression, timezone, sessionId } = await parseJsonBody(
-      context.req.raw,
-    );
+    const { prompt, runAt, cronExpression, timezone, sessionId, topic, match, quiet } =
+      await parseJsonBody(context.req.raw);
 
     if (typeof prompt !== "string" || !prompt.trim()) {
       throw badRequestResponse("prompt is required and must be a non-empty string");
     }
-    if (sessionId !== undefined) {
-      if (typeof sessionId !== "string") throw badRequestResponse("sessionId must be a string");
-      // Checked again when it fires: the schedule posts as its creator.
-      await requireChatSession(
-        context.var.platform,
-        context.var.credentials,
-        spaceId,
-        sessionId,
-        "post",
-      );
+    if (sessionId !== undefined && typeof sessionId !== "string") {
+      throw badRequestResponse("sessionId must be a string");
+    }
+    // Checked again when it fires: the trigger posts as its creator.
+    const postedTo =
+      sessionId === undefined
+        ? undefined
+        : await requireChatSession(
+            context.var.platform,
+            context.var.credentials,
+            spaceId,
+            sessionId,
+            "post",
+          );
+    if (topic !== undefined) {
+      if (typeof topic !== "string") throw badRequestResponse("topic must be a string");
+      if (sessionId === undefined || !postedTo) {
+        throw badRequestResponse("An event trigger needs a sessionId to post into");
+      }
+      if (postedTo.session.visibility !== "space") {
+        throw badRequestResponse("An event trigger posts into a bot channel or thread");
+      }
+      if (runAt !== undefined || cronExpression !== undefined || timezone !== undefined) {
+        throw badRequestResponse("Give a topic or a time, not both");
+      }
+      if (quiet !== undefined && typeof quiet !== "boolean") {
+        throw badRequestResponse("quiet must be a boolean");
+      }
+      try {
+        const trigger = await createEventTrigger(
+          await openSpaceStore(context.var.platform, spaceId),
+          {
+            sessionId,
+            topic,
+            prompt,
+            match,
+            quiet: quiet === true,
+            createdBy: userId,
+          },
+        );
+        invalidateEventTriggers(spaceId);
+        return jsonResponse({ trigger: toAgentTriggerDto(trigger) });
+      } catch (error) {
+        if (error instanceof InvalidEventTriggerError) {
+          throw badRequestResponse(error.message);
+        }
+        throw error;
+      }
+    }
+    if (quiet !== undefined) {
+      throw badRequestResponse("quiet needs a topic");
     }
     if ((runAt === undefined) === (cronExpression === undefined)) {
       throw badRequestResponse("Give exactly one of runAt and cronExpression");

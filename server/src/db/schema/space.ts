@@ -369,6 +369,12 @@ export const workflowSchedule = sqliteTable(
       onDelete: "cascade",
     }),
     propertyKey: text("property_key"),
+    /** A realtime topic an event trigger watches; null for time-based triggers. */
+    topic: text("topic"),
+    /** JSON pattern over the watched event's data; null matches every event on the topic. */
+    eventMatch: text("event_match"),
+    /** Note the event for the next round instead of starting one. */
+    quiet: integer("quiet", { mode: "boolean" }).notNull().default(false),
     /** IANA timezone for evaluating the expression (defaults to server time) */
     timezone: text("timezone"),
     /** JSON-encoded runtime inputs passed to the workflow script on each run */

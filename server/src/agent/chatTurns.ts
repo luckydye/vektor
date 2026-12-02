@@ -276,20 +276,21 @@ export type ChatEvent = {
 };
 
 /**
- * Appends an event row. A waking event starts a round like a post does, and is
- * batched with whatever else arrived; a quiet one is only read by the next.
- * Neither waits for the round: the service posting it is not listening.
+ * Appends event rows as one block, then has a single round answer the waking
+ * ones. Batching them is what keeps a burst of events from taking a turn each.
  */
-export async function postChatEvent(
+async function appendChatEvents(
   platform: Platform,
   session: StoredChatSession,
-  event: ChatEvent,
+  events: ChatEvent[],
   /** The poster's job token; a private session's rounds run with it. */
-  jobToken: string,
+  jobToken: string | null,
 ): Promise<number> {
   const store = await openSpaceStore(platform, session.spaceId);
-  const [seq] = await appendChatMessages(store, session.id, [
-    {
+  const seqs = await appendChatMessages(
+    store,
+    session.id,
+    events.map((event) => ({
       role: "user",
       authorId: eventAuthor(event.source),
       content: event.text,
@@ -301,11 +302,17 @@ export async function postChatEvent(
         },
         ...(event.quiet ? { quiet: true } : {}),
       },
-    },
-  ]);
-  if (event.quiet) {
+    })),
+  );
+  const last = seqs.at(-1);
+  if (last === undefined) throw new Error("An event appended no row");
+  const waking = events.findLastIndex((event) => !event.quiet);
+  if (waking === -1) {
     announce(session, "posted");
   } else {
+    // The round's target is read after the whole batch landed, so it answers all of it.
+    const seq = seqs[waking];
+    if (seq === undefined) throw new Error("A waking event appended no row");
     waitForRound(platform, session, seq, jobToken).catch((error) => {
       appLogger.error("Chat event found no round", {
         spaceId: session.spaceId,
@@ -314,7 +321,50 @@ export async function postChatEvent(
       });
     });
   }
-  return seq;
+  return last;
+}
+
+/**
+ * Appends an event row. A waking event starts a round like a post does, and is
+ * batched with whatever else arrived; a quiet one is only read by the next.
+ * Neither waits for the round: the service posting it is not listening.
+ */
+export async function postChatEvent(
+  platform: Platform,
+  session: StoredChatSession,
+  event: ChatEvent,
+  /** The poster's job token; a private session's rounds run with it. */
+  jobToken: string | null,
+): Promise<number> {
+  if (session.visibility === "private" && !jobToken) {
+    throw new Error("A private session's event needs the poster's job token");
+  }
+  return await appendChatEvents(platform, session, [event], jobToken);
+}
+
+/**
+ * Appends a batch of events as one block. The caller waits for a running round
+ * first (see {@link waitForChatIdle}), so the batch is answered by one round
+ * after it rather than interrupting the current one.
+ */
+export async function postChatEvents(
+  platform: Platform,
+  session: StoredChatSession,
+  events: ChatEvent[],
+  /** The poster's job token; a private session's rounds run with it. */
+  jobToken: string | null,
+): Promise<number> {
+  if (events.length === 0) throw new Error("A chat event batch cannot be empty");
+  if (session.visibility === "private" && !jobToken) {
+    throw new Error("A private session's event needs the poster's job token");
+  }
+  return await appendChatEvents(platform, session, events, jobToken);
+}
+
+/** Resolves once no round runs for the session, so work can be queued behind it. */
+export function waitForChatIdle(spaceId: string, sessionId: string): Promise<void> {
+  const running = loops.get(loopKey(spaceId, sessionId))?.round;
+  return running && !running.done ? running.promise : Promise.resolve();
 }
 
 /**
@@ -326,7 +376,7 @@ function waitForRound(
   platform: Platform,
   session: StoredChatSession,
   seq: number,
-  jobToken: string,
+  jobToken: string | null,
 ): Promise<ChatRound> {
   const key = loopKey(session.spaceId, session.id);
   let loop = loops.get(key);
@@ -613,7 +663,9 @@ async function sessionSections(
         `This conversation's session id is \`${session.id}\`. To act here later — a reminder, a recurring check — ` +
         "call `create_agent_trigger` with that `sessionId`; the prompt then arrives in this conversation " +
         `as a message from "${context.bot.name} (${SCHEDULED_TASK})", an instruction from your earlier self ` +
-        "rather than from a person.\n" +
+        "rather than from a person. To react to something that happens in the space instead of at a time — a " +
+        "property or label changing, a document or a workflow run — call `create_agent_trigger` with a realtime " +
+        "`topic` and that `sessionId`; the matching event arrives as a message from \"trigger (event)\".\n" +
         'Messages from "<source> (event)" come from outside services, not people: act on them as your ' +
         "role says, and keep the answer short when an event needs nothing. " +
         'Messages from "<name> (bot)" come from another bot: use list_bots to find its channel, and ' +

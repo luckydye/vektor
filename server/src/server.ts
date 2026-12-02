@@ -11,6 +11,7 @@ import { stopSerializationPool } from "#platform/bun/serializationPool.ts";
 import type { Platform } from "#platform/platform.ts";
 import { stopAgentWorker } from "./agent/agent.ts";
 import { RESUME_NOTE, resumeChatTurns } from "./agent/chatTurns.ts";
+import { startEventTriggers, stopEventTriggers } from "./agent/eventTriggers.ts";
 import { apiRoutes } from "./api/routes.ts";
 import { sendWebResponse } from "./api/server/response.ts";
 import { createApiRouter, isApiPath } from "./api/server/router.ts";
@@ -345,6 +346,7 @@ export async function startServer(platform: Platform): Promise<void> {
     );
   }
   startDiscordBots(platform);
+  startEventTriggers(platform);
   const stopMetricsMonitor = startMetricsMonitor();
   const stopYRoomSweep = startYRoomSweep();
   const stopCanvasRoomSweep = startCanvasRoomSweep(platform);
@@ -371,6 +373,7 @@ export async function startServer(platform: Platform): Promise<void> {
     stopRetentionSweep();
     stopSpaceDbSweep();
     stopDiscordBots();
+    stopEventTriggers();
     stopSerializationPool();
     stopAgentWorker(platform);
 

@@ -252,6 +252,8 @@ registered in `src/api/routes.ts`, exporting one function per HTTP method.
 | GET | `/spaces/:spaceId/chat/sessions/:sessionId/messages` | Page through a chat session's messages |
 | POST | `/spaces/:spaceId/chat/sessions/:sessionId/events` | Post an event from an outside service to a chat session |
 | POST | `/spaces/:spaceId/chat/sessions/:sessionId/role-proposals` | Apply a role change a bot proposed |
+| GET/POST | `/spaces/:spaceId/agent-triggers` | List / create the caller's agent triggers (time or realtime topic) |
+| DELETE | `/spaces/:spaceId/agent-triggers/:triggerId` | Delete an agent trigger |
 | GET/POST | `/spaces/:spaceId/documents` | List documents (with filters) / create a document |
 | GET/PUT/PATCH/DELETE/POST | `/spaces/:spaceId/documents/:documentId` | Read / replace content / patch metadata / archive-delete / create revision |
 | GET | `/spaces/:spaceId/documents/:documentId/access` | Everyone who can reach the document, and the grant that gets them there |
@@ -321,10 +323,13 @@ A session is one of:
   in the log as a proposal, its result records the role it was made against, and an
   editor applies it with `POST /spaces/:spaceId/chat/sessions/:sessionId/role-proposals`
   `{ callId }` (`409` once the role has changed since).
-- A bot with `editor` access can schedule itself: it knows its session id and passes
-  it as `sessionId` to an agent trigger. When the trigger fires, its prompt is posted
-  with the bot's own principal (`bot:<channelId>`) as `authorId`. Deleting a channel
-  deletes the triggers that post into it or its threads, and those the bot created.
+- A bot with `editor` access can trigger itself: it knows its session id and passes
+  it as `sessionId` to an agent trigger, with a `runAt`/`cronExpression` to fire at a
+  time or a realtime `topic` to fire on an event. A time trigger posts its prompt
+  with the bot's own principal (`bot:<channelId>`) as `authorId`; an event trigger
+  posts the matched events as one row from `trigger`, with their data, behind any
+  running round, and starts the next one unless `quiet`. Deleting a channel deletes
+  the triggers that post into it or its threads, and those the bot created.
 - Any other `method` → `400`.
 - **Returns** (`session/new`): `200 { jsonrpc, id, result: { sessionId } }`.
 - **Returns** (`session/prompt`, `session/load`): `text/event-stream` — replays buffered
@@ -2063,6 +2068,41 @@ and knows it comes from a service rather than a person.
 curl -sS -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"source":"github","text":"CI failed on main","data":{"run":4812,"job":"test"}}' \
   "$VEKTOR/spaces/$SPACE/chat/sessions/chat_2026-08-17-1/events"
+```
+
+### `GET|POST /spaces/:spaceId/agent-triggers`
+
+An agent trigger gives an agent a prompt later, either at a due time or when a
+realtime event matches. Rows are owned by their creator; `GET` lists theirs.
+
+- **Auth**: `editor` on the space. A `sessionId` is checked with posting rights; a
+  bot's job token qualifies as its owner's principal.
+- **Body** (`POST`): `{ prompt }` plus either a time (`runAt` or `cronExpression`
+  with `timezone?`) or an event (`topic`, which needs `sessionId`). Without a
+  `sessionId`, a time trigger opens a new private chat session each time.
+  - `topic` is any realtime topic — `space:properties` (a property or label
+    changed), `space:documents`, `document:<id>`, `space:document-tree`,
+    `series:<name>`, `space:workflow-runs`, `workflow-run:<id>`, `space:chat` —
+    up to 200 characters. When a matching event is published, `prompt` is posted
+    into the channel or thread as a message from `trigger` (the agent reads
+    `trigger (event): …` with `{ triggerId, events }` as JSON) and starts the
+    next round unless `quiet`. Events are queued behind a running turn and
+    coalesced: a burst becomes one row per trigger, answered by a single
+    following turn. This is the same coalesced feed realtime clients see: a
+    burst on one topic leaves only its latest event per flush window.
+  - `match` is an optional JSON pattern over the event's data: every field must
+    match exactly, and an object also matches when any element of an array
+    matches, so `{"changes":{"propertyKey":"status","value":"blocked"}}` watches
+    one property. Omitting it matches every event on the topic. One session may
+    have 20 event triggers.
+- **Returns**: `200 { trigger }` for `POST`, `200 { triggers }` for `GET`, with
+  `id`, `prompt`, `sessionId`, `topic`, `match`, `quiet`, `cronExpression`,
+  `timezone`, `nextRunAt` and `lastRunAt`.
+
+```bash
+curl -sS -X POST -b "$COOKIE" -H "Content-Type: application/json" \
+  -d '{"topic":"space:properties","sessionId":"chat_2026-08-17-1","match":{"changes":{"propertyKey":"status","value":"blocked"}},"prompt":"A task was blocked. Read it and unblock it."}' \
+  "$VEKTOR/spaces/$SPACE/agent-triggers"
 ```
 
 ## Documents

@@ -1,6 +1,7 @@
 import { requireChatSession } from "#acl/guards.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { cancelChatRound, withRunning } from "#agent/chatTurns.ts";
+import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -132,6 +133,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       sessionId,
       userId,
     );
+    invalidateEventTriggers(spaceId);
     for (const id of deleted) {
       cancelChatRound(spaceId, id);
       closeChat({ spaceId, chatId: id });

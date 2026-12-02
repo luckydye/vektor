@@ -11,8 +11,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import { deleteAgentSchedule } from "#db/space/agentSchedules.ts";
+import { deleteAgentTrigger } from "#db/space/agentSchedules.ts";
 import { requireTriggerOwner } from "./agent-triggers.ts";
 
 /**
@@ -27,8 +28,9 @@ export const DELETE: ApiRouteHandler = (context) =>
     const triggerId = requireParam(context.var.params, "triggerId");
     const userId = await requireTriggerOwner(context, spaceId);
     const store = await openSpaceStore(context.var.platform, spaceId);
-    if (!(await deleteAgentSchedule(store, triggerId, userId))) {
+    if (!(await deleteAgentTrigger(store, triggerId, userId))) {
       throw notFoundResponse("Agent trigger");
     }
+    invalidateEventTriggers(spaceId);
     return jsonResponse({ success: true });
   }, "Failed to delete agent trigger");

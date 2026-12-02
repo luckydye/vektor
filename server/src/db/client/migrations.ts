@@ -169,6 +169,12 @@ async function chatRounds(db: Database): Promise<void> {
   await addColumnIfMissing(db, spaceSchema.chatMessage.pending);
 }
 
+async function eventTriggers(db: Database): Promise<void> {
+  await addColumnIfMissing(db, spaceSchema.workflowSchedule.topic);
+  await addColumnIfMissing(db, spaceSchema.workflowSchedule.eventMatch);
+  await addColumnIfMissing(db, spaceSchema.workflowSchedule.quiet);
+}
+
 /** Indexes behind the document/property reads the app makes on every page. */
 async function hotReadIndexes(db: Database): Promise<void> {
   await run(db, [
@@ -183,4 +189,5 @@ export const spaceMigrations: Migration[] = [
   { id: 25, name: "managed bots", up: managedBots },
   { id: 26, name: "chat rounds", up: chatRounds },
   { id: 27, name: "hot read indexes", up: hotReadIndexes },
+  { id: 28, name: "event triggers", up: eventTriggers },
 ];
