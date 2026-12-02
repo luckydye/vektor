@@ -16,6 +16,7 @@ import {
   parseStoredPropertyValue,
   propertyValueToText,
   readDocumentProperty,
+  toDocumentProperties,
   toDocumentPropertiesByDocument,
 } from "#documents/properties.ts";
 import { embedSearchQuery } from "#search/embedding.ts";
@@ -33,6 +34,7 @@ import {
   documentFilterConditions,
   inDateWindows,
   isSqlComparable,
+  PROPERTY_KEY_SQL,
 } from "./filterConditions.ts";
 
 // ---------------------------------------------------------------------------
@@ -94,7 +96,19 @@ function storedSecondsToDate(value: string | number): Date {
 
 export type FileRow = typeof fileTable.$inferSelect;
 
-export function fileRowToDocument(f: FileRow): DocumentMeta {
+/** The file columns a document listing needs; `extractedText` is not one. */
+export type FileDocumentRow = Pick<
+  FileRow,
+  | "path"
+  | "documentId"
+  | "originalName"
+  | "mimeType"
+  | "size"
+  | "url"
+  | "updatedAt"
+>;
+
+export function fileRowToDocument(f: FileDocumentRow): DocumentMeta {
   return {
     id: f.path,
     slug: f.path,
@@ -282,21 +296,54 @@ async function readProperties(
   return toDocumentPropertiesByDocument(allRows);
 }
 
-/** The document rows behind a page of results, keyed by id. */
-async function readDocuments(
+/** A page's document rows and properties, read together. */
+interface PageData {
+  documents: Map<string, DocumentMetaRow>;
+  properties: Map<string, DocumentProperties>;
+}
+
+/**
+ * Reads a page's document rows and properties in one query. A page is at most
+ * `limit` documents (500 at the search endpoint's cap), so it fits one `IN`.
+ */
+async function readPageData(
   s: SpaceStore,
   documentIds: string[],
-): Promise<Map<string, DocumentMetaRow>> {
-  const byId = new Map<string, DocumentMetaRow>();
-
-  for (const ids of batches(documentIds)) {
-    const rows = await many(
-      s.db.select(documentMetaColumns).from(document).where(inArray(document.id, ids)),
-    );
-    for (const row of rows) byId.set(row.id, row);
+): Promise<PageData> {
+  const documents = new Map<string, DocumentMetaRow>();
+  const propertyRows: { documentId: string; key: string; value: string }[] = [];
+  if (documentIds.length === 0) {
+    return { documents, properties: new Map() };
   }
 
-  return byId;
+  const rows = await many(
+    s.db
+      .select({
+        document: documentMetaColumns,
+        property: { key: property.key, value: property.value },
+      })
+      .from(document)
+      .leftJoin(property, eq(property.documentId, document.id))
+      .where(inArray(document.id, documentIds)),
+  );
+
+  for (const row of rows) {
+    if (!documents.has(row.document.id)) {
+      documents.set(row.document.id, row.document);
+    }
+    if (row.property?.key != null) {
+      propertyRows.push({
+        documentId: row.document.id,
+        key: row.property.key,
+        value: row.property.value ?? "",
+      });
+    }
+  }
+
+  return {
+    documents,
+    properties: toDocumentPropertiesByDocument(propertyRows),
+  };
 }
 
 export interface SearchDocumentsOptions {
@@ -324,7 +371,7 @@ interface RawResult {
   updatedAt: Date;
   rank: number;
   snippet: string;
-  file?: FileRow;
+  file?: FileDocumentRow;
 }
 
 interface FilterSearch {
@@ -340,6 +387,8 @@ interface FilterSearch {
   dateWindows: DateWindow[];
   /** The complete filter rule, for rows SQL does not decide on its own. */
   matchesFilters: (properties: DocumentProperties, docType: string | null) => boolean;
+  /** Only the filters SQL leaves to memory: ranges and non-ASCII values. */
+  matchesResidualFilters: (properties: DocumentProperties) => boolean;
   excludeFiles: boolean;
 }
 
@@ -356,15 +405,15 @@ async function searchByFilters(
 ): Promise<{
   rows: RawResult[];
   total: number;
-  /** Candidate properties already read to settle the filters, for the page that follows. */
-  properties?: Map<string, DocumentProperties>;
+  page: PageData;
 }> {
-  const { readable, startIndex, limit, parentId, matchesFilters } = search;
+  const { readable, startIndex, limit, parentId, matchesResidualFilters } = search;
   const sqlFilters = search.propertyFilters.filter(isSqlComparable);
   const residualFilters = search.propertyFilters.filter(
     (filter) => !isSqlComparable(filter),
   );
   const settledHere = search.rangeFilters.length > 0 || residualFilters.length > 0;
+  const includeFiles = !search.excludeFiles && parentId === undefined;
 
   const conditions = documentFilterConditions({
     readable,
@@ -372,14 +421,24 @@ async function searchByFilters(
     typeFilters: search.typeFilters,
     propertyFilters: sqlFilters,
     // The SQL day span narrows a range to its window; the exact bounds are
-    // settled by `matchesFilters` over what is left.
+    // settled by `matchesResidualFilters` over what is left.
     propertyRanges: search.rangeFilters,
     requiredKeys: residualFilters.map((filter) => filter.key),
     dateWindows: search.dateWindows,
   });
   const where = sql.join(conditions, sql` AND `);
 
-  const select = sql`
+  type Row = Omit<RawResult, "createdAt" | "updatedAt"> & {
+    createdAt: string | number;
+    updatedAt: string | number;
+  };
+  const toRaw = (row: Row): RawResult => ({
+    ...row,
+    createdAt: storedSecondsToDate(row.createdAt),
+    updatedAt: storedSecondsToDate(row.updatedAt),
+  });
+
+  const documentSelect = sql`
     SELECT
       d.id,
       d.type,
@@ -393,53 +452,121 @@ async function searchByFilters(
     WHERE ${where}
     ORDER BY d.updated_at DESC, d.id
   `;
-  type Row = Omit<RawResult, "createdAt" | "updatedAt"> & {
-    createdAt: string | number;
-    updatedAt: string | number;
-  };
-  const toRaw = (row: Row): RawResult => ({
-    ...row,
-    createdAt: storedSecondsToDate(row.createdAt),
-    updatedAt: storedSecondsToDate(row.updatedAt),
-  });
 
   let documents: RawResult[];
   let documentTotal: number;
-  let properties: Map<string, DocumentProperties> | undefined;
+  let page: PageData;
+
   if (settledHere) {
-    const candidates = (await s.db.all<Row>(select)).map(toRaw);
-    const candidateProperties = await readProperties(
-      s,
-      candidates.map((row) => row.id),
+    // Only the properties the in-memory rule reads, so settling a wide
+    // candidate set does not pull every document's full property blobs.
+    const neededKeys = [
+      ...new Set(
+        [...search.rangeFilters, ...residualFilters].map((filter) =>
+          canonicalPropertyKey(filter.key),
+        ),
+      ),
+    ];
+    const keyFilter =
+      neededKeys.length === 0
+        ? sql`1 = 0`
+        : sql`${PROPERTY_KEY_SQL} IN (${sql.join(
+            neededKeys.map((key) => sql`${key}`),
+            sql`, `,
+          )})`;
+
+    const candidates = await s.db.all<
+      Row & { key: string | null; value: string | null }
+    >(sql`
+      SELECT
+        d.id,
+        d.type,
+        d.created_by as userId,
+        d.parent_id as parentId,
+        d.created_at as createdAt,
+        d.updated_at as updatedAt,
+        0 as rank,
+        substr(d.content, 1, 200) as snippet,
+        p.key,
+        p.value
+      FROM document d
+      LEFT JOIN property p INDEXED BY property_document_id_key_unique
+        ON p.document_id = d.id AND ${keyFilter}
+      WHERE ${where}
+      ORDER BY d.updated_at DESC, d.id
+    `);
+
+    const ordered: string[] = [];
+    const byDocument = new Map<string, RawResult>();
+    const propertiesByDocument = new Map<string, { key: string; value: string }[]>();
+    for (const candidate of candidates) {
+      const { key, value, ...row } = candidate;
+      if (!byDocument.has(candidate.id)) {
+        byDocument.set(candidate.id, toRaw(row));
+        ordered.push(candidate.id);
+      }
+      if (key !== null) {
+        const rows = propertiesByDocument.get(candidate.id) ?? [];
+        rows.push({ key, value: value ?? "" });
+        propertiesByDocument.set(candidate.id, rows);
+      }
+    }
+
+    const candidateProperties = new Map(
+      [...propertiesByDocument].map(([id, rows]) => [id, toDocumentProperties(rows)]),
     );
-    properties = candidateProperties;
-    const settled = candidates.filter((row) =>
-      matchesFilters(candidateProperties.get(row.id) ?? {}, row.type),
+    const settled = ordered.filter((id) =>
+      matchesResidualFilters(candidateProperties.get(id) ?? {}),
     );
     documentTotal = settled.length;
-    documents = settled.slice(startIndex, startIndex + limit);
+    const pageIds = settled.slice(startIndex, startIndex + limit);
+    page = await readPageData(s, pageIds);
+    documents = pageIds.map((id) => {
+      const row = byDocument.get(id);
+      if (!row) throw new Error(`Settled document ${id} is missing its row`);
+      return row;
+    });
   } else {
-    const [counted] = await s.db.all<{ total: number }>(
-      sql`SELECT count(*) as total FROM document d WHERE ${where}`,
+    if (includeFiles) {
+      const [counted] = await s.db.all<{ total: number }>(
+        sql`SELECT count(*) as total FROM document d WHERE ${where}`,
+      );
+      documentTotal = Number(counted?.total ?? 0);
+      documents =
+        startIndex < documentTotal
+          ? (
+              await s.db.all<Row>(
+                sql`${documentSelect} LIMIT ${limit} OFFSET ${startIndex}`,
+              )
+            ).map(toRaw)
+          : [];
+    } else {
+      // One row past the page says whether a next page exists, without a
+      // second count query over the same conditions.
+      const rows = await s.db.all<Row>(
+        sql`${documentSelect} LIMIT ${limit + 1} OFFSET ${startIndex}`,
+      );
+      documents = rows.slice(0, limit).map(toRaw);
+      documentTotal = startIndex + rows.length;
+    }
+    page = await readPageData(
+      s,
+      documents.map((row) => row.id),
     );
-    documentTotal = Number(counted?.total ?? 0);
-    documents =
-      startIndex < documentTotal
-        ? (await s.db.all<Row>(sql`${select} LIMIT ${limit} OFFSET ${startIndex}`)).map(
-            toRaw,
-          )
-        : [];
   }
 
-  const files = await filterFiles(s, search);
+  const files = includeFiles ? await filterFiles(s, search) : [];
   const filesStart = Math.max(0, startIndex - documentTotal);
+  // Without files, `documentTotal` includes the one row read past the page,
+  // which is exactly what tells the caller a next cursor exists.
+  const total = includeFiles ? documentTotal + files.length : documentTotal;
   return {
     rows: [
       ...documents,
       ...files.slice(filesStart, filesStart + limit - documents.length),
     ],
-    total: documentTotal + files.length,
-    properties,
+    total,
+    page,
   };
 }
 
@@ -447,7 +574,26 @@ async function searchByFilters(
 async function filterFiles(s: SpaceStore, search: FilterSearch): Promise<RawResult[]> {
   // A file has no parent, so a parent filter leaves none.
   if (search.excludeFiles || search.parentId !== undefined) return [];
-  const rows = await many(s.db.select().from(fileTable));
+  // A file's only properties are its title and MIME type (see
+  // `fileRowToDocument`), so a filter on anything else leaves no file either.
+  const fileProperties = new Set(["title", "mimetype"]);
+  const unfilterable = [...search.propertyFilters, ...search.rangeFilters].some(
+    (filter) => !fileProperties.has(canonicalPropertyKey(filter.key)),
+  );
+  if (unfilterable) return [];
+  const rows = await many(
+    s.db
+      .select({
+        path: fileTable.path,
+        documentId: fileTable.documentId,
+        originalName: fileTable.originalName,
+        mimeType: fileTable.mimeType,
+        size: fileTable.size,
+        url: fileTable.url,
+        updatedAt: fileTable.updatedAt,
+      })
+      .from(fileTable),
+  );
   return rows
     .filter(
       (f) =>
@@ -503,20 +649,12 @@ export async function searchDocuments(
     (f) => f.key !== DOCUMENT_TYPE_FILTER_KEY && f.key !== DATE_FILTER_KEY,
   );
 
-  const matchesFilters = (
+  const matchesPropertyFilters = (
     properties: DocumentProperties,
-    docType: string | null,
+    valueFiltersToCheck: PropertyValueFilter[],
+    rangesToCheck: typeof rangeFilters,
   ): boolean => {
-    for (const filter of typeFilters) {
-      const normalizedType = docType || "document";
-      if (filter.value === null) {
-        continue;
-      }
-      if (normalizedType.toLowerCase() !== filter.value.toLowerCase()) {
-        return false;
-      }
-    }
-    for (const filter of propertyFilters) {
+    for (const filter of valueFiltersToCheck) {
       // Own keys only: `filter.key` comes straight from the request, so a filter
       // on `toString` would otherwise read `Object.prototype.toString` and throw
       // `value.toLowerCase is not a function` below.
@@ -538,7 +676,7 @@ export async function searchDocuments(
         }
       }
     }
-    for (const filter of rangeFilters) {
+    for (const filter of rangesToCheck) {
       const propValue = readDocumentProperty(properties, filter.key);
       const values = propValue === undefined ? [] : [propValue].flat();
       const inRange = values.some((value) => {
@@ -549,6 +687,30 @@ export async function searchDocuments(
     }
     return true;
   };
+
+  const matchesFilters = (
+    properties: DocumentProperties,
+    docType: string | null,
+  ): boolean => {
+    for (const filter of typeFilters) {
+      const normalizedType = docType || "document";
+      if (filter.value === null) {
+        continue;
+      }
+      if (normalizedType.toLowerCase() !== filter.value.toLowerCase()) {
+        return false;
+      }
+    }
+    return matchesPropertyFilters(properties, propertyFilters, rangeFilters);
+  };
+
+  // SQL already decided type and comparable-value filters; these are what it
+  // deliberately leaves to memory.
+  const residualValueFilters = propertyFilters.filter(
+    (filter) => !isSqlComparable(filter),
+  );
+  const matchesResidualFilters = (properties: DocumentProperties): boolean =>
+    matchesPropertyFilters(properties, residualValueFilters, rangeFilters);
 
   // A Set: a space can have tens of thousands of documents, and `includes` per row is quadratic.
   const readable = docIds === null ? null : new Set(docIds);
@@ -561,7 +723,7 @@ export async function searchDocuments(
 
   if (!hasQuery) {
     const startIndex = cursor ? (decodeSearchCursor(cursor)?.index ?? 0) : 0;
-    const { rows, total, properties } = await searchByFilters(s, {
+    const { rows, total, page } = await searchByFilters(s, {
       readable,
       startIndex,
       limit,
@@ -571,12 +733,11 @@ export async function searchDocuments(
       rangeFilters,
       dateWindows,
       matchesFilters,
+      matchesResidualFilters,
       excludeFiles,
     });
     return {
-      // `rows` were settled from the candidate properties, so the page needs no
-      // second read of the same rows.
-      results: await toSearchResults(s, rows, properties),
+      results: await toSearchResults(s, rows, page),
       nextCursor:
         startIndex + limit < total ? encodeSearchCursor(startIndex + limit) : null,
     };
@@ -761,15 +922,12 @@ export async function searchDocuments(
 async function toSearchResults(
   s: SpaceStore,
   rawResults: RawResult[],
-  /** Properties the caller already read, e.g. to settle range filters. */
-  knownProperties?: Map<string, DocumentProperties>,
+  /** The page's document rows and properties, when the caller already read them. */
+  knownPage?: PageData,
 ): Promise<SearchResult[]> {
   const results: SearchResult[] = [];
   const pageDocumentIds = rawResults.filter((row) => !row.file).map((row) => row.id);
-  const [propertiesByDocument, documentsById] = await Promise.all([
-    knownProperties ?? readProperties(s, pageDocumentIds),
-    readDocuments(s, pageDocumentIds),
-  ]);
+  const page = knownPage ?? (await readPageData(s, pageDocumentIds));
 
   for (const row of rawResults) {
     if (row.file) {
@@ -781,8 +939,8 @@ async function toSearchResults(
       continue;
     }
 
-    const properties = propertiesByDocument.get(row.id) ?? {};
-    const doc = documentsById.get(row.id);
+    const properties = page.properties.get(row.id) ?? {};
+    const doc = page.documents.get(row.id);
 
     results.push({
       id: row.id,

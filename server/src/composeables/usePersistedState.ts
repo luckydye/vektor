@@ -45,6 +45,12 @@ export interface PersistedStateOptions<T> extends StoredValueOptions<T> {
 
 export interface PersistedState<T> {
   value: Accessor<T>;
+  /**
+   * Whether the stored value for the current key has been read. False until
+   * after mount (see the class comment), so a component that would otherwise
+   * render a costly fallback can wait instead of mounting it for one frame.
+   */
+  restored: Accessor<boolean>;
   /** Change and remember. The path for anything the user did. */
   commit: (next: T) => void;
   /**
@@ -99,12 +105,14 @@ export function usePersistedState<T>(
   // and an absent entry are the same on the way back in.
   const [pending, setPending] = createSignal<{ value: T } | null>(null);
   const [mounted, setMounted] = createSignal(false);
+  const [restored, setRestored] = createSignal(false);
 
   onMount(() => setMounted(true));
 
   function arm(storageKey: string) {
     const stored = readStored<T>(storageKey, options);
     setPending(stored === null ? null : { value: stored });
+    setRestored(true);
   }
 
   // `undefined` until the first arming, which `null` is a legitimate outcome of.
@@ -122,8 +130,12 @@ export function usePersistedState<T>(
       setValue(() => options.fallback);
     }
     armedKey = storageKey;
-    if (storageKey === null) setPending(null);
-    else arm(storageKey);
+    if (storageKey === null) {
+      setPending(null);
+      setRestored(true);
+    } else {
+      arm(storageKey);
+    }
   });
 
   createEffect(() => {
@@ -138,6 +150,7 @@ export function usePersistedState<T>(
 
   return {
     value,
+    restored,
 
     commit(next: T) {
       // A choice the user made outranks one they made previously, even if the

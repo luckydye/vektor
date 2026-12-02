@@ -79,9 +79,6 @@ export function DatabaseDocumentView(props: Props) {
   const [configuredViewIds, setConfiguredViewIds] = createSignal(
     parseConfiguredViewIds(props.viewConfig),
   );
-  /** A database with no configured view has no persisted view to restore. */
-  const viewsPending = () =>
-    props.extensionsLoading && configuredViewIds().length > 0;
 
   let previousDatabaseDocumentId = props.databaseDocumentId; // solid-reactivity-ok: snapshot by design
   let previousViewConfigKey = JSON.stringify(parseConfiguredViewIds(props.viewConfig));
@@ -111,6 +108,7 @@ export function DatabaseDocumentView(props: Props) {
 
   const {
     value: selectedViewId,
+    restored: viewRestored,
     commit: selectView,
     set: setSelectedViewId,
   } = usePersistedState<string>({
@@ -121,6 +119,14 @@ export function DatabaseDocumentView(props: Props) {
       animatedViewId = viewId;
     },
   });
+
+  /**
+   * Until the persisted view has been read, the table must not mount: a
+   * calendar or other extension view restored from this browser would replace
+   * it a frame later, after the table had already fetched its first page.
+   */
+  const viewsPending = () =>
+    (props.extensionsLoading && configuredViewIds().length > 0) || !viewRestored();
 
   const selectedExtensionView = createMemo(() =>
     configuredExtensionViews().find((view) => extensionViewId(view) === selectedViewId()),
