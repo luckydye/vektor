@@ -754,17 +754,6 @@ export function AIChatMessages(props: Props) {
       return { name: bot.name, avatar: botAvatar(bot.avatar), tag: "Bot" };
     }
     const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
-    if (author?.event) {
-      return {
-        name: author.name,
-        avatar: (
-          <span class="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
-            <Icon class="h-5 w-5" name="bolt" />
-          </span>
-        ),
-        tag: "Event",
-      };
-    }
     return {
       name: author?.name ?? "Someone",
       // The app's own avatar: the profile image, or the cosmetics the person wears.
@@ -778,27 +767,35 @@ export function AIChatMessages(props: Props) {
     };
   }
 
-  /** A bot's post: a task it scheduled, so an internal event rather than a person's message. */
+  /**
+   * A trigger's post: a bot running a task it scheduled, or an outside service
+   * delivering an event. Either is internal, not a message from a person.
+   */
   function internalAuthorOf(message: AIChatMessage): ChatAuthor | undefined {
     const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
-    return author?.bot ? author : undefined;
+    if (author?.bot || author?.event) return author;
+    return undefined;
   }
 
   /**
-   * A scheduled run, drawn as a divider with the prompt folded away. The prompt
-   * is an instruction the bot sent itself, not something a reader needs; the
-   * divider keeps it from reading as a message from a person.
+   * A trigger's post, drawn as a divider with its prompt folded away. The prompt
+   * is an instruction the trigger sent the bot, not something a reader needs;
+   * the divider keeps it from reading as a message from a person.
    */
   function renderInternalRow(message: AIChatMessage, author: ChatAuthor) {
+    const scheduled = !!author.bot;
     return (
       <div class="mx-2 my-1 px-2">
         <details class="group/trigger">
           <summary class="flex cursor-pointer list-none items-center gap-2 text-neutral-400 text-size-extra-small">
             <span class="h-px flex-1 bg-neutral-200" />
             <span class="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 transition-colors hover:bg-neutral-500/5 hover:text-neutral-600">
-              <Icon class="h-3 w-3 shrink-0 text-neutral-400" name="refresh" />
+              <Icon
+                class="h-3 w-3 shrink-0 text-neutral-400"
+                name={scheduled ? "refresh" : "bolt"}
+              />
               <span class="font-medium text-neutral-600">{author.name}</span>
-              <span>ran a scheduled task</span>
+              <span>{scheduled ? "ran a scheduled task" : "posted an event"}</span>
               <span class="text-neutral-300">
                 {formatTime(message.timestamp, lang)}
               </span>
@@ -810,10 +807,15 @@ export function AIChatMessages(props: Props) {
             <span class="h-px flex-1 bg-neutral-200" />
           </summary>
           <div class="mt-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-size-extra-small leading-relaxed">
-            <div class="mb-1 font-medium text-neutral-400">Trigger prompt</div>
+            <div class="mb-1 font-medium text-neutral-400">
+              {scheduled ? "Trigger prompt" : "Event"}
+            </div>
             <pre class="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-neutral-500">
               {message.content}
             </pre>
+            <Show when={message.eventFields?.length || message.quiet}>
+              <EventFields fields={message.eventFields ?? []} quiet={!!message.quiet} />
+            </Show>
           </div>
         </details>
       </div>
