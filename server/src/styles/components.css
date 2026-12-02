@@ -75,6 +75,10 @@ a-popover-arrow {
    We handle "stick to bottom" ourselves via scrollToBottomIfFollowing(). */
 .messages-container {
   overflow-anchor: none;
+  /* A classic scrollbar narrows the content box, which shifted the centered
+     transcript left of the composer below it. Reserving the gutter on both
+     edges keeps both columns on the same axis. */
+  scrollbar-gutter: stable both-edges;
 }
 
 .animate-message-slide-in {
