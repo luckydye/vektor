@@ -1,3 +1,4 @@
+import { appOfPrincipal } from "#acl/apps.ts";
 import { requireChatSession } from "#acl/guards.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { cancelChatRound, withRunning } from "#agent/chatTurns.ts";
@@ -125,6 +126,10 @@ export const DELETE: ApiRouteHandler = (context) =>
     // A bot may remove only the bots it manages, never other channels or its own.
     const callerBot = channelOfBotPrincipal(userId);
     if (callerBot && session.managedBy !== callerBot) {
+      throw notFoundResponse("Managed bot");
+    }
+    // An app has no channel to manage them under, so it may remove only the bots it spawned.
+    if (!callerBot && appOfPrincipal(userId) && session.createdBy !== userId) {
       throw notFoundResponse("Managed bot");
     }
 

@@ -7,6 +7,7 @@
 
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
+import { appOfPrincipal } from "#acl/apps.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { CANVAS_OPERATION_SCHEMA } from "#canvas/agent/schema.ts";
 import type { ChatSessionSummary, StoredChatMessage } from "#db/space/chatSessions.ts";
@@ -211,15 +212,36 @@ async function apiResponse(
 }
 
 /**
- * The channel whose bot a turn runs as, read from the principal its job token
- * carries; null for any other caller. Only decides which tools are offered:
- * nothing is granted on it, and applying a role proposal goes through an
- * editor's own request.
+ * The principal a turn's job token carries, or null when it carries none. Only
+ * decides which tools are offered: nothing is granted on it.
+ */
+function jobPrincipal(config: VektorMcpConfig): string | null {
+  const encoded = config.jobToken?.split(".")[1];
+  if (!encoded || encoded === "-") return null;
+  try {
+    return Buffer.from(encoded, "base64url").toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The channel whose bot a turn runs as; null for any other caller. A channel
+ * bot's role and owner live in its channel, so the tools that read them need it.
  */
 function botChannelOf(config: VektorMcpConfig): string | null {
-  const principal = config.jobToken?.split(".")[1];
-  if (!principal || principal === "-") return null;
-  return channelOfBotPrincipal(Buffer.from(principal, "base64url").toString("utf8"));
+  const principal = jobPrincipal(config);
+  return principal ? channelOfBotPrincipal(principal) : null;
+}
+
+/**
+ * Whether this turn acts as something that manages bots: a bot in its own
+ * channel, or a server app with no channel of its own, such as the Discord bot.
+ */
+function managesBots(config: VektorMcpConfig): boolean {
+  const principal = jobPrincipal(config);
+  if (!principal) return false;
+  return channelOfBotPrincipal(principal) !== null || appOfPrincipal(principal) !== null;
 }
 
 export async function listTools(config: VektorMcpConfig): Promise<McpTool[]> {
@@ -770,6 +792,27 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             },
           },
           {
+            name: "direct_message",
+            description:
+              "Send a direct message to the person who owns you, through this space's Discord bot. " +
+              "Use it to reach them outside the conversation, such as when a long task finishes or a schedule fires. " +
+              "The DM starts with your bot name.",
+            inputSchema: {
+              type: "object" as const,
+              properties: {
+                message: {
+                  type: "string",
+                  description: "What to tell the person.",
+                },
+              },
+              required: ["message"],
+            },
+          },
+        ]
+      : []),
+    ...(managesBots(config)
+      ? [
+          {
             name: "list_bots",
             description:
               "List this space's bots and their channels. Use a bot's id with read_chat and send_bot_message.",
@@ -793,27 +836,10 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             },
           },
           {
-            name: "direct_message",
-            description:
-              "Send a direct message to the person who owns you, through this space's Discord bot. " +
-              "Use it to reach them outside the conversation, such as when a long task finishes or a schedule fires. " +
-              "The DM starts with your bot name.",
-            inputSchema: {
-              type: "object" as const,
-              properties: {
-                message: {
-                  type: "string",
-                  description: "What to tell the person.",
-                },
-              },
-              required: ["message"],
-            },
-          },
-          {
             name: "spawn_bot",
             description:
-              "Spawn a temporary bot with its own channel and environment, managed by you. Give it a name " +
-              "and role, and optionally a task to start now. Remove it with remove_bot when it is done.",
+              "Spawn a bot with its own channel and environment. Give it a name and role, and optionally " +
+              "a task to start now. Remove it with remove_bot when it is done.",
             inputSchema: {
               type: "object" as const,
               properties: {
@@ -841,7 +867,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             inputSchema: {
               type: "object" as const,
               properties: {
-                botId: { type: "string", description: "The managed bot's channel id." },
+                botId: { type: "string", description: "The bot's channel id." },
               },
               required: ["botId"],
             },

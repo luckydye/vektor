@@ -1,3 +1,4 @@
+import { appOfPrincipal } from "#acl/apps.ts";
 import { requireChatSession } from "#acl/guards.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { postChatMessage } from "#agent/chatTurns.ts";
@@ -92,7 +93,9 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
-    const fromBot = channelOfBotPrincipal(userId);
+    // A bot posts as its channel; a server app, such as the Discord bot, as itself.
+    const fromBot =
+      channelOfBotPrincipal(userId) ?? (appOfPrincipal(userId) ? userId : null);
     if (fromBot) {
       if (session.visibility !== "space" || session.parentSessionId) {
         throw badRequestResponse("Bots can only message bot channels");
