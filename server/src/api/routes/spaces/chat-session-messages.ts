@@ -13,6 +13,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import {
   countConsecutiveBotMessages,
+  isChatSessionArchived,
   listVisibleChatMessages,
   MAX_CONSECUTIVE_BOT_MESSAGES,
 } from "#db/space/chatSessions.ts";
@@ -93,6 +94,11 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
+    const store = await openSpaceStore(platform, spaceId);
+    if (await isChatSessionArchived(store, session)) {
+      throw badRequestResponse("This bot is archived; restore it before posting");
+    }
+
     // A bot posts as its channel; a server app, such as the Discord bot, as itself.
     const fromBot =
       channelOfBotPrincipal(userId) ?? (appOfPrincipal(userId) ? userId : null);
@@ -103,7 +109,6 @@ export const POST: ApiRouteHandler = (context) =>
       if (session.id === fromBot) {
         throw badRequestResponse("A bot cannot message itself");
       }
-      const store = await openSpaceStore(platform, spaceId);
       const consecutive = await countConsecutiveBotMessages(store, session.id);
       if (consecutive >= MAX_CONSECUTIVE_BOT_MESSAGES) {
         throw badRequestResponse(

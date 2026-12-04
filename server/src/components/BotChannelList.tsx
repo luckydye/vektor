@@ -20,11 +20,13 @@ const rowClass =
 
 /** The sidebar's bot channels, and the way to create one. */
 export function BotChannelList(props: Props) {
+  // Archived bots keep their history but are out of the way; settings lists them.
+  const channels = () => props.channels.filter((channel) => !channel.archived);
   return (
-    <Show when={props.channels.length > 0 || props.canCreate}>
+    <Show when={channels().length > 0 || props.canCreate}>
       <div class="flex flex-none flex-col gap-0.5 px-3xs @max-xs:px-3xs">
         <SectionLabel text="Bots" />
-        <For each={props.channels}>
+        <For each={channels()}>
           {(channel) => {
             const manager = () =>
               props.channels.find((candidate) => candidate.id === channel.managedBy);
@@ -69,7 +71,7 @@ export function BotChannelList(props: Props) {
           }}
         </For>
         {/* Once there are bots, the "Create bot" action makes more. */}
-        <Show when={props.canCreate && props.channels.length === 0}>
+        <Show when={props.canCreate && channels().length === 0}>
           <button
             type="button"
             data-tooltip="Create bot"

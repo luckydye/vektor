@@ -755,6 +755,8 @@ export interface ChatSession {
   nodeAgent: string | null;
   /** The bot channel that spawned and manages this one; null for a person's bot. */
   managedBy: string | null;
+  /** Retired but kept: hidden from the sidebar, and takes no new messages. */
+  archived: boolean;
   /** The owner, whose provider and nodes the bot uses. */
   createdBy: string;
   parentSessionId: string | null;
@@ -3032,6 +3034,7 @@ export class ApiClient {
         avatar?: string | null;
         rolePrompt?: string | null;
         access?: "viewer" | "editor";
+        archived?: boolean;
       },
     ): Promise<void> => {
       await this.apiPatch(

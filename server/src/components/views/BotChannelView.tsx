@@ -84,7 +84,9 @@ export function BotChannelView() {
   const mayEdit = () => canEdit(role());
   const readonlyReason = () => {
     const current = channel();
-    if (!current || current.access === "viewer" || mayEdit()) return undefined;
+    if (!current) return undefined;
+    if (current.archived) return "This bot is archived. Restore it to post.";
+    if (current.access === "viewer" || mayEdit()) return undefined;
     return "Only editors can post to this bot.";
   };
   const bot = () => {
@@ -216,6 +218,24 @@ export function BotChannelView() {
     setSearchParams({ thread: id });
   }
 
+  async function archiveBot() {
+    const current = channel();
+    if (!current) return;
+    const confirmed = await confirmDialog(
+      `Archive ${current.title}? It keeps its channel and history, but stops taking messages.`,
+      { confirmLabel: "Archive bot" },
+    );
+    if (!confirmed) return;
+    await actions.archive(current.id);
+    navigate("/");
+  }
+
+  async function restoreBot() {
+    const current = channel();
+    if (!current) return;
+    await actions.restore(current.id);
+  }
+
   async function deleteBot() {
     const current = channel();
     if (!current) return;
@@ -308,6 +328,17 @@ export function BotChannelView() {
                         <Icon name="settings" class="h-4 w-4 flex-none" />
                         <span class="text-neutral-900">Edit bot</span>
                       </ContextMenuItem>
+                      <ContextMenuItem
+                        onClick={(event) => {
+                          closeMenu(event);
+                          void (current().archived ? restoreBot() : archiveBot());
+                        }}
+                      >
+                        <Icon name="archive" class="h-4 w-4 flex-none" />
+                        <span class="text-neutral-900">
+                          {current().archived ? "Restore bot" : "Archive bot"}
+                        </span>
+                      </ContextMenuItem>
                       <ContextMenuSeparator />
                       <ContextMenuItem
                         onClick={(event) => {
@@ -324,6 +355,24 @@ export function BotChannelView() {
                     </ContextMenu>
                   </Show>
                 </div>
+                <Show when={current().archived}>
+                  <div class="flex shrink-0 items-center gap-2 border-amber-200 border-b bg-amber-50 px-4 py-2 text-amber-800 text-size-small">
+                    <Icon name="archive" class="h-4 w-4 flex-none" />
+                    <span class="min-w-0 flex-1">
+                      This bot is archived; it keeps its history but takes no new
+                      messages.
+                    </span>
+                    <Show when={mayEdit()}>
+                      <button
+                        type="button"
+                        class="cursor-pointer rounded-md border border-amber-300 px-2 py-0.5 font-medium transition-colors hover:bg-amber-100"
+                        onClick={() => void restoreBot()}
+                      >
+                        Restore
+                      </button>
+                    </Show>
+                  </div>
+                </Show>
                 {/* Keyed by session: the composer's attachments, undo history and
                     scroll state must not carry over to the next bot. */}
                 <Show when={current().id} keyed>

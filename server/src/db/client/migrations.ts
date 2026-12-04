@@ -175,6 +175,11 @@ async function eventTriggers(db: Database): Promise<void> {
   await addColumnIfMissing(db, spaceSchema.workflowSchedule.quiet);
 }
 
+/** Bots can be archived instead of deleted: kept with their history, but retired. */
+async function archivedBots(db: Database): Promise<void> {
+  await addColumnIfMissing(db, spaceSchema.chatSession.archived);
+}
+
 /** Indexes behind the document/property reads the app makes on every page. */
 async function hotReadIndexes(db: Database): Promise<void> {
   await run(db, [
@@ -190,4 +195,5 @@ export const spaceMigrations: Migration[] = [
   { id: 26, name: "chat rounds", up: chatRounds },
   { id: 27, name: "hot read indexes", up: hotReadIndexes },
   { id: 28, name: "event triggers", up: eventTriggers },
+  { id: 29, name: "archived bots", up: archivedBots },
 ];

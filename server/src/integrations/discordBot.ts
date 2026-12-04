@@ -231,7 +231,7 @@ async function linkedAIProvider(
 function discordContext(spaces: AgentSpace[]): string {
   const where =
     "These messages come from a Discord channel, each prefixed with its author. Your reply is posted there, so use Discord markdown. A last line starting with -# in your earlier replies lists the tools you called that turn; call them again if you need their results. " +
-    "The space's bots are yours to work with: list_bots shows their channels, send_bot_message messages one, and spawn_bot and remove_bot start and clean up your own.";
+    "The space's bots are yours to work with: list_bots shows their channels, send_bot_message messages one, and spawn_bot starts your own; archive_bot retires one and restore_bot brings it back, while remove_bot deletes it.";
   if (spaces.length === 1)
     return `${where} You work in the Vektor space "${spaces[0].name}".`;
   const list = spaces.map((space) => `- ${space.name} (${space.id})`).join("\n");

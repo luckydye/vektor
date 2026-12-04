@@ -144,6 +144,8 @@ export type ChatSessionSummary = {
   nodeAgent: string | null;
   /** The bot channel that spawned and manages this one; null for a person's bot. */
   managedBy: string | null;
+  /** Retired but kept: hidden from the sidebar, and takes no new messages. */
+  archived: boolean;
   createdBy: string;
   parentSessionId: string | null;
   threadRootSeq: number | null;
@@ -174,6 +176,7 @@ export function toChatSessionSummary(session: StoredChatSession): ChatSessionSum
     node: session.node,
     nodeAgent: session.nodeAgent,
     managedBy: session.managedBy,
+    archived: session.archived,
     createdBy: session.createdBy,
     parentSessionId: session.parentSessionId,
     threadRootSeq: session.threadRootSeq,
@@ -206,6 +209,23 @@ export async function getChatSession(
   return row ? toStoredChatSession(s, row) : null;
 }
 
+/**
+ * Whether a session takes no new messages: it is archived, or it is a thread of
+ * an archived channel.
+ */
+export async function isChatSessionArchived(
+  s: SpaceStore,
+  session: Pick<StoredChatSession, "archived" | "parentSessionId">,
+): Promise<boolean> {
+  if (session.archived) return true;
+  if (!session.parentSessionId) return false;
+  const [parent] = await s.db
+    .select({ archived: chatSession.archived })
+    .from(chatSession)
+    .where(eq(chatSession.id, session.parentSessionId));
+  return parent?.archived ?? false;
+}
+
 /** How many bot messages one channel may take in a row before a person has to step in. */
 export const MAX_CONSECUTIVE_BOT_MESSAGES = 6;
 
@@ -233,7 +253,7 @@ export async function countManagedBots(s: SpaceStore, parentId: string): Promise
   const [row] = await s.db
     .select({ count: count() })
     .from(chatSession)
-    .where(eq(chatSession.managedBy, parentId));
+    .where(and(eq(chatSession.managedBy, parentId), eq(chatSession.archived, false)));
   return Number(row?.count ?? 0);
 }
 
@@ -249,6 +269,7 @@ export async function countChannelsCreatedBy(
       and(
         eq(chatSession.createdBy, createdBy),
         eq(chatSession.visibility, "space"),
+        eq(chatSession.archived, false),
         isNull(chatSession.parentSessionId),
       ),
     );
@@ -377,6 +398,7 @@ export async function updateChannel(
     rolePrompt?: string | null;
     avatar?: string | null;
     access?: ChatAccess;
+    archived?: boolean;
   },
   actorUserId: string,
 ): Promise<void> {

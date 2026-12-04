@@ -815,8 +815,17 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
           {
             name: "list_bots",
             description:
-              "List this space's bots and their channels. Use a bot's id with read_chat and send_bot_message.",
-            inputSchema: { type: "object" as const, properties: {} },
+              "List this space's bots and their channels. Use a bot's id with read_chat and send_bot_message. " +
+              "Archived bots are left out unless includeArchived is true.",
+            inputSchema: {
+              type: "object" as const,
+              properties: {
+                includeArchived: {
+                  type: "boolean",
+                  description: "Also list archived bots, which take no new messages.",
+                },
+              },
+            },
           },
           {
             name: "send_bot_message",
@@ -839,7 +848,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             name: "spawn_bot",
             description:
               "Spawn a bot with its own channel and environment. Give it a name and role, and optionally " +
-              "a task to start now. Remove it with remove_bot when it is done.",
+              "a task to start now. Archive it with archive_bot when it is done, or remove_bot to delete it.",
             inputSchema: {
               type: "object" as const,
               properties: {
@@ -858,6 +867,30 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
                 },
               },
               required: ["name"],
+            },
+          },
+          {
+            name: "archive_bot",
+            description:
+              "Retire a bot you spawned: it keeps its channel and history, but takes no new messages and " +
+              "leaves the sidebar. Restore it with restore_bot.",
+            inputSchema: {
+              type: "object" as const,
+              properties: {
+                botId: { type: "string", description: "The bot's channel id." },
+              },
+              required: ["botId"],
+            },
+          },
+          {
+            name: "restore_bot",
+            description: "Restore a bot you archived, so it takes messages again.",
+            inputSchema: {
+              type: "object" as const,
+              properties: {
+                botId: { type: "string", description: "The bot's channel id." },
+              },
+              required: ["botId"],
             },
           },
           {
@@ -1591,13 +1624,17 @@ export async function callTool(
         config,
         `/api/v1/spaces/${config.spaceId}/chat/sessions`,
       )) as { sessions: ChatSessionSummary[] };
+      const includeArchived = args.includeArchived === true;
       return {
-        bots: sessions.map(({ id, title, access, managedBy }) => ({
-          id,
-          title,
-          access,
-          managedBy,
-        })),
+        bots: sessions
+          .filter((session) => includeArchived || !session.archived)
+          .map(({ id, title, access, managedBy, archived }) => ({
+            id,
+            title,
+            access,
+            managedBy,
+            archived,
+          })),
       };
     }
     case "send_bot_message": {
@@ -1651,8 +1688,38 @@ export async function callTool(
       return {
         botId: bot.id,
         name: bot.title,
-        note: "Started; give it a task with send_bot_message or wait for the one it has, then remove_bot when done.",
+        note: "Started; give it a task with send_bot_message or wait for the one it has, then archive_bot when done.",
       };
+    }
+    case "archive_bot": {
+      const botId = expectString(args, "botId");
+      await apiRequest(
+        config,
+        `/api/v1/spaces/${config.spaceId}/chat/sessions/${encodeURIComponent(botId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ archived: true }),
+        },
+      );
+      return {
+        botId,
+        archived: true,
+        note: "Its channel and history are kept; restore_bot brings it back.",
+      };
+    }
+    case "restore_bot": {
+      const botId = expectString(args, "botId");
+      await apiRequest(
+        config,
+        `/api/v1/spaces/${config.spaceId}/chat/sessions/${encodeURIComponent(botId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ archived: false }),
+        },
+      );
+      return { botId, archived: false };
     }
     case "remove_bot": {
       const botId = expectString(args, "botId");

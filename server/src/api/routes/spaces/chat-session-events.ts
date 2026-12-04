@@ -9,6 +9,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { openSpaceStore } from "#db/client/store.ts";
+import { isChatSessionArchived } from "#db/space/chatSessions.ts";
 
 const MAX_TEXT_CHARS = 20_000;
 const MAX_DATA_CHARS = 20_000;
@@ -53,6 +55,10 @@ export const POST: ApiRouteHandler = (context) =>
     }
     if (wake !== undefined && typeof wake !== "boolean") {
       throw badRequestResponse("wake must be a boolean");
+    }
+
+    if (await isChatSessionArchived(await openSpaceStore(platform, spaceId), session)) {
+      throw badRequestResponse("This bot is archived; restore it before posting events");
     }
 
     const seq = await postChatEvent(

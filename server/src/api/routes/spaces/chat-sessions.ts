@@ -138,6 +138,9 @@ async function requireBotManager(
   if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
     throw notFoundResponse("Bot");
   }
+  if (parent.archived) {
+    throw badRequestResponse("An archived bot cannot spawn bots");
+  }
   return {
     store,
     parent,
@@ -179,8 +182,8 @@ export const POST: ApiRouteHandler = (context) =>
     if (spawned >= MAX_MANAGED_BOTS) {
       throw badRequestResponse(
         parent
-          ? `This bot already manages ${MAX_MANAGED_BOTS} bots; remove one first.`
-          : `This app already spawned ${MAX_MANAGED_BOTS} bots; remove one first.`,
+          ? `This bot already manages ${MAX_MANAGED_BOTS} bots; archive or remove one first.`
+          : `This app already spawned ${MAX_MANAGED_BOTS} bots; archive or remove one first.`,
       );
     }
 
