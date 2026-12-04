@@ -4,6 +4,7 @@ import {
   type CallerCredentials,
   requireChatSession,
 } from "#acl/guards.ts";
+import { appOfPrincipal } from "#acl/apps.ts";
 import { Permission, channelOfBotPrincipal } from "#acl/permissions.ts";
 import { postChatMessage, withRunning } from "#agent/chatTurns.ts";
 import {
@@ -17,6 +18,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import {
+  countChannelsCreatedBy,
   countManagedBots,
   createChatSession,
   getChatSession,
@@ -86,16 +88,23 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list chat sessions");
 
-/** The bot channel behind the caller, which must be an editor of the space. */
-async function requireBotParent(
+/**
+ * Who a spawned bot belongs to: a bot's channel, or a server app such as the
+ * Discord bot, which has no channel of its own. Either must be an editor of
+ * the space.
+ */
+async function requireBotManager(
   platform: Platform,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<{
   store: SpaceStore;
-  parent: StoredChatSession;
+  /** The spawning bot's channel; null when a server app spawns. */
+  parent: StoredChatSession | null;
   principal: string;
   jobToken: string;
+  /** How many bots this manager already spawned on its own. */
+  spawned: number;
 }> {
   const auth = await authenticateJobTokenOrSpaceRole(
     platform,
@@ -108,15 +117,34 @@ async function requireBotParent(
     throw badRequestResponse("Only a bot can manage bots");
   }
   const jobToken = credentials.jobToken;
-  const parentId = channelOfBotPrincipal(principal);
-  if (!parentId) throw badRequestResponse("Only a bot can manage bots");
-
   const store = await openSpaceStore(platform, spaceId);
+
+  const parentId = channelOfBotPrincipal(principal);
+  if (!parentId) {
+    // An app has no channel to manage bots under; its own count caps it.
+    if (!appOfPrincipal(principal)) {
+      throw badRequestResponse("Only a bot can manage bots");
+    }
+    return {
+      store,
+      parent: null,
+      principal,
+      jobToken,
+      spawned: await countChannelsCreatedBy(store, principal),
+    };
+  }
+
   const parent = await getChatSession(store, parentId);
   if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
     throw notFoundResponse("Bot");
   }
-  return { store, parent, principal, jobToken };
+  return {
+    store,
+    parent,
+    principal,
+    jobToken,
+    spawned: await countManagedBots(store, parent.id),
+  };
 }
 
 function optionalText(body: Record<string, unknown>, name: string): string | undefined {
@@ -132,7 +160,7 @@ function optionalText(body: Record<string, unknown>, name: string): string | und
 }
 
 /**
- * Spawn a bot managed by the calling bot
+ * Spawn a bot managed by the calling bot, or by the calling server app
  *
  * @tag AI
  * @jobToken
@@ -142,15 +170,17 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
-    const { store, parent, principal, jobToken } = await requireBotParent(
+    const { store, parent, principal, jobToken, spawned } = await requireBotManager(
       platform,
       credentials,
       spaceId,
     );
 
-    if ((await countManagedBots(store, parent.id)) >= MAX_MANAGED_BOTS) {
+    if (spawned >= MAX_MANAGED_BOTS) {
       throw badRequestResponse(
-        `This bot already manages ${MAX_MANAGED_BOTS} bots; remove one first.`,
+        parent
+          ? `This bot already manages ${MAX_MANAGED_BOTS} bots; remove one first.`
+          : `This app already spawned ${MAX_MANAGED_BOTS} bots; remove one first.`,
       );
     }
 
@@ -165,15 +195,16 @@ export const POST: ApiRouteHandler = (context) =>
 
     const bot = await createChatSession(store, {
       title: name,
-      createdBy: parent.createdBy,
-      source: parent.source,
+      createdBy: parent?.createdBy ?? principal,
+      source: parent?.source ?? "chat",
       visibility: "space",
-      access: parent.node ? "editor" : parent.access,
+      // A node bot takes posts from editors only, and so does one an app owns.
+      access: !parent || parent.node ? "editor" : parent.access,
       rolePrompt: rolePrompt ?? null,
       avatar: null,
-      node: parent.node,
-      nodeAgent: parent.nodeAgent,
-      managedBy: parent.id,
+      node: parent?.node ?? null,
+      nodeAgent: parent?.nodeAgent ?? null,
+      managedBy: parent?.id ?? null,
       parentSessionId: null,
       threadRootSeq: null,
     });
@@ -191,7 +222,7 @@ export const POST: ApiRouteHandler = (context) =>
           text: task,
           attachments: [],
           imageAttachments: [],
-          fromBot: parent.id,
+          fromBot: parent?.id ?? principal,
         },
         jobToken,
       ).catch((error) =>

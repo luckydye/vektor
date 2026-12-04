@@ -8,6 +8,7 @@
  * not stop it, and `session/load` re-attaches to the round in progress.
  */
 
+import { appOfPrincipal } from "#acl/apps.ts";
 import { resolveGranteeName } from "#acl/directory.ts";
 import { canAccess } from "#acl/guards.ts";
 import {
@@ -579,6 +580,9 @@ async function authorNames(
     ids.map(async (id) => {
       const source = sourceOfEventAuthor(id);
       if (source) return [id, `${source} (event)`] as const;
+      // The server's own apps, such as the Discord bot, post as themselves.
+      const app = appOfPrincipal(id);
+      if (app) return [id, app.label] as const;
       const channelId = channelOfBotPrincipal(id);
       if (channelId) {
         const channel = await getChatSession(store, channelId);

@@ -1217,6 +1217,8 @@ Nothing about a conversation is stored in Vektor. Each turn, the agent reads the
 
 Any bot in a space with this extension and token can also message its owner with the `direct_message` tool. That sends a Discord DM from the space's bot to the person who created the bot channel, provided they linked Discord in that space.
 
+The Discord bot works with the space's bots like a bot in a channel does: `list_bots` and `send_bot_message` read and message their channels, and `spawn_bot` and `remove_bot` start and remove the ones it owns. A bot it spawns belongs to the app, not to the person who asked for it, so it runs on the instance's model and the space's grants; removing one works only for bots the app spawned.
+
 ## Attribution
 
 Every audit entry records which app acted, and for whom: the agent, an MCP client, a workflow, the Discord bot, or the extension whose job ran. Activity feeds show the person with the app's badge on their avatar and "via <app>" next to their name. The app's name comes from the signed job token, so a job cannot claim to be another app. An extension job started by a person directly is credited to the extension. One started by the agent, or from Discord, keeps the app that started it.

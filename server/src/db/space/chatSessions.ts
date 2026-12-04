@@ -237,6 +237,24 @@ export async function countManagedBots(s: SpaceStore, parentId: string): Promise
   return Number(row?.count ?? 0);
 }
 
+/** The bot channels a principal created; an app has no parent channel to count under. */
+export async function countChannelsCreatedBy(
+  s: SpaceStore,
+  createdBy: string,
+): Promise<number> {
+  const [row] = await s.db
+    .select({ count: count() })
+    .from(chatSession)
+    .where(
+      and(
+        eq(chatSession.createdBy, createdBy),
+        eq(chatSession.visibility, "space"),
+        isNull(chatSession.parentSessionId),
+      ),
+    );
+  return Number(row?.count ?? 0);
+}
+
 /** A thread goes with the message it replies to when that is rewound. */
 const rootNotReverted = () =>
   sql`NOT EXISTS (SELECT 1 FROM chat_message root WHERE root.seq = ${chatSession.threadRootSeq} AND root.reverted = 1)`;
