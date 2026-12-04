@@ -162,7 +162,7 @@ async function flush(
     await openSpaceStore(platform, spaceId),
     batch.sessionId,
   );
-  if (!session || session.visibility !== "space") {
+  if (!session || session.visibility !== "space" || session.archived) {
     appLogger.warn("An event trigger batch has no bot session to post into", {
       spaceId,
       sessionId: batch.sessionId,

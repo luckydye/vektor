@@ -3,6 +3,7 @@ import { createMemo, Show } from "solid-js";
 import { Permission } from "#acl/permissions.ts";
 import { useRunners } from "#composeables/useRunners.ts";
 import { useSpace } from "#composeables/useSpace.ts";
+import { ArchivedBots } from "./ArchivedBots.tsx";
 import { ArchivedDocuments } from "./ArchivedDocuments.tsx";
 import { ExtensionSettings } from "./ExtensionSettings.tsx";
 import { JobsSettings } from "./JobsSettings.tsx";
@@ -81,15 +82,24 @@ export function SpaceSettings() {
         ),
         jobs: () => <JobsSettings />,
         archive: () => (
-          <SettingsSection
-            id="archived-documents"
-            title="Archived Documents"
-            description="Restore or permanently delete archived documents."
-          >
-            <Show when={currentSpace()}>
-              {(space) => <ArchivedDocuments spaceId={space().id} />}
-            </Show>
-          </SettingsSection>
+          <>
+            <SettingsSection
+              id="archived-documents"
+              title="Archived Documents"
+              description="Restore or permanently delete archived documents."
+            >
+              <Show when={currentSpace()}>
+                {(space) => <ArchivedDocuments spaceId={space().id} />}
+              </Show>
+            </SettingsSection>
+            <SettingsSection
+              id="archived-bots"
+              title="Archived Bots"
+              description="Restore archived bots, or delete them for good."
+            >
+              <ArchivedBots />
+            </SettingsSection>
+          </>
         ),
       }}
     />

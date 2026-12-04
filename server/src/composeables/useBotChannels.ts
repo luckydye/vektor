@@ -154,6 +154,15 @@ export function useBotActions() {
       await api.chatSessions.delete(spaceId(), botId);
       refresh();
     },
+    /** Retires a bot, keeping its channel and history. */
+    async archive(botId: string): Promise<void> {
+      await api.chatSessions.update(spaceId(), botId, { archived: true });
+      refresh();
+    },
+    async restore(botId: string): Promise<void> {
+      await api.chatSessions.update(spaceId(), botId, { archived: false });
+      refresh();
+    },
     /** The thread replying to a channel message, started if it has none. */
     async openThread(channelId: string, rootSeq: number): Promise<string> {
       const id = await api.chatSessions.create(spaceId(), {

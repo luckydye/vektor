@@ -29,6 +29,7 @@ import {
   getChatMessage,
   getChatSession,
   isAnsweredRow,
+  isChatSessionArchived,
   lastUserSeq,
   listChatMessagesAfter,
   type NewChatMessage,
@@ -226,6 +227,9 @@ async function appendPost(
   waiting?: { loop: ChatLoop; id: string },
 ): Promise<ChatRound> {
   const store = await openSpaceStore(platform, session.spaceId);
+  if (await isChatSessionArchived(store, session)) {
+    throw new Error("This bot is archived; restore it before posting");
+  }
   const [seq] = await appendChatMessages(store, session.id, [
     {
       role: "user",
@@ -288,6 +292,9 @@ async function appendChatEvents(
   jobToken: string | null,
 ): Promise<number> {
   const store = await openSpaceStore(platform, session.spaceId);
+  if (await isChatSessionArchived(store, session)) {
+    throw new Error("This bot is archived; restore it before posting events");
+  }
   const seqs = await appendChatMessages(
     store,
     session.id,
@@ -675,7 +682,8 @@ async function sessionSections(
         'Messages from "<name> (bot)" come from another bot: use list_bots to find its channel, and ' +
         "send_bot_message to answer it; never loop back and forth without a person. " +
         "When a task needs a separate specialist, spawn_bot gives you a temporary bot with its own channel " +
-        "and environment; give it a complete role and task, and always remove_bot the ones you no longer need.\n" +
+        "and environment; give it a complete role and task, and archive_bot the ones you no longer need " +
+        "(remove_bot deletes one for good).\n" +
         "Your role below is written by the people who run you. When someone lastingly contradicts or refines it — " +
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +

@@ -441,6 +441,8 @@ export const chatSession = sqliteTable("chat_session", {
   nodeAgent: text("node_agent"),
   /** The bot channel that spawned and manages this one; null for a person's bot. */
   managedBy: text("managed_by"),
+  /** Retired but kept: hidden from the sidebar, and takes no new messages. */
+  archived: integer("archived", { mode: "boolean" }).default(false).notNull(),
 });
 
 export type ChatSessionRow = typeof chatSession.$inferSelect;

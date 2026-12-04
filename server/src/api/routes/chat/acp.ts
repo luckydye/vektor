@@ -29,6 +29,7 @@ import {
   createChatSession,
   getChatMessage,
   getChatSession,
+  isChatSessionArchived,
   listThreads,
 } from "#db/space/chatSessions.ts";
 import { isSafeUploadPath } from "#files/uploads.ts";
@@ -600,6 +601,11 @@ export const POST: ApiRouteHandler = (context) =>
         );
         if (session.node && imageAttachments.length) {
           return badRequestResponse("Chats on a node take no image attachments");
+        }
+        if (
+          await isChatSessionArchived(await openSpaceStore(platform, spaceId), session)
+        ) {
+          return badRequestResponse("This bot is archived; restore it before posting");
         }
 
         const round = postChatMessage(

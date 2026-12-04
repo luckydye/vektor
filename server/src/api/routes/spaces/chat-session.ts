@@ -16,6 +16,8 @@ import { openSpaceStore } from "#db/client/store.ts";
 import {
   type ChatAccess,
   deleteChatSession,
+  listThreads,
+  type StoredChatSession,
   toChatSessionSummary,
   updateChannel,
 } from "#db/space/chatSessions.ts";
@@ -53,6 +55,22 @@ function optionalText(body: Record<string, unknown>, name: string) {
 }
 
 /**
+ * A bot may archive or remove only the bots it manages, never other channels or
+ * itself; an app only the bots it spawned.
+ */
+function assertMayManage(callerId: string, session: StoredChatSession): void {
+  const callerBot = channelOfBotPrincipal(callerId);
+  if (callerBot && session.managedBy !== callerBot) {
+    throw notFoundResponse("Managed bot");
+  }
+  // An app has no channel to manage them under, so it may manage only the bots
+  // it spawned.
+  if (!callerBot && appOfPrincipal(callerId) && session.createdBy !== callerId) {
+    throw notFoundResponse("Managed bot");
+  }
+}
+
+/**
  * Edit a bot: its name, avatar, role prompt and access
  *
  * @tag AI
@@ -85,18 +103,33 @@ export const PATCH: ApiRouteHandler = (context) =>
     if (access === "viewer" && session.node) {
       throw badRequestResponse("A bot on a node takes posts from editors only");
     }
+    const archived = body.archived;
+    if (archived !== undefined && typeof archived !== "boolean") {
+      throw badRequestResponse("archived must be a boolean");
+    }
+    if (archived !== undefined) assertMayManage(userId, session);
 
+    const store = await openSpaceStore(platform, spaceId);
     await updateChannel(
-      await openSpaceStore(platform, spaceId),
+      store,
       sessionId,
       {
         title,
         rolePrompt: optionalText(body, "rolePrompt"),
         avatar: optionalText(body, "avatar"),
         access: access as ChatAccess | undefined,
+        archived: archived as boolean | undefined,
       },
       userId,
     );
+    if (archived === true) {
+      // Archiving stops whatever the bot and its threads were doing.
+      const threads = await listThreads(store, sessionId);
+      for (const id of [sessionId, ...threads.map((thread) => thread.id)]) {
+        cancelChatRound(spaceId, id);
+        closeChat({ spaceId, chatId: id });
+      }
+    }
     sendSyncEvent(spaceId, {
       topic: realtimeTopics.chat,
       data: { sessionId, parentSessionId: null, state: "updated" },
@@ -124,14 +157,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       "edit",
     );
     // A bot may remove only the bots it manages, never other channels or its own.
-    const callerBot = channelOfBotPrincipal(userId);
-    if (callerBot && session.managedBy !== callerBot) {
-      throw notFoundResponse("Managed bot");
-    }
-    // An app has no channel to manage them under, so it may remove only the bots it spawned.
-    if (!callerBot && appOfPrincipal(userId) && session.createdBy !== userId) {
-      throw notFoundResponse("Managed bot");
-    }
+    assertMayManage(userId, session);
 
     const deleted = await deleteChatSession(
       await openSpaceStore(platform, spaceId),

@@ -106,7 +106,13 @@ export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = 
     id: "archive",
     tab: "archive",
     title: "Archive",
-    description: "Restore or delete archived documents",
+    description: "Restore or delete archived documents and bots",
+  },
+  {
+    id: "archived-bots",
+    tab: "archive",
+    title: "Archived Bots",
+    description: "Restore archived bots, or delete them",
   },
 ];
 
