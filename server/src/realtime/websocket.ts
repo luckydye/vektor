@@ -43,7 +43,7 @@ interface FrameHandler {
 async function authorizePresenceRoom(
   platform: Platform,
   spaceId: string,
-  userId: string,
+  userId: string | null,
   room: string,
 ): Promise<PresenceRoomAccess> {
   const extensionId = extensionIdFromPresenceRoom(room);
@@ -80,25 +80,71 @@ async function authorizePresenceRoom(
   }
 }
 
-/** Resolves the connecting user, or null once the socket has been refused. */
+/**
+ * The caller a socket acts as. `null` is an anonymous visitor to a public
+ * space, which every per-room check resolves as the `public` group.
+ */
+interface RealtimeIdentity {
+  userId: string | null;
+}
+
+/** Answers a refused connection and reports the failure to the caller as null. */
+function refuseConnection(
+  websocket: RealtimeSocket,
+  spaceId: string,
+  message: "Unauthorized" | "Forbidden",
+  code: typeof WS_CLOSE_UNAUTHORIZED | typeof WS_CLOSE_FORBIDDEN,
+  error: unknown,
+): null {
+  websocket.send(wsEncode(WsMsgType.Error, { message }));
+  if (isAccessDenied(error)) {
+    websocket.close(code, message);
+  } else {
+    appLogger.warn("Could not authorize a realtime connection", { error, spaceId });
+    websocket.close();
+  }
+  return null;
+}
+
+/** Resolves the connecting identity, or null once the socket has been refused. */
 async function authenticateConnection(
   platform: Platform,
   websocket: RealtimeSocket,
   headers: Headers,
   spaceId: string,
-): Promise<string | null> {
+): Promise<RealtimeIdentity | null> {
   const { user } = await resolveRequestIdentity(platform, headers);
 
+  // A session-less caller is only admitted to a space the `public` group can
+  // read. This is what lets a page on another origin use a public space as its
+  // realtime backend without a Vektor session (and without third-party
+  // cookies, which a cross-site WebSocket handshake does not get anyway).
   if (!user) {
-    websocket.send(wsEncode(WsMsgType.Error, { message: "Unauthorized" }));
-    websocket.close(WS_CLOSE_UNAUTHORIZED, "Unauthorized");
-    return null;
+    try {
+      await verifyAccess(
+        platform,
+        spaceId,
+        { type: ResourceType.SPACE, id: spaceId },
+        null,
+        Permission.VIEWER,
+      );
+    } catch (error) {
+      // A private or missing space is deliberately indistinguishable.
+      return refuseConnection(
+        websocket,
+        spaceId,
+        "Unauthorized",
+        WS_CLOSE_UNAUTHORIZED,
+        error,
+      );
+    }
+    return { userId: null };
   }
 
   // No-auth's local user is owner on every space that exists, so the
   // reachability check below can only agree — and it must not refuse a space
   // this mode has yet to create.
-  if (isNoAuthMode()) return user.id;
+  if (isNoAuthMode()) return { userId: user.id };
 
   try {
     // Reachability only — a space role OR any document/tree/category grant, so
@@ -112,17 +158,10 @@ async function authenticateConnection(
       Permission.VIEWER,
     );
   } catch (error) {
-    websocket.send(wsEncode(WsMsgType.Error, { message: "Forbidden" }));
-    if (isAccessDenied(error)) {
-      websocket.close(WS_CLOSE_FORBIDDEN, "Forbidden");
-    } else {
-      appLogger.warn("Could not authorize a realtime connection", { error, spaceId });
-      websocket.close();
-    }
-    return null;
+    return refuseConnection(websocket, spaceId, "Forbidden", WS_CLOSE_FORBIDDEN, error);
   }
 
-  return user.id;
+  return { userId: user.id };
 }
 
 /** What the transport feeds an accepted connection. */
@@ -141,8 +180,9 @@ export async function acceptRealtimeConnection(
   headers: Headers,
   spaceId: string,
 ): Promise<RealtimeConnection | null> {
-  const userId = await authenticateConnection(platform, websocket, headers, spaceId);
-  if (userId === null) return null;
+  const identity = await authenticateConnection(platform, websocket, headers, spaceId);
+  if (identity === null) return null;
+  const { userId } = identity;
 
   // Teardown order matters because presence and Yjs share room membership.
   const yjs = new YjsConnection(platform, spaceId, userId, websocket);
@@ -171,11 +211,15 @@ export async function acceptRealtimeConnection(
     if (websocket.readyState !== 1) return;
 
     try {
-      // Document-level grantees may have no space role.
+      // Document-level grantees may have no space role. An anonymous caller is
+      // held to the space being public, as it was on connect: a public
+      // document inside a private space does not admit a session-less socket.
       await verifyAccess(
         platform,
         spaceId,
-        { type: ResourceType.SPACE, id: spaceId, anyGrantInSpace: true },
+        userId === null
+          ? { type: ResourceType.SPACE, id: spaceId }
+          : { type: ResourceType.SPACE, id: spaceId, anyGrantInSpace: true },
         userId,
         Permission.VIEWER,
       );

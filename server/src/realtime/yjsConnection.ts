@@ -58,7 +58,7 @@ export function aclVersion(spaceId: string): number {
 export async function authorizeDocumentRoom(
   platform: Platform,
   spaceId: string,
-  userId: string,
+  userId: string | null,
   documentId: string,
 ): Promise<{ access: RoomAccess; checkedAt: number; version: number }> {
   while (true) {
@@ -74,7 +74,7 @@ export async function authorizeDocumentRoom(
 async function documentRoomAccess(
   platform: Platform,
   spaceId: string,
-  userId: string,
+  userId: string | null,
   documentId: string,
 ): Promise<RoomAccess> {
   const asEditor = await holdsRole(
@@ -112,7 +112,7 @@ async function documentRoomAccess(
 async function holdsRole(
   platform: Platform,
   spaceId: string,
-  userId: string,
+  userId: string | null,
   documentId: string,
   role: Permission,
 ): Promise<"held" | "denied" | "unknown"> {
@@ -147,7 +147,7 @@ export class YjsConnection {
   constructor(
     readonly platform: Platform,
     private readonly spaceId: string,
-    private readonly userId: string,
+    private readonly userId: string | null,
     private readonly websocket: RealtimeSocket,
   ) {}
 
@@ -309,7 +309,7 @@ export class YjsConnection {
     tracedSync("yjs.applyUpdate", () =>
       Y.applyUpdate(room.doc as Y.Doc, update, this.websocket),
     );
-    scheduleYRoomDraftPersist(this.platform, roomKey, this.userId);
+    scheduleYRoomDraftPersist(this.platform, roomKey, this.userId ?? undefined);
 
     const frame = wsEncodeYjsUpdate(documentId, update);
     tracedSync("yjs.broadcast", () => {

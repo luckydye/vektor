@@ -1727,3 +1727,120 @@ describe("idle Yjs rooms", () => {
     expect(held.length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * A public space is readable without a session over HTTP, so it is the one an
+ * external client can use for a realtime room. The room is a document id, as it
+ * already is for every non-extension presence room.
+ */
+describe("Realtime WebSocket public rooms", () => {
+  let owner: TestUserSession;
+  let spaceId: string;
+  let roomDocumentId: string;
+
+  beforeAll(async () => {
+    owner = await createTestUser(AUTH_BASE_URL, "Room Owner", "realtime-room-owner");
+    const created = await authApiRequest("/api/v1/spaces", owner.token, {
+      method: "POST",
+      body: JSON.stringify({ name: "Public Room Space", slug: "realtime-public-room" }),
+    });
+    expect(created.status).toBe(201);
+    spaceId = (await created.json()).space.id;
+
+    const roomDocument = await authApiRequest(
+      `/api/v1/spaces/${spaceId}/documents`,
+      owner.token,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          content: "<p>Public room</p>",
+          properties: { title: "Room" },
+        }),
+      },
+    );
+    expect(roomDocument.status).toBe(201);
+    roomDocumentId = (await roomDocument.json()).document.id;
+
+    const granted = await authApiRequest(
+      `/api/v1/spaces/${spaceId}/permissions`,
+      owner.token,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          type: "role",
+          roleOrFeature: "viewer",
+          groupId: "public",
+          resourceType: "space",
+          resourceId: spaceId,
+          action: "grant",
+        }),
+      },
+    );
+    expect([200, 201]).toContain(granted.status);
+  });
+
+  it(
+    "relays presence state between anonymous clients in a document room",
+    async () => {
+      const first = await connectWebSocket(AUTH_BASE_URL, spaceId);
+      const second = await connectWebSocket(AUTH_BASE_URL, spaceId);
+      const room = roomDocumentId;
+
+      try {
+        const firstSnapshot = first.waitForFrame(
+          WsMsgType.PresenceSnapshot,
+          FRAME_TIMEOUT_MS,
+        );
+        first.socket.send(
+          wsEncode(WsMsgType.PresenceJoin, {
+            room,
+            clientId: "first",
+            user: { id: "first", name: "First" },
+            state: { x: 1 },
+          }),
+        );
+        expect(wsDecodeJson<{ room: string }>(await firstSnapshot).room).toBe(room);
+
+        const joined = first.waitForFrame(WsMsgType.PresenceUpdate, FRAME_TIMEOUT_MS);
+        const secondSnapshot = second.waitForFrame(
+          WsMsgType.PresenceSnapshot,
+          FRAME_TIMEOUT_MS,
+        );
+        second.socket.send(
+          wsEncode(WsMsgType.PresenceJoin, {
+            room,
+            clientId: "second",
+            user: { id: "second", name: "Second" },
+            state: { x: 2 },
+          }),
+        );
+        const presences = wsDecodeJson<{
+          presences: Array<{ clientId: string }>;
+        }>(await secondSnapshot).presences;
+        expect(presences.map((presence) => presence.clientId).sort()).toEqual([
+          "first",
+          "second",
+        ]);
+        await joined;
+
+        const update = first.waitForFrame(WsMsgType.PresenceUpdate, FRAME_TIMEOUT_MS);
+        second.socket.send(
+          wsEncode(WsMsgType.PresenceUpdate, {
+            room,
+            clientId: "second",
+            state: { x: 3 },
+          }),
+        );
+        const presence = wsDecodeJson<{
+          presence: { clientId: string; state: { x: number } };
+        }>(await update).presence;
+        expect(presence.clientId).toBe("second");
+        expect(presence.state).toEqual({ x: 3 });
+      } finally {
+        first.socket.close();
+        second.socket.close();
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
+});

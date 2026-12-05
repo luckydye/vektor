@@ -51,7 +51,7 @@ export class TopicSubscriptions {
   constructor(
     readonly platform: Platform,
     private readonly spaceId: string,
-    private readonly userId: string,
+    private readonly userId: string | null,
     private readonly websocket: RealtimeSocket,
   ) {
     this.off = subscribeToSyncEvents((event) => this.forward(event));

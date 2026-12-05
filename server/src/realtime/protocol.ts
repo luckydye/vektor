@@ -94,6 +94,7 @@ export interface PresenceUser {
 }
 
 export interface PresenceJoinPayload<TState = unknown> {
+  /** A document id, or a namespaced room owned by an extension. */
   room: string;
   clientId: string;
   user: PresenceUser;

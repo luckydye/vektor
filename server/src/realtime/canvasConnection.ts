@@ -36,7 +36,7 @@ export class CanvasConnection {
   constructor(
     readonly platform: Platform,
     readonly spaceId: string,
-    readonly userId: string,
+    readonly userId: string | null,
     readonly websocket: RealtimeSocket,
   ) {}
 
