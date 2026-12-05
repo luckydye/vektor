@@ -96,6 +96,23 @@ impl MobileApp {
                 self.sign_in = Some(sign_in);
                 open_external(url.as_str(), cx);
             }
+            PageEvent::Message(PageMessage::LocationGet {
+                id,
+                enable_high_accuracy,
+                background,
+            }) => crate::location::get(id, enable_high_accuracy, background, cx),
+            PageEvent::Message(PageMessage::LocationWatch {
+                id,
+                enable_high_accuracy,
+                background,
+            }) => crate::location::watch(id, enable_high_accuracy, background, cx),
+            PageEvent::Message(PageMessage::LocationClear { id }) => {
+                crate::location::clear(id, cx)
+            }
+            PageEvent::Message(PageMessage::LocationBackground { enabled }) => {
+                crate::location::set_background(enabled, cx)
+            }
+            PageEvent::Evaluate(script) => self.page.evaluate_quietly(&script),
             PageEvent::Navigate(url) => self.page.load(&url),
             PageEvent::OpenExternal(url) => open_external(&url, cx),
             PageEvent::LeftOrigin(url) => {

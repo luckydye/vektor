@@ -52,6 +52,91 @@ pub const CHROME_COLOR_SCRIPT: &str = r##"
 }
 "##;
 
+/// The page's location provider. The webviews have no background-capable provider of their own.
+/// Fixes arrive from the native side through `__vektorLocationFix`; a background preference lives
+/// in the page's storage and is carried with every subscription.
+pub const LOCATION_SCRIPT: &str = r#"
+{
+  if (!window.vektorLocation) {
+    const STORAGE_KEY = "vektor:backgroundLocation";
+    const watches = new Map();
+    const gets = new Map();
+    let next = 0;
+    let background = false;
+    try { background = localStorage.getItem(STORAGE_KEY) === "true"; } catch {}
+    const send = (type, data) => {
+      window.ipc.postMessage(JSON.stringify({ type, ...data }));
+    };
+    const setBackground = (enabled, notify) => {
+      background = Boolean(enabled);
+      try { localStorage.setItem(STORAGE_KEY, String(background)); } catch {}
+      if (notify) {
+        window.dispatchEvent(new CustomEvent("vektor-location-background", { detail: background }));
+      }
+    };
+    const asPosition = (fix) => ({
+      coords: fix.coords,
+      timestamp: typeof fix.timestamp === "number" ? fix.timestamp : Date.now(),
+    });
+    window.__vektorLocationFix = (fix) => {
+      const position = asPosition(typeof fix === "string" ? JSON.parse(fix) : fix);
+      for (const entry of watches.values()) entry.success(position);
+      for (const [id, entry] of gets) {
+        gets.delete(id);
+        entry.success(position);
+        send("locationClear", { id });
+      }
+    };
+    window.__vektorLocationFixAll = (fixes) => {
+      for (const fix of fixes) window.__vektorLocationFix(fix);
+    };
+    window.__vektorLocationError = (error) => {
+      const failure = typeof error === "string" ? JSON.parse(error) : error;
+      for (const entry of watches.values()) entry.error?.(failure);
+      for (const [id, entry] of gets) {
+        gets.delete(id);
+        entry.error?.(failure);
+        send("locationClear", { id });
+      }
+    };
+    window.__vektorLocationBackground = (enabled) => setBackground(enabled, true);
+    Object.defineProperty(window, "vektorLocation", {
+      value: Object.freeze({
+        get background() { return background; },
+        setBackground: (enabled) => {
+          setBackground(enabled, true);
+          send("locationBackground", { enabled: background });
+        },
+        getCurrentPosition: (success, error, options) => {
+          const id = next++;
+          gets.set(id, { success, error });
+          send("locationGet", {
+            id,
+            enableHighAccuracy: options?.enableHighAccuracy ?? false,
+            background,
+          });
+        },
+        watchPosition: (success, error, options) => {
+          const id = next++;
+          watches.set(id, { success, error });
+          send("locationWatch", {
+            id,
+            enableHighAccuracy: options?.enableHighAccuracy ?? false,
+            background,
+          });
+          return id;
+        },
+        clearWatch: (id) => {
+          if (!watches.delete(id)) return;
+          send("locationClear", { id });
+        },
+      }),
+    });
+    window.dispatchEvent(new CustomEvent("vektor-location-ready"));
+  }
+}
+"#;
+
 /// The app as the web UI's `window.vektorApp` describes it (`server/src/utils/nativeApp.ts`).
 /// `platform` is Rust's `std::env::consts::OS`.
 pub fn app_info(version: &str) -> String {
@@ -66,8 +151,8 @@ pub fn native_app_script(version: &str) -> String {
     )
 }
 
-/// Messages a page sends with `window.ipc.postMessage(JSON.stringify(message))`. Mounts and the
-/// location bridge are desktop-only, so they don't parse here and are dropped.
+/// Messages a page sends with `window.ipc.postMessage(JSON.stringify(message))`. Mounts are
+/// desktop-only, so they don't parse here and are dropped.
 #[derive(Deserialize)]
 #[serde(
     tag = "type",
@@ -81,6 +166,24 @@ pub enum PageMessage {
     },
     /// The login page wants OAuth, which only works in the system browser.
     BrowserSignIn,
+    /// `window.vektorLocation`: one-shot and continuous position requests.
+    LocationGet {
+        id: u64,
+        enable_high_accuracy: bool,
+        background: bool,
+    },
+    LocationWatch {
+        id: u64,
+        enable_high_accuracy: bool,
+        background: bool,
+    },
+    LocationClear {
+        id: u64,
+    },
+    /// Whether watches keep running while the app is in the background.
+    LocationBackground {
+        enabled: bool,
+    },
 }
 
 pub fn is_internal(origin: &Origin, url: &str) -> bool {

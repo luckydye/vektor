@@ -55,6 +55,11 @@ declare global {
     vektorAndroid?: { app(): string };
     /** The app's message channel. */
     ipc?: { postMessage(message: string): void };
+    /** The mobile app's location provider; undefined in a browser, SSR, and the desktop app. */
+    vektorLocation?: Geolocation & {
+      readonly background: boolean;
+      setBackground(enabled: boolean): void;
+    };
   }
 }
 
@@ -69,6 +74,12 @@ export function nativeApp(): NativeApp | undefined {
 export function desktopApp(): NativeApp | undefined {
   const app = nativeApp();
   return app && app.platform !== "ios" && app.platform !== "android" ? app : undefined;
+}
+
+/** Whether the page runs in the iOS or Android app. */
+export function mobileApp(): NativeApp | undefined {
+  const app = nativeApp();
+  return app && (app.platform === "ios" || app.platform === "android") ? app : undefined;
 }
 
 export function postToNativeApp(message: NativeAppMessage) {

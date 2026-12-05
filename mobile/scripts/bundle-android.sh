@@ -74,6 +74,13 @@ cat > "$WORK/AndroidManifest.xml" <<XML
     android:versionName="$VERSION">
   <uses-sdk android:minSdkVersion="$MIN_SDK" android:targetSdkVersion="$PLATFORM_SDK" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- The places map records the device's position, also from a foreground service. -->
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-feature android:glEsVersion="0x00030000" android:required="true" />
   <!-- Back reaches the WebView as a key event rather than predictive back,
        which would finish the activity. -->
@@ -105,6 +112,11 @@ cat > "$WORK/AndroidManifest.xml" <<XML
         <data android:scheme="vektor-desktop" android:host="auth" />
       </intent-filter>
     </activity>
+    <!-- Keeps location updates coming while the app is in the background. -->
+    <service
+        android:name="de.vektor.app.LocationService"
+        android:exported="false"
+        android:foregroundServiceType="location" />
   </application>
 </manifest>
 XML

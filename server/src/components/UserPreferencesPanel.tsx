@@ -28,7 +28,7 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
 import { getAvatarColor } from "#utils/avatarColor.ts";
 import type { TranslationKey } from "#utils/lang.ts";
-import { desktopApp } from "#utils/nativeApp.ts";
+import { desktopApp, mobileApp } from "#utils/nativeApp.ts";
 import {
   applyThemePreference,
   getStoredThemePreference,
@@ -40,6 +40,7 @@ import { Button } from "./Button.tsx";
 import { CosmeticsPanel } from "./CosmeticsPanel.tsx";
 import { DesktopAppPreferences } from "./DesktopAppPreferences.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { MobileAppPreferences } from "./MobileAppPreferences.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 
@@ -58,6 +59,7 @@ const sections = [
   { id: "integrations", label: "Integrations", icon: "extension" },
   { id: "tokens", label: "Access Tokens", icon: "lock-element" },
   { id: "desktop", label: "Desktop App", icon: "presentation" },
+  { id: "mobile", label: "Mobile App", icon: "presentation" },
 ] as const satisfies { id: string; label: TranslationKey; icon: IconName }[];
 
 export type PreferencesSection = (typeof sections)[number]["id"];
@@ -67,12 +69,15 @@ const sectionLabels = Object.fromEntries(
 ) as Record<PreferencesSection, TranslationKey>;
 
 // Only the desktop app mounts spaces, so its section is absent in a browser and on phones.
+// The mobile section is the other way around: only the iOS and Android apps have it.
 const app = desktopApp();
 
 /** The profile menu's entries, one per preferences section. */
-export const preferenceSections = app
-  ? sections
-  : sections.filter((section) => section.id !== "desktop");
+export const preferenceSections = sections.filter((section) => {
+  if (section.id === "desktop") return Boolean(app);
+  if (section.id === "mobile") return Boolean(mobileApp());
+  return true;
+});
 
 const themeOptions: {
   value: ThemePreference;
@@ -584,6 +589,8 @@ export function UserPreferencesPanel(props: Props) {
                 }}
               </Show>
             ),
+
+            mobile: () => <MobileAppPreferences />,
 
             tokens: () => (
               <AccessTokensPanel

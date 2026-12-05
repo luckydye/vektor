@@ -1,7 +1,9 @@
 package de.vektor.app;
 
+import android.Manifest;
 import android.app.NativeActivity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -12,6 +14,12 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * GPUI's NativeActivity plus the web UI in Android's WebView (see vektor-mobile/src/android.rs).
@@ -30,11 +38,48 @@ public final class VektorActivity extends NativeActivity {
     /** A link to the app's URL scheme, e.g. a browser sign-in handing back its code. */
     static native void opened(String link);
 
+    private static final int REQUEST_LOCATION = 1001;
+    private static final int REQUEST_BACKGROUND_LOCATION = 1002;
+
+    private static VektorActivity instance;
+
     private WebView page;
+    private boolean resumed;
+    private boolean pagePaused;
+    private final ArrayDeque<String> pendingLocations = new ArrayDeque<>();
+    private final Set<Integer> locationWatches = new HashSet<>();
+    private final Set<Integer> locationGets = new HashSet<>();
+    private boolean locationHighAccuracy;
+    private boolean locationBackground;
+    private boolean backgroundPermissionAsked;
+
+    private static final LocationProvider.Sink LOCATION_SINK = new LocationProvider.Sink() {
+        @Override
+        public void fix(String json) {
+            deliverLocation(json);
+        }
+
+        @Override
+        public void error(String message) {
+            deliverLocationError(message);
+        }
+    };
+
+    /** A fix from {@link LocationProvider}; kept until the page is on screen again. */
+    static void deliverLocation(String json) {
+        VektorActivity activity = instance;
+        if (activity != null) activity.runOnUiThread(() -> activity.receiveLocation(json));
+    }
+
+    static void deliverLocationError(String message) {
+        VektorActivity activity = instance;
+        if (activity != null) activity.runOnUiThread(() -> activity.publishLocationError(message));
+    }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        instance = this;
         // Edge to edge on every version, as from Android 15 on: GPUI's surface covers the screen
         // and lays out the page in the same pixels the panel is placed in.
         getWindow().setDecorFitsSystemWindows(false);
@@ -46,6 +91,9 @@ public final class VektorActivity extends NativeActivity {
      */
     public void showPage(String url, String app, String script) {
         runOnUiThread(() -> {
+            LocationProvider.get().stop();
+            locationWatches.clear();
+            locationGets.clear();
             WebView view = new WebView(this);
             WebSettings settings = view.getSettings();
             settings.setJavaScriptEnabled(true);
@@ -130,6 +178,163 @@ public final class VektorActivity extends NativeActivity {
         runOnUiThread(() -> page.evaluateJavascript(script, null));
     }
 
+    /** The page asked for continuous fixes. */
+    public void locationWatch(int id, boolean highAccuracy, boolean background) {
+        runOnUiThread(() -> {
+            locationWatches.add(id);
+            locationHighAccuracy |= highAccuracy;
+            locationBackground = background;
+            updateLocation();
+        });
+    }
+
+    /** The page asked for a single fix. */
+    public void locationGet(int id, boolean highAccuracy, boolean background) {
+        runOnUiThread(() -> {
+            locationGets.add(id);
+            locationHighAccuracy |= highAccuracy;
+            locationBackground = background;
+            updateLocation();
+        });
+    }
+
+    public void locationClear(int id) {
+        runOnUiThread(() -> {
+            locationWatches.remove(id);
+            locationGets.remove(id);
+            updateLocation();
+        });
+    }
+
+    /** The page's background-tracking preference changed. */
+    public void locationBackground(boolean enabled) {
+        runOnUiThread(() -> {
+            locationBackground = enabled;
+            if (enabled) backgroundPermissionAsked = false;
+            updateLocation();
+        });
+    }
+
+    private void updateLocation() {
+        if (locationWatches.isEmpty() && locationGets.isEmpty()) {
+            stopLocation();
+            return;
+        }
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)
+                && !granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            requestPermissions(
+                    new String[] {
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                    },
+                    REQUEST_LOCATION);
+            return;
+        }
+        if (locationBackground
+                && !backgroundPermissionAsked
+                && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            backgroundPermissionAsked = true;
+            requestPermissions(
+                    new String[] {Manifest.permission.ACCESS_BACKGROUND_LOCATION},
+                    REQUEST_BACKGROUND_LOCATION);
+        }
+        startLocation();
+    }
+
+    private void startLocation() {
+        if (locationBackground && granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            LocationProvider.get().stop(this);
+            LocationService.start(
+                    this,
+                    locationHighAccuracy,
+                    granted(Manifest.permission.ACCESS_FINE_LOCATION));
+        } else {
+            LocationService.stop(this);
+            LocationProvider.get().start(
+                    this,
+                    locationHighAccuracy,
+                    granted(Manifest.permission.ACCESS_FINE_LOCATION),
+                    LOCATION_SINK,
+                    this);
+        }
+    }
+
+    private void stopLocation() {
+        LocationService.stop(this);
+        LocationProvider.get().stop();
+        pendingLocations.clear();
+    }
+
+    private boolean granted(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void receiveLocation(String json) {
+        if (!resumed) {
+            // The page's JavaScript is suspended when it is paused, so fixes wait here until it
+            // is back. With background tracking it is deliberately still running, and the page
+            // sees each fix at once; the buffer then only covers a renderer the system froze.
+            if (pendingLocations.size() >= 2000) pendingLocations.removeFirst();
+            pendingLocations.addLast(json);
+        }
+        if (!resumed && !locationBackground) return;
+        if (page != null) {
+            page.evaluateJavascript(
+                    "window.__vektorLocationFix && window.__vektorLocationFix(" + json + ")",
+                    null);
+        }
+    }
+
+    private void publishLocationError(String message) {
+        if (page == null) return;
+        page.evaluateJavascript(
+                "window.__vektorLocationError && window.__vektorLocationError("
+                        + JSONObject.quote(message)
+                        + ")",
+                null);
+    }
+
+    /** Hands fixes recorded while the app was away to the page in one script. */
+    private void flushLocations() {
+        if (pendingLocations.isEmpty() || page == null) return;
+        StringBuilder script = new StringBuilder(
+                "window.__vektorLocationFixAll && window.__vektorLocationFixAll([");
+        boolean first = true;
+        while (!pendingLocations.isEmpty()) {
+            if (!first) script.append(',');
+            script.append(pendingLocations.removeFirst());
+            first = false;
+        }
+        script.append("])");
+        page.evaluateJavascript(script.toString(), null);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQUEST_LOCATION) {
+            if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)
+                    && !granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                locationWatches.clear();
+                locationGets.clear();
+                publishLocationError("Location permission denied.");
+                stopLocation();
+                return;
+            }
+            updateLocation();
+        } else if (requestCode == REQUEST_BACKGROUND_LOCATION) {
+            if (!granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+                locationBackground = false;
+                if (page != null) {
+                    page.evaluateJavascript(
+                            "window.__vektorLocationBackground && window.__vektorLocationBackground(false)",
+                            null);
+                }
+            }
+            updateLocation();
+        }
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -139,17 +344,35 @@ public final class VektorActivity extends NativeActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (page != null) page.onPause();
+        resumed = false;
+        // Without the background service the system will suspend location updates anyway; stop
+        // them now rather than leave the GPS running while the app cannot use it. With it, the
+        // page keeps running too: its background recorder uploads the fixes as they arrive.
+        if (!locationBackground) {
+            LocationProvider.get().stop(this);
+            if (page != null) {
+                page.onPause();
+                pagePaused = true;
+            }
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (page != null) page.onResume();
+        resumed = true;
+        if (page != null && pagePaused) {
+            page.onResume();
+            pagePaused = false;
+        }
+        flushLocations();
+        if (!locationWatches.isEmpty() || !locationGets.isEmpty()) updateLocation();
     }
 
     @Override
     protected void onDestroy() {
+        stopLocation();
+        instance = null;
         // The panel must not outlive the window it is attached to.
         if (page != null) getWindowManager().removeViewImmediate(page);
         super.onDestroy();

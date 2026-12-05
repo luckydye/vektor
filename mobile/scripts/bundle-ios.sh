@@ -64,7 +64,14 @@ cat > "$APP/Info.plist" <<PLIST
     <key>NSAllowsLocalNetworking</key><true/>
   </dict>
   <key>NSLocationWhenInUseUsageDescription</key>
-  <string>Vektor shows the weather for your location on your space's home page.</string>
+  <string>Vektor uses your location for the weather and for the places map.</string>
+  <!-- The places map keeps recording while Vektor is in the background. -->
+  <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+  <string>Vektor keeps logging your position in the places map while it is in the background.</string>
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>location</string>
+  </array>
   <key>MinimumOSVersion</key><string>$MIN_IOS</string>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
   <key>UILaunchScreen</key><dict/>

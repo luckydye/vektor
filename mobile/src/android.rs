@@ -6,7 +6,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::shell::{CHROME_COLOR_SCRIPT, app_info, is_internal};
+use crate::shell::{CHROME_COLOR_SCRIPT, LOCATION_SCRIPT, app_info, is_internal};
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{Bounds, Pixels, Window};
 use gpui_android::android::jni as platform;
@@ -142,7 +142,7 @@ impl Page {
         // The WebView cannot run a script before the page's own; this one only follows the page,
         // so it runs once each document has loaded.
         let script = format!(
-            "if (!window.__vektorChrome) {{ window.__vektorChrome = true; {CHROME_COLOR_SCRIPT} }}"
+            "if (!window.__vektorChrome) {{ window.__vektorChrome = true; {CHROME_COLOR_SCRIPT} }}\n{LOCATION_SCRIPT}"
         );
         let app = app_info(env!("CARGO_PKG_VERSION"));
         with_activity(|env, activity| {
@@ -195,6 +195,11 @@ impl Page {
 
     pub fn evaluate(&self, script: &str) {
         self.call_with_string(jni_str!("evaluate"), script);
+    }
+
+    /// Native state for the page; Android's WebView reports nothing back to ignore.
+    pub fn evaluate_quietly(&self, script: &str) {
+        self.evaluate(script);
     }
 
     fn call_with_string(&self, method: &jni::strings::JNIStr, value: &str) {
@@ -278,6 +283,64 @@ extern "system" fn opened<'local>(
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+pub fn location_init(_: UnboundedSender<PageEvent>, _: &mut gpui::App) {}
+
+pub fn location_watch(id: u64, high_accuracy: bool, background: bool, _: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("locationWatch"),
+            jni_sig!("(IZZ)V"),
+            &[
+                JValue::Int(id as i32),
+                JValue::Bool(high_accuracy),
+                JValue::Bool(background),
+            ],
+        )?;
+        Ok(())
+    });
+}
+
+pub fn location_get(id: u64, high_accuracy: bool, background: bool, _: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("locationGet"),
+            jni_sig!("(IZZ)V"),
+            &[
+                JValue::Int(id as i32),
+                JValue::Bool(high_accuracy),
+                JValue::Bool(background),
+            ],
+        )?;
+        Ok(())
+    });
+}
+
+pub fn location_clear(id: u64, _: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("locationClear"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(id as i32)],
+        )?;
+        Ok(())
+    });
+}
+
+pub fn location_set_background(enabled: bool, _: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("locationBackground"),
+            jni_sig!("(Z)V"),
+            &[JValue::Bool(enabled)],
+        )?;
+        Ok(())
+    });
 }
 
 /// Binds `VektorActivity`'s native methods: the activity loads this library itself, so Java

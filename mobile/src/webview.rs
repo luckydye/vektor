@@ -4,6 +4,8 @@
 use std::rc::Rc;
 
 use crate::shell::{CHROME_COLOR_SCRIPT, is_internal, native_app_script};
+#[cfg(target_os = "ios")]
+use crate::shell::LOCATION_SCRIPT;
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{Bounds, Pixels, Window};
 use url::Url;
@@ -27,7 +29,10 @@ impl Page {
             .with_url(url.as_str())
             .with_devtools(cfg!(debug_assertions))
             .with_initialization_script(native_app_script(env!("CARGO_PKG_VERSION")))
-            .with_initialization_script(CHROME_COLOR_SCRIPT)
+            .with_initialization_script(CHROME_COLOR_SCRIPT);
+        #[cfg(target_os = "ios")]
+        let webview = webview.with_initialization_script(LOCATION_SCRIPT);
+        let webview = webview
             .with_ipc_handler(move |request: Request<String>| {
                 if !is_internal(&ipc_origin, &request.uri().to_string()) {
                     return;
@@ -94,6 +99,11 @@ impl Page {
         self.0
             .evaluate_script(script)
             .expect("failed to run script in page");
+    }
+
+    /// Native state for the page; a page that is being swapped out may not take it.
+    pub fn evaluate_quietly(&self, script: &str) {
+        let _ = self.0.evaluate_script(script);
     }
 
     /// Status bar content that reads on a light or a dark page.

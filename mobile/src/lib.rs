@@ -3,6 +3,7 @@
 //! `main.rs` starts it on iOS (and on a desktop while developing), `android_main` on Android.
 
 pub mod app;
+pub mod location;
 pub mod shell;
 
 #[cfg(target_os = "android")]
@@ -35,6 +36,8 @@ pub enum PageEvent {
     LeftOrigin(String),
     /// A link to the app's URL scheme, e.g. a browser sign-in handing back its code.
     Opened(String),
+    /// Native state that belongs in the page, e.g. a location fix answered by the system.
+    Evaluate(String),
 }
 
 /// Run the app on `application` until it quits.
@@ -48,6 +51,7 @@ pub fn run(application: gpui::Application) {
         }
     });
     application.run(move |cx| {
+        location::init(events.clone(), cx);
         app::MobileApp::open_window(url, events, receiver, cx);
         cx.activate(true);
     });
