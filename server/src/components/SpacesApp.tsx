@@ -54,7 +54,7 @@ function SpacesRail(props: {
 }) {
   return (
     <div
-      class="sidebar sticky top-0 flex h-screen flex-none p-1.5"
+      class="sidebar sticky top-0 flex h-screen flex-none p-3xs"
       style={{
         width: `${MIN_SIDEBAR_WIDTH}px`,
         "--color-background": "var(--color-neutral-25)",

@@ -1,6 +1,9 @@
 export const SIDEBAR_WIDTH_KEY = "sidebar-width";
 export const DEFAULT_SIDEBAR_WIDTH = 280;
-export const MIN_SIDEBAR_WIDTH = 80;
+// The collapsed layout is tuned so its icon column is centred in the panel.
+// Include the viewport gutter around the panel, so widening that gutter does
+// not shrink the panel out from under the icons.
+export const MIN_SIDEBAR_WIDTH = 92;
 export const MAX_SIDEBAR_WIDTH = 500;
 
 export function parseSidebarWidth(

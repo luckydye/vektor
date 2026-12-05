@@ -191,7 +191,7 @@ export function Sidebar(props: Props) {
           "--color-background": "var(--color-neutral-15)",
         }}
         class={twMerge(
-          "@container sidebar flex md:p-1.5",
+          "@container sidebar flex md:p-3xs",
           "fixed top-0 bottom-0 w-full touch-pan-y transition-transform will-change-transform md:w-(--sidebar-rendered-width)",
           "z-40 md:z-10",
           "md:translate-x-0",
@@ -205,7 +205,7 @@ export function Sidebar(props: Props) {
       >
         <span
           aria-hidden="true"
-          class="absolute top-1/2 right-1 h-20 w-1 max-md:hidden -translate-y-1/2 rounded-full bg-neutral-300/30 z-20"
+          class="absolute top-1/2 right-2.5 h-20 w-1 max-md:hidden -translate-y-1/2 rounded-full bg-neutral-300/30 z-20"
         />
 
         <button
@@ -214,7 +214,7 @@ export function Sidebar(props: Props) {
             e.stopPropagation();
             Actions.run("ui:toggle:sidebar");
           }}
-          class="absolute -right-3 bottom-7 z-50 hidden rounded-full bg-background p-2 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 md:block"
+          class="absolute -right-1 bottom-7 z-50 hidden rounded-full bg-background p-2 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 md:block"
           title={currentWidth() === minWidth() ? "Expand sidebar" : "Collapse sidebar"}
         >
           <Icon name="collapse-sidebar" class="block h-4 w-4" />
@@ -231,7 +231,7 @@ export function Sidebar(props: Props) {
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a drag handle, not a control. */}
         <div
           class={twMerge(
-            "sidebar-resize-handle group absolute top-2 right-1 bottom-2 z-20 hidden w-1 cursor-col-resize transition-colors hover:bg-neutral-200/50 md:block rounded-full",
+            "sidebar-resize-handle group absolute top-2 right-2.5 bottom-2 z-20 hidden w-1 cursor-col-resize transition-colors hover:bg-neutral-200/50 md:block rounded-full",
             isResizing() ? "bg-neutral-200 active:bg-neutral-200" : "",
           )}
           onMouseDown={startResize}
