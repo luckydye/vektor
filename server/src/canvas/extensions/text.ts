@@ -67,7 +67,7 @@ export const CanvasText = CanvasElement.create({
   },
 
   addRender() {
-    const { fontSize } = this.options;
+    const { fontSize, minSize } = this.options;
     return {
       paint: (gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) => {
         const theme = textTheme(shape, fontSize, helpers.color("--canvas-text"));
@@ -78,10 +78,20 @@ export const CanvasText = CanvasElement.create({
           helpers.invalidate,
         );
         if (layout) {
+          // The stored frame is only a placeholder. Text is sized by what it
+          // measures, so rotate about that box's centre, not the placeholder's.
+          const measured = {
+            ...shape,
+            frame: {
+              ...shape.frame,
+              width: Math.max(minSize.width, Math.ceil(layout.width + INSET * 2)),
+              height: Math.max(minSize.height, Math.ceil(layout.height + INSET * 2)),
+            },
+          };
           drawTextLayout(
             gpu,
             layout,
-            shapePlacement(shape, helpers, { x: INSET, y: INSET }),
+            shapePlacement(measured, helpers, { x: INSET, y: INSET }),
           );
         }
       },
