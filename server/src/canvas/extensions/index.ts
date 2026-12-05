@@ -17,7 +17,6 @@ import { CanvasLine, LineTool } from "#canvas/extensions/line.ts";
 import { CanvasLink } from "#canvas/extensions/link.ts";
 import { CanvasAudio, CanvasImage, CanvasVideo } from "#canvas/extensions/media.ts";
 import { CanvasModel } from "#canvas/extensions/model.ts";
-import { Note } from "#canvas/extensions/note.ts";
 import { CanvasSection } from "#canvas/extensions/section.ts";
 import { CanvasText } from "#canvas/extensions/text.ts";
 import type {
@@ -34,7 +33,6 @@ import type {
  * why sections can be registered late and still draw behind everything.
  */
 export const builtInElements = [
-  Note,
   CanvasText,
   CanvasImage,
   CanvasVideo,
@@ -51,7 +49,7 @@ export const builtInElements = [
 /**
  * Tools that are not tied to creating one element.
  *
- * The note/text/section tools are absent on purpose: an element that declares
+ * The text/section tools are absent on purpose: an element that declares
  * `creation.tool` gets one synthesised by the registry.
  */
 export const builtInTools = [

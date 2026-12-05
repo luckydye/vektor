@@ -129,58 +129,6 @@ export function tidyLayout(boxes: readonly Rect[], gap: number): CanvasPoint[] {
   return positions;
 }
 
-/**
- * Handles keep a fixed size on screen, so their offset from the shape shrinks
- * as the viewport zooms in. These convert that screen-space gap back to world
- * units before projecting, which is why the scale has to be passed in.
- */
-interface HandlePlacement {
-  rotation: CanvasPoint;
-  resize: CanvasPoint;
-}
-
-const ROTATION_GAP_PX = 24;
-const RESIZE_GAP_PX = 18;
-
-export function handleOffsets(scale: number): { rotation: number; resize: number } {
-  return {
-    rotation: ROTATION_GAP_PX / scale,
-    resize: RESIZE_GAP_PX / scale / Math.SQRT2,
-  };
-}
-
-/** Handle positions for an axis-aligned box — strokes and multi-selections. */
-export function axisAlignedHandles(
-  bounds: Rect,
-  scale: number,
-  worldToScreen: (point: CanvasPoint) => CanvasPoint,
-): HandlePlacement {
-  const offset = handleOffsets(scale);
-  return {
-    rotation: worldToScreen({
-      x: bounds.x + bounds.width / 2,
-      y: bounds.y - offset.rotation,
-    }),
-    resize: worldToScreen({
-      x: bounds.x + bounds.width + offset.resize,
-      y: bounds.y + bounds.height + offset.resize,
-    }),
-  };
-}
-
-/** The scale handle alone, for a multi-selection box that does not rotate. */
-export function scaleHandle(
-  bounds: Rect,
-  scale: number,
-  worldToScreen: (point: CanvasPoint) => CanvasPoint,
-): CanvasPoint {
-  const offset = handleOffsets(scale);
-  return worldToScreen({
-    x: bounds.x + bounds.width + offset.resize,
-    y: bounds.y + bounds.height + offset.resize,
-  });
-}
-
 /** Whether a point falls inside an axis-aligned box. */
 export function isPointInRect(point: CanvasPoint, rect: Rect): boolean {
   return (
@@ -299,15 +247,11 @@ export function localPointInShape(shape: CanvasRect, point: CanvasPoint): Canvas
 /** Which edge or corner a resize drags: -1 the start side, 1 the end side, 0 untouched. */
 export type ResizeHandle = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 
-export const RESIZE_HANDLES: readonly ResizeHandle[] = [
+export const CORNER_HANDLES: readonly ResizeHandle[] = [
   { x: -1, y: -1 },
-  { x: 0, y: -1 },
   { x: 1, y: -1 },
-  { x: 1, y: 0 },
   { x: 1, y: 1 },
-  { x: 0, y: 1 },
   { x: -1, y: 1 },
-  { x: -1, y: 0 },
 ];
 
 /**

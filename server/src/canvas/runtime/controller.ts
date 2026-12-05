@@ -74,13 +74,12 @@ import type {
   CanvasToolPropertyValue,
 } from "#canvas/runtime/extensionApi.ts";
 import {
-  axisAlignedHandles,
   strokeBounds as boundsOfPoints,
   buildTransform,
   type CanvasPoint,
   clampFontScale,
+  CORNER_HANDLES,
   type FitReference,
-  handleOffsets,
   hitTestCanvasStroke,
   isPointInRect,
   localPointInShape,
@@ -88,7 +87,6 @@ import {
   normalizeRotation,
   pointInRotatedShape,
   pointOnRotatedShape,
-  RESIZE_HANDLES,
   type Rect,
   type ResizeHandle,
   rectContains,
@@ -100,7 +98,6 @@ import {
   rotationFromPointer,
   type ScreenSize,
   type SnapGuide,
-  scaleHandle,
   snapDragOffset as snapDrag,
   snapRotation,
   tidyLayout,
@@ -297,9 +294,11 @@ export function createCanvasController(
     | {
         type: "selection-scale";
         pointerId: number;
-        origin: { x: number; y: number };
+        handle: ResizeHandle;
+        /** The point the scale keeps fixed: the opposite corner, edge centre or middle. */
+        anchor: { x: number; y: number };
         startBounds: Rect;
-        minSize: { width: number; height: number };
+        minimumScale: number;
         shapes: Array<{
           id: string;
           frame: CanvasFrame;
@@ -768,56 +767,13 @@ export function createCanvasController(
     return element?.kind === "shape" ? (shapesById().get(element.id) ?? null) : null;
   };
 
-  /**
-   * Screen positions of an element's rotate and resize handles.
-   *
-   * A shape's box can itself be rotated, so its handles ride around the rotated
-   * corners. A stroke bakes rotation into its points and its bounds are already
-   * axis-aligned, so its handles sit on the box.
-   */
-  function transformControlPositions(element: CanvasElementHandle) {
-    if (element.kind === "stroke") {
-      return element.bounds
-        ? axisAlignedHandles(element.bounds, transform().scale, worldToScreen)
-        : null;
-    }
-    const shape = shapesById().get(element.id);
-    if (!shape) return null;
-    // Text auto-sizes, so anchor the handles to its measured box.
-    const bounds = shapeBounds(shape);
-    // Handles stay a comfortable fixed size in screen space. Convert their
-    // offset back to world units before placing them around the rotated shape.
-    const offset = handleOffsets(transform().scale);
-    return {
-      rotation: worldToScreen(
-        pointOnRotatedShape(bounds, { x: bounds.width / 2, y: -offset.rotation }),
-      ),
-      resize: worldToScreen(
-        pointOnRotatedShape(bounds, {
-          x: bounds.width + offset.resize,
-          y: bounds.height + offset.resize,
-        }),
-      ),
-    };
-  }
-
-  /**
-   * Screen positions of a frame-style element's eight handles, on its border.
-   * Empty for elements with the single corner handle.
-   */
-  function edgeHandlePositions(element: CanvasElementHandle) {
-    const shape = element.kind === "shape" ? shapesById().get(element.id) : undefined;
-    if (
-      !shape ||
-      extensionManager.get(shape.type).behavior.transform.handles !== "edges"
-    ) {
-      return [];
-    }
-    const bounds = shapeBounds(shape);
-    return RESIZE_HANDLES.map((handle) => ({
+  /** A box's corner handles, in screen space. */
+  function cornerHandlesFor(bounds: Rect, rotation: number) {
+    const frame = { ...bounds, rotation };
+    return CORNER_HANDLES.map((handle) => ({
       handle,
       at: worldToScreen(
-        pointOnRotatedShape(bounds, {
+        pointOnRotatedShape(frame, {
           x: ((handle.x + 1) / 2) * bounds.width,
           y: ((handle.y + 1) / 2) * bounds.height,
         }),
@@ -825,8 +781,27 @@ export function createCanvasController(
     }));
   }
 
-  function selectionScaleControlPosition(bounds: Rect) {
-    return scaleHandle(bounds, transform().scale, worldToScreen);
+  /**
+   * Screen positions of a single element's corner handles. Empty for elements
+   * with no box handles (lines, whose points carry the geometry).
+   */
+  function boxHandlePositions(element: CanvasElementHandle) {
+    if (element.kind === "stroke") {
+      // A stamped ink primitive has a box; freehand ink is edited as points.
+      if (!element.handles || !element.bounds) return [];
+      return cornerHandlesFor(element.bounds, 0);
+    }
+    const shape = shapesById().get(element.id);
+    if (!shape) return [];
+    if (extensionManager.get(shape.type).behavior.transform.handles === "none") {
+      return [];
+    }
+    return cornerHandlesFor(shapeBounds(shape), shape.frame.rotation);
+  }
+
+  /** The same four handles around a multi-element selection box. */
+  function selectionHandlePositions(bounds: Rect) {
+    return cornerHandlesFor(bounds, 0);
   }
 
   // Custom-element tag of a shape that stays live DOM (a PDF viewer).
@@ -1467,6 +1442,24 @@ export function createCanvasController(
     doc.sync.setViewport([rect.x, rect.y, rect.x + rect.width, rect.y + rect.height]);
   }
 
+  /** The world box around the selection, or null when nothing is selected. */
+  function selectionContentBounds(): BBox | null {
+    let box: BBox | null = null;
+    for (const id of state.selectedIds) {
+      const bounds = summaryBounds(id);
+      if (!bounds) continue;
+      box = box
+        ? [
+            Math.min(box[0], bounds[0]),
+            Math.min(box[1], bounds[1]),
+            Math.max(box[2], bounds[2]),
+            Math.max(box[3], bounds[3]),
+          ]
+        : bounds;
+    }
+    return box;
+  }
+
   function fitView(maxZoom = 5) {
     // Accumulated rather than spread into Math.min/max: a freehand stroke can
     // carry tens of thousands of points, which overflows the argument stack.
@@ -1476,28 +1469,36 @@ export function createCanvasController(
     let maxY = Number.NEGATIVE_INFINITY;
     let hasContent = false;
 
-    // The client holds only the objects around its view; the document's extent is the server's.
-    const known = documentContentBounds();
-    if (known) {
-      [minX, minY, maxX, maxY] = known;
+    // A selection is what the viewer is looking at; the whole canvas is the
+    // fallback when there is none.
+    const selected = selectionContentBounds();
+    if (selected) {
+      [minX, minY, maxX, maxY] = selected;
       hasContent = true;
-    }
-
-    for (const shape of state.shapes) {
-      const bounds = shapeAabb(shape);
-      if (bounds.x < minX) minX = bounds.x;
-      if (bounds.y < minY) minY = bounds.y;
-      if (bounds.x + bounds.width > maxX) maxX = bounds.x + bounds.width;
-      if (bounds.y + bounds.height > maxY) maxY = bounds.y + bounds.height;
-      hasContent = true;
-    }
-    for (const stroke of state.strokes) {
-      for (const point of stroke.points) {
-        if (point.x < minX) minX = point.x;
-        if (point.y < minY) minY = point.y;
-        if (point.x > maxX) maxX = point.x;
-        if (point.y > maxY) maxY = point.y;
+    } else {
+      // The client holds only the objects around its view; the document's extent is the server's.
+      const known = documentContentBounds();
+      if (known) {
+        [minX, minY, maxX, maxY] = known;
         hasContent = true;
+      }
+
+      for (const shape of state.shapes) {
+        const bounds = shapeAabb(shape);
+        if (bounds.x < minX) minX = bounds.x;
+        if (bounds.y < minY) minY = bounds.y;
+        if (bounds.x + bounds.width > maxX) maxX = bounds.x + bounds.width;
+        if (bounds.y + bounds.height > maxY) maxY = bounds.y + bounds.height;
+        hasContent = true;
+      }
+      for (const stroke of state.strokes) {
+        for (const point of stroke.points) {
+          if (point.x < minX) minX = point.x;
+          if (point.y < minY) minY = point.y;
+          if (point.x > maxX) maxX = point.x;
+          if (point.y > maxY) maxY = point.y;
+          hasContent = true;
+        }
       }
     }
 
@@ -2002,7 +2003,6 @@ export function createCanvasController(
         width: selection.bounds.width,
         height: selection.bounds.height,
         rotation: selection.bounds.rotation,
-        type: selection.bounds.type,
         color: selection.cursorColor,
       })),
     };
@@ -2755,7 +2755,11 @@ export function createCanvasController(
 
   const selectedElementProperties = () => {
     const shape = selectedShape();
-    return shape ? (extensionManager.get(shape.type).properties ?? []) : [];
+    return shape
+      ? (extensionManager.get(shape.type).properties ?? []).filter(
+          (property) => property.when?.(shape) ?? true,
+        )
+      : [];
   };
 
   const selectedInspectors = () => {
@@ -3138,7 +3142,11 @@ export function createCanvasController(
     event.preventDefault();
   }
 
-  function startSelectionScale(selection: ScalableSelection, event: PointerEvent) {
+  function startSelectionScale(
+    selection: ScalableSelection,
+    event: PointerEvent,
+    handle: ResizeHandle = { x: 1, y: 1 },
+  ) {
     refreshViewportRect();
     if (event.button !== 0) return;
     const { bounds } = selection;
@@ -3174,13 +3182,26 @@ export function createCanvasController(
     dragState = {
       type: "selection-scale",
       pointerId: event.pointerId,
-      origin: { x: bounds.x, y: bounds.y },
+      handle,
+      // Scaling from a corner keeps the opposite corner still; an edge keeps the
+      // opposite edge still and the other axis centred.
+      anchor: {
+        x:
+          handle.x === 1
+            ? bounds.x
+            : handle.x === -1
+              ? bounds.x + bounds.width
+              : bounds.x + bounds.width / 2,
+        y:
+          handle.y === 1
+            ? bounds.y
+            : handle.y === -1
+              ? bounds.y + bounds.height
+              : bounds.y + bounds.height / 2,
+      },
       startBounds: { ...bounds },
       // Keep every selected item above its own supported minimum size.
-      minSize: {
-        width: Math.max(1, bounds.width * minimumScale),
-        height: Math.max(1, bounds.height * minimumScale),
-      },
+      minimumScale,
       shapes: shapes.map((shape) => ({
         id: shape.id,
         frame: { ...shape.frame },
@@ -3216,7 +3237,7 @@ export function createCanvasController(
   ) {
     refreshViewportRect();
     const stroke = strokesById().get(element.id);
-    if (stroke) return startStrokeResize(stroke, event);
+    if (stroke) return startStrokeResize(stroke, event, handle);
     const shape = shapesById().get(element.id);
     if (shape) startShapeResize(shape, event, handle);
   }
@@ -3247,7 +3268,11 @@ export function createCanvasController(
     event.preventDefault();
   }
 
-  function startStrokeResize(stroke: CanvasStroke, event: PointerEvent) {
+  function startStrokeResize(
+    stroke: CanvasStroke,
+    event: PointerEvent,
+    handle: ResizeHandle = { x: 1, y: 1 },
+  ) {
     if (event.button !== 0 || !canMoveStroke(stroke)) return;
     const bounds = strokeBounds(stroke);
     if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
@@ -3255,7 +3280,7 @@ export function createCanvasController(
       type: "resize",
       pointerId: event.pointerId,
       elementId: stroke.id,
-      handle: { x: 1, y: 1 },
+      handle,
       // Ink has no declared minimum; this keeps a stroke grabbable after it has
       // been scaled all the way down.
       minSize: { width: 32, height: 32 },
@@ -3885,8 +3910,8 @@ export function createCanvasController(
       return;
     }
 
-    // Non-select tools (draw / shape / note / text / section) dispatch to their
-    // tool extension.
+    // Non-select tools (draw / shape / text / section) dispatch to their tool
+    // extension.
     extensionManager
       .tool(state.activeTool)
       ?.onPointerDown(screenToWorld(point), event, canvasToolContext);
@@ -4274,14 +4299,25 @@ export function createCanvasController(
 
     "selection-scale": {
       move(drag, { world }) {
-        const resized = resizeRotatedShape({
-          initial: { ...drag.startBounds, rotation: 0 },
-          handle: { x: 1, y: 1 },
-          pointer: world,
-          minSize: drag.minSize,
-          aspect: drag.startBounds.width / drag.startBounds.height,
-        });
-        const scale = resized.width / drag.startBounds.width;
+        // A corner follows its farthest axis, as an aspect-locked box does; an
+        // edge scales from that one axis.
+        const ratioX =
+          drag.handle.x === 0
+            ? null
+            : (drag.handle.x === 1
+                ? world.x - drag.anchor.x
+                : drag.anchor.x - world.x) / Math.max(1, drag.startBounds.width);
+        const ratioY =
+          drag.handle.y === 0
+            ? null
+            : (drag.handle.y === 1
+                ? world.y - drag.anchor.y
+                : drag.anchor.y - world.y) / Math.max(1, drag.startBounds.height);
+        const scale = Math.max(
+          drag.minimumScale,
+          ratioX ?? Number.NEGATIVE_INFINITY,
+          ratioY ?? Number.NEGATIVE_INFINITY,
+        );
         doc.transact(() => {
           for (const shape of drag.shapes) {
             const reshape = extensionManager.get(shape.original.type).behavior.reshape;
@@ -4289,16 +4325,16 @@ export function createCanvasController(
               updateShapeData(
                 shape.id,
                 reshape(shape.original, (point) => ({
-                  x: drag.origin.x + (point.x - drag.origin.x) * scale,
-                  y: drag.origin.y + (point.y - drag.origin.y) * scale,
+                  x: drag.anchor.x + (point.x - drag.anchor.x) * scale,
+                  y: drag.anchor.y + (point.y - drag.anchor.y) * scale,
                 })),
                 { transform: true },
               );
               continue;
             }
             const nextFrame = {
-              x: drag.origin.x + (shape.frame.x - drag.origin.x) * scale,
-              y: drag.origin.y + (shape.frame.y - drag.origin.y) * scale,
+              x: drag.anchor.x + (shape.frame.x - drag.anchor.x) * scale,
+              y: drag.anchor.y + (shape.frame.y - drag.anchor.y) * scale,
             };
             if (shape.resizeMode === "font") {
               updateShapeFrame(shape.id, nextFrame);
@@ -4323,8 +4359,8 @@ export function createCanvasController(
               stroke.id,
               stroke.points.map((point) => ({
                 ...point,
-                x: drag.origin.x + (point.x - drag.origin.x) * scale,
-                y: drag.origin.y + (point.y - drag.origin.y) * scale,
+                x: drag.anchor.x + (point.x - drag.anchor.x) * scale,
+                y: drag.anchor.y + (point.y - drag.anchor.y) * scale,
               })),
             );
           }
@@ -5017,9 +5053,8 @@ export function createCanvasController(
     accessibleTabStop,
     elementTagForShape,
     elementChromePosition,
-    transformControlPositions,
-    edgeHandlePositions,
-    selectionScaleControlPosition,
+    boxHandlePositions,
+    selectionHandlePositions,
     selectionToolbarPosition,
     canTidySelection: () => tidyItems() != null,
     clearSelection,

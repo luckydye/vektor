@@ -1,7 +1,7 @@
 /**
  * Rich text layout for painted text: blocks of styled runs are shaped with the
  * bundled fonts (advance plus GPOS kerning) and broken into lines the way CSS
- * does it, so a painted note wraps where its live editor will.
+ * does it, so painted text wraps where its live editor will.
  */
 
 import type { Font } from "#canvas/render/font.ts";

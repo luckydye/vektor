@@ -56,7 +56,7 @@ Points are quantized to 1/64 world unit, and each delta is taken between quantiz
 
 ### Bodies
 
-A type that holds rich text declares a body: text, notes and geo labels today. The body is a Y.Doc whose `XmlFragment` `text` the canvas's rich-text editor binds to through the existing `Collaboration` extension and its `fragment` option (`#editor/extensions/Collaboration.ts`), as documents bind theirs. `data.text` goes away.
+A type that holds rich text declares a body: text and geo labels today. The body is a Y.Doc whose `XmlFragment` `text` the canvas's rich-text editor binds to through the existing `Collaboration` extension and its `fragment` option (`#editor/extensions/Collaboration.ts`), as documents bind theirs. `data.text` goes away.
 
 A body's updates travel in the object's records next to its property writes. Yjs merges them in any order and ignores duplicates, as for properties. Yjs updates do depend on each other: an update can name items from earlier updates as its origin. Bodies are small, and a client always loads an object with its whole body, so this never blocks a load (see Durability for the one place it matters).
 

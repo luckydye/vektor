@@ -19,7 +19,6 @@ import type { SceneShape } from "#canvas/raster/scene.ts";
 import { FREEHAND_STYLE, maxStrokeWidth } from "#canvas/render/freehand.ts";
 
 const DEFAULT_SIZES: Record<string, { width: number; height: number }> = {
-  note: { width: 180, height: 120 },
   section: { width: 560, height: 340 },
   geo: { width: 200, height: 120 },
   text: { width: 1, height: 1 },

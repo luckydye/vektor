@@ -56,7 +56,6 @@ export interface SceneStroke {
 
 const TEXT_FONT_SIZE = 15;
 const TEXT_INSET = 5;
-const NOTE_INSET = 13;
 
 /** A text element's box, which it sizes from its content rather than storing. */
 export function measureTextShape(
@@ -218,15 +217,6 @@ function paintSectionChrome(raster: Raster, view: RasterView, shape: SceneShape,
   });
 }
 
-function paintNote(raster: Raster, view: RasterView, shape: SceneShape, faces: ReadonlyMap<FontFace, Font>) {
-  fillWorldPath(raster, view, rectPath(shape, 8), rgba(shape.style.color));
-  strokeRect(raster, view, shape, THEME.border, 1, 8);
-  const text = typeof shape.data.text === "string" ? shape.data.text : "";
-  const size = typeof shape.data.fontSize === "number" ? shape.data.fontSize : 15;
-  const layout = layoutMarkdown(text, { size, color: "#111827" }, shape.frame.width - NOTE_INSET * 2, faces);
-  drawLabel(raster, layout, faces, placement(shape, view, { x: NOTE_INSET, y: NOTE_INSET }));
-}
-
 function paintText(raster: Raster, view: RasterView, shape: SceneShape, faces: ReadonlyMap<FontFace, Font>) {
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
   const size = TEXT_FONT_SIZE * (Number(shape.data.fontScale) || 1);
@@ -286,7 +276,6 @@ export async function renderScene(options: {
     if (shape.type === "geo") paintGeo(raster, view, shape, faces);
     else if (shape.type === "line") paintLine(raster, view, shape, lookup, faces);
     else if (shape.type === "section") paintSection(raster, view, shape);
-    else if (shape.type === "note") paintNote(raster, view, shape, faces);
     else if (shape.type === "text") paintText(raster, view, shape, faces);
     else paintCard(raster, view, shape, faces);
   }

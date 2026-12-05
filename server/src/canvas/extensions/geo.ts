@@ -238,7 +238,7 @@ export const CanvasGeo = CanvasElement.create({
 
   addBehavior() {
     return {
-      transform: { move: true, resize: "box" as const, rotate: true, handles: "edges" as const },
+      transform: { move: true, resize: "box" as const, rotate: true },
     };
   },
 
@@ -265,6 +265,26 @@ export const CanvasGeo = CanvasElement.create({
           { value: "cylinder", label: "Cylinder" },
         ],
         default: "rect",
+      },
+      {
+        kind: "select",
+        id: "radius",
+        label: "Corner radius",
+        options: [
+          { value: 0, label: "None" },
+          { value: 8, label: "Small" },
+          { value: 16, label: "Medium" },
+          { value: 32, label: "Large" },
+        ],
+        default: 0,
+        when: (shape: CanvasShape) => {
+          const style = geoStyle(shape.data);
+          // A text box is a rect too, but has no outline to round.
+          return (
+            style.kind === "rect" &&
+            !(shape.style.color === "transparent" && style.strokeWidth === 0)
+          );
+        },
       },
       { kind: "swatches", id: "stroke", label: "Outline", options: STROKE_COLORS, default: "#334155" },
       {

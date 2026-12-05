@@ -154,15 +154,15 @@ export abstract class CanvasElementBase extends HostElement {
 }
 
 /**
- * Shared base for the rich-text element types (note, text), mounted only while
- * a shape is edited; at rest the shape is painted. It focuses itself on mount,
- * with the caret where the editing click landed, or at the end.
+ * Shared base for the rich-text element types, mounted only while a shape is
+ * edited; at rest the shape is painted. It focuses itself on mount, with the
+ * caret where the editing click landed, or at the end.
  */
 export abstract class CanvasRichTextElement extends CanvasElementBase {
-  // Note shows a dedicated drag grip.
+  /** A dedicated drag grip, for editors without a text block inside the shape. */
   protected abstract readonly showHandle: boolean;
-  // Text has nothing anchoring it, so an empty one is removed on blur; notes
-  // keep their box.
+  // Text has nothing anchoring it, so an empty one is removed on blur; elements
+  // with a painted box keep their box.
   protected abstract readonly removeWhenEmpty: boolean;
 
   private editorEl: RichTextEditorElementApi | null = null;

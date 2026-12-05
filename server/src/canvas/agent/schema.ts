@@ -6,7 +6,7 @@
 
 import { GEO_KINDS, LINE_HEADS, LINE_ROUTES } from "#canvas/render/shapeGeometry.ts";
 
-const ELEMENT_TYPES = [...GEO_KINDS, "circle", "text", "note", "arrow", "line", "frame", "slide", "image"];
+const ELEMENT_TYPES = [...GEO_KINDS, "circle", "text", "arrow", "line", "frame", "slide", "image"];
 const point = { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 };
 const end = {
   type: ["string", "array", "object"],
@@ -46,7 +46,7 @@ export const CANVAS_OPERATION_SCHEMA = {
     radius: { type: "number", description: "rect corner radius." },
     fontSize: {
       type: "number",
-      description: "Defaults: shapes 18, text 24, notes 15, arrow labels 14; on a slide shapes 28, text 32, notes and labels 24.",
+      description: "Defaults: shapes 18, text 24, arrow labels 14; on a slide shapes 28, text 32 and labels 24.",
     },
     textColor: { type: "string", description: "Default contrasts with the fill." },
     align: { type: "string", enum: ["start", "center", "end"] },

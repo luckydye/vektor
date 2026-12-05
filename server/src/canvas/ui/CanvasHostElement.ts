@@ -406,12 +406,15 @@ const mountedEditors = new WeakSet<Element>();
 /** Keeps chrome clicks away from the viewport's marquee selection. */
 const stopPointer = (event: Event) => event.stopPropagation();
 
+/** How far outside a corner the invisible rotation target sits, in CSS pixels. */
+const ROTATION_ZONE_OFFSET = 18;
+
 /**
  * One shape article.
  *
  * The two branches build a differently-tagged custom element, so each is wrapped
  * built with a static tag, so a shape that changes type gets a new element
- * rather than a `<canvas-note>` patched into a `<canvas-link>`.
+ * rather than a `<canvas-geo>` patched into a `<canvas-link>`.
  */
 function shapeArticle(view: CanvasView, shape: CanvasShape) {
   const tag = view.elementTagForShape(shape);
@@ -479,76 +482,85 @@ function transformControls(view: CanvasView) {
   const resizeElement = view.selectedResizeOnlyElement();
   const scalable = view.selectedScalableSelection();
   const element = transformElement ?? resizeElement;
-  const controls = element ? view.transformControlPositions(element) : null;
-  const edgeHandles = element ? view.edgeHandlePositions(element) : [];
+  const boxHandles = element ? view.boxHandlePositions(element) : [];
+  const selectionHandles = scalable
+    ? view.selectionHandlePositions(scalable.bounds)
+    : [];
+  // Figma lets a rotated corner be grabbed just outside the box, where the
+  // cursor turns into a rotate arrow, instead of drawing a rotation handle.
+  const rotateZones =
+    transformElement && boxHandles.length > 0
+      ? (() => {
+          const center = boxHandles.reduce(
+            (point, { at }) => ({ x: point.x + at.x, y: point.y + at.y }),
+            { x: 0, y: 0 },
+          );
+          center.x /= boxHandles.length;
+          center.y /= boxHandles.length;
+          return boxHandles.map(({ at }) => {
+            const dx = at.x - center.x;
+            const dy = at.y - center.y;
+            const distance = Math.hypot(dx, dy) || 1;
+            return {
+              x: at.x + (dx / distance) * ROTATION_ZONE_OFFSET,
+              y: at.y + (dy / distance) * ROTATION_ZONE_OFFSET,
+            };
+          });
+        })()
+      : [];
 
   return html`
     ${
-      element && controls
+      element
         ? html`<div class="canvas-transform-controls">
-            ${
-              transformElement
-                ? html`<button
-                    type="button"
-                    class="canvas-transform-handle canvas-rotate-handle"
-                    aria-label=${`${t("Rotate")} ${element.type}`}
-                    style=${styleMap(handleAt(controls.rotation))}
-                    @pointerdown=${(event: PointerEvent) => {
-                      event.stopPropagation();
-                      view.startRotation(element, event);
-                    }}
-                  >
-                    ↻
-                  </button>`
-                : nothing
-            }
-            ${
-              edgeHandles.length > 0
-                ? edgeHandles.map(
-                    ({ handle, at }) => html`<button
-                      type="button"
-                      class="canvas-edge-handle"
-                      aria-label=${`${t("Resize")} ${element.type}`}
-                      style=${styleMap({
-                        ...handleAt(at),
-                        cursor: `${edgeCursor(handle)}-resize`,
-                      })}
-                      @pointerdown=${(event: PointerEvent) => {
-                        event.stopPropagation();
-                        view.startResize(element, event, handle);
-                      }}
-                    ></button>`,
-                  )
-                : html`<button
-                    type="button"
-                    class="canvas-transform-handle canvas-resize-handle"
-                    aria-label=${`${t("Resize")} ${element.type}`}
-                    style=${styleMap({
-                      ...handleAt(controls.resize),
-                      transform: `translate(-50%, -50%) rotate(${element.rotation}deg)`,
-                    })}
-                    @pointerdown=${(event: PointerEvent) => {
-                      event.stopPropagation();
-                      view.startResize(element, event);
-                    }}
-                  ></button>`
-            }
+            ${rotateZones.map(
+              (at) => html`<button
+                type="button"
+                class="canvas-rotate-zone"
+                aria-label=${`${t("Rotate")} ${element.type}`}
+                style=${styleMap(handleAt(at))}
+                @pointerdown=${(event: PointerEvent) => {
+                  event.stopPropagation();
+                  view.startRotation(element, event);
+                }}
+              ></button>`,
+            )}
+            ${boxHandles.map(
+              ({ handle, at }) => html`<button
+                type="button"
+                class="canvas-box-handle"
+                aria-label=${`${t("Resize")} ${element.type}`}
+                style=${styleMap({
+                  ...handleAt(at),
+                  cursor: `${handleCursor(handle)}-resize`,
+                })}
+                @pointerdown=${(event: PointerEvent) => {
+                  event.stopPropagation();
+                  view.startResize(element, event, handle);
+                }}
+              ></button>`,
+            )}
           </div>`
         : nothing
     }
     ${
       scalable
         ? html`<div class="canvas-transform-controls">
-            <button
-              type="button"
-              class="canvas-transform-handle canvas-resize-handle"
-              aria-label=${t("Scale selection")}
-              style=${styleMap(handleAt(view.selectionScaleControlPosition(scalable.bounds)))}
-              @pointerdown=${(event: PointerEvent) => {
-                event.stopPropagation();
-                view.startSelectionScale(scalable, event);
-              }}
-            ></button>
+            ${selectionHandles.map(
+              ({ handle, at }) => html`<button
+                type="button"
+                class="canvas-box-handle"
+                aria-label=${t("Scale selection")}
+                style=${styleMap({
+                  ...handleAt(at),
+                  cursor: `${handleCursor(handle)}-resize`,
+                })}
+                @pointerdown=${(event: PointerEvent) => {
+                  event.stopPropagation();
+                  view.startSelectionScale(scalable, event, handle);
+                }}
+              ></button>`,
+            )}
           </div>`
         : nothing
     }
@@ -606,7 +618,7 @@ function selectionToolbar(view: CanvasView) {
   `;
 }
 
-function edgeCursor(handle: { x: number; y: number }) {
+function handleCursor(handle: { x: number; y: number }) {
   if (handle.x === 0) return "ns";
   if (handle.y === 0) return "ew";
   return handle.x === handle.y ? "nwse" : "nesw";

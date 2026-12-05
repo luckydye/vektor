@@ -71,7 +71,7 @@ export function selectedElement(context: SelectionContext): CanvasElementHandle 
 /**
  * The selected element when it offers full rotate+resize controls.
  *
- * Transform affordances are declared per type on the extension: notes, text and
+ * Transform affordances are declared per type on the extension: shapes, text and
  * media rotate; sections and embedded documents declare resize without rotate,
  * so they land in `selectedResizeOnlyElement` instead. Everything else is
  * move-only and appears in neither.

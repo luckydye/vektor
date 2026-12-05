@@ -90,27 +90,6 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
       >
         <Icon class="canvas-tool-icon" name="redo" />
       </button>
-
-      <span class="canvas-divider" />
-
-      <button
-        type="button"
-        class="canvas-tool"
-        aria-label={t("Fit to view")}
-        data-tooltip={`${t("Fit to view")} · F`}
-        onClick={() => run((canvas) => canvas.fitView())}
-      >
-        <Icon class="canvas-tool-icon" name="fit-view-to-elements" />
-      </button>
-      <button
-        type="button"
-        class="canvas-tool"
-        aria-label={t("Present")}
-        data-tooltip={`${t("Present")} · ⌘↵`}
-        onClick={() => run((canvas) => canvas.startPresenting())}
-      >
-        <Icon class="canvas-tool-icon" name="presentation" />
-      </button>
     </div>
   );
 }

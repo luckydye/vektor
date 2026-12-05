@@ -131,10 +131,6 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
     if (style.valign !== (type === "text" ? "top" : "middle")) element.valign = style.valign;
     return element;
   }
-  if (shape.type === "note") {
-    element.fill = shape.style.color;
-    if (typeof data.fontSize === "number") element.fontSize = data.fontSize;
-  }
   if (shape.type === "text" && Number(data.fontScale) && Number(data.fontScale) !== 1) {
     element.fontSize = round(15 * Number(data.fontScale));
   }
@@ -186,7 +182,6 @@ const FIELDS: Record<string, readonly string[]> = {
   ...Object.fromEntries(GEO_KINDS.map((kind) => [kind, kind === "path" ? [...GEO_FIELDS, "points", "closed"] : GEO_FIELDS])),
   circle: GEO_FIELDS,
   text: [...COMMON, "text", "fontSize", "textColor", "align", "valign", "fill", "stroke", "strokeWidth", "padding"],
-  note: [...COMMON, "text", "fill", "fontSize"],
   frame: [...COMMON, "title", "fill", "background", "clip"],
   slide: [...COMMON, "title", "fill", "background", "clip"],
   line: ARROW_FIELDS,
@@ -347,16 +342,10 @@ function geoData(spec: Record<string, unknown>, data: Record<string, unknown>) {
   return data;
 }
 
-/** A text box or note grows to its text; `h` given explicitly wins. */
-function fitHeight(state: EditState, shape: StoredShape, spec: Record<string, unknown>, kind: "text" | "note") {
+/** A text box grows to its text; `h` given explicitly wins. */
+function fitHeight(state: EditState, shape: StoredShape, spec: Record<string, unknown>) {
   if ("h" in spec) return;
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
-  if (kind === "note") {
-    const size = typeof shape.data.fontSize === "number" ? shape.data.fontSize : 15;
-    const layout = measureText(state, text, size, (shape.frame.width ?? 180) - 26);
-    shape.frame.height = Math.max(96, Math.ceil(layout.height + 26));
-    return;
-  }
   const style = geoStyle(shape.data);
   const layout = geoText(state, text, style, (shape.frame.width ?? 0) - style.padding * 2);
   shape.frame.height = Math.ceil(layout.height + style.padding * 2);
@@ -383,7 +372,7 @@ function addElement(state: EditState, spec: Record<string, unknown>, at: string)
   // On a slide, text is read from across a room: defaults scale up.
   const onSlide = typeof spec.in === "string" && stored(state, spec.in).data.slide === true;
   if (onSlide && spec.fontSize === undefined) {
-    const size = { note: 24, arrow: 24, line: 24, text: 32 }[type as "note"] ?? (FIELDS[type]?.includes("fontSize") ? 28 : undefined);
+    const size = { arrow: 24, line: 24, text: 32 }[type as "text"] ?? (FIELDS[type]?.includes("fontSize") ? 28 : undefined);
     if (size !== undefined) spec = { ...spec, fontSize: size };
   }
   const base = (storedType: string, color: string, data: Record<string, unknown>, size: { width: number; height: number }): StoredShape => {
@@ -434,15 +423,12 @@ function addElement(state: EditState, spec: Record<string, unknown>, at: string)
       },
       type === "slide" ? SLIDE : { width: 560, height: 340 },
     );
-  } else if (type === "note") {
-    shape = base("note", (spec.fill as string | undefined) ?? "#fef3c7", { text: spec.text ?? "", ...(typeof spec.fontSize === "number" ? { fontSize: spec.fontSize } : {}) }, { width: 220, height: 120 });
-    fitHeight(state, shape, spec, "note");
   } else if (type === "text") {
     const data = geoData(spec, { kind: "rect", text: "", strokeWidth: 0, align: "start", valign: "top", fontSize: TEXT_DEFAULT_SIZE, padding: 0 });
     if (spec.w === undefined) data.autoWidth = true;
     shape = base("geo", (spec.fill as string | undefined) ?? "transparent", data, { width: 0, height: 0 });
     if (data.autoWidth) fitWidth(state, shape);
-    fitHeight(state, shape, spec, "text");
+    fitHeight(state, shape, spec);
   } else if (type === "image") {
     if (typeof spec.src !== "string") fail(`${at}: an image needs src, a URL.`);
     shape = base("image", "transparent", { text: "", src: spec.src, alt: spec.alt ?? "" }, { width: 400, height: 300 });
@@ -517,7 +503,7 @@ function updateElement(state: EditState, spec: Record<string, unknown>, at: stri
         const title = state.snapshot.shapes.find((candidate) => candidate.id === `${spec.id}-title`);
         if (shape.data.slide === true && title) {
           title.data.text = `**${String(spec.title)}**`;
-          fitHeight(state, title, {}, "text");
+          fitHeight(state, title, {});
         }
       }
       if ("clip" in spec) shape.data.clip = spec.clip === true;
@@ -527,7 +513,7 @@ function updateElement(state: EditState, spec: Record<string, unknown>, at: stri
       if (type === "text") {
         if ("w" in spec) delete shape.data.autoWidth;
         else if (shape.data.autoWidth && ("text" in spec || "fontSize" in spec || "padding" in spec)) fitWidth(state, shape);
-        fitHeight(state, shape, spec, "text");
+        fitHeight(state, shape, spec);
       } else if (!("h" in spec) && ["text", "fontSize", "padding", "type", "w"].some((key) => key in spec)) {
         // Grows to hold new text; never shrinks a size someone chose.
         const style = geoStyle(shape.data);
@@ -542,10 +528,6 @@ function updateElement(state: EditState, spec: Record<string, unknown>, at: stri
     } else if (shape.type === "text") {
       if ("text" in spec) shape.data.text = spec.text;
       if (typeof spec.fontSize === "number") shape.data.fontScale = spec.fontSize / 15;
-    } else if (shape.type === "note") {
-      if ("text" in spec) shape.data.text = spec.text;
-      if (typeof spec.fontSize === "number") shape.data.fontSize = spec.fontSize;
-      if ("text" in spec || "fontSize" in spec || "w" in spec) fitHeight(state, shape, spec, "note");
     } else if ("text" in spec) {
       shape.data.text = spec.text;
     }

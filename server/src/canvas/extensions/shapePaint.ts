@@ -1,7 +1,7 @@
 /**
  * Helpers the built-in painters share: boxes and text placed in a shape's own
  * rotated frame, and the rich-text editor's stylesheet as a layout theme, so a
- * painted note matches the live `<rich-text-editor>` mounted while editing.
+ * painted shape matches the live `<rich-text-editor>` mounted while editing.
  */
 
 import { remembered } from "#canvas/render/lru.ts";

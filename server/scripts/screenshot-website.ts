@@ -511,7 +511,7 @@ function buildCanvasContent(): string {
     for (const [slot, note] of column.notes.entries()) {
       shapes.push({
         id: `shape-note-${index}-${slot}`,
-        type: "note",
+        type: "geo",
         frame: {
           x: x + 10 + (slot % 2) * (NOTE.width + 20),
           y: COLUMN.top + 60 + Math.floor(slot / 2) * (NOTE.height + 30),
@@ -520,7 +520,15 @@ function buildCanvasContent(): string {
           rotation: 0,
         },
         style: { color: note.color },
-        data: { text: noteMarkdown(note.heading, note.body) },
+        data: {
+          kind: "rect",
+          radius: 8,
+          strokeWidth: 0,
+          fontSize: 15,
+          align: "start",
+          valign: "top",
+          text: noteMarkdown(note.heading, note.body),
+        },
         updatedAt: (clock += 1_000),
       });
     }

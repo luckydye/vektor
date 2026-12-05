@@ -402,7 +402,6 @@ export const CanvasSection = CanvasElement.create({
         move: true,
         resize: "box" as const,
         rotate: false,
-        handles: "edges" as const,
       },
       // Behind everything else: a section frames content rather than covering it.
       zOrder: -1,

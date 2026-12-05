@@ -151,10 +151,26 @@ export interface FlattenedItem {
   text: string | undefined;
 }
 
+/**
+ * Notes are rounded rectangles now. A note stored before that reads as one,
+ * keeping its text, fill and corner radius.
+ *
+ * @deprecated Only for reading canvases written before notes were removed.
+ */
+function noteAsGeo(data: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...data,
+    kind: typeof data.kind === "string" ? data.kind : "rect",
+    radius: typeof data.radius === "number" ? data.radius : 8,
+    // Notes were a flat fill; a rectangle's default outline would change that.
+    strokeWidth: typeof data.strokeWidth === "number" ? data.strokeWidth : 0,
+  };
+}
+
 /** A shape of the snapshot JSON as properties; `data.text` is split off for the body. */
 export function flattenShape(shape: Record<string, unknown>): FlattenedItem {
   if (typeof shape.id !== "string") throw new Error("Canvas shape without an id");
-  const type = typeof shape.type === "string" ? shape.type : "note";
+  const type = typeof shape.type === "string" ? shape.type : "geo";
   const entries: [string, PropertyValue][] = [["type", type]];
   const data = record(shape.data);
   for (const [key, value] of Object.entries(record(shape.frame))) {
@@ -255,12 +271,15 @@ export function objectToItem(
     if (read("locked") === true) item.locked = true;
     return { kind: "stroke", item };
   }
-  item.type = type ?? "note";
+  // @deprecated Notes were an element of their own; anything stored as one reads
+  // as the rectangle that replaced them.
+  const isNote = type === "note";
+  item.type = isNote ? "geo" : (type ?? "geo");
   item.frame = unflatten(properties, "frame.");
   item.style = unflatten(properties, "style.");
   const data = unflatten(properties, "data.");
   if (text !== undefined) data.text = text;
-  item.data = data;
+  item.data = isNote ? noteAsGeo(data) : data;
   for (const key of ["z", "updatedAt", "authorId"]) {
     if (read(key) !== undefined) item[key] = read(key);
   }

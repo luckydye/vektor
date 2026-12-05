@@ -124,10 +124,10 @@ export type CanvasElementTransform = {
   // Locks width/height ratio while resizing (image/video).
   aspectLocked?: boolean;
   /**
-   * "edges": eight handles on the border, like a design-tool frame, instead of
-   * one corner grip; "none": no box handles, for elements edited by their points.
+   * "corners" (the default): four handles on the box's corners, like Figma;
+   * "none": no box handles, for elements edited by their points.
    */
-  handles?: "edges" | "none";
+  handles?: "corners" | "none";
 };
 
 // How a shape enters edit mode after creation: its own element's editor, or a
@@ -248,7 +248,7 @@ export type CanvasToolProperty =
     };
 
 /** A control an element contributes to the properties panel; its value lives in `shape.data[id]`. */
-export type CanvasElementProperty =
+export type CanvasElementProperty = (
   | { kind: "toggle"; id: string; label: TranslationKey; default: boolean }
   | {
       kind: "swatches";
@@ -264,11 +264,15 @@ export type CanvasElementProperty =
       label: TranslationKey;
       options: readonly { value: string | number; label: TranslationKey }[];
       default: string | number;
-    };
+    }
+) & {
+  /** Hides the control for shapes it does not apply to. Shown when omitted. */
+  when?: (shape: CanvasShape) => boolean;
+};
 
 // A canvas tool (draw, shape, …). The host dispatches an empty-canvas pointerdown
 // for the active non-select tool to onPointerDown. `select` stays the engine
-// default; element-creating tools (note/text/section) are derived from their
+// default; element-creating tools (text/section) are derived from their
 // element extension's `tool` + `create`.
 export interface CanvasToolExtension {
   id: CanvasToolId;
@@ -461,7 +465,7 @@ export interface CanvasPaintHelpers {
 }
 
 // Which part of a shape a point hit, named by its extension: "body" for the
-// shape itself, or e.g. a section's "border"/"title", a note's "grip".
+// shape itself, or e.g. a section's "border"/"title".
 type CanvasHitRegion = string;
 
 // Geometry a canvas-painted element's hitTest needs. The host keeps the z-order

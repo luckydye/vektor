@@ -54,7 +54,6 @@ vektor-canvas {
   --canvas-link-title: #111827;
   --canvas-link-domain: #6b7280;
   --canvas-link-desc: #6b7280;
-  --canvas-resize-border: rgba(15, 23, 42, 0.45);
   --canvas-presence-text: #111827;
   position: relative;
   width: 100%;
@@ -99,7 +98,6 @@ vektor-canvas {
     --canvas-link-title: #f3f4f6;
     --canvas-link-domain: #9ca3af;
     --canvas-link-desc: #9ca3af;
-    --canvas-resize-border: rgba(255, 255, 255, 0.58);
     --canvas-presence-text: #111827;
   }
 }
@@ -1024,12 +1022,6 @@ svg.canvas-selection-icon {
   text-align: var(--canvas-geo-align, center);
 }
 
-.canvas-shape.note .canvas-shape-textwrap {
-  --editor-padding: 0.75rem;
-  font-size: var(--canvas-note-font-size, 15px);
-  color: #111827;
-}
-
 /* Painted shapes' text, for find-in-page only: each item sits over its shape
    but is clipped away. A match the browser reveals moves the camera to its
    shape instead. */
@@ -1053,49 +1045,16 @@ svg.canvas-selection-icon {
 }
 
 .canvas-transform-controls {
+  /* Figma's rotate cursor, drawn as a data URL and used outside each corner. */
+  --canvas-rotate-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 1 1-2.34-5.66'/%3E%3Cpath d='M20 4v6h-6'/%3E%3C/g%3E%3Cg fill='none' stroke='%23111827' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 1 1-2.34-5.66'/%3E%3Cpath d='M20 4v6h-6'/%3E%3C/g%3E%3C/svg%3E")
+    12 12;
   position: absolute;
   inset: 0;
   z-index: 7;
   pointer-events: none;
 }
 
-.canvas-transform-handle {
-  position: absolute;
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  color: var(--canvas-resize-border);
-  cursor: nwse-resize;
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1;
-  text-shadow: 0 1px 2px var(--canvas-toolbar-shadow);
-  pointer-events: auto;
-  transform: translate(-50%, -50%);
-}
-
-.canvas-transform-handle:hover {
-  color: #1d4ed8;
-}
-
-.canvas-transform-handle:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-}
-
-.canvas-rotate-handle {
-  cursor: grab;
-  font-size: 21px;
-}
-
-.canvas-rotate-handle:active {
-  cursor: grabbing;
-}
-
-.canvas-edge-handle {
+.canvas-box-handle {
   position: absolute;
   width: 8px;
   height: 8px;
@@ -1106,24 +1065,37 @@ svg.canvas-selection-icon {
 }
 
 /* A grab area wider than the drawn square. */
-.canvas-edge-handle::after {
+.canvas-box-handle::after {
   position: absolute;
   inset: -5px;
   content: "";
 }
 
-.canvas-edge-handle:focus-visible {
+.canvas-box-handle:focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
 
-.canvas-resize-handle::before {
+/* Figma's rotate affordance: the corner's outside edge, with no drawn handle. */
+.canvas-rotate-zone {
   position: absolute;
-  top: 5px;
-  left: 5px;
-  width: 9px;
-  height: 9px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  content: "";
+  width: 16px;
+  height: 16px;
+  border: 0;
+  background: transparent;
+  cursor: var(--canvas-rotate-cursor), grab;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
 }
+
+.canvas-rotate-zone:active {
+  cursor: var(--canvas-rotate-cursor), grabbing;
+}
+
+.canvas-rotate-zone:focus-visible {
+  border-radius: 999px;
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+
