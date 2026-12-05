@@ -11,8 +11,8 @@ import {
   verifyAccess,
   withShareLink,
 } from "#acl/guards.ts";
-import { Permission, ResourceType } from "#acl/permissions.ts";
 import { SIGN_IN_PATH } from "#acl/oidcSession.ts";
+import { Permission, ResourceType } from "#acl/permissions.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
 import { resolveClientIp } from "#api/clientIp.ts";
 import { withSetCookie } from "#api/http.ts";
@@ -42,11 +42,11 @@ import {
   LAST_VISITED_SPACE_KEY,
   resolveActiveSpaceSlug,
 } from "#utils/activeSpace.server.ts";
-import { isReservedSpaceSlug } from "#utils/slug.ts";
-import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
 import { requestScope } from "#utils/requestScope.ts";
-import { DOCS_SECTIONS, type DocsSection, isDocsSection } from "./docs/navigation.ts";
+import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
+import { isReservedSpaceSlug } from "#utils/slug.ts";
 import { renderMarkdown } from "./docs/markdown.ts";
+import { DOCS_SECTIONS, type DocsSection, isDocsSection } from "./docs/navigation.ts";
 import { preferredLang } from "./locale.ts";
 import type { WebRuntime } from "./runtime.ts";
 
@@ -120,10 +120,11 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   // does it. The scope stays open until the response body is produced.
   app.use("*", async (c, next) => {
     const platform: Platform = c.var.platform;
-    const { user, session, setCookie } = await resolveRequestIdentity(
-      platform,
-      c.req.raw.headers,
-    );
+    const {
+      user,
+      session,
+      setCookie: renewedCookie,
+    } = await resolveRequestIdentity(platform, c.req.raw.headers);
     c.set("publicEnv", getPublicEnv());
     c.set("user", user);
     c.set("session", session);
@@ -131,7 +132,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       await next();
       return c.res;
     });
-    c.res = withSetCookie(response, setCookie);
+    c.res = withSetCookie(response, renewedCookie);
   });
 
   function notFoundPage(info: RequestInfo, headers: Record<string, string> = {}) {

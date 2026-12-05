@@ -68,7 +68,10 @@ function currentSigningKey(): SigningKey {
     format: "der",
     type: "pkcs8",
   });
-  const publicKey = createPublicKey(privateKey);
+  const publicKey = createPublicKey({
+    key: privateKey.export({ format: "jwk" }),
+    format: "jwk",
+  });
   const x = publicKey.export({ format: "jwk" }).x as string;
   const kid = createHash("sha256").update(x).digest("base64url").slice(0, 16);
   signingKey = { secret, key: { privateKey, publicKey, kid } };
