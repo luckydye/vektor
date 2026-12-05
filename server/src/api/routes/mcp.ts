@@ -53,7 +53,7 @@ async function resolveMcpAuth(
   );
   const userId = auth.type === "user" ? auth.user.id : (auth.userId ?? null);
   return {
-    jobToken: createJobToken(spaceId, Date.now().toString(), userId, { app: "mcp" }),
+    jobToken: createJobToken(spaceId, userId, { app: "mcp" }),
   };
 }
 

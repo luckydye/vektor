@@ -14,7 +14,7 @@ import { and, eq } from "drizzle-orm";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { sanitizeOAuthGroups } from "#acl/oauthGroups.ts";
 import { type Auth, getAuth } from "#auth";
-import { config, isNoAuthMode } from "#config";
+import { config, isHeadlessAuth, isNoAuthMode } from "#config";
 import { type Database, getAuthDb } from "#db/client/connection.ts";
 import { one } from "#db/client/query.ts";
 import { account, user } from "#db/schema/auth.ts";
@@ -166,6 +166,8 @@ export async function ensureFreshGroups(
   platform: Platform,
   userId: string,
 ): Promise<void> {
+  // The issuer's tokens carry the groups, re-read each time a session refreshes.
+  if (isHeadlessAuth()) return;
   platform.state.idpSync ??= createIdpGroupSync({
     auth: getAuth(platform),
     authDb: getAuthDb(platform),

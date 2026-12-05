@@ -115,7 +115,7 @@ describe("bot channels", () => {
       title: "Reader",
       access: "viewer",
     });
-    const token = createJobToken(spaceId, Date.now().toString(), `bot:${channelId}`, {
+    const token = createJobToken(spaceId, `bot:${channelId}`, {
       app: "agent",
     });
     const asBot = (path: string, init: RequestInit = {}) =>

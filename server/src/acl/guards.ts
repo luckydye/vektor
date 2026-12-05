@@ -76,7 +76,7 @@ export { isAccessDenied } from "#acl/errors.ts";
  * three reads the `authenticate*` family used to take a Hono context for.
  */
 export interface CallerCredentials {
-  /** `X-Job-Token`: a server-minted HMAC credential. */
+  /** `X-Job-Token`: a server-signed job token (see `#jobs/jobToken.ts`). */
   jobToken?: string | null;
   /** The raw `Authorization` header, which may carry a space access token. */
   authorization?: string | null;
@@ -273,7 +273,7 @@ export async function canAccess(
 /**
  * Authenticate whichever credential the request carries, and verify it holds
  * `requiredRole` on the target:
- *  - HMAC job token (`X-Job-Token`): scoped to what its user may do, so a
+ *  - Job token (`X-Job-Token`): scoped to what its user may do, so a
  *    viewer-level token is no skeleton key. A user-less one is the space's own
  *    background work and stays trusted.
  *  - Access token (`Authorization: Bearer at_...`): its authority is the ACL
@@ -352,7 +352,7 @@ export async function authenticateChatCaller(
   }
   return {
     userId,
-    jobToken: createJobToken(spaceId, Date.now().toString(), userId, { app: "agent" }),
+    jobToken: createJobToken(spaceId, userId, { app: "agent" }),
     source: "chat",
   };
 }
@@ -611,7 +611,7 @@ async function spaceRoleOrResourceScope(
 /**
  * Unified space-access guard. Handles every credential type:
  *
- *  - **HMAC job token** (`X-Job-Token`): user-scoped tokens are verified
+ *  - **Job token** (`X-Job-Token`): user-scoped tokens are verified
  *    against the user's real role; user-less system tokens are trusted.
  *  - **Access token** (`Authorization: Bearer at_…`): verified via ACL
  *    (the token's own id as the identity).

@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { genericOAuth } from "better-auth/plugins";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { NO_GROUPS, sanitizeOAuthGroups } from "#acl/oauthGroups.ts";
-import { config, isHttpsSite } from "./config.ts";
+import { config, isHeadlessAuth, isHttpsSite } from "./config.ts";
 import type { Database } from "./db/client/connection.ts";
 import { getAuthDb } from "./db/client/connection.ts";
 import * as schema from "./db/schema/auth.ts";
@@ -199,6 +199,9 @@ export function authTrustedOrigins(): string[] {
 
 /** The platform's auth instance, built from its auth database on first use. */
 export function getAuth(platform: Platform): Auth {
+  if (isHeadlessAuth()) {
+    throw new Error("better-auth is not used under headless auth (VEKTOR_AUTH_ISSUER)");
+  }
   platform.state.auth ??= createAuth(config(), getAuthDb(platform));
   return platform.state.auth;
 }

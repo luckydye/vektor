@@ -12,11 +12,13 @@ import {
   withShareLink,
 } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import { SIGN_IN_PATH } from "#acl/oidcSession.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
 import { resolveClientIp } from "#api/clientIp.ts";
+import { withSetCookie } from "#api/http.ts";
 import { checkRateLimit, SHARE_LINK_ROUTE_PATTERN } from "#api/rateLimit.ts";
 import type { ApiBindings, ApiContext } from "#api/server/types.ts";
-import { getPublicEnv, isHttpsSite } from "#config";
+import { getPublicEnv, isHeadlessAuth, isHttpsSite } from "#config";
 import { openSpaceStore } from "#db/client/store.ts";
 import {
   getDocument,
@@ -118,7 +120,10 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   // does it. The scope stays open until the response body is produced.
   app.use("*", async (c, next) => {
     const platform: Platform = c.var.platform;
-    const { user, session } = await resolveRequestIdentity(platform, c.req.raw.headers);
+    const { user, session, setCookie } = await resolveRequestIdentity(
+      platform,
+      c.req.raw.headers,
+    );
     c.set("publicEnv", getPublicEnv());
     c.set("user", user);
     c.set("session", session);
@@ -126,7 +131,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       await next();
       return c.res;
     });
-    c.res = response;
+    c.res = withSetCookie(response, setCookie);
   });
 
   function notFoundPage(info: RequestInfo, headers: Record<string, string> = {}) {
@@ -184,6 +189,10 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     }
     const callbackURL =
       nextUrl && nextUrl.origin === url.origin ? nextUrl.pathname + nextUrl.search : "/";
+    // Nothing to fill in here: the issuer asks for the credentials.
+    if (isHeadlessAuth()) {
+      return c.redirect(`${SIGN_IN_PATH}?callbackURL=${encodeURIComponent(callbackURL)}`);
+    }
     const loginHint = url.searchParams.get("login_hint") ?? undefined;
 
     return web.html(
@@ -202,9 +211,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       return new Response("Invalid sign-in link", { status: 400 });
     }
     if (!session || !user) {
-      return c.redirect(
-        `/login?next=${encodeURIComponent(url.pathname + url.search)}`,
-      );
+      return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
     }
 
     return web.html(
@@ -386,12 +393,17 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     );
 
     // Attachment requests need the link and, when protected, proof of its password.
-    setCookie(c, SHARE_COOKIE, withShareLink(c.req.header("cookie") ?? null, link.carried), {
-      path: "/",
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: isHttpsSite(),
-    });
+    setCookie(
+      c,
+      SHARE_COOKIE,
+      withShareLink(c.req.header("cookie") ?? null, link.carried),
+      {
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: isHttpsSite(),
+      },
+    );
     return respond(copyPendingCookies(c, response));
   }
 

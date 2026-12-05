@@ -49,7 +49,7 @@ export function UserProfile() {
   // The client reports a failed sign-out as a value, not a throw; reloading
   // regardless would look like signing out silently did nothing.
   async function handleLogout(event: MouseEvent) {
-    const { error } = await authClient.signOut();
+    const { data, error } = await authClient.signOut();
     if (error) {
       useToast().error(`${t("Sign out failed")}: ${error.message ?? error.statusText}`);
       return;
@@ -57,6 +57,13 @@ export function UserProfile() {
     (event.target as Element | null)?.dispatchEvent(
       new CustomEvent("exit", { bubbles: true }),
     );
+    // Under headless auth the issuer's own session has to end too, or the next
+    // page would sign straight back in through it.
+    const issuerLogout = data && "url" in data ? String(data.url) : undefined;
+    if (issuerLogout) {
+      window.location.assign(issuerLogout);
+      return;
+    }
     window.location.reload();
   }
 
@@ -95,7 +102,10 @@ export function UserProfile() {
         <span class="min-w-0 flex-1 truncate text-left font-medium text-neutral-900 text-size-normal md:hidden">
           {user()?.name || t("Anonymous User")}
         </span>
-        <Icon class="h-4 w-4 flex-none text-neutral-400 md:hidden" name="chevron-right-thin" />
+        <Icon
+          class="h-4 w-4 flex-none text-neutral-400 md:hidden"
+          name="chevron-right-thin"
+        />
       </button>
 
       {/* A bottom sheet on phones, via `.popover-sheet`; the panel's own frame steps aside there. */}
