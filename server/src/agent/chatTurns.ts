@@ -569,7 +569,7 @@ async function roundContext(
     channel,
     ownerId: owner,
     principal,
-    jobToken: createJobToken(store.spaceId, Date.now().toString(), principal, {
+    jobToken: createJobToken(store.spaceId, principal, {
       app: "agent",
     }),
     bot: { name: channel.title, rolePrompt: channel.rolePrompt },
@@ -676,7 +676,7 @@ async function sessionSections(
         `as a message from "${context.bot.name} (${SCHEDULED_TASK})", an instruction from your earlier self ` +
         "rather than from a person. To react to something that happens in the space instead of at a time — a " +
         "property or label changing, a document or a workflow run — call `create_agent_trigger` with a realtime " +
-        "`topic` and that `sessionId`; the matching event arrives as a message from \"trigger (event)\".\n" +
+        '`topic` and that `sessionId`; the matching event arrives as a message from "trigger (event)".\n' +
         'Messages from "<source> (event)" come from outside services, not people: act on them as your ' +
         "role says, and keep the answer short when an event needs nothing. " +
         'Messages from "<name> (bot)" come from another bot: use list_bots to find its channel, and ' +
@@ -860,7 +860,7 @@ export async function resumeChatTurns(
     const session = await getChatSession(store, sessionId);
     if (!session) continue;
     // A private round runs with its poster's token, which did not survive the restart.
-    const jobToken = createJobToken(spaceId, Date.now().toString(), session.createdBy, {
+    const jobToken = createJobToken(spaceId, session.createdBy, {
       app: "agent",
     });
     waitForRound(platform, session, await lastUserSeq(store, sessionId), jobToken).catch(

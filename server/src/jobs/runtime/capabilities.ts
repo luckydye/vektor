@@ -141,12 +141,7 @@ export function createCapabilities(
   // Space operations authenticate exactly as they did from the sandbox: a
   // short-lived token scoped to this space and the initiating user.
   const origin = getLocalOrigin();
-  const token = createJobToken(
-    spaceId,
-    Date.now().toString(),
-    initiatedByUserId ?? null,
-    attribution,
-  );
+  const token = createJobToken(spaceId, initiatedByUserId ?? null, attribution);
   const spaceUrl = (path: string) => `${origin}/api/v1/spaces/${spaceId}${path}`;
 
   async function api(

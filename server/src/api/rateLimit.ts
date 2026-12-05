@@ -233,7 +233,7 @@ export interface ResolvedCaller {
 }
 
 /**
- * A job token earns its own window only once the HMAC checks out — taking the
+ * A job token earns its own window only once its signature checks out — taking the
  * header at face value would hand any caller an unlimited supply of fresh
  * windows, one per invented token.
  */

@@ -12,6 +12,7 @@ import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { CANVAS_OPERATION_SCHEMA } from "#canvas/agent/schema.ts";
 import type { ChatSessionSummary, StoredChatMessage } from "#db/space/chatSessions.ts";
 import type { JobDefinition } from "#extensions/manifest.ts";
+import { readJobTokenClaims } from "#jobs/jobToken.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 
 type McpTool = {
@@ -216,13 +217,8 @@ async function apiResponse(
  * decides which tools are offered: nothing is granted on it.
  */
 function jobPrincipal(config: VektorMcpConfig): string | null {
-  const encoded = config.jobToken?.split(".")[1];
-  if (!encoded || encoded === "-") return null;
-  try {
-    return Buffer.from(encoded, "base64url").toString("utf8");
-  } catch {
-    return null;
-  }
+  if (!config.jobToken) return null;
+  return readJobTokenClaims(config.jobToken)?.user_id ?? null;
 }
 
 /**
@@ -753,7 +749,8 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
           },
           topic: {
             type: "string",
-            description: 'A realtime topic to watch, e.g. "space:properties" or "document:<id>".',
+            description:
+              'A realtime topic to watch, e.g. "space:properties" or "document:<id>".',
           },
           match: {
             type: "object",
@@ -1806,7 +1803,8 @@ export async function callTool(
         if (value) body[key] = value;
       }
       // A bot watching an event watches its own channel unless told otherwise.
-      if (body.topic && !body.sessionId) body.sessionId = botChannelOf(config) ?? undefined;
+      if (body.topic && !body.sessionId)
+        body.sessionId = botChannelOf(config) ?? undefined;
       const match = expectObject(args, "match", { optional: true });
       if (match) body.match = match;
       if (typeof args.quiet === "boolean") body.quiet = args.quiet;

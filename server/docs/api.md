@@ -90,7 +90,40 @@ An access token is an identity of its own in the ACL, named by its id (`token_â€
 holds grants rather than borrowing an account's, and it cannot be issued with more access
 than its issuer holds. Job tokens are minted by the server rather than by clients: one
 carrying a user id is limited to what that user may do, and one without a user id is a
-background credential, valid only inside its own space.
+background credential, valid only inside its own space. A job token is a JWT (EdDSA) the
+instance signs, valid for 24 hours; the public keys that verify one are served at
+`/.well-known/jwks.json`.
+
+### Headless auth
+
+With `VEKTOR_AUTH_ISSUER` set, the instance keeps no accounts or sessions of its own and
+signs people in at that OIDC issuer instead (Keycloak, Entra ID, Authentik, Zitadel,
+another Vektor instanceâ€¦). Its credentials change accordingly:
+
+| Credential | Sent as | Used by |
+|---|---|---|
+| Session cookie | `vektor.oidc_session` cookie | the app in a browser, after signing in at the issuer |
+| Issuer access token | `Authorization: Bearer <JWT>` | integrations, scripts, the CLI |
+
+Access tokens and job tokens work as above. The issuer's access token must be a JWT whose
+`aud` is `VEKTOR_AUTH_AUDIENCE`. A person's first sign-in has to come through the browser,
+since most access tokens carry no email to create the person with.
+
+| Setting | Meaning |
+|---|---|
+| `VEKTOR_AUTH_ISSUER` | The issuer, exactly as its discovery document names it |
+| `VEKTOR_AUTH_CLIENT_ID` | This instance's client id at the issuer |
+| `VEKTOR_AUTH_CLIENT_SECRET` | Unset for a public client, which signs in with PKCE alone |
+| `VEKTOR_AUTH_AUDIENCE` | The `aud` bearer access tokens must carry; the client id when unset |
+| `VEKTOR_AUTH_SCOPES` | Scopes asked at sign-in; `openid profile email offline_access` when unset |
+| `VEKTOR_AUTH_GROUPS_CLAIM` | The claim naming the user's groups; `groups` when unset |
+
+The issuer must allow `<VEKTOR_SITE_URL>/api/auth/oidc/callback` as a redirect URI and
+`<VEKTOR_SITE_URL>/` as a post-logout redirect URI. `AUTH_SECRET` seals the session
+cookie and `VEKTOR_SITE_URL` is required. A session lasts as long as the issuer's id token
+and is renewed with its refresh token, which is also when the user's groups are re-read.
+Behind a load balancer with several replicas, use sticky sessions if the issuer rotates
+refresh tokens.
 
 ## Authorization
 

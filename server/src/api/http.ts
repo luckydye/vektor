@@ -27,6 +27,17 @@ export function jsonResponse(
   });
 }
 
+/** `response`, carrying `setCookie` as well; proxied responses have immutable headers. */
+export function withSetCookie(
+  response: Response,
+  setCookie: string | undefined,
+): Response {
+  if (!setCookie) return response;
+  const copy = new Response(response.body, response);
+  copy.headers.append("Set-Cookie", setCookie);
+  return copy;
+}
+
 export function errorResponse(message: string, status: number): Response {
   return jsonResponse({ error: message }, status);
 }

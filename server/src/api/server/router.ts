@@ -3,7 +3,7 @@ import { withAttributionScope } from "#acl/attribution.ts";
 import { AclFailure } from "#acl/errors.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
 import { resolveClientIp } from "#api/clientIp.ts";
-import { aclFailureResponse } from "#api/http.ts";
+import { aclFailureResponse, withSetCookie } from "#api/http.ts";
 import {
   checkAddressRateLimit,
   checkRateLimit,
@@ -58,7 +58,8 @@ function clientIp(c: ApiContext): string {
   return resolveClientIp(c.env.clientAddress, c.req.header("x-forwarded-for"));
 }
 
-async function hydrateRequestContext(c: ApiContext): Promise<void> {
+/** @returns A cookie the response must carry, when resolving the session renewed or ended it. */
+async function hydrateRequestContext(c: ApiContext): Promise<string | undefined> {
   const headers = new Headers(c.req.raw.headers);
   const ip = clientIp(c);
   if (ip) {
@@ -67,7 +68,10 @@ async function hydrateRequestContext(c: ApiContext): Promise<void> {
     headers.delete("x-forwarded-for");
   }
 
-  const { user, session } = await resolveRequestIdentity(c.var.platform, headers);
+  const { user, session, setCookie, bearer } = await resolveRequestIdentity(
+    c.var.platform,
+    headers,
+  );
 
   c.set("publicEnv", getPublicEnv());
   c.set("requestHeaders", headers);
@@ -76,10 +80,12 @@ async function hydrateRequestContext(c: ApiContext): Promise<void> {
   // The seam with `#acl`: guards read this struct and never the context itself.
   c.set("credentials", {
     jobToken: headers.get("X-Job-Token"),
-    authorization: headers.get("Authorization"),
+    // A bearer that signed the user in is spent: it is no space access token.
+    authorization: bearer ? null : headers.get("Authorization"),
     cookie: headers.get("Cookie"),
     user,
   });
+  return setCookie;
 }
 
 /**
@@ -102,7 +108,8 @@ export function isApiPath(pathname: string): boolean {
     isGitPath(pathname) ||
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
-    pathname === "/.well-known/vektor"
+    pathname === "/.well-known/vektor" ||
+    pathname === "/.well-known/jwks.json"
   );
 }
 
@@ -220,9 +227,9 @@ async function routeApiRequest(
   try {
     // One identity cache for the length of this request, so the IdP staleness
     // bound stays a per-request bound rather than a per-check one.
-    const { limit, result } = await requestScope.within(() =>
+    const { limit, result, setCookie } = await requestScope.within(() =>
       withAttributionScope(async () => {
-        await hydrateRequestContext(c);
+        const setCookie = await hydrateRequestContext(c);
         // Keyed on the resolved user: a credential the server never accepted
         // must not buy a window of its own.
         const limit = checkRateLimit({
@@ -233,9 +240,9 @@ async function routeApiRequest(
         });
         if (limit && !limit.allowed) {
           logRateLimit(pathname, method, limit);
-          return { limit, result: rateLimitedResponse(limit) };
+          return { limit, result: rateLimitedResponse(limit), setCookie };
         }
-        return { limit, result: await handler(c) };
+        return { limit, result: await handler(c), setCookie };
       }),
     );
 
@@ -244,7 +251,8 @@ async function routeApiRequest(
       return jsonError(500, "Internal server error");
     }
 
-    return limit ? withRateLimitHeaders(result, limit) : result;
+    const response = withSetCookie(result, setCookie);
+    return limit ? withRateLimitHeaders(response, limit) : response;
   } catch (error) {
     if (error instanceof AclFailure) {
       return aclFailureResponse(error);

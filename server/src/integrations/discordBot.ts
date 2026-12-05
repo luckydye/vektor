@@ -375,7 +375,6 @@ export function connectDiscordBot(
   async function agentSpaces(
     message: DiscordMessage,
   ): Promise<Array<AgentSpace & { linkedUserId: string | null }>> {
-    const timestamp = Date.now().toString();
     return await Promise.all(
       spaces().map(async (spaceId) => {
         const space = await getSpace(platform, spaceId);
@@ -396,12 +395,7 @@ export function connectDiscordBot(
         return {
           id: spaceId,
           name: space.name,
-          jobToken: createJobToken(
-            spaceId,
-            timestamp,
-            DISCORD_BOT_PRINCIPAL,
-            attribution,
-          ),
+          jobToken: createJobToken(spaceId, DISCORD_BOT_PRINCIPAL, attribution),
           linkedUserId: linked?.userId ?? null,
         };
       }),

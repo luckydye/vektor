@@ -209,6 +209,22 @@ export function config() {
        * Both sides must list each other: users of a peer sign in here, and ours there.
        */
       PEERS: process.env.VEKTOR_PEERS,
+      /**
+       * Headless auth: the OIDC issuer that authenticates this instance's users.
+       * Set, the instance keeps no accounts or sessions of its own: it signs
+       * people in at the issuer and trusts the JWT access tokens it issues.
+       */
+      AUTH_ISSUER: process.env.VEKTOR_AUTH_ISSUER,
+      /** This instance's client id at the issuer. */
+      AUTH_CLIENT_ID: process.env.VEKTOR_AUTH_CLIENT_ID,
+      /** Unset for a public client, which signs in with PKCE alone. */
+      AUTH_CLIENT_SECRET: process.env.VEKTOR_AUTH_CLIENT_SECRET,
+      /** The `aud` access tokens must carry; the client id when unset. */
+      AUTH_AUDIENCE: process.env.VEKTOR_AUTH_AUDIENCE,
+      /** Space-separated scopes asked at sign-in (`openid profile email offline_access`). */
+      AUTH_SCOPES: process.env.VEKTOR_AUTH_SCOPES,
+      /** The access token claim holding the user's groups (`groups`). */
+      AUTH_GROUPS_CLAIM: process.env.VEKTOR_AUTH_GROUPS_CLAIM,
       /** Seconds a group claim may age before the next re-read. 0 is off. */
       OAUTH_GROUP_SYNC_INTERVAL: process.env.OAUTH_GROUP_SYNC_INTERVAL,
       /**
@@ -489,6 +505,26 @@ export const LOCAL_SESSION = {
 
 export function isNoAuthMode(): boolean {
   return config().NO_AUTH === "1";
+}
+
+/** Whether users authenticate at an external OIDC issuer; see `AUTH_ISSUER`. */
+export function isHeadlessAuth(): boolean {
+  return !!config().AUTH_ISSUER?.trim();
+}
+
+if (typeof document === "undefined" && isHeadlessAuth()) {
+  if (isNoAuthMode()) {
+    throw new Error("VEKTOR_AUTH_ISSUER cannot be combined with VEKTOR_NO_AUTH=1");
+  }
+  if (config().PEERS?.trim()) {
+    throw new Error("VEKTOR_AUTH_ISSUER cannot be combined with VEKTOR_PEERS");
+  }
+  if (!config().AUTH_CLIENT_ID?.trim()) {
+    throw new Error("VEKTOR_AUTH_ISSUER needs VEKTOR_AUTH_CLIENT_ID");
+  }
+  if (!config().AUTH_SECRET?.trim()) {
+    throw new Error("VEKTOR_AUTH_ISSUER needs AUTH_SECRET to seal its session cookie");
+  }
 }
 
 // No-auth mode makes LOCAL_USER an unauthenticated super-user that bypasses

@@ -66,6 +66,7 @@ const HTTP_METHODS = [
  */
 const PUBLIC_ROUTES: Record<string, string> = {
   "/.well-known/vektor": "service discovery, no space data",
+  "/.well-known/jwks.json": "public keys that verify job tokens; no space data",
   "/api/auth/[...all]": "better-auth: sign-in/sign-up must be reachable",
   "/api/v1/auth/cli": "CLI pairing: authenticated by the one-time code it mints",
   "/api/v1/auth/cli/token": "CLI pairing: authenticated by the one-time code",

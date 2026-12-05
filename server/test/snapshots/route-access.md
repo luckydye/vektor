@@ -1,5 +1,6 @@
 | Route | Method | anonymous | outsider | viewer | editor | owner | notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `/.well-known/jwks.json` | GET | 200 | 200 | 200 | 200 | 200 | public — public keys that verify job tokens; no space data |
 | `/.well-known/vektor` | GET | 200 | 200 | 200 | 200 | 200 | public — service discovery, no space data |
 | `/.well-known/vektor` | OPTIONS | 204 | 204 | 204 | 204 | 204 | public — service discovery, no space data |
 | `/[spaceSlug]/git/[repo]/[...gitPath]` | GET | 404 | 404 | 404 | 404 | 404 | no fixture for spaceSlug, repo, gitPath |

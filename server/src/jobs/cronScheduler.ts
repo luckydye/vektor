@@ -115,7 +115,7 @@ async function runAgentSchedule(
   await agentPrompt(schedule.prompt, {
     origin: getLocalOrigin(),
     spaceId,
-    token: createJobToken(spaceId, Date.now().toString(), schedule.createdBy, {
+    token: createJobToken(spaceId, schedule.createdBy, {
       app: "agent",
     }),
     sessionId: schedule.sessionId ?? undefined,
