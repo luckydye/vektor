@@ -181,7 +181,7 @@ pub(crate) async fn get_extension(
 ) -> Result<Option<Extension>> {
     let mut sql = format!("SELECT {META_COLUMNS} FROM extension WHERE id = ?");
     if !include_disabled {
-        sql.push_str(" AND enabled = 1");
+        sql.push_str(" AND CAST(enabled AS REAL) != 0");
     }
     let Some(row) = s.db.query_opt(&sql, params![extension_id], meta_from_row).await? else {
         return Ok(None);
