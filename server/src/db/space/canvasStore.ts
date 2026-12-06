@@ -56,7 +56,7 @@ import {
 } from "./canvasBase.ts";
 
 /** Where one record lives: a blob, or the pending buffer while `bytes` is set. */
-export interface RecordLocation {
+interface RecordLocation {
   seq: number;
   blob: string | null;
   offset: number;
@@ -64,7 +64,7 @@ export interface RecordLocation {
   bytes: Uint8Array | null;
 }
 
-export interface SegmentInfo {
+interface SegmentInfo {
   key: string;
   firstSeq: number;
   lastSeq: number;
@@ -72,7 +72,7 @@ export interface SegmentInfo {
 }
 
 /** An object with records in the live segments or the pending buffer. */
-export interface SegmentMapEntry {
+interface SegmentMapEntry {
   /** The summary of its record with the highest `seq`. */
   summary: ObjectSummary;
   locations: RecordLocation[];
@@ -114,7 +114,6 @@ const SEGMENT_MERGE_RATIO = 2;
 const REWRITE_RATIO = 0.25;
 const REWRITE_MIN_BYTES = 1024 * 1024;
 /** Garbage is deleted only after this long, which covers open reads and a rewrite's commit. */
-export const GC_AGE_MS = 60 * 60 * 1000;
 
 const MAX_ID_LENGTH = 256;
 const MAX_REFS = 64;
@@ -267,7 +266,7 @@ async function* blobRecords(
 }
 
 /** Builds a working set: reads the base's tables and streams the live segments once. */
-export async function openCanvasWorkingSet(
+async function openCanvasWorkingSet(
   s: SpaceStore,
   documentId: string,
 ): Promise<CanvasWorkingSet> {

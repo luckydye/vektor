@@ -2,7 +2,7 @@ import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { RunnerDescription } from "#runners/contract.ts";
 
-export type SpaceRunner = {
+type SpaceRunner = {
   id: string;
   name: string;
   url: string;

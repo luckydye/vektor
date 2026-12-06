@@ -4,7 +4,7 @@ import type { emailNotificationOutbox } from "#db/schema/space.ts";
 
 export type { EmailNotificationOutbox } from "#db/schema/space.ts";
 
-export type EmailNotificationKind =
+type EmailNotificationKind =
   | "document_published"
   | "document_mention"
   | "comment_created"

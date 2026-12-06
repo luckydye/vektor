@@ -4,27 +4,12 @@
  * tables, and streaming a new base out in two passes.
  */
 
-import { objectBounds, unionBBox } from "#canvas/agent/objectBounds.ts";
-import { bodyFromMarkdown } from "#canvas/document/bodyText.ts";
-import { compareHilbert, hilbertKey } from "#canvas/document/format/hilbert.ts";
 import {
   buildLookup,
   decodeLookup,
   encodeLookup,
-  idHash,
   type LookupTable,
 } from "#canvas/document/format/lookup.ts";
-import {
-  applyRecord,
-  type CanvasObject,
-  createObject,
-  type FlattenedItem,
-  flattenShape,
-  flattenStroke,
-  objectRefs,
-  objectToRecord,
-} from "#canvas/document/format/object.ts";
-import { MIGRATION_WRITER } from "#canvas/document/format/properties.ts";
 import {
   assertPreamble,
   type BaseHeader,
@@ -32,7 +17,6 @@ import {
   ByteWriter,
   decodeHeaderPayload,
   encodeHeaderPayload,
-  encodeObjectRecord,
   encodeRecord,
   HEADER_RECORD_BYTES,
   PREAMBLE_BYTES,
@@ -49,7 +33,7 @@ import {
 import type { SpaceStore } from "#db/client/store.ts";
 
 /** Ranges closer than this are read as one. */
-export const RANGE_GAP_BYTES = 16 * 1024;
+const RANGE_GAP_BYTES = 16 * 1024;
 
 export function canvasPrefix(documentId: string): string {
   return `documents/${documentId}/`;
@@ -71,7 +55,7 @@ export function newFoldKey(documentId: string): string {
   return `${canvasPrefix(documentId)}fold-${crypto.randomUUID()}.vcanvas`;
 }
 
-export type CanvasBlobName =
+type CanvasBlobName =
   | { kind: "base" }
   | { kind: "fold" }
   | { kind: "segment"; firstSeq: number; lastSeq: number };
@@ -109,7 +93,7 @@ async function streamBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Arr
 }
 
 /** Bytes `[start, end)` of a blob. */
-export async function readBlobRange(
+async function readBlobRange(
   s: SpaceStore,
   key: string,
   start: number,
@@ -126,7 +110,7 @@ export async function readBlobRange(
   return bytes;
 }
 
-export interface Span {
+interface Span {
   offset: number;
   length: number;
 }
@@ -353,104 +337,3 @@ export async function writeCanvasBase(
   return { key, size, header, tree, ids, refs, hashByOffset: invertIds(ids) };
 }
 
-/** Ids pinned while building a body twice; the client IDs of live edits are random. */
-const SNAPSHOT_BODY_CLIENT = 1;
-
-function objectFromItem(flat: FlattenedItem): CanvasObject {
-  const object = createObject(flat.id);
-  applyRecord(object, {
-    groups: [{ counter: 1, writer: MIGRATION_WRITER, entries: flat.entries }],
-    body:
-      flat.text !== undefined
-        ? bodyFromMarkdown(flat.text, SNAPSHOT_BODY_CLIENT)
-        : new Uint8Array(0),
-  });
-  return object;
-}
-
-/**
- * Writes a snapshot JSON (`{ shapes, strokes }`) as a base, the one point the
- * server holds a whole canvas: the first pass keeps each record's id, bbox,
- * refs and length, the second builds every record again and streams it.
- */
-export async function writeBaseFromSnapshot(
-  s: SpaceStore,
-  documentId: string,
-  snapshot: { shapes?: unknown; strokes?: unknown },
-  coveredSeq = 0,
-): Promise<CanvasBase> {
-  const items = (value: unknown) =>
-    Array.isArray(value)
-      ? (value as unknown[]).filter(
-          (item): item is Record<string, unknown> =>
-            Boolean(item) &&
-            typeof item === "object" &&
-            typeof (item as { id?: unknown }).id === "string",
-        )
-      : [];
-  const shapes = items(snapshot.shapes);
-  const strokes = items(snapshot.strokes);
-  const shapeById = new Map(shapes.map((shape) => [shape.id as string, shape]));
-  const lookup = (id: string) => {
-    const shape = shapeById.get(id);
-    return shape ? objectFromItem(flattenShape(shape)) : undefined;
-  };
-  const build = (index: number): CanvasObject => {
-    if (index < shapes.length) return objectFromItem(flattenShape(shapes[index]));
-    const stroke = strokes[index - shapes.length];
-    // Strokes rendered in `updatedAt` order and had no `z`.
-    return objectFromItem(
-      flattenStroke({ ...stroke, z: stroke.z ?? stroke.updatedAt ?? 0 }),
-    );
-  };
-
-  const table: {
-    index: number;
-    id: string;
-    bbox: BBox;
-    key: bigint;
-    refs: string[];
-    length: number;
-  }[] = [];
-  let bounds: BBox | null = null;
-  const total = shapes.length + strokes.length;
-  for (let index = 0; index < total; index++) {
-    const object = build(index);
-    const bbox = objectBounds(object, lookup) ?? [0, 0, 0, 0];
-    bounds = unionBBox(bounds, bbox);
-    table.push({
-      index,
-      id: object.id,
-      bbox,
-      key: hilbertKey(bbox),
-      refs: objectRefs(object),
-      length: encodeObjectRecord(objectToRecord(object, bbox, coveredSeq)).length,
-    });
-  }
-  table.sort(compareHilbert);
-
-  async function* records(): AsyncGenerator<Uint8Array> {
-    for (const entry of table) {
-      yield encodeObjectRecord(
-        objectToRecord(build(entry.index), entry.bbox, coveredSeq),
-      );
-    }
-  }
-
-  return writeCanvasBase(
-    s,
-    newBaseKey(documentId),
-    {
-      coveredSeq,
-      bounds: bounds ?? [0, 0, 0, 0],
-      entries: table.map((entry) => ({
-        hash: idHash(entry.id),
-        refHashes: entry.refs.map(idHash),
-        bbox: entry.bbox,
-        key: entry.key,
-        length: entry.length,
-      })),
-    },
-    records(),
-  );
-}

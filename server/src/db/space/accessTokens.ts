@@ -20,7 +20,7 @@ import { listUserSpaces } from "./spaces.ts";
 /** Ten years: long enough for any standing credential, short enough to expire. */
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
 
-export interface CreateAccessTokenOptions {
+interface CreateAccessTokenOptions {
   name: string;
   resourceType: ResourceType;
   resourceId: string;
@@ -30,7 +30,7 @@ export interface CreateAccessTokenOptions {
 }
 
 /** What a token is scoped to, as the API reports it. */
-export interface TokenResource {
+interface TokenResource {
   resourceType: string;
   resourceId: string;
   userId: string | null;
@@ -40,7 +40,7 @@ export interface TokenResource {
 }
 
 /** Token metadata as the API reports it, without the secret. */
-export interface AccessTokenSummary {
+interface AccessTokenSummary {
   id: string;
   name: string | null;
   expiresAt: Date | null;
@@ -171,30 +171,6 @@ export async function createAccessToken(
 }
 
 /**
- * Re-scope a token, or change what it grants.
- *
- * @example
- * ```ts
- * await grantTokenAccess(store, "token_abc123", ResourceType.DOCUMENT, "doc456", "editor");
- * ```
- */
-export async function grantTokenAccess(
-  s: SpaceStore,
-  tokenId: string,
-  resourceType: ResourceType,
-  resourceId: string,
-  permission: string,
-  actorUserId?: string,
-): Promise<boolean> {
-  return invoke<boolean>(
-    s,
-    "access.grantTokenAccess",
-    { tokenId, resourceType, resourceId, permission },
-    actorUserId ? { userId: actorUserId } : undefined,
-  );
-}
-
-/**
  * The resource a token is scoped to, at the level it was granted. That level is
  * a ceiling, so this can read higher than the token's effective authority.
  */
@@ -317,7 +293,7 @@ export async function hasCredentialGrant(
  * The tokens this user minted in this space. Tokens issued by anyone else stay
  * out: this is the issuer's own listing, not the space's.
  */
-export async function listAccessTokensCreatedBy(
+async function listAccessTokensCreatedBy(
   s: SpaceStore,
   userId: string,
 ): Promise<AccessTokenSummary[]> {

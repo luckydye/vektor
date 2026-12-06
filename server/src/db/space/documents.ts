@@ -14,8 +14,18 @@ import {
   storedPropertyKey,
 } from "#documents/properties.ts";
 import { allowsChildDocumentType } from "#documents/types.ts";
-import type { DocumentWriteOutcome, DocumentWriteResult } from "./changeSeq.ts";
-import type { StoredDocumentContent } from "./documentContent.ts";
+
+export interface StoredDocumentContent {
+  documentId: string;
+  content: string;
+  contentKey: string | null;
+}
+
+export type DocumentWriteResult = { ok: true; changeSeq: number } | { ok: false };
+
+type DocumentWriteOutcome<T> =
+  | { ok: true; document: T }
+  | { ok: false; reason: "missing" | "conflict" };
 
 export interface DocumentWithProperties {
   id: string;
@@ -42,17 +52,6 @@ export interface DocumentWithProperties {
   fileSize?: number;
 }
 
-export async function generateUniqueSlug(
-  s: SpaceStore,
-  baseTitle: string,
-  excludeDocumentId?: string,
-): Promise<string> {
-  return invoke<string>(s, "documents.generateUniqueSlug", {
-    title: baseTitle,
-    excludeId: excludeDocumentId,
-  });
-}
-
 export type PropertyInit =
   | string
   | string[]
@@ -62,7 +61,7 @@ export type PropertyInit =
 
 export class InvalidDocumentParentError extends Error {}
 
-export interface CreateDocumentOptions {
+interface CreateDocumentOptions {
   properties?: Record<string, PropertyInit>;
   parentId?: string | null;
   type?: string;
@@ -75,7 +74,7 @@ export interface CreateDocumentOptions {
  * Enforce the generic parent document's child-type policy before creating or
  * reparenting a document.
  */
-export async function assertDocumentCanParent(
+async function assertDocumentCanParent(
   s: SpaceStore,
   parentId: string,
   childType: string | null | undefined,
@@ -367,17 +366,17 @@ export async function deleteDocument(
 }
 
 // Cursor encodes the (updatedAt, id) position of the last returned document.
-export function encodeListCursor(updatedAt: Date, id: string): string {
+function encodeListCursor(updatedAt: Date, id: string): string {
   return encodeSeekCursor(updatedAt.getTime(), id);
 }
 
-export function decodeListCursor(cursor: string): { updatedAt: Date; id: string } | null {
+function decodeListCursor(cursor: string): { updatedAt: Date; id: string } | null {
   const pos = decodeSeekCursor(cursor, "string");
   if (!pos) return null;
   return { updatedAt: new Date(pos.t), id: pos.id as string };
 }
 
-export interface DocumentSort {
+interface DocumentSort {
   /** Property key, matched case-insensitively like columns merge their keys. */
   key: string;
   order: "asc" | "desc";
@@ -563,7 +562,7 @@ export async function getDocumentChildren(
   return toDocumentListing(listing);
 }
 
-export interface BreadcrumbItem {
+interface BreadcrumbItem {
   id: string;
   slug: string;
   title: string;

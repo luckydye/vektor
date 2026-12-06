@@ -62,7 +62,7 @@ export interface AuditDetails {
   parentRev?: number | null;
 }
 
-export interface CreateAuditLogParams {
+interface CreateAuditLogParams {
   spaceId?: string;
   docId: string;
   revisionId?: number;

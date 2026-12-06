@@ -6,7 +6,7 @@
 
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { StoredDocumentContent } from "./documentContent.ts";
+import type { StoredDocumentContent } from "./documents.ts";
 
 export interface CanvasSnapshot {
   version: 1;

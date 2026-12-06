@@ -365,6 +365,14 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "documents.nextChangeSeq" => json!(next_change_seq(space.store()).await?),
+        "documents.deleteSpilledContent" => {
+            vektor_core::documents::stored_content::delete_spilled_content(
+                space.store(),
+                args.str("contentKey")?,
+            )
+            .await?;
+            Value::Null
+        }
         "documents.deleteRow" => json!(
             delete_document_row(space.store(), args.str("id")?, expected(args)?.as_deref()).await?
         ),

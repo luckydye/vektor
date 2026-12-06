@@ -80,7 +80,7 @@ export const document = sqliteTable("document", {
   currentRev: integer("current_rev").default(0).notNull(),
   publishedRev: integer("published_rev"),
   /**
-   * The document's entity tag; see `#db/space/changeSeq.ts`. Not `currentRev`,
+   * The document's entity tag; see `DocumentWriteResult`. Not `currentRev`,
    * which a property patch, a publish or a move all leave alone.
    */
   changeSeq: integer("change_seq").notNull().default(0),
