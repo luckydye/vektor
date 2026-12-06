@@ -169,6 +169,18 @@ impl Platform {
         self.open_at(space_id, &location).await
     }
 
+    pub async fn open_space_at(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceStore> {
+        if let Some(store) = self.state.cached(space_id) {
+            return Ok(store);
+        }
+        let lock = self.state.open_lock(space_id);
+        let _guard = lock.lock().await;
+        if let Some(store) = self.state.cached(space_id) {
+            return Ok(store);
+        }
+        self.open_at(space_id, location).await
+    }
+
     pub async fn create_space_store(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceStore> {
         let lock = self.state.open_lock(space_id);
         let _guard = lock.lock().await;

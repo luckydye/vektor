@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::space::audit_logs::{create_audit_log, AuditDetails, AuditEvent, CreateAuditLogParams};
@@ -53,7 +54,8 @@ impl PropertyRow {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PatchDocumentPropertiesResult {
     pub slug: Option<String>,
     pub conflict: bool,

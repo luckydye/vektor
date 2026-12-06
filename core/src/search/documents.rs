@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::db::{and_conditions, Row, SpaceStore};
@@ -134,12 +134,16 @@ fn file_search_result(f: &FileRow, rank: f64, snippet: String) -> SearchResult {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DocumentIndexSource {
     pub content: String,
     pub properties: Vec<PropertyRow>,
     pub files: Vec<FileRow>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DocumentIndex {
     pub search_text: String,
     pub search_embedding: String,

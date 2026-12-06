@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use crate::digest::sha256_hex;
 
 use crate::space::audit_logs::{create_audit_log, AuditDetails, AuditEvent, CreateAuditLogParams};
@@ -79,14 +79,16 @@ impl Revision {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum RevisionKind {
     Save,
     Checkpoint,
     Restore,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct CreateRevisionOptions {
     pub message: Option<String>,
     pub parent_rev: Option<i64>,
@@ -496,7 +498,8 @@ pub async fn get_canvas_revision_base_key(
     Ok(if is_canvas_base_key(&key) { Some(key) } else { None })
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RestoredRevision {
     pub revision: Revision,
     pub content: String,
