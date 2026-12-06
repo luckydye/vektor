@@ -1,11 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Freezes the OpenAPI document — the route registries plus each handler's own
- * doc comments — into `generated/openapi.ts`, embedded in the compiled binary
- * the same way `build.ts` embeds the client assets. Run by `task compile` while
- * the route files still exist as plain source, and in-process by `server.ts`
- * whenever it starts from source.
- */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gitRoutes } from "#api/gitRoutes.ts";

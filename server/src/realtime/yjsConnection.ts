@@ -1,8 +1,3 @@
-/**
- * The Yjs half of one realtime connection: the rooms it joined, which of those
- * it may write to, and the frames that carry document state.
- */
-
 import * as Y from "yjs";
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
@@ -41,7 +36,6 @@ interface JoinedRoom {
   generation: string;
 }
 
-/** Avoid an ACL query for every Yjs update while bounding stale writes. */
 export const ROOM_AUTH_TTL_MS = 5_000;
 
 const aclVersions = new Map<string, number>();
@@ -54,7 +48,6 @@ export function aclVersion(spaceId: string): number {
   return aclVersions.get(spaceId) ?? 0;
 }
 
-/** A document room's access for `userId`, retried when an ACL event lands during the query. */
 export async function authorizeDocumentRoom(
   platform: Platform,
   spaceId: string,
@@ -140,7 +133,6 @@ function decodeStateVector(encoded: string | undefined): Uint8Array | null {
   }
 }
 
-/** Tracks the Yjs rooms belonging to one realtime connection. */
 export class YjsConnection {
   private readonly joinedRooms = new Map<string, JoinedRoom>();
 
@@ -151,7 +143,6 @@ export class YjsConnection {
     private readonly websocket: RealtimeSocket,
   ) {}
 
-  /** Handles a Yjs frame and returns whether the frame was recognized. */
   async handle(type: WsMsgType, payload: Uint8Array): Promise<boolean> {
     if (type === WsMsgType.YjsJoin) {
       const join = wsDecodeJson<YjsJoinPayload>(payload);
@@ -200,8 +191,6 @@ export class YjsConnection {
       documentId,
     );
     if (access !== "edit" && access !== "view") {
-      // The client rejects the pending join on this, so the message is one a
-      // person reads in a toast rather than a status word.
       this.websocket.send(
         wsEncode(WsMsgType.Error, {
           message: "You do not have access to this document",
@@ -217,7 +206,6 @@ export class YjsConnection {
     try {
       doc = await ensureRoomDoc(this.platform, this.spaceId, documentId);
     } catch (error) {
-      // Answered as a failed join, so the client stops waiting instead of reading a generic frame error.
       appLogger.error("Failed to load a document into its room", {
         error,
         spaceId: this.spaceId,
@@ -232,13 +220,8 @@ export class YjsConnection {
       );
       return;
     }
-    // `close()` only visits rooms in `joinedRooms`, which this join has not
-    // reached yet, so a socket that dropped during the load would stay in
-    // `clients` forever and pin the room and its document.
     if (this.websocket.readyState !== 1) return;
 
-    // Re-read: the room this started from may have been dropped while the
-    // document loaded, and updates only reach the one that is registered now.
     const room = getRoom(this.spaceId, documentId);
     const staleGeneration =
       clientGeneration !== undefined && clientGeneration !== room.generation;
@@ -262,8 +245,6 @@ export class YjsConnection {
       generation: room.generation,
     });
 
-    // The acknowledgement precedes the state frame. The client uses both as a
-    // barrier before flushing edits accumulated while its socket was down.
     this.websocket.send(
       wsEncode(WsMsgType.YjsJoined, {
         documentId,
@@ -287,8 +268,6 @@ export class YjsConnection {
 
   private async applyUpdate(documentId: string, update: Uint8Array): Promise<void> {
     const roomKey = `${this.spaceId}:${documentId}`;
-    // Only editors may mutate the room. A viewer's update is dropped — a
-    // read-only client should never produce one anyway.
     let joined = this.joinedRooms.get(roomKey);
     if (!joined) return;
 
@@ -301,9 +280,6 @@ export class YjsConnection {
     if (!joined?.canEdit) return;
 
     const room = yRooms.get(roomKey);
-    // A room can only change generation after the old one has no clients, but
-    // keep the invariant local: a stale socket may never write into a rebuilt
-    // transient document.
     if (!room?.doc || room.writeBlocked || joined.generation !== room.generation) return;
 
     tracedSync("yjs.applyUpdate", () =>
@@ -332,11 +308,9 @@ export class YjsConnection {
       documentId,
     );
 
-    // A concurrent pass may already have evicted the room.
     const joined = this.joinedRooms.get(roomKey);
     if (!joined) return undefined;
 
-    // A failed ACL read is not a revocation.
     if (access === "unknown") {
       appLogger.warn("Could not re-authorize a realtime room; keeping the verdict", {
         spaceId: this.spaceId,

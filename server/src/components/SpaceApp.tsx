@@ -124,12 +124,6 @@ export function SpaceApp(props: Props) {
 
   const [showOrganizationTour, setShowOrganizationTour] = createSignal(false);
 
-  /**
-   * Offers the organizing tour the first time this browser can actually organize.
-   *
-   * An effect rather than a line in `onMount` because the role is not always known
-   * at mount: without the SSR prop, or on a mid-session promotion, it arrives later.
-   */
   let offeredOrganizationTour = false;
   createEffect(() => {
     if (offeredOrganizationTour || !hasMounted()) return;
@@ -175,7 +169,6 @@ export function SpaceApp(props: Props) {
     if (idle) idle(() => void registerDocumentElements(), { timeout: 1500 });
     else setTimeout(() => void registerDocumentElements(), 200);
 
-    // WKWebView (the iOS app) has no service workers.
     navigator.serviceWorker?.register("/sw.js").catch(console.error);
 
     for (const [shortcut, actions] of Object.entries(shortcuts)) {
@@ -239,7 +232,6 @@ export function SpaceApp(props: Props) {
         class="relative mx-auto origin-top overflow-x-clip transition-colors md:transition-none"
         style={{
           ...layoutStyle(),
-          // Matches the page's brightness filter so the gap around the scaled page blends in.
           background:
             drawerReveal.progress() === 0
               ? undefined
@@ -254,8 +246,6 @@ export function SpaceApp(props: Props) {
               drawerReveal.progress() === 0
                 ? undefined
                 : `scale(${1 - drawerReveal.progress() * 0.05})`,
-            // Recedes around the viewport's centre, not the scrolled page's. Also set at
-            // progress 0, so the closing transition shrinks back around the same point.
             "transform-origin": isServer
               ? undefined
               : `50% ${window.scrollY + window.innerHeight / 2}px`,
@@ -263,7 +253,8 @@ export function SpaceApp(props: Props) {
               drawerReveal.progress() === 0
                 ? undefined
                 : `brightness(${1 - drawerReveal.progress() * 0.3})`,
-            "will-change": drawerReveal.progress() === 0 ? undefined : "transform, filter",
+            "will-change":
+              drawerReveal.progress() === 0 ? undefined : "transform, filter",
             transition: drawerReveal.isDragging() ? "none" : undefined,
           }}
         >
@@ -285,7 +276,7 @@ export function SpaceApp(props: Props) {
           </Show>
         </div>
 
-        {/* Content scrolls under the status bar, so it gets a backdrop that recedes with the page. */}
+        {}
         <div
           class="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-neutral-10 md:hidden"
           style={{
@@ -304,7 +295,6 @@ export function SpaceApp(props: Props) {
         <DocumentOrganizationTour
           show={showOrganizationTour()}
           onUpdateShow={(value) => {
-            // Dismissal is the only way out, so this is where "seen" is recorded.
             if (!value) markOrganizationTourSeen();
             setShowOrganizationTour(value);
           }}

@@ -29,7 +29,6 @@ export interface CommentBubbleHandle {
   }>;
   handleMoveThread: (payload: { reference: string; y: number }) => Promise<void>;
   handleThreadReposition: () => void;
-  /** Which thread is open, so its bubble can render as the selected one. */
   activeReference: () => string | null;
 }
 
@@ -45,20 +44,12 @@ interface Props {
 const EDGE_THRESHOLD_PX = 60;
 const COMMENT_BUBBLE_PROXIMITY_PX = 20;
 const THREAD_GAP_PX = 8;
-// Clears the image resize handle, which overhangs the document edge by 20px.
 const ADD_BUBBLE_GAP_PX = 28;
 const ADD_BUBBLE_SIZE_PX = 32;
 const VIEWPORT_MARGIN_PX = 8;
 const ADD_BUBBLE_REACH_PX = 12;
 const HIDE_GRACE_MS = 400;
 
-/**
- * Where an element sits in layout, ignoring any transform on it.
- *
- * A bubble carries a press squish and a drag lift, and `getBoundingClientRect`
- * reports the painted box: anchoring to that pins the panel to whichever frame
- * of the animation was current, and it shifts as soon as anything re-measures.
- */
 function layoutOrigin(el: HTMLElement): { top: number; left: number } {
   const parent = el.offsetParent as HTMLElement | null;
   if (!parent) {
@@ -72,17 +63,11 @@ function layoutOrigin(el: HTMLElement): { top: number; left: number } {
   };
 }
 
-/**
- * Holds a panel inside the viewport: it keeps the anchor it was given while it
- * fits, and rides up by exactly the overflow when it does not.
- */
 function useViewportFit() {
   const [height, setHeight] = createSignal(0);
 
   const ref = (el: HTMLElement) => {
     if (typeof ResizeObserver === "undefined") return;
-    // Measured rather than assumed: a thread grows as replies arrive, and the
-    // clamp has to follow it without waiting for a scroll or resize event.
     const observer = new ResizeObserver(() => setHeight(el.offsetHeight));
     observer.observe(el);
     onCleanup(() => observer.disconnect());
@@ -281,7 +266,7 @@ export function CommentBubble(props: Props) {
   function handleDocumentPointerMove(e: PointerEvent) {
     if (e.pointerType === "touch") return;
 
-    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
+    const docView = props.documentView;
     if (!docView || activeReference() || addingCommentY() !== null) {
       hideAddBubble();
       return;
@@ -306,8 +291,7 @@ export function CommentBubble(props: Props) {
   }
 
   function isNearAddBubble(x: number, y: number) {
-    // Reach back to the document edge so the gap the cursor crosses stays live.
-    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
+    const docView = props.documentView;
     const docRight = docView?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY;
     return (
       x >= Math.min(docRight, bubbleX() - ADD_BUBBLE_REACH_PX) &&
@@ -323,14 +307,14 @@ export function CommentBubble(props: Props) {
       cancelHide();
       return;
     }
-    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
+    const docView = props.documentView;
     if (docView && !e.composedPath().includes(docView)) hideAddBubble();
   }
 
   function handleAddComment() {
     setAddingCommentY(bubbleY());
     setAddingCommentX(bubbleX());
-    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
+    const docView = props.documentView;
     const docTop = docView ? docView.getBoundingClientRect().top : 0;
     setAddingCommentRef(String(Math.max(0, Math.round(bubbleY() - docTop))));
     hideAddBubble();
@@ -355,7 +339,7 @@ export function CommentBubble(props: Props) {
   }
 
   function removeCommentAnchorMark(reference: string) {
-    const editor = props.editor; // solid-reactivity-ok: handler, re-reads per call
+    const editor = props.editor;
     if (!editor || editor.isDestroyed) return;
     const match = reference.match(/\[data-comment-id="([^"]+)"\]/);
     if (!match) return;
@@ -396,7 +380,7 @@ export function CommentBubble(props: Props) {
   }
 
   createEffect(() => {
-    const docView = props.documentView; // solid-reactivity-ok: effect re-runs and rebinds when it changes
+    const docView = props.documentView;
     if (!docView) return;
     docView.addEventListener("pointermove", handleDocumentPointerMove);
     docView.addEventListener("pointerleave", scheduleHideAddBubble);

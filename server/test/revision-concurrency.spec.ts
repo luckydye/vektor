@@ -1,20 +1,3 @@
-/**
- * One revision number per revision, however many saves race for it.
- *
- * `createRevision` used to read `max(rev)`, compress the snapshot, and only then
- * insert — so every concurrent save of a document read the same number and
- * stored a row at it (issue #165). Fifteen saves answered 200 and fourteen were
- * lost, and `currentRev`/`publishedRev` addressed several rows at once.
- *
- * The number is what these specs pin, not how many rows a race leaves. Whether
- * a save takes a new number or overwrites the previous one turns on a read that
- * another save's insert can beat, so the count moves with the runtime's
- * scheduling — bun 1.3 left fifteen rows where 1.4 leaves one.
- *
- * Runs against a file-backed space database, not `VEKTOR_IN_MEMORY_DB`: the
- * point is what the real driver does when writes overlap.
- */
-
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteSpace } from "#db/space/spaces.ts";
@@ -70,7 +53,6 @@ async function createDocument(title: string): Promise<string> {
   return (await response.json()).document.id;
 }
 
-/** Fires `count` saves without awaiting any of them in between. */
 function concurrentSaves(id: string, count: number): Promise<Response[]> {
   return Promise.all(
     Array.from({ length: count }, (_, index) =>
@@ -127,16 +109,8 @@ describe("concurrent saves of one document", () => {
       }),
     );
 
-    // How many rows fifteen racing saves leave is not fixed: `createRevision`
-    // reads the last revision, then decides whether to overwrite it, so a save
-    // whose read lands after another's insert coalesces into it instead of
-    // taking a number. Fifteen rows and one are both legal outcomes, and which
-    // one appears comes down to how the runtime interleaves the reads.
     const revs = await revisionNumbers(id);
     expect(revs.length).toBeGreaterThan(0);
-    // What must hold either way: a number addresses one row. The old allocation
-    // read `max(rev)` in JavaScript, so every save claimed the same number and
-    // answered 200 while fourteen rows were lost behind the one that remained.
     expect(new Set(revs).size).toBe(revs.length);
     expect(new Set(reported).size).toBeLessThanOrEqual(revs.length);
     for (const rev of reported) expect(revs).toContain(rev);
@@ -151,8 +125,6 @@ describe("concurrent saves of one document", () => {
     expect((await documentMeta(id)).currentRev).toBe(Math.max(...revs));
   });
 
-  // Saves inside the three-hour window coalesce into the revision already
-  // there, so racing ones overwrite each other instead of each taking a number.
   it("coalesces racing saves into the revision they all overwrite", async () => {
     const id = await createDocument("Racing overwrites");
 
@@ -174,8 +146,6 @@ describe("concurrent saves of one document", () => {
     expect(reported).toEqual(Array.from({ length: 10 }, () => rev));
     expect(await revisionNumbers(id)).toEqual([rev]);
     expect((await documentMeta(id)).currentRev).toBe(rev);
-    // Whichever update landed last owns the row whole: one save's body under
-    // its own checksum, never one save's content beside another's.
     const content = await revisionContent(id, rev);
     expect(content).toMatch(/^<p>save \d<\/p>$/);
     const [stored] = await revisionRows(id);

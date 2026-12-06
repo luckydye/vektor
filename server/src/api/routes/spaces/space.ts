@@ -30,14 +30,6 @@ import {
   validateSpacePreferences,
 } from "#utils/spacePreferences.ts";
 
-/**
- * Read one space
- *
- * @tag Spaces
- * @jobToken
- * @response #/components/schemas/Space
- * @note A job gets the space without `userRole` and `userPreferences`.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -70,12 +62,6 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to get space");
 
-/**
- * Update a space
- *
- * @tag Spaces
- * @body
- */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -112,10 +98,6 @@ export const PATCH: ApiRouteHandler = (context) =>
         throw badRequestResponse(`aiWeeklyTokenLimit cannot exceed ${maxLimit}`);
       }
 
-      // Preferences are open, so the role follows what is being written rather
-      // than the fact that something is: a preference in a namespace that decides
-      // something space-wide takes that namespace's role, a member's own takes
-      // `VIEWER`, and everything else is an editor's to change.
       const { space: spacePreferences, user: userPreferences } = splitPreferencesByScope(
         validated.preferences ?? {},
       );
@@ -136,17 +118,12 @@ export const PATCH: ApiRouteHandler = (context) =>
       }
       const store = await openSpaceStore(context.var.platform, spaceId);
 
-      // A write of nothing but the member's own preferences does not touch the
-      // space: `updateSpace` would restamp its `updatedAt` and reindex it, which
-      // is not something storing one's own sidebar state should do.
       const writesSpace = updatesMetadata || Object.keys(spacePreferences).length > 0;
       const updated = writesSpace
         ? await updateSpace(
             store,
             hasName ? name : space.name,
             hasSlug ? slug : space.slug,
-            // Only the space's own half — `updateSpace` writes the rows with no
-            // user, and a member's preferences are not the space's to hold.
             spacePreferences,
           )
         : space;
@@ -160,9 +137,6 @@ export const PATCH: ApiRouteHandler = (context) =>
       return jsonResponse({
         ...updated,
         userRole: await getUserSpaceRole(store.platform, updated, user.id),
-        // Set on every response carrying a space, for the same reason `userRole`
-        // is: the client caches spaces by id, and a response that omits it
-        // overwrites what the last one established.
         userPreferences: await getUserPreferences(store, user.id),
       });
     },
@@ -180,11 +154,6 @@ export const PATCH: ApiRouteHandler = (context) =>
     },
   );
 
-/**
- * Delete a space and everything in it
- *
- * @tag Spaces
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -197,9 +166,6 @@ export const DELETE: ApiRouteHandler = (context) =>
         user.id,
         Permission.OWNER,
       );
-      // `?purge=1` skips the retention window: the delete a data subject request
-      // asks for, where keeping a recoverable copy for 30 days is the thing being
-      // objected to. Owner-only, like the delete it strengthens.
       const purge = new URL(context.req.url).searchParams.get("purge");
       await deleteSpace(context.var.platform, spaceId, {
         purge: purge === "1" || purge === "true",
@@ -209,8 +175,6 @@ export const DELETE: ApiRouteHandler = (context) =>
     {
       fallbackMessage: "Failed to delete space",
       onError: (error) =>
-        // The space is deleted; only the reclaim failed. Saying "failed to
-        // delete" would send the caller to retry a delete that already happened.
         error instanceof SpacePurgeFailedError
           ? errorResponse(error.message, 500)
           : undefined,

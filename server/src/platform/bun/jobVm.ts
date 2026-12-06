@@ -14,26 +14,19 @@ import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import type { JobVm } from "#platform/platform.ts";
 import { runScriptVm } from "./vm.ts";
 
-/**
- * The document-conversion tools the image installs; one that does not ship
- * would be admitted the day it does. Nodes offer the same set.
- */
 export const JOB_EXEC_ALLOWLIST: ReadonlySet<string> = new Set([
   "htmlq",
   "pandoc",
   "rsvg-convert",
 ]);
 
-/** Wall-clock ceiling for one subprocess. */
 const EXEC_TIMEOUT_MS = 5 * 60 * 1000;
 
-/** True when an already-resolved path is the scratch root or sits under it. */
 function isInside(root: string, resolved: string): boolean {
   const rel = relative(root, resolved);
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 }
 
-/** A private directory per run, created on first use and removed at dispose. */
 class Scratch {
   root: string | null = null;
 
@@ -42,7 +35,6 @@ class Scratch {
     return this.root;
   }
 
-  /** Resolve a guest-supplied path, refusing anything outside the scratch root. */
   async resolve(rawPath: unknown): Promise<string> {
     const root = await this.dir();
     const requested = String(rawPath ?? "");
@@ -56,19 +48,8 @@ class Scratch {
     return resolved;
   }
 
-  /**
-   * Vet one `exec` argument. Allowlisting the binary keeps guest input from
-   * becoming a command, but the converters take input and output paths, so an
-   * unchecked argument would read or write anywhere the server process can —
-   * every argument is treated as a candidate location and has to resolve inside
-   * the scratch tree, which ordinary flags and values do unchanged.
-   */
   async assertArgAllowed(cwd: string, arg: string): Promise<void> {
     const root = await this.dir();
-    // Unwrapping only, and only ever narrowing: `--flag=value` and `@argfile`
-    // hide a path one level in, and a flag's value may be a `:`-separated
-    // search path. An argument that matches neither shape is checked whole,
-    // which is the stricter reading, so a missed shape cannot pass a path.
     const flag = /^-{1,2}[^=]*=/.exec(arg);
     const candidates = flag
       ? arg.slice(flag[0].length).split(":")
@@ -76,12 +57,6 @@ class Scratch {
 
     for (const candidate of candidates) {
       if (!candidate) continue;
-      // Both decisions are a parser's, not a pattern's. A URL names a location
-      // no path check would see — `file:///etc/passwd`, and gio and libreoffice
-      // answer to schemes not worth enumerating — and the URL parser sees
-      // through the tabs, newlines and leading spaces a pattern trips over. The
-      // slash keeps CSS selectors out of it: `a:hover` parses as a URL, and
-      // htmlq takes selectors as arguments.
       if (candidate.includes("/") && URL.canParse(candidate)) {
         throw new Error(`exec: argument "${arg}" names a URL, not a scratch path`);
       }
@@ -105,7 +80,6 @@ function scratchCapabilities(
   signal?: AbortSignal,
 ): CapabilityTable {
   return {
-    // ── scratch filesystem ───────────────────────────────────────────────────
     scratchRead: (async (path: unknown) => {
       const file = await scratch.resolve(path);
       const info = await stat(file);
@@ -144,13 +118,6 @@ function scratchCapabilities(
       return null;
     }) as never,
 
-    // ── tools ────────────────────────────────────────────────────────────────
-    /**
-     * Run one of a fixed set of conversion tools. The command must be an
-     * allowlisted name and no shell is involved, so guest input cannot become a
-     * command; every argument is confined to the scratch tree, so it cannot
-     * become a path to another tenant's data either.
-     */
     exec: (async (rawCommand: unknown, rawArgs: unknown, rawOptions: unknown) => {
       const command = String(rawCommand ?? "");
       if (!execAllowlist.has(command)) {
@@ -171,7 +138,6 @@ function scratchCapabilities(
             maxBuffer: MAX_PAYLOAD_BYTES,
             encoding: "buffer",
             signal,
-            // No inherited environment: tools get a clean, minimal one.
             env: { PATH: process.env.PATH ?? "", HOME: cwd, LANG: "C.UTF-8" },
           },
           (error, stdout, stderr) => {
@@ -191,16 +157,7 @@ function scratchCapabilities(
   };
 }
 
-/**
- * The Boa VM from the native exec addon, with a private scratch directory per run.
- */
-export function createBoaJobVm(options: {
-  /**
-   * Binaries a job may run: fixed names, never a path and never guest-supplied,
-   * so `exec` is a door to specific tools rather than to the shell.
-   */
-  execAllowlist: ReadonlySet<string>;
-}): JobVm {
+export function createBoaJobVm(options: { execAllowlist: ReadonlySet<string> }): JobVm {
   return {
     run({ script, inputs, capabilities, onLog, timeoutMs, signal }) {
       return runScriptVm({

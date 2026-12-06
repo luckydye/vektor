@@ -1,10 +1,3 @@
-/**
- * The Vektor MCP tool surface: the tool catalogue plus the HTTP calls that back
- * it. Shared by two consumers — the in-app agent loop (`#agent/core.ts`), which
- * calls the tools directly, and the CLI's stdio MCP server (`#cli/mcp.ts`),
- * which wraps them in JSON-RPC. Nothing here knows about JSON-RPC.
- */
-
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { appOfPrincipal } from "#acl/apps.ts";
@@ -25,13 +18,10 @@ type McpTool = {
   };
 };
 
-/** A tool result the model looks at rather than reads, kept as an upload. */
 export type ToolImage = {
   kind: "image";
   mediaType: "image/png";
-  /** Base64; for the current request only. */
   data: string;
-  /** The upload holding it, so a stored conversation can reload it. */
   key: string;
   description: string;
 };
@@ -44,7 +34,6 @@ export function isToolImage(value: unknown): value is ToolImage {
   );
 }
 
-/** A space the agent may work in, with the token for acting there. */
 export type AgentSpace = { id: string; name: string; jobToken: string };
 
 export type VektorMcpConfig = {
@@ -54,12 +43,7 @@ export type VektorMcpConfig = {
   accessToken?: string;
   documentId?: string;
   connectedProviders?: string[];
-  /** Every space the agent works in, `spaceId` included; set only when there are several. */
   spaces?: AgentSpace[];
-  /**
-   * Whether this process shares the agent's filesystem — the node's stdio MCP
-   * server does, the server's own processes do not.
-   */
   localFiles?: boolean;
 };
 
@@ -82,7 +66,6 @@ export function expectString(
   options: { optional?: boolean } = {},
 ): string | undefined {
   const value = args[key];
-  // Models without strict schemas fill unused optional fields with "".
   if (value === undefined || value === null || (options.optional && value === "")) {
     if (options.optional) {
       return undefined;
@@ -177,7 +160,6 @@ async function apiRequest(
   return text;
 }
 
-/** The raw response of an API call, thrown when it failed. */
 async function apiResponse(
   config: VektorMcpConfig,
   path: string,
@@ -212,28 +194,16 @@ async function apiResponse(
   return response;
 }
 
-/**
- * The principal a turn's job token carries, or null when it carries none. Only
- * decides which tools are offered: nothing is granted on it.
- */
 function jobPrincipal(config: VektorMcpConfig): string | null {
   if (!config.jobToken) return null;
   return readJobTokenClaims(config.jobToken)?.user_id ?? null;
 }
 
-/**
- * The channel whose bot a turn runs as; null for any other caller. A channel
- * bot's role and owner live in its channel, so the tools that read them need it.
- */
 function botChannelOf(config: VektorMcpConfig): string | null {
   const principal = jobPrincipal(config);
   return principal ? channelOfBotPrincipal(principal) : null;
 }
 
-/**
- * Whether this turn acts as something that manages bots: a bot in its own
- * channel, or a server app with no channel of its own, such as the Discord bot.
- */
 function managesBots(config: VektorMcpConfig): boolean {
   const principal = jobPrincipal(config);
   if (!principal) return false;
@@ -243,7 +213,6 @@ function managesBots(config: VektorMcpConfig): boolean {
 export async function listTools(config: VektorMcpConfig): Promise<McpTool[]> {
   const tools = await listSpaceTools(config);
   if (!config.spaces) return tools;
-  // Every tool acts in one space; with several, each call names which.
   return tools.map((tool) => ({
     ...tool,
     inputSchema: {
@@ -259,7 +228,6 @@ export async function listTools(config: VektorMcpConfig): Promise<McpTool[]> {
   }));
 }
 
-/** Files larger than this are too much to read into memory for one upload. */
 const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
 
 async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
@@ -707,8 +675,6 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
         required: ["chatId"],
       },
     },
-    // The schedule routes need a signed-in user; a job token is rejected, so the
-    // in-app agent never sees tools it cannot call.
     {
       name: "create_agent_trigger",
       description:
@@ -977,8 +943,6 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
           },
         ] satisfies McpTool[])),
     ...(() => {
-      // Providers are contributed by installed extensions, so the enum is the
-      // set this user has actually connected — there is no built-in list.
       const providers = config.connectedProviders ?? [];
       if (providers.length === 0) return [];
       return [
@@ -1030,7 +994,6 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
   ];
 }
 
-/** The config for acting in `spaceId`, one of the spaces `config` may work in. */
 function spaceConfig(config: VektorMcpConfig, spaceId: unknown): VektorMcpConfig {
   const space = config.spaces?.find((candidate) => candidate.id === spaceId);
   if (!space) {
@@ -1070,7 +1033,6 @@ export async function uploadFile(
   });
 }
 
-/** Bytes of an upload in the space, read with the agent's own access. */
 async function readUpload(config: VektorMcpConfig, upload: string): Promise<Buffer> {
   const path = upload.includes("/uploads/")
     ? new URL(upload, config.apiUrl).pathname
@@ -1079,7 +1041,6 @@ async function readUpload(config: VektorMcpConfig, upload: string): Promise<Buff
   return Buffer.from(await response.arrayBuffer());
 }
 
-/** One commit to a repository document; uploads are read here and sent as bytes. */
 export async function commitFiles(
   config: VektorMcpConfig,
   args: Record<string, unknown>,
@@ -1136,12 +1097,6 @@ export async function installExtension(
   });
 }
 
-/** The fields a listing needs: full records are ~800 characters each and crowd out the page. */
-/**
- * A listing is pointers: the title, and other properties only when asked for by name. `request` also
- * drops what the caller already knows: the parent it asked for, and the
- * snippet, which without a query is only the start of the raw body.
- */
 function summarizeDocument(
   doc: Record<string, unknown>,
   request: { parentId?: string; hasQuery: boolean; properties?: string[] },
@@ -1154,7 +1109,6 @@ function summarizeDocument(
     type: doc.type ?? "document",
     parentId: request.parentId ? undefined : (doc.parentId ?? undefined),
     updatedAt: doc.updatedAt,
-    // `title` stays a property, the shape the REST API, read_document and workflow scripts use.
     properties: Object.fromEntries(
       Object.entries(doc.properties as Record<string, unknown>).filter(([key]) =>
         wanted.has(key.toLowerCase()),
@@ -1165,12 +1119,10 @@ function summarizeDocument(
   };
 }
 
-/** Whether a property key is app-internal (`_schema`, `_kanban`, …) rather than content. */
 function isHiddenProperty(key: string): boolean {
   return key.startsWith("_");
 }
 
-/** Drops hidden properties from each document in a response, except the named ones. */
 function hideInternalProperties(response: unknown, requested: string[] = []): unknown {
   if (!response || typeof response !== "object") return response;
   const keep = new Set(requested.map((key) => key.toLowerCase()));
@@ -1193,10 +1145,6 @@ function hideInternalProperties(response: unknown, requested: string[] = []): un
   );
 }
 
-/**
- * A database's columns: its `_schema`, or, when it declares none, the keys its
- * rows hold, as the database view derives them.
- */
 async function databaseColumns(
   config: VektorMcpConfig,
   database: { id: string; properties: Record<string, unknown> },
@@ -1233,7 +1181,6 @@ function expectStringArray(
   return value;
 }
 
-/** A run once it settles or the server's 50 second wait is up, with its log so far. */
 async function awaitWorkflowRun(config: VektorMcpConfig, runId: string) {
   const run = (await apiRequest(
     config,
@@ -1292,9 +1239,6 @@ export async function callTool(
     case "read_document": {
       const documentId = expectString(args, "documentId");
       const rev = expectNumber(args, "rev", { optional: true });
-      // Without an explicit revision, read the live draft content (including
-      // unsaved changes in the collaboration room) so partial edits via
-      // edit_document reference the same state.
       const response = (await apiRequest(
         config,
         `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}${buildQuery(
@@ -1472,7 +1416,6 @@ export async function callTool(
     case "update_document_properties": {
       const documentId = expectString(args, "documentId");
       const properties = expectObject(args, "properties");
-      // The keys being written are the ones the caller asked about.
       return hideInternalProperties(
         await apiRequest(
           config,
@@ -1598,14 +1541,10 @@ export async function callTool(
       );
     }
     case "propose_role_update": {
-      // The call itself is the proposal: it stays in the channel's log, where
-      // the UI shows it for an editor to apply. Nothing is written here.
       const channelId = botChannelOf(config);
       if (!channelId) throw new Error("Only a bot has a role to propose changes to.");
       const rolePrompt = expectString(args, "rolePrompt").trim();
       if (!rolePrompt) throw new Error("rolePrompt must not be empty");
-      // The role as it reads now, so the proposal still shows what it changed
-      // once it has been applied.
       const { session } = (await apiRequest(
         config,
         `/api/v1/spaces/${config.spaceId}/chat/sessions/${encodeURIComponent(channelId)}`,
@@ -1802,7 +1741,6 @@ export async function callTool(
         const value = expectString(args, key, { optional: true });
         if (value) body[key] = value;
       }
-      // A bot watching an event watches its own channel unless told otherwise.
       if (body.topic && !body.sessionId)
         body.sessionId = botChannelOf(config) ?? undefined;
       const match = expectObject(args, "match", { optional: true });
@@ -1857,7 +1795,6 @@ export async function callTool(
           body: JSON.stringify({ method, path, headers, body }),
         },
       )) as { headers: Record<string, string>; body: string };
-      // A JSON body as a string escapes every quote and newline a second time.
       const isJson = response.headers["content-type"]?.includes("json") && response.body;
       return isJson ? { ...response, body: JSON.parse(response.body) } : response;
     }

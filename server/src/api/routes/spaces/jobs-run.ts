@@ -1,20 +1,3 @@
-/**
- * POST /api/v1/spaces/:spaceId/jobs/run
- *
- * Runs a single extension job. jobIds are unique within a space — no extensionId required.
- *
- * Auth: X-Job-Token (job-to-job) OR user session (requires editor role).
- *
- * Body: { jobId: string, inputs?: Record<string, unknown>, stream?: boolean }
- *
- * Default:          runs inline, returns { outputs, logs }
- * Stream (stream:true): SSE stream with events:
- *   data: { type: "log",    message: string }
- *   data: { type: "output", outputs: Record<string, unknown> }
- *   data: { type: "error",  error: string }
- *   data: [DONE]
- */
-
 import { currentAttribution } from "#acl/attribution.ts";
 import { authenticateJobTokenOrSpaceRole, canAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
@@ -34,21 +17,11 @@ import { runJob } from "#jobs/scheduler.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * Run a job
- *
- * `node` runs it on that node (`vektor agent serve`).
- *
- * @tag Jobs
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
 
-      // Auth: job token OR user session
       const auth = await authenticateJobTokenOrSpaceRole(
         context.var.platform,
         context.var.credentials,
@@ -67,7 +40,6 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!jobId) return badRequestResponse("jobId is required");
 
-      // Resolve job across all extensions in the space
       const store = await openSpaceStore(context.var.platform, spaceId);
       const extensions = await listExtensions(store);
       let extensionId: string | undefined;
@@ -83,8 +55,6 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!extensionId || !entry) return badRequestResponse(`Job "${jobId}" not found`);
 
-      // Running a job is using the extension, so it needs the same access as
-      // its assets do. Job tokens are delegated by a job that already ran.
       if (
         auth.type === "user" &&
         !(await canAccess(
@@ -98,7 +68,6 @@ export const POST: ApiRouteHandler = (context) =>
         return forbiddenResponse("You do not have access to this extension");
       }
 
-      // A job token already names the app acting; otherwise the extension itself acts.
       const attribution = currentAttribution() ?? { app: extensionId };
       const zipBuffer = await getExtensionPackage(store, extensionId);
       if (!zipBuffer)
@@ -117,7 +86,6 @@ export const POST: ApiRouteHandler = (context) =>
               try {
                 controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
               } catch (error) {
-                // Native VM callbacks can outlive the HTTP connection.
                 closed = true;
                 abortController.abort(error);
               }
@@ -166,7 +134,6 @@ export const POST: ApiRouteHandler = (context) =>
         });
       }
 
-      // Sync mode: run inline and return outputs
       const logs: string[] = [];
       const outputs = await runJob(
         store.platform,

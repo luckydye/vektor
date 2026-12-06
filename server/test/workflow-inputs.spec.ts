@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseWorkflowInputFields } from "#documents/workflowInputs.ts";
 
-/** Name and requiredness only; the widget `kind` has its own tests below. */
 function namesOf(code: string) {
   return parseWorkflowInputFields(code).map(({ name, required }) => ({ name, required }));
 }

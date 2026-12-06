@@ -1,7 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type * as Y from "yjs";
 import { api, type ExtensionInfo, type ExtensionRoute } from "#api/client.ts";
-// Not the canvas barrel: editor extensions import this module and run on the server.
 import {
   type CanvasImageProcessor,
   type CanvasInspector,
@@ -37,47 +36,23 @@ export function hasExtensionRoutePlacement(
   );
 }
 
-/** The docked-window id a "panel" route renders under. */
 export function extensionPanelId(extensionId: string, path: string): string {
   return `extension:${extensionId}:${path}`;
 }
 
-/**
- * Extension API surface exposed to extension code
- *
- * Example extension frontend entry:
- * ```js
- * export function activate(ctx) {
- *   ctx.actions.register("my-extension.greet", {
- *     title: "Say G'day",
- *     run: async () => {
- *       const docs = await ctx.api.documents.get(ctx.spaceId);
- *       alert(`G'day! You have ${docs.length} documents.`);
- *     },
- *   });
- * }
- *
- * export function deactivate(ctx) {
- *   ctx.actions.unregister("my-extension.greet");
- * }
- * ```
- */
 export type ViewRenderFn = (
   container: HTMLElement,
   data?: unknown,
 ) => void | (() => void) | Promise<undefined | (() => void)>;
 
 export type VektorGlobal = Omit<ExtensionContext, "extensionId"> & {
-  /** All loaded extensions in the current space */
   extensions: Extensions;
 };
 
 export type ExtensionContext = {
   extensionId: string;
   spaceId: string;
-  /** Current extension route path, if rendering a view */
   route: string | null;
-  /** The active document ID, or null when no document is open */
   documentId: string | null;
   api: typeof api;
   actions: {
@@ -85,54 +60,37 @@ export type ExtensionContext = {
     unregister: (id: string) => void;
   };
   views: {
-    /** Register a view renderer for a route path */
     register: (path: string, render: ViewRenderFn) => void;
     unregister: (path: string) => void;
   };
-  /** Show or hide this extension's routes with the "panel" placement. */
   panels: {
     open: (path: string) => void;
     close: (path: string) => void;
     toggle: (path: string) => void;
   };
   suggestions: {
-    /** Register a suggestion provider with a trigger character */
     register: (id: string, provider: SuggestionProvider) => void;
     unregister: (id: string) => void;
   };
-  /** Panels and image processors for canvas elements; data lives in the shape's `extension:<id>` slot. */
   canvas: {
     inspectors: {
       register: (id: string, inspector: Omit<CanvasInspector, "id" | "owner">) => void;
       unregister: (id: string) => void;
     };
     processors: {
-      register: (id: string, processor: Omit<CanvasImageProcessor, "id" | "owner">) => void;
+      register: (
+        id: string,
+        processor: Omit<CanvasImageProcessor, "id" | "owner">,
+      ) => void;
       unregister: (id: string) => void;
     };
   };
-  /**
-   * Block types for documents: a block with its own editing UI, stored as
-   * `<vektor-block data-block="<extension id>.<name>" data-props="…">`.
-   */
   blocks: {
     register: (name: string, type: BlockType) => void;
     unregister: (name: string) => void;
   };
-  /** Returns the active editor instance, or null if no editor is active */
   getActiveEditor: () => Editor | null;
-  /**
-   * The active collaboration session, or null when no collaborative document
-   * is currently open (e.g. the extension is running outside a canvas/editor).
-   * Use ydoc.getMap("game.<name>") to store synced game state. clientId is the
-   * Yjs numeric peer ID — the peer with the lowest value is a stable host.
-   */
   collaboration: { ydoc: Y.Doc; clientId: number } | null;
-  /**
-   * Explicit, ephemeral realtime presence rooms owned by this extension.
-   * Unlike `collaboration`, these work from page routes and do not write to a
-   * document. Room names are isolated by space and extension id.
-   */
   presence: {
     connect: <TState>(
       room: string,
@@ -157,7 +115,6 @@ type LoadedExtension = {
   registeredInspectors: Set<string>;
   registeredProcessors: Set<string>;
   registeredBlocks: Set<string>;
-  /** Resolves when this extension's frontend entry has imported and activated. */
   frontendLoad: Promise<void>;
   viewCleanup: (() => void) | null;
 };
@@ -176,24 +133,13 @@ type ExtensionModule = {
   deactivate?: (ctx: ExtensionContext) => void | Promise<void>;
 };
 
-/**
- * Extensions lifecycle manager
- *
- * Responsible for:
- * - Fetching installed extensions from the API
- * - Loading frontend entry scripts
- * - Managing extension lifecycle (activate/deactivate)
- * - Tracking registered actions for cleanup
- */
 export class Extensions {
   loaded = new Map<string, LoadedExtension>();
   spaceId: string | null = null;
   currentRoute: string | null = null;
   activeYdoc: Y.Doc | null = null;
   activeDocumentId: string | null = null;
-  /** Shared by every canvas, so registrations outlive canvas navigation. */
   readonly canvasPlugins = createCanvasPlugins();
-  /** Block types of the loaded extensions, read by the `customBlock` node view. */
   readonly blockTypes = createBlockTypes();
 
   private readonly globalLoaded: LoadedExtension = {
@@ -218,24 +164,15 @@ export class Extensions {
     this.activeDocumentId = documentId;
   }
 
-  /**
-   * Initialise extensions for a space.
-   *
-   * Resolves once the manifests are published. Frontend entries keep importing
-   * in the background so a view can render without waiting for every extension.
-   */
   private initPromise: Promise<void> | null = null;
 
-  /** Resolves once every frontend import started so far has settled. */
   private frontendLoads: Promise<void> = Promise.resolve();
 
   async init(spaceId: string): Promise<void> {
-    // If already initializing or initialized for this space, wait for completion
     if (this.spaceId === spaceId && this.initPromise) {
       return this.initPromise;
     }
 
-    // If switching spaces, unload previous extensions
     if (this.spaceId !== spaceId) {
       await this.unloadAll();
     }
@@ -250,13 +187,8 @@ export class Extensions {
     }
 
     const initialising = (async () => {
-      // The sidebar has its own request for the same list; start ours before the
-      // IndexedDB read so both share it and the cache read costs nothing.
       const remote = this.fetchExtensions(spaceId);
       const cached = await api.extensions.getCached(spaceId);
-      // Manifest metadata is registered before frontend imports start, so a view
-      // can render as soon as its manifest is known instead of waiting for every
-      // extension's main module.
       if (cached) {
         await this.loadExtensions(cached.extensions, { awaitFrontends: false });
       }
@@ -268,7 +200,6 @@ export class Extensions {
       });
     })();
     this.initPromise = initialising;
-    // A failed init must not be handed back for this space forever.
     initialising.catch(() => {
       if (this.initPromise === initialising) this.initPromise = null;
     });
@@ -276,9 +207,6 @@ export class Extensions {
     return initialising;
   }
 
-  /**
-   * Fetch extension list from API
-   */
   async fetchExtensions(spaceId: string): Promise<ExtensionInfo[]> {
     let result: {
       extensions: ExtensionInfo[];
@@ -287,7 +215,6 @@ export class Extensions {
     try {
       result = await api.extensions.get(spaceId);
     } catch (err) {
-      // Silently fail if user doesn't have access (non-owners)
       if (err instanceof Error && err.message.includes("403")) return [];
       throw err;
     }
@@ -301,16 +228,9 @@ export class Extensions {
     return result.extensions;
   }
 
-  /**
-   * Reconcile the loaded runtime with the latest space extension manifests.
-   * Called after the space-wide extensions realtime event so navigation and
-   * extension routes update without a page reload.
-   */
   async refresh(spaceId: string): Promise<void> {
     if (this.spaceId !== spaceId) return;
 
-    // Do not race an initial cached/remote reconciliation with a realtime
-    // event received while the connection is coming up.
     await this.initPromise;
     await this.frontendLoads;
     if (this.spaceId !== spaceId) return;
@@ -330,10 +250,6 @@ export class Extensions {
     options?: {
       reconcile?: boolean;
       reloadUpdated?: boolean;
-      /**
-       * Wait for the frontend modules to import and activate. Off for `init`,
-       * which only has to publish the manifests so extension views can render.
-       */
       awaitFrontends?: boolean;
     },
   ): Promise<void> {
@@ -355,10 +271,6 @@ export class Extensions {
       }
     }
 
-    // Calling an async function runs it through its first await immediately.
-    // loadExtension records manifest metadata before importing its frontend
-    // module, so the sidebar can use the routes below without waiting on that
-    // network work.
     const loading = Promise.all(
       extensionInfos.map((extension) => this.loadExtension(extension)),
     ).then(() => this.notifyExtensionsLoaded());
@@ -367,9 +279,6 @@ export class Extensions {
     if (options?.awaitFrontends !== false) await loading;
   }
 
-  /**
-   * Load a single extension's frontend entry
-   */
   async loadExtension(info: ExtensionInfo): Promise<void> {
     const existing = this.loaded.get(info.id);
     if (existing) {
@@ -377,8 +286,6 @@ export class Extensions {
         await this.unloadExtension(info.id);
         return;
       }
-      // The manifest is canonical server data. Update menu routes and other
-      // metadata even when the frontend module has already been loaded.
       existing.info = info;
       return;
     }
@@ -424,8 +331,6 @@ export class Extensions {
   ): Promise<void> {
     try {
       const module = (await import(/* @vite-ignore */ assetUrl)) as ExtensionModule;
-      // The extension may have been unloaded, reloaded or the space switched
-      // while the module was in flight; a detached entry must not register.
       if (this.loaded.get(extensionId) !== loaded) return;
       loaded.module = module;
 
@@ -437,14 +342,10 @@ export class Extensions {
       }
     } catch (err) {
       console.error(`Failed to load extension '${extensionId}':`, err);
-      // Drop whatever activate registered before it threw; the manifest entry stays.
       if (this.loaded.get(extensionId) === loaded) this.releaseRegistrations(loaded);
     }
   }
 
-  /**
-   * Unload a single extension
-   */
   async unloadExtension(extensionId: string): Promise<void> {
     const loaded = this.loaded.get(extensionId);
     if (!loaded) {
@@ -453,7 +354,6 @@ export class Extensions {
 
     const ctx = this.createContext(extensionId, loaded);
 
-    // Call deactivate if available
     if (loaded.module?.deactivate) {
       try {
         await loaded.module.deactivate(ctx);
@@ -466,11 +366,13 @@ export class Extensions {
       try {
         await loaded.viewModule.deactivate(ctx);
       } catch (err) {
-        console.error(`Error deactivating view module of extension '${extensionId}':`, err);
+        console.error(
+          `Error deactivating view module of extension '${extensionId}':`,
+          err,
+        );
       }
     }
 
-    // Cleanup view if active
     if (loaded.viewCleanup) {
       try {
         loaded.viewCleanup();
@@ -485,20 +387,19 @@ export class Extensions {
     this.loaded.delete(extensionId);
   }
 
-  /** Unregister everything an extension's code registered and did not clean up itself. */
   private releaseRegistrations(loaded: LoadedExtension): void {
-    // Cleanup any actions that weren't unregistered
     for (const actionId of loaded.registeredActions) {
       Actions.unregister(actionId);
     }
 
-    // Cleanup any suggestions that weren't unregistered
     for (const suggestionId of loaded.registeredSuggestions) {
       unregisterSuggestionProvider(suggestionId);
     }
 
-    for (const id of loaded.registeredInspectors) this.canvasPlugins.unregisterInspector(id);
-    for (const id of loaded.registeredProcessors) this.canvasPlugins.unregisterProcessor(id);
+    for (const id of loaded.registeredInspectors)
+      this.canvasPlugins.unregisterInspector(id);
+    for (const id of loaded.registeredProcessors)
+      this.canvasPlugins.unregisterProcessor(id);
     for (const id of loaded.registeredBlocks) this.blockTypes.unregister(id);
     loaded.registeredViews.clear();
     loaded.registeredActions.clear();
@@ -508,9 +409,6 @@ export class Extensions {
     loaded.registeredBlocks.clear();
   }
 
-  /**
-   * Unload all extensions
-   */
   async unloadAll(): Promise<void> {
     const extensionIds = Array.from(this.loaded.keys());
 
@@ -521,9 +419,6 @@ export class Extensions {
     this.spaceId = null;
   }
 
-  /**
-   * Reload a specific extension (useful after updates)
-   */
   async reloadExtension(extensionId: string): Promise<void> {
     const loaded = this.loaded.get(extensionId);
     if (!loaded || !this.spaceId) {
@@ -532,7 +427,6 @@ export class Extensions {
 
     await this.unloadExtension(extensionId);
 
-    // Refetch extension info in case it was updated
     const extensions = await this.fetchExtensions(this.spaceId);
     const updated = extensions.find((e) => e.id === extensionId);
 
@@ -541,9 +435,6 @@ export class Extensions {
     }
   }
 
-  /**
-   * Create extension context with scoped API surface
-   */
   createContext(extensionId: string, loaded: LoadedExtension): ExtensionContext {
     if (!this.spaceId) {
       throw new Error("Cannot create context without spaceId");
@@ -573,7 +464,6 @@ export class Extensions {
       api,
       actions: {
         register: (id: string, options: ActionOptions) => {
-          // Prefix action ID with extension ID for namespacing
           const fullId = id.startsWith(`${extensionId}.`) ? id : `${extensionId}.${id}`;
           loaded.registeredActions.add(fullId);
           return Actions.register(fullId, options);
@@ -688,16 +578,10 @@ export class Extensions {
     };
   }
 
-  /**
-   * Get list of loaded extensions
-   */
   getLoaded(): ExtensionInfo[] {
     return Array.from(this.loaded.values()).map((l) => l.info);
   }
 
-  /**
-   * Get all menu links from loaded extensions (routes with menuItem defined)
-   */
   getMenuLinks(): Array<{
     extensionId: string;
     route: string;
@@ -726,9 +610,6 @@ export class Extensions {
     return links;
   }
 
-  /**
-   * Find extension that handles a given route path
-   */
   findExtensionForRoute(
     routePath: string,
   ): { extension: ExtensionInfo; route: ExtensionRoute } | null {
@@ -743,9 +624,6 @@ export class Extensions {
     return null;
   }
 
-  /**
-   * Render an extension view into a container
-   */
   async renderView(
     extensionId: string,
     routePath: string,
@@ -757,13 +635,11 @@ export class Extensions {
       return false;
     }
 
-    // Cleanup previous view if any
     if (loaded.viewCleanup) {
       loaded.viewCleanup();
       loaded.viewCleanup = null;
     }
 
-    // Load view module if not loaded yet (separate from frontend module)
     if (!loaded.viewModule && loaded.info.entries.view && this.spaceId) {
       const assetUrl = getExtensionAssetUrl(
         this.spaceId,
@@ -786,8 +662,6 @@ export class Extensions {
 
     let render = loaded.registeredViews.get(routePath);
     if (!render) {
-      // Extensions without a `view` entry register their views from the
-      // frontend module, which may still be importing in the background.
       await loaded.frontendLoad;
       render = loaded.registeredViews.get(routePath);
     }
@@ -799,8 +673,6 @@ export class Extensions {
     }
 
     try {
-      // `ctx.route` is shared, so it is set at the last moment: a view reads it
-      // synchronously while rendering, after the module loads above.
       this.currentRoute = routePath;
       const cleanup = await render(container);
       if (typeof cleanup === "function") {
@@ -816,12 +688,6 @@ export class Extensions {
     }
   }
 
-  /**
-   * Render an extension view into a container without tracking cleanup globally.
-   * Returns a cleanup function, or null if the view could not be rendered.
-   * Suitable for rendering multiple independent inline instances. `data` is
-   * handed to the render function for placements that provide a context.
-   */
   async renderInlineView(
     extensionId: string,
     routePath: string,
@@ -834,7 +700,6 @@ export class Extensions {
       return null;
     }
 
-    // Load view module if not loaded yet
     if (!loaded.viewModule && loaded.info.entries.view && this.spaceId) {
       const assetUrl = getExtensionAssetUrl(
         this.spaceId,
@@ -857,8 +722,6 @@ export class Extensions {
 
     let renderFn = loaded.registeredViews.get(routePath);
     if (!renderFn) {
-      // Extensions without a `view` entry register their views from the
-      // frontend module, which may still be importing in the background.
       await loaded.frontendLoad;
       renderFn = loaded.registeredViews.get(routePath);
     }
@@ -882,9 +745,6 @@ export class Extensions {
     }
   }
 
-  /**
-   * Get all routes with specific placement
-   */
   getRoutesWithPlacement(
     placement: NonNullable<ExtensionRoute["placements"]>[number],
   ): Array<{ extensionId: string; route: ExtensionRoute }> {
@@ -904,7 +764,6 @@ export class Extensions {
   }
 }
 
-// Singleton instance
 export const extensions = new Extensions();
 
 const HTMLElement = globalThis.HTMLElement || class {};
@@ -936,10 +795,6 @@ export class ExtensionViewElement extends HTMLElement {
   }
 }
 
-// `customElements` is not a browser check: lit's node build installs an SSR
-// registry shim on globalThis, so this module registers on the server too. The
-// `get` guard keeps that idempotent — the shim warns on a repeat define under
-// Vite's SSR module reloads and throws outright in a production build.
 if (typeof customElements !== "undefined" && !customElements.get("extension-view")) {
   customElements.define("extension-view", ExtensionViewElement);
 }
@@ -962,9 +817,6 @@ class ExtensionViewBlockElement extends HTMLElement {
   }
 
   private tryRender = () => {
-    // Guard against concurrent renders: `cleanup` is only set once the async
-    // render resolves, so without `rendering` a second trigger (e.g. the
-    // `extensions:loaded` event firing mid-render) would render the view twice.
     if (this.cleanup || this.rendering) return;
     const extensionId = this.getAttribute("data-extension-id");
     const routePath = this.getAttribute("data-route-path");

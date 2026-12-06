@@ -1,14 +1,11 @@
-/**
- * Geometry of the vector elements — `geo` outlines and `line` routes — as pure
- * functions, so the WebGL painters, hit testing and the server rasterizer all
- * draw the same picture from the same data.
- */
-
 import type { CanvasFrame, CanvasPoint } from "#canvas/runtime/extensionApi.ts";
 import { pointOnRotatedShape, rotatedShapeCorners } from "#canvas/runtime/geometry.ts";
-import { distanceToSegment, flattenPath, type VectorNode } from "#canvas/render/vector.ts";
+import {
+  distanceToSegment,
+  flattenPath,
+  type VectorNode,
+} from "#canvas/render/vector.ts";
 
-/** What geometry needs of any element: a line can bind to every type. */
 export interface ShapeLike {
   id: string;
   type: string;
@@ -31,7 +28,6 @@ export type GeoKind = (typeof GEO_KINDS)[number];
 
 export type StrokeDash = "solid" | "dashed" | "dotted";
 
-/** Blank-line spacing in a shape's text, in em; the label editor's stylesheet matches it. */
 export const GEO_PARAGRAPH_GAP = 0.6;
 
 export interface GeoStyle {
@@ -40,10 +36,8 @@ export interface GeoStyle {
   strokeWidth: number;
   dash: StrokeDash;
   radius: number;
-  /** Space between the outline's label area and the text. */
   padding: number;
   fontSize: number;
-  /** Empty when the label should contrast with the fill. */
   textColor: string;
   align: "start" | "center" | "end";
   valign: "top" | "middle" | "bottom";
@@ -74,7 +68,6 @@ export function geoStyle(data: Record<string, unknown>): GeoStyle {
   };
 }
 
-// Control-point distance that makes a cubic approximate a quarter circle.
 const KAPPA = 0.5522847498;
 
 function ellipseNodes(x: number, y: number, w: number, h: number): VectorNode[] {
@@ -123,11 +116,13 @@ function starNodes(w: number, h: number): VectorNode[] {
   return Array.from({ length: 10 }, (_, i) => {
     const angle = -Math.PI / 2 + (i * Math.PI) / 5;
     const radius = i % 2 === 0 ? 0.5 : 0.21;
-    return { x: (0.5 + Math.cos(angle) * radius) * w, y: (0.55 + Math.sin(angle) * radius) * h };
+    return {
+      x: (0.5 + Math.cos(angle) * radius) * w,
+      y: (0.55 + Math.sin(angle) * radius) * h,
+    };
   });
 }
 
-/** A normalized path point, as stored in `data.points` of a "path" geo. */
 export type StoredPathPoint = {
   x: number;
   y: number;
@@ -151,29 +146,64 @@ export function storedPathPoints(data: Record<string, unknown>): StoredPathPoint
 }
 
 export interface GeoOutline {
-  /** In the shape's own unrotated frame, 0..width by 0..height. */
   nodes: VectorNode[];
   closed: boolean;
-  /** Stroke-only details, such as a cylinder's front rim. */
   details: { nodes: VectorNode[]; closed: boolean }[];
 }
 
-export function geoOutline(kind: GeoKind, frame: CanvasFrame, data: Record<string, unknown>): GeoOutline {
+export function geoOutline(
+  kind: GeoKind,
+  frame: CanvasFrame,
+  data: Record<string, unknown>,
+): GeoOutline {
   const { width: w, height: h } = frame;
-  const shape = (nodes: VectorNode[]): GeoOutline => ({ nodes, closed: true, details: [] });
+  const shape = (nodes: VectorNode[]): GeoOutline => ({
+    nodes,
+    closed: true,
+    details: [],
+  });
   switch (kind) {
     case "rect":
       return shape(roundedRectNodes(w, h, positive(data.radius, 0)));
     case "ellipse":
       return shape(ellipseNodes(0, 0, w, h));
     case "diamond":
-      return shape(polygon(w, h, [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]]));
+      return shape(
+        polygon(w, h, [
+          [0.5, 0],
+          [1, 0.5],
+          [0.5, 1],
+          [0, 0.5],
+        ]),
+      );
     case "triangle":
-      return shape(polygon(w, h, [[0.5, 0], [1, 1], [0, 1]]));
+      return shape(
+        polygon(w, h, [
+          [0.5, 0],
+          [1, 1],
+          [0, 1],
+        ]),
+      );
     case "hexagon":
-      return shape(polygon(w, h, [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]]));
+      return shape(
+        polygon(w, h, [
+          [0.25, 0],
+          [0.75, 0],
+          [1, 0.5],
+          [0.75, 1],
+          [0.25, 1],
+          [0, 0.5],
+        ]),
+      );
     case "parallelogram":
-      return shape(polygon(w, h, [[0.2, 0], [1, 0], [0.8, 1], [0, 1]]));
+      return shape(
+        polygon(w, h, [
+          [0.2, 0],
+          [1, 0],
+          [0.8, 1],
+          [0, 1],
+        ]),
+      );
     case "star":
       return shape(starNodes(w, h));
     case "cylinder": {
@@ -181,7 +211,6 @@ export function geoOutline(kind: GeoKind, frame: CanvasFrame, data: Record<strin
       const rim = ellipseNodes(0, 0, w, ry * 2);
       const base = ellipseNodes(0, h - ry * 2, w, ry * 2);
       return {
-        // Top half of the rim, down the right side, the bottom's lower half, up.
         nodes: [
           { ...rim[3], in: undefined },
           rim[0],
@@ -191,7 +220,12 @@ export function geoOutline(kind: GeoKind, frame: CanvasFrame, data: Record<strin
           { ...base[3], out: undefined },
         ],
         closed: true,
-        details: [{ nodes: [{ ...rim[1], in: undefined }, rim[2], { ...rim[3], out: undefined }], closed: false }],
+        details: [
+          {
+            nodes: [{ ...rim[1], in: undefined }, rim[2], { ...rim[3], out: undefined }],
+            closed: false,
+          },
+        ],
       };
     }
     case "path":
@@ -208,8 +242,10 @@ export function geoOutline(kind: GeoKind, frame: CanvasFrame, data: Record<strin
   }
 }
 
-/** Nodes moved from the shape's frame into world space, rotation included. */
-export function nodesToWorld(frame: CanvasFrame, nodes: readonly VectorNode[]): VectorNode[] {
+export function nodesToWorld(
+  frame: CanvasFrame,
+  nodes: readonly VectorNode[],
+): VectorNode[] {
   const map = (point: CanvasPoint) => pointOnRotatedShape(frame, point);
   return nodes.map((node) => ({
     ...map(node),
@@ -218,15 +254,13 @@ export function nodesToWorld(frame: CanvasFrame, nodes: readonly VectorNode[]): 
   }));
 }
 
-/**
- * Where a label wraps inside a geo, in its own frame: the largest box that
- * sits comfortably within the outline, less padding.
- */
-export function geoLabelBox(style: Pick<GeoStyle, "kind" | "padding">, frame: CanvasFrame) {
+export function geoLabelBox(
+  style: Pick<GeoStyle, "kind" | "padding">,
+  frame: CanvasFrame,
+) {
   const { kind, padding } = style;
   const { width: w, height: h } = frame;
   const inset: Record<GeoKind, [number, number, number, number]> = {
-    // left, top, right, bottom as fractions of the frame
     rect: [0, 0, 0, 0],
     path: [0, 0, 0, 0],
     ellipse: [0.146, 0.146, 0.146, 0.146],
@@ -247,7 +281,6 @@ export function geoLabelBox(style: Pick<GeoStyle, "kind" | "padding">, frame: Ca
   };
 }
 
-/** Relative luminance of a `#rrggbb` colour, or null for anything else. */
 function luminance(color: string): number | null {
   const match = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(color.trim());
   if (!match) return null;
@@ -259,28 +292,17 @@ function luminance(color: string): number | null {
   return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
 }
 
-/** Dark text on light fills, light on dark; `themeText` where the fill is see-through. */
 export function contrastText(fill: string, themeText: string): string {
   const value = luminance(fill);
   if (value === null) return themeText;
   return value > 0.32 ? "#111827" : "#ffffff";
 }
 
-// ---------------------------------------------------------------------------
-// Lines
-// ---------------------------------------------------------------------------
-
 export const LINE_ROUTES = ["straight", "elbow", "curve"] as const;
 export type LineRoute = (typeof LINE_ROUTES)[number];
 export const LINE_HEADS = ["none", "arrow", "triangle", "circle", "diamond"] as const;
 export type LineHead = (typeof LINE_HEADS)[number];
 
-/**
- * One end of a line. `x, y` is its free position in world units; with `shape`
- * it follows that element instead — to `anchor` (0..1 across its frame) when
- * given, else to the outline facing the other end. `x, y` stays the place it
- * falls back to if the element is deleted.
- */
 export interface LineEnd {
   x: number;
   y: number;
@@ -296,7 +318,6 @@ export interface LineStyle {
   width: number;
   dash: StrokeDash;
   fontSize: number;
-  /** Where the label sits, 0 at the start to 1 at the end. */
   labelAt: number;
 }
 
@@ -309,11 +330,11 @@ export function lineStyle(data: Record<string, unknown>): LineStyle {
     width: positive(data.strokeWidth, 2) || 2,
     dash: oneOf(data.dash, ["solid", "dashed", "dotted"] as const, "solid"),
     fontSize: positive(data.fontSize, 14) || 14,
-    labelAt: typeof data.labelAt === "number" ? Math.max(0, Math.min(1, data.labelAt)) : 0.5,
+    labelAt:
+      typeof data.labelAt === "number" ? Math.max(0, Math.min(1, data.labelAt)) : 0.5,
   };
 }
 
-/** Points a line passes through between its ends, in world units. */
 export function lineVia(data: Record<string, unknown>): CanvasPoint[] {
   if (!Array.isArray(data.via)) return [];
   return data.via.flatMap((point) => {
@@ -323,7 +344,8 @@ export function lineVia(data: Record<string, unknown>): CanvasPoint[] {
 }
 
 export function lineEnd(value: unknown): LineEnd {
-  const record = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const record =
+    value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const anchor = record.anchor as Record<string, unknown> | undefined;
   return {
     x: typeof record.x === "number" ? record.x : 0,
@@ -336,14 +358,12 @@ export function lineEnd(value: unknown): LineEnd {
   };
 }
 
-/** A line as drawn: its polyline, and the direction each head points. */
 export interface LineGeometry {
   points: CanvasPoint[];
   start: { at: CanvasPoint; direction: CanvasPoint };
   end: { at: CanvasPoint; direction: CanvasPoint };
 }
 
-/** The outline a line clips against: a geo's own shape, or the rotated frame. */
 export function shapeOutline(shape: ShapeLike, tolerance: number): CanvasPoint[] {
   if (shape.type === "geo") {
     const style = geoStyle(shape.data);
@@ -359,7 +379,6 @@ function center(frame: CanvasFrame): CanvasPoint {
   return { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
 }
 
-/** Where the ray from `from` toward `to` last leaves `ring`; null if it never crosses it. */
 function exitPoint(ring: readonly CanvasPoint[], from: CanvasPoint, to: CanvasPoint) {
   let best: { t: number; point: CanvasPoint } | null = null;
   const dx = to.x - from.x;
@@ -374,7 +393,8 @@ function exitPoint(ring: readonly CanvasPoint[], from: CanvasPoint, to: CanvasPo
     const t = ((a.x - from.x) * ey - (a.y - from.y) * ex) / denominator;
     const u = ((a.x - from.x) * dy - (a.y - from.y) * dx) / denominator;
     if (t < 0 || u < 0 || u > 1) continue;
-    if (!best || t > best.t) best = { t, point: { x: from.x + dx * t, y: from.y + dy * t } };
+    if (!best || t > best.t)
+      best = { t, point: { x: from.x + dx * t, y: from.y + dy * t } };
   }
   return best?.point ?? null;
 }
@@ -405,12 +425,10 @@ function sidePoint(frame: CanvasFrame, side: Side): CanvasPoint {
   return pointOnRotatedShape(frame, local);
 }
 
-/** Space left between a bound end and the outline it meets. */
 const BIND_GAP = 6;
 
 interface ResolvedEnd {
   at: CanvasPoint;
-  /** Outward from the bound shape, or null for a free end. */
   normal: CanvasPoint | null;
 }
 
@@ -427,7 +445,6 @@ export function resolveLine(
   const style = lineStyle(data);
   const ends = [lineEnd(data.start), lineEnd(data.end)] as const;
   const targets = ends.map((end) => (end.shape ? lookup(end.shape) : undefined));
-  // Where each end aims before clipping: an anchor, an element's centre, or its point.
   const aims = ends.map((end, i) => {
     const target = targets[i];
     if (!target) return { x: end.x, y: end.y };
@@ -444,24 +461,35 @@ export function resolveLine(
   const resolve = (index: 0 | 1): ResolvedEnd => {
     const end = ends[index];
     const target = targets[index];
-    // An end faces the nearest point the line passes through.
     const other = (index === 0 ? via[0] : via[via.length - 1]) ?? aims[1 - index];
     if (!target) return { at: aims[index], normal: null };
     if (end.anchor) {
       const at = aims[index];
-      return { at, normal: unit({ x: at.x - center(target.frame).x, y: at.y - center(target.frame).y }) };
+      return {
+        at,
+        normal: unit({
+          x: at.x - center(target.frame).x,
+          y: at.y - center(target.frame).y,
+        }),
+      };
     }
     if (style.route === "elbow") {
       const side = facingSide(target.frame, other);
       const normal = SIDE_DIRECTION[side];
       const at = sidePoint(target.frame, side);
-      return { at: { x: at.x + normal.x * BIND_GAP, y: at.y + normal.y * BIND_GAP }, normal };
+      return {
+        at: { x: at.x + normal.x * BIND_GAP, y: at.y + normal.y * BIND_GAP },
+        normal,
+      };
     }
     const from = center(target.frame);
     const hit = exitPoint(shapeOutline(target, tolerance), from, other);
     if (!hit) return { at: from, normal: null };
     const normal = unit({ x: other.x - from.x, y: other.y - from.y });
-    return { at: { x: hit.x + normal.x * BIND_GAP, y: hit.y + normal.y * BIND_GAP }, normal };
+    return {
+      at: { x: hit.x + normal.x * BIND_GAP, y: hit.y + normal.y * BIND_GAP },
+      normal,
+    };
   };
 
   const start = resolve(0);
@@ -477,20 +505,29 @@ export function resolveLine(
   const last = points.length - 1;
   return {
     points,
-    start: { at: points[0], direction: unit({ x: points[0].x - points[1].x, y: points[0].y - points[1].y }) },
+    start: {
+      at: points[0],
+      direction: unit({ x: points[0].x - points[1].x, y: points[0].y - points[1].y }),
+    },
     end: {
       at: points[last],
-      direction: unit({ x: points[last].x - points[last - 1].x, y: points[last].y - points[last - 1].y }),
+      direction: unit({
+        x: points[last].x - points[last - 1].x,
+        y: points[last].y - points[last - 1].y,
+      }),
     },
   };
 }
 
-function axisOf(normal: CanvasPoint | null, from: CanvasPoint, to: CanvasPoint): "x" | "y" {
+function axisOf(
+  normal: CanvasPoint | null,
+  from: CanvasPoint,
+  to: CanvasPoint,
+): "x" | "y" {
   if (normal) return Math.abs(normal.x) > Math.abs(normal.y) ? "x" : "y";
   return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? "x" : "y";
 }
 
-/** Right angles only: out of each end along its side, meeting in the middle. */
 function elbowRoute(start: ResolvedEnd, end: ResolvedEnd): CanvasPoint[] {
   const a = start.at;
   const b = end.at;
@@ -508,7 +545,6 @@ function elbowRoute(start: ResolvedEnd, end: ResolvedEnd): CanvasPoint[] {
   } else {
     points = [a, { x: a.x, y: b.y }, b];
   }
-  // Drop bends that collapsed onto their neighbours.
   return points.filter(
     (point, i) =>
       i === 0 ||
@@ -517,7 +553,6 @@ function elbowRoute(start: ResolvedEnd, end: ResolvedEnd): CanvasPoint[] {
   );
 }
 
-/** A route through waypoints: corners between them for elbow, a smooth spline for curve. */
 function viaRoute(
   route: LineRoute,
   start: ResolvedEnd,
@@ -545,7 +580,9 @@ function viaRoute(
   for (const next of stops.slice(1)) {
     const current = points[points.length - 1];
     if (Math.abs(current.x - next.x) > 0.5 && Math.abs(current.y - next.y) > 0.5) {
-      points.push(axis === "x" ? { x: next.x, y: current.y } : { x: current.x, y: next.y });
+      points.push(
+        axis === "x" ? { x: next.x, y: current.y } : { x: current.x, y: next.y },
+      );
       axis = axis === "x" ? "y" : "x";
     }
     points.push(next);
@@ -553,7 +590,11 @@ function viaRoute(
   return points;
 }
 
-function curveRoute(start: ResolvedEnd, end: ResolvedEnd, tolerance: number): CanvasPoint[] {
+function curveRoute(
+  start: ResolvedEnd,
+  end: ResolvedEnd,
+  tolerance: number,
+): CanvasPoint[] {
   const a = start.at;
   const b = end.at;
   const reach = Math.hypot(b.x - a.x, b.y - a.y) * 0.4;
@@ -572,7 +613,6 @@ function curveRoute(start: ResolvedEnd, end: ResolvedEnd, tolerance: number): Ca
   );
 }
 
-/** Polygon or polyline pieces for one line head, in world units. */
 export function lineHead(
   head: LineHead,
   tip: { at: CanvasPoint; direction: CanvasPoint },
@@ -588,12 +628,25 @@ export function lineHead(
     case "none":
       return { fill: null, stroke: null, inset: 0 };
     case "arrow":
-      return { fill: null, stroke: [back(size, size * 0.6), at, back(size, -size * 0.6)], inset: 0 };
+      return {
+        fill: null,
+        stroke: [back(size, size * 0.6), at, back(size, -size * 0.6)],
+        inset: 0,
+      };
     case "triangle":
-      return { fill: [at, back(size * 1.2, size * 0.6), back(size * 1.2, -size * 0.6)], stroke: null, inset: size };
+      return {
+        fill: [at, back(size * 1.2, size * 0.6), back(size * 1.2, -size * 0.6)],
+        stroke: null,
+        inset: size,
+      };
     case "diamond":
       return {
-        fill: [at, back(size * 0.8, size * 0.5), back(size * 1.6, 0), back(size * 0.8, -size * 0.5)],
+        fill: [
+          at,
+          back(size * 0.8, size * 0.5),
+          back(size * 1.6, 0),
+          back(size * 0.8, -size * 0.5),
+        ],
         stroke: null,
         inset: size * 1.4,
       };
@@ -612,8 +665,11 @@ export function lineHead(
   }
 }
 
-/** The polyline with each end pulled back by `startInset`/`endInset`, so heads cover its tip. */
-export function insetPolyline(points: readonly CanvasPoint[], startInset: number, endInset: number) {
+export function insetPolyline(
+  points: readonly CanvasPoint[],
+  startInset: number,
+  endInset: number,
+) {
   const result = points.map((point) => ({ ...point }));
   const pull = (index: number, neighbour: number, inset: number) => {
     if (inset <= 0) return;
@@ -628,7 +684,6 @@ export function insetPolyline(points: readonly CanvasPoint[], startInset: number
   return result;
 }
 
-/** The point a share `t` (0..1) of the way along the polyline, e.g. for its label. */
 export function polylinePointAt(points: readonly CanvasPoint[], t: number): CanvasPoint {
   let total = 0;
   for (let i = 1; i < points.length; i++) {
@@ -648,10 +703,6 @@ export function polylinePointAt(points: readonly CanvasPoint[], t: number): Canv
   return points[points.length - 1];
 }
 
-/**
- * The centre of a line's label. On the line when there is room either side of
- * it; a label too wide for a short line sits beside it instead of hiding it.
- */
 export function lineLabelCenter(
   points: readonly CanvasPoint[],
   t: number,
@@ -666,7 +717,6 @@ export function lineLabelCenter(
   const before = polylinePointAt(points, Math.max(0, t - 0.01));
   const after = polylinePointAt(points, Math.min(1, t + 0.01));
   const direction = unit({ x: after.x - before.x, y: after.y - before.y });
-  // Above a horizontal-ish line, right of a vertical-ish one.
   const horizontal = Math.abs(direction.x) >= Math.abs(direction.y);
   return horizontal
     ? { x: at.x, y: at.y - label.height / 2 - 6 }

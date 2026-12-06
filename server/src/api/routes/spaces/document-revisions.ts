@@ -19,13 +19,6 @@ import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { replaceLiveDocumentContent } from "#realtime/yjsRooms.ts";
 
-/**
- * List the revisions of a document
- *
- * @tag Documents
- * @paginated
- * @response array #/components/schemas/Revision
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -40,7 +33,6 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    // No revision is named, so no snapshot exemption: VIEW_HISTORY is required.
     await verifyRevisionAccess(context.var.platform, spaceId, documentId, user.id);
 
     const store = await openSpaceStore(context.var.platform, spaceId);
@@ -49,20 +41,11 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ revisions });
   }, "Failed to list revisions");
 
-/**
- * Create a revision, or restore an earlier one
- *
- * @tag Documents
- * @body
- * @status 201
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     const documentId = requireParam(context.var.params, "documentId");
-    // Authorized before the query is read: a caller who may not edit this
-    // document should get that verdict, not a complaint about `rev`.
     await verifyAccess(
       context.var.platform,
       spaceId,
@@ -87,7 +70,6 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const { revision, content } = restored;
-    // A canvas was replaced by the restore itself.
     if ((await getDocument(store, documentId))?.type !== "canvas") {
       const written = await updateDocument(store, documentId, content);
       if (!written.ok) {

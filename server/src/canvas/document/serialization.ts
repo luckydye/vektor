@@ -2,15 +2,6 @@ import type { CanvasSerializedShape, CanvasShape } from "#canvas/runtime/extensi
 import { normalizeRotation, toNumber } from "#canvas/runtime/geometry.ts";
 import type { CanvasExtensionManager } from "#canvas/runtime/registry.ts";
 
-/**
- * Canvas shapes as the snapshot items objects flatten to and from (see
- * `#canvas/document/format/object.ts`).
- *
- * Needs the extension manager, so it stays out of the server-safe document
- * entry. The manager is per-canvas rather than a module singleton, hence
- * threaded through as a parameter.
- */
-
 function readNested(value: unknown, key: string): unknown {
   if (value && typeof value === "object") {
     return (value as Record<string, unknown>)[key];
@@ -18,19 +9,11 @@ function readNested(value: unknown, key: string): unknown {
   return undefined;
 }
 
-/**
- * Builds a shape from a serialized shape.
- *
- * Returns null for a type no extension claims — a document written by a newer
- * build, or an extension that has been removed. Skipping it keeps the rest of
- * the canvas rendering rather than failing the whole parse.
- */
 export function shapeFromSource(
   id: string,
   source: CanvasSerializedShape | Record<string, unknown>,
   context: {
     extensions: CanvasExtensionManager;
-    /** Page origin, for resolving relative URLs stored in shape data. */
     currentOrigin: string;
     defaultSpaceId: string;
   },
@@ -84,17 +67,10 @@ export function shapeFromSource(
     authorId: typeof read("authorId") === "string" ? String(read("authorId")) : undefined,
     locked: read("locked") === true || undefined,
     updatedAt,
-    // @deprecated Shapes stored before `z` existed stack by their last edit.
     z: toNumber(read("z"), updatedAt),
   };
 }
 
-/**
- * The snapshot item for a shape.
- *
- * Size is written only for types that persist it — text sizes itself from its
- * content, so storing a stale box would fight the measurement on reload.
- */
 export function shapeToItem(
   shape: CanvasSerializedShape,
   extensions: CanvasExtensionManager,

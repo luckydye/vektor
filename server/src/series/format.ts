@@ -1,8 +1,3 @@
-/**
- * The immutable series object: `{8-digit header length}{JSON header}{brotli
- * columnar body}`, so a short range read yields the header without the body.
- */
-
 import { promisify } from "node:util";
 import { brotliCompress, brotliDecompress, constants as zlibConstants } from "node:zlib";
 
@@ -12,14 +7,11 @@ const brotliDecompressAsync = promisify(brotliDecompress);
 export type SeriesValue = number | string | boolean | null;
 
 export interface SeriesPoint {
-  /** Event time, ms since the epoch. */
   ts: number;
   type: string;
-  /** A null field and an absent one are the same thing. */
   fields: Record<string, SeriesValue>;
 }
 
-/** A point with the position that orders it: event time, source segment, index. */
 export interface StoredPoint extends SeriesPoint {
   src: string;
   idx: number;
@@ -40,7 +32,6 @@ export interface ObjectHeader {
   from: number;
   to: number;
   columns: Record<string, ColumnStats>;
-  /** Chunks only: every segment absorbed, cumulatively. */
   subsumes?: string[];
   compactedAt?: number;
 }
@@ -59,10 +50,8 @@ export interface DecodedObject {
   points: StoredPoint[];
 }
 
-/** The reserved column holding each point's `type`. */
 export const TYPE_COLUMN = "type";
 export const HEADER_LENGTH_DIGITS = 8;
-/** Enough for any header without bloom filters; a larger one costs a second read. */
 export const HEADER_PROBE_BYTES = 16 * 1024;
 
 const BLOOM_HASHES = 7;
@@ -76,7 +65,6 @@ export function compareStoredPoints(a: PointPosition, b: PointPosition): number 
   return a.idx - b.idx;
 }
 
-/** A point's value in `column`, `type` included; undefined when it has none. */
 export function pointValue(point: SeriesPoint, column: string): SeriesValue | undefined {
   if (column === TYPE_COLUMN) return point.type;
   if (column === "ts") return point.ts;
@@ -115,7 +103,6 @@ function buildBloom(values: Iterable<string>, count: number): string {
   return Buffer.from(filter).toString("base64");
 }
 
-/** False only when `value` is certainly absent from the filter's set. */
 export function bloomMayContain(bloom: string, value: string): boolean {
   const filter = Buffer.from(bloom, "base64");
   return bloomPositions(value, filter.length * 8).every(
@@ -156,10 +143,6 @@ function columnStats(values: SeriesValue[], maxColumnValues: number): ColumnStat
   return { type: "string", nulls, bloom: buildBloom(distinct, distinct.size) };
 }
 
-/**
- * Encode points, already in {@link compareStoredPoints} order, as one object.
- * A segment names only itself as a source; a chunk carries every point's.
- */
 export async function encodeObject(
   meta: Pick<ObjectHeader, "series" | "name" | "window" | "subsumes" | "compactedAt">,
   points: StoredPoint[],
@@ -232,14 +215,12 @@ export async function encodeObject(
   ]);
 }
 
-/** The header's byte length, from an object's first bytes. */
 export function headerLength(prefix: Buffer): number {
   const digits = prefix.subarray(0, HEADER_LENGTH_DIGITS).toString("ascii");
   if (!/^\d{8}$/.test(digits)) throw new Error("Not a series object");
   return Number(digits);
 }
 
-/** Parse the header from a prefix that holds all of it. */
 export function decodeHeader(prefix: Buffer): ObjectHeader {
   const length = headerLength(prefix);
   const end = HEADER_LENGTH_DIGITS + length;
@@ -247,7 +228,6 @@ export function decodeHeader(prefix: Buffer): ObjectHeader {
   return JSON.parse(prefix.subarray(HEADER_LENGTH_DIGITS, end).toString("utf8"));
 }
 
-/** Decode a whole object. `source` names the segment a segment's points came from. */
 export async function decodeObject(
   buffer: Buffer,
   source: string,

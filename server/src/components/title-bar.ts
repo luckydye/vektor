@@ -23,9 +23,6 @@ if (
         }
         this.sync();
 
-        // The overlay bar starts where the sidebar ends. Only the sidebar's own
-        // width, not the full left inset: docked panels open inside the content
-        // area and must not shift the window chrome.
         this.unsubscribeInsets = onInsets((insets) => {
           this.style.setProperty("--sidebar-inset", `${insets.sidebar}px`);
         });

@@ -1,40 +1,5 @@
 #!/usr/bin/env bun
 
-/**
- * Vektor CLI
- *
- * Usage:
- *   vektor login
- *   vektor logout
- *   vektor serve [--port <port>] [--host <host>] [--no-auth] [--in-memory] [--email-auth]
- *   vektor mcp
- *   vektor agent [prompt...] [--doc <slug|id>] [--once]
- *   vektor agent serve [--name <name>] [--workdir <dir>] [--max-sessions <n>] [--adapters <a,b>] [--cmd <name=command args>]... [--readonly] [--auto-approve] [--allow-shell] [--shared] [--manager <name=command>]... [--run-args <args>] [--resume-args <args>] [--persist-environments] [--inner <command>] [--env <NAME[=value]>]... [--copy-file <path[:path-in-env]>]... [--env-workdir <dir>]
- *   vektor workflow run <docId> [--input key=value ...] [--node <name>] [--json]
- *   vektor workflow logs <runId>
- *   vektor extension create <id>
- *   vektor extension package [id]
- *   vektor extension upload [id]
- *   vektor extension install <id> [version]
- *   vektor cat <docId>
- *   vektor upload <file> [--filename <name>] [--document <docId>] [--content-type <mime>] [--json]
- *   vektor write [<docId>] [<file>|-] [--slug <slug>] [--title <title>] [--category <slug>] [--created <date>] [--modified <date>] [--type <type>] [--parent <docId>] [--content-type <mime>]
- *   vektor ls [--limit <n>]
- *   vektor query <query>
- *   vektor set <docId> [key=value ...] [-key ...] [--title <title>] [--category <slug>] [--parent <docId|->]
- *   vektor category ls
- *   vektor category create <name> [--slug <slug>] [--description <desc>] [--color <color>] [--icon <icon>] [--sort <alphanumeric|updated|created>] [--limit <n>] [--sort <alphanumeric|updated|created>] [--limit <n>]
- *   vektor category edit <slug> [--name <name>] [--slug <slug>] [--description <desc>] [--color <color>] [--icon <icon>] [--sort <alphanumeric|updated|created>] [--limit <n>] [--sort <alphanumeric|updated|created>] [--limit <n>]
- *   vektor category rm <slug>
- *   vektor space register <libsql-url> [--token <auth-token>]
- *   vektor space attach <libsql-url> [--token <auth-token>]
- *   vektor space enable <database-id>
- *   vektor space token <database-id> <auth-token>
- *   vektor space migrate [<space-id>]
- *   vektor space purge [<space-id>]
- *   vektor space ls
- */
-
 import { commandAgent } from "./src/cli/agent.ts";
 import {
   commandCategoryCreate,
@@ -170,7 +135,6 @@ function parseServeArgs(args: string[]): ServeOptions {
       env: Object.fromEntries(
         (flags.get("env") ?? []).map((spec) => {
           const [name, ...value] = spec.split("=");
-          // A bare name passes on the node's own value.
           const found = value.length ? value.join("=") : process.env[name];
           if (found === undefined) throw new Error(`--env ${name}: not set on this node`);
           return [name, found];
@@ -257,7 +221,6 @@ async function verifyNativeAddons(): Promise<void> {
 async function main(): Promise<void> {
   let argv = Bun.argv.slice(2);
 
-  // Global flags resolved before routing.
   const { argv: argvAfterSpace, value: spaceFlag } = stripFlag(argv, "space");
   if (spaceFlag) process.env.VEKTOR_SPACE_ID = spaceFlag;
   argv = argvAfterSpace;
@@ -344,7 +307,6 @@ async function main(): Promise<void> {
         return;
       }
 
-      // Logs already streamed to stderr while polling; summarise the outcome.
       if (result.error) {
         process.stderr.write(`Error: ${result.error}\n`);
       }
@@ -525,7 +487,6 @@ async function main(): Promise<void> {
   }
 
   if (command === "space") {
-    // These open databases in-process, so they run on a platform of their own.
     const { createBunPlatform } = await import("./src/platform/bun/index.ts");
     const platform = createBunPlatform();
 

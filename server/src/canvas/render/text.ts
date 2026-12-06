@@ -1,10 +1,3 @@
-/**
- * Painted text: a `TextLayout` placed on screen. Glyphs are drawn straight from
- * their outlines with Eric Lengyel's Slug algorithm — each fragment casts a
- * horizontal and a vertical ray through the glyph's quadratic curves — so text
- * stays sharp at every zoom with no atlas. One instanced draw per layout.
- */
-
 import type { FontFace } from "#canvas/render/fonts.ts";
 import { fontFaces } from "#canvas/render/fonts.ts";
 import { remembered } from "#canvas/render/lru.ts";
@@ -24,22 +17,15 @@ import { type CanvasGpu, textureFor, useProgram } from "#canvas/render/webgl.ts"
 import type { CanvasPoint } from "#canvas/runtime/geometry.ts";
 
 const CURVE_TEXTURE_WIDTH = 4096;
-// Floats per glyph instance: em bounds (4), origin and size (3), curves (2), colour (4).
 const INSTANCE_FLOATS = 13;
 
-/**
- * Where a layout lands on screen: its (0, 0) at `origin`, `scale` screen pixels
- * per layout unit, rotated by `rotation` radians.
- */
 export interface TextPlacement {
   origin: CanvasPoint;
   scale: number;
   rotation: number;
-  /** Visible part of the layout, in layout units. */
   clip?: { x: number; y: number; width: number; height: number };
 }
 
-/** Glyph curves packed two texels per curve, uploaded as new glyphs are used. */
 interface CurveStore {
   texture: WebGLTexture;
   data: Float32Array;
@@ -69,8 +55,6 @@ interface GlyphBatch {
   count: number;
 }
 
-// A layout's glyph instances, built and uploaded once: layouts are cached and
-// immutable, and placement on screen is only uniforms.
 function glyphBatch(gpu: CanvasGpu, layout: TextLayout, store: CurveStore): GlyphBatch {
   const cached = gpu.resources.objects.get(layout) as GlyphBatch | undefined;
   if (cached) return cached;
@@ -294,10 +278,6 @@ function clipRect(rect: LaidRect, clip: TextPlacement["clip"]): LaidRect | null 
   return { ...rect, x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
-/**
- * Draws a laid-out block of text. `image` resolves the layout's images to
- * loaded sources, or null while they load.
- */
 export function drawTextLayout(
   gpu: CanvasGpu,
   layout: TextLayout,
@@ -374,10 +354,6 @@ export function drawTextLayout(
 
 const singleLines = new Map<string, TextLayout>();
 
-/**
- * One line of text in one style, e.g. a label. Returns its layout, or null
- * until the font has loaded; `invalidate` repaints once it has.
- */
 export function lineLayout(
   text: string,
   style: TextStyle,
@@ -404,7 +380,6 @@ export function lineLayout(
   );
 }
 
-/** Placement that puts a layout's middle line at `at`, like `textBaseline = "middle"`. */
 export function middlePlacement(
   layout: TextLayout,
   at: CanvasPoint,
@@ -422,10 +397,6 @@ export function middlePlacement(
   };
 }
 
-/**
- * A single line being edited: selection, text and caret, centred on `at.y`.
- * `at.x` is where the text starts, or with `align: "end"` where it ends.
- */
 export function drawTextField(
   gpu: CanvasGpu,
   edit: { value: string; selectionStart: number; selectionEnd: number },
@@ -433,7 +404,6 @@ export function drawTextField(
   at: CanvasPoint & { align?: "start" | "end" },
   invalidate: () => void,
 ) {
-  // Until the font loads, an estimate of 7px per character.
   const widthOf = (text: string) =>
     text ? (lineLayout(text, style, invalidate)?.width ?? text.length * 7) : 0;
   const x = at.align === "end" ? at.x - widthOf(edit.value) : at.x;

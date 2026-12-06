@@ -8,8 +8,6 @@ use vektor_core::Result;
 
 use super::{to_value, Args};
 
-/// Revision snapshots are skipped by `Revision`'s serialisation; carry the raw
-/// inline bytes as hex so the caller can rebuild the `Buffer` it returns.
 fn snapshot_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {

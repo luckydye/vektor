@@ -221,8 +221,6 @@ function setEditorCode(editor: Editor, code: string, language: string) {
   );
   const tr = editor.state.tr
     .replaceWith(0, editor.state.doc.content.size, document.content)
-    // Source supplied through the value property is initialization, never a
-    // user edit. y-prosemirror forwards this meta to its UndoManager.
     .setMeta("addToHistory", false);
   editor.view.dispatch(tr);
 }
@@ -243,9 +241,7 @@ function presencePosition(
         syncState.binding.mapping as ProsemirrorMapping,
       );
       if (typeof position === "number") return position;
-    } catch {
-      // A remote selection can briefly refer to an already-merged Yjs item.
-    }
+    } catch {}
   }
 
   if (typeof absolute !== "number" || !Number.isFinite(absolute)) return null;
@@ -286,10 +282,6 @@ if (
       constructor() {
         super();
         this.shadow = this.attachShadow({ mode: "open" });
-        // y-prosemirror expects an EditorView root to expose createRange(). A
-        // ShadowRoot exposes getSelection() but not that Document API, so give
-        // this editor instance the missing bridge without changing global DOM
-        // prototypes.
         const shadowWithRange = this.shadow as ShadowRoot & {
           createRange?: () => Range;
         };
@@ -523,10 +515,7 @@ if (
             cursor.appendChild(label);
             appendCaretDecoration(cursor, profile.user.appearance);
             this.presenceLayer.appendChild(cursor);
-          } catch {
-            // The remote position may have become stale between the Yjs update
-            // and measuring it in the ProseMirror view.
-          }
+          } catch {}
         }
 
         if (editor.isFocused && this.localAppearance?.caret) {
@@ -539,9 +528,7 @@ if (
             cursor.style.height = `${Math.max(coordinates.bottom - coordinates.top, 1)}px`;
             appendCaretDecoration(cursor, this.localAppearance);
             this.presenceLayer.appendChild(cursor);
-          } catch {
-            // The editor may be remounting while the local selection is measured.
-          }
+          } catch {}
         }
       }
 

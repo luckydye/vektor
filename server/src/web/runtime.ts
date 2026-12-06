@@ -2,20 +2,12 @@ import { PAGE_META, type PageName } from "./pages.ts";
 import type { PageProps, RenderedPage } from "./render.tsx";
 import { renderDocument } from "./shell.ts";
 
-/**
- * How pages become HTML. Development and production differ in two places only:
- * where the component renderer comes from (Vite's module loader, or the
- * `dist/server/render.js` bundle) and which tags load a browser entry (Vite's
- * dev server, or the hashed files in the build manifest).
- */
 export interface WebRuntimeSource {
   renderPage<N extends PageName>(name: N, props: PageProps[N]): Promise<RenderedPage>;
-  /** Script and link tags that load the browser code for `page`. */
   assetTags(page: PageName): string | Promise<string>;
   dev: boolean;
 }
 
-/** What a page contributes to the document around it. */
 export interface PageContext {
   lang: string;
   title: string;
@@ -25,7 +17,6 @@ export interface PageContext {
 }
 
 export interface WebRuntime {
-  /** Renders `name` with `props` into a complete HTML response. */
   html<N extends PageName>(
     name: N,
     props: PageProps[N],

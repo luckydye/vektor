@@ -1,9 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/runners/:runnerId/describe
- *
- * POST: ask the runner what it offers (`describe`) and keep its answer
- */
-
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -22,13 +16,6 @@ import {
 } from "#db/space/runners.ts";
 import { describeRunner } from "#runners/runners.ts";
 
-/**
- * Describe a runner
- *
- * A runner that refuses `describe` offers no agents.
- *
- * @tag Jobs
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

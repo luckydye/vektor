@@ -2,7 +2,6 @@ import { createSignal, Show } from "solid-js";
 import { useRemoteScreen } from "#composeables/useRemoteScreen.ts";
 import { Icon } from "./Icon.tsx";
 
-/** A remote agent's live screen as a call tile; clicking it hands mouse and keyboard to the remote machine. */
 export function RemoteScreen(props: {
   screen: { spaceId: string; sessionId: string; runner: string };
   task: string;
@@ -27,13 +26,17 @@ export function RemoteScreen(props: {
   ) {
     const element = event.currentTarget as HTMLCanvasElement;
     const rect = element.getBoundingClientRect();
-    // The canvas is letterboxed (object-contain), so map onto the picture, not the box.
     const scale = Math.min(rect.width / element.width, rect.height / element.height);
     const width = element.width * scale;
     const height = element.height * scale;
     const x = (event.clientX - rect.left - (rect.width - width) / 2) / width;
     const y = (event.clientY - rect.top - (rect.height - height) / 2) / height;
-    remote.pointer(type, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)), detail);
+    remote.pointer(
+      type,
+      Math.min(1, Math.max(0, x)),
+      Math.min(1, Math.max(0, y)),
+      detail,
+    );
   }
 
   function key(event: KeyboardEvent) {
@@ -73,7 +76,11 @@ export function RemoteScreen(props: {
         onKeyUp={key}
       />
 
-      <Show when={remote.state() === "connecting" || (remote.state() === "ended" && !hasFrame())}>
+      <Show
+        when={
+          remote.state() === "connecting" || (remote.state() === "ended" && !hasFrame())
+        }
+      >
         <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 px-4 text-center">
           <Show
             when={remote.state() === "connecting"}

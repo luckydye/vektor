@@ -74,7 +74,6 @@ interface Props {
   headerImage?: string | null;
   tableOfContentsVisible?: boolean;
   onToggleTableOfContents?: () => void;
-  /** Phones only: opens the properties that don't fit the toolbar. */
   onShowProperties?: () => void;
 }
 
@@ -147,7 +146,6 @@ export function DocumentActions(props: Props) {
     );
   }
 
-  // Phones can't double-tap the title to edit it.
   async function renameFromMenu(event: Event) {
     (event.target as Element | null)?.dispatchEvent(
       new CustomEvent("exit", { bubbles: true }),
@@ -223,8 +221,6 @@ export function DocumentActions(props: Props) {
   const showShareItem = createMemo(() => !!userCanManageDocument() && !!documentId());
   const showRenameItem = createMemo(() => !!userCanEdit() && !!documentId());
 
-  // The menu groups view preferences, content actions and destructive ones; a
-  // group only gets a separator when something precedes it.
   const sections = createMemo(() => [
     showTableOfContents() || !!props.onShowProperties || actionsView().length > 0,
     showWorkflowEdit() ||
@@ -383,8 +379,6 @@ export function DocumentActions(props: Props) {
       order: 46,
       run: async () => {
         await deleteProperty(currentDocumentId, templatePropertyKey);
-        // The picker caches its list, and the whole point is that this document
-        // leaves it.
         queryClient.invalidateQueries({ queryKey: ["wiki_templates", currentSpaceId()] });
       },
     });
@@ -549,13 +543,9 @@ export function DocumentActions(props: Props) {
 
       <Show when={canUseDocumentEditor() && editing()}>
         <div class="flex items-center gap-2">
-          {/* `relative` for the failure bubble below, which the group's own
-              `overflow-hidden` would otherwise clip. */}
+          {}
           <div class="relative flex">
-            {/* A toast is gone in four seconds; the editor is still open on a
-              failed publish, so the reason has to stay with the button. Floated
-              like a tooltip rather than placed in the row, which would shift the
-              toolbar the moment a publish fails. */}
+            {}
             <Show when={saveStatus() === "error"}>
               <p
                 role="alert"

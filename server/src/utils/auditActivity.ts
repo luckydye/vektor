@@ -1,22 +1,9 @@
-/**
- * Shared helpers for rendering audit-log / activity entries.
- * Used by activity feed components and the revisions sidebar.
- */
-
 import { appLabel } from "#acl/apps.ts";
 import type { AuditLog } from "#api/client.ts";
 import { formatRelativeTime } from "./dateFormat.ts";
 import { normalizeTimestamp } from "./datetime.ts";
 import { type TranslationKey, t } from "./lang.ts";
 
-// ---------------------------------------------------------------------------
-// Event labels
-// ---------------------------------------------------------------------------
-
-/**
- * Short verb form shown as the action in an activity entry header.
- * E.g. "Published", "Edited", "Created".
- */
 const auditEventLabels: Record<string, TranslationKey> = {
   view: "Viewed",
   comment: "Commented",
@@ -62,11 +49,6 @@ export function getAuditEventAction(event: string, lang: string): string {
   return key ? t(key, lang) : getAuditEventLabel(event, lang).toLocaleLowerCase(lang);
 }
 
-// ---------------------------------------------------------------------------
-// Property changes
-// ---------------------------------------------------------------------------
-
-/** Returns true when the entry carries a property-change payload. */
 export function hasPropertyChange(activity: AuditLog): boolean {
   return (
     (activity.event === "property_update" || activity.event === "property_delete") &&
@@ -74,10 +56,6 @@ export function hasPropertyChange(activity: AuditLog): boolean {
   );
 }
 
-/**
- * Converts a property key (snake_case or camelCase) to a human-readable
- * "Title Case" label. E.g. "due_date" → "Due Date".
- */
 export function formatPropertyKey(key: string | undefined, lang: string): string {
   if (!key) return t("Property", lang);
   return key
@@ -86,19 +64,10 @@ export function formatPropertyKey(key: string | undefined, lang: string): string
     .replace(/^\w/, (c) => c.toUpperCase());
 }
 
-// ---------------------------------------------------------------------------
-// Permission changes
-// ---------------------------------------------------------------------------
-
-/** Returns true when the entry describes a permission (ACL) change. */
 export function isPermissionEvent(event: string): boolean {
   return event === "acl_grant" || event === "acl_revoke";
 }
 
-/**
- * Who a permission change applied to. Prefers the name captured when the
- * change was made, so removed members still render with a name.
- */
 export function getPermissionTargetName(activity: AuditLog, lang: string): string {
   const details = activity.details;
   return (
@@ -109,10 +78,6 @@ export function getPermissionTargetName(activity: AuditLog, lang: string): strin
   );
 }
 
-/**
- * Change label for a permission entry, e.g. "Invited: Jane Doe (editor)",
- * "Role changed: Jane Doe (viewer → editor)" or "Access removed: Jane Doe".
- */
 export function getPermissionChangeLabel(
   activity: AuditLog,
   lang: string,
@@ -126,7 +91,6 @@ export function getPermissionChangeLabel(
     return `${t("Access removed", lang)}: ${name}`;
   }
 
-  // Feature overrides carry the feature name rather than a role.
   if (details.resourceType === "feature") {
     const feature = formatPropertyKey(details.resourceId, lang);
     const granted = details.permission !== "denied";
@@ -145,12 +109,6 @@ export function getPermissionChangeLabel(
     : `${verb}: ${name}`;
 }
 
-/**
- * What actually changed in an entry, shown next to the action. Permission and
- * property edits describe themselves; everything else falls back to a fixed
- * label per event, and `null` means the event has nothing to add beyond its
- * action verb.
- */
 export function getEntryChangeLabel(entry: AuditLog, lang: string): string | null {
   if (isPermissionEvent(entry.event)) return getPermissionChangeLabel(entry, lang);
   if (hasPropertyChange(entry))
@@ -171,11 +129,6 @@ export function getEntryChangeLabel(entry: AuditLog, lang: string): string | nul
   return labels[entry.event] ?? null;
 }
 
-// ---------------------------------------------------------------------------
-// Time formatting
-// ---------------------------------------------------------------------------
-
-/** Full day heading an activity group is bucketed under. */
 export function getActivityDate(dateString: string | Date, lang: string): string {
   return normalizeTimestamp(dateString as string).toLocaleDateString(lang, {
     weekday: "long",
@@ -185,11 +138,6 @@ export function getActivityDate(dateString: string | Date, lang: string): string
   });
 }
 
-/**
- * Label for a day bucket in an activity feed: the relative time for entries
- * from today, then "Yesterday", the weekday within the last week, and a short
- * date beyond that (with the year only when it is not the current one).
- */
 export function getActivityBucketLabel(dateString: string | Date, lang: string): string {
   try {
     const date = normalizeTimestamp(dateString as string);
@@ -200,7 +148,6 @@ export function getActivityBucketLabel(dateString: string | Date, lang: string):
       (startOfToday.getTime() - startOfDate.getTime()) / 86400000,
     );
 
-    // Verbose relative time for today's entries; older buckets get a date.
     if (diffDays === 0) return formatRelativeTime(date, lang, { maxDays: 30 });
     if (diffDays === 1) return t("Yesterday", lang);
     if (diffDays < 7) return date.toLocaleDateString(lang, { weekday: "long" });
@@ -214,18 +161,10 @@ export function getActivityBucketLabel(dateString: string | Date, lang: string):
   }
 }
 
-// ---------------------------------------------------------------------------
-// Grouping
-// ---------------------------------------------------------------------------
-
-/** Who an entry is shown as: the person it was done by or for, and the app if one acted. */
 export interface ActivityActor {
-  /** The account to show; null for someone known only by name, or nobody. */
   userId: string | null;
-  /** The name of someone without an account, as the app knows them. */
   name: string | null;
   app: string | null;
-  /** What acted for the person — an app or an access token — shown as "via …". */
   via: string | null;
 }
 
@@ -252,7 +191,6 @@ export function activityActor(entry: AuditLog): ActivityActor {
   return { userId: entry.userId ?? null, name: null, app, via: app && appLabel(app) };
 }
 
-/** The actor's display name, resolving an account through `userName`. */
 export function activityActorName(
   actor: ActivityActor,
   userName: (userId: string | null) => string,
@@ -260,32 +198,16 @@ export function activityActorName(
   return actor.userId || !actor.name ? userName(actor.userId) : actor.name;
 }
 
-/** A run of consecutive entries by one actor on one day. */
 export interface ActivityGroup {
   id: string;
   actor: ActivityActor;
-  /** Timestamp of the first entry; the group is ordered, so this is its start. */
   time: string | Date;
   items: AuditLog[];
-  /** Full day the group falls on. Groups never span days. */
   date: string;
-  /** Coarser "Today" / "Yesterday" / weekday bucket this group belongs to. */
   bucketLabel: string;
-  /** True when this group opens a new bucket, i.e. render a heading above it. */
   showBucket: boolean;
 }
 
-/**
- * Collapse a chronological entry list into per-author groups.
- *
- * An entry joins the previous group when it shares that group's author and
- * calendar day *and* `isSameBatch` accepts it. Batching is the only thing the
- * feeds disagree about — the space feed uses a time window, the document feed a
- * revision id — so it is the only part they pass in.
- *
- * `bucketLabel` and `showBucket` are resolved here rather than in a template so
- * the heading is data, not a comparison against the previous array element.
- */
 export function groupActivityEntries(
   entries: readonly AuditLog[],
   isSameBatch: (entry: AuditLog, group: ActivityGroup) => boolean,

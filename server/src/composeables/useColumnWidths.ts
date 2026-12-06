@@ -4,7 +4,6 @@ import { usePersistedState } from "./usePersistedState.ts";
 
 const MIN_COL_WIDTH = 80;
 
-/** Drag-resizable table column widths, remembered per key. */
 export function useColumnWidths(options: {
   key: () => string | null;
   defaultWidth: (col: string) => number;

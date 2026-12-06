@@ -2,7 +2,6 @@ import type { MiddlewareHandler } from "hono";
 
 export type EmbeddedClientAssets = Map<string, string>;
 
-/** Files under `/assets/` are named by content hash, so they never change. */
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 async function fileResponse(

@@ -7,22 +7,16 @@ import type { SeriesQuery } from "#series/query.ts";
 import { useQuery } from "./query.ts";
 import { useSync } from "./useSync.ts";
 
-/** How far past the present an open-ended read reaches, for clock skew. */
 const OPEN_END_MS = 60_000;
 
 interface SeriesPointsOptions {
   spaceId: Accessor<string | null | undefined>;
   name: Accessor<string | null | undefined>;
   from: Accessor<number>;
-  /** Omitted, the range stays open and every refetch reads up to the present. */
   to?: Accessor<number>;
   where?: Accessor<SeriesPredicate[]>;
 }
 
-/**
- * Every point of a series in a range, refetched whenever the series is appended
- * to. Points stay out of the replica: they are only ever read from the API.
- */
 export function useSeriesPoints(options: SeriesPointsOptions) {
   const enabled = createMemo(() => !!options.spaceId() && !!options.name());
   const { data, isPending, error, refetch } = useQuery({
@@ -67,7 +61,6 @@ export function useSeriesPoints(options: SeriesPointsOptions) {
   return { points: createMemo(() => data() ?? []), isLoading: isPending, error, refetch };
 }
 
-/** A stored query over a series, rerun whenever the series is appended to. */
 export function useSeriesQuery(options: {
   spaceId: Accessor<string | null | undefined>;
   name: Accessor<string | null | undefined>;

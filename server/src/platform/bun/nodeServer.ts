@@ -18,14 +18,10 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { openAgentScreen } from "#runners/agents.ts";
 
-/** The URL path nodes dial: `/nodes/<spaceId>`. */
 const NODE_PATH = /^\/nodes\/([^/]+)$/;
-/** The URL path a browser watches an agent session's screen at: `/screens/<spaceId>/<sessionId>`. */
 const SCREEN_PATH = /^\/screens\/([^/]+)\/([^/]+)$/;
-/** Media a slow viewer may have queued before its screen is closed rather than lag further. */
 const MAX_VIEWER_BUFFER_BYTES = 8 * 1024 * 1024;
 
-/** Fits a `run` request: a bundled job's script and its inputs. Runs' calls go over HTTP. */
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 const WS_CLOSE_UNAUTHORIZED = 4401;
 const WS_CLOSE_FORBIDDEN = 4403;
@@ -34,10 +30,6 @@ export function isNodeUpgradePath(pathname: string): boolean {
   return NODE_PATH.test(pathname) || SCREEN_PATH.test(pathname);
 }
 
-/**
- * Who a node dials in as: the space owner behind its access token (its creator,
- * since a token is a delegation), or the session user in no-auth mode. Null once refused.
- */
 async function authenticateNode(
   platform: Platform,
   headers: Headers,
@@ -52,8 +44,6 @@ async function authenticateNode(
   const check = async () => {
     const result = await authenticateWithToken(platform, { authorization }, spaceId);
     if (!result) return null;
-    // Tasks hand the node a job token with its creator's full access, so only a
-    // space-owner token (capped at its creator's grants) may dial in.
     await verifyAccess(
       platform,
       spaceId,
@@ -73,7 +63,6 @@ async function authenticateNode(
   if (!userId) return null;
   return {
     userId,
-    // Only a definite refusal drops the node; a lookup that failed keeps it.
     recheck: async () => {
       try {
         return (await check()) !== null;
@@ -84,7 +73,6 @@ async function authenticateNode(
   };
 }
 
-/** Attaches the node endpoint, `/nodes/<spaceId>`, to the HTTP server. */
 export function attachNodeWebSocketServer(platform: Platform, server: Server) {
   const websocketServer = new WebSocketServer({
     noServer: true,
@@ -165,8 +153,6 @@ async function acceptNode(
   hooks: { touch: () => void; setRecheck: (recheck: () => Promise<boolean>) => void },
 ) {
   const headers = headersOf(rawHeaders);
-  // Frames that arrive while authenticating are held, not dropped: the hello
-  // is usually already on its way.
   const early: string[] = [];
   let handler: ((raw: string) => void) | null = null;
   let media: ((message: Uint8Array) => void) | null = null;
@@ -236,11 +222,6 @@ function headersOf(rawHeaders: IncomingHttpHeaders) {
   return headers;
 }
 
-/**
- * A browser watching and driving an agent session's screen: media goes out as
- * binary messages, input comes in as JSON arrays of `ScreenInputEvent`s. Only
- * the session's own user may open it.
- */
 async function acceptScreenViewer(
   platform: Platform,
   websocket: WebSocket,
@@ -294,7 +275,6 @@ async function acceptScreenViewer(
           }
           websocket.send(bytes);
         },
-        // Close reasons are limited to 123 bytes.
         close: (error) => websocket.close(error ? 4000 : 1000, error?.slice(0, 120)),
       },
     );

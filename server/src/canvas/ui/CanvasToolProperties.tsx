@@ -8,7 +8,7 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 export function CanvasToolProperties(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
 
-  const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
+  const { view, frame, run } = props.chrome;
 
   const visible = frame(() => view()?.hasToolProperties() ?? false);
   const properties = frame(() => view()?.activeToolProperties() ?? []);

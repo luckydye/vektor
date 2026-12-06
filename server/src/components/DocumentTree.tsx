@@ -43,7 +43,6 @@ import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 
 export interface DocumentTreeHandle {
   readonly isEditMode: boolean;
-  /** On mobile a category opens as its own screen, covering the rest of the nav. */
   readonly isCategoryPushed: boolean;
   toggleEditMode: () => void;
 }
@@ -73,7 +72,6 @@ function emptyCategoryForm() {
     color: DEFAULT_CATEGORY_COLOR,
     icon: "",
     documentSort: DEFAULT_CATEGORY_DOCUMENT_SORT as CategoryDocumentSort,
-    /** Empty shows every document. */
     documentLimit: "",
   };
 }
@@ -126,7 +124,6 @@ export function DocumentTree(props: Props) {
 
   const { documentsBySlug, isSlugLoading } = useCategoryDocuments(expandedCategorySlugs);
 
-  /** Categories whose root documents are all shown, past their `documentLimit`. */
   const [revealedCategories, setRevealedCategories] = createSignal(new Set<string>());
 
   function setCategoryRevealed(categoryId: string, revealed: boolean) {
@@ -136,12 +133,6 @@ export function DocumentTree(props: Props) {
     setRevealedCategories(next);
   }
 
-  /**
-   * The category's documents in its sort order, and the root documents to list.
-   * Only the roots are cut to `documentLimit`; nested documents follow their
-   * parent. `hiddenCount` is how many roots the limit holds back, and
-   * `collapsible` whether "Show more" was used and can be undone.
-   */
   function categoryDocuments(category: Category) {
     const docs = [...(documentsBySlug().get(category.slug) || [])].sort(
       categoryDocumentComparator(
@@ -461,7 +452,6 @@ export function DocumentTree(props: Props) {
     const space = currentSpace();
     if (!space) throw new Error(t("No space selected"));
 
-    // Handled by PinnedDocuments' own listener.
     if (newCategoryId === PINNED_CATEGORY_ID) return;
 
     const targetCategory = categories().find((c) => c.id === newCategoryId);
@@ -587,8 +577,6 @@ export function DocumentTree(props: Props) {
                 <button
                   type="button"
                   onClick={() => setPushedCategoryId(null)}
-                  // Sticky, so the way back stays in reach in a long category. Bleeds past the
-                  // nav's 3xs padding so it starts at the space logo's edge.
                   class="sticky top-0 z-20 -mx-3xs flex min-h-11 w-[calc(100%+2*var(--spacing-3xs))] items-center gap-2 border-neutral-100 border-b bg-background/90 px-4 py-1 text-left text-neutral-900 backdrop-blur-md active:bg-neutral-200 dark:border-neutral-200"
                 >
                   <Icon
@@ -747,7 +735,7 @@ export function DocumentTree(props: Props) {
                       attr:opened={isCategoryOpen(category()) ? "" : undefined}
                       class="[--transition-speed:100ms]"
                     >
-                      {/* Indented with the category badge, which sits on the nav's icon column. */}
+                      {}
                       <div class="space-y-1 pt-1 pb-1.5 pl-1">
                         <Show
                           when={

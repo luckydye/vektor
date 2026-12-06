@@ -1,15 +1,3 @@
-/**
- * Who may clone and who may push.
- *
- * A repository is a document, so its permissions are document permissions —
- * space roles, per-document grants and access tokens all reach it the same way
- * they reach anything else. That is the claim this spec is here to hold to,
- * driving a real `git` client over HTTP Basic auth.
- *
- * Run with:
- *   bunx --bun vitest run test/git-access.spec.ts
- */
-
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,7 +29,6 @@ let outsider: Awaited<ReturnType<typeof createTestUser>>;
 let repoSlug: string;
 let repoDocumentId: string;
 
-/** A git command that reports its exit code rather than throwing. */
 async function git(
   cwd: string,
   args: string[],
@@ -60,13 +47,6 @@ async function git(
   return { code, stderr };
 }
 
-/**
- * The clone URL with credentials in it, as git wants them.
- *
- * Always the owner's email: an access token authenticates as whoever minted it,
- * and it is the token's own grants — never that user's access — that decide
- * what it reaches. A viewer token held by the space owner must still not push.
- */
 function cloneUrl(token: string, slug = repoSlug): string {
   return `http://${encodeURIComponent(owner.email)}:${token}@${HOST}/${spaceSlug}/git/${slug}.git`;
 }
@@ -92,7 +72,6 @@ async function mintToken(
   return (await response.json()).token;
 }
 
-/** Repositories are off unless the space turns them on. */
 async function enableRepositories(): Promise<void> {
   const response = await apiRequest(`/api/v1/spaces/${spaceId}`, owner.token, {
     method: "PATCH",
@@ -130,7 +109,6 @@ async function grantSpaceRole(userId: string, role: string): Promise<void> {
   if (!response.ok) throw new Error(`Failed to grant ${role}: ${response.status}`);
 }
 
-/** Seed the repository with one commit, pushed by an owner-scoped token. */
 async function seed(token: string): Promise<void> {
   const dir = join(work, "seed");
   await git(work, ["init", "-q", "-b", "main", "seed"]);
@@ -192,8 +170,6 @@ describe("a repository created as a document", () => {
   }, 30_000);
 
   it("is not reachable at a slug that is an ordinary document", async () => {
-    // Only documents of type `repository` are repositories; a text document
-    // must not become one by being asked for over git.
     const response = await apiRequest(
       `/api/v1/spaces/${spaceId}/documents`,
       owner.token,
@@ -217,8 +193,6 @@ describe("space roles reach the repository", () => {
   }, 30_000);
 
   it("refuses a push from a viewer-scoped token", async () => {
-    // The whole point of separating upload-pack from receive-pack: read access
-    // must not carry write access.
     const token = await mintToken("viewer");
     const dir = join(work, "viewer-clone");
     await git(dir, ["config", "user.email", viewer.email]);
@@ -272,8 +246,6 @@ describe("browsing the repository document", () => {
   });
 
   it("shows the same repository to a space viewer", async () => {
-    // The browser is the document, so a viewer reaches it exactly as they reach
-    // any other document in the space.
     const response = await browse(viewer.token, "view=tree&rev=main&path=");
     expect(response.status).toBe(200);
   });
@@ -283,8 +255,6 @@ describe("browsing the repository document", () => {
   });
 
   it("refuses a rev that is not one", async () => {
-    // Revs reach a command line, so anything option-shaped is turned away
-    // before git ever sees it.
     expect((await browse(owner.token, "view=log&rev=--output%3D%2Ftmp%2Fx")).status).toBe(
       400,
     );

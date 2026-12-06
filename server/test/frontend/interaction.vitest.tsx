@@ -8,8 +8,6 @@ import { renderWithLocale } from "./renderWithLocale.tsx";
 const disposers: Array<() => void> = [];
 
 afterEach(() => {
-  // happy-dom keeps one document per file, so a leaked mount leaks into the
-  // next spec.
   for (const dispose of disposers.splice(0)) dispose();
 });
 
@@ -24,17 +22,9 @@ function mount(ui: () => JSX.Element): HTMLElement {
   return container;
 }
 
-/** The imperative handle a component hands its parent through `ref`. */
 type Handle = Record<string, unknown> | undefined;
 
-/**
- * Behaviour with no other coverage: drag-and-drop, imperative handles exposed
- * to parents, and keyboard-driven selection. These are the interactions the
- * port is most likely to break silently, because none of them show up in a
- * static snapshot.
- */
 
-/** happy-dom has no DataTransfer, and the component only reads `.files`. */
 function dropEvent(files: File[]) {
   return { dataTransfer: { files, items: [], types: ["Files"] } };
 }
@@ -101,7 +91,6 @@ describe("FileDrop", () => {
     expect(handle?.isDragging).toBe(true);
 
     await fireEvent.drop(zone, dropEvent([new File(["x"], "a.txt")]));
-    // A stuck highlight after a drop is the classic drag-and-drop bug.
     expect(handle?.isDragging).toBe(false);
   });
 
@@ -134,7 +123,6 @@ describe("DocumentTree", () => {
         }}
       />
     ));
-    // RevisionsSidebar and the sidebar chrome drive this from outside.
     expect(handle).toBeTruthy();
     expect(typeof handle?.toggleEditMode).toBe("function");
     expect(handle?.isEditMode).toBe(false);

@@ -4,15 +4,10 @@
 @import "./tooltip.css";
 @import "./components.css";
 @import "./print.css";
-/* Token colors for light-DOM code (the workflow editor). Documents get the same
-   rules through editor/css/document.css, inside their shadow roots. */
 @import "../editor/css/code.css";
 
 :root {
   --sidebar-width: 280px;
-  /* Layout insets: left = sidebar + left docked panels, right = right docked
-     panels. Defaults match an open sidebar with no docked panels; the inset
-     subscriber overrides these per-consumer at runtime. */
   --inset-left: var(--sidebar-width);
   --inset-right: 0px;
   --site-width: 1600px;
@@ -131,16 +126,10 @@ title-bar {
 }
 
 @media (display-mode: window-controls-overlay) {
-  /* Floats over the shell instead of reserving a row, so the document below
-     lays out exactly as it does in a browser tab. The fill matches the sidebar
-     — which is also the manifest theme_color — so the seam with the strip the
-     browser paints behind the window controls is invisible. */
   title-bar {
     position: fixed;
     left: env(titlebar-area-x, 0);
     top: env(titlebar-area-y, 0);
-    /* `right` rather than `width`: the sidebar offset below moves the left edge
-       only, and the right edge has to stay pinned to the drag region's end. */
     right: calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%));
     height: env(titlebar-area-height, 0px);
     z-index: 50;
@@ -162,26 +151,14 @@ title-bar {
     white-space: nowrap;
   }
 
-  /* Content clears the floating bar instead of running under it. Top-level views
-     only — a nested one (the canvas title row, the document properties) already
-     sits inside a view that has been pushed down. A margin rather than padding,
-     so each view keeps its own `pt-*`, and so the height of the ones that flex
-     to fill the shell shrinks to match. */
   inset-view:not(inset-view inset-view) {
     margin-top: env(titlebar-area-height, 0px);
   }
 
-  /* Sticky headers — the breadcrumb bars — park below the bar rather than
-     scrolling under it. Scoped to the content area: the sidebar's sticky header
-     sticks inside the panel, which is offset already. */
   .main-content .sticky.top-0 {
     top: env(titlebar-area-height, 0px);
   }
 
-  /* Flush to the window edges: in a standalone window the gutter the sidebar
-     keeps in a browser tab reads as a gap in the app's own chrome. The panel
-     then runs up behind the window controls, so its contents — not the panel
-     itself — start below them. */
   .sidebar {
     padding: 0;
     app-region: drag;
@@ -193,9 +170,6 @@ title-bar {
     border-radius: 0;
   }
 
-  /* A drag region swallows pointer input whole, so the scrollable body and every
-     control in the sidebar's chrome opt back out. What stays draggable is the
-     strip beside the window controls and the gaps around the controls. */
   .sidebar-scroll,
   .sidebar-resize-handle,
   .sidebar :is(a, button, input, [draggable]) {
@@ -210,10 +184,6 @@ title-bar {
   }
 }
 
-/* Beside the sidebar rather than over it. Gated on the space shell and on `md`,
-   the two conditions under which a sidebar is actually in flow: elsewhere it is
-   either absent or an off-canvas drawer, and the bar spans the full window.
-   `max()` keeps the window controls clear when they sit left of the sidebar. */
 @media (display-mode: window-controls-overlay) and (min-width: 48rem) {
   body[data-space-id]:not([data-space-id=""]) title-bar {
     left: max(env(titlebar-area-x, 0px), var(--sidebar-inset, 0px));
@@ -245,10 +215,6 @@ a-shortcut:not(:defined) {
   }
 }
 
-/* iOS Safari zooms the viewport whenever a focused control renders below 16px,
-   and never zooms back out on blur. The responsive type scale puts most chrome
-   under that threshold on purpose, so raise it back for controls that take text
-   — the mobile scale's `--text-size-medium` is exactly the 16px cutoff. */
 @media (width <= 40rem) {
   input:not([type="checkbox"]):not([type="radio"]),
   textarea,
@@ -261,8 +227,6 @@ body[data-revision] main {
   display: none;
 }
 
-/* The archived notice describes the live document, which is hidden while a
-   revision is on screen — and the revision banner owns the bottom slot. */
 body[data-revision] .archived-banner {
   display: none;
 }

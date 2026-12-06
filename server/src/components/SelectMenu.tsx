@@ -17,7 +17,6 @@ interface Props {
   activeIndex?: number;
   onInput?: (value: string) => void;
   onSelect?: (item: SelectMenuItem) => void;
-  /** Lets the enclosing page scroll instead of capping the menu's own height. */
   uncapped?: boolean;
 }
 
@@ -52,7 +51,6 @@ export function SelectMenu(props: Props) {
   );
 }
 
-/** Arrow-key highlighting and Enter selection for a menu driven from a search input. */
 export function useSelectMenuKeys(
   items: () => SelectMenuItem[],
   onSelect: (item: SelectMenuItem) => void,

@@ -7,9 +7,10 @@ import {
 import { useQuery } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 
-const workflowFilter = JSON.stringify([{ key: DOCUMENT_TYPE_FILTER_KEY, value: "workflow" }]);
+const workflowFilter = JSON.stringify([
+  { key: DOCUMENT_TYPE_FILTER_KEY, value: "workflow" },
+]);
 
-/** Enough for a picker; a space with more workflows than this is not the common case. */
 const workflowLimit = 100;
 
 export interface WorkflowSummary {
@@ -17,7 +18,6 @@ export interface WorkflowSummary {
   title: string;
 }
 
-/** The workflows of the current space the reader can see, sorted by title. */
 export function useWorkflows(enabled: () => boolean) {
   const { currentSpaceId: spaceId } = useSpace();
 

@@ -1,15 +1,11 @@
 import { createSignal, onCleanup } from "solid-js";
 import type { ScreenInputEvent } from "#agent/nodes/protocol.ts";
 
-/** How far ahead of the speakers audio is queued, which absorbs network jitter. */
 const AUDIO_LATENCY = 0.08;
-/** Audio further ahead is dropped, so the delay cannot grow when clocks drift. */
 const AUDIO_MAX_AHEAD = 0.3;
 const MEDIA_KIND = { VIDEO: 0, AUDIO: 1 };
-/** Linux evdev button codes for MouseEvent.button 0, 1 and 2. */
 const BUTTONS = [0x110, 0x112, 0x111];
 
-/** Linux evdev codes for KeyboardEvent.code. */
 const KEY_CODES: Record<string, number> = {
   Escape: 1,
   Minus: 12,
@@ -73,7 +69,6 @@ type Media =
     }
   | { kind: "audio"; data: Uint8Array<ArrayBuffer> };
 
-/** Splits the manager's `stream` output into messages; returns them and the unparsed rest. */
 function parseMedia(buffer: Uint8Array<ArrayBuffer>): {
   media: Media[];
   rest: Uint8Array<ArrayBuffer>;
@@ -108,7 +103,6 @@ function parseMedia(buffer: Uint8Array<ArrayBuffer>): {
   return { media, rest: buffer.slice(at) };
 }
 
-/** The codec string of an Annex B keyframe, from its sequence parameter set. */
 function h264Codec(data: Uint8Array): string {
   for (let i = 0; i + 6 < data.length; i++) {
     if (
@@ -124,11 +118,6 @@ function h264Codec(data: Uint8Array): string {
   throw new Error("H.264 keyframe without a sequence parameter set.");
 }
 
-/**
- * Watches and drives a remote agent's screen: H.264 decoded to `VideoFrame`s
- * for `draw`, which must close them, Opus to the speakers once sound is on,
- * and mouse and keyboard sent back as evdev events.
- */
 export function useRemoteScreen(
   screen: { spaceId: string; sessionId: string },
   draw: (frame: VideoFrame) => void,
@@ -136,7 +125,6 @@ export function useRemoteScreen(
   const [state, setState] = createSignal<"connecting" | "live" | "ended">("connecting");
   const [error, setError] = createSignal<string | null>(null);
   const [sound, setSound] = createSignal(false);
-  /** The remote display's size in pixels, which pointer positions scale to. */
   let size = { width: 0, height: 0 };
   let pending = new Uint8Array(0);
   const held = new Set<number>();
@@ -186,7 +174,6 @@ export function useRemoteScreen(
   let timestamp = 0;
   socket.onmessage = (event) => {
     if (typeof event.data === "string") {
-      // The server's keep-alive; answering it is what keeps a passive viewer connected.
       socket.send(JSON.stringify({ type: "ping" }));
       return;
     }
@@ -239,7 +226,6 @@ export function useRemoteScreen(
   function send(events: ScreenInputEvent[]) {
     if (state() !== "live") return;
     queued.push(...events);
-    // Pointer moves come faster than frames; one message per frame carries them.
     flushFrame ??= requestAnimationFrame(() => {
       flushFrame = null;
       if (socket.readyState === WebSocket.OPEN) {
@@ -249,7 +235,6 @@ export function useRemoteScreen(
     });
   }
 
-  /** `x` and `y` are fractions of the displayed screen; `detail` is the button or wheel delta. */
   function pointer(
     type: "move" | "down" | "up" | "wheel",
     x: number,
@@ -267,11 +252,9 @@ export function useRemoteScreen(
     }
   }
 
-  /** Returns whether the key went to the screen, so the page should not act on it. */
   function key(event: KeyboardEvent): boolean {
     const code = KEY_CODES[event.code];
     if (code === undefined) return false;
-    // The remote side repeats held keys itself.
     if (event.repeat) return true;
     const down = event.type === "keydown";
     if (down) held.add(code);
@@ -280,13 +263,11 @@ export function useRemoteScreen(
     return true;
   }
 
-  /** Lets go of every held key, e.g. when focus leaves the screen mid-shortcut. */
   function releaseKeys() {
     send([...held].map((code) => ({ key: { code, down: false } })));
     held.clear();
   }
 
-  /** Must run in a user gesture, which browsers require before playing sound. */
   function toggleSound() {
     playback ??= new AudioContext();
     void playback.resume();

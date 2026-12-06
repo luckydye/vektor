@@ -22,7 +22,6 @@ interface Props {
   propertyValues?: SelectMenuItem[];
   spaceProperties?: SpaceProperty[];
   isOpen?: boolean;
-  /** Opens as a page covering the enclosing sheet, which would clip a popover. */
   sheet?: boolean;
   onUpdateIsOpen?: (value: boolean) => void;
   onCreate?: (property: {
@@ -43,7 +42,6 @@ export function PropertyPopover(props: Props) {
   const [mode, setMode] = createSignal<Mode>("select");
   let inputElement: HTMLInputElement | undefined;
   let searchElement: HTMLInputElement | undefined;
-  // The sheet page renders into its Dialog's panel, so it is tracked directly.
   let sheetElement: HTMLDivElement | undefined;
   const [search, setSearch] = createSignal("");
   const [propertyName, setPropertyName] = createSignal("");
@@ -113,7 +111,6 @@ export function PropertyPopover(props: Props) {
   });
 
   createEffect(() => {
-    // On a sheet the keyboard would cover the list; only the name field needs typing.
     if (props.isOpen === true && !(props.sheet && mode() === "select")) {
       const target = mode() === "create" ? inputElement : searchElement;
       const handle = setTimeout(() => target?.focus(), 25);
@@ -163,7 +160,7 @@ export function PropertyPopover(props: Props) {
       </Match>
 
       <Match when={mode() === "create"}>
-        {/* The sheet page's own back button steps back from here. */}
+        {}
         <Show when={!props.sheet}>
           <div class="mt-4xs flex items-center justify-between px-4xs">
             <div class="font-medium text-neutral-600 text-size-small">

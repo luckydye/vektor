@@ -4,11 +4,6 @@ import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { AuditLog } from "#db/schema/space.ts";
 
-/**
- * Every event kind the audit log records.
- *
- * `save` is an edit to the current revision.
- */
 export type AuditEvent =
   | "view"
   | "comment"
@@ -26,39 +21,24 @@ export type AuditEvent =
   | "property_update"
   | "property_delete";
 
-/**
- * Optional details attached to an audit log entry. Which fields are populated
- * depends on the event; all of them are absent unless the event sets them.
- */
 export interface AuditDetails {
   ip?: string;
   userAgent?: string;
   referrer?: string;
   message?: string;
-  /** Value before the change; absent when the property or grant is new. */
   previousValue?: string;
-  /** Value after the change; absent on deletes. */
   newValue?: string;
   permission?: string;
   propertyKey?: string;
   propertyType?: string;
-  /** Comment created by a comment event. */
   commentId?: string;
-  /** Parent comment when the comment is a direct reply. */
   parentId?: string | null;
-  /** Document selector or position anchoring the comment thread. */
   reference?: string | null;
-  /** ACL events: user the permission change applies to. */
   targetUserId?: string;
-  /** ACL events: group the permission change applies to. */
   targetGroupId?: string;
-  /** ACL events: name (or email/id) of the target when the change was made. */
   targetName?: string;
-  /** ACL events: resource type the permission applies to. */
   resourceType?: string;
-  /** ACL events: resource the permission applies to (feature name for features). */
   resourceId?: string;
-  /** Revision number this save was based on. */
   parentRev?: number | null;
 }
 
@@ -79,7 +59,6 @@ function toAuditLog(row: CoreAuditLog): AuditLog {
 
 type CoreAuditLogPage = { logs: CoreAuditLog[]; nextCursor: string | null };
 
-/** Record an audit entry, credited to the current request's app, and tell the realtime layer it happened. */
 export async function createAuditLog(
   s: SpaceStore,
   params: CreateAuditLogParams,
@@ -142,10 +121,6 @@ export function parseAuditAttribution(log: AuditLog): Attribution | null {
   return log.attribution ? (JSON.parse(log.attribution) as Attribution) : null;
 }
 
-/**
- * Everyone who has contributed content to a document: its author, plus every
- * account behind a contribution audit event on it, or that an app acted for.
- */
 export async function listDocumentContributorIds(
   s: SpaceStore,
   documentId: string,

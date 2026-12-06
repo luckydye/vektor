@@ -17,10 +17,6 @@ export type DialogRequest = DialogOptions &
       }
   );
 
-/**
- * Module-level like the toast queue: dialogs are raised from anywhere, editor
- * plugins included, and rendered by the single `DialogHost`.
- */
 const [request, setRequest] = createSignal<DialogRequest | null>(null);
 
 function open(next: DialogRequest) {
@@ -28,12 +24,15 @@ function open(next: DialogRequest) {
   setRequest(next);
 }
 
-/** Replaces `window.confirm`; resolves false when dismissed. */
-export function confirmDialog(message: string, options?: DialogOptions): Promise<boolean> {
-  return new Promise((resolve) => open({ ...options, kind: "confirm", message, resolve }));
+export function confirmDialog(
+  message: string,
+  options?: DialogOptions,
+): Promise<boolean> {
+  return new Promise((resolve) =>
+    open({ ...options, kind: "confirm", message, resolve }),
+  );
 }
 
-/** Replaces `window.prompt`; resolves null when dismissed. */
 export function promptDialog(
   message: string,
   defaultValue = "",

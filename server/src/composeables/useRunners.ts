@@ -3,7 +3,6 @@ import { api } from "#api/client.ts";
 import { useQuery, useQueryClient } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 
-/** The current space's runners and the user's nodes; both `undefined` until loaded. */
 export function useRunners(enabled: Accessor<boolean>) {
   const { currentSpaceId } = useSpace();
   const queryClient = useQueryClient();
@@ -21,7 +20,6 @@ export function useRunners(enabled: Accessor<boolean>) {
   return {
     runners: () => data()?.runners,
     nodes: () => data()?.nodes,
-    /** Resolves with the runner's secret, which is not shown again. */
     async add(name: string, url: string) {
       const { secret } = await api.runners.create(spaceId(), { name, url });
       queryClient.invalidateQueries({ queryKey: queryKey() });

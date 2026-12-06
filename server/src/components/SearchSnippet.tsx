@@ -62,8 +62,6 @@ export function SearchSnippet(props: Props) {
 
     const content = document.createElement("div");
     content.setAttribute("part", "content");
-    // A snippet is either highlighted text or, for the listing query, the first
-    // 200 characters of the stored document — raw markup, cut mid-element.
     content.innerHTML = sanitizeDocumentHtml(props.html);
 
     shadow.querySelector('[part="content"]')?.remove();

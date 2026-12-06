@@ -2,16 +2,6 @@ import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * Switching list type from the formatting toolbar. Bullet, ordered and task
- * lists take different item nodes, so a type switch has to rewrite the items
- * too — a list left holding the wrong item type is invalid content and the
- * command silently does nothing.
- *
- * The switch applies to the selected items, which means splitting the list
- * around them and joining back onto whatever list of the target type they end
- * up next to.
- */
 
 let editor: Editor | null = null;
 
@@ -90,11 +80,6 @@ describe("list type toggles", () => {
     expect(editor.state.doc.textContent).toBe("onetwo");
   });
 
-  /**
-   * The document editor keeps an empty paragraph after the last block
-   * (`TrailingNodePlus`), and `canJoin` says yes to joining a list onto an
-   * empty node of any type — the join then throws and the toggle looks dead.
-   */
   it("converts a list that is followed by an empty paragraph", () => {
     const editor = createEditor("<ul><li><p>one</p></li><li><p>two</p></li></ul><p></p>");
     selectFromTo(editor, "one", "two");

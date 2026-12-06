@@ -9,9 +9,7 @@ export interface Category {
   description?: string;
   color?: string;
   icon?: string;
-  /** Unset is alphanumeric. */
   documentSort?: CategoryDocumentSort;
-  /** How many root documents the sidebar shows before "Show more"; unset shows all. */
   documentLimit?: number;
   order: number;
   createdAt: Date;

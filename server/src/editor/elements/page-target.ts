@@ -6,61 +6,8 @@ import { allowsChildDocumentType } from "#documents/types.ts";
 
 const DOCUMENT_LINK_MIME = "application/x-vektor-document-link";
 
-/**
- * The document currently being dragged in this window. `dataTransfer` is in
- * protected mode during dragenter/dragover (only MIME types are readable), so
- * the dragged document's type is kept here to decide whether a target may
- * accept it. Drags originating from another window leave this null; those
- * fall back to permissive local behaviour and are rejected server-side.
- */
 let activeDrag: { documentId: string; documentType: string | null } | null = null;
 
-/**
- * page-target
- *
- * A custom element that enables drag and drop functionality for document tree items.
- * Each element can be dragged and also acts as a drop target for other elements.
- *
- * Usage:
- * ```html
- * <page-target
- *   data-document-id="doc-123"
- *   class="block [&[data-drag-over]]:bg-blue-100 [&[data-dragging]]:opacity-50"
- * >
- *   <div class="document-item">Your document content</div>
- * </page-target>
- * ```
- *
- * Attributes:
- * - data-document-id: Required. The unique ID of the document
- * - data-document-type: Optional. The document's type, used to decide which
- *   documents this one may parent (see `allowedChildDocumentTypes`)
- * - data-reorderable: Optional. Dropping a document here fires
- *   `document-reorder` (placed before or after this one, by pointer position)
- *   instead of making it a child
- * - data-dragging: Automatically added when this element is being dragged
- * - data-drag-over: Automatically added when another element is dragged over this one
- *
- * Events:
- * - document-drag-start: Fired when this document starts being dragged
- *   detail: { documentId: string, documentType: string | null }
- * - document-drag-end: Fired when the drag finishes (dropped or cancelled)
- *   detail: { documentId: string }
- * - document-parent-change: Fired when a document is dropped onto this element
- *   detail: { documentId: string, newParentId: string }
- *
- * - document-reorder: Fired instead of document-parent-change when this element
- *   is `data-reorderable`
- *   detail: { documentId: string, targetDocumentId: string, placement: "before" | "after" }
- *
- * Example event handling:
- * ```javascript
- * window.addEventListener('document-parent-change', (e) => {
- *   const { documentId, newParentId } = e.detail;
- *   // Update document parent in your database
- * });
- * ```
- */
 customElements.define(
   "page-target",
   class extends HTMLElement {
@@ -92,9 +39,6 @@ customElements.define(
       this.removeEventListener("dragover", this.onDragOver);
       this.removeEventListener("drop", this.onDrop);
 
-      // A detached source never gets `dragend`, so the drag would never end for
-      // anyone listening. The microtask tells a removal apart from a reorder,
-      // which disconnects and reconnects within the same task.
       if (!this.hasAttribute("data-dragging")) return;
       queueMicrotask(() => {
         if (!this.isConnected) this.endDrag(window);
@@ -173,11 +117,6 @@ customElements.define(
       );
     }
 
-    /**
-     * Whether this document may become the parent of the dragged one. Unknown
-     * drags (from another window) are treated as allowed — the API has the
-     * final say.
-     */
     acceptsActiveDrag() {
       if (!activeDrag || this.hasAttribute("data-reorderable")) return true;
       return allowsChildDocumentType(

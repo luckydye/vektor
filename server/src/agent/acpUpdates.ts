@@ -4,7 +4,6 @@ type Update = Record<string, unknown>;
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** The text of a tool call's ACP content blocks; a diff shows as the file it edits. */
 function contentText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
@@ -16,12 +15,6 @@ function contentText(content: unknown): string {
     .join("\n");
 }
 
-/**
- * Reads an ACP `session/update` as an agent event, or null for one with
- * nothing to show. Takes the Vektor server's own updates as well as standard
- * ACP agents'; `toolNames` carries each call's name to its result, which
- * standard updates do not repeat.
- */
 export function parseAcpUpdate(
   update: Update,
   toolNames: Map<string, string>,

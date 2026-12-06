@@ -29,40 +29,26 @@ import type {
   ScreenSession,
 } from "./types.ts";
 
-/**
- * `vektor agent serve` — makes this device a node, a runner that dials in
- * (docs/runners.md): it gets runner requests over its socket, runs jobs in
- * its own job VM and agents as subprocesses speaking ACP, and makes each run's
- * calls to the server over HTTP. For agents the node is a bridge, not an agent.
- */
-
 const WS_CLOSE_UNAUTHORIZED = 4401;
 const WS_CLOSE_FORBIDDEN = 4403;
 const MIN_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
-/** Media a slow server may have queued before a screen is ended rather than lag further. */
 const MAX_SCREEN_BUFFER_BYTES = 8 * 1024 * 1024;
 
 export type ServeOptions = {
   name?: string;
   workdir: string;
   maxSessions: number;
-  /** Which adapters to offer, in order of preference; default is all that are available. */
   adapters?: string[];
-  /** Extra adapters: a name and the command that starts an ACP agent on stdio. */
   commands: Record<string, string[]>;
   readonly: boolean;
   autoApprove: boolean;
   allowShell: boolean;
-  /** Adapters that run agents in environments made by a CLI speaking the environment manager protocol: a name and its command. */
   managers: Record<string, string[]>;
-  /** How those environments are used; each manager's own command and the server's host are added. */
   managed: Omit<ManagedOptions, "name" | "manager" | "host">;
-  /** Runs jobs for anyone in the space, not only for the logged-in user. */
   shared: boolean;
 };
 
-/** Bun's WebSocket constructor also takes request headers, which the DOM typings lack. */
 type WebSocketInit = ConstructorParameters<typeof WebSocket>[1] & {
   headers?: Record<string, string>;
 };
@@ -95,14 +81,12 @@ function buildAdapters(options: ServeOptions, connection: Connection) {
   return new Map(names.map((name) => [name, available.get(name) as Adapter]));
 }
 
-/** How a session's agent starts the Vektor MCP server, as this very binary. */
 function mcpLaunch(host: string, mcp: AgentRequest["mcp"]): McpLaunch {
   const env = {
     VEKTOR_HOST: host,
     VEKTOR_SPACE_ID: mcp.headers["X-Space-Id"] ?? "",
     VEKTOR_JOB_TOKEN: mcp.headers["X-Job-Token"] ?? "",
   };
-  // Compiled, the binary is the CLI; from source, the script is.
   const compiled = import.meta.url.includes("$bunfs");
   return {
     command: process.execPath,
@@ -111,7 +95,6 @@ function mcpLaunch(host: string, mcp: AgentRequest["mcp"]): McpLaunch {
   };
 }
 
-/** The server keeps a run's deadline, so the node's VM keeps none of its own. */
 const NO_DEADLINE_MS = 2 ** 31 - 1;
 
 const log = (message: string) => process.stderr.write(`${message}\n`);
@@ -119,10 +102,6 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-/**
- * In order, and as few calls as keep up: what queues while one call is out
- * goes in the next, as one.
- */
 function batched<T>(send: (items: T[]) => Promise<unknown>) {
   let queue: T[] = [];
   let flight = Promise.resolve();
@@ -161,23 +140,16 @@ export async function commandAgentServe(options: ServeOptions): Promise<void> {
     confirm: terminalConfirm(),
   };
 
-  /** Agent sessions, kept between turns until the server closes them. */
   const sessions = new Map<string, Promise<AdapterSession>>();
-  /** How to stop each run in flight. */
   const runs = new Map<string, () => void>();
   const screens = new Map<string, ScreenSession>();
   const jobVm = createBoaJobVm({ execAllowlist: JOB_EXEC_ALLOWLIST });
   let socket: WebSocket | null = null;
 
-  /**
-   * A frame for a server that is away is dropped: runs make their calls over
-   * HTTP, and the server ends a node's screens when it goes.
-   */
   function send(frame: NodeToServerFrame) {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));
   }
 
-  /** A run's calls, to the server this node dialled, whichever origin the server named. */
   function caller(host: RunnerHost, signal?: AbortSignal) {
     const url = new URL(new URL(host.url).pathname, connection.host);
     return async (callName: string, args: unknown[]) => {
@@ -199,11 +171,6 @@ export async function commandAgentServe(options: ServeOptions): Promise<void> {
     };
   }
 
-  /**
-   * Runs a job in this node's VM. `fetch`, timers, the compute helpers, the
-   * scratch directory and `exec` run here; every other capability, each log
-   * line and the result are calls to the server.
-   */
   async function runJob({ runId, script, inputs, host }: JobRequest) {
     const controller = new AbortController();
     runs.set(runId, () => controller.abort());
@@ -242,7 +209,6 @@ export async function commandAgentServe(options: ServeOptions): Promise<void> {
       runs.delete(runId);
       await scratch.dispose();
     }
-    // Every log line reaches the server before the result does.
     await logs.flushed();
     await call("result", [result]).catch(() => {});
   }
@@ -272,7 +238,6 @@ export async function commandAgentServe(options: ServeOptions): Promise<void> {
     return opening;
   }
 
-  /** One turn of an agent session, opening the session on its first. */
   async function runAgentTurn(request: AgentRequest) {
     const call = caller(request.host);
     const updates = batched<Record<string, unknown>>((items) => call("updates", [items]));
@@ -296,7 +261,6 @@ export async function commandAgentServe(options: ServeOptions): Promise<void> {
     void opening?.then((session) => session.close()).catch(() => {});
   }
 
-  /** Relays one viewer's screen until either side ends it. */
   async function openScreen(sessionId: string, screenId: string) {
     const session = await sessions.get(sessionId)?.catch(() => undefined);
     if (!session?.screen) {
@@ -338,7 +302,6 @@ export async function commandAgentServe(options: ServeOptions): Promise<void> {
     else if (frame.type === "screen.close") screens.get(frame.screenId)?.close();
   }
 
-  /** One connection's life; resolves with the close code once it ends. */
   function connectOnce(onConnected: () => void): Promise<number> {
     const url = `${connection.host.replace(/^http/, "ws")}/nodes/${encodeURIComponent(connection.spaceId)}`;
     return new Promise((done) => {

@@ -1,8 +1,3 @@
-/**
- * The series catalog: declaration, mutation and the append accounting the
- * object store reports back. The rows and compaction claims live in the core.
- */
-
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { SeriesRow } from "#db/schema/space.ts";
@@ -70,7 +65,6 @@ export async function getSeries(
   return row ? toSeriesRow(row) : undefined;
 }
 
-/** The series named `name`; a name with no row is refused. */
 export async function requireSeries(store: SpaceStore, name: string): Promise<SeriesRow> {
   try {
     const row = await invoke<CoreSeriesRow>(store, "series.require", { name });
@@ -85,10 +79,6 @@ export async function listSeries(store: SpaceStore): Promise<SeriesRow[]> {
   return rows.map(toSeriesRow);
 }
 
-/**
- * Declare a series, or return the existing one when it matches. A redeclaration
- * that changes what the stored layout depends on is a conflict.
- */
 export async function declareSeries(
   store: SpaceStore,
   declaration: SeriesDeclaration,
@@ -149,7 +139,6 @@ export async function deleteSeries(store: SpaceStore, name: string): Promise<boo
   return invoke<boolean>(store, "series.delete", { name });
 }
 
-/** Account for segments the object store just accepted. */
 export async function recordAppend(
   store: SpaceStore,
   seriesId: string,

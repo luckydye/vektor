@@ -10,7 +10,6 @@ export const DOCS_NAVIGATION = [
   },
 ];
 
-/** The markdown-backed docs pages, by the section name in their URL. */
 export const DOCS_SECTIONS = {
   api: "API - Vektor",
   permissions: "Permissions - Vektor",

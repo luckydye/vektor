@@ -2,13 +2,6 @@ import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { preferenceKey, spacePreferenceNamespaces } from "#utils/spacePreferences.ts";
 
-/**
- * A member's own preferences for a space: the `user:` namespace of the same
- * preference store, kept in rows carrying their `userId` instead of the null the
- * space's own preferences use.
- */
-
-/** `user:` — every key these functions read and write starts with it. */
 const USER_NAMESPACE_PREFIX = preferenceKey(spacePreferenceNamespaces.user, "");
 
 export async function getUserPreferences(

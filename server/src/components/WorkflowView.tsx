@@ -47,7 +47,6 @@ type RunSummary = {
   runtimeInputs: Record<string, unknown>;
 };
 
-/** What a "workflow" placement view receives from the selected run. */
 export type WorkflowResultViewData = {
   runId: string;
   status: string;
@@ -85,8 +84,6 @@ type ATabsEl = HTMLElement & {
   selectTabByIndex: (index: number, focus?: boolean) => void;
 };
 
-// A history row with its gap, and the pager below the list; used to fit as
-// many runs as the sidebar has room for.
 const HISTORY_ROW_HEIGHT = 68;
 const HISTORY_PAGER_HEIGHT = 72;
 const MIN_WORKFLOW_RUNS_PAGE_SIZE = 5;
@@ -173,7 +170,6 @@ export function WorkflowView(props: Props) {
       const runId = selectedRunDetail()?.runId;
       return runId ? workflowRunSeriesName(runId) : null;
     },
-    // A run's series starts with the run, and reads are clipped to what it holds.
     from: () => 0,
   });
   const logLines = createMemo(() =>
@@ -352,7 +348,6 @@ export function WorkflowView(props: Props) {
     const sidebarEl = historySidebarEl;
     if (!sidebarEl) return;
     const sizeObserver = new ResizeObserver(() => {
-      // Hidden below the breakpoint; keep the last size rather than collapse it.
       if (getComputedStyle(sidebarEl).display === "none") return;
       const rows = Math.floor(
         (sidebarEl.clientHeight - HISTORY_PAGER_HEIGHT) / HISTORY_ROW_HEIGHT,
@@ -428,8 +423,6 @@ export function WorkflowView(props: Props) {
     return typeof name === "string" ? name : null;
   });
 
-  // Run inputs are caller-supplied JSON, and this one becomes an `href`, so a
-  // `javascript:` value would run on click.
   const selectedRunFileUrl = createMemo(() => {
     const file =
       selectedRun()?.runtimeInputs?.file ?? selectedRunDetail()?.runtimeInputs?.file;
@@ -534,9 +527,6 @@ export function WorkflowView(props: Props) {
     });
   });
 
-  // Whatever a workflow script returned, and a script runs server-side with
-  // `fetch` — so this can be a third party's bytes. Prose only: a report is read,
-  // not edited, and needs none of the document vocabulary.
   const outputHtml = createMemo<string | null>(() => {
     const html = unwrapOutputValue(selectedRunResult()?.html);
     return html === null ? null : sanitizeVektorDocumentPreviewHtml(html) || null;
@@ -566,8 +556,6 @@ export function WorkflowView(props: Props) {
     }),
   );
 
-  // A "workflow" route owns the result body. Core keeps the plain links only
-  // when no enabled extension provides one.
   const workflowView = createMemo(() => {
     for (const extension of props.extensions) {
       if (!extension.enabled) continue;
@@ -858,7 +846,10 @@ export function WorkflowView(props: Props) {
                             rel="noreferrer"
                             class="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 py-2.5 font-medium text-neutral-800 text-size-medium transition-colors hover:border-sky-300 hover:bg-sky-50 dark:bg-neutral-100 dark:hover:border-neutral-300 dark:hover:bg-neutral-200"
                           >
-                            <Icon class="h-4 w-4 text-neutral-400" name="file-attachment" />
+                            <Icon
+                              class="h-4 w-4 text-neutral-400"
+                              name="file-attachment"
+                            />
                             {selectedRunFileName()}
                           </a>
                           <button

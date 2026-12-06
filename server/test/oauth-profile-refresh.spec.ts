@@ -1,9 +1,3 @@
-/**
- * Driven through the real provider config against a stub IdP rather than against
- * the mapping function alone: whether better-auth writes the mapped profile back
- * on a repeat login is the part that was silently wrong.
- */
-
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { subscribeToAuthorizationChanges } from "#acl/events.ts";
@@ -20,7 +14,6 @@ const SITE_URL = "http://localhost:8080";
 const SUBJECT = "idp-subject-1";
 const EMAIL = "oauth-refresh@example.com";
 
-/** What the stub IdP currently reports for the subject. Mutated per test. */
 type Profile = Record<string, unknown>;
 let profile: Profile;
 
@@ -29,18 +22,10 @@ interface StubIdp {
   stop: () => void;
   userinfoRequests: number;
   tokenRequests: number;
-  /** Makes userinfo fail, standing in for an unreachable IdP. */
   failUserinfo: boolean;
-  /** Invalidate the issued access token, as an IdP does when one expires. */
   expireAccessToken: () => void;
 }
 
-/**
- * A token endpoint that accepts any code or refresh token, and a userinfo
- * endpoint serving `profile` to whoever holds the newest access token. No
- * `id_token` is issued, which keeps better-auth on the userinfo path — the one a
- * self-hosted provider with a `wiki_groups` claim uses.
- */
 function startStubIdp(): StubIdp {
   let issued = 0;
   let validToken = "";
@@ -115,8 +100,6 @@ function testConfig(overrides: Partial<ReturnType<typeof config>> = {}) {
 beforeAll(async () => {
   idp = startStubIdp();
 
-  // Its own in-memory auth database: this spec writes user rows and must not
-  // race the shared data/auth.db the rest of the server suite uses.
   authDb = createDatabase("file::memory:");
   await prepareAuthDb(authDb);
 
@@ -131,11 +114,6 @@ function collectCookies(response: Response): string[] {
   return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
 }
 
-/**
- * Ask for the authorization URL, then hand its `state` back to the callback with
- * an arbitrary code. The stub's authorize endpoint is never visited — a browser
- * redirect is all it would contribute.
- */
 async function signIn(): Promise<Response> {
   const start = await auth.handler(
     new Request(`${SITE_URL}/api/auth/sign-in/oauth2`, {
@@ -157,8 +135,6 @@ async function signIn(): Promise<Response> {
     ),
   );
 
-  // The callback always redirects; a failure shows up as an `error` query
-  // parameter on the error URL rather than a non-2xx status.
   const location = callback.headers.get("location") ?? "";
   expect(location).not.toContain("error");
 
@@ -223,7 +199,6 @@ describe("OAuth profile refresh", () => {
     const stored = await storedUser();
     expect(stored.name).toBe("Ada Byron");
     expect(stored.image).toBe("https://idp.example.com/avatars/ada-v2.png");
-    // "engineering" is gone upstream, so it must be gone here.
     expect(await storedGroups()).toEqual(["sales", "all-staff"]);
   });
 
@@ -252,7 +227,6 @@ describe("OAuth profile refresh", () => {
 
     await signIn();
 
-    // A scope regression upstream would otherwise strip every grant at once.
     expect(await storedGroups()).toEqual(["ops"]);
   });
 
@@ -264,7 +238,6 @@ describe("OAuth profile refresh", () => {
       name: "Ada Byron",
       picture: "https://idp.example.com/avatars/ada-v3.png",
       wiki_groups: ["ops"],
-      // Claims with no column, plus one that shares a name with a real one.
       preferred_username: "ada",
       banned: true,
       role: "admin",
@@ -280,10 +253,6 @@ describe("OAuth profile refresh", () => {
   });
 });
 
-/**
- * Each test builds its own syncer, which starts with nothing cached — the same
- * position the server is in right after a restart, so the first check re-reads.
- */
 describe("mid-session group sync", () => {
   const SYNC_EMAIL = "oauth-sync@example.com";
   const SYNC_SUBJECT = "idp-subject-sync";
@@ -379,8 +348,6 @@ describe("mid-session group sync", () => {
   });
 
   it("mints a new access token when the IdP rejects the stored one", async () => {
-    // Sessions outlive the token minted at sign-in, so re-reads past that point
-    // work only if the refresh token can mint a new one.
     const refreshEmail = "oauth-sync-refresh@example.com";
     profile = {
       sub: "idp-subject-refresh",
@@ -411,7 +378,6 @@ describe("mid-session group sync", () => {
     try {
       await syncer().ensureFresh(userId);
 
-      // An outage must not read as "this user lost every group".
       expect(await storedGroups(SYNC_EMAIL)).toEqual(["ops"]);
     } finally {
       idp.failUserinfo = false;
@@ -428,7 +394,6 @@ describe("mid-session group sync", () => {
       await sync.ensureFresh(userId);
       await sync.ensureFresh(userId);
 
-      // Otherwise an outage puts a failing round trip in front of every check.
       expect(idp.userinfoRequests - before).toBe(1);
     } finally {
       idp.failUserinfo = false;

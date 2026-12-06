@@ -1,24 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/agent-triggers
- *
- * GET:  list the caller's agent triggers
- * POST: create a trigger that gives the agent a prompt at a due time, as a new
- *       chat session of the caller or as a post in `sessionId`, or that watches
- *       a realtime topic and posts the matching event there
- *
- * Body: {
- *   prompt: string,
- *   sessionId?: string,       // a bot's channel or thread to post into
-
- *   runAt?: string,           // ISO 8601 instant, for a one-shot trigger
- *   cronExpression?: string,  // standard 5-field cron, for a recurring one
- *   timezone?: string,        // IANA timezone for the cron expression
- *   topic?: string,           // a realtime topic, for an event trigger
- *   match?: object,           // JSON pattern over the event's data
- *   quiet?: boolean           // note the event instead of starting a round
- * }
- */
-
 import { authenticateJobTokenOrSpaceRole, requireChatSession } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import {
@@ -42,7 +21,6 @@ import {
 } from "#db/space/agentSchedules.ts";
 import { validateCronExpression } from "#db/space/workflowSchedules.ts";
 
-/** The user a trigger belongs to; a job token without one has no chat history to run in. */
 export async function requireTriggerOwner(
   context: ApiContext,
   spaceId: string,
@@ -76,12 +54,6 @@ export function toAgentTriggerDto(trigger: AgentSchedule) {
   };
 }
 
-/**
- * List the caller's agent triggers
- *
- * @tag AI
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -91,13 +63,6 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ triggers: triggers.map(toAgentTriggerDto) });
   }, "Failed to list agent triggers");
 
-/**
- * Create an agent trigger
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -111,7 +76,6 @@ export const POST: ApiRouteHandler = (context) =>
     if (sessionId !== undefined && typeof sessionId !== "string") {
       throw badRequestResponse("sessionId must be a string");
     }
-    // Checked again when it fires: the trigger posts as its creator.
     const postedTo =
       sessionId === undefined
         ? undefined

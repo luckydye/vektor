@@ -10,7 +10,6 @@ import { FileDrop } from "./FileDrop.tsx";
 interface Props {
   show?: boolean;
   onUpdateShow?: (value: boolean) => void;
-  /** Already-installed extensions, so the store can mark them. */
   installed: ExtensionInfo[];
   uploadAllowed: boolean;
   isUploading: boolean;
@@ -18,16 +17,6 @@ interface Props {
   onUpload: (file: File) => void | Promise<void>;
 }
 
-/**
- * The one place an extension gets added to a space.
- *
- * Both routes in — the store and a local zip — end at the same privileged
- * action, so they belong in one dialog rather than split across a tab strip and
- * a drop target on the settings page. The store leads because it is the one a
- * reader can act on without having built anything; uploading is the escape
- * hatch, and an operator can switch either off with
- * `VEKTOR_EXTENSION_ALLOWED_SOURCES`.
- */
 export function AddExtensionDialog(props: Props) {
   const lang = useLocale();
   const store = useExtensionStore(() => props.installed);
@@ -52,11 +41,6 @@ export function AddExtensionDialog(props: Props) {
     close();
   }
 
-  /**
-   * The registry's listing page for an extension. The path shape is assumed
-   * rather than carried in the registry contract, so it is only offered when a
-   * registry is configured at all.
-   */
   function pageUrl(extensionId: string): string | undefined {
     const registry = store.registry();
     return registry ? `${registry}/extensions/${extensionId}` : undefined;
@@ -70,12 +54,7 @@ export function AddExtensionDialog(props: Props) {
     <Dialog
       show={props.show}
       title="Add extension"
-      /* Explicit rather than `md:max-w-3xl`: this theme redefines the
-         `--container-*` scale, and the named step resolved to 80px. */
       maxWidth="md:max-w-[64rem]"
-      /* Sized to its content rather than forced to fill the screen: a store
-         with a handful of listings should not open a near-full-height panel.
-         The Dialog's own max-height still caps it and the body scrolls. */
       bodyClass="px-5 pb-5 overflow-y-auto"
       onUpdateShow={props.onUpdateShow}
     >
@@ -135,8 +114,7 @@ export function AddExtensionDialog(props: Props) {
                       />
                     </Show>
                     <div class="min-w-0 flex-1">
-                      {/* The name links to the registry's listing page, where
-                          the screenshots and full description live. */}
+                      {}
                       <Show
                         when={pageUrl(listing.extension.id)}
                         fallback={
@@ -229,8 +207,6 @@ export function AddExtensionDialog(props: Props) {
                       <Show
                         when={listing.updateAvailable}
                         fallback={
-                          /* Same vertical padding as the buttons it replaces,
-                             so the footer row keeps one height across cards. */
                           <span class="py-1 text-neutral-400 text-size-small">
                             Installed
                           </span>
@@ -265,9 +241,7 @@ export function AddExtensionDialog(props: Props) {
         </Show>
       </Show>
 
-      {/* Both routes on one screen: the store is what most visits are for, and
-          a local package is a short strip beneath it rather than a tab that
-          hides one behind the other. */}
+      {}
       <Show when={props.uploadAllowed}>
         <Show when={props.uploadError}>
           <p class="mt-4 form-error">{props.uploadError}</p>
@@ -276,8 +250,6 @@ export function AddExtensionDialog(props: Props) {
         <div classList={{ "mt-5 border-neutral-100 border-t pt-4": storeAllowed() }}>
           <FileDrop
             accept=".zip,application/zip"
-            /* Trailing `!` is Tailwind v4's important modifier; FileDrop's own
-               base classes are a centred column with generous padding. */
             class="flex-row! cursor-pointer gap-2 rounded-lg px-4! py-3! text-left"
             onSelect={(file) => void handleFile(file)}
           >

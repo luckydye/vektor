@@ -64,9 +64,6 @@ async function uploadFile(
   spaceId: string,
   documentId?: string,
 ): Promise<string> {
-  // The editor owns the inline placeholder; the manager owns all toasts,
-  // including the error one — a failed upload must never leave text behind
-  // in the document, since that would sync to every collaborator.
   const result = await useUploads().uploadFile(file, {
     spaceId,
     documentId,
@@ -82,7 +79,6 @@ export function attachmentFilesFromDataTransfer(
   );
 }
 
-// Simple NodeView wrapper that uses the file-attachment custom element
 class FileAttachmentView implements NodeView {
   dom: HTMLElement;
   node: ProseMirrorNode;
@@ -318,8 +314,6 @@ function replacePlaceholderWithAttachment(
   }
 }
 
-// Cleanup only: the caller reports the failure, so a failed upload leaves the
-// document exactly as it was.
 function removePlaceholder(editor: Editor, placeholderText: string): void {
   const placeholder = findPlaceholder(editor, placeholderText);
   if (!placeholder) return;

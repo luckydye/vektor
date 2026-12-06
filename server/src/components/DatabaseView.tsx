@@ -37,7 +37,6 @@ import { PropertyChip } from "./PropertyChip.tsx";
 interface Props {
   databaseDocumentId: string;
   schemaJson?: string;
-  /** Names the exported file. */
   title?: string;
 }
 
@@ -54,22 +53,15 @@ const NAME_COL_WIDTH = 240;
 const ACTION_COL_WIDTH = 48;
 const SELECT_COL_WIDTH = 36;
 
-// Below this a full render costs less than the scroll bookkeeping around it.
 const VIRTUALIZE_FROM_ROWS = 80;
 const ROW_OVERSCAN = 8;
-// Rows are single-line, so one measured height describes them all; this is the
-// fallback until the first one is on screen.
 const ESTIMATED_ROW_HEIGHT = 41;
 
 function cellValue(row: DocumentProperties, col: string): string {
-  // Column names come from the space's property keys, so a column called
-  // `toString` would read `Object.prototype.toString` off the row and render the
-  // function's source into the cell.
   const value = readDocumentProperty(row, col);
   return value ? propertyValueToText(value) : "";
 }
 
-// Only absolute http(s) values become links; anything else stays plain text.
 function cellHref(value: string): string | undefined {
   const url = URL.parse(value.trim());
   return url?.protocol === "http:" || url?.protocol === "https:" ? url.href : undefined;
@@ -91,15 +83,12 @@ export function DatabaseView(props: Props) {
         : "descending"
       : undefined;
 
-  // Before any state change: an item that unmounts with it can no longer
-  // reach the menu with its exit event.
   function closeMenu(event: Event) {
     (event.currentTarget as Element).dispatchEvent(
       new CustomEvent("exit", { bubbles: true }),
     );
   }
 
-  // Clicking a header cycles ascending → descending → unsorted.
   function cycleSort(key: string) {
     const current = sort();
     if (current?.key !== key) commitSort({ key, order: "asc" });
@@ -107,10 +96,6 @@ export function DatabaseView(props: Props) {
     else commitSort(null);
   }
 
-  // Column actions sit behind the dots, so the header itself stays a plain
-  // sort toggle; the cell keeps its highlight while the menu is open.
-  // Accessors, so a type change updates the header in place instead of
-  // remounting it under its open menu. `type` is unset for the name column.
   const columnHeader = (
     key: string,
     label: () => string,
@@ -242,7 +227,7 @@ export function DatabaseView(props: Props) {
           </Show>
         </ContextMenu>
       </Show>
-      {/* Centred on the cell's 1px right border, styled after the sidebar's handle. */}
+      {}
       <div
         class="absolute top-2 -right-[2.5px] bottom-2 z-10 w-1 cursor-col-resize rounded-full transition-colors hover:bg-neutral-300 active:bg-neutral-300"
         onPointerDown={(event) => startResize(key, event)}
@@ -281,8 +266,6 @@ export function DatabaseView(props: Props) {
   const { selectedIds, toggleSelect, selectAll, deselectAll } = useSelection(rowIds);
   const allSelected = () => rows().length > 0 && selectedIds().size === rows().length;
 
-  // A shift-click that extends a range leaves the clicked row selected, which
-  // the native toggle would otherwise have unchecked.
   function onRowCheckboxClick(rowId: string, event: MouseEvent) {
     toggleSelect(rowId, event);
     (event.currentTarget as HTMLInputElement).checked = selectedIds().has(rowId);
@@ -343,10 +326,8 @@ export function DatabaseView(props: Props) {
   }
 
   const [renamingColumn, setRenamingColumn] = createSignal<string | null>(null);
-  // The column whose menu shows the type options instead of its actions.
   const [typeMenuColumn, setTypeMenuColumn] = createSignal<string | null>(null);
 
-  // Enter and Escape clear the signal first, so the blur that follows is a no-op.
   async function commitRename(from: string, value: string) {
     if (renamingColumn() !== from) return;
     setRenamingColumn(null);
@@ -368,7 +349,6 @@ export function DatabaseView(props: Props) {
     documents().map((document) => documentOption(document, lang)),
   );
 
-  // A row holding several values keeps them; one holding a single value stays single.
   const chipCell = (
     rowId: string,
     properties: DocumentProperties,
@@ -490,9 +470,6 @@ export function DatabaseView(props: Props) {
 
   const [isExporting, setIsExporting] = createSignal(false);
 
-  // Headers are the labels shown, with "Name" for the title, which is what the
-  // import reads back. A selection is always among the loaded rows; without
-  // one, every row is fetched.
   async function exportCsv() {
     if (isExporting()) return;
     setIsExporting(true);
@@ -523,22 +500,12 @@ export function DatabaseView(props: Props) {
 
   const [hasMounted, setHasMounted] = createSignal(false);
   let bodyRef: HTMLTableSectionElement | undefined;
-  // How far the body has scrolled past the top of the viewport, and how much
-  // of the viewport it can occupy. Measured from the body's own rect rather
-  // than a scroll container: depending on the layout the scroller is either the
-  // table's wrapper or the page itself.
   const [bodyOffset, setBodyOffset] = createSignal(0);
   const [viewportHeight, setViewportHeight] = createSignal(0);
   const [rowHeight, setRowHeight] = createSignal(ESTIMATED_ROW_HEIGHT);
 
-  // Inline rather than `sticky top-0`: the app shell offsets every
-  // `.sticky.top-0` by the titlebar height, which would push the header down
-  // inside its own scroller. Hovered headers lift above their neighbour
-  // (`hover:z-2!`), which would otherwise cover the overhanging resize handle.
   const stickyHeaderStyle = { position: "sticky", top: "0", "z-index": "1" } as const;
 
-  // Header cells are keyed by name: a column's object is replaced on every
-  // schema write, which would rebuild its header.
   const columnNames = createMemo(() => derivedColumns().map((col) => col.name));
   function columnByName(name: string): DatabaseColumn {
     const col = derivedColumns().find((candidate) => candidate.name === name);
@@ -578,8 +545,6 @@ export function DatabaseView(props: Props) {
     return rows().slice(start, end);
   });
 
-  // Spacer rows stand in for the ones outside the window, keeping the
-  // scrollbar the size the full table would have.
   const spacerBefore = createMemo(() => visibleRange().start * rowHeight());
   const spacerAfter = createMemo(
     () => (rows().length - visibleRange().end) * rowHeight(),
@@ -602,7 +567,6 @@ export function DatabaseView(props: Props) {
     };
 
     measureViewport();
-    // Capture, so a scroll on whichever ancestor actually scrolls is seen.
     window.addEventListener("scroll", schedule, { passive: true, capture: true });
     window.addEventListener("resize", schedule, { passive: true });
     onCleanup(() => {
@@ -612,8 +576,6 @@ export function DatabaseView(props: Props) {
     });
   });
 
-  // The body only takes its place once the rows are painted, so measuring has
-  // to wait a frame after they change.
   createEffect(() => {
     void rows().length;
     if (!hasMounted()) return;
@@ -621,7 +583,6 @@ export function DatabaseView(props: Props) {
     onCleanup(() => cancelAnimationFrame(frame));
   });
 
-  // One real row is worth more than a guess: fonts and zoom both move it.
   createEffect(() => {
     if (!isVirtualized() || !visibleRows().length) return;
     const row = bodyRef?.querySelector<HTMLTableRowElement>("tr[data-row]");
@@ -631,10 +592,6 @@ export function DatabaseView(props: Props) {
 
   onMount(() => setHasMounted(true));
 
-  // Fetches the next page once the loaded rows are close to scrolled past —
-  // the same "near the bottom" trigger Search.tsx uses, but against this
-  // table's own scroll bookkeeping instead of window.scrollY, since the
-  // scroller here is the table's ancestor, not necessarily the page.
   createEffect(() => {
     if (isFetchingNextPage() || !hasNextPage()) return;
     const totalHeight = rows().length * rowHeight();
@@ -701,9 +658,6 @@ export function DatabaseView(props: Props) {
             class="border-separate border-spacing-0 text-size-medium [&_td]:border-neutral-100 [&_td]:border-r [&_td]:border-b [&_td]:leading-[1.45] [&_th]:border-neutral-100 [&_th]:border-r [&_th]:border-b [&_th]:leading-[1.45] [&_tr_>_:last-child]:border-r-0"
             style={{
               "table-layout": "fixed",
-              // An explicit sum, not `max-content`: that measured the cells,
-              // so nowrap content widened its column instead of truncating,
-              // and the width moved as rows scrolled in and out.
               width: `${tableWidth()}px`,
               "min-width": "100%",
             }}
@@ -759,8 +713,7 @@ export function DatabaseView(props: Props) {
                   )}
                 </For>
 
-                {/* Unsized, so it takes up the slack when the table is narrower than its
-                    container; sized columns then keep their width while resizing. */}
+                {}
                 <th class="bg-neutral-50 px-2" style={stickyHeaderStyle}>
                   <a-popover-trigger ref={addColumnTriggerRef as never}>
                     <button

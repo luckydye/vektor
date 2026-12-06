@@ -10,25 +10,14 @@ import { renderWithLocale } from "./renderWithLocale.tsx";
 const disposers: Array<() => void> = [];
 
 afterEach(() => {
-  // happy-dom keeps one document per file, so a leaked mount leaks into the
-  // next spec.
   for (const dispose of disposers.splice(0)) dispose();
 });
 
 type Props = Record<string, unknown>;
 
-/**
- * Mount a component and return its container.
- *
- * Props are a plain object; a test that needs one to change declares it as a
- * getter over a signal, which is what a real parent's JSX compiles to.
- */
 function mount(Component: unknown, props: Props = {}) {
   const container = document.createElement("div");
   document.body.append(container);
-  // `render`'s own disposer, not an outer `createRoot`: a `Portal` in the tree
-  // attaches to `document.body`, and disposing an outer root leaves that
-  // content behind for the next spec to find.
   const unmount = renderWithLocale(
     () => createComponent(Component as (props: Props) => JSX.Element, props),
     container,
@@ -41,25 +30,11 @@ function mount(Component: unknown, props: Props = {}) {
   return { container, cleanup };
 }
 
-/**
- * Contract specs for the dialog stack.
- *
- * `Dialog` teleports its panel to `document.body`, so these query the document
- * rather than the render container — the teleport target is part of the
- * contract.
- */
 
-/** Dialog mounts through ClientOnly, which renders on mount rather than immediately. */
 async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/**
- * The panel stays mounted and toggles `hidden` (the section 5.1 CSS transition
- * work), so "closed" is an attribute, not an absent node. Note `role="dialog"`
- * is set by `a-blur` on itself when it upgrades, which is why these query the
- * panel by class instead.
- */
 function layer(): HTMLElement | null {
   return document.body.querySelector(".dialog-layer");
 }
@@ -94,7 +69,6 @@ describe("Dialog", () => {
       title: "Trap",
     });
     await settle();
-    // A focus trap live behind a hidden overlay would swallow keyboard input.
     expect(layer()?.hasAttribute("enabled")).toBe(false);
 
     setShow(true);
@@ -136,8 +110,6 @@ describe("Dialog", () => {
     await settle();
     getByRole(document.body, "button", { name: "Close dialog" }).click();
     expect(dismissible).toHaveBeenCalled();
-    // Both dialogs teleport to the body, so the first has to go before the
-    // second mounts or the query below finds two backdrops.
     first.cleanup();
 
     const sticky = vi.fn();
@@ -223,7 +195,6 @@ describe("DialogFooter", () => {
     expect(confirm.getAttribute("type")).toBe("submit");
     expect(confirm.getAttribute("form")).toBe("create-thing");
     confirm.click();
-    // The form owns the submit; a second confirm signal would double-handle it.
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
@@ -278,8 +249,6 @@ describe("ContextMenu", () => {
   it("exposes a labelled trigger button", () => {
     const { container } = mount(ContextMenu, {});
     const trigger = getByRole(container, "button", { name: "Document actions" });
-    // The trigger is slotted into the popover custom element; losing the slot
-    // would leave the menu unopenable without failing anything else.
     expect(trigger.getAttribute("slot")).toBe("trigger");
   });
 

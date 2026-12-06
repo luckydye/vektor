@@ -23,17 +23,6 @@ import {
   specFor,
 } from "#documents/schema/specs.ts";
 
-/**
- * The editor half of the schema.
- *
- * Extensions do not declare `parseHTML`, `renderHTML` or `addAttributes`
- * themselves — they take them from `#documents/schema/specs.ts` through the
- * builders here, so the editor and the server serialize the same documents by
- * construction rather than by two implementations agreeing. What stays in each
- * extension is its behaviour: commands, keymaps, input rules, node views.
- */
-
-/** `SpecElement` over a real DOM element. */
 class DomElement implements SpecElement {
   readonly tag: string;
 
@@ -60,10 +49,6 @@ class DomElement implements SpecElement {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Attributes
-// ---------------------------------------------------------------------------
-
 function attributeFor(name: string, attr: AttrSpec): Attributes[string] {
   return {
     default: attrDefault(attr),
@@ -86,10 +71,6 @@ export function specAttributes(name: string): Attributes {
   return attributes;
 }
 
-// ---------------------------------------------------------------------------
-// Parsing
-// ---------------------------------------------------------------------------
-
 function ruleFor(spec: Spec, matcher: Matcher): TagParseRule {
   const getAttrs = (element: HTMLElement | string) => {
     if (typeof element === "string") return null;
@@ -108,17 +89,12 @@ function ruleFor(spec: Spec, matcher: Matcher): TagParseRule {
   };
 }
 
-/** Tag rules only — the form a node's `parseHTML` has to return. */
 export function specParseRules(name: string): TagParseRule[] {
   const spec = specFor(name);
   if (!spec) return [];
   return (spec.match ?? []).map((matcher) => ruleFor(spec, matcher));
 }
 
-/**
- * A mark's rules: its tags, then the inline styles that stand for it, so pasted
- * markup keeps its formatting when it arrives without the matching element.
- */
 function markParseRules(name: string): ParseRule[] {
   const spec = markSpec(name);
   if (!spec) return [];
@@ -129,10 +105,6 @@ function markParseRules(name: string): ParseRule[] {
     ),
   ];
 }
-
-// ---------------------------------------------------------------------------
-// Rendering
-// ---------------------------------------------------------------------------
 
 function toOutputSpec(tree: RenderTree): DOMOutputSpec {
   const children = (tree.children ?? []).map((child) => {
@@ -146,7 +118,6 @@ function render(spec: Spec, attrs: Attrs, html: HtmlAttrs, node?: Node): DOMOutp
   const tree = spec.render?.({
     attrs,
     html,
-    // Only the renderers that read their own content pay for materializing it.
     node: spec.needsNode ? (node?.toJSON() as DocNode | undefined) : undefined,
   }) ?? {
     tag: spec.match?.[0]?.tag ?? spec.name,
@@ -178,15 +149,6 @@ export function specRenderMark(
   return render(spec, props.mark.attrs, html);
 }
 
-// ---------------------------------------------------------------------------
-// Extension configuration
-// ---------------------------------------------------------------------------
-
-/**
- * `this` inside a generated `renderHTML`. Deliberately as loose as it can be:
- * every extension has differently typed options, and all that is wanted here is
- * the optional `HTMLAttributes` a caller may have configured.
- */
 type WithOptions = { options: unknown };
 
 function configuredAttributes(context: WithOptions): Record<string, unknown> {
@@ -196,13 +158,6 @@ function configuredAttributes(context: WithOptions): Record<string, unknown> {
   return options?.HTMLAttributes ?? {};
 }
 
-/**
- * The schema and serialization half of a node extension, from the table.
- *
- * `doc` and `text` have no markup of their own; giving them a `renderHTML`
- * would put ProseMirror's text serialization behind a `<text>` element, so the
- * parse and render halves are omitted for specs with neither.
- */
 export function nodeFromSpec(name: string) {
   const spec = nodeSpec(name);
   if (!spec) throw new Error(`no node spec named "${name}"`);
@@ -235,7 +190,6 @@ export function nodeFromSpec(name: string) {
   };
 }
 
-/** The schema and serialization half of a mark extension, from the table. */
 export function markFromSpec(name: string) {
   const spec = markSpec(name);
   if (!spec) throw new Error(`no mark spec named "${name}"`);

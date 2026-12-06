@@ -22,8 +22,6 @@ const [loadout, setLoadout] = createSignal<CosmeticLoadout>(readStoredLoadout())
 const inventory = listCosmeticAssets();
 const appearance = createMemo(() => appearanceFromLoadout(loadout()));
 
-// A loadout is the same person everywhere, so a change in one tab belongs in all
-// of them. One listener for the whole app, since the signal above is module-level.
 subscribeStored(STORAGE_KEY, () => setLoadout(readStoredLoadout()));
 
 export function useCosmetics() {

@@ -170,8 +170,6 @@ const SCOPES = [
 function expectedStatus(action: string, scope: string): number {
   if (action === "deny" || action === "elevate") return 400;
   if (action === "revoke" && scope !== "space") return 200;
-  // Owner names authority over the space, so asking for it anywhere narrower is
-  // a malformed request rather than a refused one.
   if (action === "grant" && scope !== "space") return 400;
   return 403;
 }

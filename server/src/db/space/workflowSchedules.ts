@@ -25,7 +25,6 @@ function toWorkflowSchedule(row: CoreWorkflowSchedule): WorkflowSchedule {
   };
 }
 
-/** A schedule that runs a workflow document, as opposed to an agent prompt. */
 type WorkflowDocumentSchedule = WorkflowSchedule & { documentId: string };
 
 function toDocumentSchedule(row: CoreWorkflowSchedule): WorkflowDocumentSchedule {
@@ -38,7 +37,6 @@ function toDocumentSchedule(row: CoreWorkflowSchedule): WorkflowDocumentSchedule
 
 const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Validates the zone name before a schedule stores it. */
 function zoneFormatter(timezone: string): Intl.DateTimeFormat {
   const cached = zoneFormatters.get(timezone);
   if (cached) return cached;
@@ -108,7 +106,6 @@ export async function getWorkflowSchedule(
   });
   if (!row) return null;
   const schedule = toWorkflowSchedule(row);
-  // Property-owned one-shot schedules are edited through their property.
   if (schedule.cronExpression === null || schedule.documentId === null) return null;
   return {
     ...schedule,
@@ -157,22 +154,15 @@ export async function updateWorkflowSchedule(
   return toDocumentSchedule(row);
 }
 
-/** The earliest time an enabled schedule is due, or null when none is. */
 export async function nextWorkflowScheduleAt(s: SpaceStore): Promise<Date | null> {
   const next = await invoke<number | null>(s, "schedules.nextAt");
   return next === null ? null : new Date(next * 1000);
 }
 
-/**
- * Claim due schedules with a guarded update: advance recurring schedules,
- * disable one-shots, and record last_run_at. Missed recurring occurrences
- * (e.g. server was down) collapse into a single fire.
- */
 export async function claimDueWorkflowSchedules(
   s: SpaceStore,
   _now: Date = new Date(),
 ): Promise<WorkflowSchedule[]> {
-  // The core claims against its own clock; `now` is kept for the caller's shape.
   const rows = await invoke<CoreWorkflowSchedule[]>(s, "schedules.claimDue");
   return rows.map(toWorkflowSchedule);
 }

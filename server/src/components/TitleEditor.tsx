@@ -14,7 +14,6 @@ interface Props {
   onTitleUpdated?: (title: string) => void;
 }
 
-/** Saves the title and follows the slug it may have changed. */
 export async function saveDocumentTitle(
   spaceId: string,
   documentId: string,

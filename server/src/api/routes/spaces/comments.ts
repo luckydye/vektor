@@ -30,12 +30,6 @@ import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 
-/**
- * List comments on a resource
- *
- * @tag Comments
- * @query documentId! Document whose comments to list.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -45,8 +39,6 @@ export const GET: ApiRouteHandler = (context) =>
       throw badRequestResponse("documentId is required");
     }
 
-    // Whoever may read the document may read its comments — a public reader
-    // and a job or access token included.
     await authenticateDocumentAccess(
       context.var.platform,
       context.var.credentials,
@@ -58,9 +50,6 @@ export const GET: ApiRouteHandler = (context) =>
     const store = await openSpaceStore(context.var.platform, spaceId);
     const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
 
-    // Fetch user data for comment creators. Only id/name/image — the client
-    // renders the author name and an id-seeded avatar; email is PII and is
-    // never needed here, so it is not selected or returned.
     const authDb = getAuthDb(context.var.platform);
     const userIds = [...new Set(comments.map((c) => c.createdBy))];
     const users = await many(
@@ -72,7 +61,6 @@ export const GET: ApiRouteHandler = (context) =>
 
     const userMap = new Map(users.map((u) => [u.id, u]));
 
-    // Enrich comments with user data
     const enrichedComments = comments.map((comment) => {
       const commentUser = userMap.get(comment.createdBy);
       return {
@@ -90,13 +78,6 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ comments: enrichedComments });
   }, "Failed to list comments");
 
-/**
- * Create a comment
- *
- * @tag Comments
- * @body
- * @status 201
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -109,7 +90,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("documentId is required");
     }
 
-    // Ensure user has access to document
     await verifyAccess(
       context.var.platform,
       spaceId,
@@ -118,9 +98,6 @@ export const POST: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    // Verify user has commenting feature access. Scoped to the document, or a
-    // document/tree/category-scoped editor would be refused on a document they
-    // may edit outright.
     await verifyFeatureAccess(
       context.var.platform,
       spaceId,
@@ -203,12 +180,6 @@ export const POST: ApiRouteHandler = (context) =>
     return jsonResponse({ comment });
   }, "Failed to create comment");
 
-/**
- * Update a comment
- *
- * @tag Comments
- * @body
- */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -244,9 +215,6 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment IDs are required");
     }
 
-    // Reject the whole request if any id is outside this document. PATCH is a
-    // bulk thread operation, so silently dropping ids would leave a partially
-    // archived or split thread.
     const store = await openSpaceStore(context.var.platform, spaceId);
     const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
     const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
@@ -257,8 +225,6 @@ export const PATCH: ApiRouteHandler = (context) =>
       return comment;
     });
 
-    // Editors may maintain whole threads. Commenters may only modify their own
-    // comments, matching DELETE's authorship rule.
     const canModerate = await canAccess(
       store.platform,
       spaceId,
@@ -296,11 +262,6 @@ export const PATCH: ApiRouteHandler = (context) =>
     return jsonResponse({ success: true });
   }, "Failed to update comments");
 
-/**
- * Delete a comment
- *
- * @tag Comments
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -313,9 +274,6 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw badRequestResponse("documentId is required");
     }
 
-    // As early as the body allows: `documentId` is the subject of the check, so it
-    // has to be read first, but nothing else does — an outsider is turned away
-    // before the rest of the shape is validated.
     await verifyAccess(
       context.var.platform,
       spaceId,
@@ -335,10 +293,6 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment ID is required");
     }
 
-    // Get the comment and verify user is the creator. Scoped to the document
-    // the gates above authorized: a bare id lookup would archive a comment on
-    // some other document (or another resource type entirely), so the caller
-    // could pass any document they may comment on to reach a comment anywhere.
     const store = await openSpaceStore(context.var.platform, spaceId);
     const comment = await getComment(store, commentId, {
       type: ResourceType.DOCUMENT,

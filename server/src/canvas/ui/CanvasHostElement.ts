@@ -9,9 +9,6 @@ import {
 import type { CollaborationPresenceProfile } from "#composeables/useCollaboration.ts";
 import type { CanvasPresenceState } from "#editor/collaboration.ts";
 import "#canvas/ui/PresenceCursorElement.ts";
-// The stylesheet for the light-DOM tree this element builds. Imported here
-// rather than in the controller: the controller is logic, and is only ever
-// loaded through this module anyway.
 import "#canvas/ui/canvas.css";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { classMap } from "lit-html/directives/class-map.js";
@@ -42,8 +39,6 @@ const t = createTranslator(lang);
 
 export const canvasHostTag = "vektor-canvas";
 
-// Deliberately broad: a spurious frame is a no-op diff, a missing one is a
-// canvas that stopped responding.
 const INPUT_EVENTS = [
   "pointerdown",
   "pointerup",
@@ -64,32 +59,10 @@ const INPUT_EVENTS = [
   "paste",
 ] as const;
 
-/**
- * The canvas host, as a framework-free custom element.
- *
- * Follows the editor's precedent — `DocumentView extends HTMLElement`
- * (`editor/document.ts`) — and the lifecycle `CanvasElementBase` already
- * implements for the element bodies inside the canvas: light DOM, build once,
- * patch on change, coalesce work onto a microtask.
- *
- * Why the canvas sits outside the framework: the element bodies are already
- * custom elements, and the host is 3,700 lines of viewport maths, pointer
- * handling and sync wiring that needs no framework.
- *
- * Everything the canvas cannot resolve for itself — the current user, the space
- * role, the document's grid setting, an uploader — arrives as a property. The
- * canvas never reaches back into the app, which is what lets it outlive the
- * app's framework.
- *
- * Extends `HostElement` rather than `HTMLElement` directly: the class body is
- * evaluated at module load, `HTMLElement` does not exist during SSR, and this
- * module is reachable from the server render through the component adapter.
- */
 export class CanvasHostElement extends HostElement {
   private controller: CanvasController | null = null;
   private renderQueued = false;
   private started = false;
-  /** The transport the live controller syncs over. See `changed()`. */
   private boundTransport: CanvasTransport | undefined;
 
   private readonly dom: CanvasDomRefs = {
@@ -101,11 +74,6 @@ export class CanvasHostElement extends HostElement {
     activeEditorElement: null,
   };
 
-  /**
-   * Properties, not attributes: a transport cannot be serialised into markup.
-   * Single-word names because a template that lowercases kebab-cased bindings
-   * reaches a single-word setter and silently misses a camelCase one.
-   */
   spaceid = "";
   documentid: string | undefined;
   transport: CanvasTransport | undefined;
@@ -123,18 +91,9 @@ export class CanvasHostElement extends HostElement {
   save: ((snapshot: unknown) => Promise<unknown>) | undefined;
   error: ((message: string) => void) | undefined;
   onpresence: ((states: CanvasPresenceState[]) => void) | undefined;
-  /** Receives the Y.Doc extensions share on this canvas, and null when it goes. */
   oncollaboration: ((ydoc: Y.Doc | null) => void) | undefined;
   plugins: CanvasPlugins | undefined;
 
-  /**
-   * Called after every frame this element paints.
-   *
-   * The canvas is immediate-mode and tracks nothing, so it cannot say *what*
-   * changed — only that it drew. Solid chrome outside the element turns that
-   * into a signal and lets its own memos decide whether anything it renders
-   * actually moved.
-   */
   onframe: (() => void) | undefined;
 
   #presence: CollaborationPresenceProfile<CanvasPresenceState>[] = [];
@@ -166,32 +125,13 @@ export class CanvasHostElement extends HostElement {
     return this.#tools;
   }
 
-  /**
-   * Call after writing several properties at once.
-   *
-   * Plain fields cannot notify on their own; the shell sets a batch and then
-   * says so. The render is still microtask-batched, so saying so twice costs
-   * one render.
-   */
   changed(): void {
-    // A new transport is a new canvas, and the controller is bound to one for
-    // its whole life. Keyed on the transport, not `documentid`, which changes
-    // first — restarting on the mismatched pair writes the old shapes into the new canvas.
     if (this.started && this.transport !== this.boundTransport) this.stop();
 
-    // Also the start signal. The shell sets `transport` after the element is in the
-    // document, so `connectedCallback` alone is too early — whichever of the
-    // two happens last is the one that starts the canvas.
     this.start();
     this.hostPropertyChanged();
   }
 
-  /**
-   * A host property changed, so the canvas needs another frame.
-   *
-   * Host properties sit on the element rather than in the controller's state
-   * proxy, so writing one does not mark the canvas dirty by itself.
-   */
   private hostPropertyChanged(): void {
     this.controller?.invalidate();
     this.requestRender();
@@ -201,14 +141,6 @@ export class CanvasHostElement extends HostElement {
     this.start();
   }
 
-  /**
-   * Deliberately does **not** tear down.
-   *
-   * A parent reordering its children disconnects and reconnects this element,
-   * and rebuilding on every reconnect would destroy the sync wiring and every
-   * element body inside — the same trap `CanvasElementBase` documents. Teardown
-   * belongs in an explicit `destroy()`, not in a callback that fires on a move.
-   */
   disconnectedCallback(): void {}
 
   private start(): void {
@@ -219,9 +151,6 @@ export class CanvasHostElement extends HostElement {
     this.started = true;
     this.boundTransport = transport;
 
-    // Getters, not a snapshot: the reactions compare each of these against the
-    // previous flush, so a property the shell rewrites later has to be visible
-    // through the same reference the controller captured at construction.
     const element = this;
     this.controller = createCanvasController(
       {
@@ -279,23 +208,13 @@ export class CanvasHostElement extends HostElement {
       lang,
     );
 
-    // Idempotent on a restart: same type, listener and capture flag.
     this.watchInput();
 
-    // First paint has to happen before mount: the controller measures the
-    // viewport and attaches observers to the canvas layers, and none of those
-    // elements exist until the template has run once.
     this.renderNow();
     this.controller.mount();
     this.renderNow();
   }
 
-  /**
-   * One listener per event type, so no write site can forget to ask for a frame.
-   * Capture phase: chrome inside the canvas calls `stopPropagation`, which would
-   * hide those interactions from a bubble listener, and the render is batched
-   * onto a microtask so asking early still paints after the handlers.
-   */
   private watchInput(): void {
     for (const type of INPUT_EVENTS) {
       this.addEventListener(type, this.boundRequestRender, { capture: true });
@@ -304,12 +223,6 @@ export class CanvasHostElement extends HostElement {
 
   private readonly boundRequestRender = () => this.requestRender();
 
-  /**
-   * Ask for a frame from outside the element.
-   *
-   * The Solid chrome renders beside this element, not inside it, so its clicks
-   * never reach the capture listener above — it says so itself instead.
-   */
   requestFrame(): void {
     this.requestRender();
   }
@@ -332,22 +245,10 @@ export class CanvasHostElement extends HostElement {
     this.onframe?.();
   }
 
-  /**
-   * The view model the chrome reads.
-   *
-   * Null until the element starts. The Solid chrome rendered beside this
-   * element reads state through here and calls commands on it, the same object
-   * the lit template inside gets.
-   */
   get view(): CanvasView | null {
     return this.controller?.view ?? null;
   }
 
-  /**
-   * Drop the controller, keep the tree it painted. lit's render state lives on
-   * this element, so clearing the children would leave it patching detached
-   * nodes; the next `start()` renders over the same tree instead.
-   */
   private stop(): void {
     this.controller?.destroy();
     this.controller = null;
@@ -355,7 +256,6 @@ export class CanvasHostElement extends HostElement {
     this.boundTransport = undefined;
   }
 
-  /** Explicit teardown. Not called on disconnect — see `disconnectedCallback`. */
   destroy(): void {
     this.stop();
     this.replaceChildren();
@@ -370,52 +270,15 @@ if (
   customElements.define(canvasHostTag, CanvasHostElement);
 }
 
-// --- the lit template ------------------------------------------------------
-// Here because `renderNow()` above is its only caller.
-
-/**
- * The canvas shell, as lit-html.
- *
- * Note that `<canvas-presence-cursor>` takes `x`/`y`/`name`/`companion-id` as
- * *attributes* — it declares them in `observedAttributes` and reads them with
- * `getAttribute`. A lit `.x=` property binding sets a field it never looks at,
- * which leaves every cursor at the origin and its cosmetic companion with
- * nothing to follow.
- *
- * Two rendering choices here are load-bearing:
- *
- * 1. Shape articles are rendered with `repeat()` keyed by shape id. lit's
- *    default list handling patches by index, which would move a shape's data
- *    onto a different element on every reorder — and shapes reorder constantly,
- *    since a drag bumps `updatedAt`. `repeat()` moves the DOM node instead,
- *    which is what keeps the element bodies (and their focus, editors and
- *    upload state) alive across a move.
- * 2. Varying element tags go through `lit-html/static.js`. A lit template is
- *    identified by its string literal, so a tag name that varies cannot be an
- *    ordinary binding — `unsafeStatic` makes the tag part of the literal, and a
- *    different tag produces a different template and therefore a fresh element,
- *    which is the required behaviour when a shape changes type.
- */
-
 const svgIcon = (markup: string, className = "svg-icon") =>
   html`<div class=${className} aria-hidden="true">${unsafeSVG(markup)}</div>`;
 
-// Editors whose session props were assigned; lit re-runs `ref` every render.
 const mountedEditors = new WeakSet<Element>();
 
-/** Keeps chrome clicks away from the viewport's marquee selection. */
 const stopPointer = (event: Event) => event.stopPropagation();
 
-/** How far outside a corner the invisible rotation target sits, in CSS pixels. */
 const ROTATION_ZONE_OFFSET = 18;
 
-/**
- * One shape article.
- *
- * The two branches build a differently-tagged custom element, so each is wrapped
- * built with a static tag, so a shape that changes type gets a new element
- * rather than a `<canvas-geo>` patched into a `<canvas-link>`.
- */
 function shapeArticle(view: CanvasView, shape: CanvasShape) {
   const tag = view.elementTagForShape(shape);
   const session = view.state.activeEditSession;
@@ -430,9 +293,6 @@ function shapeArticle(view: CanvasView, shape: CanvasShape) {
         view.startElementDrag(shape, (event as CustomEvent).detail)}
     ></${element}>`;
   } else if (session?.shapeId === shape.id && session.tag) {
-    // A shape being edited in place mounts its extension's live editor; at rest
-    // it is painted. The session's props are type-erased and vary per editor,
-    // so they are assigned on mount rather than bound — lit has no spread.
     const element = unsafeStatic(session.tag);
     body = staticHtml`<${element}
       class=${ifDefined(session.className)}
@@ -468,26 +328,14 @@ function shapeArticle(view: CanvasView, shape: CanvasShape) {
   `;
 }
 
-/**
- * The grab handles around the selection.
- *
- * One block for both stores: whether the selected thing is a shape or a stamped
- * ink primitive is a question its `CanvasElementHandle` already answers, so the
- * markup only asks what the element can be transformed into.
- */
 function transformControls(view: CanvasView) {
-  // A shape being edited point by point is reshaped by its points, not its box.
   if (view.state.editMode) return nothing;
   const transformElement = view.selectedTransformElement();
   const resizeElement = view.selectedResizeOnlyElement();
   const scalable = view.selectedScalableSelection();
   const element = transformElement ?? resizeElement;
   const boxHandles = element ? view.boxHandlePositions(element) : [];
-  const selectionHandles = scalable
-    ? view.selectionHandlePositions(scalable.bounds)
-    : [];
-  // Figma lets a rotated corner be grabbed just outside the box, where the
-  // cursor turns into a rotate arrow, instead of drawing a rotation handle.
+  const selectionHandles = scalable ? view.selectionHandlePositions(scalable.bounds) : [];
   const rotateZones =
     transformElement && boxHandles.length > 0
       ? (() => {
@@ -567,7 +415,6 @@ function transformControls(view: CanvasView) {
   `;
 }
 
-/** Actions for a multi-selection, floating above its box. */
 function selectionToolbar(view: CanvasView) {
   const position = view.selectionToolbarPosition();
   if (!position) return nothing;
@@ -629,8 +476,6 @@ const handleAt = (point: { x: number; y: number }) => ({
   top: `${point.y}px`,
 });
 
-// Stable, so lit calls it once per input rather than on every render. A frame
-// later, so the double-click that opened the edit has settled first.
 const focusCapture = (element: Element | undefined) => {
   if (!(element instanceof HTMLInputElement)) return;
   requestAnimationFrame(() => {
@@ -639,10 +484,6 @@ const focusCapture = (element: Element | undefined) => {
   });
 };
 
-/**
- * The invisible input behind a painted text edit. It owns keys, IME and the
- * selection; the element paints what it holds, so nothing floats over the canvas.
- */
 function textCapture(view: CanvasView) {
   const edit = view.state.textEdit;
   if (!edit) return nothing;
@@ -660,7 +501,6 @@ function textCapture(view: CanvasView) {
         event.stopPropagation();
         if (event.key === "Enter") return view.finishTextEdit(true);
         if (event.key === "Escape") return view.finishTextEdit(false);
-        // Caret keys move the selection after this handler runs.
         const input = event.currentTarget as HTMLInputElement;
         requestAnimationFrame(() => sync(input));
       }}
@@ -702,8 +542,6 @@ function contextMenu(view: CanvasView) {
   const position = view.state.contextMenuPos;
   if (!position) return nothing;
   const hasSelection = view.state.selectedIds.size > 0;
-  // Per-type entries contributed by the selected shape's extension. Read once
-  // per open rather than per button, since the hook may inspect live state.
   const extensionEntries = view.contextMenuEntries();
   const run = (action: () => void) => () => {
     action();
@@ -802,10 +640,6 @@ function contextMenu(view: CanvasView) {
   `;
 }
 
-/**
- * The painted elements as an ARIA tree, rendered as the scene canvas's fallback
- * content: never drawn, but exposed to assistive tech and focusable.
- */
 function accessibilityTree(view: CanvasView) {
   const tabStop = view.accessibleTabStop();
   const item = (node: CanvasAccessibleNode): TemplateResult => {
@@ -894,22 +728,15 @@ export function canvasTemplate(view: CanvasView, dom: CanvasDomRefs): TemplateRe
             (shape) => shapeArticle(view, shape),
           )}
           <ul class="canvas-text-mirror" aria-hidden="true">
-            ${
-              // World-space, under the transformed world: it only changes with
-              // the shapes (and which one is edited as live DOM), not the camera,
-              // and would otherwise be diffed on every pointer move.
-              guard([view.state.shapes, view.state.activeEditSession], () =>
-                repeat(
-                  view.findableShapes(),
-                  (item) => item.id,
-                  (
-                    item,
-                  ) => html`<li data-shape-id=${item.id} style=${styleMap(item.style)}>
+            ${guard([view.state.shapes, view.state.activeEditSession], () =>
+              repeat(
+                view.findableShapes(),
+                (item) => item.id,
+                (item) => html`<li data-shape-id=${item.id} style=${styleMap(item.style)}>
                     <div hidden="until-found" data-find-shape-id=${item.id}>${item.text}</div>
                   </li>`,
-                ),
-              )
-            }
+              ),
+            )}
           </ul>
           ${repeat(
             view.uploadPlaceholders(),

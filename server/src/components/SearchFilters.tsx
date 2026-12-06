@@ -20,10 +20,6 @@ interface Props {
   onSearch?: () => void;
 }
 
-/* Every chip in the row — date, type, property, add — shares one shell so the
- * row reads as a single control instead of a pile of one-off buttons. These are
- * concatenated, never run through twMerge: it reads the project's `text-size-*`
- * and `text-interactive` as plain `text-*` and drops all but the last one. */
 const CHIP =
   "inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border px-3xs font-medium text-size-small transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1";
 const CHIP_IDLE =
@@ -82,12 +78,15 @@ export function SearchFilters(props: Props) {
   });
 
   const { data: typeValueList } = useQuery({
-    queryKey: createMemo(() => ["property_values", props.spaceId, DOCUMENT_TYPE_FILTER_KEY]),
+    queryKey: createMemo(() => [
+      "property_values",
+      props.spaceId,
+      DOCUMENT_TYPE_FILTER_KEY,
+    ]),
     queryFn: () => api.properties.values(props.spaceId, DOCUMENT_TYPE_FILTER_KEY),
   });
   const typeValues = createMemo(() => typeValueList()?.values ?? []);
 
-  // Fetched when a property is first expanded; the menu shows a sample, not every value.
   const [propertyValues, setPropertyValues] = createSignal(
     new Map<string, { values: string[]; hasMore: boolean }>(),
   );
@@ -105,8 +104,6 @@ export function SearchFilters(props: Props) {
     ),
   );
 
-  // A chip carries the spelling the space listing prevails on, not always the one
-  // an active filter was created with.
   const isFilterFor = (filter: PropertyFilter, key: string, value: string | null) =>
     canonicalPropertyKey(filter.key) === canonicalPropertyKey(key) &&
     filter.value === value;

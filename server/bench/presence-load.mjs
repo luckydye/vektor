@@ -1,10 +1,3 @@
-// Headless presence/Yjs load harness for the vektor realtime server.
-// Reproduces canvas presence traffic and measures frames in/out, broadcast
-// latency, and stalls — without a browser.
-//
-// Usage: bun loadtest.mjs
-// Env: HOST, SPACE, DOC, CLIENTS, RATE (updates/s per client), SECONDS, YJS(0|1)
-
 const HOST = process.env.HOST ?? "127.0.0.1:8080";
 const SPACE = process.env.SPACE ?? "8624ada5-822e-479a-8202-f7a656e9d8ee";
 const DOC = process.env.DOC ?? "doc_5bdef611-6543-4de0-b6c2-531400849e07";
@@ -77,9 +70,7 @@ class Client {
       this.ws.send(frame);
       this.sent++;
       bump(agg.sent, type);
-    } catch {
-      /* buffer full / closed */
-    }
+    } catch {}
   }
   onOpen() {
     if (YJS) this.send(frameYjsJoin(DOC), T.YjsJoin);
@@ -113,7 +104,6 @@ class Client {
     this.lastRecvAt = Date.now();
     bump(agg.recv, type);
     agg.recvBytes += u.byteLength;
-    // Measure broadcast latency from remote presence updates carrying our `t`.
     if (type === T.PresenceUpdate) {
       try {
         const msg = JSON.parse(dec.decode(u.subarray(1)));
@@ -124,9 +114,7 @@ class Client {
           agg.latCount++;
           if (lat > agg.latMax) agg.latMax = lat;
         }
-      } catch {
-        /* ignore */
-      }
+      } catch {}
     }
   }
   tick(x, y) {

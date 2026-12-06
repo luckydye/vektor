@@ -1,18 +1,15 @@
 import { type JSX, Show } from "solid-js";
 
 interface Props {
-  /** An anchor for links into the settings, as `/settings#<id>`. */
   id?: string;
   title: string;
   description?: string;
-  /** Header controls, placed under the description. */
   actions?: JSX.Element;
   children: JSX.Element;
 }
 
 export function SettingsSection(props: Props) {
   return (
-    // The scroll margin keeps a linked section clear of the sticky tab bar.
     <section
       id={props.id}
       class="@container scroll-mt-16 border-neutral-100 border-t py-8 first:border-t-0 first:pt-0"

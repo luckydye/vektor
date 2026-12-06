@@ -1,24 +1,13 @@
-//! Native image transforms for Vektor — a minimal replacement for the subset of
-//! `sharp` the app uses (resize + format conversion + metadata).
-//!
-//! Compiled to a N-API addon (`.node`) that Bun embeds directly into the
-//! single-file executable. See `server/native/image/README.md`.
-
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageFormat, ImageReader, Rgb, RgbImage};
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 use std::io::Cursor;
 
-/// Transform options mirroring `TransformParams` in `src/files/transforms.ts`.
 #[napi(object)]
 pub struct TransformOptions {
-    /// Target width in px. 0 = unconstrained.
     pub w: u32,
-    /// Target height in px. 0 = unconstrained.
     pub h: u32,
-    /// Output format: "webp" | "jpeg" | "png" | "" (empty = keep original).
     pub format: String,
-    /// Encode quality 1–100 (used by webp/jpeg; ignored by png/gif).
     pub quality: u32,
 }
 
@@ -26,7 +15,6 @@ pub struct TransformOptions {
 pub struct Metadata {
     pub width: u32,
     pub height: u32,
-    /// "png" | "jpeg" | "webp" | "gif" | "unknown".
     pub format: String,
 }
 
@@ -44,8 +32,6 @@ fn err(msg: impl ToString) -> napi::Error {
     napi::Error::from_reason(msg.to_string())
 }
 
-/// Decodes upright: camera photos store their rotation as EXIF orientation, and
-/// a resized copy drops that tag, so it has to be baked into the pixels.
 fn decode(bytes: &[u8]) -> napi::Result<DynamicImage> {
     let mut decoder = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -58,7 +44,6 @@ fn decode(bytes: &[u8]) -> napi::Result<DynamicImage> {
     Ok(img)
 }
 
-/// Decode an image and report its dimensions + detected format.
 #[napi]
 pub fn metadata(input: Buffer) -> napi::Result<Metadata> {
     let bytes: &[u8] = &input;
@@ -72,7 +57,6 @@ pub fn metadata(input: Buffer) -> napi::Result<Metadata> {
     })
 }
 
-/// Decode → optional resize (fit-inside, never enlarge) → encode.
 #[napi]
 pub fn transform(input: Buffer, opts: TransformOptions) -> napi::Result<Buffer> {
     let bytes: &[u8] = &input;
@@ -81,8 +65,6 @@ pub fn transform(input: Buffer, opts: TransformOptions) -> napi::Result<Buffer> 
 
     if opts.w > 0 || opts.h > 0 {
         let (ow, oh) = img.dimensions();
-        // "inside" fit: scale by the smaller axis ratio; an unset axis (0) is
-        // unconstrained. `withoutEnlargement` caps the scale at 1.0.
         let sw = if opts.w > 0 {
             opts.w as f64 / ow as f64
         } else {
@@ -116,8 +98,6 @@ pub fn transform(input: Buffer, opts: TransformOptions) -> napi::Result<Buffer> 
     Ok(encode(&img, target, quality)?.into())
 }
 
-/// Generate a solid-colour image — used by the test suite to mint fixtures
-/// without a separate image dependency.
 #[napi]
 pub fn encode_solid(
     width: u32,
@@ -141,8 +121,6 @@ pub fn encode_solid(
 
 fn encode(img: &DynamicImage, fmt: ImageFormat, quality: u8) -> napi::Result<Vec<u8>> {
     match fmt {
-        // libwebp lossy encode honours the quality parameter; the pure-Rust
-        // path in `image` is lossless only.
         ImageFormat::WebP => {
             let rgba = img.to_rgba8();
             let (w, h) = rgba.dimensions();

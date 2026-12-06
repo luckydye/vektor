@@ -1,13 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-/**
- * `DocumentPageView` reuses its subtree across navigation: when the next
- * document is already cached, `doc()` never goes undefined, so the children —
- * `HeaderImage`, `DocumentProperties` — are not recreated and only their props
- * change. A composable that read its id once at setup kept serving the previous
- * document, which is how a header image survived a navigation away from it.
- */
 
 const documents: Record<string, { id: string; properties: Record<string, string> }> = {
   doc_a: { id: "doc_a", properties: { title: "A" } },
@@ -74,8 +67,6 @@ describe("document composables follow the id they are given", () => {
     await settle();
     expect(document()?.properties.headerImage).toBe("/b.png");
 
-    // Back to a document the cache already holds — the case that used to keep
-    // showing `doc_b`.
     setDocumentId("doc_a");
     await settle();
     expect(document()?.id).toBe("doc_a");

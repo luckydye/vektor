@@ -1,14 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 
-/**
- * The canvas platform extensions build on: an extension inspector and image
- * processor (the seeded `canvas-invert` fixture), a clipping section, and
- * exporting that section from its title chrome.
- *
- * The seed puts a solid red image half-way out of a clipping section, so one
- * pixel read tells red (raw), cyan (inverted) and nothing (clipped) apart.
- */
 
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
 const CANVAS = process.env.VEKTOR_E2E_CANVAS_PLATFORM ?? "platform-canvas-fixture";
@@ -30,7 +22,6 @@ async function box(page: Page, selector: string) {
   return found;
 }
 
-/** The scene layer's RGBA at a page point; see `paintedPixels` in canvas.e2e.ts. */
 function scenePixel(page: Page, point: { x: number; y: number }) {
   return page.evaluate(({ x, y }) => {
     const canvas = document.querySelector<HTMLCanvasElement>("canvas.canvas-scene");
@@ -104,8 +95,6 @@ test("a clipping section cuts its contents and their hit area", async ({ page })
 test("a section exports its contents at the chosen scale", async ({ page }) => {
   await openCanvas(page);
   const section = await box(page, SECTION);
-  // The chips sit right-aligned on the title row, 26px above the frame: Export
-  // flush with the right edge, the scale chip just left of it.
   const row = section.y - 26 + 11;
   const right = section.x + section.width;
 
@@ -120,7 +109,6 @@ test("a section exports its contents at the chosen scale", async ({ page }) => {
   expect(png.readUInt32BE(16), "width").toBe(800);
   expect(png.readUInt32BE(20), "height").toBe(600);
 
-  // Image centre in section units (300, 150), doubled.
   const pixel = await page.evaluate(async (base64) => {
     const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
     const bitmap = await createImageBitmap(blob);
@@ -161,7 +149,6 @@ test("the section tool sizes a new frame by dragging", async ({ page }) => {
   expect(created?.width).toBeCloseTo(240, -1);
   expect(created?.height).toBeCloseTo(160, -1);
 
-  // The new frame opens its title for editing; leave it before undoing.
   await page.keyboard.press("Escape");
   await page.locator('.canvas-toolbar button[aria-label="Undo"]').click();
   await expect.poll(() => mirrors.count()).toBe(before);

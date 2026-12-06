@@ -4,21 +4,7 @@ import type { Platform } from "#platform/platform.ts";
 import { executeJob } from "./runtime/execute.ts";
 import type { CapabilityTable } from "./runtime/types.ts";
 
-/**
- * Queue an extension job and run it in the job runtime.
- *
- * What is left here is bookkeeping: a concurrency gate, the in-process counters
- * behind `/metrics`, and unpacking the entry file from the extension zip. Job
- * runs are ephemeral — only full workflow runs are persisted. Execution,
- * isolation and the capability surface all belong to the runtime, which runs
- * guest code on its own thread.
- *
- * The job's return value is its outputs:
- *
- *   const text = await readDocument(input.documentId);
- *   return { words: { type: "text", value: String(text.split(/\s+/).length) } };
- */
-const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
 const MAX_CONCURRENT_JOBS = 5;
 
 let activeJobs = 0;
@@ -27,7 +13,6 @@ let jobsQueuedTotal = 0;
 let jobsSucceededTotal = 0;
 let jobsFailedTotal = 0;
 
-/** Snapshot of job queue/execution state, for `/metrics`. */
 export function getJobQueueStats(): {
   active: number;
   waiting: number;
@@ -91,12 +76,9 @@ export async function runJob(
     timeoutMs?: number;
     signal?: AbortSignal;
     initiatedByUserId?: string | null;
-    /** The app credited for what the job does. */
     attribution: Attribution;
     jobId?: string;
-    /** The runner to run on; see `JobRunContext.runner`. */
     runner?: string;
-    /** Capabilities granted on top of the standard table (workflows add runJob). */
     extraCapabilities?: CapabilityTable;
   },
 ): Promise<Record<string, unknown>> {

@@ -10,7 +10,6 @@ import type {
   RouteDoc,
 } from "./types.ts";
 
-/** The methods OpenAPI can describe. `ALL` has no slot. */
 const OPENAPI_METHODS = [
   "GET",
   "PUT",
@@ -28,7 +27,6 @@ const DEFAULT_SECURITY: Record<string, string[]>[] = [
   { sessionCookie: [] },
 ];
 
-/** Path-parameter descriptions shared by every route that takes one. */
 const PARAM_DESCRIPTIONS: Record<string, string> = {
   documentId: "Document id or slug.",
   extensionId: "Extension id.",
@@ -76,7 +74,6 @@ rate limited; a rejected request answers \`429\` with a \`Retry-After\` header.
 This document is generated from the server's own route registry, so it
 describes exactly the routes this instance serves.`;
 
-/** Turn a bracket-parameter pattern into an OpenAPI path template. */
 export function toOpenApiPath(pattern: string): string {
   return pattern.replace(/\[\.\.\.(.+?)\]/g, "{$1}").replace(/\[(.+?)\]/g, "{$1}");
 }
@@ -95,7 +92,6 @@ function patternParameters(pattern: string): { name: string; catchAll: boolean }
     });
 }
 
-/** Whether the module actually answers this method — `ALL` answers everything. */
 export function servesMethod(module: ApiRouteModule, method: string): boolean {
   return Boolean(module[method as ApiRouteMethod] ?? module.ALL);
 }
@@ -108,11 +104,6 @@ function asOperationDoc(operation: string | OperationDoc): OperationDoc {
   return typeof operation === "string" ? { summary: operation } : operation;
 }
 
-/**
- * A readable, stable id per operation: the method plus the path with its
- * version prefix dropped and its parameters read as `ByX`. Collisions are
- * impossible — one operation per method per pattern, and the pattern is in the id.
- */
 export function operationId(method: string, pattern: string): string {
   const words = pattern
     .split("/")
@@ -140,8 +131,6 @@ function pathParameterObjects(pattern: string, doc: RouteDoc): JsonSchema[] {
     schema: { type: "string" },
     ...(catchAll
       ? {
-          // A catch-all matches several segments, which a path parameter cannot
-          // express: the slashes are meant literally, not percent-encoded.
           "x-catch-all": true,
         }
       : {}),
@@ -223,8 +212,6 @@ function operationObject(
         }
       : {}),
     responses: responses(operation, pattern, doc.public === true),
-    // An empty list is how OpenAPI says "no credentials needed" against the
-    // document-wide default below.
     security: doc.public
       ? []
       : doc.jobToken
@@ -233,15 +220,6 @@ function operationObject(
   };
 }
 
-/**
- * Build the OpenAPI document for a route registry.
- *
- * Nothing here reads a request: the schema is a pure function of the routes the
- * server is compiled with and the doc comments above each handler
- * (`routeDocs`, from {@link parseRouteDoc}), which is what makes it safe to
- * generate once — at build time for a compiled instance, at startup
- * otherwise — and serve as a static document.
- */
 export function buildOpenApiDocument(
   routes: readonly ApiRoute[],
   routeDocs: Record<string, RouteDoc>,
@@ -253,9 +231,6 @@ export function buildOpenApiDocument(
     a.pattern.localeCompare(b.pattern),
   )) {
     const doc = routeDocs[pattern];
-    // An undocumented route is a bug `openapi.spec.ts` fails on. Serving a
-    // schema that silently omits it would be the worse of the two answers, but
-    // a 500 for the whole document would be worse still.
     if (!doc) continue;
 
     const path = toOpenApiPath(pattern);

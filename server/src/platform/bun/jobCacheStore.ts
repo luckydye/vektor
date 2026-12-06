@@ -15,19 +15,12 @@ import { entryExpiry } from "#jobs/runtime/jobCache.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { JobCacheStore } from "#platform/platform.ts";
 
-/** Default disk budget across every job's entries. */
 const DEFAULT_MAX_BYTES = 512 * 1024 * 1024;
 
-/**
- * How much may be written before the budget is checked again. Pruning stats
- * every entry, so it runs once per batch of writes rather than per entry.
- */
 const PRUNE_AFTER_BYTES = 32 * 1024 * 1024;
 
-/** The header is one short JSON line; this bounds what a prune has to read. */
 const MAX_HEADER_BYTES = 256;
 
-/** Resolved per call rather than at import, so `DATA_DIR` is read after config. */
 function cacheRoot(): string {
   return join(resolve(config().DATA_DIR?.trim() || "data"), "job-cache");
 }
@@ -37,10 +30,6 @@ function maxBytes(): number {
   return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_MAX_BYTES;
 }
 
-/**
- * Written bytes since the last prune, process-wide: the budget covers the whole
- * cache directory, and every run writes into the same one.
- */
 let unaccountedBytes = 0;
 let pruning: Promise<void> | null = null;
 
@@ -57,7 +46,6 @@ async function listEntries(): Promise<string[]> {
   return files;
 }
 
-/** Reads only the header line, so pruning never pulls whole blobs into memory. */
 async function readExpiry(path: string): Promise<number | null> {
   const handle = await open(path, "r").catch(() => null);
   if (!handle) return null;
@@ -70,11 +58,6 @@ async function readExpiry(path: string): Promise<number | null> {
   }
 }
 
-/**
- * Drop expired entries, then the least recently read ones until the cache fits
- * its budget. Read time is the file's mtime, which a read touches — atime is
- * unreliable on the filesystems this runs on.
- */
 async function prune(): Promise<void> {
   const budget = maxBytes();
   const now = Date.now();
@@ -123,13 +106,11 @@ function schedulePrune(writtenBytes: number): void {
     });
 }
 
-/** Entries under `DATA_DIR/job-cache`, one directory per scope. */
 export const diskJobCacheStore: JobCacheStore = {
   async read(scope, key) {
     const path = join(cacheRoot(), scope, key);
     const file = await readFile(path).catch(() => null);
     if (!file) return null;
-    // Eviction orders by mtime, so a hit has to move the entry to the front.
     const now = new Date();
     await utimes(path, now, now).catch(() => {});
     return file;
@@ -138,8 +119,6 @@ export const diskJobCacheStore: JobCacheStore = {
   async write(scope, key, entry) {
     const path = join(cacheRoot(), scope, key);
     await mkdir(join(path, ".."), { recursive: true });
-    // Written beside the entry and renamed, so a crashed run cannot leave a
-    // half-written file that reads as a hit.
     const staging = `${path}.${process.pid}.tmp`;
     await writeFile(staging, entry);
     await rename(staging, path);

@@ -15,11 +15,6 @@ export function isSafeUploadPath(value: string): boolean {
     .every((part) => part !== "." && part !== ".." && SAFE_UPLOAD_PATH_PART.test(part));
 }
 
-/**
- * Extract the storage key from an internal upload URL, e.g.
- * "/api/v1/spaces/{spaceId}/uploads/ab/abc123.png" -> "ab/abc123.png".
- * Returns null for external URLs, other spaces' uploads, and unsafe keys.
- */
 export function uploadKeyFromUrl(
   spaceId: string,
   url: string | undefined,

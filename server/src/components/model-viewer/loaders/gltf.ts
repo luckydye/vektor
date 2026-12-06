@@ -1,9 +1,3 @@
-// glTF 2.0 / GLB → Mesh. Deliberately small: reads the default scene, walks the
-// node graph accumulating world transforms, and pulls POSITION / NORMAL / index
-// accessors from each mesh primitive into world space. Base colour factors and
-// textures are kept; animation, skinning, sparse accessors, Draco and the rest
-// of PBR are ignored — this is a preview, not a full renderer.
-
 import {
   composeTRS,
   identity,
@@ -71,9 +65,9 @@ const COMPONENTS_PER_TYPE: Record<string, number> = {
   MAT4: 16,
 };
 
-const GLB_MAGIC = 0x46546c67; // "glTF"
-const CHUNK_JSON = 0x4e4f534a; // "JSON"
-const CHUNK_BIN = 0x004e4942; // "BIN\0"
+const GLB_MAGIC = 0x46546c67;
+const CHUNK_JSON = 0x4e4f534a;
+const CHUNK_BIN = 0x004e4942;
 
 function parseGlb(buffer: ArrayBuffer): { json: GltfJson; bin: Uint8Array | null } {
   const view = new DataView(buffer);
@@ -164,7 +158,6 @@ async function loadImage(
     }
     return await createImageBitmap(blob, { colorSpaceConversion: "none" });
   } catch {
-    // A broken texture leaves the surface in its base colour.
     return null;
   }
 }
@@ -190,8 +183,6 @@ async function loadMaterials(
   );
 }
 
-// Reads an accessor into a flat Float32Array of `count * components` values,
-// honouring the buffer view's byteStride when the data is interleaved.
 function readAccessor(
   json: GltfJson,
   buffers: Uint8Array[],
@@ -302,7 +293,6 @@ export async function parseGltf(
     if (node.mesh !== undefined) {
       const mesh = json.meshes?.[node.mesh];
       for (const primitive of mesh?.primitives ?? []) {
-        // Only triangles (mode 4 or default) are drawn.
         if (primitive.mode !== undefined && primitive.mode !== 4) continue;
         const positionIndex = primitive.attributes.POSITION;
         if (positionIndex === undefined) continue;
@@ -330,8 +320,6 @@ export async function parseGltf(
 
         let normals: Float32Array;
         if (primitive.attributes.NORMAL !== undefined) {
-          // Rotate normals by the world matrix's upper 3x3 (adequate for the
-          // uniform/rigid transforms typical of preview assets).
           const rawNormals = readAccessor(json, buffers, primitive.attributes.NORMAL);
           normals = new Float32Array(rawNormals.length);
           for (let i = 0; i < rawNormals.length; i += 3) {

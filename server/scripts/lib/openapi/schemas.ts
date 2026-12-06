@@ -2,11 +2,6 @@ import type { JsonSchema } from "./types.ts";
 
 const timestamp = { type: "string", format: "date-time" };
 
-/**
- * The response shapes the API's read endpoints share. They mirror the types the
- * `@vektorapp/api` client is written against — that client is the contract this
- * schema is describing, so the two are kept in step.
- */
 export const SCHEMAS: Record<string, JsonSchema> = {
   Error: {
     type: "object",
@@ -159,7 +154,7 @@ export const SCHEMAS: Record<string, JsonSchema> = {
         type: ["integer", "null"],
         minimum: 1,
         description:
-          "How many root documents the sidebar shows before \"Show more\"; unset shows all.",
+          'How many root documents the sidebar shows before "Show more"; unset shows all.',
       },
       order: { type: "integer", description: "Sort position within the space." },
       createdAt: timestamp,

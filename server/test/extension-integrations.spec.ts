@@ -1,9 +1,3 @@
-/**
- * OAuth providers now come from extension manifests, so the two things worth
- * pinning are what the manifest validator refuses to install and how a
- * declaration plus operator env resolves into a usable provider config.
- */
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionIntegration } from "#extensions/manifest.ts";
 import { extractManifest } from "#extensions/manifest.ts";
@@ -161,8 +155,6 @@ describe("resolveOAuthProviderConfiguration", () => {
     expect(resolved.config.scopes).toEqual(["api", "read_user"]);
   });
 
-  // A templated endpoint with nothing to fill it in would otherwise be fetched
-  // with a literal "{instance}" in the URL.
   it("requires a base URL when the manifest names no default", () => {
     vi.stubEnv("VEKTOR_OAUTH_GITLAB_CLIENT_ID", "id");
     vi.stubEnv("VEKTOR_OAUTH_GITLAB_CLIENT_SECRET", "secret");
@@ -183,8 +175,6 @@ describe("buildOAuthAuthorizationUrl", () => {
     vi.unstubAllEnvs();
   });
 
-  // Google hands out no refresh token without access_type=offline, so a
-  // connection made without these parameters dies an hour after it is made.
   it("carries the manifest's authorization parameters into the redirect", () => {
     vi.stubEnv("VEKTOR_OAUTH_GITLAB_CLIENT_ID", "id");
     vi.stubEnv("VEKTOR_OAUTH_GITLAB_CLIENT_SECRET", "secret");

@@ -21,7 +21,6 @@ function formatAIUsage(usage: AIUsage) {
   };
 }
 
-/** A loading-sized stand-in, so the card keeps its layout until the value arrives. */
 function Pending(props: { value: string | undefined; class: string }) {
   return (
     <Show
@@ -37,7 +36,6 @@ function Pending(props: { value: string | undefined; class: string }) {
   );
 }
 
-/** The space's estimated AI token usage this week, and its weekly budget; for owners. */
 export function SpaceAIUsage() {
   const { currentSpace } = useSpace();
   const toast = useToast();
@@ -51,7 +49,6 @@ export function SpaceAIUsage() {
     return usage ? formatAIUsage(usage) : null;
   });
 
-  // Keyed on id and role so a space update, which swaps the object, does not refetch.
   const ownedSpaceId = createMemo(() => {
     const space = currentSpace();
     return space?.userRole === Permission.OWNER ? space.id : null;

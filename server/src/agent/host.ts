@@ -5,7 +5,6 @@ import { getExtensionPackage } from "#db/space/extensions.ts";
 import { runJob } from "#jobs/scheduler.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/** Job outputs are `{ type, value }` pairs; anything else is treated as absent. */
 function textOutput(outputs: Record<string, unknown>, key: string): string {
   const value = outputs[key];
   if (typeof value === "string") return value;
@@ -15,7 +14,6 @@ function textOutput(outputs: Record<string, unknown>, key: string): string {
   return "";
 }
 
-/** The agent's access to the space databases and the job scheduler, on the main thread. */
 export function createAgentHost(platform: Platform): AgentHost {
   return {
     async reserveAITokens(spaceId, inputTokens) {
@@ -45,7 +43,6 @@ export function createAgentHost(platform: Platform): AgentHost {
           undefined,
           {
             initiatedByUserId: userId,
-            // Only the agent runs these, for the user it chats with.
             attribution: { app: "agent" },
             jobId: command.jobId,
           },

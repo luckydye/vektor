@@ -80,13 +80,6 @@ function textParagraph(schema: Schema, value: string): ProseMirrorNode {
   return paragraph.create(null, value ? schema.text(value) : undefined);
 }
 
-/**
- * Projects the engine's dense grid back into the document table node.
- *
- * Spreadsheet cells deliberately contain a single plain paragraph. The source
- * input and engine formatting live on the cell attributes so read mode can show
- * the computed paragraph without loading the engine.
- */
 export function spreadsheetTableNodeFromData(
   current: ProseMirrorNode,
   schema: Schema,
@@ -153,7 +146,6 @@ export function spreadsheetTableNodeFromData(
   );
 }
 
-/** Whether conversion can preserve the table without flattening rich content. */
 export function canConvertToSpreadsheet(node: ProseMirrorNode): boolean {
   if (node.type.name !== "table") return false;
   let compatible = true;
@@ -176,7 +168,6 @@ export function canConvertToSpreadsheet(node: ProseMirrorNode): boolean {
   return compatible;
 }
 
-/** Flattens formulas to their displayed paragraphs and restores normal table editing. */
 export function normalTableNodeFromSpreadsheet(
   current: ProseMirrorNode,
 ): ProseMirrorNode {
@@ -218,15 +209,6 @@ function sameAttrs(a: Attrs, b: Attrs): boolean {
   return true;
 }
 
-/**
- * Rewrites the table at `pos` into `next` with one step per changed cell.
- *
- * Replacing the whole node instead leaves y-prosemirror without a mapping for
- * any cell, so a single-cell edit syncs as a replacement of the entire table
- * and concurrent edits to different cells overwrite each other. Returns false
- * when rows or columns were added or removed, which only a full replace can
- * express; `tr` is left untouched in that case.
- */
 export function applySpreadsheetTableDiff(
   tr: Transaction,
   pos: number,
@@ -252,7 +234,6 @@ export function applySpreadsheetTableDiff(
     rowOffset += row.nodeSize;
   }
 
-  // Descending, so a content replace never shifts a position not yet visited.
   for (let index = rows.length - 1; index >= 0; index--) {
     const { rowPos, cellOffsets } = rows[index] as (typeof rows)[number];
     const row = current.child(index);

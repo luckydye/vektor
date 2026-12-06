@@ -35,28 +35,17 @@ interface Props {
   isGenerating: boolean;
   sessionStartedAt: number | null;
   ref?: (handle: AIChatMessagesHandle) => void;
-  /** Shown while there are no messages. */
   emptyTitle: string;
   emptyHint: string;
-  /** Who posted a user message, by id. */
   authorOf?: (authorId: string) => ChatAuthor | undefined;
-  /** Labels the start of each of the bot's answers. */
   bot?: { name: string; avatar: string | null };
-  /** The thread replying to a message, by the message's seq. */
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
-  /** Opens a message's thread, starting it when there is none. */
   onOpenThread?: (seq: number) => void;
-  /** Whether the viewer may rewind the chat to `message`, to edit it. */
   canRevert?: (message: AIChatMessage) => boolean;
-  /** Rewinds the chat to the message `seq`, to edit it. */
   onRevert?: (seq: number) => void;
-  /** Where a document a turn wrote or updated opens; unset draws no links. */
   documentHref?: (document: ChatDocumentRef) => string;
-  /** Opens a document beside the chat; a modified click still follows the link. */
   onOpenDocument?: (document: ChatDocumentRef) => void;
-  /** Loads the page of messages above the first, keeping the reader in place. */
   onLoadOlder?: () => Promise<void>;
-  /** Shows the bot's role proposals, and lets an editor apply them. */
   roleProposals?: RoleProposals;
 }
 
@@ -67,13 +56,6 @@ function attachmentPreviewUrl(attachment: { url: string }): string {
 function formatSessionStartTime(timestamp: number | null, lang: string): string {
   return timestamp === null ? "" : formatTime(timestamp, lang);
 }
-
-/**
- * Turning an agent tool call or its result into the one-line preview the chat
- * shows before you expand it. Pure and framework-free on purpose: each takes the
- * message (and the conversation, where a result has to be traced back to its
- * call) and returns a string, so none of them read reactive state.
- */
 
 function parseToolArguments(content: string): Record<string, unknown> | null {
   try {
@@ -302,7 +284,6 @@ type ToolRun = {
   items: Array<{ message: AIChatMessage; key: string }>;
 };
 
-/** Maps each shown tool message to the run of consecutive tool messages it belongs to. */
 function groupToolRuns(messages: readonly AIChatMessage[]): Map<AIChatMessage, ToolRun> {
   const runs = new Map<AIChatMessage, ToolRun>();
   let run: ToolRun | null = null;
@@ -320,7 +301,6 @@ function groupToolRuns(messages: readonly AIChatMessage[]): Map<AIChatMessage, T
   return runs;
 }
 
-/** What a tool does, as a row's label: `search_documents` → "Search documents". */
 export function toolLabel(name: string | undefined): string {
   if (!name) return "Tool";
   if (name === "bash") return "Command";
@@ -329,7 +309,6 @@ export function toolLabel(name: string | undefined): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** An icon for the kind of thing a tool does, read from its name. */
 function toolIcon(name: string | undefined): IconName {
   if (!name) return "function";
   if (name === "bash" || name === "javascript") return "source-code";
@@ -341,7 +320,6 @@ function toolIcon(name: string | undefined): IconName {
   return "function";
 }
 
-/** What one kind of tool did, in plain words: `bash` ×4 → "Ran 4 commands". */
 function describeToolCalls(name: string | undefined, count: number): string {
   const tool = name ?? "";
   if (tool === "bash") return count === 1 ? "Ran a command" : `Ran ${count} commands`;
@@ -360,22 +338,15 @@ function describeToolCalls(name: string | undefined, count: number): string {
   return count === 1 ? label : `${label} ×${count}`;
 }
 
-/** A run of tool calls, as one plain-words line: `Ran 4 commands, Searched 2 times`. */
 function describeToolRun(run: ToolRun): string {
   const counts = new Map<string, number>();
   for (const { message } of run.items) {
     const name = message.toolName ?? "";
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  return [...counts]
-    .map(([name, count]) => describeToolCalls(name, count))
-    .join(", ");
+  return [...counts].map(([name, count]) => describeToolCalls(name, count)).join(", ");
 }
 
-/**
- * A bot's avatar: an emoji or a few letters, else the agent icon. `class` sets
- * its size and shape.
- */
 export function BotAvatar(props: { avatar: string | null; class?: string }) {
   return (
     <span
@@ -388,10 +359,6 @@ export function BotAvatar(props: { avatar: string | null; class?: string }) {
   );
 }
 
-/**
- * Wraps each code block with its language and a copy button. Plain DOM: the
- * markup comes from `innerHTML`, so there is no component to hang them on.
- */
 function decorateCodeBlocks(root: HTMLElement) {
   for (const pre of root.querySelectorAll("pre")) {
     const code = pre.querySelector("code");
@@ -422,11 +389,6 @@ function decorateCodeBlocks(root: HTMLElement) {
   }
 }
 
-/**
- * A message's markdown, with its code blocks labelled, copyable and
- * highlighted. Re-rendered as a message streams in; a fence still open renders
- * as code until it closes.
- */
 function MarkdownContent(props: { content: string; class?: string }) {
   let element: HTMLDivElement | undefined;
   createEffect(() => {
@@ -439,12 +401,9 @@ function MarkdownContent(props: { content: string; class?: string }) {
   return <div ref={element} class={`markdown-content ${props.class ?? ""}`} />;
 }
 
-/** How proposals to change the bot's role are shown and applied. */
 export type RoleProposals = {
-  /** What a proposal changes in the role it was made against. */
   changes: (proposal: RoleProposalData) => RoleChange[];
   status: (proposal: RoleProposalData) => RoleProposalStatus;
-  /** Unset for a viewer who may not edit the bot. */
   apply?: (proposal: RoleProposalData) => Promise<void>;
 };
 
@@ -462,14 +421,9 @@ const PROPOSAL_STATUS = {
   outdated: { label: "Outdated", class: "bg-neutral-500/15 text-neutral-600" },
 } as const;
 
-/**
- * A bot's proposal to change its role: what changes, and applying it.
- * Once applied or outdated, the changes fold away behind "Show changes".
- */
 function RoleProposal(props: {
   proposal: RoleProposalData;
   proposals: RoleProposals;
-  /** Who applied it, by name. */
   nameOf: (authorId: string | null) => string;
 }) {
   const [pending, setPending] = createSignal(false);
@@ -477,7 +431,6 @@ function RoleProposal(props: {
   const [showChanges, setShowChanges] = createSignal(false);
   const lang = useLocale();
   const status = () => props.proposals.status(props.proposal);
-  /** Applied or outdated: nothing left to decide. */
   const settled = () => status() !== "pending";
 
   async function apply(run: (proposal: RoleProposalData) => Promise<void>) {
@@ -592,14 +545,8 @@ function RoleProposal(props: {
   );
 }
 
-/** Fields shown before the rest fold behind "+N more". */
 const VISIBLE_EVENT_FIELDS = 6;
 
-/**
- * An event's payload as small labelled chips, the way properties read, and
- * whether it was read without a reply. Per message rather than in the group's
- * tag: one group can mix quiet and waking events.
- */
 function EventFields(props: {
   fields: Array<{ label: string; value: string }>;
   quiet: boolean;
@@ -637,17 +584,12 @@ function EventFields(props: {
   );
 }
 
-/** Within this long, one author's messages share one header. */
 const GROUP_GAP_MS = 7 * 60_000;
 
-/** How close to the top, while scrolling up, older messages start loading. */
 const LOAD_OLDER_THRESHOLD = 160;
-/** How long a finger rests on a message before its menu opens. */
 const LONG_PRESS_MS = 500;
-/** How far a finger may drift before the press counts as a scroll. */
 const LONG_PRESS_SLOP = 10;
 
-/** Something to do with a message, as the toolbar and the long-press menu offer it. */
 type MessageAction = { icon: IconName; label: string; run: () => void };
 
 export function AIChatMessages(props: Props) {
@@ -663,16 +605,11 @@ export function AIChatMessages(props: Props) {
 
   const toolRuns = createMemo(() => groupToolRuns(props.messages));
 
-  /** Only a run's first message renders; it draws the whole run. */
   function isMessageShown(message: AIChatMessage): boolean {
     if (message.role !== "tool") return true;
     return toolRuns().get(message)?.items[0]?.message === message;
   }
 
-  /**
-   * The messages that open a group and so carry the author's avatar and name,
-   * as in Discord: a run by one author, broken by a pause of several minutes.
-   */
   const groupStarts = createMemo(() => {
     const starts = new Set<AIChatMessage>();
     let author: string | null = null;
@@ -692,10 +629,7 @@ export function AIChatMessages(props: Props) {
     return starts;
   });
 
-  /** The documents each turn changed, keyed by the turn's last drawn message. */
   const turnDocuments = createMemo(() => {
-    // A title reported anywhere in the loaded transcript names the document,
-    // even in a turn that only updated its properties.
     const known = new Map<string, ChatDocumentRef>();
     for (const message of props.messages) {
       for (const document of message.documents ?? []) {
@@ -731,7 +665,6 @@ export function AIChatMessages(props: Props) {
         anchor = null;
         continue;
       }
-      // A screen is a tile above the transcript, not a row in its flow.
       if (message.role === "screen") continue;
       if (message.documents?.length) changed.push(...message.documents);
       if (isMessageShown(message)) anchor = message;
@@ -740,7 +673,6 @@ export function AIChatMessages(props: Props) {
     return links;
   });
 
-  /** Who a message is from, as its group header shows them, and the tag beside the name. */
   function senderOf(message: AIChatMessage): {
     name: string;
     avatar: JSX.Element;
@@ -756,7 +688,6 @@ export function AIChatMessages(props: Props) {
     const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
     return {
       name: author?.name ?? "Someone",
-      // The app's own avatar: the profile image, or the cosmetics the person wears.
       avatar: (
         <vektor-avatar
           size="40"
@@ -767,21 +698,12 @@ export function AIChatMessages(props: Props) {
     };
   }
 
-  /**
-   * A trigger's post: a bot running a task it scheduled, or an outside service
-   * delivering an event. Either is internal, not a message from a person.
-   */
   function internalAuthorOf(message: AIChatMessage): ChatAuthor | undefined {
     const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
     if (author?.bot || author?.event) return author;
     return undefined;
   }
 
-  /**
-   * A trigger's post, drawn as a divider with its prompt folded away. The prompt
-   * is an instruction the trigger sent the bot, not something a reader needs;
-   * the divider keeps it from reading as a message from a person.
-   */
   function renderInternalRow(message: AIChatMessage, author: ChatAuthor) {
     const scheduled = !!author.bot;
     return (
@@ -796,9 +718,7 @@ export function AIChatMessages(props: Props) {
               />
               <span class="font-medium text-neutral-600">{author.name}</span>
               <span>{scheduled ? "ran a scheduled task" : "posted an event"}</span>
-              <span class="text-neutral-300">
-                {formatTime(message.timestamp, lang)}
-              </span>
+              <span class="text-neutral-300">{formatTime(message.timestamp, lang)}</span>
               <Icon
                 class="h-3 w-3 shrink-0 transition-transform group-open/trigger:rotate-90"
                 name="chevron-right-small"
@@ -836,7 +756,6 @@ export function AIChatMessages(props: Props) {
           <div class="mt-2 mb-1 space-y-1.5">
             <For each={message.attachments}>
               {(attachment) => (
-                // A plain card, not one link: a player's controls inside a link would follow it.
                 <div class="max-w-[28rem] overflow-hidden rounded-lg border border-neutral-200 bg-neutral-10 text-size-small">
                   <Show when={attachment.isImage}>
                     <a href={attachment.url} target="_blank" rel="noopener noreferrer">
@@ -887,12 +806,10 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /** The box under a thread's root message, as Discord shows a thread. */
   function renderThreadChip(message: AIChatMessage) {
     const seq = message.seq;
     const open = props.onOpenThread;
     const thread = seq === undefined ? undefined : props.threadOf?.(seq);
-    // A thread opened but never replied to is not worth a box yet.
     if (seq === undefined || !open || !thread?.messageCount) return null;
     return (
       <button
@@ -909,7 +826,6 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /** Links under a turn to the documents it wrote or updated. */
   function renderDocumentLinks(message: AIChatMessage) {
     const documents = turnDocuments().get(message);
     if (!documents || !props.documentHref) return null;
@@ -950,10 +866,6 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /**
-   * What can be done with a message, in order: the hover toolbar on a mouse
-   * and the long-press menu on touch offer the same list.
-   */
   function messageActions(message: AIChatMessage): MessageAction[] {
     const seq = message.seq;
     const copied = copiedAssistantMessageTimestamp() === message.timestamp;
@@ -984,7 +896,6 @@ export function AIChatMessages(props: Props) {
     ];
   }
 
-  /** The actions floating over a hovered message's top-right corner. */
   function renderToolbar(message: AIChatMessage) {
     return (
       <div class="absolute top-1 right-2 z-10 flex pointer-coarse:hidden items-center rounded-md bg-neutral-10 opacity-0 shadow-xs ring-1 ring-neutral-500/15 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100">
@@ -1003,7 +914,6 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /** The message whose actions the long-press menu shows, and where the press was. */
   const [menu, setMenu] = createSignal<{
     message: AIChatMessage;
     x: number;
@@ -1011,10 +921,6 @@ export function AIChatMessages(props: Props) {
   } | null>(null);
   let menuTrigger: ContextMenuHandle | undefined;
 
-  /**
-   * Holding a finger on a message opens its actions, where a mouse hovers for
-   * them. Moving the finger first is a scroll, and the press is dropped.
-   */
   function longPress(message: AIChatMessage) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let start: { x: number; y: number } | null = null;
@@ -1051,22 +957,15 @@ export function AIChatMessages(props: Props) {
       },
       onTouchEnd(event: TouchEvent) {
         cancel();
-        // The lifted finger would click whatever is under it, and outside the
-        // menu that click closes it again.
         if (opened) event.preventDefault();
       },
       onTouchCancel: cancel,
       onContextMenu(event: MouseEvent) {
-        // A touch browser's own long-press menu would cover ours.
         if (matchMedia("(pointer: coarse)").matches) event.preventDefault();
       },
     };
   }
 
-  /**
-   * One row of the timeline: the avatar and header at the start of a group,
-   * otherwise the time in the gutter on hover.
-   */
   function renderRow(message: AIChatMessage, body: JSX.Element, actions: boolean) {
     const start = () => groupStarts().has(message);
     const sender = () => senderOf(message);
@@ -1074,7 +973,6 @@ export function AIChatMessages(props: Props) {
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: the long press is a touch shortcut to the actions the toolbar and menu offer as buttons.
       <div
-        // On touch the menu's Copy replaces selecting text, which the long press would start.
         class="group/message relative mx-2 flex gap-4 rounded-lg px-2 py-0.5 transition-colors hover:bg-neutral-500/5"
         classList={{
           "mt-4": start(),
@@ -1150,7 +1048,6 @@ export function AIChatMessages(props: Props) {
     />
   );
 
-  /** A tool's output, with a `$ command` line muted and stderr lines red. */
   function renderToolOutput(message: AIChatMessage) {
     return (
       <pre class="mx-2 mb-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-500/10 px-2.5 py-2 font-mono text-neutral-600 text-size-extra-small leading-relaxed">
@@ -1170,7 +1067,6 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /** One tool call inside an expanded run: what it did, its input, how it ended. */
   function renderToolRow(message: AIChatMessage, key: string) {
     const open = () => isToolMessageExpanded(key);
     return (
@@ -1200,10 +1096,6 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /**
-   * A run of tool calls as one quiet line, so the conversation reads as the
-   * answer rather than its plumbing; expanding it lists each call.
-   */
   function renderToolRun(run: () => ToolRun) {
     const failed = () => run().items.filter(({ message }) => message.isError).length;
     const open = () => isToolMessageExpanded(run().key);
@@ -1276,24 +1168,16 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  /**
-   * Set while the scroll event of our own scroll to the bottom is on its way.
-   * That event can arrive after the content grew again (an image loading), and
-   * must not read as the reader scrolling away.
-   */
   let ownScroll = false;
   let lastScrollTop = 0;
   const [loadingOlder, setLoadingOlder] = createSignal(false);
 
-  /** Loads the page above the first, keeping the first visible message in place. */
   async function loadOlderFromScroll() {
     const loadOlder = props.onLoadOlder;
     const container = messagesContainer;
     if (!loadOlder || !container || loadingOlder()) return;
 
     setLoadingOlder(true);
-    // Feed keyed rows keep the existing DOM nodes, so this row remains after the
-    // older page is prepended and tells us how far the content above it grew.
     const anchor = container.querySelector<HTMLElement>(".animate-message-slide-in");
     const anchorTop = anchor?.getBoundingClientRect().top;
     try {
@@ -1308,15 +1192,11 @@ export function AIChatMessages(props: Props) {
       }
       lastScrollTop = container.scrollTop;
     } catch {
-      // Leave the reader where they are; the next upward scroll retries.
     } finally {
       setLoadingOlder(false);
     }
   }
 
-  // A page may render shorter than the viewport — tool calls count as log rows
-  // but fold into a single line — so there would be nothing to scroll. Keep
-  // loading older pages until the transcript overflows or runs out.
   createEffect(() => {
     props.messages.length;
     loadingOlder();
@@ -1354,7 +1234,6 @@ export function AIChatMessages(props: Props) {
       if (!shouldFollowMessages() || !messagesContainer) return;
       const before = messagesContainer.scrollTop;
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
-      // No event fires for a scroll that went nowhere.
       ownScroll = messagesContainer.scrollTop !== before;
     });
   }
@@ -1388,15 +1267,10 @@ export function AIChatMessages(props: Props) {
 
   props.ref?.({ scrollToBottom, scrollToBottomIfFollowing, scrollThinkingToBottom });
 
-  // A picture or video that finishes loading grows the timeline without a
-  // scroll event, which would leave a following reader above the bottom.
-  // `load` does not bubble, so it is caught on the way down.
   onMount(() => {
     const follow = () => scrollToBottomIfFollowing();
     messagesContainer?.addEventListener("load", follow, true);
     messagesContainer?.addEventListener("loadedmetadata", follow, true);
-    // The container shrinking (an on-screen keyboard opening) would otherwise
-    // push the newest messages below the fold.
     const resize = new ResizeObserver(follow);
     if (messagesContainer) resize.observe(messagesContainer);
     lastScrollTop = messagesContainer?.scrollTop ?? 0;
@@ -1413,8 +1287,8 @@ export function AIChatMessages(props: Props) {
       class="messages-container flex-1 overflow-y-auto"
       onScroll={onMessagesScroll}
     >
-      {/* A readable column: lines spanning a wide screen are hard to follow. */}
-      {/* min-h-full with the padding inside: h-full plus padding always overflows by the padding. */}
+      {}
+      {}
       <div class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4">
         <Show when={props.messages.length === 0 && !props.isGenerating}>
           <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
@@ -1467,7 +1341,6 @@ export function AIChatMessages(props: Props) {
                 <Show when={message.role === "thinking"}>
                   {renderRow(
                     message,
-                    // Open while it streams in (no `seq` yet), folded away once logged.
                     <details
                       class="group/thinking my-1 border-neutral-200 border-l-2 pl-3"
                       open={message.seq === undefined}
@@ -1494,7 +1367,9 @@ export function AIChatMessages(props: Props) {
                     <Show
                       when={!message.stopped}
                       fallback={
-                        <div class="text-neutral-400 text-size-small">{message.content}</div>
+                        <div class="text-neutral-400 text-size-small">
+                          {message.content}
+                        </div>
                       }
                     >
                       <MarkdownContent
@@ -1550,8 +1425,7 @@ export function AIChatMessages(props: Props) {
         </For>
       </div>
 
-      {/* One menu for the long press on any message: a bottom sheet on phones,
-          a popover at the finger on larger touch screens. */}
+      {}
       <ContextMenu
         ref={(trigger) => {
           menuTrigger = trigger;

@@ -30,13 +30,8 @@ export type QuickSearchResult =
   | { type: "search"; title: string; space: string; id?: undefined }
   | { type: "create"; title: string; id?: undefined };
 
-/** The action that opens the palette; never offered as a result of itself. */
 export const PALETTE_ACTION_ID = "ui:toggle:palatte";
 
-/**
- * Opens quick search where it lives: the sidebar's own field while the sidebar
- * shows one, otherwise the palette. Bound to mod-k.
- */
 export const QUICK_SEARCH_ACTION_ID = "search:quick";
 
 const MAX_DOCUMENT_RESULTS = 50;
@@ -86,15 +81,9 @@ export function quickSearchResultDescription(
 
 interface Options {
   query: Accessor<string>;
-  /** While false the results hold still, so a closing surface fades out with them. */
   active: Accessor<boolean>;
 }
 
-/**
- * Quick search over the space: recently visited documents first, then actions,
- * then whatever the typed text can become — a full-text search or a new
- * document. Shared by the command palette and the sidebar.
- */
 export function useQuickSearch(options: Options) {
   const lang = useLocale();
   const navigate = useNavigate();
@@ -126,8 +115,6 @@ export function useQuickSearch(options: Options) {
     });
   });
 
-  // The cached list can lag behind (a document created a moment ago), so when
-  // it has no match the typed text is asked of the server instead.
   const [serverQuery, setServerQuery] = createSignal("");
   createEffect(() => {
     const wanted =
@@ -198,7 +185,6 @@ export function useQuickSearch(options: Options) {
     return results;
   }, []);
 
-  /** Where each section begins, for its heading. */
   const sectionStarts = createMemo(() => {
     const starts = new Map<QuickSearchResult["type"], number>();
     results().forEach((result, index) => {
@@ -207,7 +193,6 @@ export function useQuickSearch(options: Options) {
     return starts;
   });
 
-  /** Recent visits order the documents; reloaded each time a search opens. */
   async function loadHistory() {
     try {
       setHistoryEntries((await history.getAll()) as HistoryEntry[]);
@@ -231,8 +216,6 @@ export function useQuickSearch(options: Options) {
 
   function createDocumentWithTitle(title: string) {
     const query = new URLSearchParams({ title });
-    // The draft lands where the user already is: under the open document, or in
-    // the space root from anywhere without one.
     const parentId = documentContext().documentId;
     if (parentId) query.set("parent", parentId);
     navigate(`/new?${query.toString()}`);
@@ -255,11 +238,6 @@ export function useQuickSearch(options: Options) {
 
 let inlineQuickSearch: (() => boolean) | null = null;
 
-/**
- * Lets an on-screen search field take mod-k from the palette. `focus` reports
- * whether it could: a field that is not shown, as in a collapsed sidebar,
- * declines and the palette opens instead.
- */
 export function registerInlineQuickSearch(focus: () => boolean): () => void {
   inlineQuickSearch = focus;
   return () => {
@@ -267,7 +245,6 @@ export function registerInlineQuickSearch(focus: () => boolean): () => void {
   };
 }
 
-/** Focuses the registered field, false when there is none on screen. */
 export function focusInlineQuickSearch(): boolean {
   return inlineQuickSearch?.() ?? false;
 }

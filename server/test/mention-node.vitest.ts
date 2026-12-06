@@ -4,15 +4,6 @@ import { Document, Paragraph, Text } from "#editor/extensions/baseExtensions.ts"
 import { Mentions } from "#editor/extensions/Mentions.ts";
 import type { SuggestionProps } from "#editor/suggestion.ts";
 
-/**
- * The `mention` node owns its suggestion wiring (it used to come from
- * `@tiptap/extension-mention`), so the plumbing between typing the trigger and
- * ending up with a node in the document is ours to keep working.
- *
- * The popup itself is not under test — `render` here only captures the props the
- * suggestion plugin hands out, which is the same `command` the real popup calls
- * when a person is picked.
- */
 
 type MentionItem = { id: string; label: string };
 
@@ -48,7 +39,6 @@ function createEditor() {
   return editor;
 }
 
-/** The suggestion plugin calls `onStart`/`onUpdate` from an async view update. */
 async function typeText(text: string) {
   editor?.commands.insertContent(text);
   await Promise.resolve();
@@ -82,8 +72,6 @@ describe("mention node", () => {
   it("keeps a single space when the query already had one after it", async () => {
     const instance = createEditor();
     await typeText("Hi @Ja there");
-    // Back between "@Ja" and the space, which is where the trailing-space
-    // handling in the insert command kicks in.
     instance.commands.setTextSelection(7);
     await Promise.resolve();
 
@@ -98,8 +86,6 @@ describe("mention node", () => {
     const instance = createEditor();
     await typeText("Hi @Ja");
     suggestion?.command({ id: "jane@example.com", label: "Jane Doe" });
-    // Right behind the node — one Backspace earlier than the caret the insert
-    // left, which first has to eat the trailing space.
     let mentionEnd = 0;
     instance.state.doc.descendants((node, pos) => {
       if (node.type.name === "mention") mentionEnd = pos + node.nodeSize;

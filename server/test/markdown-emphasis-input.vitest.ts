@@ -3,14 +3,6 @@ import { Editor as TiptapEditor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * Markdown emphasis typed into the editor: the closing delimiter turns the
- * text between the pair into the mark and takes both delimiters with it.
- *
- * Everything here goes through `handleTextInput` one character at a time, the
- * way a keystroke arrives, because the rules also have to *not* fire on the
- * half-typed states along the way — `**bold*` must stay literal text.
- */
 
 let editor: Editor | null = null;
 

@@ -1,21 +1,3 @@
-/**
- * Who may read which revision of a document.
- *
- * Publishing exposes the published snapshot; every other revision is history,
- * which `VIEW_HISTORY` gates as one privilege. `?rev=N` and `/diff` used to hand
- * history to anyone who could read the published document, the public group
- * included (audit 043), bypassing the feature `/revisions` enforces (audit 039).
- *
- * The fixture is the 043 repro: a private space, one document shared with the
- * `public` group as viewer, and three revisions —
- *
- *   rev 1  pre-publication content, later replaced (was published, then moved on)
- *   rev 2  the published revision
- *   rev 3  an unpublished draft written after publication
- *
- * so each identity can be asked for all three.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSessionApiRequest,
@@ -37,15 +19,10 @@ const SECRETS = ["PRE-PUBLICATION-SECRET", "UNPUBLISHED-SECRET"];
 
 let serverProcess: TestServerProcess;
 let ownerToken: string;
-/** Space viewer, no VIEW_HISTORY (the role default). */
 let viewerToken: string;
-/** Space viewer with an explicit VIEW_HISTORY grant. */
 let historyViewerToken: string;
-/** Space editor. */
 let editorToken: string;
-/** Editor on the document alone, with no role on the space at all. */
 let sharedEditorToken: string;
-/** Viewer on the document alone, with no role on the space at all. */
 let sharedViewerToken: string;
 let spaceId: string;
 let documentId: string;
@@ -53,14 +30,11 @@ let publishedRev: number;
 let oldRev: number;
 let draftRev: number;
 
-/** A workflow run — a type this route refuses whole, by any parameter. */
 let workflowRunDocumentId: string;
 
-/** Access tokens, whose ACL identity is their own id rather than a user's. */
 let viewerAccessToken: string;
 let editorAccessToken: string;
 
-/** Anonymous — no session cookie at all. */
 function anonRequest(path: string): Promise<Response> {
   return fetch(`${BASE_URL}${path}`);
 }
@@ -146,7 +120,6 @@ async function createSpaceToken(
   return (await response.json()).token;
 }
 
-/** A refusal, plus the guarantee that the refusal did not carry the content anyway. */
 async function expectRefused(response: Response): Promise<void> {
   const body = await response.text();
   expect([401, 403]).toContain(response.status);
@@ -160,8 +133,6 @@ beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
     VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
-    // Every request here is an API request; the web frontend would only add a
-    // build dependency to a spec that never renders a page.
     VEKTOR_API_ONLY: "1",
     AUTH_SECRET: process.env.AUTH_SECRET,
   });
@@ -197,8 +168,6 @@ beforeAll(async () => {
     properties: { title: "Revision Access Document" },
   });
 
-  // Publishing pins a revision, so the next save cannot overwrite it in place —
-  // that is what makes three distinct revisions here.
   oldRev = await saveRevision(REV1_CONTENT);
   await publish(oldRev);
   publishedRev = await saveRevision(REV2_CONTENT);
@@ -212,7 +181,6 @@ beforeAll(async () => {
     properties: { title: "Workflow Run" },
   });
 
-  // The 043 repro: a private space with this one document shared publicly.
   await grant({
     type: "role",
     roleOrFeature: "viewer",
@@ -232,7 +200,6 @@ beforeAll(async () => {
   viewerAccessToken = await createSpaceToken("rev-viewer-token", "viewer");
   editorAccessToken = await createSpaceToken("rev-editor-token", "editor");
 
-  // Shared on the document only — no space role, which is the whole point.
   await grant({
     type: "role",
     roleOrFeature: "editor",
@@ -410,7 +377,6 @@ describe("editor", () => {
   });
 });
 
-/** Who wrote the snapshot and why is history, so it travels with the feature. */
 describe("revision metadata on the published snapshot", () => {
   it("is withheld from a caller without the history feature", async () => {
     const response = await anonRequest(documentPath(`?rev=${publishedRev}`));
@@ -437,7 +403,6 @@ describe("revision metadata on the published snapshot", () => {
   });
 });
 
-/** No space role at all: VIEW_HISTORY used to resolve against the space only. */
 describe("a caller shared the document directly", () => {
   it("reads the unpublished draft as its editor", async () => {
     const response = await apiRequest(
@@ -474,7 +439,6 @@ describe("a caller shared the document directly", () => {
   });
 });
 
-/** A token's ACL identity is its own id, so it holds no role by inheritance. */
 describe("access token", () => {
   it("reads the published revision on a viewer grant", async () => {
     const response = await tokenRequest(
@@ -513,7 +477,6 @@ describe("access token", () => {
   });
 });
 
-/** Hidden from this route whole, so the type check precedes the revision branch. */
 describe("workflow run document", () => {
   it("is not found by revision number, for the owner", async () => {
     const response = await apiRequest(
@@ -522,7 +485,6 @@ describe("workflow run document", () => {
     );
 
     expect(response.status).toBe(404);
-    // Named the document, so the refusal happened before any revision lookup.
     expect(await response.text()).toContain("Document not found");
   });
 

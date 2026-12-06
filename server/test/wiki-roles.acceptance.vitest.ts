@@ -4,11 +4,6 @@ import { htmlToDoc } from "#documents/schema/parse.ts";
 import { docToHtml } from "#documents/schema/render.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * Browser-side half of the independent SV Wiki roles acceptance suite.
- * These checks instantiate the real editor extension set; they do not import
- * assertions, fixtures, or setup from another feature test.
- */
 
 let editor: Editor | null = null;
 

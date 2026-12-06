@@ -38,7 +38,7 @@ export function useCategories() {
       return api.categories.subscribeCached(spaceIdValue, callback);
     },
     enabled: createMemo(() => !!spaceId()),
-    staleTime: 1000 * 60 * 5, // 5 minutes
+    staleTime: 1000 * 60 * 5,
   });
 
   const categories = createMemo(() => categoriesData()?.categories || []);
@@ -81,7 +81,6 @@ export function useCategories() {
   const createCategory = async (fields: CategoryFields) =>
     await createCategoryMutation.mutateAsync(fields);
 
-  /** Replaces every field: one left unset is cleared. */
   const updateCategory = async (categoryId: string, fields: CategoryFields) =>
     await updateCategoryMutation.mutateAsync({ categoryId, ...fields });
 

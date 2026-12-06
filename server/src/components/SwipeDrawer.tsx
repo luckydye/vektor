@@ -10,12 +10,10 @@ interface Props {
   title: string;
   open: boolean;
   onUpdateOpen: (open: boolean) => void;
-  /** Controls shown in the header, before the close button. */
   actions?: JSX.Element;
   children?: JSX.Element;
 }
 
-/** A mobile panel on the right screen edge, pulled in by swiping left anywhere. */
 export function SwipeDrawer(props: Props) {
   const t = useTranslation();
   const viewport = useVisualViewport();

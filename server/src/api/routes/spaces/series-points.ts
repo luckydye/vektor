@@ -15,16 +15,6 @@ import { parsePredicates } from "#series/predicates.ts";
 import { readSeriesPoints } from "#series/store.ts";
 import { requireSeriesAccess, seriesErrorResponse } from "./seriesAccess.ts";
 
-/**
- * Append points to a series
- *
- * Each point is `{ ts, type, fields }`, `ts` in ms. The batch is refused whole
- * if any point is invalid, older than retention or too far in the future.
- *
- * @tag Series
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -37,23 +27,6 @@ export const POST: ApiRouteHandler = (context) =>
     { fallbackMessage: "Failed to append points", onError: seriesErrorResponse },
   );
 
-/**
- * Read a series' points in `[from, to)`
- *
- * `filter` takes `key:value` terms (`level:error speed:>30`), `where` the same
- * as a JSON predicate array; both are ANDed. Pages follow a cursor that names a
- * point, so paging stays stable across compaction.
- *
- * @tag Series
- * @jobToken
- * @param name Series name.
- * @query from!:integer Range start, ms, inclusive.
- * @query to!:integer Range end, ms, exclusive.
- * @query filter Terms like `level:error -host:a speed:>=30 msg:*timeout* id:*`.
- * @query where JSON-encoded predicate array.
- * @query order `asc` (default) or `desc`, newest first.
- * @paginated
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

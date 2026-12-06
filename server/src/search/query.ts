@@ -6,28 +6,18 @@ import {
 } from "#documents/properties.ts";
 import { parseQueryLanguage } from "#utils/queryLanguage.ts";
 
-/**
- * A stretch of the raw query, in input order, for the highlighter to paint.
- * `unsupported` is a well-formed term search cannot apply yet.
- */
 export interface QuerySegment {
   text: string;
   kind: "text" | "key" | "separator" | "value" | "unsupported";
 }
 
 export interface ParsedQuery {
-  /** What is left once the filter terms are lifted out: the full-text part. */
   text: string;
   filters: PropertyFilter[];
   segments: QuerySegment[];
-  /** Terms search cannot apply, e.g. comparisons; shown, never silently dropped. */
   unsupported: string[];
 }
 
-/**
- * Keys that read something other than a stored property, spelled as the user
- * types them. The parser hands the internal key to the search.
- */
 const KEY_ALIASES: Record<string, string> = {
   type: DOCUMENT_TYPE_FILTER_KEY,
   modified: DATE_FILTER_KEY,
@@ -40,14 +30,6 @@ function unquote(value: string): string {
   return value.slice(1, closed ? -1 : undefined);
 }
 
-/**
- * Split a raw search box input into its full-text part and its `key:value`
- * filters (`docs/query-language.md`), plus the segments the box paints.
- *
- * A term with no value yet (`status:`) reads as a filter being typed: painted as
- * one and kept out of the text, but not applied until it has a value. Search
- * applies `key:v` and `key:*`; other terms are painted as unsupported.
- */
 export function parseSearchQuery(raw: string): ParsedQuery {
   const parsed = parseQueryLanguage(raw);
   const filters: PropertyFilter[] = [];
@@ -71,20 +53,13 @@ export function parseSearchQuery(raw: string): ParsedQuery {
   };
 }
 
-/** The word the caret sits in, split at its colon if it has one. */
 export interface QueryTerm {
   start: number;
   end: number;
-  /** The filter key being typed, or null while the word is still plain text. */
   key: string | null;
-  /** What has been typed of the value, or of the plain word. */
   typed: string;
 }
 
-/**
- * The term under the caret, for completing it. Only the word the caret is in or
- * directly after: elsewhere in the query there is nothing to complete.
- */
 export function termAtCaret(raw: string, caret: number): QueryTerm | null {
   let start = caret;
   while (start > 0 && !/\s/.test(raw[start - 1])) start -= 1;
@@ -103,12 +78,10 @@ export function termAtCaret(raw: string, caret: number): QueryTerm | null {
   };
 }
 
-/** A value goes back into the query quoted only when it has to be. */
 export function formatFilterTerm(key: string, value: string): string {
   return /[\s"']/.test(value) ? `${key}:"${value}"` : `${key}:${value}`;
 }
 
-/** The chip filters and the typed ones as one set, duplicates dropped. */
 export function mergeFilters(...groups: PropertyFilter[][]): PropertyFilter[] {
   const merged: PropertyFilter[] = [];
   const seen = new Set<string>();

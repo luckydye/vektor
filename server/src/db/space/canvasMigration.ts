@@ -1,10 +1,3 @@
-/**
- * The one cutover to the canvas object store (see docs/canvas-format.md,
- * Migration): the core converts every canvas JSON snapshot, and each revision,
- * into a base. A canvas whose row already names a base is skipped, so an
- * interrupted run resumes where it stopped.
- */
-
 import { invoke } from "#core/client.ts";
 import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
 import { openSpaceStore } from "#db/client/store.ts";

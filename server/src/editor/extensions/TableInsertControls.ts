@@ -6,18 +6,8 @@ import { addIcon } from "#assets/icons.ts";
 import { browserLang, createTranslator } from "#utils/lang.ts";
 const t = createTranslator(browserLang());
 
-// Append-a-column and append-a-row buttons pinned to the right and bottom edges
-// of the table holding the selection. Unlike the reorder handles these are not
-// hover-gated: focus is the whole condition, so the affordance is visible for as
-// long as the caret is in the table.
-//
-// The toolbar's table menu inserts relative to the selected cell; these two only
-// ever append at the end, which is the move that otherwise needs a trip to the
-// last cell first.
-
 type Axis = "col" | "row";
 
-// Distance from the table edge to the button, and how thick the button is.
 const EDGE_GAP = 6;
 const THICKNESS = 14;
 
@@ -45,8 +35,6 @@ export const TableInsertControls = Extension.create({
       const element = document.createElement("button");
       element.type = "button";
       element.className = `table-insert-control table-insert-control-${axis}`;
-      // Out of the tab order: the toolbar's table menu is the keyboard route to
-      // these commands, and a stop between two cells would be in the way.
       element.tabIndex = -1;
       element.setAttribute("aria-label", label);
       element.innerHTML = addIcon;
@@ -72,8 +60,6 @@ export const TableInsertControls = Extension.create({
             rowButton.style.display = "none";
           };
 
-          // A lambda so the observer can be declared before `place`, which
-          // needs it to follow the focused table.
           const resizeObserver = new ResizeObserver(() => schedulePlace());
 
           const place = () => {
@@ -89,8 +75,6 @@ export const TableInsertControls = Extension.create({
             }
 
             const rect = table.getBoundingClientRect();
-            // A table wider than its wrapper scrolls under it, so the buttons
-            // follow the visible edge rather than the table's own.
             const clip = (
               table.closest(".tableWrapper") ?? table
             ).getBoundingClientRect();
@@ -143,8 +127,6 @@ export const TableInsertControls = Extension.create({
             );
           };
 
-          // The buttons sit outside the editable, so a plain click would blur it
-          // and take the selection the commands read with it.
           const keepFocus = (event: PointerEvent) => event.preventDefault();
 
           const onColClick = insert("col");

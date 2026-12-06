@@ -1,9 +1,7 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 
-/** Below Tailwind's `md` breakpoint, where the touch layout takes over. */
 export const MOBILE_QUERY = "(max-width: 767px)";
 
-/** False until mounted, so the first client render matches the server's. */
 export function useIsMobile() {
   const [isMobile, setIsMobile] = createSignal(false);
   onMount(() => {

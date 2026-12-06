@@ -1,6 +1,5 @@
 import type { Extension } from "#db/space/extensions.ts";
 
-/** The extension metadata every extension route answers with. */
 export function serializeExtension(ext: Extension) {
   return {
     id: ext.id,

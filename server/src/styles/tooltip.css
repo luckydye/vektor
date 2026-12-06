@@ -15,11 +15,6 @@
   --tooltip-text: #111827;
 }
 
-/*
- * One fixed bubble on `document.body`, driven by `#editor/elements/tooltip-layer.ts`.
- * A pseudo-element on the trigger cannot be used: the sidebar nests three
- * overflow clips, which cut the bubble off at the rail's edge.
- */
 .tooltip-layer {
   position: fixed;
   left: 0;

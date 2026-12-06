@@ -24,15 +24,6 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { SsrfError } from "#utils/ssrf.ts";
 
-/**
- * Proxy a chat completion to the instance's AI provider
- *
- * Takes an OpenAI-shaped completion request and forwards it with instance credentials. The space is named by the `X-Space-Id` header for access control and weekly usage accounting.
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -41,11 +32,6 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("X-Space-Id header is required");
       }
 
-      // `spaceId` is a client-supplied header, so a session alone proves nothing
-      // about this space: without a role check any logged-in user could name
-      // someone else's space and spend its provider credentials. The shared
-      // guard also scopes user-carrying job tokens to that user's real access,
-      // which a signature-only check cannot do.
       await authenticateJobTokenOrSpaceRole(
         context.var.platform,
         context.var.credentials,
@@ -144,7 +130,6 @@ export const POST: ApiRouteHandler = (context) =>
         appLogger.error("Chat completions proxy failed", {
           error,
         });
-        // The operator controls the instance URL through the environment.
         if (error instanceof SsrfError) {
           return errorResponse(
             `AI provider base URL is not allowed: ${error.message}. Update VEKTOR_AI_BASE_URL, or start the server with VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1 to reach a private host.`,
@@ -159,12 +144,6 @@ export const POST: ApiRouteHandler = (context) =>
     },
   );
 
-/**
- * Fetch implementations commonly wrap the useful DNS/socket failure in
- * `cause`, leaving only "fetch failed" as the outer message. Include that
- * nested detail in the authorized API response without exposing stacks or
- * serialized request options (which may contain provider credentials).
- */
 function chatCompletionProxyErrorDetail(error: unknown): string {
   if (!(error instanceof Error)) {
     return String(error);

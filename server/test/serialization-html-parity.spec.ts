@@ -9,22 +9,6 @@ import { applyDocToFragment } from "#documents/schema/yEncode.ts";
 import { docFromContent, toCleanHtml } from "#documents/serialization.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * The server no longer builds a ProseMirror schema to (de)serialize documents:
- * `#documents/schema` walks the shared spec table straight from HTML to a
- * `Y.XmlFragment` and back. TipTap stays here as the oracle it replaced.
- *
- * Three things have to agree, and the third is the one that matters:
- *
- *  - the parsed document tree, because that is where a wrong attribute shows up
- *    first and most legibly;
- *  - the serialized HTML, because that is what gets persisted — drift would
- *    rewrite every stored document and disturb line-based edit operations;
- *  - **the encoded Yjs state**, because that is what the editor's sync plugin
- *    reads. It does not reject invalid input, it *deletes* the offending items,
- *    so anything shaped differently here is silent data loss on the first
- *    client that opens the room. HTML round-tripping alone does not prove it.
- */
 
 const extensions = contentExtensions({ spaceId: "space_a", documentId: "doc_a" });
 const schema = getSchema(extensions);
@@ -46,8 +30,6 @@ const CASES: Record<string, string> = {
   "horizontal rule": "<p>above</p>\n<hr>\n<p>below</p>",
   table:
     "<table><tbody><tr><th><p>h1</p></th><th><p>h2</p></th></tr><tr><td><p>a</p></td><td><p>b</p></td></tr></tbody></table>",
-  // The shape a table is *stored* as, spans and widths included — a table that
-  // has been saved once is read back from this, not from bare `<td>`s.
   "table with spans":
     '<table style="width: 400px;"><colgroup><col style="width: 200px;"><col style="width: 200px;"></colgroup><tbody><tr><th colspan="2" rowspan="1" colwidth="200,200" style="width: 200px;"><p>h</p></th></tr><tr><td colspan="1" rowspan="1" colwidth="200" style="width: 200px;"><p>a</p></td><td colspan="1" rowspan="1" colwidth="200" style="width: 200px;"><p>b</p></td></tr></tbody></table>',
   "spreadsheet table metadata":
@@ -71,8 +53,6 @@ const CASES: Record<string, string> = {
   "document mention":
     '<p><document-mention data-document-id="d1" data-href="/x">@Doc</document-mention></p>',
   image: '<p></p>\n<img src="/f/a.png" alt="a">',
-  // TipTap types every attribute no extension parses itself, so a value that
-  // reads as a number has to arrive as one here too.
   "numeric attribute values": '<p></p>\n<img src="/f/1.png" alt="42" title="7">',
   "sub and sup": "<p><sub>a</sub><sup>b</sup></p>",
   "text style": '<p><span style="color: red; background-color: blue">x</span></p>',
@@ -92,10 +72,6 @@ const CASES: Record<string, string> = {
     '<extension-view-block data-extension-id="e" data-route-path="/r"></extension-view-block>',
 };
 
-/**
- * A Y.Doc with a fixed client id, so two docs built from the same content
- * encode to the same bytes rather than merely to the same structure.
- */
 function pinnedDoc(fill: (fragment: Y.XmlFragment) => void): Uint8Array {
   const doc = new Y.Doc();
   doc.clientID = 1;
@@ -156,9 +132,6 @@ describe("toCleanHtml", () => {
   });
 
   it("serializes a large document without a per-block DOM blow-up", () => {
-    // The pipeline this replaced built one happy-dom Window per block; 5k blocks
-    // took tens of seconds and gigabytes. This is a smoke check that the cost is
-    // linear and nowhere near the serialization pool's 60s request timeout.
     const lines = Array.from(
       { length: 5000 },
       (_, i) => `<p>metrics line ${i} rss=123456789 heap=987654 conns=42</p>`,

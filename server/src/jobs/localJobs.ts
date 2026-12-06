@@ -12,7 +12,6 @@ const EXTENSION_ID = "local-jobs";
 
 type LocalPackage = { extension: Extension; packageBuffer: Buffer };
 
-/** Built once per platform: the files are read at first use and not watched. */
 const packages = new WeakMap<Platform, LocalPackage | null>();
 
 function build(platform: Platform): LocalPackage | null {

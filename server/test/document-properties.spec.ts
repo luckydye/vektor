@@ -1,18 +1,3 @@
-/**
- * Property keys that collide with `Object.prototype`.
- *
- * A document property named `constructor` used to 500 `GET /properties` for the
- * whole space — the aggregation used a plain object as a map, so
- * `map["constructor"]` came back as the inherited `Object` constructor, the
- * truthiness guard treated it as an existing entry, and the initializer was
- * skipped. Nothing in the space could remove the row again, which made it a
- * persistent denial of service of the property panel, the filters and the
- * database-view columns.
- *
- * The aggregation half is tested directly against the pure function; the write
- * and listing halves go through a real server.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   aggregateStoredProperties,
@@ -31,7 +16,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-/** Every `Object.prototype` member a property key can shadow. */
 const PROTOTYPE_KEYS = [
   "constructor",
   "__proto__",
@@ -40,15 +24,10 @@ const PROTOTYPE_KEYS = [
   "valueOf",
 ] as const;
 
-/** The subset that corrupts an object on write, so the API refuses to store it. */
 const RESERVED_KEYS = ["__proto__", "constructor", "prototype"] as const;
 
-/** Colliding keys that are legitimate names and must keep working end to end. */
 const ALLOWED_COLLIDING_KEYS = ["toString", "hasOwnProperty", "valueOf"] as const;
 
-// ---------------------------------------------------------------------------
-// The aggregation itself — no database, no server
-// ---------------------------------------------------------------------------
 
 describe("aggregateStoredProperties", () => {
   it.each(PROTOTYPE_KEYS)("aggregates a property named %s instead of throwing", (key) => {
@@ -96,9 +75,6 @@ describe("aggregateStoredProperties", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Building document properties
-// ---------------------------------------------------------------------------
 
 describe("toDocumentProperties", () => {
   it.each(PROTOTYPE_KEYS)("stores a property named %s as own data", (key) => {
@@ -113,8 +89,6 @@ describe("toDocumentProperties", () => {
   });
 
   it("does not let a `__proto__` row replace the object's prototype", () => {
-    // The dangerous case: the stored value parses to an array, which *is* a valid
-    // prototype, so a bracket assignment really would reassign it.
     const properties = toDocumentProperties([
       { key: "__proto__", value: JSON.stringify(["a", "b"]) },
     ]);
@@ -175,9 +149,6 @@ describe("toDocumentPropertiesByDocument", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Reading document properties by a key from a request
-// ---------------------------------------------------------------------------
 
 describe("readDocumentProperty", () => {
   it.each(PROTOTYPE_KEYS)("returns undefined for an absent %s key", (key) => {
@@ -226,9 +197,6 @@ describe("normalizeDocumentPropertyPatch", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// The write path and the space-wide listing, against a real server
-// ---------------------------------------------------------------------------
 
 const PORT = 7493;
 const BASE_URL = testBaseUrl(PORT);
@@ -283,8 +251,6 @@ async function listPropertyValues(key: string): Promise<string[]> {
 
 describe("reserved property keys are refused", () => {
   it.each(RESERVED_KEYS)("rejects %s when creating a document", async (key) => {
-    // Built through JSON so `__proto__` arrives as an own property, exactly as it
-    // does from a real request body.
     const response = await createDocument(
       JSON.parse(`{"title":"Reserved ${key}","${key}":"value"}`),
     );
@@ -379,12 +345,10 @@ describe("colliding property keys survive the space-wide listing", () => {
     expect(created.status).toBe(201);
     const created_ = (await created.json()).document;
 
-    // Present on the create response...
     for (const key of ALLOWED_COLLIDING_KEYS) {
       expect(created_.properties[key]).toBe(`read-back-${key}`);
     }
 
-    // ...and on a fresh read, which rebuilds properties from the stored rows.
     const fetched = await apiRequest(
       `/api/v1/spaces/${spaceId}/documents/${created_.id}`,
     );
@@ -402,7 +366,6 @@ describe("colliding property keys survive the space-wide listing", () => {
     const listed = await listProperties();
     expect(listed.some((property) => property.name === "status")).toBe(true);
     expect(await listPropertyValues("status")).toContain("published");
-    // The virtual document-type entry is always present.
     expect(listed.some((property) => property.name === DOCUMENT_TYPE_FILTER_KEY)).toBe(
       true,
     );
@@ -422,8 +385,6 @@ describe("colliding property keys survive the space-wide listing", () => {
     );
     expect(deleted.status).toBe(200);
 
-    // Permanent deletion purges the stored property rows; the values must not
-    // expose any remnant of the deleted document.
     expect(await listPropertyValues("valueOf")).not.toContain(
       "only-on-the-doomed-document",
     );
@@ -451,8 +412,6 @@ describe("colliding property keys survive the space-wide listing", () => {
 
 describe("search filters over colliding property keys", () => {
   it.each(PROTOTYPE_KEYS)("does not 500 when filtering on %s", async (key) => {
-    // A filter key is raw request input, so it reaches document properties without
-    // any document having to carry the key first.
     const filters = encodeURIComponent(JSON.stringify([{ key, value: "anything" }]));
     const response = await apiRequest(
       `/api/v1/spaces/${spaceId}/search?q=body&filters=${filters}`,

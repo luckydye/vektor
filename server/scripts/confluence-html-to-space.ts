@@ -1,28 +1,3 @@
-/**
- * Confluence HTML space export -> Vektor space database.
- *
- *   bun run scripts/confluence-html-to-space.ts <export-dir> [options]
- *
- * The input is what "Export space > HTML" produces: one rendered `.html` per
- * page, an `index.html` holding the page tree, and `attachments/<pageId>/` with
- * every file named by its attachment id. That is a different export than
- * `confluence-export-to-staging.py` reads — an XML space export carries the
- * storage-format source and the full revision history, and should be preferred
- * when it can be obtained. An HTML export has only the current rendering of each
- * page, so this importer creates one revision per document and takes the single
- * date the export prints as both created and modified.
- *
- * What it does preserve: the page tree, titles, every attachment, the authorship
- * date, inline tasks, status badges, code panels, column layouts, info panels,
- * user mentions (the export leaks the address in `/display/~email` links), page
- * links repointed at their new slugs, and page comments appended to the body.
- *
- * `docs/importer.md` governs imports over the CLI, which cannot create a space
- * and so does not apply directly here. Its substance does: every attachment is
- * uploaded and every body rewritten to its upload URL before a single document
- * row is inserted, and nothing is dropped quietly.
- */
-
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { htmlToDoc } from "#documents/schema/parse.ts";
@@ -55,10 +30,6 @@ import {
 } from "./lib/space-writer.ts";
 import { UploadStore } from "./lib/uploads.ts";
 
-// ---------------------------------------------------------------------------
-// Options
-// ---------------------------------------------------------------------------
-
 interface Options {
   exportDir: string;
   out: string;
@@ -67,10 +38,8 @@ interface Options {
   owner: string;
   uploads: string;
   maxAttachmentBytes: number;
-  /** Origin unresolvable page and profile links are repointed at. */
   confluenceUrl: string;
   limit: number;
-  /** Drop the export's wrapper page even when it carries text of its own. */
   dropRoot: boolean;
   comments: boolean;
 }
@@ -110,12 +79,7 @@ function parseOptions(argv: string[]): Options {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Reading the export
-// ---------------------------------------------------------------------------
-
 interface Attachment {
-  /** Path as content links write it, e.g. `attachments/204409606/204409608.pdf`. */
   href: string;
   filename: string;
 }
@@ -127,7 +91,6 @@ interface Comment {
 }
 
 interface Page extends SourcePage {
-  /** Export file name, which is how other pages link to it. */
   file: string;
   id: string;
   body: HtmlNode[];
@@ -184,11 +147,6 @@ function textOf(nodes: HtmlNode[]): string {
 
 const byId = (name: string) => (tag: HtmlTagNode) => attr(tag, "id") === name;
 
-/**
- * `Jan 19, 2024` — the only date an HTML export prints, and only to the day.
- * There is no second date to distinguish creation from modification, so a page
- * gets this one for both.
- */
 function parseDate(value: string): Date | null {
   const match = /([A-Z][a-z]{2})\s+(\d{1,2}),\s+(\d{4})/.exec(value);
   if (!match) return null;
@@ -201,17 +159,11 @@ function parseDate(value: string): Date | null {
 interface SpaceDetails {
   key: string;
   name: string;
-  /** Export file name -> its children, in export order. */
   tree: Map<string, string[]>;
   roots: string[];
   titles: Map<string, string>;
 }
 
-/**
- * The page tree, taken from `index.html` rather than from each page's
- * breadcrumb: only the index gives sibling order, and it is the one place that
- * lists every exported page.
- */
 function readIndex(dir: string): SpaceDetails {
   const html = readFileSync(join(dir, "index.html"), "utf8");
   const root = parseHtml(html);
@@ -233,7 +185,6 @@ function readIndex(dir: string): SpaceDetails {
   const titles = new Map<string, string>();
   const roots: string[] = [];
 
-  /** Collects a `<ul>` of pages, each `<li>` optionally holding nested lists. */
   const walk = (list: HtmlTagNode, into: string[]): void => {
     for (const node of list.body ?? []) {
       if (node.type !== SyntaxKind.Tag) continue;
@@ -249,8 +200,6 @@ function readIndex(dir: string): SpaceDetails {
       into.push(file);
 
       const children: string[] = [];
-      // Sibling pages are sometimes emitted as several `<ul>`s inside one `<li>`
-      // rather than one list, so every nested list of this item is collected.
       for (const child of item.body ?? []) {
         if (
           child.type === SyntaxKind.Tag &&
@@ -263,8 +212,6 @@ function readIndex(dir: string): SpaceDetails {
     }
   };
 
-  // The first list under "Available Pages:" is the tree; the details table above
-  // it holds no lists, so the first `<ul>` in the document is the right one.
   const list = findTag(root, (tag) => tag.name.toLowerCase() === "ul");
   if (!list) throw new Error("index.html holds no page list");
   walk(list, roots);
@@ -275,14 +222,12 @@ function readIndex(dir: string): SpaceDetails {
   return { key, name, tree, roots, titles };
 }
 
-/** Reads one exported page. Anything structural that is missing is an error. */
 function readPage(dir: string, file: string, spaceName: string): Page {
   const html = readFileSync(join(dir, file), "utf8");
   const root = parseHtml(html);
 
   const titleTag = findTag(root, byId("title-text"));
   if (!titleTag) throw new Error(`${file}: no #title-text`);
-  // The export prefixes every title with the space name.
   const title = textOf(titleTag.body ?? [])
     .trim()
     .replace(
@@ -317,8 +262,6 @@ function readPage(dir: string, file: string, spaceName: string): Page {
       }
     }
     if (kind === "Comments:") {
-      // One `<tr>` per comment, holding the body in a `<font>` and the byline in
-      // the `div.smallfont` that follows it.
       for (const row of findTags(
         section.body ?? [],
         (tag) => tag.name.toLowerCase() === "tr",
@@ -355,17 +298,9 @@ function readPage(dir: string, file: string, spaceName: string): Page {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Conversion
-// ---------------------------------------------------------------------------
-
-/** Everything a body needs to rewrite its links. */
 interface Links {
-  /** Local attachment path -> upload URL. */
   attachment(href: string): string | null;
-  /** Export file name -> document path. */
   page(href: string): string | null;
-  /** Base64 image data -> upload URL. */
   inlineImage(data: string): string | null;
 }
 
@@ -378,11 +313,6 @@ const COLUMN_COUNTS: Record<string, number> = {
   "three-with-sidebars": 3,
 };
 
-/**
- * Live-query macros: they render a list of pages, a table of contents or a
- * contributor list from the wiki at view time and have no static equivalent, so
- * the export's frozen copy is not worth keeping in a document.
- */
 const LIVE_MACROS = [
   "childpages-macro",
   "plugin-contributors",
@@ -404,26 +334,17 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
       const src = el.attr("src") ?? "";
       const glyph = emoticon(src, el.attr("alt") ?? "");
       if (glyph) return { inline: glyph };
-      // The bullets of the attachment list and the placeholder tiles the
-      // view-file macro renders are export furniture, not content.
       if (/^images\/icons\//.test(src) || /placeholder-|view-file-macro/.test(src)) {
         return "drop";
       }
-      // An emoji served by a plugin redirector, with the character itself only
-      // in the query string.
       if (src.startsWith("plugins/servlet/")) {
         report.drop("plugin emoji");
         return { inline: escapeText(el.attr("alt") ?? "") };
       }
-      // An office-document preview is generated on demand and is not in the
-      // export; the link beside it still is.
       if (src.startsWith("rest/documentConversion/")) {
         report.drop("thumbnail");
         return "drop";
       }
-      // The schema refuses an inlined image — it would be copied into every
-      // revision and every collaborator's document — so it is uploaded like any
-      // other attachment instead.
       const inline = /^data:(?:data:)?image\/[\w.+-]+;base64,(.+)$/s.exec(src);
       if (inline) {
         const stored = links.inlineImage(inline[1] as string);
@@ -442,8 +363,6 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
 
     if (tag === "a") {
       const href = el.attr("href") ?? "";
-      // The view-file macro renders a tile linking to the attachment; the schema
-      // has a node for exactly that.
       if (classes.has("confluence-embedded-file")) {
         const filename =
           el.attr("data-linked-resource-default-alias") || el.text().trim() || "file";
@@ -467,7 +386,6 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
       if (page) return { tag: "a", attrs: { href: page } };
 
       if (/\.html(?:[?#]|$)/.test(href) && !/^https?:/.test(href)) {
-        // A page that was not part of the export; the wiki still has it.
         report.unresolvedPages.add(href);
         return url
           ? {
@@ -493,7 +411,6 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
 
     if (tag === "iframe") {
       const src = el.attr("src");
-      // An iframe's whole content is its URL, so unwrapping it dropped all of it.
       return src
         ? { block: `<p><a href="${escapeAttr(src)}">${escapeText(src)}</a></p>` }
         : "drop";
@@ -520,7 +437,6 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
     }
 
     if (tag === "pre") {
-      // `brush: java; gutter: false` — the first entry names the language.
       const brush = /brush:\s*([\w+#-]+)/.exec(
         el.attr("data-syntaxhighlighter-params") ?? "",
       );
@@ -534,8 +450,6 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
       if (classes.has("columnLayout") && layout) {
         const cells = el.childElements().filter((child) => child.classes.has("cell"));
         const columns = COLUMN_COUNTS[layout] as number;
-        // A one-column "layout" is just a wrapper, and a column layout the
-        // schema keeps needs at least two items.
         if (columns < 2 || cells.length < 2) {
           report.flatten("columnLayout");
           return "unwrap";
@@ -565,9 +479,6 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
           .trim();
         return label ? { block: `<p><strong>${escapeText(label)}</strong></p>` } : "drop";
       }
-      // Every other Confluence div is presentational: table wrappers, cell
-      // padding, code panel chrome. Unwrapping keeps the content and keeps the
-      // parser from freezing the wrapper into the document as an `htmlBlock`.
       return "unwrap";
     }
 
@@ -575,7 +486,6 @@ function confluenceRule(links: Links, report: Report, url: string): Rule {
   };
 }
 
-/** The comment thread, appended so an HTML export does not lose it. */
 function commentsSection(page: Page, rule: Rule): string {
   if (page.comments.length === 0) return "";
   const parts = [`<h2>Kommentare</h2>`];
@@ -592,7 +502,6 @@ function commentsSection(page: Page, rule: Rule): string {
   return parts.join("");
 }
 
-/** Serializes a parsed node back to source, for a subtree cleaned separately. */
 function reserialize(node: HtmlNode): string {
   if (node.type === SyntaxKind.Text) return node.value;
   const tag = node as HtmlTagNode;
@@ -609,12 +518,7 @@ function reserialize(node: HtmlNode): string {
   return `${open}${tag.body.map(reserialize).join("")}</${name}>`;
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
 async function main(): Promise<void> {
-  // Opens databases in-process, so it runs on a platform of its own.
   const platform = createBunPlatform();
   const options = parseOptions(process.argv.slice(2));
   const report = new Report();
@@ -642,8 +546,6 @@ async function main(): Promise<void> {
   for (const file of wanted)
     pages.set(file, readPage(options.exportDir, file, details.name));
 
-  // Hierarchy from the index, with the path built out of page ids: two sibling
-  // pages may carry the same title, and a path has to identify a page.
   const assign = (file: string, prefix: string[]): void => {
     const page = pages.get(file);
     const path = page ? [...prefix, page.id] : prefix;
@@ -655,14 +557,11 @@ async function main(): Promise<void> {
     if (page.path.length === 0) page.path = [page.id];
   }
 
-  // Attachments first: no document exists yet, so this half is safe to retry.
   const plan: SpacePlan<Page> = planSpace([...pages.values()], slug, report);
   const uploadsRoot = join(options.uploads, plan.spaceId);
   const uploads = new UploadStore(uploadsRoot, plan.spaceId, options.maxAttachmentBytes);
 
-  /** Local attachment path as written in a link -> upload URL. */
   const uploaded = new Map<string, string>();
-  /** `<pageId>/<filename>` -> upload URL, for the absolute download links. */
   const byFilename = new Map<string, string>();
 
   const names = new Map<string, string>();
@@ -693,7 +592,6 @@ async function main(): Promise<void> {
       const clean = decodeURIComponent(href.split(/[?#]/)[0] ?? "");
       const direct = uploaded.get(clean.replace(/^\.?\//, ""));
       if (direct) return direct;
-      // Comments link attachments absolutely and by filename rather than by id.
       const download = /(?:^|\/)download\/attachments\/(\d+)\/(.+)$/.exec(clean);
       if (download) return byFilename.get(`${download[1]}/${download[2]}`) ?? null;
       return null;
@@ -709,7 +607,6 @@ async function main(): Promise<void> {
     },
   };
 
-  /** A link names another page by its export file; documents are keyed by path. */
   const pathByFile = new Map<string, string>();
   for (const entry of plan.entries) {
     pathByFile.set(entry.page.file, pathKey(entry.page.path));
@@ -735,9 +632,6 @@ async function main(): Promise<void> {
       html += commentsSection(page, rule);
       commented++;
     }
-    // The editor's Yjs sync plugin deletes schema-invalid nodes rather than
-    // failing, so content that is not already normalized would silently lose
-    // data the first time the document is opened.
     const body = docToHtml(htmlToDoc(html || "<p></p>"));
     if (docToHtml(htmlToDoc(body)) !== body) {
       throw new Error(`${page.file}: content is not stable under normalization`);
@@ -770,7 +664,6 @@ async function main(): Promise<void> {
   }
 }
 
-/** Nothing may reach the database still pointing into the export directory. */
 function validate(file: string, html: string, report: Report): void {
   for (const [pattern, what] of [
     [/(?:src|href)="(?!https?:|mailto:|tel:|\/)[^"]*\.html/, "a link into the export"],

@@ -9,12 +9,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-/**
- * Independent acceptance suite for SV_Wiki-Testfaelle_Rollen_2026-08-fk.pptx.
- *
- * This file owns its server, users, space, documents, uploads, and assertions.
- * It intentionally does not import or select any other test suite.
- */
 
 const PORT = 7520;
 const BASE_URL = testBaseUrl(PORT);

@@ -15,16 +15,10 @@ export interface SelectorSpace {
 }
 
 interface Props {
-  /**
-   * The spaces to list, already chosen by `spaceSelectorSlots` — the dropdown
-   * shows what it is given and links to the overview for the rest.
-   */
   spaces?: SelectorSpace[];
-  /** The space the trigger names, which need not be one of the listed ones. */
   current?: SelectorSpace | null;
   allSpacesHref?: string;
   canCreateSpaces?: boolean;
-  /** Whether the current space is one the viewer may leave. */
   canLeave?: boolean;
   loading?: boolean;
   onSelect?: (space: SelectorSpace) => void;
@@ -66,10 +60,6 @@ export function SpaceSelector(props: Props) {
                 <div
                   class="flex aspect-square w-[2.375rem] flex-none items-center justify-center overflow-hidden rounded-md"
                   classList={{ "bg-primary-500": !props.current?.logoSvg }}
-                  // `background-color`, not the `background` shorthand: the
-                  // shorthand also accepts `url()`, which turns a stored brand
-                  // colour into a request to whatever host it names. A space
-                  // with a mark of its own keeps a bare tile behind it.
                   style={
                     props.current?.logoSvg
                       ? undefined
@@ -96,7 +86,7 @@ export function SpaceSelector(props: Props) {
             </div>
           </button>
 
-          {/* A bottom sheet on phones, via `.popover-sheet`, with rows sized for touch. */}
+          {}
           <a-popover class="group popover-sheet" placements="bottom-start">
             <div class="w-max min-w-(--trigger-width) opacity-0 transition-opacity duration-100 group-[[enabled]]:opacity-100">
               <div class="max-h-[500px] origin-top scale-95 overflow-y-auto rounded-lg border border-neutral-100 bg-neutral-50 shadow-xl transition-all duration-150 group-[[enabled]]:scale-100">

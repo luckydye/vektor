@@ -40,12 +40,10 @@ afterEach(async () => {
   dispose = undefined;
   host = undefined;
   trigger = undefined;
-  // The popover removes its body-level portal 150ms after it is hidden.
   await new Promise((resolve) => setTimeout(resolve, 200));
   if (document.querySelector("a-popover-portal")) throw new Error("Popover portal leaked");
 });
 
-/** Mounted and opened, the way `DocumentActions` opens it through the trigger ref. */
 function mount(documentId = "doc_1") {
   const [id, setId] = createSignal(documentId);
   host = document.createElement("div");

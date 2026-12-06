@@ -17,30 +17,15 @@ import {
   type Spec,
 } from "./specs.ts";
 
-/**
- * Document tree → HTML.
- *
- * The inverse of `parse.ts`, driven by the same table. Output is deliberately
- * one top-level block per line: document content is stored as HTML, diffed line
- * by line by the edit operations, and shown in revision views, so the line
- * structure is part of the format rather than a formatting choice.
- */
-
-/** Serializes a whole document, one top-level block per line. */
 export function docToHtml(doc: DocNode): string {
   const blocks = doc.content ?? [];
   if (blocks.length === 0) return "";
   return blocks.map((node) => nodeToHtml(node)).join("\n");
 }
 
-/** Serializes a single node, marks included. */
 export function nodeToHtml(node: DocNode): string {
   return renderChildren([node]);
 }
-
-// ---------------------------------------------------------------------------
-// Nodes
-// ---------------------------------------------------------------------------
 
 function renderNode(node: DocNode): string {
   const spec = nodeSpec(node.type);
@@ -80,16 +65,6 @@ function renderChild(child: RenderChild, content: DocNode[]): string {
   return renderTree(child, content);
 }
 
-// ---------------------------------------------------------------------------
-// Marks
-// ---------------------------------------------------------------------------
-
-/**
- * Renders a run of children, opening and closing mark elements around it the
- * way ProseMirror's `DOMSerializer` does: a mark shared by neighbouring nodes
- * stays open across them, so `<strong>a<em>b</em></strong>` comes back out as
- * one `<strong>` rather than two.
- */
 function renderChildren(children: DocNode[]): string {
   let out = "";
   let open: DocMark[] = [];
@@ -136,15 +111,6 @@ function markTree(mark: DocMark): RenderTree | null {
   return render({ attrs, html });
 }
 
-/**
- * Whether a mark would still be recognised after a round trip through HTML.
- *
- * A text style with no colour renders as a bare `<span>`, which the parser does
- * not read back as a text style; the same goes for a comment anchor without an
- * id, or a link without an href. Keeping such a mark makes the document differ
- * from its own serialization, so the normalizer drops it — the mark carried no
- * information in the first place.
- */
 export function markSurvivesSerialization(mark: DocMark): boolean {
   const spec = markSpec(mark.type);
   if (!spec?.match?.length) return true;
@@ -169,10 +135,6 @@ function sameMark(a: DocMark | undefined, b: DocMark | undefined): boolean {
   return JSON.stringify(a.attrs ?? {}) === JSON.stringify(b.attrs ?? {});
 }
 
-// ---------------------------------------------------------------------------
-// Attributes
-// ---------------------------------------------------------------------------
-
 function defaultsOf(spec: Spec): Attrs {
   const attrs: Attrs = {};
   for (const [name, attr] of Object.entries(spec.attrs ?? {})) {
@@ -181,7 +143,6 @@ function defaultsOf(spec: Spec): Attrs {
   return attrs;
 }
 
-/** Attribute values → HTML attributes, in declaration order. */
 function renderAttrs(spec: Spec, attrs: Attrs): HtmlAttrs {
   let html: HtmlAttrs = {};
   for (const [name, attr] of Object.entries(spec.attrs ?? {})) {
@@ -197,12 +158,6 @@ function contribution(name: string, attr: AttrSpec, attrs: Attrs): HtmlAttrs {
   return { [name]: value as string };
 }
 
-/**
- * Merges attribute sets the way TipTap's `mergeAttributes` does: `class` and
- * `style` accumulate, everything else is replaced. Two attributes both
- * contributing a style — a coloured, right-aligned paragraph — have to end up
- * in one declaration list.
- */
 export function mergeHtmlAttrs(...sets: HtmlAttrs[]): HtmlAttrs {
   const merged: HtmlAttrs = {};
   for (const set of sets) {
@@ -241,8 +196,6 @@ function renderAttributeString(attrs: HtmlAttrs | undefined): string {
     if (name === "style") {
       const declarations = parseStyle(String(value));
       if (declarations.size === 0) continue;
-      // A browser's style serializer terminates the last declaration too;
-      // matching it keeps stored documents byte-identical across the cutover.
       parts.push(` style="${escapeHtml(`${declarationString(declarations)};`)}"`);
       continue;
     }

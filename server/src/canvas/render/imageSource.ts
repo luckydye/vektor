@@ -1,7 +1,3 @@
-/**
- * WebGL only uploads same-origin pixels, so anything else is fetched through
- * the server's media proxy, which relays raster images, video and audio.
- */
 export function sameOriginMediaUrl(src: string): string {
   const url = new URL(src, window.location.href);
   if (

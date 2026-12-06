@@ -42,11 +42,6 @@ function toEmailNotificationRow(row: CoreEmailNotificationRow): EmailNotificatio
   };
 }
 
-/**
- * Queue one outbox row per recipient. Returns how many rows were actually
- * written — a recipient already queued for the same source is dropped by the
- * conflict clause rather than notified twice.
- */
 export async function insertEmailNotifications(
   s: SpaceStore,
   notification: EmailNotificationInit,
@@ -59,7 +54,6 @@ export async function insertEmailNotifications(
   });
 }
 
-/** When the next row becomes claimable, or null when none will. */
 export async function nextEmailNotificationAt(s: SpaceStore): Promise<Date | null> {
   const at = await invoke<number | null>(s, "email.nextAt");
   return at === null ? null : new Date(at * 1000);

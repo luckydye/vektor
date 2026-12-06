@@ -3,17 +3,6 @@ import { ToastContainer } from "#components/ToastContainer.tsx";
 import { useToast } from "#composeables/useToast.ts";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * The one behavioural test the toast transitions need.
- *
- * The animation is decorative and deliberately untested. The *removal* is not:
- * `animation.finished` rejects when an animation is cancelled, and if that
- * rejection escapes, the toast stays on screen forever. These assert the toast
- * always leaves, whatever the animation does — including when there is no
- * animation at all, which is exactly the case happy-dom gives us for free since
- * it implements no `element.animate`.
- *
- */
 
 function toastNodes(): Element[] {
   return [...document.body.querySelectorAll("#toast-container > div")];
@@ -31,9 +20,6 @@ beforeEach(async () => {
   for (const t of [...toast.toasts()]) toast.drop(t.id);
   const host = document.createElement("div");
   document.body.append(host);
-  // `render`'s own disposer, not an outer `createRoot`: the container teleports
-  // to the body, and disposing an outer root leaves that content behind for the
-  // next spec to find.
   const unmount = renderWithLocale(() => <ToastContainer />, host);
   dispose = () => {
     unmount();
@@ -56,8 +42,6 @@ describe("toast removal", () => {
   });
 
   it("removes a dismissed toast even with no animation available", async () => {
-    // happy-dom has no `element.animate`, so `animateOut` returns immediately —
-    // the "reduced motion / unsupported" path, which must still reach `drop`.
     const id = toast.show("Gone soon", "info", 0);
     await settle();
     expect(toastNodes()).toHaveLength(1);
@@ -89,8 +73,6 @@ describe("toast removal", () => {
     await settle();
     expect(toastNodes()).toHaveLength(3);
 
-    // Dismissed in the same tick: the case a document-scoped transition could
-    // not serve, and why this uses per-element animation instead.
     for (const id of ids) toast.dismiss(id);
     await settle(50);
     expect(toastNodes()).toHaveLength(0);
@@ -106,15 +88,8 @@ describe("toast removal", () => {
   });
 
   it("removes the toast when the leave animation is cancelled", async () => {
-    // happy-dom implements no `element.animate`, so without this stub the
-    // suite only ever exercises the no-animation path. This is the case
-    // section 5.3 singles out: `animation.finished` *rejects* on cancellation,
-    // and an uncaught rejection leaves the toast on screen forever.
     const animate = vi.fn(() => {
       const finished = Promise.reject(new Error("cancelled"));
-      // Real WAAPI only creates this promise when `.finished` is read, so it
-      // is never unhandled. The stub has to build it eagerly, hence the no-op
-      // handler — awaiting it still rejects, which is what we are testing.
       finished.catch(() => {});
       return { finished, cancel() {} };
     });
@@ -160,8 +135,6 @@ describe("toast cancel button", () => {
   });
 
   it("hides the button once the raiser clears the callback", async () => {
-    // How an upload retires the button on completion: it patches `cancel` away,
-    // and there must be nothing left to press on a finished transfer.
     const id = toast.show("Uploading report.pdf", "info", 0, {
       progress: 0.9,
       cancel: () => {},

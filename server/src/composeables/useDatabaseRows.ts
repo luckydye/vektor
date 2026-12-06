@@ -9,8 +9,6 @@ import { useSpace } from "./useSpace.ts";
 import { useSync } from "./useSync.ts";
 import { useToast } from "./useToast.ts";
 
-/** Rows per page. A database's row count is unbounded, so listing it can
- * never fetch everything in one request — see `getDocumentChildren`. */
 const PAGE_SIZE = 500;
 
 export interface DatabaseColumn {
@@ -37,19 +35,11 @@ interface AddRowMutationVariables {
   invalidate: boolean;
 }
 
-/** `undefined` when the database declares no schema; its columns are then
- * derived from the rows. A declared schema, even an empty one, is authoritative,
- * or deleting the last column would bring the derived ones back. */
 function parseSchema(raw: string | undefined): DatabaseSchema | undefined {
   if (!raw) return undefined;
   return JSON.parse(raw) as DatabaseSchema;
 }
 
-/**
- * An accessor, not a string: the view stays mounted when navigating from one
- * database document to another — only the prop changes — so a snapshotted id
- * would keep the first database's rows in the query key forever.
- */
 export function useDatabaseRows(
   databaseDocumentId: Accessor<string>,
   sort: Accessor<DatabaseSort | null>,
@@ -57,7 +47,6 @@ export function useDatabaseRows(
   const { currentSpaceId: spaceId } = useSpace();
   const queryClient = useQueryClient();
   const toast = useToast();
-  // Writes invalidate this prefix, so every cached sort order refetches.
   const databaseKey = createMemo(() => [
     "database_rows",
     spaceId(),
@@ -86,8 +75,6 @@ export function useDatabaseRows(
     },
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    // A new sort order keeps the current rows up until it lands, rather than
-    // blanking the table; another database's rows are never carried over.
     placeholderData: (previous) =>
       previous?.pages[0]?.documents[0]?.parentId === databaseDocumentId()
         ? previous
@@ -186,7 +173,6 @@ export function useDatabaseRows(
     },
   });
 
-  /** Every row in the current sort order, not just the pages loaded so far. */
   async function fetchAllRows() {
     const id = spaceId();
     if (!id) throw new Error("No space ID");
@@ -253,8 +239,6 @@ export function useDatabaseRows(
   }
 
   async function deleteColumn(columnName: string) {
-    // From the displayed columns: without a declared schema they are derived
-    // from the rows, and the schema written here declares them from now on.
     const updated: DatabaseSchema = {
       columns: derivedColumns().filter((c) => c.name !== columnName),
     };
@@ -268,7 +252,6 @@ export function useDatabaseRows(
     await updateSchemaMutation.mutateAsync(updated);
   }
 
-  /** The values rows already hold for a column, offered as a select's options. */
   async function listColumnValues(columnName: string): Promise<string[]> {
     const id = spaceId();
     if (!id) throw new Error("No space ID");

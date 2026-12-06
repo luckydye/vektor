@@ -1,15 +1,9 @@
-/**
- * Series filters in the query language (`docs/query-language.md`). Strict: a
- * term that does not parse, or free text, refuses the whole filter.
- */
-
 import { parseQueryLanguage, type QueryValue } from "#utils/queryLanguage.ts";
 import { SeriesInputError } from "./limits.ts";
 import type { SeriesPredicate } from "./predicates.ts";
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
-/** Quoted values stay strings; bare numeric ones are compared as numbers. */
 function typed({ text, quoted }: QueryValue): number | string {
   return !quoted && NUMBER.test(text) ? Number(text) : text;
 }

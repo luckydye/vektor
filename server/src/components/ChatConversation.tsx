@@ -24,32 +24,26 @@ interface Props {
   placeholder: string;
   emptyTitle: string;
   emptyHint: string;
-  /** Why the viewer cannot post here; unset lets them. */
   readonlyReason?: string;
   bot?: { name: string; avatar: string | null };
   authorOf?: (authorId: string) => ChatAuthor | undefined;
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   onOpenThread?: (seq: number) => void;
-  /** Opens a document a turn wrote beside the chat. */
   onOpenDocument?: (document: ChatDocumentRef) => void;
-  /** The bot's name while it answers, for the line under the composer. */
   typing?: string;
   roleProposals?: RoleProposals;
 }
 
 type PinnedScreen = {
-  /** Changes every time a turn announces its screen, so the stream reconnects. */
   key: string;
   screen: NonNullable<ChatSessionHandle["messages"][number]["screen"]>;
   task: string;
 };
 
-/** A session's transcript with its composer, and any remote screens pinned above. */
 export function ChatConversation(props: Props) {
   const chat = () => props.chat;
   const { currentSpace } = useSpace();
   const toast = useToast();
-  /** A document the turn wrote or updated opens at its own page. */
   const documentHref = (document: ChatDocumentRef) =>
     spacePath(currentSpace()?.slug, `/doc/${document.slug ?? document.id}`);
 
@@ -65,7 +59,6 @@ export function ChatConversation(props: Props) {
       toast.error(error instanceof Error ? error.message : "Failed to rewind the chat");
     }
   }
-  /** Per chat, so a conversation that does not need the screen stays uncluttered. */
   const screensHidden = usePersistedState({
     key: () => {
       const sessionId = chat().sessionId();
@@ -73,9 +66,7 @@ export function ChatConversation(props: Props) {
     },
     fallback: false,
   });
-  /** Remote sessions' screens stay pinned above the transcript, like a screen share. */
   const screens = createMemo(() => {
-    // Each turn on a runner re-announces its session; one tile per session, labelled by the latest task.
     const bySession = new Map<string, PinnedScreen>();
     for (const message of chat().messages) {
       if (message.role === "screen" && message.screen) {
@@ -98,14 +89,12 @@ export function ChatConversation(props: Props) {
   const screensByKey = createMemo(
     () => new Map([...screens().values()].map((entry) => [entry.key, entry])),
   );
-  /** Call-tile layout: two side by side, then a square grid as more screens join. */
   const screenGrid = createMemo(() => {
     const count = screenKeys().length;
     const columns = count <= 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : 4;
     return { columns, rows: Math.ceil(count / columns) };
   });
   const [screenHeight, setScreenHeight] = createSignal(320);
-  /** The tool call a running round is on, so its command can be shown below. */
   const runningTool = createMemo(() => {
     if (!chat().isGenerating()) return null;
     const last = chat().messages.at(-1);
@@ -165,7 +154,7 @@ export function ChatConversation(props: Props) {
                       "grid-template-rows": `repeat(${screenGrid().rows}, minmax(0, 1fr))`,
                     }}
                   >
-                    {/* Keyed by announcement, so a new screen on the same session reconnects. */}
+                    {}
                     <For each={screenKeys()}>
                       {(key) => {
                         const entry = () => screensByKey().get(key);
@@ -270,7 +259,7 @@ export function ChatConversation(props: Props) {
                 onSubmit={() => void chat().sendMessage()}
                 actions={
                   <div class="flex min-w-0 items-center gap-1">
-                    {/* While the bot answers, a typed message sends (queued); an empty composer offers stop. */}
+                    {}
                     <Show
                       when={chat().isGenerating() && !hasDraft()}
                       fallback={
@@ -304,8 +293,7 @@ export function ChatConversation(props: Props) {
             </div>
           </div>
         </Show>
-        {/* Reserved even when empty, so the composer does not jump: the turn's
-            running command lives here instead of scrolling the transcript. */}
+        {}
         <div class="flex h-6 items-center gap-1.5 overflow-hidden text-neutral-500 text-size-extra-small">
           <Show
             when={runningTool()}

@@ -7,20 +7,12 @@ import {
   suggestionPlugin,
 } from "#editor/suggestion.ts";
 
-/**
- * The trigger/query state machine behind every suggestion popup.
- *
- * The mention popup only ever runs it with `allowSpaces`, so the rules that
- * decide when a popup opens at all — and the lifecycle a renderer sees — are
- * covered here instead, against a recorder renderer.
- */
 
 type Item = { id: string };
 
 let editor: Editor | null = null;
 let events: string[] = [];
 let lastProps: SuggestionProps<Item> | null = null;
-/** What the renderer claims from `onKeyDown`. */
 let claimKeys = false;
 
 function createEditor(config: SuggestionConfig<Item> = {}) {
@@ -63,7 +55,6 @@ function createEditor(config: SuggestionConfig<Item> = {}) {
   return editor;
 }
 
-/** The plugin awaits `items` before calling the renderer. */
 async function type(text: string) {
   editor?.commands.insertContent(text);
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -184,8 +175,6 @@ describe("suggestion plugin", () => {
     editor?.commands.insertContent("b");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    // The second lookup answers first; the stale one must not open a popup
-    // behind it, nor update one that was never started.
     resolvers[1]?.();
     await new Promise((resolve) => setTimeout(resolve, 0));
     resolvers[0]?.();

@@ -59,7 +59,7 @@ function toggleImageFullWidth(editor: Editor) {
 
   return editor.commands.updateAttributes("image", {
     display: newDisplay,
-    width: null, // Clear width when setting display mode
+    width: null,
   });
 }
 
@@ -116,8 +116,6 @@ if (
       private copiedRow: unknown = null;
       private floatingStyle = "";
       private tableStyle = "";
-      // Where the table toolbar was last placed, so the formatting toolbar can
-      // route around it — it no longer follows from the table's own top edge.
       private tableToolbarBand: { top: number; bottom: number } | null = null;
       private tableToolbarStuck = false;
       private tableMenuHeight = 0;
@@ -129,15 +127,6 @@ if (
         this.root = this.attachShadow({ mode: "open" });
       }
 
-      // `variant="canvas"` renders a reduced, markdown-only toolbar (the marks
-      // canvas text shapes actually round-trip); the default drives the full
-      // document editor. `standalone` binds directly to the assigned editor's
-      // events instead of the document editor's global window events, so the
-      // element can be reused for a canvas text node.
-      // NOTE: these read the attributes rather than being named `variant` /
-      // `standalone`. A getter named after the attribute would make
-      // `"variant" in el` true, so a renderer sets it as a (setter-less)
-      // property instead of an attribute — silently dropping it.
       private get isCanvasVariant(): boolean {
         return this.getAttribute("variant") === "canvas";
       }
@@ -160,9 +149,6 @@ if (
         }
       }
 
-      // Public hook so a host that moves the editor without firing scroll/resize
-      // (e.g. the canvas panning/zooming via a CSS transform) can keep the
-      // fixed-position toolbar glued to the selection.
       reposition() {
         this.updatePosition();
       }
@@ -238,8 +224,6 @@ if (
       }
 
       private handleEditorBlur = () => {
-        // Defer so a pointerdown landing on a toolbar button (which keeps the
-        // editor focused via preventDefault) can cancel the hide.
         window.setTimeout(() => {
           const editor = this._editor;
           if (!editorReady(editor) || !editor.isFocused) {
@@ -362,10 +346,6 @@ if (
           this.imageActive = false;
           this.tableActive = false;
           this.updateHeadingLevel(editor);
-          // Show over a non-empty selection, but only while this node is
-          // actually being edited. Unlike the single document editor, blurring
-          // a canvas text node doesn't collapse its selection, so without the
-          // focus check the bubble would linger after clicking away.
           const { from, to } = editor.state.selection;
           const selectedText = editor.state.doc.textBetween(from, to, " ");
           this.shouldShow =
@@ -461,33 +441,26 @@ if (
         const selectionBottom = Math.max(start.bottom, end.bottom);
         const maxTop = window.innerHeight - menuHeight - padding;
 
-        // Build list of rects the floating toolbar must not enter.
-        // Selection itself is a forbidden zone.
         const forbidden: Array<{ top: number; bottom: number }> = [
           { top: selectionTop, bottom: selectionBottom },
         ];
 
-        // The table toolbar occupies the band `getTableStyle` just placed it in.
         if (this.tableToolbarBand) forbidden.push(this.tableToolbarBand);
 
         const overlaps = (t: number) =>
           forbidden.some((f) => t < f.bottom + gap && t + menuHeight > f.top - gap);
 
-        // Prefer above selection
         const aboveTop = selectionTop - menuHeight - gap;
         if (aboveTop >= padding && !overlaps(aboveTop)) return aboveTop;
 
-        // Try below selection
         const belowTop = selectionBottom + gap;
         if (belowTop <= maxTop && !overlaps(belowTop)) return belowTop;
 
-        // Try below each forbidden zone (e.g. table toolbar)
         for (const f of forbidden) {
           const candidate = f.bottom + gap;
           if (candidate <= maxTop && !overlaps(candidate)) return candidate;
         }
 
-        // Fallback: clamp to screen, preferring below over overlapping
         return Math.max(padding, Math.min(belowTop, maxTop));
       }
 
@@ -521,17 +494,9 @@ if (
         const gap = 12;
         const height = this.tableMenu?.offsetHeight || this.tableMenuHeight || 48;
 
-        // Sits above the table, but sticks to the top of the viewport once the
-        // table's own top has scrolled past it — the buttons act on the cell the
-        // caret is in, which stays reachable however far down the table you are.
-        // Capped against the table's bottom edge so the bar leaves with the
-        // table instead of hanging over whatever follows it.
         const anchoredTop = rect.top - height - gap;
         const top = Math.min(Math.max(anchoredTop, padding), rect.bottom - height - gap);
         this.tableToolbarBand = { top, bottom: top + height };
-        // Clamped away from its anchor means it is riding the viewport rather
-        // than the table, and a bar pinned over scrolling content reads better
-        // flat than lifted off the page.
         this.tableToolbarStuck = top > anchoredTop;
 
         const left = this.leftAlignedToolbarPosition(
@@ -888,9 +853,6 @@ if (
       private paint() {
         render(this.template(), this.root);
 
-        // The table bar is only in the DOM while a table is active, so its real
-        // height is unknown the first time it is placed — reposition against the
-        // measured one instead of leaving the fallback's phantom gap in place.
         const height = this.tableMenu?.offsetHeight ?? 0;
         if (height > 0 && height !== this.tableMenuHeight) {
           this.tableMenuHeight = height;
@@ -1550,10 +1512,6 @@ if (
       }
 
       private renderTableToolbar() {
-        // Unlike the formatting toolbar this one never fades out while a
-        // selection is being dragged: it is anchored to the table rather than to
-        // the selection, so it is never in the way, and its row/column actions
-        // are exactly what a cell-selection drag is aiming for.
         return html`
           <div
             class=${`table-toolbar${this.tableToolbarStuck ? " table-toolbar-stuck" : ""}`}

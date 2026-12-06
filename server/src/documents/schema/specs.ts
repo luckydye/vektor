@@ -1,28 +1,3 @@
-/**
- * The document schema, declared once.
- *
- * Every node and mark the document format knows about is described here: how it
- * is recognised in HTML, which attributes it carries, what content it may hold,
- * and how it is written back out. Nothing in this module imports TipTap,
- * ProseMirror or a DOM — it is plain data plus small pure functions, so the
- * server can parse and serialize documents without loading the editor.
- *
- * Two consumers build on it:
- *
- *  - the server pipeline (`parse.ts`, `normalize.ts`, `render.ts`, `yEncode.ts`,
- *    `yDecode.ts`), which turns HTML into a `Y.XmlFragment` and back;
- *  - the editor extensions (`#editor/extensions/specSchema.ts`), whose
- *    `parseHTML` / `renderHTML` / `addAttributes` are generated from these
- *    entries so the two halves cannot drift.
- *
- * Extensions keep their behavioural halves — commands, input rules, plugins,
- * node views. Only the schema and serialization half lives here.
- */
-
-// ---------------------------------------------------------------------------
-// Document model
-// ---------------------------------------------------------------------------
-
 export type Attrs = Record<string, unknown>;
 
 export interface DocMark {
@@ -30,10 +5,6 @@ export interface DocMark {
   attrs?: Attrs;
 }
 
-/**
- * A node of the document tree, in the same shape ProseMirror uses for JSON.
- * Keeping the shape identical is what lets TipTap act as a test oracle.
- */
 export interface DocNode {
   type: string;
   attrs?: Attrs;
@@ -42,68 +13,37 @@ export interface DocNode {
   marks?: DocMark[];
 }
 
-// ---------------------------------------------------------------------------
-// Reading an element without committing to a DOM
-// ---------------------------------------------------------------------------
-
-/**
- * The slice of an element the schema needs to read while parsing. The server
- * implements it over `html5parser` tags, the editor over real `HTMLElement`s,
- * so a single `parse` function in this table serves both.
- */
 export interface SpecElement {
-  /** Lowercased tag name. */
   readonly tag: string;
-  /** Attribute value, or null when absent. */
   attr(name: string): string | null;
-  /** Inline style declaration, e.g. `style("margin-left")`. `""` when unset. */
   style(property: string): string;
-  /** Text of the whole subtree, character references decoded. */
   text(): string;
-  /** Element children, text nodes skipped. */
   children(): SpecElement[];
 }
 
-// ---------------------------------------------------------------------------
-// Spec entries
-// ---------------------------------------------------------------------------
-
-/** HTML attributes an element renders with. `null` values are not written. */
 export type HtmlAttrs = Record<string, string | number | null | undefined>;
 
 export interface AttrSpec {
-  /** Value when the attribute is absent. A thunk is resolved per document. */
   default: unknown | (() => unknown);
-  /** Reads the value off a matched element. Defaults to `el.attr(name)`. */
   parse?: (el: SpecElement) => unknown;
-  /** HTML attributes this value contributes. Defaults to `{ [name]: value }`. */
   render?: (value: unknown, attrs: Attrs) => HtmlAttrs;
-  /** `false` keeps the attribute out of HTML entirely (carried in the model). */
   rendered?: boolean;
 }
 
 export interface Matcher {
-  /** Lowercased tag name this rule applies to. */
   tag: string;
-  /** Attributes that must be present, or must equal the given value. */
   has?: Record<string, string | true>;
-  /** A selector-expressible negative constraint on one attribute. */
   without?: { attr: string; startsWith?: string; contains?: string };
-  /** Everything the selector cannot express. */
   guard?: (el: SpecElement) => boolean;
-  /** Attributes derived from the element itself (e.g. a heading's level). */
   attrs?: (el: SpecElement) => Attrs;
-  /** Higher runs first. ProseMirror's parse-rule default is 50. */
   priority?: number;
 }
 
-/** An inline-style rule: any element styled this way carries the mark. */
 export interface StyleMatcher {
   property: string;
   value: string;
 }
 
-/** The content placeholder inside a render tree — ProseMirror's `0`. */
 export const CONTENT_HOLE = Symbol("content");
 
 export type RenderChild = RenderTree | string | typeof CONTENT_HOLE;
@@ -115,11 +55,8 @@ export interface RenderTree {
 }
 
 export interface RenderContext {
-  /** The node's or mark's own attributes. */
   attrs: Attrs;
-  /** Those attributes already rendered to HTML attributes, in order. */
   html: HtmlAttrs;
-  /** The node itself, when the renderer needs its content (tables, cells). */
   node?: DocNode;
 }
 
@@ -127,20 +64,15 @@ interface CommonSpec {
   name: string;
   attrs?: Record<string, AttrSpec>;
   match?: Matcher[];
-  /** Inline styles that imply this mark, for pasted markup. Marks only. */
   styles?: StyleMatcher[];
-  /** Defaults to wrapping the content in the first matcher's tag. */
   render?: (ctx: RenderContext) => RenderTree;
-  /** `render` reads `ctx.node`, so the caller has to materialize the subtree. */
   needsNode?: boolean;
 }
 
 export interface NodeSpec extends CommonSpec {
   kind: "node";
   group?: string;
-  /** ProseMirror content expression. Absent means "no content" (a leaf). */
   content?: string;
-  /** `""` forbids all marks (code blocks). Absent allows every mark. */
   marks?: string;
   inline?: boolean;
   atom?: boolean;
@@ -150,16 +82,11 @@ export interface NodeSpec extends CommonSpec {
   selectable?: boolean;
   code?: boolean;
   topNode?: boolean;
-  /** Whitespace inside is verbatim and nested markup is ignored (`<pre>`). */
   verbatim?: boolean;
 }
 
 export interface MarkSpec extends CommonSpec {
   kind: "mark";
-  /**
-   * Which marks this one cannot coexist with, as a ProseMirror `excludes`
-   * expression. Every mark here must exclude itself — see `assertSelfExcluding`.
-   */
   excludes?: string;
   code?: boolean;
   keepOnSplit?: boolean;
@@ -167,19 +94,10 @@ export interface MarkSpec extends CommonSpec {
 
 export type Spec = NodeSpec | MarkSpec;
 
-// ---------------------------------------------------------------------------
-// Shared attribute builders
-// ---------------------------------------------------------------------------
-
-/** Left margin applied per indent level, in em. */
 export const INDENT_STEP_EM = 2;
-/** Maximum indent level a block can reach. */
 export const MAX_INDENT = 10;
-/** Heading levels the document format supports. */
 export const HEADING_LEVELS = [1, 2, 3, 4];
-/** Fallback column width for table cells, in px. */
 export const DEFAULT_COL_WIDTH = 200;
-/** Minimum column width used when a cell has none, in px. */
 export const CELL_MIN_WIDTH = 25;
 
 const indentAttr: AttrSpec = {
@@ -199,7 +117,6 @@ const textAlignAttr: AttrSpec = {
   render: (value) => (value ? { style: `text-align: ${value}` } : {}),
 };
 
-/** `width` / `height` / `display`, shared by the resizable media nodes. */
 function resizableAttrs(): Record<string, AttrSpec> {
   return {
     width: {
@@ -232,16 +149,6 @@ function resizableAttrs(): Record<string, AttrSpec> {
   };
 }
 
-/**
- * A cell's `colspan` / `rowspan`, as a positive integer.
- *
- * `prosemirror-tables` builds its table map by summing spans, so anything but a
- * number breaks arithmetic rather than validation: `"1" + "1"` widens the map to
- * `"011"`, every cell then "collides", and `fixTables` reacts by stripping spans
- * (`1 - 1 = 0`) and padding rows with empty cells. Selection, column resizing
- * and row reordering all throw on the result. A zero — what a table already
- * damaged that way is stored with — is clamped back to 1 for the same reason.
- */
 function spanAttr(attribute: string): AttrSpec {
   return {
     default: 1,
@@ -267,7 +174,6 @@ const colwidthAttr: AttrSpec = {
   },
 };
 
-/** An attribute read from and written to a `data-` attribute under a new name. */
 function dataAttr(attribute: string, fallback: unknown = null): AttrSpec {
   return {
     default: fallback,
@@ -276,7 +182,6 @@ function dataAttr(attribute: string, fallback: unknown = null): AttrSpec {
   };
 }
 
-/** JSON metadata carried in a data attribute, ignored when malformed. */
 function jsonDataAttr(attribute: string): AttrSpec {
   return {
     default: null,
@@ -297,7 +202,6 @@ function jsonDataAttr(attribute: string): AttrSpec {
   };
 }
 
-/** A positive pixel measurement stored in a data attribute. */
 function pixelDataAttr(attribute: string): AttrSpec {
   return {
     default: null,
@@ -353,7 +257,6 @@ function spreadsheetCellStyleAttr(): AttrSpec {
   };
 }
 
-/** An attribute carried in the model only, never written to HTML. */
 function hiddenAttr(fallback: unknown): AttrSpec {
   return { default: fallback, parse: () => null, render: () => ({}), rendered: false };
 }
@@ -366,16 +269,10 @@ function styleAttr(property: string): AttrSpec {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Render helpers
-// ---------------------------------------------------------------------------
-
-/** `<tag …>content</tag>` — the default for anything with a content hole. */
 function wrap(tag: string): (ctx: RenderContext) => RenderTree {
   return (ctx) => ({ tag, attrs: ctx.html, children: [CONTENT_HOLE] });
 }
 
-/** `<tag …>` — the default for leaves and atoms. */
 function leaf(tag: string): (ctx: RenderContext) => RenderTree {
   return (ctx) => ({ tag, attrs: ctx.html });
 }
@@ -396,7 +293,6 @@ function formatDate(value: string): string {
   }
 }
 
-/** A custom block's props: URI-encoded JSON, null when absent or malformed. */
 function blockProps(el: SpecElement): unknown {
   const value = el.attr("data-props");
   if (!value) return null;
@@ -407,12 +303,6 @@ function blockProps(el: SpecElement): unknown {
   }
 }
 
-/**
- * The `<colgroup>` a table renders with, and the width it takes from its
- * cells. Ported from `@tiptap/extension-table`'s `createColGroup` so the markup
- * a document is stored as does not change when the table extension is no longer
- * on the serialization path.
- */
 function tableColumns(node: DocNode | undefined): {
   colgroup: RenderTree;
   style: string;
@@ -446,17 +336,6 @@ function tableColumns(node: DocNode | undefined): {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Marks
-// ---------------------------------------------------------------------------
-
-/**
- * Marks come first, and in this order, because that is the order ProseMirror's
- * `DOMParser` tries rules in and the order `Mark.addToSet` keeps a mark set in
- * — which decides both which rule wins for an ambiguous element (a `<span>`
- * that is both styled and a comment anchor) and how nested mark elements are
- * written back out.
- */
 const MARKS: MarkSpec[] = [
   {
     kind: "mark",
@@ -476,8 +355,6 @@ const MARKS: MarkSpec[] = [
     ],
     render: (ctx) => ({
       tag: "a",
-      // The configured target/rel lead, so a link that carries its own keeps
-      // the attribute order documents are already stored with.
       attrs: { target: "_blank", rel: "noopener noreferrer nofollow", ...ctx.html },
       children: [CONTENT_HOLE],
     }),
@@ -540,10 +417,6 @@ const MARKS: MarkSpec[] = [
   {
     kind: "mark",
     name: "superscript",
-    // Both halves of the pair name themselves as well as their opposite. A mark
-    // that does not exclude itself is an "overlapping" mark to y-prosemirror,
-    // which then keys it as `name--<hash>` in the Y.XmlText attributes instead
-    // of by its bare name — see `assertSelfExcluding`.
     excludes: "superscript subscript",
     match: [{ tag: "sup" }],
     styles: [{ property: "vertical-align", value: "super" }],
@@ -583,10 +456,6 @@ const MARKS: MarkSpec[] = [
     }),
   },
 ];
-
-// ---------------------------------------------------------------------------
-// Nodes
-// ---------------------------------------------------------------------------
 
 const NODES: NodeSpec[] = [
   { kind: "node", name: "doc", topNode: true, content: "block+" },
@@ -818,8 +687,6 @@ const NODES: NodeSpec[] = [
       title: { default: null },
       ...resizableAttrs(),
     },
-    // `data:` sources are deliberately not parsed: an inlined image would be
-    // copied into every collaborator's document and every stored revision.
     match: [
       { tag: "img", has: { src: true }, without: { attr: "src", startsWith: "data:" } },
     ],
@@ -901,9 +768,6 @@ const NODES: NodeSpec[] = [
     }),
   },
   {
-    // A block whose editing UI comes from a block type: "html" is built in,
-    // extensions register theirs as "<extension id>.<name>". The props are the
-    // type's own data, opaque to the schema.
     kind: "node",
     name: "customBlock",
     group: "block",
@@ -916,11 +780,11 @@ const NODES: NodeSpec[] = [
         default: null,
         parse: blockProps,
         render: (value) =>
-          value === null ? {} : { "data-props": encodeURIComponent(JSON.stringify(value)) },
+          value === null
+            ? {}
+            : { "data-props": encodeURIComponent(JSON.stringify(value)) },
       },
     },
-    // The catch-all that captures markup the schema has no node for is not a
-    // matcher — it needs the element's ancestors. See `HTML_BLOCK_TAGS`.
     match: [{ tag: "vektor-block" }],
   },
   {
@@ -975,8 +839,6 @@ const NODES: NodeSpec[] = [
     inline: true,
     atom: true,
     selectable: false,
-    // Both values come from the matcher below; opting the per-attribute lookup
-    // out keeps a stray `id`/`label` attribute from overriding what it resolved.
     attrs: { id: hiddenAttr(null), label: hiddenAttr(null) },
     match: [
       {
@@ -995,23 +857,12 @@ const NODES: NodeSpec[] = [
   },
 ];
 
-/** The concatenated text of a node's subtree. */
 export function textOf(node: DocNode | undefined): string {
   if (!node) return "";
   if (typeof node.text === "string") return node.text;
   return (node.content ?? []).map(textOf).join("");
 }
 
-// ---------------------------------------------------------------------------
-// The catch-all for markup the schema has no node for
-// ---------------------------------------------------------------------------
-
-/**
- * Elements with no node of their own. Without an explicit fallback their tag
- * and attributes are dropped and only their text survives, so the complete
- * source is kept verbatim in an "html" `customBlock` instead. Any custom element
- * (a tag containing `-`) that no spec claims is treated the same way.
- */
 export const HTML_BLOCK_TAGS = new Set([
   "address",
   "article",
@@ -1045,12 +896,6 @@ export const HTML_BLOCK_TAGS = new Set([
   "video",
 ]);
 
-/**
- * Content-holding elements the schema understands. An unsupported element below
- * one of these is nested content, not a root-level block — hoisting it into its
- * own HTML block would swallow the node it belongs to (a task item's
- * `<div><p>…</p></div>` content wrapper, say, since `div` is unsupported).
- */
 export const CONTENT_CONTAINER_TAGS = new Set([
   "ul",
   "ol",
@@ -1065,7 +910,6 @@ export const CONTENT_CONTAINER_TAGS = new Set([
   "th",
 ]);
 
-/** Elements whose contents are never document content. */
 export const IGNORED_TAGS = new Set([
   "head",
   "noscript",
@@ -1078,10 +922,6 @@ export const IGNORED_TAGS = new Set([
 export function isHtmlBlockTag(tag: string): boolean {
   return HTML_BLOCK_TAGS.has(tag) || tag.includes("-");
 }
-
-// ---------------------------------------------------------------------------
-// Indexes
-// ---------------------------------------------------------------------------
 
 export const SPECS: Spec[] = [...MARKS, ...NODES];
 
@@ -1101,7 +941,6 @@ export function markSpec(name: string): MarkSpec | undefined {
   return spec?.kind === "mark" ? spec : undefined;
 }
 
-/** Every spec that names `group` in its `group` field, e.g. `block`, `inline`. */
 const groups = new Map<string, string[]>();
 for (const spec of SPECS) {
   if (spec.kind !== "node" || !spec.group) continue;
@@ -1116,31 +955,18 @@ export function groupMembers(name: string): string[] {
   return groups.get(name) ?? [];
 }
 
-/**
- * Node types carrying a given attribute — how the extensions that command an
- * attribute shared by several nodes (`textAlign`, `indent`) learn which nodes
- * those are, without restating the list.
- */
 export function nodesWithAttr(attr: string): string[] {
   return SPECS.filter((spec) => spec.kind === "node" && spec.attrs?.[attr]).map(
     (spec) => spec.name,
   );
 }
 
-/** Rank of a mark in `MARKS`, which is the order a mark set is kept in. */
 const markRanks = new Map(MARKS.map((mark, index) => [mark.name, index]));
 
 export function markRank(name: string): number {
   return markRanks.get(name) ?? Number.MAX_SAFE_INTEGER;
 }
 
-/**
- * Every matcher across the table, most specific first: rule priority descending,
- * marks before nodes at equal priority, declaration order within that. This is
- * the order ProseMirror's `DOMParser` resolves rules in, and reproducing it is
- * what makes `ul[data-type="taskList"]` win over plain `ul`, and a styled
- * `<span>` read as a text style rather than a comment anchor.
- */
 export interface ResolvedMatcher {
   spec: Spec;
   matcher: Matcher;
@@ -1150,14 +976,9 @@ export const MATCHERS: ResolvedMatcher[] = SPECS.flatMap((spec) =>
   (spec.match ?? []).map((matcher) => ({ spec, matcher })),
 ).sort((a, b) => (b.matcher.priority ?? 50) - (a.matcher.priority ?? 50));
 
-/** Marks implied by an element's inline style rather than by its tag. */
 export const STYLE_MATCHERS: { spec: MarkSpec; style: StyleMatcher }[] = MARKS.flatMap(
   (spec) => (spec.styles ?? []).map((style) => ({ spec, style })),
 );
-
-// ---------------------------------------------------------------------------
-// Helpers over the table
-// ---------------------------------------------------------------------------
 
 export function attrDefault(attr: AttrSpec): unknown {
   return typeof attr.default === "function"
@@ -1165,7 +986,6 @@ export function attrDefault(attr: AttrSpec): unknown {
     : attr.default;
 }
 
-/** The full attribute set of a node or mark, defaults filled in. */
 export function defaultAttrs(spec: Spec): Attrs {
   const attrs: Attrs = {};
   for (const [name, attr] of Object.entries(spec.attrs ?? {})) {
@@ -1174,7 +994,6 @@ export function defaultAttrs(spec: Spec): Attrs {
   return attrs;
 }
 
-/** Does `matcher` accept this element? */
 export function matches(matcher: Matcher, el: SpecElement): boolean {
   if (matcher.tag !== el.tag) return false;
   for (const [name, value] of Object.entries(matcher.has ?? {})) {
@@ -1191,7 +1010,6 @@ export function matches(matcher: Matcher, el: SpecElement): boolean {
   return matcher.guard ? matcher.guard(el) : true;
 }
 
-/** The CSS selector a matcher stands for, for ProseMirror parse rules. */
 export function selectorFor(matcher: Matcher): string {
   let selector = matcher.tag;
   for (const [name, value] of Object.entries(matcher.has ?? {})) {
@@ -1203,15 +1021,6 @@ export function selectorFor(matcher: Matcher): string {
   return selector;
 }
 
-/**
- * Every mark must exclude itself.
- *
- * y-prosemirror keys a mark in a `Y.XmlText`'s attributes by its bare name only
- * when the mark excludes itself; an overlapping mark is keyed
- * `name--<hash8>` instead. The encoder here writes bare names, so a mark that
- * stopped self-excluding would silently produce Y state the editor's sync
- * plugin reads back as a different mark. Fail loudly at import time instead.
- */
 function assertSelfExcluding(): void {
   for (const mark of MARKS) {
     const excludes = mark.excludes;
@@ -1230,7 +1039,6 @@ function assertSelfExcluding(): void {
 
 assertSelfExcluding();
 
-/** Marks `mark` cannot coexist with, resolved through groups and `_`. */
 export function excludedMarks(name: string): Set<string> {
   const spec = markSpec(name);
   if (!spec) return new Set();
@@ -1239,11 +1047,6 @@ export function excludedMarks(name: string): Set<string> {
   return new Set(spec.excludes.split(/\s+/).filter(Boolean));
 }
 
-/**
- * Adds a mark to a set the way ProseMirror does: a mark excluded by one already
- * present is dropped, and marks it excludes are removed. The result stays
- * sorted by `markRank`, which is the order marks are written back out in.
- */
 export function addMark(marks: DocMark[], mark: DocMark): DocMark[] {
   for (const existing of marks) {
     if (existing.type === mark.type) return marks;

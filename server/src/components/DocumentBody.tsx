@@ -17,21 +17,13 @@ import {
 interface Props {
   content: string;
   documentId: string;
-  /** Names the repository in its clone URL. */
   documentSlug: string;
   documentType: string;
   extensions: ExtensionInfo[];
-  /**
-   * Whether the extension list is still on its way. A database's configured
-   * view is persisted per browser and applied once `extensions` names it, so
-   * the table must not mount before then: it would read the first page of rows
-   * the extension view never shows.
-   */
   extensionsLoading: boolean;
   properties: DocumentProperties;
   readonly: boolean;
   spaceId: string;
-  /** Fills its container instead of the viewport, for a docked panel. */
   fill?: boolean;
 }
 
@@ -90,8 +82,6 @@ const documentViews: Readonly<Record<string, Component<Props>>> = {
   ),
   database: DatabaseView,
   repository: (props) => (
-    // A docked panel fills its container; a repository there is the page it
-    // serves, not the browser around it.
     <RepositoryView
       documentId={props.documentId}
       documentSlug={props.documentSlug}

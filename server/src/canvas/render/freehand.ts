@@ -1,9 +1,3 @@
-/**
- * Freehand strokes as stored: the smoothed centreline of a gesture, each point
- * carrying the width the hand gave it there. `render/ink.ts` draws the uniform
- * B-spline through these points, so they are control points, not a polyline.
- */
-
 export interface FreehandPoint {
   x: number;
   y: number;
@@ -23,7 +17,6 @@ export interface FreehandStroke {
   style: FreehandStrokeStyle;
 }
 
-/** One pointer reading in world units; `pressure` only from a stylus. */
 export interface FreehandSample {
   x: number;
   y: number;
@@ -39,7 +32,6 @@ export const FREEHAND_STYLE: FreehandStrokeStyle = {
   lineJoin: "round",
 };
 
-// Tuned in screen pixels and milliseconds, after the reference ink brush.
 const SLOW_WIDTH_FACTOR = 1.8;
 const FAST_WIDTH_FACTOR = 0.35;
 const MAX_WIDTH_VELOCITY = 0.9;
@@ -56,7 +48,6 @@ const WIDTH_RESPONSE_MINIMUM = 16;
 const SMOOTHING_RADIUS = 3;
 const SIMPLIFY_TOLERANCE = 0.25;
 
-/** The widest velocity or pressure can take a stroke; culling pads by it. */
 export function maxStrokeWidth(style: FreehandStrokeStyle): number {
   return style.width * Math.max(SLOW_WIDTH_FACTOR, HEAVY_PRESSURE_WIDTH_FACTOR);
 }
@@ -73,16 +64,10 @@ type Reading = FreehandSample & { travelled: number; width: number | undefined }
 
 export interface FreehandRecorder {
   add(samples: Iterable<FreehandSample>): void;
-  /** Everything drawn so far, the unsettled tail included; null until a width is known. */
   stroke(): FreehandStroke | null;
-  /** The stroke to store, simplified; null when nothing was drawn. */
   finish(): FreehandStroke | null;
 }
 
-/**
- * Records a gesture into a stroke. `gestureScale` is world units per screen
- * pixel at the time of drawing, so the feel does not change with zoom.
- */
 export function createFreehandRecorder(
   style: FreehandStrokeStyle,
   gestureScale: number,
@@ -101,7 +86,6 @@ export function createFreehandRecorder(
     }
     const start = readings[velocityFrom];
     if (start.time >= end.time) return undefined;
-    // The window opens between two readings: time it from where it opens.
     const next = readings[velocityFrom + 1];
     const span = next.travelled - start.travelled;
     if (start.travelled < opening && opening < next.travelled && next.time < end.time) {
@@ -113,7 +97,6 @@ export function createFreehandRecorder(
 
   function velocityWidth(): number {
     velocity = measuredVelocity() ?? velocity;
-    // Unmeasured is not slow: a press or click shows the size it was set to.
     if (velocity === undefined) return style.width;
     const hurry = Math.min(velocity / MAX_WIDTH_VELOCITY, 1);
     return style.width * lerp(SLOW_WIDTH_FACTOR, FAST_WIDTH_FACTOR, hurry);
@@ -147,8 +130,6 @@ export function createFreehandRecorder(
     return lerp(previous, target, response);
   }
 
-  // Width waits for enough travel to measure the opening speed, then lands on
-  // every reading held back so far at once.
   function settleOpening() {
     const initial = velocityWidth();
     for (const reading of readings) reading.width = tipWidth(reading, initial);
@@ -189,8 +170,6 @@ export function createFreehandRecorder(
     );
   }
 
-  // A triangle-weighted mean over the readings within the smoothing radius
-  // along the path; the reach shrinks towards the ends so they stay put.
   function smoothedAt(index: number, provisionalWidth: number): FreehandPoint {
     const centre = readings[index];
     const total = readings[readings.length - 1].travelled;
@@ -236,7 +215,6 @@ export function createFreehandRecorder(
     },
     stroke() {
       const points = smoothed();
-      // A mouse press alone has no speed to size it by, so it shows nothing yet.
       const unsized =
         readings[0].width === undefined &&
         readings[0].pressure === undefined &&
@@ -252,7 +230,6 @@ export function createFreehandRecorder(
   };
 }
 
-/** How far `point` lies from the segment, and the width it would interpolate. */
 function segmentError(point: FreehandPoint, start: FreehandPoint, end: FreehandPoint) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -267,7 +244,6 @@ function segmentError(point: FreehandPoint, start: FreehandPoint, end: FreehandP
   );
 }
 
-/** Ramer-Douglas-Peucker over position and half width at once. */
 function simplifyFreehandPoints(
   points: readonly FreehandPoint[],
   tolerance: number,
@@ -304,10 +280,6 @@ type StrokePointBounds = {
 
 const boundsCache = new WeakMap<object, StrokePointBounds | null>();
 
-/**
- * Cached min/max extent of a stroke's points, memoized on the stroke's
- * identity since culling and hit testing ask for it every frame.
- */
 export function strokePointBounds(stroke: {
   points: readonly FreehandPoint[];
 }): StrokePointBounds | null {

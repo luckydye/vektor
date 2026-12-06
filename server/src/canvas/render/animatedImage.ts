@@ -1,23 +1,15 @@
-/**
- * Animated images (GIFs) decoded frame by frame with ImageDecoder. Frames only
- * advance while painted: each paint schedules at most one repaint per image.
- */
-
 import { sameOriginMediaUrl } from "#canvas/render/imageSource.ts";
 import { drawTexture, type ScreenQuad } from "#canvas/render/primitives.ts";
 import { streamTexture } from "#canvas/render/video.ts";
 import type { CanvasGpu } from "#canvas/render/webgl.ts";
 
-/** ImageDecoder is missing in Safari, where animated images cannot animate. */
 export const animatesImages = typeof ImageDecoder === "function";
 
 interface AnimatedImage {
   decoder: ImageDecoder | null;
   frameCount: number;
-  // Index of the frame to decode next.
   index: number;
   shown: VideoFrame | null;
-  // Bumped whenever `shown` is replaced, to re-upload the texture.
   revision: number;
   next: VideoFrame | null;
   decoding: boolean;
@@ -72,16 +64,11 @@ function decodeNext(
   });
 }
 
-// Browsers play GIF delays of 10ms or less at 100ms.
 function frameDelay(frame: VideoFrame) {
   const ms = (frame.duration ?? 0) / 1000;
   return ms <= 10 ? 100 : ms;
 }
 
-/**
- * Draws the current frame of the animated image at `src` into `quad`, and
- * schedules the repaint for its next frame. Returns false until decoded.
- */
 export function drawAnimatedImage(
   gpu: CanvasGpu,
   src: string,
@@ -104,7 +91,6 @@ export function drawAnimatedImage(
     decodeNext(animation, decoder, invalidate);
   }
   if (!animation.shown) return false;
-  // An overdue frame is repainted by its decode instead, so this never spins.
   if (animates && !animation.timer && now < animation.dueAt) {
     animation.timer = setTimeout(() => {
       animation.timer = null;

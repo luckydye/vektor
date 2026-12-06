@@ -1,8 +1,3 @@
-/**
- * The space event stream: the one way points get into a series, and an
- * in-process bus that hears every append once it is durable. No replay.
- */
-
 import { config, positiveIntSetting } from "#config";
 import type { SpaceStore } from "#db/client/store.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
@@ -36,7 +31,6 @@ function queueLimit(): number {
   );
 }
 
-/** Hand queued events over one batch at a time; a slow subscriber keeps queueing. */
 async function deliver(subscriber: Subscriber): Promise<void> {
   if (subscriber.delivering) return;
   subscriber.delivering = true;
@@ -50,10 +44,6 @@ async function deliver(subscriber: Subscriber): Promise<void> {
   }
 }
 
-/**
- * Listen to a space's appends that match every predicate. A subscriber that
- * falls more than `VEKTOR_EVENTS_SUBSCRIBER_QUEUE` events behind is dropped.
- */
 export function subscribeToEvents(
   spaceId: string,
   filter: SeriesPredicate[],
@@ -87,7 +77,6 @@ function publish(spaceId: string, events: SpaceEvent[]): void {
   }
 }
 
-/** Append points to a declared series, then tell the bus and realtime about them. */
 export async function ingestPoints(
   store: SpaceStore,
   name: string,

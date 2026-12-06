@@ -1,9 +1,3 @@
-/**
- * Canvas rooms: who is joined, the order records are broadcast in, and when
- * the pending buffer is flushed (see docs/canvas-format.md, Writing and Live
- * protocol). Presence stays in the presence room of the same document.
- */
-
 import type { BBox } from "#canvas/document/format/records.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import {
@@ -36,10 +30,8 @@ export interface CanvasRoom {
   spaceId: string;
   documentId: string;
   clients: Set<RealtimeSocket>;
-  /** Orders appends and their broadcasts, so every client sees records in `seq` order. */
   ordering: Promise<unknown>;
   flushTimer: ReturnType<typeof setTimeout> | null;
-  /** Writes refused while the document is being made readonly. */
   writeBlocked: boolean;
   idleSince: number | null;
 }
@@ -93,7 +85,6 @@ export function canvasJoinedPayload(ws: CanvasWorkingSet) {
   return { epoch: ws.epoch, seq: ws.seq, bounds: ws.bounds };
 }
 
-/** Blocks or unblocks writes to an open room; returns the previous state. */
 export function setCanvasRoomWriteBlocked(
   spaceId: string,
   documentId: string,
@@ -106,12 +97,6 @@ export function setCanvasRoomWriteBlocked(
   return previous;
 }
 
-/**
- * Orders a frame's records and broadcasts them to every member, the sender
- * included, with its `opId`. `dropped` counts records the store rejected.
- * Returns null for a frame from another epoch,
- * which gets no echo: its sender is about to reload.
- */
 export function submitCanvasOps(
   platform: Platform,
   room: CanvasRoom,
@@ -150,11 +135,6 @@ function scheduleFlush(platform: Platform, room: CanvasRoom, ws: CanvasWorkingSe
   room.flushTimer.unref?.();
 }
 
-/**
- * Writes the pending records as a segment and tells the room, then compacts.
- * A failed write keeps them pending and retries; resolves with the flushed
- * `seq` either way, so a caller can wait for its own records.
- */
 export async function flushCanvasRoom(
   platform: Platform,
   room: CanvasRoom,
@@ -202,10 +182,6 @@ export async function flushCanvasRoom(
   return flushed.seq;
 }
 
-/**
- * Resolves once a flush covers `seq`. Flushes queue behind each other, so one
- * started after `seq` was handed out covers it.
- */
 export async function waitForCanvasFlush(
   platform: Platform,
   room: CanvasRoom,
@@ -215,7 +191,6 @@ export async function waitForCanvasFlush(
   if (flushed < seq) throw new Error(`Canvas flush stopped at ${flushed}, before ${seq}`);
 }
 
-/** Orders and flushes everything submitted so far, when the canvas is open. */
 export async function settleCanvasRoom(
   platform: Platform,
   spaceId: string,
@@ -227,7 +202,6 @@ export async function settleCanvasRoom(
   await flushCanvasRoom(platform, room);
 }
 
-/** Tells the room a restore replaced the document; clients drop everything and reload. */
 export function broadcastCanvasReload(room: CanvasRoom, ws: CanvasWorkingSet): void {
   broadcast(
     room,
@@ -239,11 +213,6 @@ export function broadcastCanvasReload(room: CanvasRoom, ws: CanvasWorkingSet): v
   );
 }
 
-/**
- * Replaces a canvas with a revision's base: the pending buffer is discarded,
- * a new epoch starts and the room reloads. Nothing is resent; edits built on
- * the replaced state are discarded deliberately.
- */
 export async function restoreCanvasRevision(
   platform: Platform,
   spaceId: string,
@@ -274,10 +243,6 @@ export function leaveCanvasRoom(
 const ROOM_GRACE_MS = 10 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
-/**
- * Flushes and evicts working sets no room member holds any more, then
- * collects their garbage. Working sets opened by a load alone are evicted too.
- */
 export async function sweepCanvasRooms(
   platform: Platform,
   now = Date.now(),
@@ -317,7 +282,6 @@ export async function sweepCanvasRooms(
 export function startCanvasRoomSweep(platform: Platform): () => void {
   let sweeping = false;
   return every(SWEEP_INTERVAL_MS, () => {
-    // A slow pass must not overlap the next one: both would evict the same set.
     if (sweeping) return;
     sweeping = true;
     void sweepCanvasRooms(platform).finally(() => {
@@ -326,7 +290,6 @@ export function startCanvasRoomSweep(platform: Platform): () => void {
   });
 }
 
-/** Flushes every open canvas, before the server stops. */
 export async function flushAllCanvasRooms(platform: Platform): Promise<void> {
   for (const key of openCanvasWorkingSetKeys()) {
     const separator = key.indexOf(":");

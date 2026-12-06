@@ -27,13 +27,10 @@ export function useProperties() {
 
   const properties = createMemo(() => propertiesData() || []);
 
-  // TODO: syncs are not scopped to documents,
-  // one prop updates will send a sync event to all users anywhere in the space
   useSync(spaceId, [realtimeTopics.properties], (keys) => {
     if (keys.includes(realtimeTopics.properties)) refresh();
   });
 
-  // The chip filters these in place, so it takes as many as one request allows.
   const listValues = async (name: string, minDocuments?: number): Promise<string[]> => {
     const spaceIdValue = spaceId();
     if (!spaceIdValue) {
@@ -46,7 +43,6 @@ export function useProperties() {
   return { properties, isLoading, error, refresh, listValues };
 }
 
-/** Property writes, without subscribing to the space-wide key listing. */
 export function usePropertyMutations() {
   const { currentSpaceId: spaceId } = useSpace();
   const queryClient = useQueryClient();

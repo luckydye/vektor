@@ -1,11 +1,3 @@
-/**
- * Markdown in every direction the app needs it:
- *  - Markdown → HTML for chat messages and rich-text inputs (`renderMessageMarkdown`)
- *  - TipTap JSON → Markdown for message composition (`tiptapJsonToMarkdown`)
- *  - Document HTML → Markdown for the export endpoint and clipboard copy
- *    (`htmlToMarkdown`)
- */
-
 import type { JSONContent } from "@tiptap/core";
 import { marked } from "marked";
 import {
@@ -22,8 +14,6 @@ import {
 const markdownRenderer = new marked.Renderer();
 markdownRenderer.html = ({ text }: { text: string }) => escapeHtml(text);
 
-// A table is the one block that can be wider than the column that holds it.
-// Wrap it so it can scroll sideways without stretching every chat message.
 const renderTable = markdownRenderer.table.bind(markdownRenderer);
 markdownRenderer.table = (token) =>
   `<div class="markdown-table-scroll">${renderTable(token)}</div>`;
@@ -54,7 +44,6 @@ markdownRenderer.link = function ({ href, title, tokens }) {
   return `<a href="${escapeHtml(safeHref)}"${titleAttribute} target="_blank" rel="noopener noreferrer">${label}</a>`;
 };
 
-/** Replaces user and document mentions with their `@label`, for plain-text contexts like titles; a mention cut off by truncation still matches. */
 export function mentionsToText(markdown: string): string {
   return markdown.replace(
     /(?:@\[([^\]]+)\]|\[@([^\]]+)\])\((?:mention|doc):(?:\\.|[^)\\])*(?:\)|$)/g,
@@ -63,8 +52,6 @@ export function mentionsToText(markdown: string): string {
 }
 
 export function renderMessageMarkdown(content: string): string {
-  // Markdown carries inline HTML, so the output is sanitized rather than
-  // trusted to the renderer overrides above.
   return sanitizeMessageHtml(
     marked.parse(content, {
       breaks: true,
@@ -152,10 +139,6 @@ export function tiptapJsonToMarkdown(document: JSONContent): string {
   return serializeNode(document).trim();
 }
 
-// ---------------------------------------------------------------------------
-// Document HTML → Markdown
-// ---------------------------------------------------------------------------
-
 function getAttr(node: HtmlTagNode, name: string): string | undefined {
   return node.attributes?.find((a) => a.name.value === name)?.value?.value;
 }
@@ -173,7 +156,6 @@ function getTextContent(nodes: HtmlNode[]): string {
   return text;
 }
 
-// Elements that should be kept as raw HTML in the markdown output
 const HTML_PASSTHROUGH_TAGS = new Set([
   "table",
   "figma-embed",
@@ -181,7 +163,6 @@ const HTML_PASSTHROUGH_TAGS = new Set([
   "document-attachment",
 ]);
 
-// Check if a div is a column layout
 function isColumnLayout(node: HtmlTagNode): boolean {
   return node.name === "div" && getAttr(node, "data-type") === "column-layout";
 }
@@ -198,14 +179,13 @@ function nodeToMarkdown(node: HtmlNode): string {
   const children = tag.body || [];
   const childContent = () => children.map(nodeToMarkdown).join("");
 
-  // HTML passthrough - keep as raw HTML
   if (HTML_PASSTHROUGH_TAGS.has(name) || isColumnLayout(tag)) {
     return `\n\n${reconstructNode(tag)}\n\n`;
   }
 
-  // Custom blocks: an "html" block is its markup, any other type stays a block.
   if (name === "vektor-block") {
-    if ((getAttr(tag, "data-block") ?? "html") !== "html") return `\n\n${reconstructNode(tag)}\n\n`;
+    if ((getAttr(tag, "data-block") ?? "html") !== "html")
+      return `\n\n${reconstructNode(tag)}\n\n`;
     try {
       const props = JSON.parse(decodeURIComponent(getAttr(tag, "data-props") ?? ""));
       return typeof props?.html === "string" ? `\n\n${props.html}\n\n` : "";
@@ -215,7 +195,6 @@ function nodeToMarkdown(node: HtmlNode): string {
   }
 
   switch (name) {
-    // Block elements
     case "h1":
       return `\n\n# ${childContent().trim()}\n\n`;
     case "h2":
@@ -231,7 +210,6 @@ function nodeToMarkdown(node: HtmlNode): string {
     case "br":
       return "\n";
 
-    // Lists
     case "ul":
     case "ol":
       return `\n\n${childContent()}\n`;
@@ -242,7 +220,6 @@ function nodeToMarkdown(node: HtmlNode): string {
       return `${prefix + childContent().trim()}\n`;
     }
 
-    // Inline formatting
     case "strong":
     case "b":
       return `**${childContent()}**`;
@@ -261,7 +238,6 @@ function nodeToMarkdown(node: HtmlNode): string {
     case "sup":
       return `<sup>${childContent()}</sup>`;
 
-    // Links and images
     case "a": {
       const href = getAttr(tag, "href") || "";
       return `[${childContent()}](${href})`;
@@ -272,7 +248,6 @@ function nodeToMarkdown(node: HtmlNode): string {
       return `![${alt}](${src})`;
     }
 
-    // Code blocks
     case "pre": {
       const codeNode = children.find(
         (c) => c.type === SyntaxKind.Tag && (c as HtmlTagNode).name === "code",
@@ -285,13 +260,10 @@ function nodeToMarkdown(node: HtmlNode): string {
       return `\n\n\`\`\`${lang}\n${text}\n\`\`\`\n\n`;
     }
 
-    // Custom TipTap elements
     case "user-mention": {
       const email = getAttr(tag, "email") || "";
       const label = getTextContent(children).replace(/^@/, "");
       if (!email) return `@${label}`;
-      // `mention:` (not `mailto:`) so a mention copied out of a document renders
-      // as a mention again wherever the markdown is rendered back to HTML.
       return `[@${label}](mention:${encodeURIComponent(email).replace(/[()]/g, "\\$&")})`;
     }
     case "document-mention": {
@@ -322,7 +294,6 @@ function nodeToMarkdown(node: HtmlNode): string {
       }
     }
 
-    // Default: just render children
     default:
       return childContent();
   }

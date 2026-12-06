@@ -1,4 +1,8 @@
-import { editorTheme, shapePlacement, shapeTextLayout } from "#canvas/extensions/shapePaint.ts";
+import {
+  editorTheme,
+  shapePlacement,
+  shapeTextLayout,
+} from "#canvas/extensions/shapePaint.ts";
 import { fillPath } from "#canvas/render/paths.ts";
 import {
   contrastText,
@@ -11,7 +15,12 @@ import {
   nodesToWorld,
 } from "#canvas/render/shapeGeometry.ts";
 import { drawTextLayout } from "#canvas/render/text.ts";
-import { distanceToSegment, flattenPath, pointInPolygon, strokePath } from "#canvas/render/vector.ts";
+import {
+  distanceToSegment,
+  flattenPath,
+  pointInPolygon,
+  strokePath,
+} from "#canvas/render/vector.ts";
 import { type CanvasGpu, parseColor } from "#canvas/render/webgl.ts";
 import { CanvasRichTextElement } from "#canvas/runtime/elementBase.ts";
 import type {
@@ -28,10 +37,8 @@ import { iconMarkup } from "#components/Icon.tsx";
 import { beginPointEdit } from "#canvas/extensions/pointEdit.ts";
 import type { TranslationKey } from "#utils/lang.ts";
 
-/** Screen pixels within which a press on an unfilled outline still counts. */
 const HIT_SLOP = 6;
 
-/** A rotated outline, fill and label from data: the vector shape primitive. */
 function outlineWorld(shape: CanvasShape, tolerance: number) {
   const style = geoStyle(shape.data);
   const outline = geoOutline(style.kind, shape.frame, shape.data);
@@ -90,12 +97,21 @@ function labelLayout(shape: CanvasShape, themeText: string, invalidate: () => vo
   if (!text) return null;
   const free = box.height - text.height;
   const y =
-    style.valign === "top" ? box.y : style.valign === "bottom" ? box.y + free : box.y + free / 2;
+    style.valign === "top"
+      ? box.y
+      : style.valign === "bottom"
+        ? box.y + free
+        : box.y + free / 2;
   return { text, at: { x: box.x, y } };
 }
 
-function hitTestGeo(shape: CanvasShape, world: CanvasPoint, helpers: CanvasHitTestHelpers) {
-  const screenTolerance = helpers.worldToScreen({ x: 1, y: 0 }).x - helpers.worldToScreen({ x: 0, y: 0 }).x;
+function hitTestGeo(
+  shape: CanvasShape,
+  world: CanvasPoint,
+  helpers: CanvasHitTestHelpers,
+) {
+  const screenTolerance =
+    helpers.worldToScreen({ x: 1, y: 0 }).x - helpers.worldToScreen({ x: 0, y: 0 }).x;
   const tolerance = 0.5 / Math.max(screenTolerance, 1e-6);
   const { style, body } = outlineWorld(shape, tolerance);
   if (body.closed && pointInPolygon(world, body.points)) return "body";
@@ -115,7 +131,6 @@ function geoEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEdit
   return { shapeId: shape.id, tag: "canvas-geo", props: { caret: at } };
 }
 
-/** One placeable entry in the toolbar's shape picker. */
 export type CanvasShapeLibraryItem = {
   id: GeoKind;
   label: TranslationKey;
@@ -129,7 +144,6 @@ export const SHAPE_LIBRARY: CanvasShapeLibraryItem[] = [
   { id: "triangle", label: "Triangle", icon: iconMarkup("shape-triangle") },
 ];
 
-// Which kind the shape tool draws next; the toolbar picker sets it.
 export const activeShapeId = shared<GeoKind>("rect");
 export function setActiveShapeId(id: GeoKind) {
   activeShapeId.set(id);
@@ -226,7 +240,11 @@ export const CanvasGeo = CanvasElement.create({
             "--canvas-geo-color": labelColor(shape, "var(--canvas-text)"),
             "--canvas-geo-align": style.align,
             "--canvas-geo-valign":
-              style.valign === "top" ? "flex-start" : style.valign === "bottom" ? "flex-end" : "center",
+              style.valign === "top"
+                ? "flex-start"
+                : style.valign === "bottom"
+                  ? "flex-end"
+                  : "center",
             "--canvas-geo-inset": `${box.y}px ${shape.frame.width - box.x - box.width}px ${
               shape.frame.height - box.y - box.height
             }px ${box.x}px`,
@@ -279,14 +297,19 @@ export const CanvasGeo = CanvasElement.create({
         default: 0,
         when: (shape: CanvasShape) => {
           const style = geoStyle(shape.data);
-          // A text box is a rect too, but has no outline to round.
           return (
             style.kind === "rect" &&
             !(shape.style.color === "transparent" && style.strokeWidth === 0)
           );
         },
       },
-      { kind: "swatches", id: "stroke", label: "Outline", options: STROKE_COLORS, default: "#334155" },
+      {
+        kind: "swatches",
+        id: "stroke",
+        label: "Outline",
+        options: STROKE_COLORS,
+        default: "#334155",
+      },
       {
         kind: "select",
         id: "strokeWidth",
@@ -337,8 +360,6 @@ export const CanvasGeo = CanvasElement.create({
   },
 });
 
-
-// The label editor, mounted only while editing over the painted shape.
 class CanvasGeoElement extends CanvasRichTextElement {
   protected readonly showHandle = false;
   protected readonly removeWhenEmpty = false;

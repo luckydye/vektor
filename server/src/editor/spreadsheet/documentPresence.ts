@@ -7,7 +7,6 @@ import {
 
 export const SPREADSHEET_SELECTION_EVENT = "spreadsheet-selection-change";
 
-/** Internal bridge from a spreadsheet NodeView to the document room owner. */
 export interface SpreadsheetSelectionEventDetail {
   source: HTMLElement;
   getTablePosition: () => number | undefined;
@@ -68,7 +67,6 @@ function refresh(editor: Editor, presence: EditorPresence): void {
   }
 }
 
-/** Routes room presence to the NodeView for the corresponding embedded table. */
 export function setSpreadsheetPresenceProfiles(
   editor: Editor,
   profiles: DocumentPresenceProfile[],
@@ -78,7 +76,6 @@ export function setSpreadsheetPresenceProfiles(
   refresh(editor, presence);
 }
 
-/** Receives just the peer ranges belonging to one embedded spreadsheet. */
 export function subscribeToSpreadsheetPresence(
   editor: Editor,
   getTablePosition: () => number | undefined,

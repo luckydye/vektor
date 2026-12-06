@@ -1,9 +1,3 @@
-/**
- * The endpoints applying the slug rules: creation must never refuse a document
- * title, and must refuse a space slug that cannot be reached or is already
- * owned. The rules themselves are pinned in `slugs.spec.ts`.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createApiRequest,
@@ -63,8 +57,6 @@ afterAll(() => {
 });
 
 describe("document creation with a non-Latin title", () => {
-  // Each of these used to be a 400, which locked non-Latin-script users out of
-  // creating documents at all.
   const titles = ["日本語のドキュメント", "Привет мир", "مرحبا", "한국어", "Ελλάδα"];
 
   for (const title of titles) {
@@ -73,7 +65,6 @@ describe("document creation with a non-Latin title", () => {
       expect(response.status).toBe(201);
 
       const { document } = await response.json();
-      // The title is kept intact; only the URL falls back to a generated slug.
       expect(document.properties.title).toBe(title);
       expect(document.slug).toMatch(/^document-[0-9a-f]{8}$/);
     });
@@ -92,8 +83,6 @@ describe("document creation with a non-Latin title", () => {
   });
 
   it("takes a readable slug once the title becomes one the URL can carry", async () => {
-    // Otherwise a document first named in Japanese keeps `document-1a2b3c4d`
-    // for good, while one created untitled gets a readable slug.
     const created = (await (await createDocument("会議のメモ")).json()).document;
     expect(created.slug).toMatch(/^document-[0-9a-f]{8}$/);
 
@@ -154,8 +143,6 @@ describe("space creation", () => {
   });
 
   it("rejects the reserved names no slug could spell anyway", async () => {
-    // Refused as malformed before the reserved list is consulted; they are
-    // listed there for completeness.
     for (const slug of [".well-known", "favicon.ico"]) {
       expect((await createSpace("Reserved", slug)).status).toBe(400);
     }
@@ -201,7 +188,6 @@ describe("space update", () => {
       expect(response.status).toBe(400);
     }
 
-    // Unchanged, rather than stored verbatim as it used to be.
     const space = await (await apiRequest(`/api/v1/spaces/${renamableId}`)).json();
     expect(space.slug).toBe("renamed");
   });
@@ -213,7 +199,6 @@ describe("space update", () => {
   });
 
   it("rejects a slug another space already owns", async () => {
-    // The serious one: this used to answer 200 and hide the other space for good.
     const response = await patchSpaceSlug(renamableId, "slug-test");
     expect(response.status).toBe(400);
     expect((await response.json()).error).toMatch(/already exists/);

@@ -20,7 +20,6 @@ interface IcsLine {
   value: string;
 }
 
-/** Joins RFC 5545 folded lines (a continuation starts with a space or tab). */
 function unfold(text: string): string[] {
   return text
     .replace(/^﻿/, "")
@@ -35,7 +34,6 @@ function unescapeText(value: string): string {
   );
 }
 
-/** Splits on `separator` outside of double quotes, which may contain `:` and `;`. */
 function splitUnquoted(value: string, separator: string): string[] {
   const parts: string[] = [];
   let current = "";
@@ -74,7 +72,6 @@ function parseLine(line: string): IcsLine | null {
   return {
     name: name.trim().toUpperCase(),
     params,
-    // The value keeps its own colons; only the first one separates it.
     value: valueParts.join(":"),
   };
 }
@@ -95,10 +92,6 @@ interface IcsDate {
   date: Date | null;
 }
 
-/**
- * Reads DATE (`20240131`) and DATE-TIME (`20240131T120000[Z]`) values. UTC values are
- * converted to local time; a TZID we cannot resolve is kept as written.
- */
 function parseIcsDate(line: IcsLine): IcsDate {
   const value = line.value.trim();
   const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value);
@@ -114,7 +107,6 @@ function parseIcsDate(line: IcsLine): IcsDate {
   return { text: formatLocal(date, allDay), allDay, date };
 }
 
-/** `mailto:a@b.c` with `CN="Ada"` reads as `Ada <a@b.c>`. */
 function formatPerson(line: IcsLine): string {
   const address = line.value.trim().replace(/^mailto:/i, "");
   const name = line.params.CN?.replace(/^"|"$/g, "").trim();
@@ -140,7 +132,6 @@ function emptyEvent(): IcsEvent {
   };
 }
 
-/** Shifts an exclusive all-day DTEND back to the last day the event covers. */
 function inclusiveAllDayEnd(end: IcsDate, start: IcsDate): string {
   if (!end.date || !end.allDay) return end.text;
   const last = new Date(end.date.getTime());
@@ -187,7 +178,6 @@ export function parseIcsEvents(text: string): IcsEvent[] {
       continue;
     }
 
-    // Properties of a nested VALARM belong to the alarm, not the event.
     if (!event || nesting > 0) continue;
 
     switch (line.name) {

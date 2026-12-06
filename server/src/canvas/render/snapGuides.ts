@@ -1,4 +1,3 @@
-/** Painting for the alignment guides `runtime/geometry.ts` computes. */
 import { drawLine } from "#canvas/render/primitives.ts";
 import { type CanvasGpu, parseColor } from "#canvas/render/webgl.ts";
 import type { SnapGuide } from "#canvas/runtime/geometry.ts";

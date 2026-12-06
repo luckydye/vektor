@@ -1,10 +1,3 @@
-/**
- * The draw tool: turns a pointer gesture into a committed stroke.
- *
- * A tool extension, registered like any other, so the engine has no
- * draw-specific branch. Everything about how ink *looks* lives in
- * `render/ink.ts`; this owns only the gesture and the pen's UI state.
- */
 import {
   createFreehandRecorder,
   FREEHAND_STYLE,
@@ -26,12 +19,6 @@ export const PEN_COLORS = [
   "#8b5cf6",
 ] as const;
 
-/**
- * Stroke widths offered by the size control, in world units.
- *
- * World units, not screen pixels, so a stroke drawn zoomed out stays the same
- * thickness relative to the canvas when you zoom back in.
- */
 const PEN_SIZES = [2, 6, 10, 18, 32] as const;
 
 const DRAW_TOOL_PROPERTIES = [
@@ -44,8 +31,6 @@ const DRAW_TOOL_PROPERTIES = [
   },
 ] as const satisfies readonly CanvasToolProperty[];
 
-// Mice report a constant 0.5 while pressed and touch rarely means it, so only
-// a stylus drives width by pressure; everything else drives it by speed.
 function freehandSample({
   event,
   world,
@@ -58,9 +43,6 @@ function freehandSample({
   };
 }
 
-// Freehand drawing is a regular extension-owned pointer gesture. The host only
-// supplies coordinate conversion, pointer capture, active-stroke rendering,
-// and the final stroke store through CanvasToolContext.
 export const DrawTool = CanvasTool.create({
   name: "draw",
   toolbar: { label: "Draw", icon: iconMarkup("pen-tool") },
@@ -75,9 +57,6 @@ export const DrawTool = CanvasTool.create({
     const recorder = createFreehandRecorder(
       {
         ...FREEHAND_STYLE,
-        // Colour stays shared engine state rather than a tool property: the shape
-        // tool stamps in the same colour, and splitting them would silently change
-        // that.
         color: ctx.penColor(),
         width: ctx.property<number>("size"),
       },

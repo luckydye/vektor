@@ -3,7 +3,6 @@ import { api } from "#api/client.ts";
 import { useQuery } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 
-/** The names of the runners and nodes the user may run jobs or agents on; `undefined` until loaded. */
 export function useAvailableRunners(kind: "jobs" | "agents", enabled: Accessor<boolean>) {
   const { currentSpaceId } = useSpace();
   const { data } = useQuery({

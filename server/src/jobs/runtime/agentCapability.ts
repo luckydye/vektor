@@ -1,13 +1,3 @@
-/**
- * The `agentPrompt` capability: one turn in a server-side agent session, streamed.
- *
- * This protocol handling used to live inside the `agent` extension job, which
- * parsed SSE frames and JSON-RPC envelopes in guest code. It belongs on the host
- * instead: the guest has no streaming primitive (a capability call resolves once,
- * with a complete value), and doing it here means the agent's plan and tool-call
- * lines reach the run log *while* the turn is happening rather than after it.
- */
-
 interface AcpUpdate {
   sessionUpdate?: string;
   content?: unknown;
@@ -30,7 +20,6 @@ export interface AgentPromptOptions {
   origin: string;
   spaceId: string;
   token: string;
-  /** The session to continue; unset opens a new one in the run user's chat history. */
   sessionId?: string;
   onLog: (message: string) => void;
   signal?: AbortSignal;
@@ -65,7 +54,6 @@ async function acpRequest(
   return { requestId, response };
 }
 
-/** Send one prompt to the agent and resolve with its session and final text. */
 export async function agentPrompt(
   text: string,
   options: AgentPromptOptions,
@@ -108,7 +96,7 @@ export async function agentPrompt(
         try {
           parsed = JSON.parse(payload) as AcpFrame;
         } catch {
-          continue; // skip malformed JSON
+          continue;
         }
 
         if (parsed.error) {
@@ -116,7 +104,6 @@ export async function agentPrompt(
           continue;
         }
 
-        // Final session/prompt result: { id, result: { stopReason } }.
         if (parsed.id === requestId && parsed.result) {
           if (typeof parsed.result.stopReason === "string") {
             stopReason = parsed.result.stopReason;
@@ -150,8 +137,6 @@ export async function agentPrompt(
                 ? `: ${JSON.stringify(update.input).slice(0, 300)}`
                 : "";
             onLog(`→ ${toolName}${args}`);
-            // Only text emitted after the final tool result is the answer;
-            // discard whatever accumulated before each tool call.
             collected.length = 0;
             break;
           }

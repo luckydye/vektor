@@ -1,23 +1,3 @@
-// Extension Suggestions - Tiptap extension for handling custom suggestions from extensions
-//
-// This extension provides a central registry for suggestion providers that can be
-// dynamically added by extensions. Each provider specifies a trigger character
-// (e.g., "/" or "#") that activates the suggestion popup.
-//
-// Usage from an extension:
-//   ctx.suggestions.register("my-commands", {
-//     char: "/",
-//     items: async (query) => [
-//       { id: "heading", label: "Heading", description: "Insert a heading" },
-//       { id: "list", label: "Bullet List", description: "Insert a list" },
-//     ],
-//     onSelect: (item, editor) => {
-//       if (item.id === "heading") {
-//         editor.chain().focus().setHeading({ level: 1 }).run();
-//       }
-//     },
-//   });
-
 import type { Editor } from "@tiptap/core";
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -204,14 +184,12 @@ export const ExtensionSuggestions = Extension.create({
       const item = state.items[index];
       if (!item) return;
 
-      // Delete the trigger and query text
       editor
         .chain()
         .focus()
         .deleteRange({ from: state.range.from, to: state.range.to })
         .run();
 
-      // Call the provider's onSelect handler
       provider.onSelect(item, editor);
 
       hidePopup();
@@ -287,16 +265,13 @@ export const ExtensionSuggestions = Extension.create({
           },
 
           handleTextInput(view, from, _to, text) {
-            // Check if typed character is a trigger
             for (const [providerId, provider] of providers) {
               if (text === provider.char) {
-                // Check if at start of line or after whitespace
                 const $from = view.state.doc.resolve(from);
                 const textBefore = $from.parent.textContent.slice(0, $from.parentOffset);
                 const isValidPosition = textBefore.length === 0 || /\s$/.test(textBefore);
 
                 if (isValidPosition) {
-                  // Start suggestion mode after the character is inserted
                   setTimeout(() => {
                     storage.state = {
                       active: true,
@@ -325,16 +300,13 @@ export const ExtensionSuggestions = Extension.create({
               const { from } = view.state.selection;
               const startPos = storage.state.range.from;
 
-              // Check if cursor moved before the trigger
               if (from <= startPos) {
                 hidePopup();
                 return;
               }
 
-              // Extract current query (text after trigger character)
               const textAfterTrigger = view.state.doc.textBetween(startPos + 1, from, "");
 
-              // Check for spaces or if query changed
               if (textAfterTrigger !== storage.state.query) {
                 storage.state.query = textAfterTrigger;
                 storage.state.range = { from: startPos, to: from };

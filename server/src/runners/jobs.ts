@@ -3,15 +3,8 @@ import type { JobVmRun, JobVmRunning, Platform } from "#platform/platform.ts";
 import type { JobResult } from "./contract.ts";
 import { jobRunners, runsOn, startRun } from "./runners.ts";
 
-/** Same as the job VM's default. */
 const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
 
-/**
- * Runs a job on a runner: the one named `runner`, else the least busy the run
- * may use. The job's table answers its calls, and holds no capability that
- * touches this server's network, disk or processes, so a runner's job can
- * never make the server do those.
- */
 export function runOnRunner(
   platform: Platform,
   scope: { spaceId: string; userId: string | null; runner?: string },
@@ -45,7 +38,6 @@ export function runOnRunner(
           job.onLog(String(args[0] ?? ""));
           return null;
         }
-        // Deny by default, as in the job VM: only what the job was granted.
         if (!Object.hasOwn(job.capabilities, name)) {
           throw new Error(`"${name}" is not available in this job`);
         }

@@ -9,7 +9,6 @@ import {
   validateSpacePreferences,
 } from "#utils/spacePreferences.ts";
 
-/** The validated preferences, or a failure if the input was refused. */
 function validated(preferences: unknown): Record<string, string> {
   const result = validateSpacePreferences(preferences);
   if ("error" in result) throw new Error(`unexpectedly refused: ${result.error}`);
@@ -17,7 +16,6 @@ function validated(preferences: unknown): Record<string, string> {
   return result.preferences;
 }
 
-/** The reason the input was refused, or a failure if it was accepted. */
 function refused(preferences: unknown): string {
   const result = validateSpacePreferences(preferences);
   if (!("error" in result)) {
@@ -61,8 +59,6 @@ describe("validateSpacePreferences", () => {
   });
 
   it("stores a key it has no rule for as the text it is", () => {
-    // The store is open: anything may keep its own settings here, and a key the
-    // app does not render is not the app's business to validate.
     expect(
       validated({
         "acme-extension:layout": "grid",
@@ -85,10 +81,6 @@ describe("validateSpacePreferences", () => {
   });
 
   it("stores a key the storage layer round-trips, however odd", () => {
-    // `getSpace` collects preferences into a `Map` and `Object.fromEntries` them,
-    // so `__proto__` is an own property both ways — nothing to protect against.
-    // Asserted by property rather than against a literal, since `{__proto__: …}`
-    // in source sets a prototype instead of defining a key.
     const stored = validated(JSON.parse('{"__proto__":"x"}'));
 
     expect(Object.hasOwn(stored, "__proto__")).toBe(true);
@@ -103,7 +95,6 @@ describe("validateSpacePreferences", () => {
   });
 
   it("stores a member's own preference, separators in the name and all", () => {
-    // The name half keeps its own structure: one of these addresses a document.
     expect(
       validated({
         "user:sidebar": "collapsed",
@@ -122,7 +113,6 @@ describe("validateSpacePreferences", () => {
     expect(refused({ "ai:model": "llama3" })).toContain("instance operator");
   });
   it("refuses a brandColor that is not a hex color", () => {
-    // The sink is a CSS `background`, which resolves `url()`.
     expect(refused({ brandColor: "url(/CSS_INJECT_MARKER.png)" })).toContain("hex color");
     expect(refused({ brandColor: "red" })).toContain("hex color");
     expect(validated({ brandColor: "#ff5733" }).brandColor).toBe("#ff5733");
@@ -240,7 +230,6 @@ describe("requiredPreferenceWriteRole", () => {
     expect(requiredPreferenceWriteRole({ repositoryCreationEnabled: "false" })).toBe(
       Permission.OWNER,
     );
-    // The highest role any one key asks for.
     expect(requiredPreferenceWriteRole({ brandColor: "#fff", "ai:custom": "x" })).toBe(
       Permission.OWNER,
     );
@@ -250,7 +239,6 @@ describe("requiredPreferenceWriteRole", () => {
     expect(requiredPreferenceWriteRole({ "user:sidebar": "collapsed" })).toBe(
       Permission.VIEWER,
     );
-    // Mixed with a space-level one, the space-level rule is the one that binds.
     expect(
       requiredPreferenceWriteRole({ "user:sidebar": "collapsed", brandColor: "#fff" }),
     ).toBe(Permission.EDITOR);

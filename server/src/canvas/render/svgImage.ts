@@ -1,13 +1,7 @@
-/**
- * SVG icon markup rasterized by the browser through a data-URL `<img>`, at the
- * pixel size it is drawn at (in power-of-two steps), for painting as a texture.
- */
-
 import { loadedImage, sizedSvgUrl } from "#canvas/render/images.ts";
 
 const urls = new Map<string, string>();
 
-/** `markup` with `currentColor` set to `color`, decoded at `pixels`, or null while it decodes. */
 export function svgImage(
   markup: string,
   color: string,

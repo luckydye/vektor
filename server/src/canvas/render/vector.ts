@@ -1,12 +1,5 @@
-/**
- * Vector path maths shared by the WebGL painter and the server rasterizer:
- * flattening bezier paths, and turning polylines into fillable polygons for
- * strokes, dashes and joins. Pure functions in world units.
- */
-
 import type { CanvasPoint } from "#canvas/runtime/geometry.ts";
 
-/** A path vertex; `in`/`out` are absolute bezier handles in the same space. */
 export interface VectorNode {
   x: number;
   y: number;
@@ -17,7 +10,6 @@ export interface VectorNode {
 export type StrokeJoin = "miter" | "round";
 export type StrokeCap = "butt" | "round";
 
-/** Rings to fill; "nonzero" for outlines, "union" for overlapping stroke pieces. */
 export interface FillPath {
   rings: CanvasPoint[][];
   rule: "nonzero" | "union";
@@ -31,7 +23,6 @@ function flattenCubic(
   tolerance: number,
   out: CanvasPoint[],
 ) {
-  // Segment count from the control polygon's deviation (Wang's formula).
   const ddx = Math.max(Math.abs(a.x - 2 * b.x + c.x), Math.abs(b.x - 2 * c.x + d.x));
   const ddy = Math.max(Math.abs(a.y - 2 * b.y + c.y), Math.abs(b.y - 2 * c.y + d.y));
   const steps = Math.min(
@@ -48,7 +39,6 @@ function flattenCubic(
   }
 }
 
-/** The path as a polyline; a closed path does not repeat its first point. */
 export function flattenPath(
   nodes: readonly VectorNode[],
   closed: boolean,
@@ -95,7 +85,6 @@ export function circlePolygon(
   });
 }
 
-/** Overlapping convex pieces covering the stroke; fill them as a union. */
 export function strokePolygons(
   points: readonly CanvasPoint[],
   options: {
@@ -142,8 +131,8 @@ export function strokePolygons(
     const after = points[(i + 1) % points.length];
     const n1 = normal(before, at);
     const n2 = normal(at, after);
-    // The outer side is where the path turns away from.
-    const turn = (at.x - before.x) * (after.y - at.y) - (at.y - before.y) * (after.x - at.x);
+    const turn =
+      (at.x - before.x) * (after.y - at.y) - (at.y - before.y) * (after.x - at.x);
     const side = turn > 0 ? -1 : 1;
     const p1 = { x: at.x + n1.x * side, y: at.y + n1.y * side };
     const p2 = { x: at.x + n2.x * side, y: at.y + n2.y * side };
@@ -168,7 +157,6 @@ export function strokePolygons(
   return pieces;
 }
 
-/** Splits a polyline into dashes by arc length; `pattern` alternates on and off. */
 export function dashPolyline(
   points: readonly CanvasPoint[],
   closed: boolean,
@@ -219,7 +207,6 @@ export function polygonBounds(rings: readonly (readonly CanvasPoint[])[]) {
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
-/** Distance from `point` to the segment `a`–`b`. */
 export function distanceToSegment(point: CanvasPoint, a: CanvasPoint, b: CanvasPoint) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -227,11 +214,13 @@ export function distanceToSegment(point: CanvasPoint, a: CanvasPoint, b: CanvasP
   const t =
     lengthSq === 0
       ? 0
-      : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq));
+      : Math.max(
+          0,
+          Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq),
+        );
   return Math.hypot(point.x - (a.x + dx * t), point.y - (a.y + dy * t));
 }
 
-/** Even-odd containment, enough for the simple outlines shapes have. */
 export function pointInPolygon(point: CanvasPoint, ring: readonly CanvasPoint[]) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -247,7 +236,6 @@ export function pointInPolygon(point: CanvasPoint, ring: readonly CanvasPoint[])
   return inside;
 }
 
-/** Every piece of stroking `lines`, dashed by `pattern`, as one union to fill. */
 export function strokePath(
   lines: readonly { points: readonly CanvasPoint[]; closed: boolean }[],
   options: {

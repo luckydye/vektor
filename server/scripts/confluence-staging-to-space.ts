@@ -1,33 +1,3 @@
-/**
- * Confluence import staging database -> Vektor space database. Stage 2 of 2.
- *
- *   bun run scripts/confluence-staging-to-space.ts [options]
- *
- * Reads the staging database written by `confluence-export-to-staging.py` and
- * produces a standalone space `.db` plus an uploads directory. The server picks
- * the space up on the next start: `reconcileLocalSpaceIndex` scans
- * `data/spaces/*.db`, so no auth-database edit is needed.
- *
- * The schema comes from `initSpaceDbSchema` and every row is written through
- * Drizzle, so column encodings are whatever the server itself writes rather than
- * something this script guesses at.
- *
- * Document and revision HTML is round-tripped through `htmlToDoc`/`docToHtml`
- * before it is stored. That is not cosmetic: the editor's Yjs sync plugin
- * *deletes* schema-invalid nodes rather than failing, so unnormalized content
- * would silently lose data the first time a page is opened. The round-trip also
- * fills in what the renderer owns — a `date-picker`'s visible label, canonical
- * attribute order — so stored content matches what a save would have produced.
- *
- * `docs/importer.md` governs imports over the CLI, which cannot create a space
- * and so does not apply directly. Its substance does: every attachment is
- * written and every body rewritten to its upload URL before a single document
- * row is inserted, `created`/`modified` are carried over, and nothing is dropped
- * quietly — anything unresolved is counted and reported at the end.
- *
- * See scripts/confluence-import.md.
- */
-
 import { Database as SqliteDatabase } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
@@ -57,12 +27,7 @@ import { createBunPlatform } from "#platform/bun/index.ts";
 import { buildDocumentSearchText } from "#search/embedding.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 
-// Opens databases in-process, so it runs on a platform of its own.
 const platform = createBunPlatform();
-
-// ---------------------------------------------------------------------------
-// Options
-// ---------------------------------------------------------------------------
 
 interface Options {
   staging: string;
@@ -102,10 +67,6 @@ if (!existsSync(stagingDbPath)) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Revision snapshots — must match server/src/db/space/revisions.ts
-// ---------------------------------------------------------------------------
-
 const brotliCompressAsync = promisify(brotliCompress);
 const LARGE_PAYLOAD_BYTES = 512 * 1024;
 
@@ -124,24 +85,14 @@ function checksumOf(html: string): string {
   return createHash("sha256").update(html, "utf-8").digest("hex");
 }
 
-/**
- * Stored content has to be what the schema round-trips to, or the editor drops
- * whatever it cannot parse on first open. An empty result would violate
- * `content NOT NULL`, so it falls back to an empty paragraph.
- */
 function normalizeHtml(html: string): string {
   const normalized = docToHtml(htmlToDoc(html)).trim();
   return normalized || "<p></p>";
 }
 
-/** Drizzle timestamp columns take Date; the staging db holds epoch seconds. */
 function at(epochSeconds: string): Date {
   return new Date(Number(epochSeconds) * 1000);
 }
-
-// ---------------------------------------------------------------------------
-// Staging input
-// ---------------------------------------------------------------------------
 
 interface SpaceRow {
   id: string;
@@ -225,10 +176,6 @@ console.log(`space      ${space.id}  (${space.name} / ${space.slug})`);
 console.log(`target db  ${spaceDbPath}`);
 console.log(`uploads    ${spaceUploadsDir}`);
 
-// ---------------------------------------------------------------------------
-// Guards — never write over an existing space
-// ---------------------------------------------------------------------------
-
 if (existsSync(spaceDbPath) && !options.force) {
   throw new Error(
     `target space database already exists: ${spaceDbPath}\n` +
@@ -265,15 +212,8 @@ if (existsSync(spaceDbPath) && options.force) {
 }
 mkdirSync(options.spacesDir, { recursive: true });
 
-// ---------------------------------------------------------------------------
-// Uploads first: no document may reference a file that is not on disk yet
-// ---------------------------------------------------------------------------
-
 mkdirSync(spaceUploadsDir, { recursive: true });
 
-// Storage is content-addressable, so identical bytes attached to two pages
-// collapse to one key. `file.path` is the primary key, so index each key once,
-// preferring a row that names a document.
 const uploadByKey = new Map<string, UploadRow>();
 let duplicatePayloads = 0;
 for (const upload of uploads) {
@@ -301,10 +241,6 @@ console.log(
     (duplicatePayloads ? `, ${duplicatePayloads} duplicate payload(s) deduplicated` : ""),
 );
 
-// ---------------------------------------------------------------------------
-// Space database
-// ---------------------------------------------------------------------------
-
 const db = createDatabase(getLocalSpaceDatabaseUrl(space.id));
 let created = 0;
 let revisionCount = 0;
@@ -324,7 +260,6 @@ try {
     updatedAt: at(space.updated_at),
   });
 
-  // The defaults createSpace() writes, so an imported space behaves like any other.
   for (const [key, value] of Object.entries({
     brandColor: "#1e293b",
     [spacePreferenceKeys.workflowCreationEnabled]: "true",
@@ -355,8 +290,6 @@ try {
     const properties: Record<string, string> = { title: doc.title, layout: "document" };
     if (doc.category) properties.category = doc.category;
 
-    // Documents arrive in tree order, so a parent always exists by the time a
-    // child references it.
     if (doc.parent_id && !documentIds.has(doc.parent_id)) {
       throw new Error(`document ${doc.slug} references unknown parent ${doc.parent_id}`);
     }
@@ -368,8 +301,6 @@ try {
       archived: false,
       readonly: false,
       content,
-      // Populated so keyword search works before the first reindex; the
-      // embedding is left null so the server's backfill still picks the row up.
       searchText: buildDocumentSearchText(content, properties),
       currentRev: doc.current_rev,
       publishedRev: doc.current_rev > 0 ? doc.current_rev : null,
@@ -424,8 +355,6 @@ try {
   for (const upload of uniqueUploads) {
     await db.insert(file).values({
       path: upload.key,
-      // A page that was dropped as an empty container leaves its attachments
-      // standalone rather than pointing at a document that does not exist.
       documentId:
         upload.document_id && documentIds.has(upload.document_id)
           ? upload.document_id
@@ -453,10 +382,6 @@ try {
   closeDatabase(db);
   staging.close();
 }
-
-// ---------------------------------------------------------------------------
-// Validation — read the finished file back
-// ---------------------------------------------------------------------------
 
 const check = new SqliteDatabase(spaceDbPath, { readonly: true });
 const count = (sql: string): number => check.query<{ n: number }, []>(sql).get()?.n ?? 0;
@@ -530,7 +455,6 @@ const checks: Array<[string, number, number]> = [
   ],
 ];
 
-// Every upload URL referenced by a document must be indexed and on disk.
 const referenced = new Set<string>();
 for (const row of check
   .query<{ content: string }, []>("SELECT content FROM document")
@@ -551,8 +475,6 @@ checks.push([
   0,
 ]);
 
-// Normalization has to be a fixed point: re-running it must not change stored
-// content, or the editor would still have work to do on first open.
 let unstable = 0;
 for (const row of check
   .query<{ content: string }, []>("SELECT content FROM document")

@@ -1,12 +1,3 @@
-/**
- * A packed Hilbert R-tree, as in FlatGeobuf: leaves in Hilbert order, parents
- * built bottom-up over runs of `NODE_SIZE`, stored root-first.
- *
- * Payload: `leafCount u32 | nodeSize u16`, then the internal levels from the
- * root down (4×f32 bbox, u64 index of the first child entry in the level
- * below), then the leaves (4×f32 bbox, u64 record offset, u64 Hilbert key).
- */
-
 import {
   type BBox,
   ByteReader,
@@ -24,9 +15,7 @@ export interface IndexLeaf {
 
 export interface PackedRTree {
   nodeSize: number;
-  /** `levels[0]` are the leaves; each holds 4 floats per entry. */
   levels: Float32Array[];
-  /** Per internal level, the first child entry of each entry; `children[0]` is unused. */
   children: Float64Array[];
   offsets: Float64Array;
   keys: BigUint64Array;
@@ -40,7 +29,6 @@ function levelSizes(leafCount: number, nodeSize: number): number[] {
   return sizes;
 }
 
-/** Builds the tree over leaves already in Hilbert order. */
 export function buildRTree(
   leaves: readonly IndexLeaf[],
   nodeSize = NODE_SIZE,
@@ -145,7 +133,6 @@ function intersects(boxes: Float32Array, i: number, rect: BBox): boolean {
   );
 }
 
-/** Leaf indices whose bbox intersects `rect`, in file order. */
 export function queryRTree(tree: PackedRTree, rect: BBox): number[] {
   const leafCount = tree.offsets.length;
   if (leafCount === 0) return [];

@@ -7,13 +7,6 @@ import { type MaybeAccessor, useMutation, useQuery, useQueryClient } from "./que
 
 export type { MaybeAccessor };
 
-/**
- * The space the shell has routed to.
- *
- * Context rather than a module-level signal because a server render handles several
- * requests at once, and a module singleton would leak one request's space into
- * another's markup.
- */
 export const ActiveSpaceIdContext = createContext<Accessor<string | null>>(() => null);
 
 export function useSpace(activeSpaceIdOverride?: Accessor<string | null>) {
@@ -40,9 +33,6 @@ export function useSpace(activeSpaceIdOverride?: Accessor<string | null>) {
     () => !isPending() && spaces() !== undefined && currentSpace() === null,
   );
 
-  // Whether creation is allowed is the operator's allow list applied to this
-  // user, so only the server can answer it. Shared cache key: every island
-  // asking resolves to the one request.
   const { data: currentUser } = useQuery<CurrentUser>({
     queryKey: ["current_user"],
     queryFn: () => api.users.me(),
@@ -82,12 +72,6 @@ export function useSpace(activeSpaceIdOverride?: Accessor<string | null>) {
     },
   });
 
-  /**
-   * Standing owner access to a space an instance admin only reaches through
-   * their admin rights. Written to the groups rather than to the person, so it
-   * keeps working for whoever administers the instance next; only when there is
-   * no admin group to name — no-auth's local account — does it name the user.
-   */
   const gainAccessMutation = useMutation({
     mutationFn: async (spaceId: string) => {
       const groups = currentUser()?.adminGroups ?? [];
@@ -110,8 +94,6 @@ export function useSpace(activeSpaceIdOverride?: Accessor<string | null>) {
         });
       }
     },
-    // The listing is what carries `adminAccess`, so it has to be re-read before
-    // the card can stop saying the space is not theirs.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["wiki_spaces"] }),
   });
 
@@ -121,8 +103,6 @@ export function useSpace(activeSpaceIdOverride?: Accessor<string | null>) {
     currentSpaceId: createMemo(() => currentSpace()?.id ?? null),
     spaceNotFound,
     spaces,
-    // Undefined until the answer arrives, so a caller can tell "not allowed"
-    // from "not known yet" and neither flash nor pre-render the affordance.
     canCreateSpace: createMemo(() => currentUser()?.canCreateSpace),
     gainAccess: (spaceId: string) => gainAccessMutation.mutateAsync(spaceId),
     createSpace: (name: string, slug: string, preferences?: Record<string, string>) =>

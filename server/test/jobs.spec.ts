@@ -1,23 +1,3 @@
-/**
- * Integration tests for the job runtime.
- *
- * These exercise the boundary rather than the plumbing: real extension jobs run
- * through the real API, using the capabilities the host actually grants. What
- * makes them worth having is the parts unit tests cannot reach —
- *
- *  - the native helpers (`spreadsheet`, `zip`) that replaced bundled libraries,
- *  - the sandbox boundary: no Node, no host filesystem, no reaching this
- *    instance over loopback,
- *  - the runtime's failure modes: a thrown job, an ungranted capability, a
- *    runaway loop, cancellation.
- *
- * Workflow scripts take arbitrary inline code, so they are the lever for
- * testing guest-level behaviour without packaging a fixture extension.
- *
- * Set VEKTOR_TEST_BINARY=./vektor to run all of this against the compiled
- * binary, which is what ships.
- */
-
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
@@ -53,7 +33,6 @@ async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** Run one extension job and return its outputs. */
 async function runJob(
   jobId: string,
   inputs: Record<string, unknown>,
@@ -67,7 +46,6 @@ async function runJob(
   });
 }
 
-/** Attempt a job run that is expected to fail, returning the error message. */
 async function runJobExpectingFailure(
   jobId: string,
   inputs: Record<string, unknown>,
@@ -81,7 +59,6 @@ async function runJobExpectingFailure(
   return body;
 }
 
-/** Upload a file to the space and return its URL. */
 async function upload(name: string, bytes: Uint8Array, type: string): Promise<string> {
   const response = await fetch(
     `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=${encodeURIComponent(name)}`,
@@ -105,7 +82,6 @@ type RunState = {
   resultArtifact?: { url: string } | null;
 };
 
-/** Run an inline workflow script to completion and return its final state. */
 async function runScript(
   code: string,
   options: { inputs?: Record<string, unknown>; cancelAfterMs?: number } = {},
@@ -157,8 +133,6 @@ beforeAll(async () => {
     VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     AUTH_SECRET: "jobs-runtime-test-secret",
-    // Deliberately NOT setting VEKTOR_JOB_FETCH_ALLOW_PRIVATE: the egress tests
-    // below depend on the default, which is to refuse the local network.
   });
   await waitForServer(BASE_URL);
 
@@ -193,9 +167,6 @@ afterAll(() => {
   serverProcess?.kill();
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The job protocol
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe("job runtime: protocol", () => {
   it("passes inputs in and takes outputs from output()", async () => {
@@ -246,9 +217,6 @@ describe("job runtime: protocol", () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Native helpers that replaced bundled libraries
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe("job runtime: native helpers", () => {
   it("parses a spreadsheet through the host, not a bundled parser", async () => {
@@ -285,7 +253,6 @@ describe("job runtime: native helpers", () => {
     const archive = createZipBuffer([
       { name: "a.txt", data: Buffer.from("alpha") },
       { name: "b.txt", data: Buffer.from("beta") },
-      // Junk entries the extension filters out.
       { name: "__MACOSX/junk.txt", data: Buffer.from("ignored") },
     ]);
     const fileUrl = await upload(
@@ -300,16 +267,11 @@ describe("job runtime: native helpers", () => {
       filename: "merged.txt",
     });
 
-    // merge-files is line-oriented: every part and the separator end with a
-    // newline, so the merged form is not a bare join.
     const merged = await fetch(`${BASE_URL}${outputs.file?.url}`).then((r) => r.text());
     expect(merged).toBe("alpha\n|\nbeta\n");
   }, 30_000);
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The sandbox boundary
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe("job runtime: sandbox boundary", () => {
   it("refuses a fetch aimed at this instance over loopback", async () => {
@@ -352,8 +314,6 @@ describe("job runtime: sandbox boundary", () => {
   });
 
   it("refuses exec arguments that point outside the scratch directory", async () => {
-    // The binary allowlist stops shell injection, but the converters happily
-    // take absolute in/out paths, which is a read/write of any tenant's data.
     const run = await runScript(`
       const attempts = [
         ["pandoc", ["/etc/passwd", "-t", "plain"]],
@@ -392,8 +352,6 @@ describe("job runtime: sandbox boundary", () => {
   });
 
   it("runs no tool the image does not install", async () => {
-    // gs, qpdf and libreoffice were allowlisted but never shipped: surface for
-    // nothing, and the worst CVE record of the set.
     const run = await runScript(`
       const errors = [];
       for (const command of ["gs", "qpdf", "libreoffice", "soffice", "sh", "bash"]) {
@@ -418,8 +376,6 @@ describe("job runtime: sandbox boundary", () => {
   });
 
   it("still passes ordinary flags and relative paths through to the tool", async () => {
-    // Guards against over-broad confinement: these reach the binary, so the
-    // failure is a missing or unhappy converter, never a rejected argument.
     const run = await runScript(`
       await scratch.write("in.html", "<p>hi</p>");
       const errors = [];
@@ -446,8 +402,6 @@ describe("job runtime: sandbox boundary", () => {
     for (const message of result.errors as string[]) {
       expect(message).not.toContain("points outside the scratch directory");
     }
-    // Nothing installs the converters in CI, so a clean pass and an ENOENT are
-    // both fine here — a rejected argument is not.
     expect(result.errors.length).toBeLessThanOrEqual(3);
   });
 
@@ -462,9 +416,6 @@ describe("job runtime: sandbox boundary", () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Runtime failure modes
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe("job runtime: failure modes", () => {
   it("terminates a runaway loop instead of hanging", async () => {
@@ -481,7 +432,6 @@ describe("job runtime: failure modes", () => {
     );
 
     expect(run.status).toBe("cancelled");
-    // Cancelling answers at once; the unwinding script's lines land after.
     await expect
       .poll(async () => (await readWorkflowRunLogLines(apiJson, spaceId, run)).join("\n"), {
         timeout: 10_000,
@@ -494,8 +444,6 @@ describe("job runtime: failure modes", () => {
       "let x = 0; for (let i = 0; i < 20_000_000; i++) x += i; return { x };",
     );
 
-    // The API must stay responsive throughout; a VM on the main thread would
-    // stall these.
     let served = 0;
     while (served < 20) {
       const response = await apiRequest("/api/v1/spaces");

@@ -30,11 +30,8 @@ interface Props {
   defaultSide?: "left" | "right";
   defaultWidth?: number;
   defaultMode?: "docked" | "floating";
-  /** On mobile, render as a drawer on the right edge that a left swipe anywhere opens. */
   swipeToOpen?: boolean;
-  /** Content for the left side of the header, such as a view switcher. */
   headerStart?: JSX.Element;
-  /** Controls shown in the header, before the close button. */
   actions?: JSX.Element;
   children?: JSX.Element;
 }
@@ -236,8 +233,6 @@ export function DockedPanel(props: Props) {
     }
   }
 
-  // Keeps a floating panel inside the on-screen area when it shrinks — a window
-  // resize, or a keyboard covering the lower part of the viewport.
   function clampFloating() {
     if (mode() !== "floating") return;
     const maxX = viewport().width - floatW() - DOCK_MARGIN;

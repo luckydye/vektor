@@ -72,7 +72,6 @@ describe("X-Job-Token validation on document routes", () => {
     });
     expect(response.status).toBe(401);
 
-    // Content must be unchanged.
     const read = await apiRequest(docPath());
     expect((await read.json()).document.content).toBe("<p>secret</p>");
   });

@@ -18,7 +18,7 @@ function bulletContent(element: HTMLDivElement): string | null {
   if (!element.textContent?.trimStart().startsWith("•")) return null;
 
   const copy = element.cloneNode(true) as HTMLDivElement;
-  const walker = copy.ownerDocument.createTreeWalker(copy, 4 /* NodeFilter.SHOW_TEXT */);
+  const walker = copy.ownerDocument.createTreeWalker(copy, 4);
   let removePrefix = true;
 
   for (
@@ -127,9 +127,6 @@ function normalizeHtmlNodes(nodes: Iterable<Element>): string {
       continue;
     }
 
-    // Rich clipboard HTML often uses a <br> only to separate adjacent block
-    // elements. Keeping it creates an empty paragraph in addition to the
-    // normal margins of the surrounding blocks.
     if (tagName === "br") continue;
 
     flushList();
@@ -148,9 +145,6 @@ function normalizeHtmlNodes(nodes: Iterable<Element>): string {
         html.push(normalizeHtmlNodes(node.children));
       } else {
         flushBullets();
-        // Rich-text producers commonly use divs for ordinary paragraphs. Keep
-        // their inline marks but drop the wrapper before the document parser
-        // can turn it into an HTML block.
         html.push(`<p>${node.innerHTML}</p>`);
       }
       continue;
@@ -181,12 +175,6 @@ function richClipboardHtml(values: Iterable<string>): string | null {
   return normalizeHtmlNodes(doc.body.children) || null;
 }
 
-/**
- * Some platform clipboards expose rich HTML, plain text, and RTF as repeated
- * `text/plain` items. Select the HTML representation by its contents, then
- * normalize generic rich-text wrappers before passing it to the document
- * schema.
- */
 export const RichClipboardPaste = Extension.create({
   name: "richClipboardPaste",
 
@@ -214,8 +202,6 @@ export const RichClipboardPaste = Extension.create({
             );
             if (textItems.length < 2) return false;
 
-            // `getAsString` is asynchronous, so prevent the browser fallback
-            // before it can paste one arbitrary representation from the set.
             event.preventDefault();
             void Promise.all(textItems.map(textFromClipboardItem)).then((texts) => {
               const html = richClipboardHtml(texts);

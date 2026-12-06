@@ -32,7 +32,6 @@ describe("workflow step cache key", () => {
     const a = stepCacheKey("e", "j", { list: [{ b: 2, a: 1 }], meta: { z: 1, y: 2 } });
     const b = stepCacheKey("e", "j", { meta: { y: 2, z: 1 }, list: [{ a: 1, b: 2 }] });
     expect(a).toBe(b);
-    // Array order is significant.
     const c = stepCacheKey("e", "j", { list: [{ a: 1 }, { a: 2 }] });
     const d = stepCacheKey("e", "j", { list: [{ a: 2 }, { a: 1 }] });
     expect(c).not.toBe(d);
@@ -82,7 +81,6 @@ describe("step cache writer", () => {
     const writer = createStepCacheWriter();
     const chunk = { text: "x".repeat(200 * 1024) };
     for (let i = 0; i < 60; i++) writer.record(`step-${i}`, chunk);
-    // 8 MB budget / ~200 KB entries — well short of all 60.
     expect(Object.keys(writer.snapshot()).length).toBeLessThan(60);
     expect(writer.droppedSteps()).toBeGreaterThan(0);
   });
@@ -97,8 +95,6 @@ describe("step cache writer", () => {
 });
 
 describe("resume state sealing", () => {
-  // Encryption derives its key from config; these tests run in-process, so give
-  // it a key the same way startTestServer does for the server specs.
   process.env.AUTH_SECRET ??= "workflow-step-cache-test-secret-do-not-use";
 
   it("round-trips inputs and steps through encryption", () => {
@@ -107,7 +103,6 @@ describe("resume state sealing", () => {
       steps: { key: { out: "value" } },
     };
     const sealed = sealResumeState(state);
-    // The plaintext must not be recoverable from the stored artifact.
     expect(JSON.stringify(sealed)).not.toContain("s3cret");
     expect(openResumeState(sealed)).toEqual(state);
   });

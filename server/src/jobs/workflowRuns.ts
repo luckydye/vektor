@@ -5,11 +5,6 @@ import { createRun } from "./runStore.ts";
 import { executeWorkflowScript } from "./workflowScript.ts";
 import type { WorkflowStepCache } from "./workflowStepCache.ts";
 
-/**
- * Starts a workflow run and returns its run id immediately; execution
- * proceeds in the background (errors are recorded in run state). Shared by
- * the on-demand `POST /workflows/runs` route and the cron scheduler.
- */
 export async function startWorkflowRun(
   store: SpaceStore,
   documentId: string,
@@ -17,9 +12,7 @@ export async function startWorkflowRun(
     initiatedByUserId: string | null;
     sourceExtensionId?: string | null;
     runtimeInputs?: Record<string, unknown>;
-    /** Prior run's step cache to resume from; matching steps replay instead of re-running. */
     seedCache?: WorkflowStepCache;
-    /** The runner to run on; see `JobRunContext.runner`. */
     runner?: string;
   },
 ): Promise<string> {
@@ -32,7 +25,6 @@ export async function startWorkflowRun(
     throw new Error("Document type must be 'workflow'");
   }
 
-  // Always run the current draft — workflows are scripts, not versioned publications.
   const code = getLiveDocumentContent(
     spaceId,
     documentId,
@@ -51,7 +43,6 @@ export async function startWorkflowRun(
     options.sourceExtensionId ?? null,
     options.runtimeInputs ?? {},
   );
-  // Fire and forget — errors are recorded in run state.
   executeWorkflowScript(store.platform, spaceId, runId, code, {
     runtimeInputs: options.runtimeInputs,
     seedCache: options.seedCache,

@@ -1,18 +1,11 @@
 import { config, positiveIntSetting } from "#config";
 
-/** An append's storage writes abort past this; shorter than the claim TTL. */
 export const SERIES_WRITE_DEADLINE_MS = 30_000;
-/** Margin before retention may prune a window, and after a `PATCH` it waits out. */
 export const SERIES_SETTLE_MS = 60_000;
-/** A read or query aborts past this rather than outlive what it listed. */
 export const SERIES_READ_DEADLINE_MS = 60_000;
-/** Superseded objects are deleted this long after the chunk that replaced them. */
 export const SERIES_SUPERSEDED_GRACE_MS = 300_000;
-/** A compaction claim older than this belongs to a writer that has given up. */
 export const SERIES_CLAIM_TTL_MS = 90_000;
 
-// A chunk becomes visible up to a write deadline after its `compactedAt`, and a
-// reader that listed just before must still finish before the grace ends.
 if (SERIES_CLAIM_TTL_MS <= SERIES_WRITE_DEADLINE_MS) {
   throw new Error("SERIES_CLAIM_TTL_MS must exceed SERIES_WRITE_DEADLINE_MS");
 }
@@ -71,7 +64,6 @@ export function seriesLimits() {
   };
 }
 
-/** Rejected input: a caller error, answered with a 4xx. */
 export class SeriesInputError extends Error {
   constructor(
     message: string,
@@ -82,7 +74,6 @@ export class SeriesInputError extends Error {
   }
 }
 
-/** Resolve `work`, or throw once `ms` have passed. The work itself is not cancelled. */
 export async function withDeadline<T>(
   work: Promise<T>,
   ms: number,

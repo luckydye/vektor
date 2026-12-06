@@ -1,7 +1,3 @@
-// Plain-text recipe bodies, embedded via Bun's `with { type: "text" }`.
-// Kept as `.txt` rather than `.md` because the ambient `*.md` module
-// type treats markdown as page content,
-// which would conflict with the plain string these imports need.
 import canvasRaw from "./recipes/canvas.txt" with { type: "text" };
 import codeRaw from "./recipes/code.txt" with { type: "text" };
 import createDocRaw from "./recipes/create-doc.txt" with { type: "text" };
@@ -47,7 +43,6 @@ const RECIPES: Record<string, Recipe> = {
   extension: parseRecipe(extensionRaw),
 };
 
-/** Returns a recipe's title + body for inlining into prompts. Null if unknown. */
 export function getRecipe(name: string): Recipe | null {
   return RECIPES[name] ?? null;
 }
@@ -77,10 +72,6 @@ function searchRecipes(words: string[]): string {
     .join("\n")}\n`;
 }
 
-/**
- * Backing implementation for the `recipes` tool. Fetch a recipe directly by
- * `name`, or find one by `search` terms; omit both to list all recipes.
- */
 export function queryRecipes(args: { name?: string; search?: string }): string {
   const name = args.name?.trim();
   if (name) {

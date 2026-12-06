@@ -7,11 +7,6 @@ import { Collaboration } from "#editor/extensions/Collaboration.ts";
 import { TrailingNodePlus } from "#editor/extensions/TrailingNodePlus.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * Opening a document must not edit it. An unpublished document opens straight
- * into edit mode, so whatever the editor writes to the shared Y.Doc reaches the
- * server as an edit and lands in the audit log as "edited".
- */
 
 let editor: Editor | null = null;
 
@@ -27,18 +22,12 @@ function mountEditor(ydoc: Y.Doc): Editor {
   return editor;
 }
 
-/**
- * The sync plugin only writes the editor state back to Yjs on a view update, so
- * a document the editor changed at mount reaches Yjs on the next interaction.
- * The real editor focuses itself as soon as it is created.
- */
 function openWithoutEditing(ydoc: Y.Doc): Editor {
   const view = mountEditor(ydoc);
   view.commands.focus();
   return view;
 }
 
-/** Records the updates this client would send on, i.e. the ones it authored. */
 function localUpdates(ydoc: Y.Doc): Uint8Array[] {
   const updates: Uint8Array[] = [];
   ydoc.on("update", (update: Uint8Array, origin: unknown) => {
@@ -47,7 +36,6 @@ function localUpdates(ydoc: Y.Doc): Uint8Array[] {
   return updates;
 }
 
-/** The room state the server sends on join, encoded the way it stores it. */
 function serverState(html: string): Uint8Array {
   return Y.encodeStateAsUpdate(docToYDoc(htmlToDoc(html)));
 }
@@ -121,8 +109,6 @@ describe("the trailing line", () => {
 
     expect(endsWithEmptyParagraph(view)).toBe(true);
     expect(view.state.selection.from).toBe(view.state.doc.content.size - 1);
-    // Shared state like everything else, so it has to reach the room rather
-    // than living only in this client's editor.
     expect(ydoc.getXmlFragment("default").length).toBe(2);
   });
 });

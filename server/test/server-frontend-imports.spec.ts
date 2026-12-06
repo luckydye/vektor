@@ -3,27 +3,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { subpathImports } from "./helpers/subpathImports.ts";
 
-/**
- * Guards the server's document path against the editor and its dependencies.
- *
- * The server (de)serializes documents on the main thread and inside every
- * serialization pool worker. It does that from the spec table in
- * `#documents/schema`, which is plain data — no ProseMirror schema, no
- * `DOMSerializer`, no DOM. Reaching for `contentExtensions` again would pull
- * the entire client editor tree back into the server process, node views and
- * all, which is what the table exists to avoid.
- *
- * The guard walks only the current server document graph. Client editor modules
- * may use frontend libraries directly because server serialization no longer
- * reaches them.
- *
- * Scope is deliberately the document/serialization path, not the whole server:
- * the page routes server-render components, so `server.ts` legitimately loads Solid.
- */
 
 const APP_ROOT = resolve(import.meta.dirname, "..");
 
-/** Package names that must never be statically reachable from the roots below. */
 const FRONTEND_PACKAGES = [
   "vue",
   "@vue",
@@ -32,18 +14,10 @@ const FRONTEND_PACKAGES = [
   "lit-element",
   "@lit",
   "@lit-labs",
-  // `solid-js` covers its subpaths (`solid-js/web`, `solid-js/store`) via the
-  // prefix match in `forbiddenPackage`, and `@solidjs` covers the router.
   "solid-js",
   "@solidjs",
 ];
 
-/**
- * The editor stack. Everything the server needs to read and write documents is
- * in `#documents/schema`; none of this may reappear in its static graph.
- * `happy-dom` is here too — nothing on the server should need a DOM, and it is
- * a devDependency for the component test environment only.
- */
 const EDITOR_PACKAGES = [
   "@tiptap",
   "y-prosemirror",
@@ -53,7 +27,6 @@ const EDITOR_PACKAGES = [
   "happy-dom",
 ];
 
-/** Server-side entry points into document handling. */
 const SERVER_ROOTS = [
   "src/documents/schema/parse.ts",
   "src/documents/schema/render.ts",
@@ -63,29 +36,20 @@ const SERVER_ROOTS = [
   "src/realtime/yjsRooms.ts",
 ];
 
-// Shared with the Vitest config so the two resolvers cannot drift.
 const aliases: Record<string, string> = subpathImports();
 
-/** Strips comments so commented-out imports are not treated as real edges. */
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-/**
- * Static import/re-export specifiers only. `import type` / `export type` are
- * erased at compile time, and `import(...)` is deferred until the code runs, so
- * neither loads anything on the server.
- */
 function staticImports(source: string): string[] {
   const code = stripComments(source);
   const specifiers: string[] = [];
 
-  // import ... from "x" / export ... from "x", excluding the `type` forms.
   const fromRe =
     /(^|[\s;}])(import|export)\s+(?!type\s)([\s\S]*?)\s*from\s*["']([^"']+)["']/g;
   for (const match of code.matchAll(fromRe)) {
     const clause = match[3] ?? "";
-    // `import { type A, type B } from "x"` is also fully erased.
     const bindings = clause.match(/\{([\s\S]*)\}/)?.[1];
     if (bindings?.trim()) {
       const named = bindings
@@ -98,7 +62,6 @@ function staticImports(source: string): string[] {
     specifiers.push(match[4] as string);
   }
 
-  // Side-effect imports: import "x"
   for (const match of code.matchAll(/(^|[\s;}])import\s+["']([^"']+)["']/g)) {
     specifiers.push(match[2] as string);
   }
@@ -106,7 +69,6 @@ function staticImports(source: string): string[] {
   return specifiers;
 }
 
-/** Resolves an app-internal specifier to a file path, or null if external. */
 function resolveInternal(specifier: string, fromFile: string): string | null {
   let target: string | null = null;
 
@@ -131,7 +93,6 @@ function resolveInternal(specifier: string, fromFile: string): string | null {
   }
 
   if (!target) return null;
-  // Assets cannot import anything; don't try to read them.
   if (/\.(css|json|svg|png|jpe?g|webp|woff2?|txt|md)(\?.*)?$/.test(target)) return null;
   return target.replace(/\?.*$/, "");
 }
@@ -147,7 +108,6 @@ function readModule(path: string): string | null {
     try {
       return readFileSync(candidate, "utf8");
     } catch {
-      // try the next candidate
     }
   }
   return null;
@@ -168,7 +128,6 @@ function forbiddenPackage(specifier: string): string | null {
   );
 }
 
-/** Walks the static graph from `root`, returning `file -> importer` chains to violations. */
 function findViolations(root: string): string[] {
   const rootPath = join(APP_ROOT, root);
   const parents = new Map<string, string>();
@@ -221,18 +180,10 @@ describe("server document path", () => {
   }
 
   it("detects an editor import when one is introduced", () => {
-    // Guards the walker: the editor extensions legitimately import TipTap, so
-    // pointing it at them must report something. Otherwise the assertions above
-    // could pass because the rule stopped matching, not because the graph is
-    // clean.
     expect(findViolations("src/editor/extensions.ts").length).toBeGreaterThan(0);
   });
 
   it("detects a frontend import when one is introduced", () => {
-    // Guards the walker itself: a root that legitimately imports a frontend
-    // package must be reported, otherwise the assertions above could pass
-    // vacuously.
-    // The fixture has to be a module that keeps a frontend import on purpose.
     expect(findViolations("src/composeables/query.ts").length).toBeGreaterThan(0);
   });
 });

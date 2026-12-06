@@ -24,12 +24,6 @@ interface Props {
   spaceId: string;
   viewConfig?: DocumentPropertyValue;
   views: DatabaseExtensionView[];
-  /**
-   * Whether the extension list is still on its way. A configured view is
-   * restored from this browser once that list names it, so the table must not
-   * mount before then: it would read its first page of rows a moment before
-   * the extension view replaces it.
-   */
   extensionsLoading: boolean;
 }
 
@@ -62,25 +56,18 @@ export function DatabaseDocumentView(props: Props) {
   const { error: toastError } = useToast();
   let panelRef: HTMLDivElement | undefined;
   const [toolbarSlot, setToolbarSlot] = createSignal<HTMLElement>();
-  /**
-   * The persisted view is read after the first render, so until this mounts the
-   * selection is only the `table` fallback. Rendering the table then would read
-   * its first page of rows a moment before an extension view replaces it.
-   */
   const [mounted, setMounted] = createSignal(false);
 
   onMount(() => {
     setMounted(true);
     const slot = document.querySelector<HTMLElement>("#document-toolbar-slot");
-    // A database view without a toolbar slot still renders; it just has no
-    // switcher (e.g. a host that renders it without page chrome).
     if (slot) setToolbarSlot(slot);
   });
   const [configuredViewIds, setConfiguredViewIds] = createSignal(
     parseConfiguredViewIds(props.viewConfig),
   );
 
-  let previousDatabaseDocumentId = props.databaseDocumentId; // solid-reactivity-ok: snapshot by design
+  let previousDatabaseDocumentId = props.databaseDocumentId;
   let previousViewConfigKey = JSON.stringify(parseConfiguredViewIds(props.viewConfig));
 
   const configuredExtensionViews = createMemo(() => {
@@ -120,11 +107,6 @@ export function DatabaseDocumentView(props: Props) {
     },
   });
 
-  /**
-   * Until the persisted view has been read, the table must not mount: a
-   * calendar or other extension view restored from this browser would replace
-   * it a frame later, after the table had already fetched its first page.
-   */
   const viewsPending = () =>
     (props.extensionsLoading && configuredViewIds().length > 0) || !viewRestored();
 
@@ -165,7 +147,7 @@ export function DatabaseDocumentView(props: Props) {
   });
 
   createEffect(() => {
-    const databaseDocumentId = props.databaseDocumentId; // solid-reactivity-ok: tracked read, inside the effect
+    const databaseDocumentId = props.databaseDocumentId;
     const nextConfiguredViewIds = parseConfiguredViewIds(props.viewConfig);
     const viewConfigKey = JSON.stringify(nextConfiguredViewIds);
 
@@ -254,7 +236,7 @@ export function DatabaseDocumentView(props: Props) {
                     class="h-4 w-4"
                     name={selectedExtensionView() ? "grid-grid" : "table"}
                   />
-                  {/* On phones the breadcrumb needs the room; the menu names every view. */}
+                  {}
                   <span class="max-w-32 truncate @max-[30rem]:sr-only">
                     {selectedViewTitle()}
                   </span>

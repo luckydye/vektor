@@ -1,9 +1,3 @@
-/**
- * Screen-space primitives every layer and extension paints with. Each is a quad
- * generated from `gl_VertexID`, its edges anti-aliased analytically rather than
- * by MSAA; rounded rects queue up and draw as one instanced call.
- */
-
 import {
   type CanvasGpu,
   flushPending,
@@ -14,17 +8,12 @@ import {
 } from "#canvas/render/webgl.ts";
 import type { CanvasPoint } from "#canvas/runtime/geometry.ts";
 
-/**
- * A quad in CSS pixels: `origin` is the corner at uv (0,0) and the axes span to
- * uv (1,1), so rotation and skew are both expressed by the axes.
- */
 export interface ScreenQuad {
   origin: CanvasPoint;
   axisX: CanvasPoint;
   axisY: CanvasPoint;
 }
 
-/** A rotated rect as a quad; `rotation` in radians about its centre. */
 export function rectQuad(
   x: number,
   y: number,
@@ -72,8 +61,6 @@ function setQuad(
   gl.uniform2f(program.uniform("u_axisY"), quad.axisY.x, quad.axisY.y);
 }
 
-// Rounded rects are instanced: a painter draws many in a row (cards, chips,
-// rules), and one call per rect spent the frame on uniform updates.
 const RECT_FLOATS = 20;
 
 const RECT_VERTEX = `
@@ -172,12 +159,10 @@ function flushRects(gpu: CanvasGpu, batch: RectBatch) {
   batch.count = 0;
 }
 
-/** Fills and/or strokes a rounded rect; the stroke is centred on the edge. */
 export function drawRoundedRect(
   gpu: CanvasGpu,
   quad: ScreenQuad,
   options: {
-    /** One radius, or top-left, top-right, bottom-right, bottom-left. */
     radius?: number | readonly [number, number, number, number];
     fill?: Rgba;
     stroke?: Rgba;
@@ -237,7 +222,6 @@ void main() {
 }
 `;
 
-/** The part of a texture to draw, in 0..1 texture coordinates. */
 export interface TextureCrop {
   x0: number;
   y0: number;
@@ -245,7 +229,6 @@ export interface TextureCrop {
   y1: number;
 }
 
-/** Draws an image or tile, uploaded and mipmapped on first use. */
 export function drawImage(
   gpu: CanvasGpu,
   source: TexImageSource,
@@ -255,7 +238,6 @@ export function drawImage(
   drawTexture(gpu, textureFor(gpu, source), quad, alpha);
 }
 
-/** Draws a premultiplied-alpha texture the caller owns, e.g. a video frame. */
 export function drawTexture(
   gpu: CanvasGpu,
   texture: WebGLTexture,
@@ -293,7 +275,6 @@ void main() {
 }
 `;
 
-/** A straight line in CSS pixels, optionally dashed with equal on/off lengths. */
 export function drawLine(
   gpu: CanvasGpu,
   from: CanvasPoint,
@@ -321,7 +302,6 @@ export function drawLine(
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
-/** A one-pixel dashed outline in screen px, for a box that is not a shape yet. */
 export function drawDashedRect(
   gpu: CanvasGpu,
   rect: { x: number; y: number; width: number; height: number },

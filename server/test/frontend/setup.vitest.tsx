@@ -4,11 +4,6 @@ import addIcon from "#assets/icons/add.svg?raw";
 import { Button } from "#components/Button.tsx";
 import { formatFileSize } from "#utils/utils.ts";
 
-/**
- * Proves the toolchain, not the components: a `.tsx` component compiles
- * through vite-plugin-solid and mounts under happy-dom, `#` subpath aliases
- * resolve, and Vite's `?raw` asset query works.
- */
 describe("frontend toolchain", () => {
   it("mounts a Solid component and renders its DOM", () => {
     const host = document.createElement("div");

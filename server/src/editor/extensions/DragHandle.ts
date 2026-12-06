@@ -5,10 +5,6 @@ import type { EditorView } from "@tiptap/pm/view";
 
 type PositionStrategy = "absolute" | "fixed";
 
-// The handle appears whenever the pointer is within this activation zone around
-// the editor — the content plus a left gutter — so it tracks the nearest line by
-// proximity instead of requiring a hover directly over a block. This also lets
-// the pointer travel out into the gutter to grab the handle without it vanishing.
 const ACTIVATION_GUTTER = 64;
 const ACTIVATION_PAD = 8;
 
@@ -47,10 +43,6 @@ function isListElement(element: Element) {
   return element.nodeName === "UL" || element.nodeName === "OL";
 }
 
-// Resolve the block the drag handle should attach to. This is normally a
-// direct child of the editor (a top-level block), but inside a list each
-// individual list item is its own draggable unit — so the innermost <li>
-// ancestor of the pointer wins over the enclosing list.
 function draggableBlockFromElement(view: EditorView, element: Element | null) {
   let current = element;
 
@@ -65,8 +57,6 @@ function draggableBlockFromElement(view: EditorView, element: Element | null) {
   return null;
 }
 
-// Flatten the editor into the set of blocks the handle can attach to: top-level
-// blocks, but lists are expanded into their (recursively nested) list items.
 function collectDraggableBlocks(view: EditorView) {
   const blocks: HTMLElement[] = [];
 
@@ -92,10 +82,6 @@ function collectDraggableBlocks(view: EditorView) {
   return blocks;
 }
 
-// Resolve the document position that starts the node rendered as `block`.
-// `posAtDOM(block, 0)` lands inside a block's content, including for a
-// top-level paragraph. Walk up to the matching node DOM position so the whole
-// block is selected instead of its first text node.
 function resolveBlockPos(view: EditorView, block: HTMLElement) {
   const insidePos = view.posAtDOM(block, 0);
   const $pos = view.state.doc.resolve(insidePos);
@@ -244,8 +230,6 @@ export const DragHandle = Extension.create<DragHandleOptions>({
       const strategy = options.computePositionConfig?.strategy ?? "absolute";
       const handleRect = element.getBoundingClientRect();
 
-      // Vertically center the handle on the block's first line of text (rather
-      // than its top edge) so it lines up with the line the pointer is on.
       const style = getComputedStyle(block);
       const paddingTop = Number.parseFloat(style.paddingTop) || 0;
       let lineHeight = Number.parseFloat(style.lineHeight);
@@ -253,9 +237,6 @@ export const DragHandle = Extension.create<DragHandleOptions>({
         lineHeight = (Number.parseFloat(style.fontSize) || 16) * 1.2;
       }
 
-      // For list items, anchor to the left edge of the enclosing list so the
-      // handle clears the bullet/number marker (which sits in the list's
-      // padding) instead of covering it.
       let anchorLeft = rect.left;
       if (block.nodeName === "LI") {
         const list = block.closest("ul, ol");
@@ -345,11 +326,6 @@ export const DragHandle = Extension.create<DragHandleOptions>({
       dragPreview = preview;
       event.dataTransfer.setDragImage(preview, 0, 0);
 
-      // The dragged node travels with the drag: the drop handler deletes exactly
-      // this node instead of falling back to the live selection. For a table,
-      // prosemirror-tables has by then normalised the whole-table NodeSelection
-      // into a cell selection, and deleting that empties the cells and leaves
-      // the table behind instead of moving it.
       view.dragging = { slice, move: true, node: selection } as EditorView["dragging"];
       view.dispatch(state.tr.setSelection(selection));
       setTimeout(() => {
@@ -391,10 +367,6 @@ export const DragHandle = Extension.create<DragHandleOptions>({
           wrapper.style.position = "absolute";
           wrapper.style.inset = "0";
           wrapper.style.pointerEvents = "none";
-          // Take the handle out of flow up front. Measured while still static
-          // inside the stretched wrapper it reports the wrapper's width, and
-          // `positionHandle` subtracts that width — throwing the very first
-          // placement a whole editor-width off to the left.
           element.style.position = options.computePositionConfig?.strategy ?? "absolute";
           element.draggable = !locked;
           hide();
@@ -404,9 +376,6 @@ export const DragHandle = Extension.create<DragHandleOptions>({
           element.addEventListener("dragstart", handleDragStart);
           element.addEventListener("dragend", handleDragEnd);
 
-          // Proximity detection: the handle lives in a gutter outside the
-          // editor DOM, so track the pointer globally and show the block nearest
-          // the cursor whenever it is inside the editor's activation zone.
           const processPointer = (x: number, y: number) => {
             if (locked || !editor.isEditable) return;
 
@@ -440,10 +409,6 @@ export const DragHandle = Extension.create<DragHandleOptions>({
             });
           };
 
-          // Listen on the editor's root node (the shadow root, or the document
-          // when not in a shadow tree). Both the content and the left gutter
-          // live inside it, and moves there — including the synthetic mousemove
-          // document.ts dispatches on scroll — bubble up to it.
           const rootNode = view.dom.getRootNode() as Document | ShadowRoot;
           rootNode.addEventListener("mousemove", onDocumentMouseMove as EventListener, {
             passive: true,

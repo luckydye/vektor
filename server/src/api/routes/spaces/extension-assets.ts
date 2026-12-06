@@ -18,18 +18,6 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { EXTENSION_ASSET_CSP, EXTENSION_ASSET_CSP_SCRIPT } from "#utils/csp.ts";
 
-/**
- * Serve a file from the extension package
- *
- * GET /api/v1/spaces/:spaceId/extensions/:extensionId/assets/*
- * Serve assets from extension zip package.
- * Assets are extracted on-demand from the stored zip.
- * Access is granted if user is an editor on the space OR has explicit ACL entry for the extension.
- *
- * @tag Extensions
- * @param path Path of the asset inside the extension package.
- * @media any
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -41,7 +29,6 @@ export const GET: ApiRouteHandler = (context) =>
       return notFoundResponse("Asset path");
     }
 
-    // Check ACL-based access to extension
     await verifyAccess(
       context.var.platform,
       spaceId,
@@ -51,8 +38,6 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = await openSpaceStore(context.var.platform, spaceId);
-    // A disabled extension is not served: the client unloads it, and its files
-    // should not stay fetchable.
     const extension = await getExtension(store, extensionId);
     if (!extension) {
       return notFoundResponse("Extension");
@@ -85,13 +70,8 @@ export const GET: ApiRouteHandler = (context) =>
 
     const mimeType = webMimeTypeForPath(assetPath);
     const ext = assetPath.split(".").pop()?.toLowerCase() ?? "";
-    // JS/CSS are loaded via dynamic import() / <link>. Any CSP on the module
-    // script response (sandbox or default-src) causes Chrome to hang the
-    // import() promise indefinitely. Omit CSP entirely for these types.
     const isScript = ext === "js" || ext === "mjs" || ext === "css";
     const csp = isScript ? EXTENSION_ASSET_CSP_SCRIPT : EXTENSION_ASSET_CSP;
-    // The manager appends `?v=<updatedAt>` to entry URLs, so a versioned asset
-    // can be cached for as long as the version stays the same.
     const versioned = new URL(context.req.url).searchParams.has("v");
 
     const headers: Record<string, string> = {

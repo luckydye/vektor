@@ -23,7 +23,6 @@ export interface Comment {
 
 interface Props {
   comments: Comment[];
-  /** Reference of the open thread, drawn as the selected bubble. */
   activeReference?: string | null;
   onMove?: (payload: { reference: string; y: number }) => void;
   onPositioned?: () => void;
@@ -80,7 +79,7 @@ export function CommentOverlays(props: Props) {
   }
 
   function updateOverlays() {
-    if (drag()?.moved) return; // don't snap bubbles back mid-drag
+    if (drag()?.moved) return;
 
     const docView = document.querySelector("document-view");
     if (!containerEl || !docView) return;
@@ -227,7 +226,6 @@ export function CommentOverlays(props: Props) {
             data-comment-reference={overlay.reference}
             class="pointer-events-auto absolute right-4xs z-20 flex touch-none select-none items-center gap-5xs rounded-full border border-neutral-100 bg-background py-5xs pr-4xs pl-5xs shadow-md transition duration-150 hover:border-primary-200 hover:text-primary-600 hover:shadow-lg active:scale-95 active:duration-75"
             classList={{
-              // Dragging outranks the press squish: the bubble is lifted, not held down.
               "scale-105! cursor-grabbing shadow-lg":
                 drag()?.reference === overlay.reference && !!drag()?.moved,
               "border-primary-300 ring-2 ring-primary-100":

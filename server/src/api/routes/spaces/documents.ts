@@ -82,35 +82,12 @@ function parseDocumentTimestamp(value: unknown, field: string): Date | undefined
   }
 }
 
-/**
- * List the documents of a space
- *
- * @tag Documents
- * @jobToken
- * @paginated
- * @query type Only documents of this document type.
- * @query excludeType Leave out documents of this document type.
- * @query categorySlugs Comma-separated category slugs to list documents from.
- * @query grouped:boolean With `categorySlugs`, group the result by category.
- * @query parentId List the children of this document instead of the space.
- * @query sort With `parentId`, order the children by this property key; empty values come last.
- * @query order With `sort`, `asc` (default) or `desc`.
- * @query includeFiles:boolean Append the space's uploaded files as `file` entries.
- * @query archived:boolean List the archived (soft-deleted) documents instead. Takes `editor`.
- * @query pinned:boolean List only the pinned documents instead.
- * @response #/components/schemas/DocumentPage
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const archived = new URL(context.req.url).searchParams.get("archived") === "true";
     const pinned = new URL(context.req.url).searchParams.get("pinned") === "true";
 
-    // Resource-scoped grantees browse here too: a user shared into a single
-    // category or document tree has no space-wide role, and the sidebar reads
-    // its documents from this endpoint. `viewer` confines them to their grants.
-    // The archive is the exception: reading an archived document takes
-    // `editor`, so listing them does too, and a resource grant is not enough.
     const access = await authenticateSpaceAccess(
       context.var.platform,
       context.var.credentials,
@@ -132,7 +109,6 @@ export const GET: ApiRouteHandler = (context) =>
       new URL(context.req.url).searchParams.get("excludeType")?.trim() || undefined;
     const categorySlugsParam = new URL(context.req.url).searchParams.get("categorySlugs");
     const grouped = new URL(context.req.url).searchParams.get("grouped") === "true";
-    // Uploaded files are unpaginated, so a listing only gets them on request.
     const includeFiles =
       new URL(context.req.url).searchParams.get("includeFiles") === "true";
     const parentIdParam =
@@ -177,11 +153,6 @@ export const GET: ApiRouteHandler = (context) =>
         viewer,
         userEmail,
       );
-      // The Map stays a Map for the lookups below — `categorySlugs` is raw query
-      // input, and indexing a plain object with a slug like `__proto__` reads an
-      // inherited member back instead of a bucket. It becomes an object only at
-      // the point it is serialised, where `Object.fromEntries` defines own keys
-      // and so is not fooled by the same slug.
       const filteredDocumentsByCategory = new Map(
         Array.from(
           documentsByCategory,
@@ -209,8 +180,6 @@ export const GET: ApiRouteHandler = (context) =>
         }
       }
 
-      // The full filtered set ships in one response: `total` is its real count
-      // and there is no page size to report.
       return jsonResponse({ documents, total: documents.length, nextCursor: null });
     }
 
@@ -228,7 +197,6 @@ export const GET: ApiRouteHandler = (context) =>
       return jsonResponse({ documents, total, limit, nextCursor });
     }
 
-    // Always return documents without content (content fetched separately when viewing)
     const { documents, total, nextCursor } = await listDocuments(store, {
       limit,
       type: typeParam,
@@ -240,18 +208,6 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ documents, total, limit, nextCursor });
   }, "Failed to list documents");
 
-/**
- * Create a document
- *
- * `If-None-Match: *` with `identityKey` naming one of the supplied properties
- * creates only while no document in the space carries that key and value; a
- * collision answers 412 with the document that does.
- *
- * @tag Documents
- * @jobToken
- * @body
- * @status 201
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -352,15 +308,12 @@ export const POST: ApiRouteHandler = (context) =>
     const titleValue = properties?.title;
     const slugBase = slugHint || propertyInitToSlugText(titleValue) || "untitled";
 
-    // The URL names a collection, so the condition's subject is in the body.
     const identityKey =
       context.req.raw.headers.get("if-none-match")?.trim() === "*"
         ? requireIdentityKey(identityKeyField, properties)
         : null;
 
-    // createDocument now handles slug uniqueness internally
     const store = await openSpaceStore(context.var.platform, spaceId);
-    // Ahead of the create's transaction: the ACL lookup reads outside it.
     const triggers = Object.entries(properties ?? {}).filter(
       ([, init]) =>
         typeof init === "object" &&
@@ -398,7 +351,6 @@ export const POST: ApiRouteHandler = (context) =>
       store,
       { userId },
       async (tx) => {
-        // Held back from the create so a refusal rolls the document back.
         const withheld = identityKey
           ? Object.fromEntries(
               Object.entries(properties ?? {}).filter(([key]) => key !== identityKey),
@@ -430,12 +382,9 @@ export const POST: ApiRouteHandler = (context) =>
         ) {
           throw new IdentityTakenError(identityKey, value);
         }
-        // Outside `touchDocument`, but it commits with the sequence
-        // `createDocument` allocated, so no reader sees one without the other.
         return document.id;
       },
     ).catch(async (error) => {
-      // The row never landed, so nothing else will remove its blob.
       if (stored.contentKey) {
         await invoke(store, "documents.deleteSpilledContent", {
           contentKey: stored.contentKey,

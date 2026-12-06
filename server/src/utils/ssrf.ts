@@ -2,21 +2,6 @@ import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
-/**
- * Server-Side Request Forgery (SSRF) guard.
- *
- * Any code path that fetches a URL whose value is influenced by user input
- * (link previews, the agent `curl` command, ...) must validate the
- * target through {@link assertPublicUrl} first. The check rejects non-HTTP(S)
- * schemes, blocked hostnames, and any URL that resolves to a private,
- * loopback, link-local, or otherwise non-routable address — including the
- * cloud metadata endpoint (169.254.169.254).
- *
- * NOTE: DNS is resolved here and again by `fetch`, leaving a small rebinding
- * window. For the highest-risk callers prefer the platform's `fetch`, a
- * {@link safeFetch} that pins the connection to the address that was validated.
- */
-
 export class SsrfError extends Error {
   constructor(message = "URL host is not allowed") {
     super(message);
@@ -108,22 +93,21 @@ export function isPrivateOrBlockedIp(ip: string): boolean {
     const normalized = ip.toLowerCase();
 
     const blockedCidrs = [
-      "::/128", // unspecified, connects to the local host
+      "::/128",
       "::1/128",
       "fc00::/7",
       "fe80::/10",
       "ff00::/8",
-      "2002::/16", // 6to4, tunnels to whatever relay answers
-      "64:ff9b:1::/48", // local-use NAT64, reaches whatever the translator maps
+      "2002::/16",
+      "64:ff9b:1::/48",
     ];
     if (blockedCidrs.some((cidr) => isIPv6InCidr(normalized, cidr))) return true;
 
-    // These carry an IPv4 address in their low 32 bits, so the v4 rules judge them.
     const ipv4EmbeddingPrefixes = [
-      "::/96", // IPv4-compatible, `::127.0.0.1`
-      "::ffff:0:0/96", // IPv4-mapped, `::ffff:127.0.0.1`
-      "::ffff:0:0:0/96", // IPv4-translated, `::ffff:0:127.0.0.1`
-      "64:ff9b::/96", // NAT64, `64:ff9b::127.0.0.1`
+      "::/96",
+      "::ffff:0:0/96",
+      "::ffff:0:0:0/96",
+      "64:ff9b::/96",
     ];
     if (ipv4EmbeddingPrefixes.some((cidr) => isIPv6InCidr(normalized, cidr))) {
       const parts = expandIPv6(normalized);
@@ -140,7 +124,6 @@ export function isPrivateOrBlockedIp(ip: string): boolean {
   return true;
 }
 
-/** Loopback in any spelling, including IPv4-mapped `::ffff:127.0.0.1`. */
 export function isLoopbackIp(ip: string): boolean {
   if (isIP(ip) === 4) return isIPv4InCidr(ip, "127.0.0.0/8");
   if (isIP(ip) !== 6) return false;
@@ -155,20 +138,10 @@ export function isBlockedHostname(hostname: string): boolean {
   return BLOCKED_HOSTNAMES.has(host) || host.endsWith(".internal");
 }
 
-/**
- * The hostname to judge, without the brackets a URL keeps around an IPv6 literal.
- * `isIP("[::1]")` is 0, so leaving them on sends the literal down the DNS path
- * instead of past {@link isPrivateOrBlockedIp}.
- */
 export function urlHostname(url: URL): string {
   return url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 }
 
-/**
- * Parse a URL and require an HTTP(S) scheme, the first two steps of every egress
- * policy here. Separate so a caller can parse the URL it is about to build a
- * request from before there is anything to validate.
- */
 export function parseHttpUrl(rawUrl: string): URL {
   let url: URL;
   try {
@@ -182,23 +155,13 @@ export function parseHttpUrl(rawUrl: string): URL {
   return url;
 }
 
-/**
- * A URL that passed validation, with the addresses it resolved to during it.
- * `addresses` is empty when there is nothing to pin — a literal-IP host, or a
- * validator that skipped resolution.
- */
 export interface ValidatedUrl {
   url: URL;
   addresses: string[];
 }
 
-/** Validates a candidate URL for {@link safeFetch}, throwing if it is refused. */
 export type UrlValidator = (url: string) => Promise<ValidatedUrl>;
 
-/**
- * Validate that `url` is a public HTTP(S) endpoint safe to fetch server-side and
- * report the addresses it resolved to, so the caller can pin to them.
- */
 export async function resolvePublicUrl(url: string): Promise<ValidatedUrl> {
   const parsed = parseHttpUrl(url);
 
@@ -211,7 +174,6 @@ export async function resolvePublicUrl(url: string): Promise<ValidatedUrl> {
     throw new SsrfError();
   }
 
-  // Skip DNS resolution when the host is already a (public) literal IP.
   if (isIP(hostname)) {
     return { url: parsed, addresses: [] };
   }
@@ -236,22 +198,15 @@ export async function resolvePublicUrl(url: string): Promise<ValidatedUrl> {
   return { url: parsed, addresses: records.map((record) => record.address) };
 }
 
-/**
- * Validate that `url` is a public HTTP(S) endpoint safe to fetch server-side.
- * Resolves the hostname and rejects if any resolved address is private/blocked.
- * Throws {@link SsrfError} on any violation. Returns the parsed URL on success.
- */
 export async function assertPublicUrl(url: string): Promise<URL> {
   return (await resolvePublicUrl(url)).url;
 }
 
-/** One request to a validated target, connecting only to an address it was validated with. */
 export type ConnectValidated = (
   target: ValidatedUrl,
   init: RequestInit & { redirect: "manual" },
 ) => Promise<Response>;
 
-/** The shape of {@link safeFetch} once a platform has supplied the connection. */
 export type SafeFetch = (
   url: string,
   init: RequestInit & { method: string },
@@ -260,10 +215,6 @@ export type SafeFetch = (
 
 const MAX_REDIRECTS = 5;
 
-/**
- * Restore the logical view of a pinned response, whose `url` would otherwise be
- * the IP literal and `redirected` only the last hop.
- */
 function withLogicalUrl(response: Response, url: string, redirected: boolean): Response {
   Object.defineProperty(response, "url", { value: url, configurable: true });
   if (redirected) {
@@ -272,10 +223,8 @@ function withLogicalUrl(response: Response, url: string, redirected: boolean): R
   return response;
 }
 
-/** Dropped when a redirect leaves the origin. */
 const CROSS_ORIGIN_HEADERS = ["authorization", "cookie", "proxy-authorization"];
 
-/** Dropped along with the body they describe. */
 const BODY_HEADERS = [
   "content-encoding",
   "content-language",
@@ -284,25 +233,12 @@ const BODY_HEADERS = [
   "content-type",
 ];
 
-/** Per HTTP-redirect-fetch, which 307 and 308 exist to opt out of. */
 function redirectBecomesGet(status: number, method: string): boolean {
   const verb = method.toUpperCase();
   if (status === 303) return verb !== "GET" && verb !== "HEAD";
   return (status === 301 || status === 302) && verb === "POST";
 }
 
-/**
- * SSRF-safe fetch: validates the target (and every redirect hop) against the
- * private/blocked-IP denylist before connecting, then pins the socket to the
- * address that was validated. User-influenced URLs (link previews, the agent
- * `curl` command, the job runtime's `fetch`, ...) therefore cannot redirect or
- * re-resolve the server into internal services or cloud metadata endpoints.
- *
- * `init.redirect` keeps its `fetch` meaning, and following a hop reproduces by
- * hand what `fetch` would have done: credentials do not cross an origin change,
- * and a POST is not re-POSTed. `validate` swaps in a different policy without
- * forking the hop loop.
- */
 export async function safeFetch(
   connect: ConnectValidated,
   url: string,
@@ -331,7 +267,6 @@ export async function safeFetch(
       if (init.redirect === "error") throw new SsrfError("Unexpected redirect");
       if (init.redirect !== "manual") {
         if (i === MAX_REDIRECTS) throw new SsrfError("Too many redirects");
-        // An unread body holds the socket.
         await response.body?.cancel().catch(() => {});
 
         const next = await validate(new URL(location, target.url).toString());

@@ -9,10 +9,6 @@ interface Props {
   onUpdateIcon?: (value: string) => void;
 }
 
-/**
- * The category's badge as the sidebar shows it. Its `icon` holds either short
- * text or an uploaded image (the same files as a space logo).
- */
 export function CategoryAppearance(props: Props) {
   const isImageIcon = () => props.icon.startsWith("data:image/");
 

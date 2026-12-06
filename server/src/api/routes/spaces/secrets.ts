@@ -18,12 +18,6 @@ import {
 } from "#db/space/spaceSecrets.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * List the space's secret names
- *
- * @tag Secrets
- * @note Secret values are write-only: a read answers with names, never values.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -41,13 +35,6 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ secrets });
   }, "Failed to list secrets");
 
-/**
- * Create a secret
- *
- * @tag Secrets
- * @note Secret values are write-only: a read answers with names, never values.
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

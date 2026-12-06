@@ -1,20 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
-/**
- * Switching between two extension routes.
- *
- * `ExtensionRouteView` resolves which extension owns the path. `Show` runs its
- * body once, when its condition first becomes truthy, and going from one
- * extension route to another leaves it truthy — so an extension id captured in
- * that body stayed pointed at whichever route was opened first while the route
- * path kept updating. Every view after the first failed with the mismatch:
- *
- *     Extension 'kanban' has no view registered for route 'tasmota-switches'
- *
- * The navigation has to be client-side. A full page load rebuilds the view and
- * would pass either way.
- */
 
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
 const BUNDLES = ["kanban", "tasmota-switches"] as const;
@@ -53,7 +39,6 @@ test("renders each extension view when switching between them", async ({ page })
   await page.waitForSelector(`a[href="/${SPACE}/x/kanban"]`, { timeout: 30_000 });
 
   for (const name of BUNDLES) {
-    // Client-side navigation, so the route view is reused rather than rebuilt.
     await page.click(`a[href="/${SPACE}/x/${name}"]`);
     await expect(page.locator("extension-view")).toBeVisible();
     await expect(

@@ -1,25 +1,3 @@
-/**
- * Parses Figma clipboard HTML (fig-kiwi binary format).
- *
- * Wire format:
- *   data-metadata span  →  base64 figmeta JSON (file key, selected node IDs)
- *   data-buffer span    →  base64 binary blob:
- *     bytes 0-7   magic "fig-kiwi"
- *     bytes 8-11  version (uint32 LE)
- *     bytes 12-15 schema chunk size (uint32 LE)
- *     bytes 16..  schema chunk (deflate-raw → binary kiwi schema)
- *     next 4      data chunk size (uint32 LE)
- *     next N      data chunk (zstd → kiwi-encoded Message)
- *
- * kiwi-schema only knows 6 primitive types; Figma also uses int64 (index -7)
- * and uint64 (index -8). We remap those to int/uint (values we care about —
- * positions, sizes, field IDs — fit in 32-bit range).
- */
-
-// ---------------------------------------------------------------------------
-// Public types
-// ---------------------------------------------------------------------------
-
 export interface FigmaMeta {
   fileKey: string;
   pasteID: number;
@@ -35,13 +13,9 @@ export interface FigmaNode {
   y: number;
   width: number;
   height: number;
-  fill?: string; // hex string, e.g. "#3b82f6"
-  text?: string; // characters for TEXT nodes
+  fill?: string;
+  text?: string;
 }
-
-// ---------------------------------------------------------------------------
-// ByteBuffer — minimal reader (mirrors kiwi-schema/bb.js)
-// ---------------------------------------------------------------------------
 
 const int32 = new Int32Array(1);
 const float32 = new Float32Array(int32.buffer);
@@ -129,10 +103,6 @@ class ByteBuffer {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Binary schema decoder
-// ---------------------------------------------------------------------------
-
 const PRIMITIVES = [
   "bool",
   "byte",
@@ -149,9 +119,9 @@ type FieldKind = "ENUM" | "STRUCT" | "MESSAGE";
 
 interface SchemaField {
   name: string;
-  type: string | null; // null for ENUM fields
+  type: string | null;
   isArray: boolean;
-  value: number; // field ID (MESSAGE) or enum value (ENUM)
+  value: number;
 }
 
 interface TypeDef {
@@ -175,12 +145,12 @@ function decodeBinarySchema(schemaBytes: Uint8Array): TypeDef[] {
 
     for (let j = 0; j < fieldCount; j++) {
       const fname = bb.readString();
-      const typeRaw = bb.readVarInt(); // always consume, even for ENUM fields
+      const typeRaw = bb.readVarInt();
       const isArray = !!(bb.readByte() & 1);
       const value = bb.readVarUint();
       fields.push({
         name: fname,
-        type: kind === "ENUM" ? null : (typeRaw as unknown as string), // resolve below
+        type: kind === "ENUM" ? null : (typeRaw as unknown as string),
         isArray,
         value,
       });
@@ -188,7 +158,6 @@ function decodeBinarySchema(schemaBytes: Uint8Array): TypeDef[] {
     defs.push({ name, kind, fields });
   }
 
-  // Resolve numeric type references to names
   for (const def of defs) {
     for (const field of def.fields) {
       if (field.type === null) continue;
@@ -203,10 +172,6 @@ function decodeBinarySchema(schemaBytes: Uint8Array): TypeDef[] {
 
   return defs;
 }
-
-// ---------------------------------------------------------------------------
-// Kiwi message decoder
-// ---------------------------------------------------------------------------
 
 // biome-ignore lint/suspicious/noExplicitAny: Figma kiwi payloads are decoded from a dynamic binary schema.
 type KiwiValue = any;
@@ -233,7 +198,7 @@ function decodeMessage(
       const id = bb.readVarUint();
       if (id === 0) break;
       const field = fieldById.get(id);
-      if (!field) break; // unknown field — can't skip safely, stop
+      if (!field) break;
       const t = field.type ?? "uint";
       result[field.name] = field.isArray
         ? readArray(bb, t, schemaIndex)
@@ -283,14 +248,7 @@ function readArray(
   return arr;
 }
 
-// ---------------------------------------------------------------------------
-// Utilities
-// ---------------------------------------------------------------------------
-
 function extractBase64(html: string, start: string, end: string): string {
-  // Try literal comment markers first; fall back to HTML-entity-encoded form
-  // (some clipboard implementations encode < and > inside attribute values as
-  // &lt; / &gt;, e.g. data-metadata="&lt;!--(figmeta)BASE64(/figmeta)--&gt;").
   let si = html.indexOf(start);
   let actualStart = start;
   let actualEnd = end;
@@ -336,10 +294,6 @@ function nodeGuidKey(n: KiwiValue): string | null {
   return `${g.sessionID}:${g.localID}`;
 }
 
-// ---------------------------------------------------------------------------
-// Decompression
-// ---------------------------------------------------------------------------
-
 async function decompress(
   data: Uint8Array,
   format: CompressionFormat,
@@ -364,10 +318,6 @@ async function decompress(
   }
   return out;
 }
-
-// ---------------------------------------------------------------------------
-// Shared decode pipeline
-// ---------------------------------------------------------------------------
 
 async function decodeFigmaKiwi(html: string): Promise<{
   meta: FigmaMeta;
@@ -437,8 +387,6 @@ async function decodeFigmaKiwi(html: string): Promise<{
     if (key) selectedMap.set(key, node);
   }
 
-  // Blob pool — each blob is a struct { bytes: byte[] }. VECTOR nodes index
-  // into this pool via vectorData.vectorNetworkBlob.
   const rawBlobs = (msg.blobs as KiwiValue[] | undefined) ?? [];
   const blobs = rawBlobs.map((b) =>
     Uint8Array.from((b.bytes as number[] | undefined) ?? []),
@@ -446,10 +394,6 @@ async function decodeFigmaKiwi(html: string): Promise<{
 
   return { meta, defs, allChanges, selected, selectedMap, blobs };
 }
-
-// ---------------------------------------------------------------------------
-// Vector network decoding (path geometry for VECTOR / shape nodes)
-// ---------------------------------------------------------------------------
 
 interface VNVertex {
   x: number;
@@ -466,20 +410,6 @@ interface VectorNetwork {
   segments: VNSegment[];
 }
 
-/**
- * Decodes a Figma vector-network blob.
- *
- * Layout (all little-endian, word = 4 bytes):
- *   word 0   vertexCount  (uint32)
- *   word 1   segmentCount (uint32)
- *   word 2   regionCount  (uint32)
- *   word 3   reserved
- *   then vertexCount × 3 words:  x (f32), y (f32), styleId (uint32)
- *   then segmentCount × 7 words: start (uint32), tanStart.x/y (f32),
- *                                end (uint32), tanEnd.x/y (f32), flags
- * The final word of the last segment may be truncated; reads past the end
- * return 0 (tangents default to zero / straight lines).
- */
 function decodeVectorNetwork(bytes: Uint8Array): VectorNetwork | null {
   if (bytes.length < 16) return null;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -510,11 +440,9 @@ function decodeVectorNetwork(bytes: Uint8Array): VectorNetwork | null {
   return { vertices, segments };
 }
 
-/** Trace segments into ordered closed loops (handles multiple loops). */
 function traceLoops(vn: VectorNetwork): number[][] {
   const { segments } = vn;
-  const usedFrom = new Set<number>(); // segment indices already consumed
-  // vertex -> list of { segIdx, to }
+  const usedFrom = new Set<number>();
   const adj = new Map<number, { segIdx: number; to: number }[]>();
   segments.forEach((s, i) => {
     if (!adj.has(s.start)) adj.set(s.start, []);
@@ -541,12 +469,6 @@ function traceLoops(vn: VectorNetwork): number[][] {
   return loops;
 }
 
-/**
- * Builds an SVG path `d` string from a vector network, in the node's local
- * coordinate space. Straight-line corners are rounded by `cornerRadius`
- * (matching Figma's corner smoothing); segments with tangents are emitted as
- * cubic béziers with no extra rounding.
- */
 function vectorNetworkToPath(
   vn: VectorNetwork,
   cornerRadius: number,
@@ -571,7 +493,6 @@ function vectorNetworkToPath(
     if (n < 2) continue;
     const pts = loop.map((vi) => vertices[vi]);
 
-    // If any segment in this loop carries tangents, emit exact béziers/lines.
     const anyCurve = loop.some((_vi, i) => {
       const a = loop[i];
       const b = loop[(i + 1) % n];
@@ -587,7 +508,6 @@ function vectorNetworkToPath(
         const b = vertices[bIdx];
         const seg = segByPair.get(`${aIdx}>${bIdx}`);
         if (hasTangent(seg) && seg) {
-          // Tangents are relative to their vertices; orient to travel a→b.
           const forward = seg.start === aIdx;
           const ts = forward ? seg.tanStart : seg.tanEnd;
           const te = forward ? seg.tanEnd : seg.tanStart;
@@ -604,7 +524,6 @@ function vectorNetworkToPath(
       continue;
     }
 
-    // All-straight loop → rounded polygon.
     const corners = pts.map((v, i) => {
       const prev = pts[(i - 1 + n) % n];
       const next = pts[(i + 1) % n];
@@ -647,11 +566,6 @@ function vectorNetworkToPath(
   return parts.join(" ");
 }
 
-// ---------------------------------------------------------------------------
-// parseFigmaClipboard — flat list of canvas-relevant shapes
-// ---------------------------------------------------------------------------
-
-/** Parse Figma clipboard HTML. Returns null if not Figma clipboard data. */
 export async function parseFigmaClipboard(
   html: string,
 ): Promise<{ meta: FigmaMeta; nodes: FigmaNode[] } | null> {
@@ -660,7 +574,6 @@ export async function parseFigmaClipboard(
 
   const { meta, defs, selected, selectedMap } = decoded;
 
-  // Root nodes: selected nodes whose parent is not also selected
   const rootNodes = selected.filter((n) => {
     const pi = n.parentIndex as KiwiValue | undefined;
     if (!pi?.guid) return true;
@@ -709,15 +622,9 @@ export async function parseFigmaClipboard(
   return { meta, nodes };
 }
 
-// ---------------------------------------------------------------------------
-// SVG rendering
-// ---------------------------------------------------------------------------
-
-/** One rendered top-level node: a self-contained SVG plus its world-space box. */
 export interface FigmaFrame {
   svg: string;
   name: string;
-  /** Figma canvas (world) coordinates of the node's top-left corner. */
   x: number;
   y: number;
   width: number;
@@ -727,10 +634,8 @@ export interface FigmaFrame {
 interface RenderContext {
   defs: TypeDef[];
   blobs: Uint8Array[];
-  /** parent guid-key → children, in paint order. */
   childrenOf: Map<string, KiwiValue[]>;
   f: (n: number) => string;
-  /** guid-key → node, for resolving INSTANCE → SYMBOL lookups. */
   nodeByKey: Map<string, KiwiValue>;
 }
 
@@ -740,9 +645,6 @@ function buildRenderContext(decoded: {
   blobs: Uint8Array[];
 }): RenderContext {
   const { defs, allChanges, blobs } = decoded;
-  // Build parent → sorted-children from ALL changes (not just selected).
-  // Selected nodes are only the roots of what was copied; their descendants
-  // live in allChanges but are not in selectedGuids.
   const nodeOrder = new Map<string, number>();
   allChanges.forEach((node, index) => {
     const key = nodeGuidKey(node);
@@ -792,14 +694,6 @@ function solidColorOf(
   };
 }
 
-/**
- * Recursive hierarchical renderer.
- * rootOffsetX/Y: subtract from translation to normalize to viewBox origin.
- * For root nodes pass the root's world translation. For children pass (0, 0)
- * because their transforms are already in parent-local space.
- * `counter.n` accumulates nodes that drew ink — image/video fills reference
- * bytes that live on Figma's servers (not the clipboard), so they draw nothing.
- */
 function renderNode(
   n: KiwiValue,
   rootOffsetX: number,
@@ -845,7 +739,6 @@ function renderNode(
   const strokeAttr =
     stroke && strokeW > 0 ? ` stroke="${stroke.hex}" stroke-width="${f(strokeW)}"` : "";
 
-  // Children are in parent-local space, so pass offsets of 0
   const k = nodeGuidKey(n);
   const kids = k ? (childrenOf.get(k) ?? []) : [];
   const childSVG = kids.map((c) => renderNode(c, 0, 0, ctx, counter)).join("");
@@ -898,7 +791,6 @@ function renderNode(
     case "FRAME":
     case "COMPONENT":
     case "COMPONENT_SET": {
-      // Render the frame's own fill as a background rect, then children on top.
       let bg = "";
       if (fill) {
         counter.n++;
@@ -908,8 +800,6 @@ function renderNode(
       return content ? `<g transform="${transform}"${opacityAttr}>${content}</g>` : "";
     }
     case "INSTANCE": {
-      // Instances have no children of their own in the clipboard — their visual
-      // content lives under the master SYMBOL node. Resolve it via symbolData.
       let instKids = childSVG;
       if (!instKids) {
         const sd = n.symbolData as KiwiValue | undefined;
@@ -924,18 +814,12 @@ function renderNode(
     }
     case "GROUP":
     case "SECTION":
-      // Containers: transparent background, just wrap children
       return childSVG ? `<g transform="${transform}"${opacityAttr}>${childSVG}</g>` : "";
     default: {
-      // VECTOR, LINE, BOOLEAN_OPERATION, STAR, REGULAR_POLYGON, etc.
-      // Real path geometry lives in the blob pool, referenced by
-      // vectorData.vectorNetworkBlob. Decode it into an SVG path.
       const vectorData = n.vectorData as KiwiValue | undefined;
       const blobIdx = vectorData?.vectorNetworkBlob as number | undefined;
       if ((fill || (stroke && strokeW > 0)) && blobIdx !== undefined && blobs[blobIdx]) {
         const vn = decodeVectorNetwork(blobs[blobIdx]);
-        // Vertices are stored in the vector's normalizedSize space; scale them
-        // to the node's actual rendered size (Figma scales the network to fit).
         const norm = vectorData?.normalizedSize as KiwiValue | undefined;
         const sx = norm && (norm.x as number) ? w / (norm.x as number) : 1;
         const sy = norm && (norm.y as number) ? h / (norm.y as number) : 1;
@@ -964,7 +848,6 @@ function renderNode(
           );
         }
       }
-      // Fallback: approximate with the bounding rect.
       if (fill || (stroke && strokeW > 0)) {
         counter.n++;
         return (
@@ -979,7 +862,6 @@ function renderNode(
   }
 }
 
-/** Renders one node-subtree to a self-contained SVG sized to that node. */
 function renderRoot(
   root: KiwiValue,
   ctx: RenderContext,
@@ -996,7 +878,6 @@ function renderRoot(
   }
 
   const counter = { n: 0 };
-  // Offset by the root's own world translation so its <g> sits at (0,0).
   const body = renderNode(root, x, y, ctx, counter);
   if (counter.n === 0) return null;
 
@@ -1010,12 +891,6 @@ function renderRoot(
   return { svg, width, height };
 }
 
-/**
- * Decodes a Figma clipboard and renders each selected top-level node as its
- * own SVG, tagged with the node's world-space box so the caller can lay the
- * shapes out preserving their relative positions. Returns null if nothing in
- * the selection is renderable (e.g. a pure image selection).
- */
 export async function figmaClipboardToFrames(html: string): Promise<FigmaFrame[] | null> {
   const decoded = await decodeFigmaKiwi(html);
   if (!decoded) return null;
@@ -1038,17 +913,12 @@ export async function figmaClipboardToFrames(html: string): Promise<FigmaFrame[]
   return frames.length ? frames : null;
 }
 
-/**
- * Decodes a Figma clipboard and renders the whole selection into a single SVG
- * (its world-space bounding box). Returns null if nothing is renderable.
- */
 export async function figmaClipboardToSVG(html: string): Promise<string | null> {
   const decoded = await decodeFigmaKiwi(html);
   if (!decoded) return null;
   const ctx = buildRenderContext(decoded);
   const roots = decoded.selected;
 
-  // ViewBox from selected roots (world-space bounding box).
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,

@@ -1,11 +1,5 @@
 import { defineCommand } from "just-bash";
 
-/**
- * Stubs for runtimes the model reaches for out of habit (node, python, …)
- * that are NOT installed in the sandbox. Instead of a cryptic
- * "command not found", they point at the javascript tool, so the agent recovers
- * in a single step.
- */
 function unavailableRuntime(name: string, hint: string) {
   return defineCommand(name, async () => ({
     stdout: "",

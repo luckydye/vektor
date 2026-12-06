@@ -8,7 +8,6 @@ export type RelativeTimeOptions = {
   now?: number;
 };
 
-/** Localized relative time with an optional absolute-date fallback. */
 export function formatRelativeTime(
   value: string | number | Date,
   locale: string,
@@ -48,7 +47,6 @@ export function formatRelativeTime(
   }
 }
 
-/** Day-granular list stamp: "Today", "Yesterday", "3 days ago", then a date. */
 export function formatDate(dateString: string | number | Date, locale: string): string {
   return formatRelativeTime(dateString, locale, {
     dayOnly: true,
@@ -57,7 +55,6 @@ export function formatDate(dateString: string | number | Date, locale: string): 
   });
 }
 
-/** Absolute calendar date without a time. */
 export function formatAbsoluteDate(
   value: string | number | Date,
   locale: string,
@@ -73,7 +70,6 @@ export function formatAbsoluteDate(
   }
 }
 
-/** Absolute date and time to the minute. */
 export function formatDateTime(value: string | number | Date, locale: string): string {
   try {
     return normalizeTimestamp(value).toLocaleString(locale, {
@@ -87,7 +83,6 @@ export function formatDateTime(value: string | number | Date, locale: string): s
   }
 }
 
-/** Clock time only, for a stamp whose date is already established. */
 export function formatTime(value: string | number | Date, locale: string): string {
   try {
     return normalizeTimestamp(value).toLocaleTimeString(locale, {
@@ -99,7 +94,6 @@ export function formatTime(value: string | number | Date, locale: string): strin
   }
 }
 
-/** Whether `value` names a time zone this runtime knows. */
 export function isTimeZone(value: unknown): value is string {
   if (typeof value !== "string") return false;
   try {

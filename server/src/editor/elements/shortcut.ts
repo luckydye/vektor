@@ -2,7 +2,6 @@ import { html, render } from "lit-html";
 import { type IconName, iconMarkup } from "#components/Icon.tsx";
 import { isMac } from "#utils/actions.ts";
 
-/** Modifier keys that render as a glyph rather than their name. */
 const KEY_ICONS: Record<string, IconName | undefined> = {
   meta: "cmd",
   cmd: "cmd",
@@ -44,14 +43,11 @@ customElements.define(
         combinations?.find((c) => isMac && c.includes("meta")) || combinations?.[0];
 
       const keys = prefferedCombination?.split("-").map((rawKey) => {
-        // "mod" is the platform-aware modifier: Cmd on macOS, Ctrl elsewhere.
         const key = rawKey.toLowerCase() === "mod" ? (isMac ? "meta" : "ctrl") : rawKey;
         const icon = document.createElement("span");
         icon.className = "key";
-        // Only modifiers have a glyph; everything else prints as its letter.
         const glyph = KEY_ICONS[key.toLowerCase()];
         if (glyph) {
-          // Trusted markup from the icon registry; the key name never is.
           icon.innerHTML = iconMarkup(glyph);
         } else {
           icon.textContent = key.toUpperCase();

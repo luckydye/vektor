@@ -8,12 +8,6 @@ interface Props {
   onUpdateShow?: (value: boolean) => void;
 }
 
-/**
- * The three gestures, in the order someone meets them.
- *
- * `scripts/record-onboarding.ts` films the clips this references from the real
- * sidebar; a caption stays one sentence because the clip is the explanation.
- */
 const STEPS = [
   {
     clip: "categories",
@@ -39,12 +33,6 @@ export function DocumentOrganizationTour(props: Props) {
   const step = createMemo(() => STEPS[index()]);
   const isLast = createMemo(() => index() === STEPS.length - 1);
 
-  /**
-   * Whether the clips play themselves.
-   *
-   * Read after mount because the server has no `matchMedia`; reduced motion gets
-   * the same clips with controls instead of a loop.
-   */
   const [autoplay, setAutoplay] = createSignal(true);
   onMount(() => {
     setAutoplay(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -101,8 +89,7 @@ export function DocumentOrganizationTour(props: Props) {
         </div>
       }
     >
-      {/* Keyed so a step change replaces the element, restarting the clip from its
-          first frame instead of resuming the previous one. */}
+      {}
       <Show when={step()} keyed>
         {(current) => (
           <div class="flex flex-col gap-3">
@@ -117,7 +104,6 @@ export function DocumentOrganizationTour(props: Props) {
               controls={!autoplay()}
               preload="auto"
               playsinline
-              // Autoplay is refused for anything audible; these have no audio track.
               ref={(element) => {
                 element.muted = true;
               }}

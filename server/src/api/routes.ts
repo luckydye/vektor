@@ -89,26 +89,16 @@ import * as wellKnownVektor from "./routes/well-known/vektor.ts";
 import type { ApiRouteModule } from "./server/types.ts";
 
 export interface ApiRoute {
-  /** Bracket-parameter path pattern, e.g. `/api/v1/spaces/[spaceId]`. */
   pattern: string;
   module: ApiRouteModule;
 }
 
-/**
- * The HTTP routes every target serves; a target may add its own, as git does.
- * The router sorts by specificity so order here does not matter — static
- * segments beat params, params beat catch-alls.
- * Files under `routes/` are laid out flat: the pattern below is the only thing
- * that decides a URL, so a new route is a new file plus an entry here.
- */
 export const apiRoutes: ApiRoute[] = [
   { pattern: "/.well-known/vektor", module: wellKnownVektor },
   { pattern: "/.well-known/jwks.json", module: wellKnownJwks },
 
   { pattern: "/api/auth/[...all]", module: authAll },
 
-  // Outside /api/v1: this is the MCP endpoint, and clients that speak MCP
-  // expect to find it at a fixed, version-free path.
   { pattern: "/api/mcp", module: mcp },
 
   { pattern: "/api/v1/auth/cli", module: authCli },
@@ -286,11 +276,9 @@ export const apiRoutes: ApiRoute[] = [
     module: workflowSchedule,
   },
 
-  // The caller's own tokens, so nothing in the path identifies whose they are.
   { pattern: "/api/v1/access-tokens", module: personalAccessTokens },
   { pattern: "/api/v1/access-tokens/[tokenId]", module: personalAccessToken },
 
-  // The instance's own API description, served where a client looks for it.
   { pattern: "/api/v1/openapi.json", module: openapi },
 
   { pattern: "/api/v1/proxy-media", module: proxyMedia },

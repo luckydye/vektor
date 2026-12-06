@@ -1,11 +1,6 @@
 import { marked } from "marked";
 import { sanitizeDocumentHtml } from "#utils/html.ts";
 
-// Custom renderer so task lists produce TipTap-compatible markup:
-//   <ul data-type="taskList">
-//   <li data-type="taskItem" data-checked="true/false"><p>text</p></li>
-// Plain list items within a task list are also wrapped in <p> so TipTap
-// can parse them (its TaskItem schema requires 'paragraph block*' content).
 function wrapInParagraph(content: string): string {
   if (/^<(p|ul|ol|h[1-6]|blockquote|pre|div)\b/.test(content)) return content;
   const blockStart = content.search(/<(ul|ol|p|h[1-6]|blockquote|pre|div)\b/);
@@ -31,8 +26,6 @@ marked.use({
     list(token) {
       const isTaskList = !token.ordered && token.items.some((i) => i.task);
       if (!isTaskList) return false;
-      // All items in a task list become taskItems — plain items get data-checked="false".
-      // Mixed lists with plain <li> inside a taskList cause TipTap to split on save.
       const parser = (this as { parser: { parse(t: unknown): string } }).parser;
       const body = token.items
         .map((item) => {
@@ -69,7 +62,6 @@ export function getMimeType(contentType: string | null): string | null {
   return contentType.split(";")[0]?.trim().toLowerCase() || null;
 }
 
-/** Converts Markdown when requested, then sanitizes the submitted HTML. */
 export function prepareDocumentContent(
   content: string,
   contentType: string | null,

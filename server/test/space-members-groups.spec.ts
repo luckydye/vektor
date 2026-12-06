@@ -61,16 +61,12 @@ const spaceGroup = `space-team-${run}`;
 const categoryGroup = `category-team-${run}`;
 const outsideGroup = `outsiders-${run}`;
 
-// The owner is in neither team: the members list must not be limited to the
-// caller's own group.
 let owner: { id: string; name: string; token: string };
 let spaceGroupMember: { id: string; name: string };
 let categoryGroupMember: { id: string; name: string };
 let outsider: { id: string; name: string };
 
 beforeAll(async () => {
-  // A file-backed auth DB (not VEKTOR_IN_MEMORY_DB): assignUserToGroup runs in
-  // this process and must write the same `user` table the server reads.
   serverProcess = startTestServer(PORT, {
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "space-members-groups-test-secret",

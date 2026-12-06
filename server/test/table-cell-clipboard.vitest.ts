@@ -4,11 +4,6 @@ import { CellSelection } from "@tiptap/pm/tables";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * Cutting and pasting a whole row or column has to beat the table package's own
- * clipboard handling, which overwrites cell contents in place. That comes down
- * to plugin precedence, so it is worth a test rather than a reading of the code.
- */
 
 let editor: Editor | null = null;
 
@@ -39,7 +34,6 @@ function clipboardEvent(): ClipboardEvent {
   } as unknown as ClipboardEvent;
 }
 
-/** Cell positions per row, in document order. */
 function cellPositions(view: Editor) {
   const rows: number[][] = [];
   view.state.doc.descendants((node, pos) => {
@@ -93,7 +87,6 @@ function paste(view: Editor, clipboard: { event: ClipboardEvent; slice: Slice })
   );
 }
 
-/** The caret in the first cell of the given row. */
 function caretIn(view: Editor, row: number, column = 0) {
   view.commands.setTextSelection(cellPositions(view)[row][column] + 2);
 }

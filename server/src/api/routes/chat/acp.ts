@@ -40,8 +40,6 @@ import { agentRunners } from "#runners/runners.ts";
 import { isTimeZone } from "#utils/dateFormat.ts";
 import { mentionsToText } from "#utils/markdown.ts";
 
-// JSON-RPC 2.0 types
-
 type AcpJsonRpcRequest = {
   jsonrpc: "2.0";
   id?: string | number | null;
@@ -56,7 +54,6 @@ const VISION_IMAGE_MEDIA_TYPES = new Set<ChatImageAttachment["mediaType"]>([
   "image/webp",
 ]);
 
-/** Keep the streaming response active across reverse proxies while the agent is quiet. */
 const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
 
 function parseImageAttachments(value: unknown): ChatImageAttachment[] | null {
@@ -125,8 +122,6 @@ function parseChatAttachments(
   return attachments;
 }
 
-// ACP helpers
-
 function tryParseJson(s: string): unknown {
   try {
     return JSON.parse(s);
@@ -161,9 +156,6 @@ function getToolKind(toolName: string): string {
   return "other";
 }
 
-// SSE streaming
-
-/** Sends a JSON-RPC `session/update` notification over SSE. */
 function sendUpdate(
   send: (payload: Record<string, unknown>) => void,
   sessionId: string,
@@ -172,14 +164,6 @@ function sendUpdate(
   send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } });
 }
 
-/**
- * SSE stream of a round's `session/update` notifications: buffered events
- * first if it already started, then live until it ends. The headers go out at
- * once, so a post waiting for the round in progress to finish is not idle.
- *
- * Cancelling the stream (client disconnect) does NOT abort the agent; the round
- * stays alive so the next request can reconnect.
- */
 function createStreamingResponse(
   roundPromise: Promise<ChatRound>,
   requestId: string | number | null,
@@ -261,9 +245,6 @@ function createStreamingResponse(
         const listener = (event: AgentEvent) => sendAgentEvent(event);
 
         try {
-          // Flush the response immediately and keep it active while the model is
-          // thinking or a tool is running. Comment frames are ignored by SSE
-          // clients but prevent nginx from treating the upstream as idle.
           controller.enqueue(encoder.encode(": connected\n\n"));
           heartbeat = setInterval(() => {
             if (closed) return;
@@ -277,7 +258,6 @@ function createStreamingResponse(
           (heartbeat as { unref?: () => void }).unref?.();
 
           round = await roundPromise;
-          // Replay buffered events to late-joining clients.
           for (const event of round.events) {
             sendAgentEvent(event);
           }
@@ -318,29 +298,21 @@ function createStreamingResponse(
           closed = true;
           try {
             controller.close();
-          } catch {
-            // Client disconnected.
-          }
+          } catch {}
         }
       },
-      cancel() {
-        // Keep the round alive so a reload can reconnect to it.
-      },
+      cancel() {},
     }),
     {
       headers: {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache, no-transform",
-        // nginx buffers chunked upstream responses by default. ACP is a live
-        // SSE stream and cannot set Content-Length like fixed asset responses.
         "X-Accel-Buffering": "no",
         Connection: "keep-alive",
       },
     },
   );
 }
-
-// Request handling
 
 function requireStringParam(params: Record<string, unknown>, name: string): string {
   const value = params[name];
@@ -374,7 +346,6 @@ function oneOf<T extends string>(
   return value as T;
 }
 
-/** Fails unless `userId` may run agents on `node`, and it offers `agent`. */
 async function requireNodeAgent(
   platform: Platform,
   spaceId: string,
@@ -394,7 +365,6 @@ async function requireNodeAgent(
   return agent;
 }
 
-/** `session/new`: a private session, a bot's channel, or a thread in one. */
 async function newSession(
   platform: Platform,
   credentials: Parameters<typeof authenticateChatCaller>[1],
@@ -434,7 +404,6 @@ async function newSession(
     if (!root?.visible) {
       throw badRequestResponse("params.threadRootSeq must be a message in the channel");
     }
-    // One thread per message: replying again continues it.
     const existing = (await listThreads(store, parent.id)).find(
       (thread) => thread.threadRootSeq === rootSeq,
     );
@@ -503,7 +472,6 @@ async function newSession(
     userId,
     Permission.EDITOR,
   );
-  // Whoever may post runs commands on the node, so only editors may.
   const access: ChatAccess = node
     ? "editor"
     : oneOf<ChatAccess>(params, "access", ["viewer", "editor"], "editor");
@@ -528,12 +496,6 @@ async function newSession(
   return channel.id;
 }
 
-/**
- * Agent sessions over the Agent Client Protocol
- *
- * @tag AI
- * @jobToken
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

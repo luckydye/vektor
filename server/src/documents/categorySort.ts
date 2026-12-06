@@ -1,8 +1,3 @@
-/**
- * How the sidebar orders the documents listed under a category.
- *
- * Free of the client's i18n, as the server imports it to validate a category.
- */
 export const CATEGORY_DOCUMENT_SORTS = ["alphanumeric", "updated", "created"] as const;
 
 export type CategoryDocumentSort = (typeof CATEGORY_DOCUMENT_SORTS)[number];
@@ -23,10 +18,6 @@ interface SortableDocument {
 
 const timestamp = (value: Date | string) => new Date(value).getTime() || 0;
 
-/**
- * A comparator for `sort`: newest first for the time-based sorts, falling back
- * to the title so documents sharing a timestamp keep a stable order.
- */
 export function categoryDocumentComparator<T extends SortableDocument>(
   sort: CategoryDocumentSort | undefined,
   title: (document: T) => string,
@@ -47,15 +38,9 @@ export function categoryDocumentComparator<T extends SortableDocument>(
   }
 }
 
-/**
- * Reads `documentSort` and `documentLimit` from a request body. Null or an
- * absent field clears the setting; anything else invalid is an error message.
- */
 export function parseCategoryDocumentListing(
   body: Record<string, unknown>,
-):
-  | { documentSort?: CategoryDocumentSort; documentLimit?: number }
-  | { error: string } {
+): { documentSort?: CategoryDocumentSort; documentLimit?: number } | { error: string } {
   const { documentSort, documentLimit } = body;
 
   if (documentSort != null && !isCategoryDocumentSort(documentSort)) {

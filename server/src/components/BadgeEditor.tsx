@@ -6,23 +6,15 @@ import { ColorPickerPanel } from "./ColorPickerPanel.tsx";
 import { Icon } from "./Icon.tsx";
 
 interface Props {
-  /** The badge as it will show, rendered at 44px. */
   preview: JSX.Element;
-  /** An uploaded image as a data URL, or empty. */
   image: string;
   onUpdateImage?: (value: string) => void;
-  /** Short text shown instead of an image, for badges that offer it. */
   text?: { value: string; placeholder: string; onUpdate: (value: string) => void };
   color: string;
-  /** Offers a "No color" choice below the picker. */
   allowTransparent?: boolean;
   onUpdateColor?: (value: string) => void;
 }
 
-/**
- * A badge preview that opens one popover for everything the badge is made of:
- * its text or uploaded image, and its colour.
- */
 export function BadgeEditor(props: Props) {
   const t = useTranslation();
   const [imageError, setImageError] = createSignal("");

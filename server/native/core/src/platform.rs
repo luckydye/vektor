@@ -246,7 +246,6 @@ impl CorePlatform {
         })
     }
 
-    /// Release JS callbacks before the JS environment tears down.
     #[napi]
     pub fn shutdown(&self) {
         self.sink.abort();
@@ -286,7 +285,6 @@ impl CorePlatform {
         ))
     }
 
-    /// Drop every object in a space database, releasing its storage.
     #[napi]
     pub async fn wipe_space(&self, location: String) -> Result<()> {
         let location: LocationInput = serde_json::from_str(&location)
@@ -297,8 +295,6 @@ impl CorePlatform {
             .map_err(napi_err)
     }
 
-    /// Inspect a database's metadata without creating or migrating it.
-    /// Returns `{ status: "empty" | "space" | "foreign", space?: Space }`.
     #[napi]
     pub async fn inspect_space(&self, location: String) -> Result<String> {
         let location: LocationInput = serde_json::from_str(&location)

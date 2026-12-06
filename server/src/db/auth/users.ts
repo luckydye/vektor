@@ -4,7 +4,6 @@ import { many } from "#db/client/query.ts";
 import { user } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/** Resolve account IDs from email addresses. Matching is case-insensitive. */
 export async function getUserIdsByEmail(
   platform: Platform,
   emails: string[],

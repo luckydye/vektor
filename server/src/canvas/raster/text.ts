@@ -1,9 +1,3 @@
-/**
- * Text for the server: the bundled faces read from disk, and markdown turned
- * into the layout engine's blocks the way the client's rich-text path styles
- * them, so measured and drawn text matches what the canvas paints.
- */
-
 import { type Token, type Tokens, marked } from "marked";
 import boldPath from "#assets/fonts/Inter-Bold.ttf" with { type: "file" };
 import boldItalicPath from "#assets/fonts/Inter-BoldItalic.ttf" with { type: "file" };
@@ -33,7 +27,6 @@ const FONT_PATHS: Record<FontFace, string> = {
 
 let fonts: Map<FontFace, Font> | null = null;
 
-/** Every face, parsed once per process. */
 export async function serverFonts(): Promise<ReadonlyMap<FontFace, Font>> {
   if (fonts) return fonts;
   const loaded = new Map<FontFace, Font>();
@@ -48,7 +41,6 @@ export interface MarkdownTheme {
   size: number;
   color: string;
   align?: "start" | "center" | "end";
-  /** Space above a paragraph after another block, in em, as `RichTextTheme.paragraphGap`. */
   paragraphGap?: number;
 }
 
@@ -59,16 +51,28 @@ function inlineRuns(tokens: readonly Token[], style: TextStyle, runs: TextRun[])
   for (const token of tokens) {
     switch (token.type) {
       case "strong":
-        inlineRuns((token as Tokens.Strong).tokens, { ...style, face: style.face === "italic" ? "boldItalic" : "bold" }, runs);
+        inlineRuns(
+          (token as Tokens.Strong).tokens,
+          { ...style, face: style.face === "italic" ? "boldItalic" : "bold" },
+          runs,
+        );
         break;
       case "em":
-        inlineRuns((token as Tokens.Em).tokens, { ...style, face: style.face === "bold" ? "boldItalic" : "italic" }, runs);
+        inlineRuns(
+          (token as Tokens.Em).tokens,
+          { ...style, face: style.face === "bold" ? "boldItalic" : "italic" },
+          runs,
+        );
         break;
       case "del":
         inlineRuns((token as Tokens.Del).tokens, { ...style, strike: true }, runs);
         break;
       case "link":
-        inlineRuns((token as Tokens.Link).tokens, { ...style, color: "#2563eb", underline: true }, runs);
+        inlineRuns(
+          (token as Tokens.Link).tokens,
+          { ...style, color: "#2563eb", underline: true },
+          runs,
+        );
         break;
       case "codespan":
         runs.push({
@@ -94,7 +98,6 @@ function inlineRuns(tokens: readonly Token[], style: TextStyle, runs: TextRun[])
   }
 }
 
-/** Markdown as blocks, styled like the canvas editor's stylesheet at `theme.size`. */
 export function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBlock[] {
   const blocks: TextBlock[] = [];
   const base: TextStyle = { face: "regular", size: theme.size, color: theme.color };
@@ -108,7 +111,11 @@ export function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBloc
     for (const token of tokens) {
       if (token.type === "heading") {
         const heading = token as Tokens.Heading;
-        const style = { ...base, face: "bold" as const, size: theme.size * HEADINGS[heading.depth - 1] };
+        const style = {
+          ...base,
+          face: "bold" as const,
+          size: theme.size * HEADINGS[heading.depth - 1],
+        };
         const runs: TextRun[] = [];
         inlineRuns(heading.tokens, style, runs);
         blocks.push({ kind: "text", runs, spacing: spacing(indent, 1.2) });
@@ -117,8 +124,15 @@ export function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBloc
         const inline = (token as Tokens.Paragraph).tokens;
         if (inline?.length) inlineRuns(inline, base, runs);
         else runs.push({ text: (token as Tokens.Text).text, style: base });
-        const gap = token.type === "paragraph" && depth === 0 ? (theme.paragraphGap ?? 0) * theme.size : 0;
-        blocks.push({ kind: "text", runs, spacing: { ...spacing(indent), marginTop: gap } });
+        const gap =
+          token.type === "paragraph" && depth === 0
+            ? (theme.paragraphGap ?? 0) * theme.size
+            : 0;
+        blocks.push({
+          kind: "text",
+          runs,
+          spacing: { ...spacing(indent), marginTop: gap },
+        });
       } else if (token.type === "list") {
         const list = token as Tokens.List;
         let number = typeof list.start === "number" ? list.start : 1;
@@ -137,7 +151,12 @@ export function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBloc
       } else if (token.type === "code") {
         blocks.push({
           kind: "text",
-          runs: [{ text: (token as Tokens.Code).text, style: { ...base, face: "mono", size: theme.size * 0.9 } }],
+          runs: [
+            {
+              text: (token as Tokens.Code).text,
+              style: { ...base, face: "mono", size: theme.size * 0.9 },
+            },
+          ],
           spacing: spacing(indent),
           box: { color: "rgba(15, 23, 42, 0.08)", padding: 8, radius: 4 },
           preserve: true,
@@ -146,10 +165,15 @@ export function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBloc
         const before = blocks.length;
         walk((token as Tokens.Blockquote).tokens, indent + 12, depth);
         for (const block of blocks.slice(before)) {
-          if (block.kind === "text") block.bar = { color: "rgba(15, 23, 42, 0.16)", width: 3 };
+          if (block.kind === "text")
+            block.bar = { color: "rgba(15, 23, 42, 0.16)", width: 3 };
         }
       } else if (token.type === "hr") {
-        blocks.push({ kind: "rule", color: "rgba(15, 23, 42, 0.16)", spacing: spacing(indent, 1) });
+        blocks.push({
+          kind: "rule",
+          color: "rgba(15, 23, 42, 0.16)",
+          spacing: spacing(indent, 1),
+        });
       } else if (token.type === "table") {
         const table = token as Tokens.Table;
         for (const row of [table.header, ...table.rows]) {
@@ -158,7 +182,12 @@ export function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBloc
             inlineRuns(cell.tokens, base, runs);
             return runs;
           });
-          blocks.push({ kind: "row", cells, border: "rgba(15, 23, 42, 0.16)", spacing: spacing(indent) });
+          blocks.push({
+            kind: "row",
+            cells,
+            border: "rgba(15, 23, 42, 0.16)",
+            spacing: spacing(indent),
+          });
         }
       }
     }
@@ -180,7 +209,6 @@ export function layoutMarkdown(
   });
 }
 
-/** One plain line in one style, such as a frame title or a connector label. */
 export function layoutLine(
   text: string,
   style: TextStyle,
@@ -188,7 +216,13 @@ export function layoutLine(
   maxWidth = Number.POSITIVE_INFINITY,
 ): TextLayout {
   return layoutText(
-    [{ kind: "text", runs: [{ text, style }], spacing: { marginTop: 0, marginBottom: 0, indent: 0, lineHeight: 1.2 } }],
+    [
+      {
+        kind: "text",
+        runs: [{ text, style }],
+        spacing: { marginTop: 0, marginBottom: 0, indent: 0, lineHeight: 1.2 },
+      },
+    ],
     faces,
     { width: maxWidth, imageAspect: () => null },
   );

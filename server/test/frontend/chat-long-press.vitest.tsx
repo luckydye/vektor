@@ -3,10 +3,6 @@ import type { AIChatMessage } from "#api/client.ts";
 import { AIChatMessages } from "#components/AIChatMessages.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * On touch, holding a finger on a message opens its actions — the ones a mouse
- * finds in the hover toolbar — and a finger that moves first is scrolling.
- */
 
 const messages: AIChatMessage[] = [
   { role: "user", content: "Find me a workshop", timestamp: 1, seq: 1, authorId: "user_1" },
@@ -21,7 +17,6 @@ afterEach(async () => {
   host?.remove();
   dispose = undefined;
   host = undefined;
-  // The popover removes its body-level portal 150ms after it is hidden.
   await new Promise((resolve) => setTimeout(resolve, 200));
 });
 
@@ -48,7 +43,6 @@ function mount() {
   return { onRevert, onOpenThread };
 }
 
-/** The row drawing `text`, which the touch handlers sit on. */
 function rowOf(text: string): HTMLElement {
   const content = [...document.querySelectorAll<HTMLElement>(".markdown-content")].find(
     (element) => element.textContent?.includes(text),
@@ -58,7 +52,6 @@ function rowOf(text: string): HTMLElement {
   return row;
 }
 
-/** A touch event at a point; happy-dom has no `Touch` to build one from. */
 function touch(type: string, target: HTMLElement, x: number, y: number): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const points = type === "touchend" ? [] : [{ clientX: x, clientY: y, target }];
@@ -67,7 +60,6 @@ function touch(type: string, target: HTMLElement, x: number, y: number): Event {
   return event;
 }
 
-/** The actions the open menu offers, by label. */
 function menuItems(): Map<string, HTMLButtonElement> {
   const items = document.querySelectorAll<HTMLButtonElement>("a-list-item button");
   return new Map([...items].map((button) => [button.textContent?.trim() ?? "", button]));
@@ -75,7 +67,6 @@ function menuItems(): Map<string, HTMLButtonElement> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Whether the menu is shown: its sheet, portalled to the body, is enabled. */
 const menuOpen = () => document.querySelector(".popover-sheet[enabled]") !== null;
 
 describe("long-press message menu", () => {
@@ -87,7 +78,6 @@ describe("long-press message menu", () => {
     await wait(600);
     const lifted = touch("touchend", row, 40, 40);
 
-    // The lifted finger must not click through and close the menu again.
     expect(lifted.defaultPrevented).toBe(true);
     expect(menuOpen()).toBe(true);
     expect([...menuItems().keys()]).toEqual([
@@ -98,7 +88,6 @@ describe("long-press message menu", () => {
 
     menuItems().get("Edit from here")?.click();
     expect(onRevert).toHaveBeenCalledWith(1);
-    // The portal reflects its state on its next update.
     await wait(50);
     expect(menuOpen()).toBe(false);
   });
@@ -111,7 +100,6 @@ describe("long-press message menu", () => {
     await wait(600);
     touch("touchend", row, 40, 40);
 
-    // Not the viewer's own message, so it cannot be rewound to.
     expect([...menuItems().keys()]).toEqual(["Copy text", "Reply in thread"]);
   });
 

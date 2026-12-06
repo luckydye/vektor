@@ -11,13 +11,6 @@ import {
   type VektorMcpConfig,
 } from "./tools.ts";
 
-/**
- * The agent's JavaScript tool: a Boa VM (the same runtime as workflows) with a
- * small, explicit API. One VM lives for the whole chat/thread, so calls do not
- * pay to rebuild the context or re-evaluate the prelude. The VM is created
- * lazily on the first call and disposed with its session.
- */
-
 const CODE_PRELUDE = `${RUNTIME_PRELUDE}
 (() => {
   const g = globalThis;
@@ -110,12 +103,6 @@ const CODE_PRELUDE = `${RUNTIME_PRELUDE}
 })();
 `;
 
-/**
- * The resident guest loop. Each tool call sends it one task; it evaluates the
- * task's code in the same global context, then hands the result back. The loop
- * itself waits in `nextTask`, which is a normal host call and therefore costs
- * nothing while the chat is idle.
- */
 const DISPATCHER = String.raw`
 while (true) {
   const task = await __hostCall("__codeTask");
@@ -132,14 +119,10 @@ while (true) {
 return { stopped: true };
 `;
 
-/** Collected for error messages; only a tail of this reaches the model. */
 const MAX_COLLECTED_LOG_CHARS = 100_000;
-/** The model gets a bounded result, never the whole payload. */
 const MAX_RESULT_CHARS = 4_000;
 const MAX_MODEL_LOG_CHARS = 4_000;
-/** A single script's wall clock; the VM stays alive between calls. */
 const EVAL_TIMEOUT_MS = 60_000;
-/** How long an unused chat keeps its warm VM. */
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 export type CodeResult = { logs: string[]; result: unknown; hint?: string };
@@ -155,7 +138,6 @@ type PendingEval = {
   reject: (error: Error) => void;
 };
 
-/** Bytes cross the JSON host-call bridge as a one-key envelope. */
 function decodeBytes(value: unknown): unknown {
   if (
     value &&
@@ -194,11 +176,6 @@ function withLogs(message: string, logs: string[]): string {
   return `${message}\n\nConsole:\n${tail}`;
 }
 
-/**
- * A large result stays out of the model context. The preview shows the shape
- * and the start; the caller can write the full value to a file and read it in
- * parts if it needs all of it.
- */
 function summarizeResult(value: unknown): unknown {
   const json = stringify(value);
   if (json.length <= MAX_RESULT_CHARS) return value;
@@ -224,7 +201,6 @@ export class CodeVm {
 
   #native: NativeExecAddon | null = null;
   #vmId: number | null = null;
-  /** Bumped when a VM is discarded, so a dying thread's events are ignored. */
   #generation = 0;
   #taskCallId: string | null = null;
   #queuedTask: { code: string; input: unknown } | null = null;
@@ -246,7 +222,6 @@ export class CodeVm {
           String(name),
           args ?? {},
         );
-        // An image belongs in the conversation, not as a base64 blob in the VM.
         if (isToolImage(result)) {
           return { kind: result.kind, key: result.key, description: result.description };
         }
@@ -470,8 +445,6 @@ export class CodeVm {
     const { callId, name } = event;
     if (!callId || !name || !this.#native || this.#vmId === null) return;
 
-    // The dispatcher's own calls. They are handled before user capabilities so
-    // code cannot replace them.
     if (name === "__codeTask") {
       const task = this.#queuedTask;
       this.#queuedTask = null;
@@ -494,9 +467,6 @@ export class CodeVm {
       return;
     }
 
-    // A capability can outlive its VM (a slow fetch, a sleep). Resolve only if
-    // the VM that asked is still the current one; another VM's call ids are
-    // unrelated.
     const vmId = this.#vmId;
     const generation = this.#generation;
     void (async () => {

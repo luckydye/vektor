@@ -1,9 +1,3 @@
-/**
- * The Discord bot: one Gateway connection per bot token, shared by every space
- * with the `discord` extension enabled and that token as its `DISCORD_BOT_TOKEN`
- * secret. It answers @mentions and DMs with an agent working across those spaces.
- */
-
 import { type Attribution, appPrincipal } from "#acl/apps.ts";
 import { runAgentInWorker } from "#agent/agent.ts";
 import { type AgentSpace, uploadFile } from "#agent/tools.ts";
@@ -21,22 +15,16 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const DISCORD_EXTENSION_ID = "discord";
-// In every space, the bot acts as this principal with that space's grants.
 const DISCORD_BOT_PRINCIPAL = appPrincipal(DISCORD_EXTENSION_ID);
 export const DISCORD_BOT_TOKEN_SECRET = "DISCORD_BOT_TOKEN";
 const RECONCILE_INTERVAL_MS = 30_000;
 const DISCORD_API = "https://discord.com/api/v10";
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
-// GUILD_MESSAGES | DIRECT_MESSAGES. Mentions and DMs carry their content without the privileged intent.
 const INTENTS = (1 << 9) | (1 << 12);
-// Authentication failed, or intents/shards the bot may not use: reconnecting cannot help.
 const FATAL_CLOSE_CODES = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
 const MAX_MESSAGE_LENGTH = 2000;
-// Earlier messages of the channel the agent sees: the conversation lives in Discord, not in Vektor.
 const HISTORY_LIMIT = 30;
-// Channels whose recent messages are kept in memory, least recently answered dropped first.
 const MAX_CACHED_CHANNELS = 200;
-// Arguments that say what a tool call was about, most telling first.
 const KEY_ARGUMENTS = [
   "query",
   "documentId",
@@ -55,7 +43,6 @@ const IMAGE_MEDIA_TYPES = new Set<string>([
   "image/webp",
 ]);
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-// Discord's attachment links expire after a day; older images are left out rather than refetched.
 const MAX_IMAGE_AGE_MS = 12 * 60 * 60 * 1000;
 const DISCORD_EPOCH = 1420070400000n;
 
@@ -81,7 +68,6 @@ interface GatewayPayload {
   t: string | null;
 }
 
-/** Splits `text` into Discord-sized messages, preferring line breaks. */
 export function splitDiscordMessage(text: string): string[] {
   const parts: string[] = [];
   let rest = text;
@@ -95,10 +81,6 @@ export function splitDiscordMessage(text: string): string[] {
   return parts;
 }
 
-/**
- * Sends one Discord API request as the bot with `botToken`, returning the
- * parsed body. Discord is a fixed endpoint, so the bare `fetch` is safe here.
- */
 async function discordRequest(
   botToken: string,
   method: "GET" | "POST",
@@ -116,10 +98,6 @@ async function discordRequest(
   return res.status === 204 ? null : await res.json();
 }
 
-/**
- * Sends `text` to a Discord user as a direct message from the bot whose token
- * is `botToken`. Long text is split like any other reply.
- */
 export async function sendDiscordDirectMessage(
   botToken: string,
   recipientId: string,
@@ -131,13 +109,11 @@ export async function sendDiscordDirectMessage(
   for (const content of splitDiscordMessage(text)) {
     await discordRequest(botToken, "POST", `/channels/${channel.id}/messages`, {
       content,
-      // A message to the owner must never ping @everyone or arbitrary users.
       allowed_mentions: { parse: [] },
     });
   }
 }
 
-/** The images of `message` a model can look at. */
 function imageAttachments(message: DiscordMessage) {
   return (message.attachments ?? []).filter(
     (attachment) =>
@@ -146,11 +122,6 @@ function imageAttachments(message: DiscordMessage) {
   );
 }
 
-/**
- * Downloads the images of `message`, when it is recent enough for its links to
- * still work, and uploads them to `space` so the agent can place them by URL.
- * Uploads are content-addressed: the same image seen again lands on the same file.
- */
 async function messageImages(
   platform: Platform,
   space: AgentSpace,
@@ -173,12 +144,10 @@ async function messageImages(
   );
 }
 
-/** Whether snowflake `a` is older than `b`; ids are time-ordered. */
 function isBefore(a: string, b: string): boolean {
   return BigInt(a) < BigInt(b);
 }
 
-/** `fresher` and `older` as one list by id, oldest first, keeping the fresher copy and the newest few. */
 export function mergeMessages(
   older: DiscordMessage[],
   fresher: DiscordMessage[],
@@ -189,10 +158,6 @@ export function mergeMessages(
     .slice(-2 * HISTORY_LIMIT);
 }
 
-/**
- * One Discord subtext line naming the tools a turn called, so later turns read
- * back what it did; results are not kept, the agent calls again for those.
- */
 export function toolFooter(messages: ChatMessage[], spaces: AgentSpace[]): string | null {
   const calls = messages.flatMap((message) =>
     (message.tool_calls ?? []).map((call) => {
@@ -211,10 +176,6 @@ export function toolFooter(messages: ChatMessage[], spaces: AgentSpace[]): strin
   return `-# ${footer.length > MAX_FOOTER_LENGTH ? `${footer.slice(0, MAX_FOOTER_LENGTH)}…` : footer}`;
 }
 
-/**
- * The model connection of the person behind a message, from the first space
- * where they linked Discord and picked a model; null runs on the instance's.
- */
 async function linkedAIProvider(
   platform: Platform,
   spaces: Array<{ id: string; linkedUserId: string | null }>,
@@ -227,7 +188,6 @@ async function linkedAIProvider(
   return null;
 }
 
-/** What the agent is told about where it is: Discord, and the spaces it can act in. */
 function discordContext(spaces: AgentSpace[]): string {
   const where =
     "These messages come from a Discord channel, each prefixed with its author. Your reply is posted there, so use Discord markdown. A last line starting with -# in your earlier replies lists the tools you called that turn; call them again if you need their results. " +
@@ -238,10 +198,6 @@ function discordContext(spaces: AgentSpace[]): string {
   return `${where} You work in these Vektor spaces; pass a tool's \`space\` to pick one, the first is the default:\n${list}`;
 }
 
-/**
- * Connects a bot token and keeps it connected; returns the function that stops it.
- * `spaces` is read per message, so spaces joining or leaving take effect at once.
- */
 export function connectDiscordBot(
   platform: Platform,
   botToken: string,
@@ -265,7 +221,6 @@ export function connectDiscordBot(
     for (const [index, content] of splitDiscordMessage(text).entries()) {
       await discord("POST", `/channels/${message.channel_id}/messages`, {
         content,
-        // The agent's text must never ping @everyone or arbitrary users.
         allowed_mentions: { parse: [] },
         ...(index === 0 ? { message_reference: { message_id: message.id } } : {}),
       });
@@ -281,7 +236,6 @@ export function connectDiscordBot(
     return `@${message.author.username}:${text ? ` ${text}` : ""}`;
   }
 
-  /** `message` as the agent reads it, with its images and the URLs they were uploaded to in `space`. */
   async function userMessage(
     space: AgentSpace,
     message: DiscordMessage,
@@ -297,10 +251,6 @@ export function connectDiscordBot(
     };
   }
 
-  /**
-   * Recent messages per channel, kept current from gateway events so a turn
-   * need not refetch them. Fetched once per channel; Discord stays the source of truth.
-   */
   const channels = new Map<
     string,
     { messages: DiscordMessage[]; loaded: Promise<void> }
@@ -313,7 +263,6 @@ export function connectDiscordBot(
       channels.set(channelId, cached);
       return cached;
     }
-    // Created before the fetch returns, so events arriving meanwhile are merged, not lost.
     const entry = { messages: [] as DiscordMessage[], loaded: Promise.resolve() };
     entry.loaded = discord(
       "GET",
@@ -332,7 +281,6 @@ export function connectDiscordBot(
     return entry;
   }
 
-  /** Applies a gateway message event to its channel, when that channel is cached. */
   function onMessageEvent(type: string, data: DiscordMessage): void {
     const entry = channels.get(data.channel_id);
     if (!entry) return;
@@ -347,7 +295,6 @@ export function connectDiscordBot(
     }
   }
 
-  /** The channel before `message`, oldest first; other people's text is blank unless it mentions the bot. */
   async function channelHistory(
     space: AgentSpace,
     message: DiscordMessage,
@@ -368,10 +315,6 @@ export function connectDiscordBot(
     return history.filter((entry): entry is ChatMessage => entry !== null);
   }
 
-  /**
-   * Each space with a token crediting this author, as the person they linked
-   * there if any; `linkedUserId` is that person.
-   */
   async function agentSpaces(
     message: DiscordMessage,
   ): Promise<Array<AgentSpace & { linkedUserId: string | null }>> {
@@ -384,7 +327,6 @@ export function connectDiscordBot(
           DISCORD_EXTENSION_ID,
           message.author.id,
         );
-        // Credit only: the bot keeps its own access whoever it answers.
         const attribution: Attribution = {
           app: DISCORD_EXTENSION_ID,
           onBehalfOf: {
@@ -413,7 +355,6 @@ export function connectDiscordBot(
       const spaceList = await agentSpaces(message);
       const [primary] = spaceList;
       if (!primary) throw new Error("No space uses this bot any more");
-      // Only people with a Vektor account behind them get answers.
       if (spaceList.every((space) => !space.linkedUserId)) {
         await reply(
           message,
@@ -421,12 +362,10 @@ export function connectDiscordBot(
         );
         return;
       }
-      // Images land in the default space, where the agent acts unless told otherwise.
       const [history, current] = await Promise.all([
         channelHistory(primary, message),
         userMessage(primary, message, line),
       ]);
-      // Pays with the author's own model connection where they linked Discord.
       const provider = await linkedAIProvider(platform, spaceList);
       const result = await runAgentInWorker(platform, {
         chatId: `discord-${message.channel_id}`,
@@ -457,7 +396,6 @@ export function connectDiscordBot(
     }
   }
 
-  // One turn at a time per channel, so each turn sees the replies before it.
   const queues = new Map<string, Promise<void>>();
   function enqueue(message: DiscordMessage, line: string): void {
     const key = message.channel_id;
@@ -479,7 +417,6 @@ export function connectDiscordBot(
       };
       session = { id: ready.session_id, resumeUrl: ready.resume_gateway_url };
       botId = ready.user.id;
-      // A fresh session missed whatever happened while disconnected.
       channels.clear();
       appLogger.info("Discord bot connected", {
         bot: ready.user.username,
@@ -503,7 +440,6 @@ export function connectDiscordBot(
     if (line) enqueue(message, line);
   }
 
-  /** Runs one gateway connection, resuming `session` when set, and resolves with its close code. */
   function connect(): Promise<number> {
     return new Promise((resolve) => {
       const ws = new WebSocket(
@@ -524,7 +460,6 @@ export function connectDiscordBot(
           const interval = (payload.d as { heartbeat_interval: number })
             .heartbeat_interval;
           const beat = () => {
-            // No ack since the last beat means a zombie connection; a non-1000 close keeps the session resumable.
             if (!acknowledged) return ws.close(4000, "Heartbeat not acknowledged");
             acknowledged = false;
             send(1, seq);
@@ -572,7 +507,6 @@ export function connectDiscordBot(
         });
         return;
       }
-      // Discord asks for a 1–5 s pause before identifying again after an invalid session.
       await new Promise((resolve) => setTimeout(resolve, 1000 + Math.random() * 4000));
     }
   })().catch((error) => appLogger.error("Discord bot stopped", { error }));
@@ -583,19 +517,16 @@ export function connectDiscordBot(
   };
 }
 
-/** A space's bot token, and the secret version it was read from. */
 interface SpaceBotToken {
   secretUpdatedAt: number;
   botToken: string;
 }
 
 const spaceTokens = new Map<string, SpaceBotToken>();
-/** Running connections, by bot token. */
 const connections = new Map<string, () => void>();
 let reconcileTimer: ReturnType<typeof setInterval> | null = null;
 let reconciling = false;
 
-/** The spaces sharing `botToken`, in a stable order so the default space stays put. */
 function spacesUsing(botToken: string): string[] {
   return [...spaceTokens]
     .filter(([, entry]) => entry.botToken === botToken)
@@ -603,7 +534,6 @@ function spacesUsing(botToken: string): string[] {
     .sort();
 }
 
-/** Starts and stops connections so each bot token in use has exactly one. */
 async function reconcileDiscordBots(platform: Platform): Promise<void> {
   if (reconciling) return;
   reconciling = true;
@@ -638,7 +568,6 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
       stop();
       connections.delete(botToken);
     }
-    // Stopped while this pass was reading: starting a bot now would outlive the server.
     if (!reconcileTimer) return;
     for (const botToken of tokens) {
       if (connections.has(botToken)) continue;

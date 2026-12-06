@@ -28,10 +28,6 @@ export const figmaPasteInput: CanvasInputHandler = {
   },
 };
 
-// Pastes a Figma selection: each top-level node becomes its own image shape,
-// laid out to preserve the relative positions and sizes they had in Figma.
-// Returns false when nothing is renderable so the caller can fall back to the
-// OS clipboard's bitmap flavor.
 async function pasteFigmaClipboard(
   html: string,
   at: { x: number; y: number },
@@ -42,13 +38,10 @@ async function pasteFigmaClipboard(
     return { pasted: false, createdIds: [] };
   }
 
-  // Shared scale keeps the frames' relative sizes; clamp the largest so a
-  // screen-sized frame does not paste enormous.
   const maxW = Math.max(...frames.map((f) => f.width));
   const maxH = Math.max(...frames.map((f) => f.height));
   const scale = Math.min(1, 480 / Math.max(1, maxW), 360 / Math.max(1, maxH));
 
-  // World-space bounding box of the whole selection.
   const minX = Math.min(...frames.map((f) => f.x));
   const minY = Math.min(...frames.map((f) => f.y));
   const maxX = Math.max(...frames.map((f) => f.x + f.width));

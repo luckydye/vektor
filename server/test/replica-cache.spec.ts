@@ -38,7 +38,6 @@ function makeDocument(
   };
 }
 
-/** The list endpoint returns metadata without bodies. */
 function listResponse(documents: DocumentWithProperties[]) {
   return {
     documents: documents.map((document) => ({ ...document, content: "" })),
@@ -72,7 +71,6 @@ describe("cached rows", () => {
 
     await api.documents.get("space_1", { limit: 500 });
 
-    // Hydrating a document view from a listing row would render it empty.
     expect(await api.document.getCached("space_1", "document_1")).toBeUndefined();
   });
 
@@ -196,7 +194,6 @@ describe("cached rows", () => {
 
     await api.documents.getByCategories("space_1", ["planning"]);
 
-    // The row exists, but no space listing has been fetched to place it in.
     expect(await api.documents.getCached("space_1")).toBeUndefined();
   });
 
@@ -354,7 +351,6 @@ describe("optimistic rows", () => {
     const failing = api.document.putCode("space_1", "document_1", "<p>Local</p>");
     await requestStarted;
 
-    // A newer server answer owns the row; the rollback must leave it alone.
     served = { ...document, content: "<p>Remote</p>" };
     await api.document.get("space_1", "document_1");
     allowFailure();
@@ -399,8 +395,6 @@ describe("optimistic rows", () => {
 describe("at scale", () => {
   it("reads one category's documents without touching the rest of a large space", async () => {
     const api = client();
-    // Documents that belong to a category the test never reads. Present so a
-    // regression back to a whole-space scan would have real rows to trip over.
     const untouched = Array.from({ length: 200 }, (_, index) =>
       makeDocument({ id: `other_${index}`, properties: { category: "other" } }),
     );
@@ -434,8 +428,6 @@ describe("at scale", () => {
       "document_1",
       "document_2",
     ]);
-    // The 200 unrelated documents are proof this reads the category's own two
-    // rows, not a scan of everything the space holds.
     expect(
       getSpaceSpy.mock.calls.some((call) => call[0] === "document" || call[0] === "property"),
     ).toBe(false);
@@ -469,8 +461,6 @@ describe("at scale", () => {
     expect((await api.document.getCached("space_1", "document_1"))?.properties).toEqual({
       title: "Original",
     });
-    // A regression back to a whole-space read-modify-write would have found
-    // (and could have clobbered) this row while resolving document_1's write.
     expect((await api.document.getCached("space_1", "document_untouched"))?.properties).toEqual(
       { title: "Keep me", tag: "keep" },
     );
@@ -478,7 +468,6 @@ describe("at scale", () => {
 });
 
 describe("a document's children", () => {
-  /** The list endpoint, one page of a `parentId` walk. */
   function childrenPage(
     documents: DocumentWithProperties[],
     nextCursor: string | null = null,
@@ -500,7 +489,6 @@ describe("a document's children", () => {
   it("is a miss, not an empty list, before any walk", async () => {
     const api = client();
 
-    // An empty answer here would paint a database that has records as empty.
     expect(await api.documents.getChildrenCached("space_1", "database_1")).toBeUndefined();
   });
 
@@ -574,7 +562,6 @@ describe("a document's children", () => {
 
     await api.documents.getChildren("space_1", "database_1");
 
-    // The sidebar reads that listing; a database's records are not in it.
     expect(await api.documents.getCached("space_1")).toBeUndefined();
   });
 });

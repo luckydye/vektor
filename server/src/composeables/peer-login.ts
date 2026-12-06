@@ -3,7 +3,6 @@ import { authClient } from "./auth-client.ts";
 
 export type { LoginTarget };
 
-/** Asks this instance whether the email signs in here or on a peer. */
 export async function resolveLoginTarget(email: string): Promise<LoginTarget> {
   const response = await fetch("/api/auth/federation/resolve", {
     method: "POST",

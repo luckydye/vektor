@@ -8,7 +8,6 @@ const HTTP_METHODS = new Set([
   "OPTIONS",
 ]);
 
-/** Splits `GET /spaces/:spaceId` in an endpoint heading into a chip and a path. */
 function markMethods(root: ShadowRoot): void {
   for (const code of root.querySelectorAll("h3 > code")) {
     const [method, ...rest] = (code.textContent ?? "").split(" ");
@@ -20,8 +19,6 @@ function markMethods(root: ShadowRoot): void {
     chip.textContent = method;
 
     code.textContent = "";
-    // A heading may also name a second method for the same path (`POST` /
-    // `DELETE …`), which is a chip on its own.
     code.append(chip);
     if (rest.length > 0) code.append(document.createTextNode(rest.join(" ")));
   }
@@ -38,11 +35,6 @@ function addHeadingAnchors(root: ShadowRoot): void {
   }
 }
 
-/**
- * Wide tables scroll inside their own box rather than widening the page. The
- * endpoint index is marked so its method column can be styled as the label it
- * is — every other table's first column is ordinary prose.
- */
 function wrapTables(root: ShadowRoot): void {
   for (const table of root.querySelectorAll("table")) {
     if (table.parentElement?.classList.contains("table-scroll")) continue;
@@ -61,22 +53,15 @@ function copyLabel(button: HTMLButtonElement, label: string, copied: boolean): v
   button.dataset.copied = String(copied);
 }
 
-/**
- * What a code block is, for its panel label. An endpoint's samples come in
- * pairs — the curl call, then what it answers with — which reads better than
- * the bare language does.
- */
 function panelLabel(pre: HTMLPreElement, previousWasRequest: boolean): string {
   const language = pre.getAttribute("data-language") ?? "code";
   if (language === "bash" && (pre.textContent ?? "").trimStart().startsWith("curl")) {
     return "Request";
   }
-  // A block of status line and headers is an answer wherever it appears.
   if (language === "http") return "Response";
   return previousWasRequest ? "Response" : language;
 }
 
-/** Gives every fenced block a label and a copy button. */
 function buildCodePanels(root: ShadowRoot): void {
   let previousWasRequest = false;
 
@@ -105,8 +90,6 @@ function buildCodePanels(root: ShadowRoot): void {
         await navigator.clipboard.writeText(pre.textContent ?? "");
         copyLabel(copy, "Copied", true);
       } catch {
-        // Clipboard access can be refused (insecure origin, denied permission).
-        // Selecting the block leaves the reader one keystroke from the same result.
         const range = document.createRange();
         range.selectNodeContents(pre);
         const selection = getSelection();
@@ -123,15 +106,6 @@ function buildCodePanels(root: ShadowRoot): void {
   }
 }
 
-/**
- * Lays each endpoint out as description beside samples: the heading, its spec
- * bullets and prose on the left, the request/response panels in a column that
- * stays in view while the description scrolls.
- *
- * Only headings carrying a method chip are grouped, so guide pages — whose `h3`s
- * are steps rather than endpoints — keep reading as one column. A paragraph
- * introducing a panel ("Streaming variant:") travels with it as its caption.
- */
 function groupEndpoints(root: ShadowRoot): void {
   const isPanel = (element: Element | undefined) =>
     element?.classList.contains("code-panel") ?? false;
@@ -167,10 +141,6 @@ function groupEndpoints(root: ShadowRoot): void {
   }
 }
 
-/**
- * Anchors inside the shadow root: the document-level handler in DocsLayout sees
- * the host element rather than the link, so in-shadow clicks are handled here.
- */
 function handleAnchorClicks(root: ShadowRoot): void {
   root.addEventListener("click", (event) => {
     const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
@@ -192,7 +162,6 @@ if (shadowRoot) {
   markMethods(shadowRoot);
   addHeadingAnchors(shadowRoot);
   wrapTables(shadowRoot);
-  // Panels first: the two-column pass moves the panels it finds.
   buildCodePanels(shadowRoot);
   groupEndpoints(shadowRoot);
   handleAnchorClicks(shadowRoot);

@@ -80,12 +80,6 @@ export function NewDocumentPicker() {
     navigate(`/new?${query.toString()}`);
   }
 
-  /**
-   * A template is content, not a document kind: picking one leaves the user in
-   * the same empty draft they already started, with the template body written
-   * into it. Nothing is created until they save, and nothing stops them from
-   * adding a second template underneath.
-   */
   async function selectTemplate(template: DocumentTemplate) {
     setVisible(false);
     focusEditor();

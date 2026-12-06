@@ -1,12 +1,3 @@
-/**
- * What a write changed, and who needs to hear about it.
- *
- * Repositories describe the change in their own vocabulary and know nothing
- * about topics; this module owns the mapping from a change to the topics it
- * publishes on. `SpaceChange` is a type, so a repository importing it keeps no
- * runtime dependency on the realtime layer.
- */
-
 import { type RealtimeEventInput, realtimeTopics } from "#realtime/protocol.ts";
 
 export type SpaceChange =
@@ -24,12 +15,6 @@ export type SpaceChange =
   | { kind: "extensions" }
   | { kind: "audit"; event: string; documentId: string };
 
-/**
- * Both topics carry the same payload: the tree renders categories too.
- *
- * `kind` is part of the wire format — clients switch on it — so it is rebuilt
- * here rather than left implicit in the change's discriminator.
- */
 function categoryTopics(
   action: "created" | "updated" | "deleted" | "reordered",
   fields: Record<string, unknown>,
@@ -46,13 +31,8 @@ function categoryTopics(
 
 export const documentLockChangedKind = "document_lock_changed";
 
-/** A repository document's branches moved: a push or a server-side commit published. */
 export const gitRefsUpdatedKind = "git_refs_updated";
 
-/**
- * What a document audit event announces, as the payload's `kind`: the past
- * tense of the change, like `document_created`.
- */
 function documentEventKind(event: string): string {
   switch (event) {
     case "create":
@@ -78,15 +58,6 @@ function documentEventKind(event: string): string {
   }
 }
 
-/**
- * Which audit events reach clients. An event not listed here is recorded in the
- * audit log without any websocket traffic — the empty list is the decision, not
- * an oversight.
- *
- * Document events carry the document they concern, so a realtime trigger can
- * name it: `kind` says what happened and `documentId` what it happened to.
- * Without that a listener only learns that something in the space changed.
- */
 function auditTopics(event: string, docId: string): RealtimeEventInput[] {
   const data = { kind: documentEventKind(event), documentId: docId };
   switch (event) {

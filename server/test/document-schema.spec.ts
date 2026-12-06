@@ -9,17 +9,6 @@ import type { DocNode } from "#documents/schema/specs.ts";
 import { applyDocToFragment } from "#documents/schema/yEncode.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * The content-model gate.
- *
- * `y-prosemirror`'s sync plugin does not report schema-invalid content — it
- * deletes the Y item that carries it. Anything the server writes that the
- * editor's schema would reject therefore disappears the moment a client opens
- * the room, with no error anywhere. So the invariant is not "the parser handles
- * these inputs" but "whatever comes out of it is a document ProseMirror
- * accepts", and it is checked against the real schema for input designed to be
- * as malformed as anything an agent or a paste could produce.
- */
 
 const schema = getSchema(contentExtensions({ spaceId: "space_a", documentId: "doc_a" }));
 
@@ -34,7 +23,6 @@ function encode(fill: (fragment: Y.XmlFragment) => void): Uint8Array {
   return Y.encodeStateAsUpdate(ydoc);
 }
 
-// A small xorshift, so a failure is reproducible from the seed alone.
 function random(seed: number): () => number {
   let state = seed || 1;
   return () => {
@@ -162,13 +150,6 @@ describe("document normalization", () => {
     expectValid(doc, "stray table row");
   });
 
-  /**
-   * `prosemirror-tables` adds cell spans up to build its table map, so a span
-   * that is a string or a zero corrupts the table instead of failing a check:
-   * cells collide, `fixTables` strips spans and pads rows, and every table
-   * interaction throws afterwards. A stored table carries its spans in the
-   * markup, and a table damaged that way is stored with `colspan="0"`.
-   */
   it("reads cell spans as positive integers", () => {
     const cells = (html: string) =>
       htmlToDoc(html).content?.[0]?.content?.[0]?.content?.map((cell) => cell.attrs);
@@ -196,7 +177,6 @@ describe("document normalization", () => {
       type: "doc",
       content: [{ type: "heading", attrs: { level: 9 }, content: [] }],
     };
-    // Round-tripping through HTML is the path a stored document takes.
     expect(htmlToDoc(docToHtml(doc)).content?.[0]?.attrs?.level).toBe(1);
   });
 
@@ -232,7 +212,6 @@ describe("document normalization", () => {
   });
 
   it("leaves unknown markup nested in a content node in place", () => {
-    // The `<div>` here is a task item's content wrapper, not a root-level block.
     const doc = htmlToDoc(
       '<ul data-type="taskList"><li data-type="taskItem"><div><p>a</p></div></li></ul>',
     );

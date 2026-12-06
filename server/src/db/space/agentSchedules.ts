@@ -2,14 +2,8 @@ import { invoke } from "#core/client.ts";
 import { type SpaceStore, wakeSpaceAfterCommit } from "#db/client/store.ts";
 import type { WorkflowSchedule } from "#db/schema/space.ts";
 
-/**
- * Agent triggers are rows of the workflow schedule table that carry a prompt
- * instead of a workflow document: a due time (the cron scheduler claims and
- * fires those) or a realtime topic (the event trigger runner posts their event).
- */
 export type AgentSchedule = WorkflowSchedule & { prompt: string };
 
-/** An agent trigger that watches a realtime topic, with its stored pattern parsed. */
 export type EventTrigger = AgentSchedule & {
   topic: string;
   match: unknown;
@@ -49,7 +43,6 @@ function invalidEventTrigger(error: unknown): never {
   throw error;
 }
 
-/** A row's stored match pattern, parsed; null matches every event on its topic. */
 export function eventMatchOf(trigger: Pick<WorkflowSchedule, "eventMatch">): unknown {
   return trigger.eventMatch === null ? null : JSON.parse(trigger.eventMatch);
 }
@@ -58,9 +51,7 @@ export async function createAgentSchedule(
   s: SpaceStore,
   params: {
     prompt: string;
-    /** The session to post into; unset opens a new one each time. */
     sessionId?: string;
-    /** Due time of a one-shot schedule; a recurring one starts at its next occurrence. */
     runAt?: Date;
     cronExpression?: string;
     timezone?: string | null;
@@ -97,7 +88,6 @@ export async function listAgentTriggers(
   return rows.map(toWorkflowSchedule).filter(isAgentSchedule);
 }
 
-/** Every event trigger in the space, for the process that dispatches its realtime events. */
 export async function listEventTriggers(s: SpaceStore): Promise<EventTrigger[]> {
   const rows = await invoke<CoreWorkflowSchedule[]>(s, "schedules.listEventTriggers");
   return rows.map((row) => {
@@ -165,7 +155,6 @@ export async function createEventTrigger(
   };
 }
 
-/** Deletes `id` if it is an agent trigger `createdBy` owns; false when there is none. */
 export async function deleteAgentTrigger(
   s: SpaceStore,
   id: string,

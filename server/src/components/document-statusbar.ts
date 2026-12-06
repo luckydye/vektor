@@ -21,11 +21,7 @@ if (
 
       connectedCallback() {
         window.addEventListener("document:save", this.onEditorEvent);
-        // Selection and document changes decide which actions apply, so repaint
-        // on every editor update.
         window.addEventListener("editor-update", this.paint);
-        // editor-ready / editor-destroyed are dispatched on the view element and
-        // don't bubble, so catch them on the way down.
         window.addEventListener("editor-ready", this.paint, true);
         window.addEventListener("editor-destroyed", this.paint, true);
         this.unsubscribeActionsRegister = Actions.subscribe(
@@ -56,12 +52,6 @@ if (
         }
       };
 
-      /**
-       * Coalesced onto the next frame: editor events arrive while the
-       * transaction is still being applied, and the Yjs UndoManager only
-       * updates its stacks afterwards — painting synchronously reads a
-       * `can().redo()` that is still false.
-       */
       private paint = () => {
         if (this.paintHandle !== null) return;
         this.paintHandle = requestAnimationFrame(() => {
@@ -70,7 +60,6 @@ if (
         });
       };
 
-      /** An action is listed only when it has a shortcut and currently applies. */
       private isListed(id: string, action: ActionOptions) {
         if (!Actions.getShortcutsForAction(id)) return false;
         return action.available?.() ?? true;

@@ -3,18 +3,11 @@ import type { AgentEvent, AgentResult } from "#agent/core.ts";
 import type { Platform } from "#platform/platform.ts";
 import { cancelChat, promptChat } from "./agents.ts";
 
-/**
- * Runs a chat's round on its node or runner. The runner's session holds the
- * conversation, so the prompt carries only the new messages; a fresh session
- * is sent `preamble` first, since it remembers nothing.
- */
 export async function runChatOnRunner(
   platform: Platform,
   options: {
     spaceId: string;
-    /** The owner, whose runners the chat uses. */
     userId: string;
-    /** The bot's channel id, shared by the channel and all its threads; managed bots leave it unset. */
     environmentId?: string;
     chatId: string;
     runner: string;

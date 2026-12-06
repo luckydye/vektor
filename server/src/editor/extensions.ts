@@ -231,17 +231,7 @@ const BaseSelectionShortcuts = Extension.create({
     return {
       "Mod-a": () => selectNearestParentNode(this.editor),
       Backspace: () => joinEmptyParagraphWithPreviousList(this.editor),
-      // Escape cancels the edit session. Handled here (in the editor's own
-      // keymap) rather than via the global shortcut handler, so it fires
-      // reliably while focus is inside the editor's shadow-DOM contenteditable.
-      // Suggestion/mention popups register their own Escape handlers that run
-      // first while open, so this only triggers when no popup is consuming it.
-      // Returns false when no edit session is active — and on the server, where
-      // no cancel handler is ever registered.
       Escape: () => cancelEditSession(),
-      // Publish the current draft. Runs the document:save:publish action (only
-      // registered during an active editor session); handled here too so it
-      // fires reliably while focus is in the editor's shadow-DOM contenteditable.
       "Mod-s": () => {
         const action = Actions.get("document:save:publish");
         if (!action) return false;
@@ -335,13 +325,6 @@ const BaseSelectionShortcuts = Extension.create({
   },
 });
 
-/**
- * Wires up code-editor-style Tab / Shift-Tab for the `indent` attribute the
- * spec table puts on indentable blocks. The actual indent/outdent logic lives
- * in #editor/indent.ts so the `format:indent` / `format:outdent` command-palette
- * actions share it exactly. A handler returning `false` (inside a table) defers
- * to the table's own cell navigation.
- */
 const BlockIndent = Extension.create({
   name: "blockIndent",
 
@@ -419,19 +402,11 @@ export function createBaseEditor(options: BaseEditorOptions): Editor {
   return editor;
 }
 
-// Focus restores from outside the editor — a popover handing focus back to
-// whatever was active when it opened — scroll the editable into view, which
-// throws the page back to the top of the document. ProseMirror only ever
-// focuses with `preventScroll` and scrolls the caret into view itself, so
-// forcing the flag here loses nothing.
 function pinPreventScroll(dom: HTMLElement) {
   const focus = dom.focus.bind(dom);
   dom.focus = (options?: FocusOptions) => focus({ ...options, preventScroll: true });
 }
 
-// `mentions` and `customBlock` default to the schema-only nodes so the server can
-// build a schema without importing lit-html; the editor passes the interactive
-// variants (`MentionSuggestions`, `CustomBlockNodeView`) instead.
 export function documentExtensions(
   context: EditorContext = {},
   mentions: Extensions[number] = Mentions,
@@ -479,7 +454,6 @@ export function documentExtensions(
     Blockquote,
     HorizontalRule,
 
-    // custom extensions
     CodeBlockHighlight,
     CommentAnchor,
     ExtensionView,

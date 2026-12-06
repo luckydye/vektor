@@ -1,10 +1,3 @@
-/**
- * The server side of the canvas object store (see docs/canvas-format.md,
- * Writing, Loading and Compaction): one working set per open canvas holding
- * the `seq` counter, the records not yet flushed and the segment map, never
- * the objects themselves.
- */
-
 import { bboxIntersects, objectBounds, unionBBox } from "#canvas/agent/objectBounds.ts";
 import { compareHilbert, hilbertKey } from "#canvas/document/format/hilbert.ts";
 import { idHash, lookupOffsets } from "#canvas/document/format/lookup.ts";
@@ -55,7 +48,6 @@ import {
   writeCanvasBase,
 } from "./canvasBase.ts";
 
-/** Where one record lives: a blob, or the pending buffer while `bytes` is set. */
 interface RecordLocation {
   seq: number;
   blob: string | null;
@@ -71,9 +63,7 @@ interface SegmentInfo {
   size: number;
 }
 
-/** An object with records in the live segments or the pending buffer. */
 interface SegmentMapEntry {
-  /** The summary of its record with the highest `seq`. */
   summary: ObjectSummary;
   locations: RecordLocation[];
 }
@@ -81,39 +71,26 @@ interface SegmentMapEntry {
 export interface CanvasWorkingSet {
   store: SpaceStore;
   documentId: string;
-  /** Names this working set; a new one after a crash or a restore. */
   epoch: string;
-  /** The last `seq` handed out. */
   seq: number;
   base: CanvasBase;
-  /** The base header's bounds, grown by every record since. */
   bounds: BBox;
-  /** Live segments, by `firstSeq`. */
   segments: SegmentInfo[];
-  /** Records not yet flushed, by `seq`. */
   pending: RecordLocation[];
   map: Map<string, SegmentMapEntry>;
-  /** Referenced id → ids of map objects whose latest summary names it. */
   reverse: Map<string, Set<string>>;
-  /** Serializes appends, so `seq` follows the order frames were accepted in. */
   appending: Promise<unknown>;
-  /** One flush at a time, so segments commit in `seq` order. */
   flushing: Promise<unknown>;
-  /** One compaction at a time. */
   compacting: Promise<unknown>;
 }
 
-/** Flush once this much is pending. */
 export const FLUSH_BYTES = 64 * 1024;
-/** Flush this long after the oldest pending record. */
 export const FLUSH_DELAY_MS = 1000;
-/** Input records one compaction chunk reads at a time. */
 const CHUNK_BYTES = 8 * 1024 * 1024;
 const SEGMENT_MERGE_COUNT = 4;
 const SEGMENT_MERGE_RATIO = 2;
 const REWRITE_RATIO = 0.25;
 const REWRITE_MIN_BYTES = 1024 * 1024;
-/** Garbage is deleted only after this long, which covers open reads and a rewrite's commit. */
 
 const MAX_ID_LENGTH = 256;
 const MAX_REFS = 64;
@@ -125,7 +102,6 @@ function workingSetKey(spaceId: string, documentId: string): string {
   return `${spaceId}:${documentId}`;
 }
 
-/** The canvas's working set, opened on first use. */
 export function canvasWorkingSet(
   s: SpaceStore,
   documentId: string,
@@ -142,7 +118,6 @@ export function canvasWorkingSet(
   return opening;
 }
 
-/** Forgets the working set; callers flush first. */
 export function dropCanvasWorkingSet(spaceId: string, documentId: string): void {
   workingSets.delete(workingSetKey(spaceId, documentId));
 }
@@ -179,7 +154,6 @@ async function listSegments(s: SpaceStore, documentId: string): Promise<SegmentI
   return found;
 }
 
-/** Listed segments neither the base covers nor another listed segment contains. */
 function liveSegments(listed: SegmentInfo[], coveredSeq: number): SegmentInfo[] {
   return listed
     .filter((segment) => segment.lastSeq > coveredSeq)
@@ -265,13 +239,10 @@ async function* blobRecords(
   }
 }
 
-/** Builds a working set: reads the base's tables and streams the live segments once. */
 async function openCanvasWorkingSet(
   s: SpaceStore,
   documentId: string,
 ): Promise<CanvasWorkingSet> {
-  // The working set keeps this store for as long as the room is open, so the
-  // idle-connection sweep must not close it between edits.
   try {
     const base = await readCanvasBase(s, await canvasBaseKey(s, documentId));
     return await workingSetOver(s, documentId, base, await listSegments(s, documentId));
@@ -324,7 +295,6 @@ async function workingSetOver(
   return ws;
 }
 
-/** Offsets of base records whose id is `id`, verified by reading them. */
 async function baseOffsetsOf(base: CanvasBase, s: SpaceStore, ids: Iterable<string>) {
   const candidates = new Map<number, string>();
   for (const id of ids) {
@@ -360,12 +330,6 @@ function validateSummary(summary: ObjectSummary, payloadLength: number): void {
   assertBBox(summary.bbox);
 }
 
-/**
- * Orders a frame's `object` records: each gets the next `seq` and goes to the pending
- * buffer. Drops malformed records and records without `full` for ids that
- * exist in neither the map nor the base. Returns the accepted records, encoded
- * with their `seq`, for the broadcast.
- */
 export function appendCanvasRecords(
   ws: CanvasWorkingSet,
   records: readonly Uint8Array[],
@@ -421,11 +385,6 @@ export function pendingBytes(ws: CanvasWorkingSet): number {
   return ws.pending.reduce((sum, location) => sum + location.length, 0);
 }
 
-/**
- * Writes the pending records as one segment. Resolves with the flushed `seq`
- * and the bounds, or null when nothing was pending. A failed write leaves the
- * records pending, to be retried under the same name.
- */
 export function flushCanvas(
   ws: CanvasWorkingSet,
 ): Promise<{ seq: number; bounds: BBox } | null> {
@@ -448,7 +407,6 @@ export function flushCanvas(
       key,
       Buffer.from(writer.finish()),
     );
-    // A restore while the write ran covered these records; the segment is garbage.
     if (ws.epoch !== epoch) return null;
     batch.forEach((location, i) => {
       location.blob = key;
@@ -463,7 +421,6 @@ export function flushCanvas(
   return run;
 }
 
-/** A load's view of the working set, taken when it starts: records are immutable, locations are copied. */
 interface CanvasReadView {
   store: SpaceStore;
   epoch: string;
@@ -497,7 +454,6 @@ function readView(ws: CanvasWorkingSet): CanvasReadView {
   };
 }
 
-/** Reads `locations` grouped by blob, coalescing each blob's ranges. */
 async function readLocations(
   s: SpaceStore,
   locations: readonly RecordLocation[],
@@ -520,7 +476,6 @@ async function readLocations(
   return result;
 }
 
-/** A query of `POST …/canvas`. */
 export interface CanvasLoadQuery {
   view?: BBox;
   ids?: string[];
@@ -530,7 +485,6 @@ export interface CanvasLoadQuery {
 
 export class CanvasCatchUpError extends Error {}
 
-/** Why `since` cannot be answered from the records: another epoch, or a base rewrite past it. */
 export function assertCanCatchUp(ws: CanvasWorkingSet, query: CanvasLoadQuery): void {
   if (query.since === undefined) return;
   if (query.epoch !== ws.epoch || ws.base.header.coveredSeq > query.since) {
@@ -538,10 +492,6 @@ export function assertCanCatchUp(ws: CanvasWorkingSet, query: CanvasLoadQuery): 
   }
 }
 
-/**
- * Streams a load response: a `cursor`, then for every matching object its
- * base record and its segment records, which the client merges.
- */
 export async function* loadCanvas(
   ws: CanvasWorkingSet,
   query: CanvasLoadQuery,
@@ -584,7 +534,6 @@ export async function* loadCanvas(
     for (const offset of hits) {
       const bytes = records.get(offset) as Uint8Array;
       const summary = decodeObjectSummary(recordPayload(bytes));
-      // An object with segment records matches by its latest summary instead.
       if (view.map.has(summary.id) || sent.has(summary.id)) continue;
       sent.set(summary.id, summary.refs);
       yield bytes;
@@ -604,7 +553,6 @@ export async function* loadCanvas(
     const foundIds = new Set(found.map((record) => record.id));
     for (const id of named) {
       if (foundIds.has(id)) continue;
-      // Gone for good: a base rewrite dropped it. The client drops it too.
       sent.set(id, []);
       yield encodeObjectRecord({
         id,
@@ -619,7 +567,6 @@ export async function* loadCanvas(
     }
   }
 
-  // Referencing, transitively: a client holding an object holds what references it.
   let frontier = [...sent.keys()];
   while (frontier.length > 0) {
     const referencing = await referencingRecords(view, frontier, sent);
@@ -627,14 +574,12 @@ export async function* loadCanvas(
     yield* sendBatch(referencing);
   }
 
-  // Referenced, one hop: a client holding a connector holds its endpoints.
   const endpoints = new Set<string>();
   for (const refs of sent.values())
     for (const ref of refs) if (!sent.has(ref)) endpoints.add(ref);
   yield* sendBatch(await objectRecords(view, [...endpoints], false));
 }
 
-/** Each object's base record and segment records. Deleted objects only with `deleted`. */
 async function objectRecords(
   view: CanvasReadView,
   ids: readonly string[],
@@ -664,7 +609,6 @@ async function objectRecords(
   });
 }
 
-/** Live objects referencing any of `ids` that were not sent yet. */
 async function referencingRecords(
   view: CanvasReadView,
   ids: readonly string[],
@@ -695,7 +639,6 @@ async function referencingRecords(
   return objectRecords(view, fresh, false);
 }
 
-/** Every record after `since`, from the segments and the pending buffer. */
 async function* catchUp(view: CanvasReadView, since: number): AsyncGenerator<Uint8Array> {
   for (const segment of view.segments) {
     if (segment.lastSeq <= since) continue;
@@ -713,7 +656,6 @@ async function* catchUp(view: CanvasReadView, since: number): AsyncGenerator<Uin
   }
 }
 
-/** Every live object: the base front to back, then the objects with segment records. */
 async function* everything(view: CanvasReadView): AsyncGenerator<Uint8Array> {
   const offsets = view.base.tree.offsets;
   if (offsets.length > 0) {
@@ -737,7 +679,6 @@ async function* everything(view: CanvasReadView): AsyncGenerator<Uint8Array> {
   }
 }
 
-/** One object merged from its records, with the summary of the latest. */
 interface MergedObject {
   object: CanvasObject;
   summary: ObjectSummary;
@@ -759,10 +700,6 @@ function mergeRecords(id: string, records: readonly Uint8Array[]): MergedObject 
   return { object, summary, full, baseOffset: null };
 }
 
-/**
- * Merges each object from its base record and its segment records, those in
- * `segments` only when given, the pending buffer included otherwise.
- */
 async function mergedObjects(
   view: Pick<CanvasReadView, "store" | "base" | "map">,
   ids: readonly string[],
@@ -789,7 +726,6 @@ async function mergedObjects(
   return merged;
 }
 
-/** The state of each object as merged now, deleted ones included. */
 export async function readCanvasObjects(
   ws: CanvasWorkingSet,
   ids: readonly string[],
@@ -798,7 +734,6 @@ export async function readCanvasObjects(
   return new Map([...merged].map(([id, entry]) => [id, entry.object]));
 }
 
-/** Every live object, merged; the whole canvas in memory, for describe, export and search. */
 export async function readAllCanvasObjects(
   ws: CanvasWorkingSet,
 ): Promise<CanvasObject[]> {
@@ -828,14 +763,12 @@ export async function readAllCanvasObjects(
   return objects;
 }
 
-/** Runs `work` after every compaction already queued, never two at once. */
 function compactionStep<T>(ws: CanvasWorkingSet, work: () => Promise<T>): Promise<T> {
   const run = ws.compacting.then(work);
   ws.compacting = run.catch(() => undefined);
   return run;
 }
 
-/** Merges adjacent segments and rewrites the base when due; call after a flush. */
 export function compactCanvas(ws: CanvasWorkingSet): Promise<void> {
   return compactionStep(ws, async () => {
     while (await mergeSegments(ws)) {}
@@ -874,10 +807,6 @@ function chunks<T extends { length: number }>(items: readonly T[]): T[][] {
   return result;
 }
 
-/**
- * Size-tiered: merges the first 4 adjacent segments within 2× of each other
- * into one, record per id. Returns whether it merged.
- */
 async function mergeSegments(ws: CanvasWorkingSet): Promise<boolean> {
   const segments = ws.segments;
   let start = -1;
@@ -969,7 +898,6 @@ async function mergeSegments(ws: CanvasWorkingSet): Promise<boolean> {
   return true;
 }
 
-/** Points the row at `to`, only while it still names `from`. */
 async function commitBaseKey(
   s: SpaceStore,
   documentId: string,
@@ -979,12 +907,6 @@ async function commitBaseKey(
   return invoke<boolean>(s, "canvas.commitBaseKey", { documentId, from, to });
 }
 
-/**
- * Folds the live segments into a new base, reading every blob sequentially or
- * in coalesced ranges: the changed objects are merged into a fold file, then
- * the old base's unchanged records and the fold are streamed out in Hilbert
- * order behind fresh tables.
- */
 async function rewriteBase(ws: CanvasWorkingSet): Promise<void> {
   const covered = ws.segments.slice();
   if (covered.length === 0) return;
@@ -995,7 +917,6 @@ async function rewriteBase(ws: CanvasWorkingSet): Promise<void> {
   const coveredSeq = covered[covered.length - 1].lastSeq;
   const coveredKeys = new Set(covered.map((segment) => segment.key));
 
-  // 1. The changed objects, and the connectors referencing them, transitively.
   const changed = new Map<string, BBox>();
   for (const [id, entry] of view.map) {
     if (entry.locations.some((l) => l.blob && coveredKeys.has(l.blob)))
@@ -1033,7 +954,6 @@ async function rewriteBase(ws: CanvasWorkingSet): Promise<void> {
     frontier = next;
   }
 
-  // 2.–3. Fold the changed objects, in Hilbert order, into a temporary file.
   const ordered = hilbertOrder([...changed].map(([id, bbox]) => ({ id, bbox }))).map(
     (item) => ({
       ...item,
@@ -1053,7 +973,6 @@ async function rewriteBase(ws: CanvasWorkingSet): Promise<void> {
         chunk.map((item) => item.id),
         coveredKeys,
       );
-      // A connector's route needs its endpoints, read for their geometry only.
       const geometry = new Map([...merged].map(([id, entry]) => [id, entry.object]));
       let missing = endpointsMissing(geometry);
       while (missing.length > 0) {
@@ -1103,7 +1022,6 @@ async function rewriteBase(ws: CanvasWorkingSet): Promise<void> {
   }
   await putBlobStream(s, foldKey, fold());
 
-  // 4. Output order: unchanged records by their stored key, then the fold, merged.
   const refHashesByOffset = new Map<number, bigint[]>();
   for (let i = 0; i < base.refs.offsets.length; i++) {
     const offset = base.refs.offsets[i];
@@ -1151,7 +1069,6 @@ async function rewriteBase(ws: CanvasWorkingSet): Promise<void> {
     null,
   );
 
-  // 5. Stream the new base from two sequential reads.
   async function* records(): AsyncGenerator<Uint8Array> {
     const fromBase =
       base.tree.offsets.length > 0
@@ -1187,7 +1104,6 @@ async function rewriteBase(ws: CanvasWorkingSet): Promise<void> {
     records(),
   );
 
-  // 6. Commit, conditional on the base being unchanged: a restore since discards this.
   if (!(await commitBaseKey(s, ws.documentId, base.key, rewritten.key))) return;
   if (ws.epoch !== epoch) return;
   ws.base = rewritten;
@@ -1213,17 +1129,11 @@ function endpointsMissing(objects: ReadonlyMap<string, CanvasObject>): string[] 
   return [...missing];
 }
 
-/**
- * Replaces the canvas with a revision's base: a copy whose covered `seq` is
- * the last one handed out, so every existing segment is covered. Starts a new
- * epoch; the caller broadcasts `CanvasReload`.
- */
 export function restoreCanvasBase(
   ws: CanvasWorkingSet,
   revisionBaseKey: string,
 ): Promise<void> {
   const s = ws.store;
-  // In the append queue, so no record is ordered between the copy and the new epoch.
   const run = ws.appending.then(async () => {
     const source = await readCanvasBase(s, revisionBaseKey);
     const key = newBaseKey(ws.documentId);
@@ -1269,10 +1179,6 @@ export function restoreCanvasBase(
   return run;
 }
 
-/**
- * Deletes a canvas's garbage an hour after it became garbage: covered
- * segments, bases neither the row nor a revision names, finished folds.
- */
 export async function collectCanvasGarbage(
   s: SpaceStore,
   documentId: string,

@@ -18,23 +18,18 @@ export interface OAuthProviderConfiguration {
   id: string;
   label: string;
   clientId: string;
-  /** Null for a public client, which proves itself with PKCE alone. */
   clientSecret: string | null;
   scopes: string[];
   authorizationUrl: string;
   tokenUrl: string;
-  /** Null when the profile is read from the `id_token` instead. */
   userInfoUrl: string | null;
-  /** Null when the provider redirects back to Vektor's own callback. */
   redirectUri: string | null;
   registration: ExtensionIntegration["registration"] | null;
   tokenParams: Record<string, string>;
   manageUrl: string | null;
   ai: ExtensionIntegration["ai"] | null;
   instanceUrl: string | null;
-  /** Every proxied request is forced under this path when set. */
   apiBasePath: string | null;
-  /** Extra query parameters the manifest adds to the authorization redirect. */
   authorizationParams: Record<string, string>;
   profile: ExtensionIntegration["profile"];
 }
@@ -52,7 +47,6 @@ export interface OAuthExternalUser {
   username: string | null;
 }
 
-/** A provider an installed extension declares, before credentials are applied. */
 export interface OAuthProviderDefinition {
   extensionId: string;
   integration: ExtensionIntegration;
@@ -85,11 +79,6 @@ export function normalizeInstanceUrl(value: string | null | undefined): string |
   return parsed.toString().replace(/\/$/, "");
 }
 
-/**
- * Providers contributed by the space's enabled extensions. Two extensions
- * claiming one id is a packaging mistake; the first install wins so the space
- * keeps whichever provider its stored connections already point at.
- */
 export async function listOAuthProviderDefinitions(
   platform: Platform,
   spaceId: string,
@@ -125,11 +114,6 @@ export async function getOAuthProviderDefinition(
   return definitions.find((entry) => entry.integration.id === providerId) ?? null;
 }
 
-/**
- * Endpoints are templated so one manifest serves both a hosted service and a
- * self-hosted instance. A template with no instance URL to fill in is reported
- * as missing configuration rather than fetched with a literal placeholder.
- */
 function resolveEndpoint(
   template: string,
   instanceUrl: string | null,
@@ -154,7 +138,6 @@ export function resolveOAuthProviderConfiguration(
     normalizeInstanceUrl(integration.defaultInstanceUrl) ||
     null;
 
-  // A manifest-declared public client needs nothing from the operator.
   const clientId = env.clientId || integration.clientId || "";
   const clientSecret = integration.clientId ? null : env.clientSecret;
   const missing: string[] = [];
@@ -205,7 +188,6 @@ export function resolveOAuthProviderConfiguration(
   };
 }
 
-/** Null when no installed extension declares the provider. */
 export async function getOAuthProviderConfiguration(
   platform: Platform,
   spaceId: string,
@@ -219,7 +201,6 @@ export function getOAuthCallbackUrl(spaceId: string, provider: string): string {
   return `${config().SITE_URL}/api/v1/spaces/${spaceId}/integrations/${provider}/callback`;
 }
 
-/** The redirect URI the provider sends the browser to, and the exchange repeats. */
 export function getOAuthRedirectUri(
   spaceId: string,
   providerConfig: OAuthProviderConfiguration,
@@ -227,23 +208,16 @@ export function getOAuthRedirectUri(
   return providerConfig.redirectUri ?? getOAuthCallbackUrl(spaceId, providerConfig.id);
 }
 
-/**
- * The stable id a registering provider tells this instance's clients apart by.
- * Derived from the instance's auth secret rather than stored, so it survives
- * disconnects and never identifies a user.
- */
 export function getIntegrationHostId(providerId: string): string {
   const secret = config().AUTH_SECRET?.trim();
   if (!secret) throw new Error("AUTH_SECRET must be configured");
   const hex = createHmac("sha256", secret)
     .update(`integration-host-id:${providerId}`)
     .digest("hex");
-  // Shaped as a version 4 UUID: the version nibble and variant bits are fixed.
   const variant = ((Number.parseInt(hex.charAt(16), 16) & 0x3) | 0x8).toString(16);
   return `urn:uuid:${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-/** The client a connection's tokens belong to. */
 export function getOAuthClientId(
   providerConfig: OAuthProviderConfiguration,
   connection: Pick<OAuthIntegrationConnection, "clientId"> | null,
@@ -253,7 +227,6 @@ export function getOAuthClientId(
 
 export function buildOAuthAuthorizationUrl(options: {
   providerConfig: OAuthProviderConfiguration;
-  /** The client registered on an earlier connection, reused instead of registering again. */
   clientId: string;
   state: string;
   codeChallenge: string;
@@ -270,8 +243,6 @@ export function buildOAuthAuthorizationUrl(options: {
     code_challenge_method: "S256",
   });
 
-  // Appended rather than merged in: the manifest is validated against the set
-  // above, so nothing here can overwrite `state` or the PKCE challenge.
   for (const [name, value] of Object.entries(providerConfig.authorizationParams)) {
     params.set(name, value);
   }
@@ -336,7 +307,6 @@ function tokenRequestBody(
 }
 
 export async function exchangeOAuthCode(options: {
-  /** Manifest-declared endpoints are space-controlled, so never a bare `fetch`. */
   fetch: SafeFetch;
   providerConfig: OAuthProviderConfiguration;
   clientId: string;
@@ -378,7 +348,6 @@ export async function exchangeOAuthCode(options: {
 }
 
 export async function refreshOAuthToken(options: {
-  /** Manifest-declared endpoints are space-controlled, so never a bare `fetch`. */
   fetch: SafeFetch;
   providerConfig: OAuthProviderConfiguration;
   clientId: string;
@@ -415,20 +384,10 @@ export async function refreshOAuthToken(options: {
   return parseTokenExchangeResponse(json);
 }
 
-/** Seconds before expiry at which we proactively refresh the access token. */
 const REFRESH_BUFFER_SECS = 60;
 
-/**
- * Refreshes in flight, by connection. Providers that rotate the refresh token
- * accept each one once, so two concurrent refreshes would sign the user out.
- */
 const refreshesInFlight = new Map<string, Promise<string>>();
 
-/**
- * Returns a valid access token for the credential, refreshing it first if it
- * is expired or within REFRESH_BUFFER_SECS of expiry.  Throws if the token is
- * expired and no refresh token is available.
- */
 function needsRefresh(credential: OAuthIntegrationCredential): boolean {
   return (
     credential.accessTokenExpiresAt !== null &&
@@ -450,8 +409,6 @@ export async function resolveIntegrationAccessToken(
   if (inFlight) return inFlight;
 
   const refresh = (async () => {
-    // Re-read inside the exclusive section: a refresh that finished after the
-    // caller read its credential has already spent that refresh token.
     const store = await openSpaceStore(platform, spaceId);
     const current = await getOAuthIntegrationCredentialForUser(
       store,
@@ -492,7 +449,6 @@ export async function resolveIntegrationAccessToken(
   return refresh;
 }
 
-/** First field that holds a non-empty scalar, following the manifest's order. */
 function pickProfileField(
   profile: Record<string, unknown>,
   fields: string[] | undefined,
@@ -505,11 +461,6 @@ function pickProfileField(
   return null;
 }
 
-/**
- * The ID token's claims. Its signature is not checked: the token came straight
- * from the token endpoint over TLS, which OpenID Connect Core 3.1.3.7 accepts
- * in place of validating it.
- */
 function decodeIdTokenClaims(idToken: string): Record<string, unknown> {
   const payload = idToken.split(".")[1];
   if (!payload) throw new Error("OAuth ID token is malformed");
@@ -572,7 +523,6 @@ export async function fetchOAuthExternalUser(
   };
 }
 
-/** One provider as the settings UI sees it: what it is, plus this user's link to it. */
 export interface OAuthIntegrationView {
   provider: string;
   label: string;
@@ -584,10 +534,8 @@ export interface OAuthIntegrationView {
   externalAccountId: string | null;
   externalUsername: string | null;
   instanceUrl: string | null;
-  /** The browser lands on a dead loopback page whose address the user pastes back. */
   pastesRedirect: boolean;
   manageUrl: string | null;
-  /** Set when the integration can run the user's agent chats: lists their models. */
   aiModelsPath: string | null;
   aiModel: string | null;
   scopes: string[];

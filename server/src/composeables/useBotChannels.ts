@@ -9,10 +9,6 @@ import { useSpace } from "./useSpace.ts";
 import { useSync } from "./useSync.ts";
 import { useUserProfile } from "./useUserProfile.ts";
 
-/**
- * Every chat query of the space refreshes on any `space:chat` event: the events
- * coalesce per topic, so which session one names cannot be relied on.
- */
 function useChatSync(spaceId: Accessor<string | null>) {
   const queryClient = useQueryClient();
   useSync(spaceId, [realtimeTopics.chat], () => {
@@ -21,7 +17,6 @@ function useChatSync(spaceId: Accessor<string | null>) {
   });
 }
 
-/** The space's bot channels, kept current by the realtime feed; `undefined` until loaded. */
 export function useBotChannels() {
   const { currentSpaceId } = useSpace();
   useChatSync(currentSpaceId);
@@ -33,7 +28,6 @@ export function useBotChannels() {
   return data;
 }
 
-/** A channel's threads by the message they reply to. */
 export function useChatThreads(channelId: Accessor<string | null>) {
   const { currentSpaceId } = useSpace();
   useChatSync(currentSpaceId);
@@ -44,11 +38,11 @@ export function useChatThreads(channelId: Accessor<string | null>) {
     enabled: createMemo(() => !!currentSpaceId() && !!channelId()),
   });
   return createMemo(
-    () => new Map((data() ?? []).map((thread) => [thread.threadRootSeq as number, thread])),
+    () =>
+      new Map((data() ?? []).map((thread) => [thread.threadRootSeq as number, thread])),
   );
 }
 
-/** Who posts in the space's channels, and who is looking. */
 export function useChatPeople() {
   const { currentSpaceId } = useSpace();
   const { data: members } = useQuery<User[]>({
@@ -61,18 +55,17 @@ export function useChatPeople() {
     queryFn: () => api.users.me(),
   });
   const channels = useBotChannels();
-  // The viewer as their own avatar shows them: the profile with the cosmetics
-  // they wear. The member list can miss them too, as without an auth database.
   const profile = useUserProfile();
   const { appearance } = useCosmetics();
   const viewer = createMemo((): ChatAuthor | undefined => {
     const own = profile() ?? me();
     return own && { ...own, appearance: appearance() };
   });
-  const byId = createMemo(() => new Map((members() ?? []).map((user) => [user.id, user])));
+  const byId = createMemo(
+    () => new Map((members() ?? []).map((user) => [user.id, user])),
+  );
   return {
     currentUserId: createMemo(() => me()?.id ?? null),
-    /** A person, or a bot posting through a task it scheduled itself. */
     authorOf: (id: string): ChatAuthor | undefined => {
       const source = sourceOfEventAuthor(id);
       if (source) return { name: source, event: true };
@@ -84,31 +77,24 @@ export function useChatPeople() {
   };
 }
 
-/** Who posted a message, as the timeline draws them. */
 export type ChatAuthor = {
   name: string;
   image?: string | null;
   email?: string | null;
-  /** The cosmetics a person's avatar wears. */
   appearance?: PublicUserAppearance;
-  /** Set when a bot posted it: a task the bot scheduled itself. */
   bot?: { avatar: string | null };
-  /** Set when an outside service posted it; `name` is the service. */
   event?: true;
 };
 
-/** A bot as its editor fills it in. */
 export type BotDraft = {
   title: string;
   avatar: string;
   rolePrompt: string;
   access: "viewer" | "editor";
-  /** Fixed once the bot exists. */
   node: string | null;
   nodeAgent: string | null;
 };
 
-/** Creating, editing and deleting bots, and opening threads. */
 export function useBotActions() {
   const { currentSpaceId } = useSpace();
   const queryClient = useQueryClient();
@@ -145,7 +131,6 @@ export function useBotActions() {
       });
       refresh();
     },
-    /** Applies the role change the bot proposed in `sessionId`, logged there as applied. */
     async applyRoleProposal(sessionId: string, callId: string): Promise<void> {
       await api.chatSessions.applyRoleProposal(spaceId(), sessionId, callId);
       refresh();
@@ -154,7 +139,6 @@ export function useBotActions() {
       await api.chatSessions.delete(spaceId(), botId);
       refresh();
     },
-    /** Retires a bot, keeping its channel and history. */
     async archive(botId: string): Promise<void> {
       await api.chatSessions.update(spaceId(), botId, { archived: true });
       refresh();
@@ -163,7 +147,6 @@ export function useBotActions() {
       await api.chatSessions.update(spaceId(), botId, { archived: false });
       refresh();
     },
-    /** The thread replying to a channel message, started if it has none. */
     async openThread(channelId: string, rootSeq: number): Promise<string> {
       const id = await api.chatSessions.create(spaceId(), {
         visibility: "space",
@@ -176,7 +159,6 @@ export function useBotActions() {
   };
 }
 
-/** The agents each node or runner the user may run agents on offers; `undefined` until loaded. */
 export function useAgentRunnerAgents(enabled: Accessor<boolean>) {
   const { currentSpaceId } = useSpace();
   const { data } = useQuery<Record<string, string[]>>({

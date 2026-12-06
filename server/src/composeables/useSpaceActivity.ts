@@ -15,16 +15,6 @@ interface ActivityUser {
   image?: string | null;
 }
 
-/**
- * A space's recent audit log, resolved for display.
- *
- * Audit entries reference users and documents by id only, so this fetches the
- * space's members alongside the log and hands back resolvers rather than raw
- * maps. Documents are *not* fetched: a link needs only the id, and the title
- * comes from the space's document listing, which the shell has already loaded.
- * An id missing from that listing — deleted, or not visible to this user —
- * renders a placeholder instead of failing the feed.
- */
 export function useSpaceActivity(
   spaceId: MaybeAccessor<string>,
   lang: string,
@@ -66,7 +56,6 @@ export function useSpaceActivity(
     return data()?.usersMap.get(userId);
   }
 
-  /** Entries against the space itself are shown as its home page. */
   function getDocumentName(docId: string): string {
     if (docId === access(spaceId)) return t("Home", lang);
     const document = documentsById().get(docId);
@@ -75,9 +64,6 @@ export function useSpaceActivity(
 
   function getDocumentHref(docId: string): string {
     if (docId === access(spaceId)) return spacePath(currentSpace()?.slug, "/");
-    // The id addresses the document as well as its slug does: the API resolves
-    // either, and the page redirects an id to the canonical slug URL. Linking
-    // by id keeps the feed from having to know a document to link to it.
     return spacePath(currentSpace()?.slug, `/doc/${docId}`);
   }
 

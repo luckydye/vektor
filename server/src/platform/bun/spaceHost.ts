@@ -2,22 +2,17 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform, SpaceHost } from "#platform/platform.ts";
 import { runSpaceWork } from "#platform/spaceWork.ts";
 
-/** Least time between two passes over one space, so work that stays due cannot spin. */
 const MIN_PASS_GAP_MS = 5_000;
-/** When a pass that failed outright is tried again. */
 const RETRY_MS = 60_000;
-/** The longest delay `setTimeout` takes; a later wake is reached in hops. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 interface Wake {
-  /** When the next pass is due, in ms; Infinity while none is. */
   at: number;
   timer: ReturnType<typeof setTimeout> | null;
   running: boolean;
   lastPassAt: number;
 }
 
-/** One timer per space with pending work, in this process. */
 export function createTimerSpaceHost(platform: () => Platform): SpaceHost {
   const wakes = new Map<string, Wake>();
 
@@ -39,7 +34,6 @@ export function createTimerSpaceHost(platform: () => Platform): SpaceHost {
       return;
     }
 
-    // Wakes requested while the pass runs lower `at` again and are honoured after it.
     wake.running = true;
     wake.at = Number.POSITIVE_INFINITY;
     let next: number;

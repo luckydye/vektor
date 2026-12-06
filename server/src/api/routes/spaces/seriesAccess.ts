@@ -11,11 +11,9 @@ export interface SeriesAccess {
   spaceId: string;
   store: SpaceStore;
   series: SeriesRow;
-  /** The caller in the ACL-user convention: null is a trusted system caller. */
   aclUserId: string | null;
 }
 
-/** Authenticate `role` on whatever owns the series: its document, else the space. */
 export async function authenticateSeriesRole(
   context: ApiContext,
   spaceId: string,
@@ -32,10 +30,6 @@ export async function authenticateSeriesRole(
   return auth.type === "user" ? auth.user.id : auth.userId;
 }
 
-/**
- * The series named in the route, once the caller holds `role` on it. A missing
- * series is checked against the space first, so its absence leaks nothing.
- */
 export async function requireSeriesAccess(
   context: ApiContext,
   role: Permission,

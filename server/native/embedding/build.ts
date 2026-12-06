@@ -1,5 +1,3 @@
-/** Build the native embedding runtime and generate its static Bun loader. */
-
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

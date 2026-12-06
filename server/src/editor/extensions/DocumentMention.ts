@@ -39,12 +39,8 @@ if (
 
       private openDocument(event: Event) {
         const href = this.getAttribute("data-href");
-        // `doc:` references are agent-only identifiers, not navigable URLs.
         if (!href || href.startsWith("doc:")) return;
 
-        // A mention only ever points at a document route on this origin, and
-        // `data-href` is editor-supplied: anything else is a link wearing an
-        // internal document's name.
         if (!isSafeUrlValue(href)) return;
         let target: URL;
         try {

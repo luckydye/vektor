@@ -79,8 +79,6 @@ function connectWebSocket(
   sessionToken?: string,
 ): Promise<SocketFrames> {
   const url = websocketUrl(baseUrl, spaceId);
-  // Bun's WebSocket takes request headers, which is the only way to hand the
-  // handshake a session cookie.
   const socket = sessionToken
     ? new WebSocket(url, {
         headers: { Cookie: `vektor.session_token=${sessionToken}` },
@@ -203,10 +201,6 @@ describe("Realtime authorization invalidation", () => {
   });
 });
 
-/**
- * Subscribes and consumes the cursor acknowledgement. Every Subscribe is
- * answered with an Event frame carrying the catch-up, empty for a fresh cursor.
- */
 async function subscribe(
   connection: SocketFrames,
   topics: string[],
@@ -311,8 +305,6 @@ describe("Realtime WebSocket", () => {
     expect(saved.status).toBe(200);
     const firstRev = (await saved.json()).revision.rev;
 
-    // Publishing the first revision keeps the next save from overwriting it in
-    // place, so the document ends up with two distinct revisions.
     expect(
       (
         await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${documentId}`, {
@@ -368,8 +360,6 @@ describe("Realtime WebSocket", () => {
         ).status,
       ).toBe(200);
 
-      // The room is what every reader sees and what gets persisted back, so
-      // publishing has to reach it rather than only the stored content.
       Y.applyUpdate(
         clientDoc,
         wsDecodeYjsUpdate(await connection.waitForFrame(WsMsgType.YjsUpdate)).update,
@@ -397,8 +387,6 @@ describe("Realtime WebSocket", () => {
     const first = await connectWebSocket(BASE_URL, testSpaceId);
     const second = await connectWebSocket(BASE_URL, testSpaceId);
     try {
-      // Both frames go out before either load can finish, which is what a
-      // document switch does: two joins land on a room that has no doc yet.
       first.socket.send(wsEncode(WsMsgType.YjsJoin, { documentId }));
       second.socket.send(wsEncode(WsMsgType.YjsJoin, { documentId }));
 
@@ -415,8 +403,6 @@ describe("Realtime WebSocket", () => {
       first.socket.send(
         wsEncodeYjsUpdate(documentId, appendParagraph(firstDoc, "raced edit")),
       );
-      // Applied to whichever doc the room kept. A join that overwrote it would
-      // hand the next client a document without this paragraph.
       Y.applyUpdate(
         firstDoc,
         wsDecodeYjsUpdate(
@@ -454,8 +440,6 @@ describe("Realtime WebSocket", () => {
     const expectedContent = clientDoc.getXmlFragment("default").toString();
     expect(expectedContent).not.toBe("");
 
-    // The idle grace period retains the in-memory Y.Doc, so an immediate raw
-    // reconnect receives the same structures the client already holds.
     initialConnection.socket.close();
     await waitForClose(initialConnection.socket);
 
@@ -608,7 +592,6 @@ describe("Realtime WebSocket", () => {
     connection.socket.send(wsEncode(WsMsgType.Ping, {}));
     await pong;
 
-    // The probe must not disturb the subscriptions it is checking on.
     await subscribe(connection, [realtimeTopics.categories]);
 
     const event = connection.waitForFrame(WsMsgType.Event);
@@ -648,11 +631,6 @@ describe("Realtime WebSocket", () => {
   });
 });
 
-/**
- * Sharing one document with a non-member has to work in the live editor, not
- * only over HTTP: the connection may not demand a space role, while everything
- * behind it is still authorized against its own resource.
- */
 describe("Realtime WebSocket document-level grants", () => {
   let owner: TestUserSession;
   let documentViewer: TestUserSession;
@@ -747,7 +725,6 @@ describe("Realtime WebSocket document-level grants", () => {
       );
 
       try {
-        // The connection itself must survive: no space role is held.
         await connection.expectNoFrame(WsMsgType.Error);
 
         await subscribe(connection, [realtimeTopics.document(sharedDocumentId)]);
@@ -785,7 +762,6 @@ describe("Realtime WebSocket document-level grants", () => {
       try {
         for (const topic of [
           realtimeTopics.document(privateDocumentId),
-          // Space-wide topics carry data about every document in the space.
           realtimeTopics.properties,
           realtimeTopics.documents,
           realtimeTopics.documentTree,
@@ -798,7 +774,6 @@ describe("Realtime WebSocket document-level grants", () => {
           expect(error.message).toBe("One or more realtime topics are forbidden");
         }
 
-        // Presence in a document they were not shared is refused too.
         connection.socket.send(
           wsEncode(WsMsgType.PresenceJoin, {
             room: privateDocumentId,
@@ -829,8 +804,6 @@ describe("Realtime WebSocket document-level grants", () => {
       );
 
       try {
-        // Dropping a subscription leaks nothing, so it must never be refused:
-        // a caller whose role was revoked has to be able to stop the feed.
         connection.socket.send(
           wsEncode(WsMsgType.Unsubscribe, {
             topics: [realtimeTopics.documents, realtimeTopics.acl],
@@ -872,8 +845,6 @@ describe("Realtime WebSocket document-level grants", () => {
           wsEncode(WsMsgType.YjsJoin, { documentId: privateDocumentId }),
         );
 
-        // The client rejects the pending join off these fields; without them it
-        // has nothing to match the refusal to and waits out its whole budget.
         const error = wsDecodeJson<RealtimeErrorPayload>(
           await connection.waitForFrame(WsMsgType.Error, FRAME_TIMEOUT_MS),
         );
@@ -917,7 +888,6 @@ describe("Realtime WebSocket document-level grants", () => {
         expect(ownerDoc.getXmlFragment("default").toString()).toContain(
           "from the document editor",
         );
-        // The room, not just the other client, took the edit.
         expect(await readContent(editableDocumentId, "?live=true")).toContain(
           "from the document editor",
         );
@@ -982,8 +952,6 @@ describe("Realtime WebSocket document-level grants", () => {
         );
         await ownerConnection.waitForFrame(WsMsgType.PresenceSnapshot, FRAME_TIMEOUT_MS);
 
-        // The viewer holds no grant on this document and never joined the room,
-        // so naming someone else's presence must not evict it.
         viewerConnection.socket.send(
           wsEncode(WsMsgType.PresenceLeave, {
             room: editableDocumentId,
@@ -1079,7 +1047,6 @@ describe("Realtime WebSocket access revocation", () => {
         "realtime-revoked-editor",
       );
       const documentId = await createDocument("Revoked", "<p>revoked</p>");
-      // Keep read access while revoking only the document write grant.
       await setRole(editor.userId, "viewer");
       await setRole(editor.userId, "editor", documentId);
 
@@ -1271,7 +1238,6 @@ describe("Realtime WebSocket access revocation", () => {
         "realtime-unrelated-bystander",
       );
       const documentId = await createDocument("Granted", "<p>granted</p>");
-      // This user has only a document grant, not a space role.
       await setRole(grantee.userId, "editor", documentId);
 
       const granteeConnection = await connectWebSocket(
@@ -1311,11 +1277,6 @@ describe("Realtime WebSocket access revocation", () => {
 });
 
 describe("Realtime WebSocket readonly documents", () => {
-  /**
-   * The sync-event debounce (100ms) plus the re-authorization a lock/unlock
-   * triggers. Padded for a loaded machine; the `YjsUpdate` path re-checks a
-   * stale verdict itself, so this only has to outlast the debounce.
-   */
   const REVALIDATION_MS = 1_500;
 
   async function createDocument(
@@ -1337,7 +1298,6 @@ describe("Realtime WebSocket readonly documents", () => {
     return (await response.json()).document.id;
   }
 
-  /** `live` reads the open room's state, otherwise the persisted content. */
   async function readContent(documentId: string, live: boolean): Promise<string> {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${documentId}${live ? "?live=true" : ""}`,
@@ -1354,7 +1314,6 @@ describe("Realtime WebSocket readonly documents", () => {
     expect(response.status).toBe(200);
   }
 
-  /** Rides out the persist debounce, which runs a second or more after an edit. */
   async function waitForPersistedContent(
     documentId: string,
     text: string,
@@ -1378,8 +1337,6 @@ describe("Realtime WebSocket readonly documents", () => {
         const writerDoc = await joinRoom(writer, documentId);
         const observerDoc = await joinRoom(observer, documentId);
 
-        // Establish that this socket really can write, so the assertion after the
-        // lock is about the lock and not about the plumbing.
         const accepted = observer.waitForFrame(WsMsgType.YjsUpdate, FRAME_TIMEOUT_MS);
         writer.socket.send(
           wsEncodeYjsUpdate(documentId, appendParagraph(writerDoc, "before the lock")),
@@ -1394,11 +1351,9 @@ describe("Realtime WebSocket readonly documents", () => {
         );
 
         await observer.expectNoFrame(WsMsgType.YjsUpdate, 1_500);
-        // Neither applied to the room nor written back to the document.
         expect(await readContent(documentId, true)).not.toContain("after the lock");
         expect(await readContent(documentId, false)).not.toContain("after the lock");
         expect(await readContent(documentId, false)).toContain("before the lock");
-        // Reading is unaffected: only the write was withdrawn.
         expect(writer.socket.readyState).toBe(WebSocket.OPEN);
       } finally {
         writer.socket.close();
@@ -1427,9 +1382,6 @@ describe("Realtime WebSocket readonly documents", () => {
         );
         await observer.expectNoFrame(WsMsgType.YjsUpdate, 1_500);
 
-        // Rejoin for a client doc that matches the room again: the dropped update
-        // left this client ahead of it, and Yjs holds anything built on top of a
-        // missing update as pending.
         const writerDoc = await joinRoom(writer, documentId);
 
         await setReadonly(documentId, false);
@@ -1467,8 +1419,6 @@ describe("Realtime WebSocket readonly documents", () => {
         const writerDoc = await joinRoom(writer, openId);
         const observerDoc = await joinRoom(observer, openId);
 
-        // The lock invalidates every cached room verdict in the process, so this
-        // asserts the re-authorization it triggers restores the ones it should.
         await setReadonly(lockedId, true);
         await Bun.sleep(REVALIDATION_MS);
 
@@ -1491,7 +1441,6 @@ describe("Realtime WebSocket readonly documents", () => {
   it(
     "drops Yjs updates for a document created readonly",
     async () => {
-      // The persisted lock is the same verdict used by HTTP and realtime writes.
       const documentId = await createDocument(
         "Readonly document",
         "<p>locked</p>",
@@ -1728,11 +1677,6 @@ describe("idle Yjs rooms", () => {
   });
 });
 
-/**
- * A public space is readable without a session over HTTP, so it is the one an
- * external client can use for a realtime room. The room is a document id, as it
- * already is for every non-extension presence room.
- */
 describe("Realtime WebSocket public rooms", () => {
   let owner: TestUserSession;
   let spaceId: string;

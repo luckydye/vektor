@@ -1,12 +1,3 @@
-/**
- * `integer({ mode: "timestamp_ms" | "boolean" })` is the trap in generating this
- * schema from the drizzle definitions: drizzle reports those as
- * SQLiteTimestamp/SQLiteBoolean rather than SQLiteInteger, and a TEXT column
- * stores their epoch value as a string that reads back as `Invalid Date`.
- * `account.access_token_expires_at` is one, and it is what better-auth consults
- * to decide whether an OAuth access token needs refreshing.
- */
-
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { resolveLocalSpaceSlugCollision } from "#db/auth/spaceIndex.ts";
@@ -53,13 +44,9 @@ describe("auth database schema", () => {
     );
 
     expect(row?.accessTokenExpiresAt).toBeInstanceOf(Date);
-    // An `Invalid Date` compares unequal to everything, including itself.
     expect(row?.accessTokenExpiresAt?.getTime()).toBe(expiresAt.getTime());
   });
 
-  // The round trip above only catches the timestamp case: SQLite is dynamically
-  // typed and drizzle coerces a boolean read back out of a TEXT column, so the
-  // generated type is what has to be asserted for those.
   it("declares integer-backed columns as INTEGER", () => {
     expect(generateCreateTableSQL(account)).toContain(
       '"access_token_expires_at" INTEGER',
@@ -77,12 +64,6 @@ describe("auth database schema", () => {
   });
 });
 
-/**
- * Two active spaces on one slug hide one of them for good, so the database is
- * what enforces uniqueness and `resolveSpaceSlug` only supplies the message.
- * The index is as old as the table, so no migration pulls colliding rows apart:
- * they were never storable.
- */
 describe("active space slug uniqueness", () => {
   function activeSpaceRow(index: number, slug: string) {
     return {

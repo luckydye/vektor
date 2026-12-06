@@ -23,7 +23,6 @@ export async function listSpaceRunners(s: SpaceStore): Promise<SpaceRunner[]> {
   return rows.map(toSpaceRunner);
 }
 
-/** The runners with the secret the server sends them, for handing them runs. */
 export async function listSpaceRunnersWithSecrets(
   s: SpaceStore,
 ): Promise<Array<SpaceRunner & { secret: string }>> {
@@ -31,10 +30,6 @@ export async function listSpaceRunnersWithSecrets(
   return rows.map((row) => ({ ...toSpaceRunner(row), secret: row.secret }));
 }
 
-/**
- * Registers a runner; its secret is returned only here. It runs jobs only
- * until it is described, which it can answer once it holds the secret.
- */
 export async function createSpaceRunner(
   s: SpaceStore,
   input: { name: string; url: string; createdBy: string },

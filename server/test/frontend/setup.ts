@@ -9,5 +9,4 @@ import "@atrium-ui/elements/tabs";
 import "@atrium-ui/elements/track";
 import "#components/AvatarElement.ts";
 import "#editor/elements/page-target.ts";
-// Defines <inset-view> as a module side effect.
 import "#utils/insets.ts";

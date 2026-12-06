@@ -1,13 +1,3 @@
-/**
- * Who the people behind the grants are: the reads that answer with names,
- * emails and memberships rather than with a verdict.
- *
- * Its own module because none of it is a decision — the store answers "may this
- * principal do this" from a space's `acl` table and a group set handed to it,
- * while everything here reaches into the auth database for the directory behind
- * those ids.
- */
-
 import { eq, like, or } from "drizzle-orm";
 import { GROUP_NAME_PATTERN, PUBLIC_GROUP, ResourceType } from "#acl/permissions.ts";
 import { getUserGroups } from "#acl/userGroups.ts";
@@ -18,11 +8,6 @@ import { user } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
-/**
- * Minimal profile of a user who shares an OAuth group with the caller. Email is
- * included because these results feed invite suggestions, and email is what the
- * inviter picks by (and what the permissions endpoint resolves to a user id).
- */
 export interface GroupPeer {
   id: string;
   name: string;
@@ -30,25 +15,14 @@ export interface GroupPeer {
   image: string | null;
 }
 
-/** A user row as the group expansion below hands it out. */
 interface GroupMemberRow {
   id: string;
   name: string;
   email: string;
   image: string | null;
-  /** The queried groups this user genuinely carries. */
   groups: string[];
 }
 
-/**
- * Everyone whose stored group claim names at least one of `groupIds`.
- *
- * The single place a group id becomes people: an ACL grant to a group only says
- * which claim opens the door, so every caller that needs the people behind such
- * a grant — a space's members, a document's, the invite typeahead — resolves it
- * here. Nothing is found for the synthetic `public` group, which no stored claim
- * carries.
- */
 async function usersInGroups(
   platform: Platform,
   groupIds: readonly string[],
@@ -56,9 +30,6 @@ async function usersInGroups(
   const authDb = getAuthDb(platform);
   if (!authDb || groupIds.length === 0) return [];
 
-  // Group names are sanitized to GROUP_NAME_PATTERN (no `"`), so the JSON-quoted
-  // token match below is exact per group and cannot be fooled by a name that is
-  // a prefix of another (`"dev"` never matches inside `"developers"`).
   const rows = await many(
     authDb
       .select({
@@ -75,8 +46,6 @@ async function usersInGroups(
   const wanted = new Set(groupIds);
 
   return rows.flatMap((row) => {
-    // Defense in depth: confirm genuinely carried, well-formed groups rather
-    // than trusting the coarse LIKE prefilter alone.
     let carried: string[] = [];
     try {
       const parsed = row.groups ? JSON.parse(row.groups) : [];
@@ -94,7 +63,6 @@ async function usersInGroups(
   });
 }
 
-/** Ids of everyone who reaches a resource through one of `groupIds`. */
 export async function getGroupMemberIds(
   platform: Platform,
   groupIds: readonly string[],
@@ -103,14 +71,6 @@ export async function getGroupMemberIds(
   return new Set(rows.map((row) => row.id));
 }
 
-/**
- * Users who share at least one real OAuth group with `userId`.
- *
- * A shared IdP group is the boundary within which people may see one another
- * (name + email) for invite suggestions; there is deliberately no global user
- * directory. The synthetic `public` group is excluded — everyone is in it, so it
- * would leak the instance — and a user with no real groups sees nobody.
- */
 export async function getUsersInSharedGroups(
   platform: Platform,
   userId: string,
@@ -130,10 +90,6 @@ export async function getUsersInSharedGroups(
     }));
 }
 
-/**
- * Display name of a grantee, captured when the permission change is logged so
- * the audit entry stays readable after the account is renamed or removed.
- */
 export async function resolveGranteeName(
   platform: Platform,
   userId?: string,
@@ -162,13 +118,6 @@ export async function countSpaceMembers(
   return memberIds.size;
 }
 
-/**
- * Get all user IDs that have access to a space, including users from groups.
- * Returns a Set of user IDs that have either direct access or access through group membership.
- *
- * @param spaceId - The space ID
- * @returns Set of user IDs with access to the space
- */
 export async function getSpaceMemberIds(
   platform: Platform,
   spaceId: string,
@@ -187,19 +136,12 @@ export async function getSpaceMemberIds(
   return memberIds;
 }
 
-/**
- * Get space members with their group associations.
- * Returns a map of user IDs to their associated group IDs (if they have access through a group).
- *
- * @param spaceId - The space ID
- * @returns Object containing direct user IDs, group members map, and groups to check
- */
 export async function getSpaceMembersWithGroups(
   platform: Platform,
   spaceId: string,
 ): Promise<{
   directUserIds: Set<string>;
-  groupMembers: Map<string, string[]>; // userId -> groupIds
+  groupMembers: Map<string, string[]>;
   groupsToCheck: string[];
 }> {
   const results = await invoke<Array<{ userId?: string; groupId?: string }>>(

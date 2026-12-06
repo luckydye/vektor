@@ -20,9 +20,7 @@ export async function* parseSSE(
           if (payload === "[DONE]") return;
           try {
             yield JSON.parse(payload) as Record<string, unknown>;
-          } catch {
-            // skip malformed
-          }
+          } catch {}
         }
       }
     }

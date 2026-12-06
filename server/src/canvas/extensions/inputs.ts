@@ -10,8 +10,6 @@ import { canvasClipboardFromDataTransfer } from "#utils/clipboard.ts";
 
 type UploadShapeType = "image" | "video" | "audio" | "file";
 
-// Engine clipboard payloads are the only built-in input format rather than an
-// element contribution. Element-specific recognizers live with their extension.
 export const canvasClipboardInput: CanvasInputHandler = {
   priority: 1000,
   handle: (event, context) => {

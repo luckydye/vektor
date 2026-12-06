@@ -1,13 +1,3 @@
-/**
- * The behaviour every {@link BlobStore} owes its callers, run against
- * each implementation.
- *
- * Serving, text extraction and image probing all go through this interface
- * rather than the filesystem, so a backend that differs here differs for the
- * whole application — and the containment rules are a security boundary, not a
- * convenience.
- */
-
 import { beforeAll, describe, expect, it } from "vitest";
 import type { BlobStore } from "#files/storage.ts";
 
@@ -27,9 +17,7 @@ export async function collectStream(
 
 export interface FileStorageContext {
   storage: BlobStore;
-  /** The space under test. */
   space: string;
-  /** A second space, to have something worth escaping towards. */
   neighbour: string;
 }
 
@@ -37,10 +25,6 @@ const BODY = Buffer.from("0123456789abcdefghijklmnopqrstuvwxyz");
 const KEY = "ab/file.bin";
 const NEIGHBOUR_KEY = "cd/secret.bin";
 
-/**
- * `context` is a getter rather than a value: the suite is registered before the
- * spec's own `beforeAll` has built the adapter.
- */
 export function describeFileStorageContract(
   name: string,
   context: () => FileStorageContext,
@@ -119,8 +103,6 @@ export function describeFileStorageContract(
       });
 
       it("is null — not a failing stream — for a missing key", async () => {
-        // The body is already the response by the time a stream errors, so a
-        // miss has to be answerable before one is handed out.
         const { storage, space } = context();
         expect(await storage.readStream(space, "ab/missing.bin")).toBeNull();
       });
@@ -173,8 +155,6 @@ export function describeFileStorageContract(
 
         expect(written).toEqual({ ok: true, etag: expect.any(String) });
         expect(await storage.read(space, key)).toEqual(Buffer.from("two"));
-        // The tag has to move, or the next writer would be allowed to act on
-        // what it read before this write happened.
         expect(written.ok && written.etag).not.toBe(before?.etag);
         expect((await storage.stat(space, key))?.etag).toBe(written.ok && written.etag);
       });
@@ -206,8 +186,6 @@ export function describeFileStorageContract(
       });
 
       it("lets exactly one of several racing writers through", async () => {
-        // The property the whole primitive exists for: concurrent writers that
-        // all read the same state must not silently resolve last-writer-wins.
         const { storage, space } = context();
         const key = `cas/${name}-race.json`;
         await storage.put(space, key, Buffer.from("start"));
@@ -244,8 +222,6 @@ export function describeFileStorageContract(
       });
 
       it("keeps a prefixed listing out of the default one", async () => {
-        // `zz/nested/deep.bin` is two levels down, so it is not the uploads
-        // layout — a default listing must not pick it up.
         const { storage, space } = context();
         const { files } = await storage.list(space);
         expect(files.some((file) => file.key === "zz/nested/deep.bin")).toBe(false);
@@ -292,8 +268,6 @@ export function describeFileStorageContract(
     describe("deleteAll", () => {
       it("removes every prefix the space stored under", async () => {
         const { storage, space, neighbour } = context();
-        // Its own space: the rest of the contract still expects this one's
-        // objects to be there.
         const doomed = `${space}_purged`;
         await storage.put(doomed, "ab/upload.bin", Buffer.from("x"));
         await storage.put(doomed, "git/objects/pack.bin", Buffer.from("y"));

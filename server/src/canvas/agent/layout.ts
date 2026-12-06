@@ -1,86 +1,165 @@
-/**
- * Lays a node-and-edge diagram out in layers, so a model can describe a
- * flowchart or architecture without computing coordinates: nodes are ranked
- * along the edges, ordered to cross less, aligned with what they connect to,
- * and sized to their text. Edges that skip layers get lanes of their own.
- */
-
 import type { Font } from "#canvas/render/font.ts";
 import type { FontFace } from "#canvas/render/fonts.ts";
 import { layoutLine, layoutMarkdown } from "#canvas/raster/text.ts";
-import { GEO_PARAGRAPH_GAP, type GeoKind, geoLabelBox } from "#canvas/render/shapeGeometry.ts";
+import {
+  GEO_PARAGRAPH_GAP,
+  type GeoKind,
+  geoLabelBox,
+} from "#canvas/render/shapeGeometry.ts";
 
-const NODE_FIELDS = ["id", "text", "type", "fill", "stroke", "strokeWidth", "dash", "radius", "fontSize", "textColor", "padding", "w", "h"];
-const EDGE_FIELDS = ["id", "type", "from", "to", "via", "route", "startHead", "endHead", "stroke", "strokeWidth", "dash", "label", "fontSize"];
-const DIAGRAM_FIELDS = ["id", "in", "x", "y", "direction", "gap", "spacing", "nodes", "edges", "route", "style"];
+const NODE_FIELDS = [
+  "id",
+  "text",
+  "type",
+  "fill",
+  "stroke",
+  "strokeWidth",
+  "dash",
+  "radius",
+  "fontSize",
+  "textColor",
+  "padding",
+  "w",
+  "h",
+];
+const EDGE_FIELDS = [
+  "id",
+  "type",
+  "from",
+  "to",
+  "via",
+  "route",
+  "startHead",
+  "endHead",
+  "stroke",
+  "strokeWidth",
+  "dash",
+  "label",
+  "fontSize",
+];
+const DIAGRAM_FIELDS = [
+  "id",
+  "in",
+  "x",
+  "y",
+  "direction",
+  "gap",
+  "spacing",
+  "nodes",
+  "edges",
+  "route",
+  "style",
+];
 
 interface Context {
   faces: ReadonlyMap<FontFace, Font>;
   at: string;
   fail: (message: string) => never;
   exists: (id: string) => boolean;
-  /** The size of the frame named by `in`, for centring. */
   frameSize: (id: string) => { width: number; height: number };
 }
 
 type Spec = Record<string, unknown>;
 type Size = { width: number; height: number };
 
-function checked(spec: unknown, fields: readonly string[], what: string, context: Context): Spec {
-  if (!spec || typeof spec !== "object") context.fail(`${context.at}: each ${what} must be an object.`);
+function checked(
+  spec: unknown,
+  fields: readonly string[],
+  what: string,
+  context: Context,
+): Spec {
+  if (!spec || typeof spec !== "object")
+    context.fail(`${context.at}: each ${what} must be an object.`);
   for (const key of Object.keys(spec)) {
     if (!fields.includes(key)) {
-      context.fail(`${context.at}: "${key}" is not a ${what} field. Fields: ${fields.join(", ")}.`);
+      context.fail(
+        `${context.at}: "${key}" is not a ${what} field. Fields: ${fields.join(", ")}.`,
+      );
     }
   }
   return spec as Spec;
 }
 
-/**
- * A shape big enough that its own label area holds its text: a diamond's is half
- * its box, so it grows twice as much. A given `w` or `h` is kept.
- */
 export function sizeForText(
-  shape: { kind: GeoKind; text: string; fontSize: number; padding: number; w?: number; h?: number },
+  shape: {
+    kind: GeoKind;
+    text: string;
+    fontSize: number;
+    padding: number;
+    w?: number;
+    h?: number;
+  },
   faces: ReadonlyMap<FontFace, Font>,
 ): Size {
   const { kind, padding } = shape;
-  const box = (width: number, height: number) => geoLabelBox({ kind, padding }, { x: 0, y: 0, width, height, rotation: 0 });
-  const wrap = shape.w === undefined ? (kind === "rect" ? 260 : 200) : box(shape.w, 1000).width;
-  const text = layoutMarkdown(shape.text, { size: shape.fontSize, color: "#000", paragraphGap: GEO_PARAGRAPH_GAP }, wrap, faces);
+  const box = (width: number, height: number) =>
+    geoLabelBox({ kind, padding }, { x: 0, y: 0, width, height, rotation: 0 });
+  const wrap =
+    shape.w === undefined ? (kind === "rect" ? 260 : 200) : box(shape.w, 1000).width;
+  const text = layoutMarkdown(
+    shape.text,
+    { size: shape.fontSize, color: "#000", paragraphGap: GEO_PARAGRAPH_GAP },
+    wrap,
+    faces,
+  );
   const share = (box(1000, 1000).width + padding * 2) / 1000;
   let width = shape.w ?? Math.ceil(Math.max(150, (text.width + padding * 2) / share + 8));
   let height = shape.h ?? Math.ceil(Math.max(64, text.height + padding * 2 + 8));
-  while (shape.h === undefined && box(width, height).height < text.height + 8) height += 4;
-  if (shape.w === undefined && (kind === "ellipse" || kind === "diamond")) width = Math.max(width, height);
+  while (shape.h === undefined && box(width, height).height < text.height + 8)
+    height += 4;
+  if (shape.w === undefined && (kind === "ellipse" || kind === "diamond"))
+    width = Math.max(width, height);
   return { width, height };
 }
 
-/** Element specs for `add`, nodes then arrows, and the box they fill. */
 export function layoutDiagram(raw: Spec, context: Context) {
   const spec = checked(raw, DIAGRAM_FIELDS, "diagram", context);
-  if (!Array.isArray(spec.nodes) || spec.nodes.length === 0) context.fail(`${context.at}: a diagram needs nodes.`);
+  if (!Array.isArray(spec.nodes) || spec.nodes.length === 0)
+    context.fail(`${context.at}: a diagram needs nodes.`);
   const frame = typeof spec.in === "string" ? context.frameSize(spec.in) : null;
   for (const axis of ["x", "y"] as const) {
-    if (spec[axis] !== undefined && typeof spec[axis] !== "number") context.fail(`${context.at}: ${axis} must be a number.`);
-    if (spec[axis] === undefined && !frame) context.fail(`${context.at}: a diagram needs ${axis}, or "in" to centre it in a frame.`);
+    if (spec[axis] !== undefined && typeof spec[axis] !== "number")
+      context.fail(`${context.at}: ${axis} must be a number.`);
+    if (spec[axis] === undefined && !frame)
+      context.fail(
+        `${context.at}: a diagram needs ${axis}, or "in" to centre it in a frame.`,
+      );
   }
   const down = spec.direction === "down";
-  if (spec.direction !== undefined && spec.direction !== "down" && spec.direction !== "right") {
+  if (
+    spec.direction !== undefined &&
+    spec.direction !== "down" &&
+    spec.direction !== "right"
+  ) {
     context.fail(`${context.at}: direction must be right or down.`);
   }
   const baseGap = typeof spec.gap === "number" ? spec.gap : 90;
   const spacing = typeof spec.spacing === "number" ? spec.spacing : 40;
-  const style = spec.style ? checked(spec.style, NODE_FIELDS.filter((key) => key !== "id" && key !== "text"), "style", context) : {};
-  const nodes = spec.nodes.map((node) => ({ ...style, ...checked(node, NODE_FIELDS, "node", context) }));
-  // Edge labels follow the node text size, a step smaller.
-  const labelSize = typeof style.fontSize === "number" ? Math.max(14, Math.round(style.fontSize * 0.8)) : undefined;
-  const edges = (Array.isArray(spec.edges) ? spec.edges : []).map((edge): Spec => ({
-    ...(labelSize ? { fontSize: labelSize } : {}),
-    ...checked(edge, EDGE_FIELDS, "edge", context),
+  const style = spec.style
+    ? checked(
+        spec.style,
+        NODE_FIELDS.filter((key) => key !== "id" && key !== "text"),
+        "style",
+        context,
+      )
+    : {};
+  const nodes = spec.nodes.map((node) => ({
+    ...style,
+    ...checked(node, NODE_FIELDS, "node", context),
   }));
+  const labelSize =
+    typeof style.fontSize === "number"
+      ? Math.max(14, Math.round(style.fontSize * 0.8))
+      : undefined;
+  const edges = (Array.isArray(spec.edges) ? spec.edges : []).map(
+    (edge): Spec => ({
+      ...(labelSize ? { fontSize: labelSize } : {}),
+      ...checked(edge, EDGE_FIELDS, "edge", context),
+    }),
+  );
   const ids = nodes.map((node, index) => {
-    if (typeof node.id !== "string" || !node.id) context.fail(`${context.at}: node ${index + 1} needs an id.`);
+    if (typeof node.id !== "string" || !node.id)
+      context.fail(`${context.at}: node ${index + 1} needs an id.`);
     return node.id;
   });
   const index = new Map(ids.map((id, i) => [id, i]));
@@ -88,7 +167,9 @@ export function layoutDiagram(raw: Spec, context: Context) {
   for (const edge of edges) {
     for (const end of [edge.from, edge.to]) {
       if (typeof end !== "string" || !(index.has(end) || context.exists(end))) {
-        context.fail(`${context.at}: edge ${String(edge.from)} → ${String(edge.to)} names no node "${String(end)}".`);
+        context.fail(
+          `${context.at}: edge ${String(edge.from)} → ${String(edge.to)} names no node "${String(end)}".`,
+        );
       }
     }
   }
@@ -107,13 +188,16 @@ export function layoutDiagram(raw: Spec, context: Context) {
     ),
   );
 
-  // Longest-path ranks, ignoring edges that close a cycle.
-  const inner = edges.filter((edge) => index.has(edge.from as string) && index.has(edge.to as string));
+  const inner = edges.filter(
+    (edge) => index.has(edge.from as string) && index.has(edge.to as string),
+  );
   const visited = ids.map(() => 0);
   const forward: [number, number][] = [];
   const visit = (node: number) => {
     visited[node] = 1;
-    for (const edge of inner.filter((candidate) => index.get(candidate.from as string) === node)) {
+    for (const edge of inner.filter(
+      (candidate) => index.get(candidate.from as string) === node,
+    )) {
       const target = index.get(edge.to as string) as number;
       if (visited[target] === 1) continue;
       forward.push([node, target]);
@@ -129,8 +213,6 @@ export function layoutDiagram(raw: Spec, context: Context) {
     for (const [from, to] of forward) rank[to] = Math.max(rank[to], rank[from] + 1);
   }
 
-  // An edge across several layers gets a lane slot in each layer it passes, so
-  // ordering keeps it clear of the nodes there and its arrow can route through.
   const LANE = 24;
   const slots: Size[] = [...sizes];
   const lanes = new Map<string, number[]>();
@@ -155,19 +237,23 @@ export function layoutDiagram(raw: Spec, context: Context) {
     layers[rank[slot]].push(slot);
   });
 
-  // Order within layers: barycentre sweeps, then swapping neighbours while it
-  // removes crossings.
   const position = new Map<number, number>();
-  const place = () => layers.forEach((layer) => layer.forEach((slot, i) => position.set(slot, i)));
+  const place = () =>
+    layers.forEach((layer) => layer.forEach((slot, i) => position.set(slot, i)));
   place();
   const neighbours = (slot: number, upward: boolean) =>
-    links.filter(([from, to]) => (upward ? to === slot : from === slot)).map(([from, to]) => (upward ? from : to));
+    links
+      .filter(([from, to]) => (upward ? to === slot : from === slot))
+      .map(([from, to]) => (upward ? from : to));
   for (let sweep = 0; sweep < 8; sweep++) {
     const upward = sweep % 2 === 0;
     for (const layer of upward ? layers.slice(1) : layers.slice(0, -1).reverse()) {
       const weight = (slot: number) => {
         const linked = neighbours(slot, upward);
-        return linked.length ? linked.reduce((sum, other) => sum + (position.get(other) ?? 0), 0) / linked.length : (position.get(slot) ?? 0);
+        return linked.length
+          ? linked.reduce((sum, other) => sum + (position.get(other) ?? 0), 0) /
+              linked.length
+          : (position.get(slot) ?? 0);
       };
       layer.sort((a, b) => weight(a) - weight(b));
       place();
@@ -207,8 +293,6 @@ export function layoutDiagram(raw: Spec, context: Context) {
     if (!improved) break;
   }
 
-  // Each slot's centre across the layers: pulled toward its neighbours' centres
-  // so chains run straight, then pushed apart where slots would overlap.
   const along = (size: Size) => (down ? size.width : size.height);
   const across = (size: Size) => (down ? size.height : size.width);
   const centre = new Map<number, number>();
@@ -224,10 +308,12 @@ export function layoutDiagram(raw: Spec, context: Context) {
     for (let i = 1; i < layer.length; i++) {
       tops[i] = Math.max(tops[i], tops[i - 1] + along(slots[layer[i - 1]]) + spacing);
     }
-    // Pull back what the push left too far from where it wanted to be.
     for (let i = layer.length - 2; i >= 0; i--) {
       const limit = tops[i + 1] - spacing - along(slots[layer[i]]);
-      tops[i] = Math.min(Math.max(tops[i], wanted(layer[i]) - along(slots[layer[i]]) / 2), limit);
+      tops[i] = Math.min(
+        Math.max(tops[i], wanted(layer[i]) - along(slots[layer[i]]) / 2),
+        limit,
+      );
     }
     layer.forEach((slot, i) => centre.set(slot, tops[i] + along(slots[slot]) / 2));
   };
@@ -237,58 +323,90 @@ export function layoutDiagram(raw: Spec, context: Context) {
       settle(layer, (slot) => {
         const linked = neighbours(slot, upward);
         return linked.length
-          ? linked.reduce((sum, other) => sum + (centre.get(other) ?? 0), 0) / linked.length
+          ? linked.reduce((sum, other) => sum + (centre.get(other) ?? 0), 0) /
+              linked.length
           : (centre.get(slot) ?? 0);
       });
     }
   }
 
-  // The gap after a layer leaves room for the labels of the edges leaving it.
   const gaps = layers.map((_, layer) => {
     const labels = edges.filter((edge) => {
       const from = index.get(edge.from as string);
-      return from !== undefined && rank[from] === layer && typeof edge.label === "string" && edge.label;
+      return (
+        from !== undefined &&
+        rank[from] === layer &&
+        typeof edge.label === "string" &&
+        edge.label
+      );
     });
     const room = Math.max(
       0,
       ...labels.map((edge) => {
         const size = typeof edge.fontSize === "number" ? edge.fontSize : 14;
-        const label = layoutLine(edge.label as string, { face: "regular", size, color: "#000" }, context.faces, 240);
-        // Labels sit mid-edge, and an edge must stay visible around its label.
+        const label = layoutLine(
+          edge.label as string,
+          { face: "regular", size, color: "#000" },
+          context.faces,
+          240,
+        );
         return ((down ? label.height : label.width) + 16) / 0.7 + 12;
       }),
     );
     return Math.max(baseGap, room);
   });
 
-  const depths = layers.map((layer) => Math.max(...layer.map((slot) => across(slots[slot]))));
-  const lowest = Math.min(...slots.map((slot, i) => (centre.get(i) ?? 0) - along(slot) / 2));
-  const highest = Math.max(...slots.map((slot, i) => (centre.get(i) ?? 0) + along(slot) / 2));
+  const depths = layers.map((layer) =>
+    Math.max(...layer.map((slot) => across(slots[slot]))),
+  );
+  const lowest = Math.min(
+    ...slots.map((slot, i) => (centre.get(i) ?? 0) - along(slot) / 2),
+  );
+  const highest = Math.max(
+    ...slots.map((slot, i) => (centre.get(i) ?? 0) + along(slot) / 2),
+  );
   const extent = {
-    main: depths.reduce((sum, depth) => sum + depth, 0) + gaps.slice(0, -1).reduce((sum, gap) => sum + gap, 0),
+    main:
+      depths.reduce((sum, depth) => sum + depth, 0) +
+      gaps.slice(0, -1).reduce((sum, gap) => sum + gap, 0),
     cross: highest - lowest,
   };
-  const size = down ? { width: extent.cross, height: extent.main } : { width: extent.main, height: extent.cross };
-  // Loops run in lanes outside the nodes, before the first or after the last in
-  // each layer: whichever side neither end has a node on. The centring leaves room.
+  const size = down
+    ? { width: extent.cross, height: extent.main }
+    : { width: extent.main, height: extent.cross };
   const clear = (node: number, before: boolean) =>
     !layers[rank[node]].some(
-      (other) => other < ids.length && other !== node && ((centre.get(other) ?? 0) < (centre.get(node) ?? 0)) === before,
+      (other) =>
+        other < ids.length &&
+        other !== node &&
+        (centre.get(other) ?? 0) < (centre.get(node) ?? 0) === before,
     );
   const loopSides = new Map<Spec, boolean>();
   for (const edge of edges) {
     const from = index.get(edge.from as string);
     const to = index.get(edge.to as string);
-    if (from === undefined || to === undefined || from === to || rank[to] > rank[from]) continue;
-    loopSides.set(edge, !(clear(from, false) && clear(to, false)) && clear(from, true) && clear(to, true));
+    if (from === undefined || to === undefined || from === to || rank[to] > rank[from])
+      continue;
+    loopSides.set(
+      edge,
+      !(clear(from, false) && clear(to, false)) && clear(from, true) && clear(to, true),
+    );
   }
   const loopsBefore = [...loopSides.values()].filter(Boolean).length;
   const loopsAfter = loopSides.size - loopsBefore;
   const room = (count: number) => (count > 0 ? 36 + 28 * count : 0);
   const loopRoom = room(loopsBefore) + room(loopsAfter);
   const origin = {
-    x: typeof spec.x === "number" ? spec.x : ((frame?.width ?? 0) - size.width - (down ? loopRoom : 0)) / 2 + (down ? room(loopsBefore) : 0),
-    y: typeof spec.y === "number" ? spec.y : ((frame?.height ?? 0) - size.height - (down ? 0 : loopRoom)) / 2 + (down ? 0 : room(loopsBefore)),
+    x:
+      typeof spec.x === "number"
+        ? spec.x
+        : ((frame?.width ?? 0) - size.width - (down ? loopRoom : 0)) / 2 +
+          (down ? room(loopsBefore) : 0),
+    y:
+      typeof spec.y === "number"
+        ? spec.y
+        : ((frame?.height ?? 0) - size.height - (down ? 0 : loopRoom)) / 2 +
+          (down ? 0 : room(loopsBefore)),
   };
   const point = (main: number, cross: number) => ({
     x: Math.round(origin.x + (down ? cross : main)),
@@ -305,9 +423,11 @@ export function layoutDiagram(raw: Spec, context: Context) {
       const slotSize = slots[slot];
       const cross = (centre.get(slot) ?? 0) - along(slotSize) / 2 - lowest;
       if (slot >= ids.length) {
-        // Bends between layers, not along the nodes' edges.
         const middle = cross + along(slotSize) / 2;
-        lanePoints.set(slot, [point(main - gapBefore / 2, middle), point(main + depth + gaps[layerIndex] / 2, middle)]);
+        lanePoints.set(slot, [
+          point(main - gapBefore / 2, middle),
+          point(main + depth + gaps[layerIndex] / 2, middle),
+        ]);
         continue;
       }
       const { fontSize, text, type, w: _w, h: _h, ...rest } = nodes[slot];
@@ -324,8 +444,6 @@ export function layoutDiagram(raw: Spec, context: Context) {
     }
     main += depth + gaps[layerIndex];
   });
-  // Loops back against the flow run in lanes outside the diagram, below it for
-  // a rightward flow, so they never cross the nodes.
   const placedNodes = new Map(elements.map((element) => [element.id as string, element]));
   const centreOf = (id: string) => {
     const node = placedNodes.get(id) as { x: number; y: number; w: number; h: number };
@@ -338,7 +456,6 @@ export function layoutDiagram(raw: Spec, context: Context) {
     const chain = lanes.get(`${from}>${to}`);
     const via = chain?.flatMap((slot) => lanePoints.get(slot) ?? []);
     const inside = from !== undefined && to !== undefined;
-    // Forward edges leave and enter on the sides facing the flow.
     const flowing = inside && rank[to] > rank[from];
     const back = inside && !flowing && from !== to;
     let ends = {};
@@ -360,7 +477,15 @@ export function layoutDiagram(raw: Spec, context: Context) {
       ends = { from: { id: edge.from, anchor: side }, to: { id: edge.to, anchor: side } };
       loop = {
         route: "elbow",
-        via: down ? [[outside, a.y], [outside, b.y]] : [[a.x, outside], [b.x, outside]],
+        via: down
+          ? [
+              [outside, a.y],
+              [outside, b.y],
+            ]
+          : [
+              [a.x, outside],
+              [b.x, outside],
+            ],
       };
     }
     elements.push({
@@ -374,7 +499,6 @@ export function layoutDiagram(raw: Spec, context: Context) {
       ...(via ? { via: via.map((at) => [at.x, at.y]) } : {}),
     });
   }
-  // The reported box takes in the loop lanes either side.
   if (down) {
     origin.x -= room(loopsBefore);
     size.width += loopRoom;
@@ -384,6 +508,11 @@ export function layoutDiagram(raw: Spec, context: Context) {
   }
   return {
     elements,
-    bounds: { x: Math.round(origin.x), y: Math.round(origin.y), w: Math.round(size.width), h: Math.round(size.height) },
+    bounds: {
+      x: Math.round(origin.x),
+      y: Math.round(origin.y),
+      w: Math.round(size.width),
+      h: Math.round(size.height),
+    },
   };
 }

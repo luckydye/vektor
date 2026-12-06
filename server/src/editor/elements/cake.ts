@@ -1,6 +1,5 @@
 import { html, render, svg } from "lit-html";
 
-// Palette cycles through these colors for each slice
 const COLORS = [
   "#4f8ef7",
   "#f7834f",
@@ -24,7 +23,6 @@ customElements.define(
       this.attachShadow({ mode: "open" });
     }
 
-    // Returns [{value, color}] pairs with zero values removed, colors aligned to original indices
     get sliceData(): { value: number; color: string }[] {
       let values: number[] = [];
       let colors: string[] = [];
@@ -61,10 +59,9 @@ customElements.define(
       const cx = r;
       const cy = r;
 
-      const ir = r * 0.45; // inner (hole) radius
+      const ir = r * 0.45;
       const total = sliceData.reduce((a, s) => a + s.value, 0);
 
-      // Build SVG pie slices (no inner hole — masked out below)
       const slices: ReturnType<typeof svg>[] = [];
 
       if (sliceData.length === 1) {

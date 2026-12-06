@@ -24,9 +24,7 @@ export async function* parseSSEStream(
             if (payload === "[DONE]") return;
             try {
               yield JSON.parse(payload) as Record<string, unknown>;
-            } catch {
-              // skip malformed JSON
-            }
+            } catch {}
           }
         }
       }
@@ -36,17 +34,8 @@ export async function* parseSSEStream(
   }
 }
 
-/** An ACP request whose stream has not been read yet. */
 export type AcpStream = { requestId: string; response: Response };
 
-/**
- * Sends a streaming JSON-RPC request to the ACP endpoint.
- *
- * `session/prompt` posts a message to a server-side session and streams the
- * round answering it; `session/load` attaches to the session's running round.
- * Either replays the round from its start, so the stream may be read later.
- * The server holds the conversation; a prompt carries only the new message.
- */
 export async function openAcpStream(options: {
   url: string;
   method: "session/prompt" | "session/load";
@@ -75,7 +64,6 @@ export async function openAcpStream(options: {
   return { requestId, response };
 }
 
-/** Reads an ACP stream, mapping its `session/update` notifications to agent events. */
 export async function readAcpStream(
   { requestId, response }: AcpStream,
   onEvent: (event: AgentEvent) => void,
@@ -85,13 +73,11 @@ export async function readAcpStream(
   const toolNames = new Map<string, string>();
 
   for await (const chunk of parseSSEStream(response.body)) {
-    // JSON-RPC error
     if (chunk.error && typeof chunk.error === "object") {
       const err = chunk.error as Record<string, unknown>;
       throw new Error(typeof err.message === "string" ? err.message : "ACP error");
     }
 
-    // Final session/prompt result: { jsonrpc, id, result: { stopReason } }
     if (chunk.id === requestId && chunk.result && typeof chunk.result === "object") {
       const result = chunk.result as Record<string, unknown>;
       if (typeof result.stopReason === "string") {
@@ -100,7 +86,6 @@ export async function readAcpStream(
       continue;
     }
 
-    // session/update notification
     if (chunk.method !== "session/update") continue;
     const params = chunk.params as Record<string, unknown> | undefined;
     const update = params?.update as Record<string, unknown> | undefined;

@@ -1,9 +1,3 @@
-/**
- * Turning document text into an embedding vector, and back.
- *
- * No database access: callers read and write the stored columns themselves.
- */
-
 import type { DocumentProperties } from "#documents/properties.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -31,11 +25,6 @@ export async function embedText(platform: Platform, text: string): Promise<numbe
   return embedding;
 }
 
-/**
- * The vector a search query is compared against documents by, or null when the
- * embedding runtime is unavailable — search then falls back to keyword matching
- * rather than failing.
- */
 export async function embedSearchQuery(
   platform: Platform,
   query: string,

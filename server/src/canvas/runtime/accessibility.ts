@@ -1,17 +1,10 @@
-/**
- * The canvas as an accessibility tree: every element nested under the innermost
- * container holding it, siblings in reading order. The host renders it as the
- * canvas's fallback content, for screen readers and keyboard navigation.
- */
 import type { CanvasRect } from "#canvas/runtime/extensionApi.ts";
 
 export type CanvasAccessibleElement = {
   id: string;
   label: string;
   locked: boolean;
-  /** Axis-aligned world bounds, which nesting and reading order compare. */
   bounds: CanvasRect;
-  /** Set on containers: whether an element with these bounds sits inside. */
   contains: ((bounds: CanvasRect) => boolean) | null;
 };
 
@@ -25,7 +18,6 @@ export function buildAccessibilityTree(
   elements: readonly CanvasAccessibleElement[],
 ): CanvasAccessibleNode[] {
   const containers = elements.filter((element) => element.contains);
-  // Strictly larger parents only, so two identical frames never contain each other.
   const parentOf = (element: CanvasAccessibleElement) => {
     let parent: CanvasAccessibleElement | null = null;
     for (const candidate of containers) {
@@ -55,7 +47,6 @@ export function buildAccessibilityTree(
   return roots;
 }
 
-/** Every node, depth first: the tree in reading order. */
 export function flattenAccessibilityTree(
   roots: readonly CanvasAccessibleNode[],
 ): CanvasAccessibleNode[] {
@@ -69,11 +60,6 @@ const ARROWS: Record<string, { x: number; y: number }> = {
   ArrowUp: { x: 0, y: -1 },
 };
 
-/**
- * Where a key moves focus. Arrows go to the nearest element whose centre lies
- * that way, with sideways distance counting double so aligned neighbours win;
- * Home and End jump to the ends of the reading order.
- */
 export function navigateAccessibilityTree(
   roots: readonly CanvasAccessibleNode[],
   id: string,

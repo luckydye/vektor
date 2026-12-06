@@ -1,18 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 
-/**
- * Browser tests, for behaviour a happy-dom spec cannot reach.
- *
- * The canvas is the reason this exists. It is a light-DOM custom element that
- * measures real geometry and drives everything through pointer events, so it
- * only truly runs in a browser — and a break there is silent: the element
- * simply never upgrades and the page renders an empty box while every other
- * suite still passes.
- *
- * `run.ts` builds the client, boots a disposable in-memory server and seeds it,
- * then runs this. No screenshots, so there is nothing machine-specific and
- * nothing to re-approve.
- */
 export default defineConfig({
   testDir: "./test/e2e",
   testMatch: /.*\.e2e\.ts/,

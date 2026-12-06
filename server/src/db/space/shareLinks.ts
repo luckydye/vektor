@@ -32,7 +32,6 @@ interface ShareLinkSummary {
 
 type ValidatedShareLink = AclEntry & { userId: string };
 
-/** A core `acl` row: Unix seconds, and the credential verifier included. */
 type CoreAclRow = {
   resourceType: string;
   resourceId: string;
@@ -124,7 +123,6 @@ export async function validateShareLink(
   return { ...toAclEntry(row), userId: row.userId };
 }
 
-/** Resolve only the space named by the URL; invented ids must not scan all spaces. */
 export async function findShareLink(
   platform: Platform,
   spaceSlug: string,
@@ -142,10 +140,6 @@ export async function findShareLink(
   return result ? { link: result, spaceId: space.spaceId } : null;
 }
 
-/**
- * HMAC proof bound to the stored verifier, so password changes invalidate it.
- * Returning null without AUTH_SECRET fails protected attachment access closed.
- */
 export function shareLinkProof(link: AclEntry): string | null {
   if (!link.secret || !link.userId) return null;
 
@@ -157,7 +151,6 @@ export function shareLinkProof(link: AclEntry): string | null {
     .digest("hex");
 }
 
-/** Constant-time proof check; an unprotected link needs no proof. */
 export function verifyShareLinkProof(link: AclEntry, proof: string | null): boolean {
   if (!link.secret) return true;
 

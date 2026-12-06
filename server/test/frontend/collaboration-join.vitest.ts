@@ -16,7 +16,6 @@ import {
   wsEncodeYjsUpdate,
 } from "#realtime/protocol.ts";
 
-/** An open socket that records what was sent and can be fed server frames. */
 class TestWebSocket extends EventTarget {
   static instances: TestWebSocket[] = [];
   static readonly CONNECTING = 0;
@@ -61,7 +60,6 @@ class TestWebSocket extends EventTarget {
     this.receive(wsEncode(type, payload));
   }
 
-  /** Frames of one type sent by the client, newest last. */
   static sentFrames(type: WsMessageType): Uint8Array[] {
     return TestWebSocket.instances
       .flatMap((instance) => instance.sent)
@@ -128,8 +126,6 @@ describe("a Yjs join the server refuses", () => {
     );
 
     const socket = TestWebSocket.instances[0];
-    // Losing access to a joined room is announced by AccessChanged; rejecting
-    // a join that already resolved would report a failure to nobody.
     socket?.receive(wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(new Y.Doc())));
     socket?.receiveJson(WsMsgType.Error, {
       message: "You no longer have access to this document",
@@ -164,8 +160,6 @@ describe("a Yjs join the server refuses", () => {
 });
 
 describe("collaboration session joins", () => {
-  // The composable talks to the `api` singleton, which keeps one connection per
-  // space for the whole file. A space of its own gives each test a fresh socket.
   let spaces = 0;
 
   function session(documentId: string) {
@@ -197,12 +191,8 @@ describe("collaboration session joins", () => {
       TestWebSocket.instances.at(-1)?.receiveJson(WsMsgType.Error, REFUSAL);
       await expect(joined).rejects.toThrow(REFUSAL.message);
 
-      // Not a count: the client also replays its rooms when a socket opens, so
-      // what matters is that the retry put another join on the wire at all.
       const before = TestWebSocket.sentFrames(WsMsgType.YjsJoin).length;
       const retried = collaboration.joinUntilReady();
-      // Claim the rejection before asserting: a failing assertion below would
-      // otherwise leave this promise floating and surface as a timeout.
       const rejected = expect(retried).rejects.toThrow(REFUSAL.message);
 
       const joins = TestWebSocket.sentFrames(WsMsgType.YjsJoin);

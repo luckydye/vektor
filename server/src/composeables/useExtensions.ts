@@ -17,14 +17,6 @@ import { useSpace } from "./useSpace.ts";
 
 export type { ExtensionInfo, ExtensionRoute, ExtensionRouteMenuItem };
 
-/**
- * Composable for managing extensions
- *
- * Usage:
- * ```ts
- * const { extensions, isLoading, uploadExtension, deleteExtension } = useExtensions();
- * ```
- */
 export function useExtensions() {
   const queryClient = useQueryClient();
   const { currentSpaceId } = useSpace();
@@ -71,7 +63,6 @@ export function useExtensions() {
       queryClient.invalidateQueries({ queryKey: ["extensions", spaceId] });
       setUploadError(null);
 
-      // Reload the extension in the runtime
       if (spaceId) {
         extensions.reloadExtension(newExtension.id);
       }
@@ -94,7 +85,6 @@ export function useExtensions() {
       const spaceId = currentSpaceId();
       queryClient.invalidateQueries({ queryKey: ["extensions", spaceId] });
 
-      // Unload the extension from runtime
       extensions.unloadExtension(extensionId);
     },
   });
@@ -168,7 +158,6 @@ export function useExtensions() {
   };
 }
 
-/** Routes of enabled extensions with the "panel" placement, stable across refetches. */
 export function useExtensionPanels() {
   const { extensions: list } = useExtensions();
   return createMemo(

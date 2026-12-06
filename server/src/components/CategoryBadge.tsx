@@ -2,7 +2,6 @@ import { type JSX, Show } from "solid-js";
 import { twMerge } from "tailwind-merge";
 import { getTextColor, TRANSPARENT_COLOR } from "#utils/color.ts";
 
-/** What a badge needs from a category — the sidebar and the chips all have it. */
 export interface CategoryBadgeData {
   name: string;
   color?: string;
@@ -15,10 +14,6 @@ interface Props {
   children?: JSX.Element;
 }
 
-/**
- * The category's color square with its uploaded image, emoji or short text,
- * falling back to the initial. Children render on top, for the tree's chevron.
- */
 export function CategoryBadge(props: Props) {
   const isImageIcon = () => props.category.icon?.startsWith("data:image/") ?? false;
   const isTransparent = () => props.category.color === TRANSPARENT_COLOR;
@@ -31,7 +26,6 @@ export function CategoryBadge(props: Props) {
       )}
       style={{
         "background-color": props.category.color || "#E5E7EB",
-        // Without a background the text sits on the row itself, so it takes the row's ink.
         color: isTransparent() ? undefined : getTextColor(props.category.color),
       }}
     >

@@ -7,20 +7,10 @@ export type WorkflowArtifact = {
   url: string;
 };
 
-/**
- * Artifact paths are derived from (runId, kind), so an artifact can be read back
- * without the run recording where it went.
- */
 export function workflowArtifactKey(runId: string, kind: WorkflowArtifactKind): string {
   return `artifacts/workflow/${runId}/${kind}.json`;
 }
 
-/**
- * Store workflow data outside SQLite as a JSON file.
- *
- * Workflow artifacts deliberately use their own storage namespace. They are not
- * user uploads, so they must not appear in the uploads list or file search index.
- */
 export async function writeWorkflowArtifact(
   platform: Platform,
   spaceId: string,

@@ -32,9 +32,6 @@ function getEncryptionKey(): Buffer {
     throw new Error("AUTH_SECRET (or VEKTOR_SECRETS_ENCRYPTION_KEY) must be configured");
   }
 
-  // Deriving the secrets key from AUTH_SECRET reuses signing entropy for
-  // encryption. Tolerated for dev, but warn loudly in production so operators
-  // provision a dedicated VEKTOR_SECRETS_ENCRYPTION_KEY.
   if (!warnedAboutFallbackKey && config().NODE_ENV === "production") {
     warnedAboutFallbackKey = true;
     appLogger.warn(

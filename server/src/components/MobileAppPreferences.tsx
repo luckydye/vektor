@@ -2,10 +2,10 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 
-/** Preferences that only exist inside the iOS and Android apps. */
 export function MobileAppPreferences() {
   const t = useTranslation();
-  const bridge = () => (typeof window === "undefined" ? undefined : window.vektorLocation);
+  const bridge = () =>
+    typeof window === "undefined" ? undefined : window.vektorLocation;
   const target = () => {
     if (typeof window === "undefined") return null;
     try {

@@ -28,11 +28,6 @@ export function useAIChat(options: {
   currentSessionId: Accessor<string | null>;
   currentSpaceId: Accessor<string | null | undefined>;
   documentId: () => string;
-  /**
-   * The transcript, as a Solid store. The stream appends token by token, so a
-   * per-message write (`setMessages(i, "content", …)`) is what keeps rendering
-   * to the one bubble that changed.
-   */
   messages: Accessor<AIChatMessage[]>;
   setMessages: SetStoreFunction<AIChatMessage[]>;
   isGenerating: Accessor<boolean>;
@@ -181,11 +176,6 @@ export function useAIChat(options: {
     options.scrollToBottomIfFollowing();
   }
 
-  /**
-   * A message sent while a round streams. It is posted at once, so the server
-   * answers it in its next round together with anything else sent meanwhile;
-   * its stream, which replays that round, is read once the current one ends.
-   */
   let queuedStream: { stream: Promise<AcpStream>; controller: AbortController } | null =
     null;
 
@@ -197,16 +187,11 @@ export function useAIChat(options: {
     return openAcpStream({ url: "/api/v1/chat/acp", method, params, signal });
   }
 
-  /**
-   * Stops reading a queued round; what it posted stays posted and is answered
-   * all the same.
-   */
   function discardQueued() {
     queuedStream?.controller.abort();
     queuedStream = null;
   }
 
-  /** Streams a turn of the current session into the transcript. */
   async function streamTurn(
     method: "session/prompt" | "session/load",
     params: Record<string, unknown>,
@@ -216,11 +201,9 @@ export function useAIChat(options: {
     if (!sessionId || !spaceId) return;
     if (options.isGenerating()) {
       if (method !== "session/prompt") return;
-      // Every queued message lands in the same next round; only the newest stream is read.
       queuedStream?.controller.abort();
       const controller = new AbortController();
       const stream = open(method, { sessionId, spaceId, ...params }, controller.signal);
-      // Read, and its failure reported, once the current round ends.
       stream.catch(() => {});
       queuedStream = { stream, controller };
       return;
@@ -246,7 +229,6 @@ export function useAIChat(options: {
 
     try {
       await readAcpStream(await stream, (event) => {
-        // A round that outlived its session belongs to the session it started in.
         if (options.currentSessionId() !== sessionId) return;
         applyStreamEvent(
           event,
@@ -270,13 +252,11 @@ export function useAIChat(options: {
         });
       }
     } finally {
-      // Switching sessions clears the transcript; leave the one that replaced it alone.
       if (options.currentSessionId() === sessionId) {
         clearTransientStatusMessages(responseStartIndex);
         removeThinkingMessages(responseStartIndex);
         options.scrollToBottomIfFollowing();
       }
-      // A detached round must not reset the one that replaced it.
       if (abortController === controller) {
         abortController = null;
         options.setIsGenerating(false);
@@ -306,15 +286,10 @@ export function useAIChat(options: {
     });
   }
 
-  /** Attach to the turn the server is running in the current session. */
   async function reconnectSession() {
     await streamTurn("session/load", {});
   }
 
-  /**
-   * Stops reading the round streamed here without cancelling it on the server;
-   * coming back to the session reattaches to it.
-   */
   function detachStream() {
     const controller = abortController;
     abortController = null;

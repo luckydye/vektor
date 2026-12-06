@@ -4,11 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeleteSpaceDialog } from "#components/DeleteSpaceDialog.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * One dialog behind both the space's own settings and the spaces overview. The
- * contract either way: nothing is deleted until the slug is typed out, and a
- * rejection keeps the dialog open with the reason.
- */
 
 const disposers: Array<() => void> = [];
 
@@ -44,7 +39,6 @@ function type(value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-/** The footer's confirm button, which the dialog title's text also matches. */
 function confirmButton() {
   return document.body.querySelector<HTMLButtonElement>(
     'button[form="delete-space-form"]',

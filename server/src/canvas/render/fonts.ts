@@ -1,9 +1,3 @@
-/**
- * The bundled faces canvas text is drawn with, loaded on first use. They are
- * the same Inter the DOM uses, so text wraps alike when a live editor takes
- * over from the painted copy.
- */
-
 import { type Font, parseFont } from "#canvas/render/font.ts";
 
 export type FontFace = "regular" | "italic" | "semibold" | "bold" | "boldItalic" | "mono";
@@ -37,10 +31,6 @@ function load(face: FontFace) {
   loading.set(face, pending);
 }
 
-/**
- * Every face asked for, or null while any is still loading; `invalidate` runs
- * once all requested faces have arrived.
- */
 export function fontFaces(
   faces: Iterable<FontFace>,
   invalidate: () => void,

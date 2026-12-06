@@ -27,7 +27,6 @@ export function jsonResponse(
   });
 }
 
-/** `response`, carrying `setCookie` as well; proxied responses have immutable headers. */
 export function withSetCookie(
   response: Response,
   setCookie: string | undefined,
@@ -58,7 +57,6 @@ export function badRequestResponse(message: string): Response {
   return errorResponse(message, 400);
 }
 
-/** Translate an ACL domain failure at the HTTP boundary. */
 export function aclFailureResponse(error: AclFailure): Response {
   if (
     error instanceof AuthenticationRequiredError ||
@@ -198,7 +196,6 @@ export function parsePaginationParams(
   return { limit, cursor };
 }
 
-/** The `filters` search parameter: a JSON-encoded `PropertyFilter[]`, or none. */
 export function parseSearchFilters(raw: string | null): PropertyFilter[] {
   if (!raw) return [];
 
@@ -254,11 +251,6 @@ export async function parseJsonBody<T = Record<string, unknown>>(
   }
 }
 
-/**
- * Form/multipart counterpart to {@link parseJsonBody}. `formData()` throws on a
- * body that is not a form — a JSON payload, or none at all — and an unhandled
- * throw there surfaces as a 500 on what is really a malformed request.
- */
 export async function parseFormBody(request: Request): Promise<FormData> {
   try {
     return await request.formData();

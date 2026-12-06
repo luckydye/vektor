@@ -8,7 +8,6 @@ import { useToast } from "./useToast.ts";
 
 interface DatabaseFileImportOptions {
   derivedColumns: Accessor<DatabaseColumn[]>;
-  /** The rows already in the database, so an import cannot repeat one. */
   existingRows: Accessor<{ properties: DocumentProperties }[]>;
   addColumns: (columns: DatabaseColumn[]) => Promise<void>;
   addRow: (
@@ -46,11 +45,6 @@ function titleHeaderIndex(headers: string[]): number {
   return headers.findIndex((header) => header.trim().toLowerCase() === "name");
 }
 
-/**
- * Identifies a row by the values the import writes, so re-running a file adds
- * nothing. Sorted, trimmed and case-folded: column order in the file and
- * incidental whitespace do not make a new row.
- */
 function rowFingerprint(properties: DocumentProperties, columns: string[]): string {
   return columns
     .map((column) => {
@@ -103,7 +97,6 @@ const icsFields: IcsField[] = [
   { name: "UID", value: (event) => event.uid },
 ];
 
-/** `YYYY-MM-DD` fits the date cell editor; anything carrying a time does not. */
 function isDateOnly(values: string[]): boolean {
   return (
     values.some(Boolean) &&
@@ -118,7 +111,6 @@ function icsTable(text: string): ImportTable {
   const columnValues = icsFields.map((field) => events.map(field.value));
   const usedIndexes = icsFields
     .map((_, index) => index)
-    // Title anchors every row, so it stays even when no event has a summary.
     .filter((index) => index === 0 || columnValues[index].some((value) => value !== ""));
 
   return {
@@ -177,8 +169,6 @@ export function useDatabaseFileImport(options: DatabaseFileImportOptions) {
         ),
       );
 
-      // Fingerprints cover the file's own columns, so an existing row counts as
-      // the same row even when it carries properties the file knows nothing of.
       const fingerprintColumns = columns.map((column) => column.name);
       const seen = new Set(
         options
@@ -189,8 +179,6 @@ export function useDatabaseFileImport(options: DatabaseFileImportOptions) {
       updateToast(toastId, { message: `0/${total} created..`, progress: 0 });
 
       for (const row of rows) {
-        // Rows are created one request at a time, so cancelling keeps whatever
-        // already landed and simply stops here.
         if (cancelled) break;
 
         const properties: DocumentProperties = {};
@@ -209,8 +197,6 @@ export function useDatabaseFileImport(options: DatabaseFileImportOptions) {
           if (!fallbackTitle) fallbackTitle = value;
         });
 
-        // No usable column to name the row after leaves the title to `addRow`,
-        // which fills in the placeholder.
         if (!properties.title && fallbackTitle) properties.title = fallbackTitle;
 
         const fingerprint = rowFingerprint(properties, fingerprintColumns);

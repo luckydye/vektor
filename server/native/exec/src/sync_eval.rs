@@ -28,12 +28,6 @@ pub struct SyncResult {
     pub exit_code: i32,
 }
 
-/// Run `code` in a fresh Boa context on a dedicated OS thread, returning
-/// when the eval completes or `timeout_ms` elapses (whichever comes first).
-///
-/// Because `Gc<T>` is `!Send`, all Boa objects are created inside the
-/// spawned thread. The thread may outlive the timeout (we can't cancel it),
-/// but the caller receives the timeout error immediately.
 pub fn eval_sync(
     code: String,
     globals: SyncGlobals,
@@ -56,8 +50,6 @@ pub fn eval_sync(
         })
 }
 
-/// Inner eval — all Boa/GC objects are created and dropped in this function,
-/// which runs on its own OS thread.
 fn run_boa(
     code: String,
     globals: SyncGlobals,
@@ -65,27 +57,16 @@ fn run_boa(
     timeout_ms: u64,
     filename: String,
 ) -> SyncResult {
-    // Gc<GcRefCell<String>> satisfies the Trace bound required by NativeFunction captures.
     let stdout: Gc<GcRefCell<String>> = Gc::new(GcRefCell::new(String::new()));
     let stderr: Gc<GcRefCell<String>> = Gc::new(GcRefCell::new(String::new()));
 
     let mut context = Context::default();
 
-    // ── runtime limits ────────────────────────────────────────────────────
-    // loop_iteration_limit terminates `while(true){}` and similar loops with
-    // a clean JS error rather than spinning the thread indefinitely.
-    // Budget: 100 000 iterations per ms of timeout — generous enough for
-    // legitimate code, tight enough to abort within the timeout window.
-    // The OS-thread recv_timeout above is a hard backstop for non-loop
-    // infinite work (heavy recursion, long-running arithmetic, etc.).
     let mut limits = RuntimeLimits::default();
     limits.set_loop_iteration_limit(timeout_ms.saturating_mul(100_000));
     context.set_runtime_limits(limits);
 
-    // ── console methods ───────────────────────────────────────────────────
     let make_logger = |sink: Gc<GcRefCell<String>>| {
-        // Safety: closure body captures nothing from outer scope;
-        // all GC types are passed as explicit Trace captures.
         unsafe {
             NativeFunction::from_closure_with_captures(
                 |_, args, sink, context| {
@@ -119,8 +100,6 @@ fn run_boa(
         .register_global_property(js_string!("console"), console_obj, Attribute::all())
         .ok();
 
-    // ── process ───────────────────────────────────────────────────────────
-    // Safety: cwd_str is a plain String — no GC types in the closure body.
     let cwd_fn = unsafe {
         NativeFunction::from_closure_with_captures(
             |_, _, cwd, _| Ok(JsValue::new(js_string!(cwd.as_str()))),
@@ -166,7 +145,6 @@ fn run_boa(
         .register_global_property(js_string!("process"), process_obj, Attribute::all())
         .ok();
 
-    // ── optional input global ─────────────────────────────────────────────
     if let Some(inp) = inputs {
         if let Ok(v) = json_to_js(&inp, &mut context) {
             context
@@ -175,7 +153,6 @@ fn run_boa(
         }
     }
 
-    // ── eval ──────────────────────────────────────────────────────────────
     let mut exit_code = 0i32;
     let source = Source::from_bytes(code.as_bytes()).with_path(Path::new(&filename));
     match context.eval(source) {

@@ -1,9 +1,3 @@
-/**
- * Canvas blobs and base files (see docs/canvas-format.md, Storage and Base
- * file order): naming, coalesced range reads, reading a base's header and
- * tables, and streaming a new base out in two passes.
- */
-
 import {
   buildLookup,
   decodeLookup,
@@ -32,7 +26,6 @@ import {
 } from "#canvas/document/format/rtree.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 
-/** Ranges closer than this are read as one. */
 const RANGE_GAP_BYTES = 16 * 1024;
 
 export function canvasPrefix(documentId: string): string {
@@ -71,7 +64,6 @@ export function parseCanvasBlobKey(key: string): CanvasBlobName | null {
   return null;
 }
 
-/** Whether a row's `content_key` names a canvas base rather than spilled content. */
 export function isCanvasBaseKey(key: string | null): key is string {
   return key !== null && parseCanvasBlobKey(key)?.kind === "base";
 }
@@ -92,7 +84,6 @@ async function streamBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Arr
   return bytes;
 }
 
-/** Bytes `[start, end)` of a blob. */
 async function readBlobRange(
   s: SpaceStore,
   key: string,
@@ -115,10 +106,6 @@ interface Span {
   length: number;
 }
 
-/**
- * The bytes of each span, read as few ranges: spans sorted by offset, gaps
- * under `RANGE_GAP_BYTES` read through.
- */
 export async function readSpans(
   s: SpaceStore,
   key: string,
@@ -155,7 +142,6 @@ export interface CanvasBase {
   tree: PackedRTree;
   ids: LookupTable;
   refs: LookupTable;
-  /** Record offset → id hash, the `ids` table inverted. */
   hashByOffset: Map<number, bigint>;
 }
 
@@ -166,7 +152,6 @@ function invertIds(ids: LookupTable): Map<number, bigint> {
   return byOffset;
 }
 
-/** Reads a base's header and its `index`, `ids` and `refs`, which the caller keeps. */
 export async function readCanvasBase(s: SpaceStore, key: string): Promise<CanvasBase> {
   const info = await s.platform.blobStore.stat(s.spaceId, key);
   if (!info) throw new Error(`Canvas base ${key} is missing from storage`);
@@ -199,7 +184,6 @@ export async function readCanvasBase(s: SpaceStore, key: string): Promise<Canvas
   };
 }
 
-/** Length of the base record at `offset`: up to the next record, or the end of the file. */
 export function baseRecordLength(base: CanvasBase, offset: number): number {
   const offsets = base.tree.offsets;
   let low = 0;
@@ -213,7 +197,6 @@ export function baseRecordLength(base: CanvasBase, offset: number): number {
   return (low < offsets.length ? offsets[low] : base.size) - offset;
 }
 
-/** One object of a base as its tables see it, in output order. */
 export interface BaseEntry {
   hash: bigint;
   refHashes: bigint[];
@@ -244,7 +227,6 @@ function toStream(chunks: AsyncIterable<Uint8Array>): ReadableStream<Uint8Array>
   });
 }
 
-/** Streams `chunks` into a blob. */
 export function putBlobStream(
   s: SpaceStore,
   key: string,
@@ -253,10 +235,6 @@ export function putBlobStream(
   return s.platform.blobStore.putStream(s.spaceId, key, toStream(chunks));
 }
 
-/**
- * Streams a base out: header, index, ids, refs, then `records`, which must
- * yield one encoded `object` record per entry, in order, of the entry's length.
- */
 export async function writeCanvasBase(
   s: SpaceStore,
   key: string,
@@ -268,7 +246,6 @@ export async function writeCanvasBase(
     writer.varint(payloadLength);
     return 1 + writer.length + payloadLength;
   };
-  // The tables' sizes follow from the counts, so object offsets are known before any is written.
   const placeholder = buildRTree(
     plan.entries.map((entry) => ({ bbox: entry.bbox, offset: 0, key: entry.key })),
   );
@@ -336,4 +313,3 @@ export async function writeCanvasBase(
   await putBlobStream(s, key, withPrefix(head.finish(), checked()));
   return { key, size, header, tree, ids, refs, hashByOffset: invertIds(ids) };
 }
-

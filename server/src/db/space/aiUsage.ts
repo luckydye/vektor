@@ -6,7 +6,6 @@ export function estimateTokens(value: unknown): number {
   return Math.ceil(JSON.stringify(value ?? "").length / 4);
 }
 
-/** OpenAI-shaped proxy requests can carry image data URLs inside nested content. */
 export function estimateProxyInput(body: unknown): number {
   let images = 0;
   const json = JSON.stringify(body ?? {});
@@ -20,7 +19,6 @@ export function estimateProxyInput(body: unknown): number {
   return Math.ceil(withoutImageData.length / 4) + images * 1024;
 }
 
-/** Avoid charging base64 image bytes as though they were prompt text. */
 export function estimateModelInput(messages: ChatMessage[], tools: unknown[]): number {
   const withoutImages = messages.map((message) => ({ ...message, images: undefined }));
   const imageCount = messages.reduce(

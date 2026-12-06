@@ -9,26 +9,18 @@ import { TRANSFORMABLE_EXTENSIONS } from "./transformUrl.ts";
 
 export { TRANSFORMABLE_EXTENSIONS };
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export interface TransformParams {
-  w: number; // 0 = unset
-  h: number; // 0 = unset
-  format: "webp" | "jpeg" | "png" | null; // null = keep original format
-  quality: number; // 1–100
+  w: number;
+  h: number;
+  format: "webp" | "jpeg" | "png" | null;
+  quality: number;
 }
 
 const OUTPUT_FORMATS = new Set(["webp", "jpeg", "png"]);
 
-// Allowed discrete widths/heights for image transforms.
-// Snapping to these presets bounds the transform cache to a finite number of
-// variants per image — preventing CPU and disk exhaustion via crafted params.
 const ALLOWED_DIMENSIONS = [160, 320, 640, 960, 1280, 1920];
 const FIXED_QUALITY = 80;
 
-/** Ceiling on the original served in place of a transform that could not run. */
 const MAX_UNTRANSFORMED_FALLBACK = 2 * 1024 * 1024;
 
 function snapToPreset(value: number, presets: number[]): number {
@@ -46,15 +38,6 @@ const OUTPUT_MIME: Record<string, string> = {
   gif: "image/gif",
 };
 
-// ---------------------------------------------------------------------------
-// Param parsing
-// ---------------------------------------------------------------------------
-
-/**
- * Parse transform query params from a request URL.
- * Returns null if the file extension is not transformable or no recognised
- * params are present — callers should fall through to the default serve path.
- */
 export function parseTransformParams(
   searchParams: URLSearchParams,
   ext: string,
@@ -77,27 +60,14 @@ export function parseTransformParams(
       : null;
   const quality = FIXED_QUALITY;
 
-  // Only proceed if at least one meaningful param was provided
   if (!w && !h && !format) return null;
-  // Ignore NaN inputs
   if ((wRaw && Number.isNaN(Number(wRaw))) || (hRaw && Number.isNaN(Number(hRaw))))
     return null;
 
   return { w, h, format, quality };
 }
 
-// ---------------------------------------------------------------------------
-// Cache key
-// ---------------------------------------------------------------------------
-
-/**
- * Deterministic key of a transformed variant in the space's transform cache.
- * Example: ab/abc123.jpg_800x0_webp_q80.webp
- */
-export function transformCacheKey(
-  originalPath: string, // e.g. "ab/abc123.jpg"
-  params: TransformParams,
-): string {
+export function transformCacheKey(originalPath: string, params: TransformParams): string {
   const outputExt =
     params.format === "jpeg"
       ? "jpg"
@@ -109,19 +79,6 @@ export function transformCacheKey(
   return originalPath + suffix;
 }
 
-// ---------------------------------------------------------------------------
-// Transform
-// ---------------------------------------------------------------------------
-
-/**
- * Apply a transform to an image buffer using the platform's image transformer.
- * Images are never enlarged (fit-inside, no upscale).
- *
- * Returns null when the transform could not be applied (transformer unavailable
- * or decode/encode failure). Callers must NOT cache a null result — serving the
- * unchanged original is a graceful fallback, but persisting it would poison the
- * cache for the (correct) params key.
- */
 export async function applyTransform(
   platform: Platform,
   input: Buffer,
@@ -131,7 +88,6 @@ export async function applyTransform(
     return await platform.imageTransformer.transform(input, {
       w: params.w,
       h: params.h,
-      // null format preserves the input format; the transformer expects "".
       format: params.format ?? "",
       quality: params.quality,
     });
@@ -143,16 +99,6 @@ export async function applyTransform(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Cache invalidation
-// ---------------------------------------------------------------------------
-
-/**
- * Remove every cached variant derived from one original.
- *
- * A variant's key is the original's key plus a suffix (`_320x0_orig_q80.webp`),
- * so a prefix delete reaches all of them without touching another upload.
- */
 async function deleteTransformVariants(
   platform: Platform,
   spaceId: string,
@@ -161,16 +107,8 @@ async function deleteTransformVariants(
   await deletePrefix(platform.transformCache, spaceId, originalPath);
 }
 
-/** Transform-cache purges currently running, so one path is not worked twice. */
 const purging = new Set<string>();
 
-/**
- * Queue the variant purge for an explicitly deleted upload.
- *
- * The delete request has its answer already; the listing starts on the next
- * turn of the event loop. A crash before it runs leaves the variants in place,
- * which is the same state as any pre-existing cache entry.
- */
 export function queueTransformPurge(
   platform: Platform,
   spaceId: string,
@@ -194,16 +132,6 @@ export function queueTransformPurge(
   timer.unref?.();
 }
 
-// ---------------------------------------------------------------------------
-// Serve
-// ---------------------------------------------------------------------------
-
-/**
- * Full transform-and-cache flow:
- *  1. Check the platform's transform cache — serve if hit.
- *  2. On miss: read original via storage adapter (works for both local and
- *     object storage), apply transform, write to the cache, stream result.
- */
 export async function serveTransformed(
   platform: Platform,
   spaceId: string,
@@ -214,7 +142,6 @@ export async function serveTransformed(
   const cache = platform.transformCache;
   const cacheKey = transformCacheKey(originalPath, params);
 
-  // Security: ensure the cache key stays inside the space's cache
   if (containedKey(spaceId, cacheKey) === null) {
     return new Response("Invalid path", { status: 400 });
   }
@@ -229,7 +156,6 @@ export async function serveTransformed(
     ...servedFileSecurityHeaders(outputExt),
   });
 
-  // Cache hit — one read, since variants are snapped to small presets
   const cached = await cache.read(spaceId, cacheKey);
   if (cached) {
     return new Response(new Uint8Array(cached), {
@@ -238,7 +164,6 @@ export async function serveTransformed(
     });
   }
 
-  // Cache miss — read original, transform, write cache
   const original = await storage.read(spaceId, originalPath);
   if (!original) {
     return new Response("File not found", { status: 404 });
@@ -246,15 +171,9 @@ export async function serveTransformed(
 
   const buffer = await applyTransform(platform, original, params);
 
-  // Transform unavailable/failed: serve the original bytes with their own
-  // content type and DO NOT cache — caching here would poison the params key
-  // with untransformed bytes that get served forever once the addon recovers.
   if (!buffer) {
     const origExt = originalPath.split(".").pop()?.toLowerCase() ?? "";
 
-    // Past a point the fallback is worse than no image: a caller asking for a
-    // 320px thumbnail must never be handed hundreds of megabytes, which is what
-    // an image too large for the decoder's memory limit would send.
     if (original.byteLength > MAX_UNTRANSFORMED_FALLBACK) {
       appLogger.warn("[transforms] transform failed and the original is too large", {
         originalPath,
@@ -268,15 +187,12 @@ export async function serveTransformed(
       headers: {
         "Content-Type": OUTPUT_MIME[origExt] ?? "application/octet-stream",
         "Content-Length": String(original.byteLength),
-        // Deliberately not "immutable": this is a degraded fallback that
-        // should be re-fetched (and transformed) once the addon is available.
         "Cache-Control": "private, no-store",
         ...servedFileSecurityHeaders(origExt),
       },
     });
   }
 
-  // Write cache entry (best-effort — don't fail the request if the write fails)
   try {
     await cache.put(spaceId, cacheKey, buffer, mimeType);
   } catch (err) {

@@ -1,18 +1,3 @@
-/**
- * Workflow command — runs a workflow document via the host API and streams logs.
- *
- * Connection settings come from `vektor login` (see resolve.ts), overridable
- * with VEKTOR_HOST, VEKTOR_SPACE_ID and VEKTOR_ACCESS_TOKEN.
- *
- * Usage:
- *   vektor workflow run <docId> [--input key=value ...] [--file key=/path ...] [--node <name>] [--json]
- *
- * Examples:
- *   vektor workflow abc123 --input file=https://example.com/data.xlsx
- *   vektor workflow abc123 --file file=/path/to/data.xlsx --input title=MyRun
- *   vektor workflow abc123 --json
- */
-
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 import { resolveConfig } from "./resolve.ts";
 
@@ -28,7 +13,6 @@ export type CliOptions = {
   documentId: string;
   inputs: Record<string, unknown>;
   filePaths: Record<string, string>;
-  /** Runs it on this node (`vektor agent serve`) rather than the server. */
   node?: string;
   json: boolean;
 };

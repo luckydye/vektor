@@ -1,4 +1,3 @@
-/** Pointer samples and gestures, and the pan/zoom controls. */
 import type {
   CanvasPoint,
   FitReference,
@@ -11,10 +10,6 @@ import {
   screenToWorld,
 } from "#canvas/runtime/geometry.ts";
 
-// ---------------------------------------------------------------------------
-// from input/pointer.ts
-// ---------------------------------------------------------------------------
-
 interface PointerSample<TEvent = PointerEvent> {
   event: TEvent;
   screen: CanvasPoint;
@@ -22,16 +17,9 @@ interface PointerSample<TEvent = PointerEvent> {
 }
 
 interface PointerGesture<TEvent = PointerEvent> extends PointerSample<TEvent> {
-  /** Every sample the browser coalesced into this event, oldest first. */
   samples: PointerSample<TEvent>[];
 }
 
-/**
- * Pointer position relative to the viewport.
- *
- * Takes a cached rect: `getBoundingClientRect` forces layout, and calling it
- * per pointer event during a drag is the difference between smooth and not.
- */
 export function screenPoint(
   event: { clientX: number; clientY: number },
   viewportRect: { left: number; top: number } | null | undefined,
@@ -51,14 +39,6 @@ function pointerSample<TEvent extends { clientX: number; clientY: number }>(
   return { event, screen, world: screenToWorld(screen) };
 }
 
-/**
- * A gesture event carrying the full coalesced sample list.
- *
- * A pointer can move several times between frames; the browser delivers one
- * event with the intermediate positions attached. Freehand drawing needs all of
- * them or the stroke is visibly faceted, which is why this is not just the
- * latest position.
- */
 export function pointerGesture(
   event: PointerEvent,
   viewportRect: { left: number; top: number } | null | undefined,
@@ -72,17 +52,12 @@ export function pointerGesture(
   };
 }
 
-/** Releases a captured pointer, if this element still holds it. */
 export function releasePointerCapture(
   target: Element | null | undefined,
   pointerId: number,
 ): void {
   if (target?.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
 }
-
-// ---------------------------------------------------------------------------
-// from input/viewportControls.ts
-// ---------------------------------------------------------------------------
 
 interface ViewportZoomLimits {
   minZoom?: number;
@@ -146,9 +121,6 @@ type TwoFingerTapCandidate = {
   valid: boolean;
 };
 
-// WebKit's proprietary trackpad pinch event. Safari never synthesises the
-// ctrl+wheel events other browsers use for pinch, so these are the only signal
-// we get. `scale` is cumulative relative to gesturestart.
 interface WebKitGestureEvent extends UIEvent {
   scale: number;
   rotation: number;
@@ -337,9 +309,6 @@ export function createViewportControls({
     e.stopPropagation();
 
     updateTwoFingerTapCandidate(e);
-    // Hold the camera still while this can still be a tap. Once either finger
-    // crosses the tolerance, the same event falls through and starts pan/zoom
-    // from the original two-finger gesture state.
     if (twoFingerTapCandidate?.valid) return;
 
     const screen = getScreen();
@@ -450,14 +419,10 @@ export function createViewportControls({
 
   function handleViewportWheel(e: WheelEvent) {
     e.preventDefault();
-    // Safari keeps emitting momentum wheel events during a pinch; the gesture
-    // handler already owns the camera while one is in flight.
     if (nativeGesture) return;
     const pointer = targetPoint(target, e.clientX, e.clientY);
 
     if (e.ctrlKey || e.metaKey) {
-      // ctrlKey without metaKey = trackpad pinch (browser-synthesised).
-      // metaKey (or real ctrl+scroll) = mouse wheel zoom.
       const speed =
         e.ctrlKey && Math.abs(e.deltaY) >= 100 ? wheelZoomSpeed : pinchZoomSpeed;
       pendingZoom *= Math.exp(-e.deltaY * speed);
@@ -493,7 +458,6 @@ export function createViewportControls({
     const center = targetPoint(target, gesture.clientX, gesture.clientY);
     const screen = getScreen();
     const fit = getFit();
-    // Pinching with a moving centre pans as well, matching the touch gesture.
     const panned = panCameraByScreenDelta({
       camera: getCamera(),
       screen,

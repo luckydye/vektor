@@ -39,7 +39,6 @@ let serverProcess: TestServerProcess;
 let spaceId: string;
 const run = Date.now();
 
-// The screenshot's shape: four space-wide group grants at three role levels.
 const GRANTS = [
   { group: `wikitest_see_admins_${run}`, role: "owner" },
   { group: `wikitest_see_extern_${run}`, role: "viewer" },

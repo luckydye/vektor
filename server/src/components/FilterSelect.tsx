@@ -15,11 +15,8 @@ import { Icon } from "./Icon.tsx";
 export interface FilterSelectOption {
   value: string;
   label: string;
-  /** Second line under the label, searched along with it. */
   description?: string;
-  /** Leading content such as an avatar, shown in the row and in the trigger. */
   icon?: () => JSX.Element;
-  /** Heading the option is listed under; ungrouped options come first. */
   group?: string;
 }
 
@@ -30,40 +27,18 @@ interface Props {
   options: FilterSelectOption[];
   placeholder?: string;
   filterPlaceholder?: string;
-  /** Leading content for the trigger while no listed option is selected. */
   fallbackIcon?: () => JSX.Element;
-  /**
-   * Offers the typed text as its own entry, so a value the options do not hold
-   * yet — the email of someone who is not a member — can still be picked.
-   * Return null to reject the text.
-   */
   customValue?: (query: string) => FilterSelectOption | null;
   onChange: (value: string) => void;
 }
 
-/**
- * How many matches are rendered at once. A space can hold thousands of pages,
- * and a list that long is unreadable rather than useful — the count of what is
- * hidden is shown so the list never silently pretends to be complete.
- */
 const VISIBLE_LIMIT = 50;
 
 const PANEL_MAX_HEIGHT = 320;
 const PANEL_MIN_HEIGHT = 140;
 const PANEL_GAP = 4;
-/**
- * The panel's own border plus padding. The filter input is inset by this much,
- * so the panel is grown and shifted by it for the input to land exactly on the
- * trigger it replaces.
- */
 const PANEL_INSET = 5;
 
-/**
- * A select whose options are searched rather than scrolled. The panel is
- * portalled and laid over the trigger: the dialogs that use this scroll their
- * body and clip absolutely positioned children, and a panel opened in flow
- * would push the rest of the form around.
- */
 export function FilterSelect(props: Props) {
   const t = useTranslation();
 
@@ -81,9 +56,7 @@ export function FilterSelect(props: Props) {
   let triggerElement: HTMLButtonElement | undefined;
   let panelElement: HTMLDivElement | undefined;
   let inputElement: HTMLInputElement | undefined;
-  /** By index, so the active row is found again after the list re-renders. */
   const itemElements: HTMLButtonElement[] = [];
-  /** Only keyboard moves scroll; a hover-driven move is already in view. */
   let scrollActiveIntoView = false;
 
   const selected = createMemo(() =>
@@ -100,7 +73,6 @@ export function FilterSelect(props: Props) {
     );
   });
 
-  /** The typed text as an entry of its own, once it is not already listed. */
   const custom = createMemo(() => {
     const needle = query().trim();
     if (!needle || !props.customValue) return null;
@@ -130,10 +102,6 @@ export function FilterSelect(props: Props) {
     return [...byGroup].map(([label, entries]) => ({ label, entries }));
   });
 
-  /**
-   * The filter input takes the trigger's place, so the panel starts at the
-   * trigger's own top edge and only slides up to stay in the viewport.
-   */
   function measure() {
     const rect = triggerElement?.getBoundingClientRect();
     if (!rect) return;
@@ -141,7 +109,6 @@ export function FilterSelect(props: Props) {
     const width = rect.width + PANEL_INSET * 2;
     const top = rect.top - PANEL_INSET;
     const room = window.innerHeight - top - PANEL_GAP;
-    // Only a trigger too close to the bottom edge pulls the panel off it.
     if (room >= PANEL_MIN_HEIGHT) {
       setBox({
         left,
@@ -187,7 +154,6 @@ export function FilterSelect(props: Props) {
     measure();
     inputElement?.focus();
 
-    // Capture, so scrolling the dialog body under the panel repositions it.
     const reposition = () => measure();
     window.addEventListener("scroll", reposition, true);
     window.addEventListener("resize", reposition);
@@ -217,14 +183,12 @@ export function FilterSelect(props: Props) {
       setActiveIndex((index) => (index + step + count) % count);
       return;
     }
-    // Without this the Enter would submit the surrounding form.
     if (event.key === "Enter") {
       event.preventDefault();
       const option = visible()[activeIndex()];
       if (option) select(option);
       return;
     }
-    // The dialog closes on a window-level Escape, so it must not see this one.
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -241,8 +205,6 @@ export function FilterSelect(props: Props) {
         type="button"
         onClick={() => setIsOpen((open) => !open)}
         class={`flex w-full min-w-0 items-center gap-1.5 rounded-md border border-neutral-200 bg-background px-2.5 py-1.5 text-left focus:outline-none focus:ring-1 focus:ring-neutral-400 ${props.class ?? ""}`}
-        // The panel covers this button, whose border would otherwise show
-        // around the panel's inset edge.
         classList={{ invisible: isOpen() }}
       >
         <Show when={selected()?.icon ?? props.fallbackIcon}>
@@ -318,8 +280,6 @@ export function FilterSelect(props: Props) {
                                   itemElements[entry.index] = element;
                                 }}
                                 type="button"
-                                // Keeps focus in the filter input, so the panel
-                                // does not close before the click lands.
                                 onMouseDown={(event) => event.preventDefault()}
                                 onMouseEnter={() => setActiveIndex(entry.index)}
                                 onClick={() => select(entry.option)}

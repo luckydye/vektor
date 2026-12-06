@@ -1,10 +1,3 @@
-/**
- * A small software rasterizer for the server: anti-aliased polygon fills by
- * exact-area coverage accumulation, glyphs from the same font outlines the
- * WebGL text uses, and PNG encoding. It lets the server draw a canvas without a
- * browser, so an agent can look at what it built.
- */
-
 import { zlibSync } from "fflate";
 import type { Font } from "#canvas/render/font.ts";
 import type { FontFace } from "#canvas/render/fonts.ts";
@@ -13,14 +6,12 @@ import type { FillPath } from "#canvas/render/vector.ts";
 import type { Rgba } from "#canvas/render/webgl.ts";
 import type { CanvasPoint } from "#canvas/runtime/geometry.ts";
 
-/** Straight-alpha RGBA pixels. */
 export interface Raster {
   width: number;
   height: number;
   data: Uint8ClampedArray;
 }
 
-/** World → pixel: `pixel = world * scale + offset`. */
 export interface RasterView {
   scale: number;
   dx: number;
@@ -38,10 +29,6 @@ export function createRaster(width: number, height: number, background: Rgba): R
   return { width, height, data };
 }
 
-/**
- * Accumulates the signed area each edge covers per pixel (the font-rs method),
- * so a running sum along a row is that pixel's winding coverage.
- */
 function accumulateLine(
   buffer: Float32Array,
   stride: number,
@@ -96,11 +83,6 @@ function accumulateLine(
   }
 }
 
-/**
- * Coverage of overlapping convex pieces (stroke segments, joins, caps) by 4×4
- * samples per pixel: summing their soft edges darkens overlaps into beads, and
- * taking the larger leaves seams where two pieces meet mid-pixel.
- */
 function unionCoverage(
   rings: readonly (readonly CanvasPoint[])[],
   left: number,
@@ -121,7 +103,8 @@ function unionCoverage(
     const inside = (x: number, y: number) => {
       for (let i = 0; i < xs.length; i++) {
         const j = (i + 1) % xs.length;
-        if (((xs[j] - xs[i]) * (y - ys[i]) - (ys[j] - ys[i]) * (x - xs[i])) * sign < 0) return false;
+        if (((xs[j] - xs[i]) * (y - ys[i]) - (ys[j] - ys[i]) * (x - xs[i])) * sign < 0)
+          return false;
       }
       return true;
     };
@@ -135,7 +118,8 @@ function unionCoverage(
         if (bits === 0xffff) continue;
         for (let sample = 0; sample < 16; sample++) {
           if (bits & (1 << sample)) continue;
-          if (inside(x + ((sample & 3) + 0.5) / 4, y + ((sample >> 2) + 0.5) / 4)) bits |= 1 << sample;
+          if (inside(x + ((sample & 3) + 0.5) / 4, y + ((sample >> 2) + 0.5) / 4))
+            bits |= 1 << sample;
         }
         mask[y * width + x] = bits;
       }
@@ -152,7 +136,6 @@ function unionCoverage(
   }
 }
 
-/** Fills rings already in pixel space. */
 function fillPixelRings(
   raster: Raster,
   rings: readonly (readonly CanvasPoint[])[],
@@ -184,11 +167,15 @@ function fillPixelRings(
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i];
       const b = ring[(i + 1) % ring.length];
-      accumulateLine(buffer, stride, height, { x: a.x - left, y: a.y - top }, { x: b.x - left, y: b.y - top });
+      accumulateLine(
+        buffer,
+        stride,
+        height,
+        { x: a.x - left, y: a.y - top },
+        { x: b.x - left, y: b.y - top },
+      );
     }
   };
-  // Winding coverage of what is in `buffer` over local columns `from`..`to` and
-  // rows `top`..`end`, summed along each row and cleared for the next piece.
   const resolve = (
     into: Float32Array,
     merge: (old: number, next: number) => number,
@@ -203,7 +190,8 @@ function fillPixelRings(
         buffer[row + x] = 0;
         into[y * width + x] = merge(into[y * width + x], Math.min(1, Math.abs(sum)));
       }
-      for (let x = Math.min(width, columns[1]); x < Math.min(stride, columns[1] + 2); x++) buffer[row + x] = 0;
+      for (let x = Math.min(width, columns[1]); x < Math.min(stride, columns[1] + 2); x++)
+        buffer[row + x] = 0;
     }
   };
   const coverage = new Float32Array(width * height);
@@ -222,23 +210,32 @@ function fillPixelRings(
       const under = data[index + 3] / 255;
       const outA = value + under * (1 - value);
       for (let c = 0; c < 3; c++) {
-        data[index + c] = (color[c] * 255 * value + data[index + c] * under * (1 - value)) / outA;
+        data[index + c] =
+          (color[c] * 255 * value + data[index + c] * under * (1 - value)) / outA;
       }
       data[index + 3] = outA * 255;
     }
   }
 }
 
-export function fillWorldPath(raster: Raster, view: RasterView, path: FillPath, color: Rgba) {
+export function fillWorldPath(
+  raster: Raster,
+  view: RasterView,
+  path: FillPath,
+  color: Rgba,
+) {
   const rings = path.rings
     .filter((ring) => ring.length >= 3)
     .map((ring) =>
-      ring.map((point) => ({ x: point.x * view.scale + view.dx, y: point.y * view.scale + view.dy })),
+      ring.map((point) => ({
+        x: point.x * view.scale + view.dx,
+        y: point.y * view.scale + view.dy,
+      })),
     );
-  if (rings.length > 0 && color[3] > 0) fillPixelRings(raster, rings, color, path.rule === "union");
+  if (rings.length > 0 && color[3] > 0)
+    fillPixelRings(raster, rings, color, path.rule === "union");
 }
 
-/** Where a text layout lands: its (0, 0) at `origin` px, `scale` px per unit, rotated by `rotation` radians. */
 export interface RasterTextPlacement {
   origin: CanvasPoint;
   scale: number;
@@ -271,7 +268,6 @@ export function drawRasterText(
     if (!font) throw new Error(`Font ${glyph.face} is not loaded`);
     const { curves } = font.glyph(glyph.index);
     if (curves.length === 0) continue;
-    // Contours as polylines; each quadratic flattened into a few segments.
     const rings: CanvasPoint[][] = [];
     let ring: CanvasPoint[] = [];
     let last: { x: number; y: number } | null = null;
@@ -312,7 +308,10 @@ export function encodePng(raster: Raster): Uint8Array {
   const { width, height, data } = raster;
   const scanlines = new Uint8Array((width * 4 + 1) * height);
   for (let y = 0; y < height; y++) {
-    scanlines.set(data.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);
+    scanlines.set(
+      data.subarray(y * width * 4, (y + 1) * width * 4),
+      y * (width * 4 + 1) + 1,
+    );
   }
   const chunk = (type: string, body: Uint8Array) => {
     const out = new Uint8Array(body.length + 12);

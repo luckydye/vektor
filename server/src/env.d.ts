@@ -2,7 +2,6 @@
 /// <reference types="@webgpu/types" />
 
 declare namespace App {
-  // Note: 'import {} from ""' syntax does not work in .d.ts files.
   type PublicEnv = {
     VEKTOR_SITE_URL?: string;
     VEKTOR_API_URL?: string;
@@ -21,7 +20,6 @@ declare namespace App {
     user: import("better-auth").User | null;
     session: import("better-auth").Session | null;
     publicEnv: PublicEnv;
-    /** Set on every request by the API router; see `createApiRouter`. */
     platform: import("#platform/platform.ts").Platform;
   }
 }

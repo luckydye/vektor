@@ -21,35 +21,18 @@ import {
   toError,
 } from "./queryCore.ts";
 
-/**
- * The Solid binding over `queryCore.ts`.
- *
- * The cache, hashing, freshness and invalidation live in the core; this file
- * only turns an entry's `observers` set into signals.
- *
- * The *whole* key may be an accessor, and its contents are plain:
- *
- *     useQuery({ queryKey: () => ["documents", spaceId()], ... })
- *
- * Per-value accessors would be ambiguous — a function inside a key could be
- * reactive or just a value.
- */
-
 export type MaybeAccessor<T> = T | Accessor<T>;
 
-/** Reads a value that may be an accessor. */
 export function access<T>(value: MaybeAccessor<T>): T {
   return typeof value === "function" ? (value as Accessor<T>)() : value;
 }
 
 export interface UseQueryOptions<TData> {
   enabled?: MaybeAccessor<boolean>;
-  /** Hydrates an otherwise empty query before its network request resolves. */
   initialData?: () => Promise<TData | undefined>;
   placeholderData?: (previousData: TData | undefined) => TData | undefined;
   queryFn: () => Promise<TData>;
   queryKey: MaybeAccessor<QueryKey>;
-  /** Receives authoritative and optimistic updates from an external data source. */
   subscribe?: (callback: (data: TData | undefined) => void) => () => void;
   staleTime?: number;
 }
@@ -90,7 +73,6 @@ export interface InfiniteData<TPage, TPageParam = unknown> {
   pageParams: TPageParam[];
 }
 
-/** The Solid-facing cache handle. Keys are plain here; callers resolve first. */
 export class QueryClient {
   private readonly cache: QueryCache;
 
@@ -127,21 +109,10 @@ export class QueryClient {
   }
 }
 
-/**
- * One client per render, so concurrent SSR requests never share a cache.
- *
- * The fallback exists because composables are also used outside any component
- * — in plain modules and in tests — and those need a client without a
- * provider above them.
- */
 export const QueryClientContext = createContext<QueryClient>();
 
 let fallbackQueryClient = new QueryClient();
 
-/**
- * Replaces the no-provider client, so callers above a provider — or outside
- * any component — share the cache the app actually renders against.
- */
 export function setFallbackQueryClient(client: QueryClient): void {
   fallbackQueryClient = client;
 }
@@ -261,7 +232,6 @@ export function useQuery<TData = unknown>(
       void options
         .initialData()
         .then((initialData) => {
-          // A remote response is always newer than IndexedDB hydration.
           if (entry !== currentEntry || entry.hasData || initialData === undefined)
             return;
           queryClient.setQueryData(queryKey, initialData);
@@ -269,10 +239,6 @@ export function useQuery<TData = unknown>(
         .catch(() => undefined);
     }
 
-    // Joins the entry's one subscription rather than opening another; see
-    // `QueryEntry.subscription`. The write needs no `entry === currentEntry`
-    // guard the way a per-observer subscription did: the subscription belongs
-    // to the entry, so it is already closed by the time that could differ.
     if (options.subscribe) {
       let shared = entry.subscription;
       if (!shared) {
@@ -292,54 +258,16 @@ export function useQuery<TData = unknown>(
       };
     }
 
-    // Never on the server. Solid's server build runs `createRenderEffect`
-    // eagerly, so attaching *is* fetching there — and nothing can consume the
-    // result: the render is not waiting on it (a query is signals, not a
-    // resource, so `Suspense` does not track it) and there is no dehydration
-    // step, so the answer lands in a cache that is thrown away with the
-    // request. Rendering the page more than once would fire each query that many times
-    // for markup that always renders its loading state anyway.
-    // Measured on a space home: 13 API calls per SSR, every one of them waste.
     if (enabled && !isServer) {
       void fetchEntry(entry).catch(() => undefined);
       return;
     }
 
-    // Reports pending anyway, without a request behind it. The markup a server
-    // render produces for a query it never resolved is the loading state, and
-    // the client's first pass — where the fetch has only just started — renders
-    // the same thing. Leave this out and the two disagree: the server says
-    // "loaded, empty", the client says "loading", and Solid fails hydration
-    // outright rather than patching it up, taking the whole island down.
-    //
-    // The signal, not `entry.isFetching`: this is one observer's view for one
-    // render, and the entry is shared — on the server by every request in the
-    // process, through the binding's fallback client.
     if (enabled && !entry.hasData) {
       setIsFetching(true);
     }
   };
 
-  // A render effect, not `createEffect`: attaching must happen synchronously at
-  // creation so a caller can read `isPending()` on the same tick. A deferred
-  // effect would report "idle, no data" for one tick on every mount.
-  //
-  // Reading the key and `enabled` here is what tracks them; everything attach()
-  // does is untracked, so the observer's own writes cannot re-trigger it.
-  // Depend on the hash rather than the array, so an equal key rebuilt inline on
-  // every render does not detach and refetch.
-  //
-  // This has to be a memo over the hash *string*. `createMemo` compares with
-  // `===`, and a key built inline — `createMemo(() => ["docs", props.spaceId])`
-  // — is a new array on every recomputation, so the array itself always reads
-  // as changed. Calling `queryHash` inside the effect (as this once did) tracks
-  // nothing at all: it is a pure function, and the dependency had already been
-  // taken on the key.
-  //
-  // The difference is not just wasted fetches. A re-attach calls `fetchEntry`,
-  // which notifies every observer of the shared cache entry — including one
-  // whose data feeds this key. Rendering a list of components that each read
-  // such a query then loops: attach, fetch, notify, re-render, attach.
   const keyHash = createMemo(() => queryHash(access(options.queryKey)));
 
   createRenderEffect(() => {
@@ -414,17 +342,6 @@ export function useMutation<TData = unknown, TVariables = void, TContext = unkno
   };
 }
 
-/**
- * Accumulating pagination: every fetched page stays in `data().pages`, and
- * `fetchNextPage` appends. For load-more and infinite-scroll lists.
- *
- * **Pick this or `useCursorPagedList`?** That one is a *pager* — one page
- * visible at a time, with `prevPage`/`nextPage` replacing it. This one only
- * moves forward and never drops what it has. Choose by the UI you want, not by
- * the endpoint: both sit on the same `useQuery` cache, the same endpoint is
- * read both ways where two views want different shapes, and one view showing
- * two lists may need both.
- */
 export function useInfiniteQuery<TPage, TPageParam = unknown>(
   options: UseInfiniteQueryOptions<TPage, TPageParam>,
 ) {
@@ -482,9 +399,6 @@ export function useInfiniteQuery<TPage, TPageParam = unknown>(
 
   return {
     ...query,
-    // A page failure belongs to this helper, not to the cached entry: the
-    // first page is still valid data. Writing it onto the shared query error
-    // would make a failed "load more" look like the whole list had failed.
     error: createMemo(() => pageError() ?? query.error()),
     isError: createMemo(() => (pageError() ?? query.error()) !== null),
     fetchNextPage,

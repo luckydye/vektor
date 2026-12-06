@@ -1,14 +1,3 @@
-/**
- * Build the native image addon and place the resulting `.node` where the app
- * can embed it.
- *
- * Output: server/src/files/native/image-<platform>-<arch>.node
- *
- * Cross-compilation: pass --target <rust-triple> --dest-platform <bun-platform>
- * (e.g. on a linux runner you only build linux; darwin is built on a macOS
- * runner — see .github/workflows/release.yml).
- */
-
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -25,13 +14,10 @@ function flagValue(name: string): string | undefined {
   return i >= 0 ? args[i + 1] : undefined;
 }
 
-const rustTarget = flagValue("--target"); // e.g. x86_64-unknown-linux-gnu
-// Bun's process.platform/arch naming, defaulting to the host.
+const rustTarget = flagValue("--target");
 const destPlatform = flagValue("--dest-platform") ?? process.platform;
 const destArch = flagValue("--dest-arch") ?? process.arch;
 
-// napi resolves the output dir relative to cwd (`here`); keep it relative to
-// avoid the path being doubled.
 const buildDirName = "generated";
 const buildDir = join(here, buildDirName);
 await mkdir(buildDir, { recursive: true });
@@ -43,7 +29,6 @@ if (rustTarget) napiArgs.push("--target", rustTarget);
 console.log(`[native-image] napi ${napiArgs.join(" ")}`);
 await $`bunx napi ${napiArgs}`.cwd(here);
 
-// napi emits `<napi.name>.node` → "image.node"
 const built = join(buildDir, "image.node");
 if (!existsSync(built)) {
   throw new Error(`[native-image] expected build output not found at ${built}`);
@@ -57,8 +42,6 @@ await copyFile(built, dest);
 
 console.log(`[native-image] → ${dest}`);
 
-// Write the dev/compile shim so both `bun run` and `bun build --compile` can
-// load the addon via a static require() that Bun's bundler can trace.
 const shimPath = join(outDir, "addon.ts");
 await writeFile(
   shimPath,

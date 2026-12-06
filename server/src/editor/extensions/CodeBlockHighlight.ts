@@ -12,11 +12,6 @@ import {
 
 export const codeBlockHighlightKey = new PluginKey<DecorationSet>("codeBlockHighlight");
 
-/**
- * Tokens are cached per ProseMirror node. Nodes are immutable and shared
- * between transactions, so an untouched code block keeps its cache entry while
- * only the edited block is re-tokenized.
- */
 type CachedTokens = { language: string; ranges: CodeTokenRange[] };
 const tokenCache = new WeakMap<ProseMirrorNode, CachedTokens>();
 
@@ -32,7 +27,6 @@ function rangesFor(node: ProseMirrorNode, language: string): CodeTokenRange[] {
   return ranges;
 }
 
-/** Exported for tests; the plugin below is the only production caller. */
 export function buildCodeBlockDecorations(
   doc: ProseMirrorNode,
   requestLanguage: (language: string) => void,
@@ -41,7 +35,6 @@ export function buildCodeBlockDecorations(
 
   doc.descendants((node, pos) => {
     if (node.type.name !== "codeBlock") {
-      // Text blocks can't contain a code block, so skip their inline content.
       return !node.isTextblock;
     }
 
@@ -53,8 +46,6 @@ export function buildCodeBlockDecorations(
       return false;
     }
 
-    // A code block holds plain text only, so text offsets map straight onto
-    // document positions after the opening token.
     const start = pos + 1;
     for (const range of rangesFor(node, language)) {
       decorations.push(
@@ -70,13 +61,6 @@ export function buildCodeBlockDecorations(
   return decorations;
 }
 
-/**
- * Syntax highlighting for code blocks in the editor.
- *
- * Highlighting is applied as decorations rather than by rewriting the DOM:
- * ProseMirror owns the markup inside a code block, and replacing it would
- * fight the editor and break collaborative cursors.
- */
 export const CodeBlockHighlight = Extension.create({
   name: "codeBlockHighlight",
 
@@ -84,11 +68,6 @@ export const CodeBlockHighlight = Extension.create({
     let editorView: EditorView | null = null;
     const requested = new Set<string>();
 
-    /**
-     * Grammars load asynchronously. The first pass over a block whose grammar
-     * is missing leaves it plain and kicks off the import; when it lands, an
-     * empty transaction re-runs the decoration build.
-     */
     const requestLanguage = (language: string) => {
       if (requested.has(language)) return;
       requested.add(language);

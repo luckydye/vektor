@@ -14,12 +14,10 @@ interface Props {
   results: QuickSearchResult[];
   sectionStarts: Map<QuickSearchResult["type"], number>;
   selectedIndex: number;
-  /** The open document's slug, marked like the tree marks it. */
   activeDocumentSlug?: string | null;
   onRun: (result: QuickSearchResult, index: number) => void;
 }
 
-/** Quick search results laid out as sidebar rows, grouped under section headings. */
 export function QuickSearchResults(props: Props) {
   const t = useTranslation();
   const lang = useLocale();
@@ -57,8 +55,6 @@ export function QuickSearchResults(props: Props) {
                 aria-selected={isSelected()}
                 data-result-index={index()}
                 title={quickSearchResultDescription(result, lang)}
-                // Not twMerge: it reads `text-size-normal` as a colour and drops it
-                // for `text-primary-700`, which would enlarge the selected row.
                 class="button-with-icon flex min-h-[32px] w-full items-center rounded-md px-3xs text-left text-size-normal"
                 classList={{
                   "bg-primary-100 text-primary-700": isSelected() || isActiveDocument(),

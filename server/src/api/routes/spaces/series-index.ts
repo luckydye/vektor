@@ -17,13 +17,6 @@ import {
   seriesErrorResponse,
 } from "./seriesAccess.ts";
 
-/**
- * List the space's time series
- *
- * @tag Series
- * @jobToken
- * @note Series owned by a document the caller cannot read are left out.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -54,16 +47,6 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list series");
 
-/**
- * Declare a time series
- *
- * Idempotent: declaring an existing series with the same kind, document and
- * window returns it; anything else conflicts.
- *
- * @tag Series
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

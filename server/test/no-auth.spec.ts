@@ -45,8 +45,6 @@ describe("No auth mode", () => {
     );
     createdSpaceIds.push(space.id);
 
-    // The local user holds no ACL row here, so an empty list would read as
-    // "nothing accessible" and silently empty every search in dev.
     expect(
       await listAccessibleResources(platform,
         space.id,

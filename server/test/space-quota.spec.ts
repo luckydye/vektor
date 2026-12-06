@@ -1,9 +1,3 @@
-/**
- * The per-user cap on space creation. Every space allocates a database of its
- * own, so an uncapped `POST /spaces` hands whoever can sign up the instance's
- * disk and file descriptors.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSessionApiRequest,
@@ -65,8 +59,6 @@ describe("space creation quota", () => {
     expect(refused.status).toBe(403);
     expect((await refused.json()).error).toContain(`limit of ${LIMIT} spaces`);
 
-    // Reported to the client too, so the UI hides creation rather than offering
-    // a button that 403s.
     const me = await apiRequest("/api/v1/users/me", user.token);
     expect((await me.json()).canCreateSpace).toBe(false);
 
@@ -75,7 +67,6 @@ describe("space creation quota", () => {
     });
     expect(deleted.status).toBe(200);
 
-    // Deleting frees the slot: the cap counts spaces held, not ever created.
     expect((await createSpace(user, "quota-four")).status).toBe(201);
   }, 30_000);
 

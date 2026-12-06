@@ -1,8 +1,3 @@
-/**
- * Encodes a keyset pagination cursor as the (sort timestamp, id) position of
- * the last row returned. Shared by any list endpoint that seeks on
- * `ORDER BY someTimestamp DESC, id DESC` for a stable, index-friendly cursor.
- */
 export function encodeSeekCursor(t: number, id: string | number): string {
   return Buffer.from(JSON.stringify({ t, id })).toString("base64url");
 }

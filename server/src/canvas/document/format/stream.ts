@@ -7,16 +7,10 @@ import {
 export interface StreamedRecord {
   kind: number;
   payload: Uint8Array;
-  /** Offset of the record's `kind` byte from the start of the stream. */
   offset: number;
-  /** Bytes of the whole record. */
   length: number;
 }
 
-/**
- * Decodes records as their bytes arrive. Every record decodes without reading
- * anything after it, so each is yielded as soon as its last byte is in.
- */
 export async function* streamRecords(
   stream: ReadableStream<Uint8Array>,
   options: { preamble: boolean },

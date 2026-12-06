@@ -74,11 +74,6 @@ export function RevisionsSidebar(props: Props) {
   const { toggle: toggleWindow, windows } = useDockedWindows();
   const isOpen = createMemo(() => windows().get("revisions")?.open ?? false);
 
-  /**
-   * A repository keeps its history in git, and the audit log of the document
-   * wrapping it says nothing a reader wants. The panel shows the commit log
-   * instead, which is the same history the repository view used to tab to.
-   */
   const isRepository = createMemo(() => props.documentType === repositoryDocumentType);
 
   const sortedEntries = createMemo(() =>
@@ -254,7 +249,6 @@ export function RevisionsSidebar(props: Props) {
   createEffect(() => {
     const open = isOpen();
     const spaceId = currentSpaceId();
-    // Tracked so switching documents while the panel is open refetches.
     if (open && spaceId && props.documentId) void refresh();
     if (open !== previousOpen) {
       previousOpen = open;
@@ -360,7 +354,10 @@ export function RevisionsSidebar(props: Props) {
                               />
                             </button>
 
-                            <a-popover class="group popover-sheet" placements="bottom-end">
+                            <a-popover
+                              class="group popover-sheet"
+                              placements="bottom-end"
+                            >
                               <div class="revision-context-menu w-max py-1">
                                 <div class="revision-context-panel min-w-[224px] origin-top-right scale-95 opacity-0 rounded-xl surface-menu space-y-5xs p-5xs transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100">
                                   <button

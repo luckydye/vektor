@@ -1,22 +1,3 @@
-// Reusable resize handle utilities for TipTap node views
-//
-// Usage:
-//   import { ResizableNodeView } from "./resizable.ts";
-//
-//   class MyResizableView extends ResizableNodeView {
-//     constructor(node, view, getPos) {
-//       super(node, view, getPos);
-//       // Create your content element
-//       const content = document.createElement("div");
-//       // Use 'width' mode for aspect ratio (images), 'height' mode for height-only (embeds)
-//       this.setupResizableContent(content, 'width');
-//     }
-//
-//     updateContent() {
-//       // Update your content element based on this.node.attrs
-//     }
-//   }
-
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
@@ -44,8 +25,6 @@ export abstract class ResizableNodeView implements NodeView {
   startHeight = 0;
   aspectRatio?: number;
   resizeMode: ResizeMode = "width";
-  /* Set by subclasses whose content has its own controls (e.g. a <video>): the
-     content keeps pointer events and its events are hidden from ProseMirror. */
   interactiveContent = false;
 
   constructor(node: ProseMirrorNode, view: EditorView, getPos: () => number | undefined) {
@@ -222,8 +201,6 @@ export abstract class ResizableNodeView implements NodeView {
     return this.interactiveContent && !!this.contentEl && this.contentEl === target;
   }
 
-  /* Clicking interactive content is hidden from ProseMirror by stopEvent, so
-     select the node here to keep the resize handle reachable. */
   selectOnContentPointerDown = (): void => {
     const pos = this.getPos();
     if (pos === undefined) return;

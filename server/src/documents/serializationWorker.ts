@@ -8,20 +8,12 @@ import {
   docFromUpdate,
 } from "./serialization.ts";
 
-/**
- * Serialization worker: runs the CPU- and allocation-heavy document
- * (de)serialization off the main event loop. Messages are structured-cloneable
- * — Yjs state travels as binary updates, content as strings — so the live
- * Y.Doc never leaves the main thread.
- */
-
 export type SerializationRequest =
   | {
       id: number;
       op: "serialize";
       format: CollaborationContentFormat;
       update: Uint8Array;
-      /** Run the stored-document sanitizer over the result, off the main thread. */
       sanitize?: boolean;
     }
   | {

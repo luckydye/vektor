@@ -19,7 +19,6 @@ export type SharePopoverTrigger = HTMLElement & { show: () => void };
 
 interface Props {
   documentId: string;
-  /** Share links need edit access to the document itself. */
   canManageLinks: boolean;
   documentTitle?: string;
   ref?: (trigger: SharePopoverTrigger) => void;
@@ -141,7 +140,6 @@ export function DocumentSharePopover(props: Props) {
       setUsersMap(map);
       await loadLinks();
     } catch (err) {
-      // Do not present an authorization failure as an empty access list.
       setDocumentAccess([]);
       setLoadError(err instanceof Error ? err.message : t("Failed to load sharing data"));
     } finally {
@@ -164,12 +162,10 @@ export function DocumentSharePopover(props: Props) {
       setCreatedLinkId(null);
       setLinkPassword("");
       setLinkError(null);
-      // Link rows contain actions and must not survive document navigation.
       setLinks([]);
     }),
   );
 
-  // Retry when the space id resolves after the popover opens.
   createEffect(
     on([open, currentSpaceId], ([isOpen, spaceId]) => {
       if (!isOpen || !spaceId) return;
@@ -435,7 +431,6 @@ export function DocumentSharePopover(props: Props) {
     setScope(documentScope);
   }
 
-  // The hidden label sizes the select to its current option rather than its widest one.
   const QuietSelect = (selectProps: {
     value: string;
     ariaLabel: string;
@@ -628,13 +623,11 @@ export function DocumentSharePopover(props: Props) {
           <a-popover-arrow class="max-md:hidden opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
             <div class="contributors-arrow" />
           </a-popover-arrow>
-          {/* Fade the panel itself, not the wrapper: an ancestor with opacity
-              below 1 becomes the backdrop root and its backdrop-filter would
-              blur nothing until the fade ends. */}
+          {}
           <div class="max-h-[min(40rem,80vh)] origin-top scale-95 opacity-0 overflow-y-auto rounded-xl surface-menu transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 md:w-[32rem]">
             <div class="px-5 pt-4 pb-5">
               <Show when={props.canManageLinks}>
-                {/* Not TabsList: a-tabs-list slots its tabs into a shadow track that cannot stretch them. */}
+                {}
                 <div
                   role="tablist"
                   class="mb-3 flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-neutral-100 bg-background px-1 [&>*>span]:flex-1 [&>*]:flex-1"

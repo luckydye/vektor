@@ -6,7 +6,6 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { callModel } from "./model.ts";
 
-/** How long after the last completed turn before the profile is regenerated. */
 const IDLE_DELAY_MS = 10 * 60 * 1000;
 
 const pendingUpdates = new Map<string, ReturnType<typeof setTimeout>>();
@@ -15,13 +14,6 @@ function pendingKey(spaceId: string, userId: string): string {
   return `${spaceId}:${userId}`;
 }
 
-/**
- * Schedules a profile update for the given user.  If another turn completes
- * within IDLE_DELAY_MS the timer is reset, so the update only fires once the
- * user has been idle for a full idle window.
- *
- * @param session - The just-completed session, with its full display messages.
- */
 export function scheduleProfileUpdate(
   platform: Platform,
   options: {

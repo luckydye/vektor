@@ -85,8 +85,6 @@ fn channel_patch(args: &Args) -> Result<ChannelPatch> {
     if let Some(title) = args.opt_string("title") {
         patch.title = Some(title);
     }
-    // A null role prompt or avatar clears the column, so the caller marks the
-    // field present instead of relying on the value.
     if args.bool("rolePromptSet") {
         patch.role_prompt = Some(args.opt_string("rolePrompt"));
     }

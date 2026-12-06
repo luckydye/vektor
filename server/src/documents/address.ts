@@ -34,10 +34,6 @@ export function createVektorDocumentAddress(input: {
 
 const parsedAddresses = new Map<string, Readonly<ParsedVektorDocumentAddress> | null>();
 
-/**
- * Memoized: a canvas asks for the same card addresses many times a frame. The
- * result is shared, so it is frozen.
- */
 export function parseVektorDocumentAddress(
   address: string | null | undefined,
 ): Readonly<ParsedVektorDocumentAddress> | null {

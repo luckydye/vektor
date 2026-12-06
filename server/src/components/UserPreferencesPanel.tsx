@@ -55,7 +55,6 @@ type ViewTransitionDocument = Document & {
 
 const sections = [
   { id: "general", label: "Preferences", icon: "preferences" },
-  // { id: "cosmetics", label: "Profile" },
   { id: "integrations", label: "Integrations", icon: "extension" },
   { id: "tokens", label: "Access Tokens", icon: "lock-element" },
   { id: "desktop", label: "Desktop App", icon: "presentation" },
@@ -68,11 +67,8 @@ const sectionLabels = Object.fromEntries(
   sections.map((section) => [section.id, section.label]),
 ) as Record<PreferencesSection, TranslationKey>;
 
-// Only the desktop app mounts spaces, so its section is absent in a browser and on phones.
-// The mobile section is the other way around: only the iOS and Android apps have it.
 const app = desktopApp();
 
-/** The profile menu's entries, one per preferences section. */
 export const preferenceSections = sections.filter((section) => {
   if (section.id === "desktop") return Boolean(app);
   if (section.id === "mobile") return Boolean(mobileApp());
@@ -120,8 +116,6 @@ export function UserPreferencesPanel(props: Props) {
     createSignal<OAuthIntegrationProvider | null>(null);
   const [disconnectingProvider, setDisconnectingProvider] =
     createSignal<OAuthIntegrationProvider | null>(null);
-  // A provider that redirects to a loopback address hands its result back
-  // through the address the user pastes here.
   const [pastingProvider, setPastingProvider] =
     createSignal<OAuthIntegrationProvider | null>(null);
   const [pastedAddress, setPastedAddress] = createSignal("");
@@ -140,12 +134,9 @@ export function UserPreferencesPanel(props: Props) {
   const accessTokens = usePersonalAccessTokens();
   const queryClient = useQueryClient();
 
-  // A token delegates its issuer's role on the space, so a space reached only
-  // through a document grant has no role to delegate and cannot mint one.
   const tokenSpaces = createMemo(() =>
     (spaces() ?? []).filter((space) => isPermission(space.userRole)),
   );
-  /** Creating a token takes the list's place; the header opens it. */
   const [isTokenFormOpen, setIsTokenFormOpen] = createSignal(false);
   const canOpenTokenForm = () =>
     props.section === "tokens" &&
@@ -158,8 +149,6 @@ export function UserPreferencesPanel(props: Props) {
     setIsTokenFormOpen(true);
   }
 
-  // Providers come from the space's installed extensions, so the cards are
-  // whatever the API returned rather than a list the app knows in advance.
   const integrationCards = createMemo(() =>
     integrationConnections().map((connection) => ({
       provider: connection.provider,
@@ -361,8 +350,6 @@ export function UserPreferencesPanel(props: Props) {
       const redirectTo = `${window.location.pathname}${window.location.search}`;
       const response = await api.integrations.connect(spaceId, provider, { redirectTo });
       if (connection.pastesRedirect) {
-        // The provider's redirect lands on a page that does not load, so the
-        // sign-in runs in its own tab while this one waits for the address.
         window.open(response.authorizeUrl, "_blank", "noopener");
         setPastedAddress("");
         setPastingProvider(provider);
@@ -450,124 +437,118 @@ export function UserPreferencesPanel(props: Props) {
 
       <div
         class="min-h-[200px] px-4"
-        classList={{ "py-2": props.section !== "desktop", "py-6": props.section === "desktop" }}
+        classList={{
+          "py-2": props.section !== "desktop",
+          "py-6": props.section === "desktop",
+        }}
       >
         {(
           {
             general: () => (
               <>
-              <div class="divide-y divide-(--menu-surface-border)">
-                <fieldset class="flex items-center justify-between gap-4 py-3">
-                  <legend class="sr-only">{t("Theme")}</legend>
-                  <span class="font-medium text-foreground text-size-small">
-                    {t("Theme")}
-                  </span>
-                  <div class="flex gap-0.5 rounded-lg bg-neutral-100 p-0.5">
-                    <For each={themeOptions}>
-                      {(option) => (
-                        <button
-                          type="button"
-                          aria-pressed={themePreference() === option.value}
-                          onClick={() => chooseThemePreference(option.value)}
-                          class="flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium text-size-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                          classList={{
-                            "text-neutral-500 hover:text-neutral-900":
-                              themePreference() !== option.value,
-                            "bg-background text-foreground shadow-sm":
-                              themePreference() === option.value,
-                          }}
-                        >
-                          <span
-                            class={`h-3 w-3 shrink-0 rounded-full border border-neutral-300 ${option.swatchClass}`}
-                          />
-                          {t(option.label)}
-                        </button>
-                      )}
-                    </For>
-                  </div>
-                </fieldset>
-
-                <div class="flex items-center justify-between gap-4 py-3">
-                  <span class="font-medium text-foreground text-size-small">
-                    {t("Cursor color")}
-                  </span>
-                  <div class="flex items-center gap-3">
-                    <Show when={!isAutomaticCursorColor()}>
-                      <button
-                        type="button"
-                        onClick={clearCursorColor}
-                        class="text-label text-neutral-500 transition-colors hover:text-neutral-900"
-                      >
-                        {t("Reset to automatic")}
-                      </button>
-                    </Show>
-                    <a-popover-trigger>
-                      <button
-                        slot="trigger"
-                        type="button"
-                        class="-mr-2 flex items-center gap-2 rounded-lg py-1 pr-2 pl-2 text-foreground text-size-small transition-colors hover:bg-neutral-50"
-                        attr:aria-label={t("Cursor color")}
-                      >
-                        <span
-                          class="h-4 w-4 rounded-full shadow-[0_0_0_1px_rgba(128,128,128,0.4)]"
-                          style={{ background: cursorColor() }}
-                          aria-hidden="true"
-                        />
-                        {isAutomaticCursorColor() ? t("Automatic") : cursorColor()}
-                      </button>
-                      <a-popover class="group" placements="top-end">
-                        <div class="w-max py-2 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
-                          <div class="origin-bottom-right scale-95 rounded-lg border border-neutral-100 bg-background p-2 shadow-large transition-all duration-150 group-[&[enabled]]:scale-100">
-                            <a-color-picker
-                              class="w-[220px]"
-                              attr:value={cursorColor()}
-                              on:change={(event: Event) =>
-                                setCursorColor(
-                                  (event.target as HTMLElement & { value: string }).value,
-                                )
-                              }
+                <div class="divide-y divide-(--menu-surface-border)">
+                  <fieldset class="flex items-center justify-between gap-4 py-3">
+                    <legend class="sr-only">{t("Theme")}</legend>
+                    <span class="font-medium text-foreground text-size-small">
+                      {t("Theme")}
+                    </span>
+                    <div class="flex gap-0.5 rounded-lg bg-neutral-100 p-0.5">
+                      <For each={themeOptions}>
+                        {(option) => (
+                          <button
+                            type="button"
+                            aria-pressed={themePreference() === option.value}
+                            onClick={() => chooseThemePreference(option.value)}
+                            class="flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium text-size-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            classList={{
+                              "text-neutral-500 hover:text-neutral-900":
+                                themePreference() !== option.value,
+                              "bg-background text-foreground shadow-sm":
+                                themePreference() === option.value,
+                            }}
+                          >
+                            <span
+                              class={`h-3 w-3 shrink-0 rounded-full border border-neutral-300 ${option.swatchClass}`}
                             />
-                          </div>
-                        </div>
-                      </a-popover>
-                    </a-popover-trigger>
-                  </div>
-                </div>
+                            {t(option.label)}
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </fieldset>
 
-                <Show when={currentSpace()?.id}>
                   <div class="flex items-center justify-between gap-4 py-3">
                     <span class="font-medium text-foreground text-size-small">
-                      {t("Mute space notifications")}
+                      {t("Cursor color")}
                     </span>
-                    <SwitchToggle
-                      value={spaceNotificationsMuted()}
-                      disabled={
-                        isLoadingNotificationPreference() ||
-                        isUpdatingNotificationPreference()
-                      }
-                      ariaLabel={t("Mute space notifications")}
-                      onInput={(muted) => void muteSpaceNotifications(muted)}
-                    />
+                    <div class="flex items-center gap-3">
+                      <Show when={!isAutomaticCursorColor()}>
+                        <button
+                          type="button"
+                          onClick={clearCursorColor}
+                          class="text-label text-neutral-500 transition-colors hover:text-neutral-900"
+                        >
+                          {t("Reset to automatic")}
+                        </button>
+                      </Show>
+                      <a-popover-trigger>
+                        <button
+                          slot="trigger"
+                          type="button"
+                          class="-mr-2 flex items-center gap-2 rounded-lg py-1 pr-2 pl-2 text-foreground text-size-small transition-colors hover:bg-neutral-50"
+                          attr:aria-label={t("Cursor color")}
+                        >
+                          <span
+                            class="h-4 w-4 rounded-full shadow-[0_0_0_1px_rgba(128,128,128,0.4)]"
+                            style={{ background: cursorColor() }}
+                            aria-hidden="true"
+                          />
+                          {isAutomaticCursorColor() ? t("Automatic") : cursorColor()}
+                        </button>
+                        <a-popover class="group" placements="top-end">
+                          <div class="w-max py-2 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
+                            <div class="origin-bottom-right scale-95 rounded-lg border border-neutral-100 bg-background p-2 shadow-large transition-all duration-150 group-[&[enabled]]:scale-100">
+                              <a-color-picker
+                                class="w-[220px]"
+                                attr:value={cursorColor()}
+                                on:change={(event: Event) =>
+                                  setCursorColor(
+                                    (event.target as HTMLElement & { value: string })
+                                      .value,
+                                  )
+                                }
+                              />
+                            </div>
+                          </div>
+                        </a-popover>
+                      </a-popover-trigger>
+                    </div>
+                  </div>
+
+                  <Show when={currentSpace()?.id}>
+                    <div class="flex items-center justify-between gap-4 py-3">
+                      <span class="font-medium text-foreground text-size-small">
+                        {t("Mute space notifications")}
+                      </span>
+                      <SwitchToggle
+                        value={spaceNotificationsMuted()}
+                        disabled={
+                          isLoadingNotificationPreference() ||
+                          isUpdatingNotificationPreference()
+                        }
+                        ariaLabel={t("Mute space notifications")}
+                        onInput={(muted) => void muteSpaceNotifications(muted)}
+                      />
+                    </div>
+                  </Show>
+                </div>
+                <Show when={notificationPreferenceError()}>
+                  <div class="mt-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-red-600 text-size-small">
+                    {notificationPreferenceError()}
                   </div>
                 </Show>
-              </div>
-              <Show when={notificationPreferenceError()}>
-                <div class="mt-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-red-600 text-size-small">
-                  {notificationPreferenceError()}
-                </div>
-              </Show>
               </>
             ),
-
-            // cosmetics: () => (
-            //   <CosmeticsPanel
-            //     inventory={cosmeticInventory}
-            //     loadout={cosmeticLoadout()}
-            //     appearance={cosmeticAppearance()}
-            //     user={currentUser()}
-            //     onEquip={equipCosmetic}
-            //   />
-            // ),
 
             desktop: () => (
               <Show when={app}>
@@ -710,7 +691,8 @@ export function UserPreferencesPanel(props: Props) {
 
                             <Show
                               when={
-                                card.connection?.connected && card.connection?.aiModelsPath
+                                card.connection?.connected &&
+                                card.connection?.aiModelsPath
                               }
                             >
                               <label class="mt-3 flex items-center justify-between gap-3 pl-12 text-label text-neutral-600">

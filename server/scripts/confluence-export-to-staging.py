@@ -39,12 +39,7 @@ from html.parser import HTMLParser
 from urllib.parse import quote, quote_plus
 from xml.etree import ElementTree as ET
 
-# --------------------------------------------------------------------------
-# Configuration
-# --------------------------------------------------------------------------
 
-# Populated from the command line in main(); module-level so the converter can
-# read them without threading options through every call.
 EXPORT_ROOT = ""
 STAGING_DIR = ""
 STAGING_DB = ""
@@ -54,12 +49,8 @@ SPACE_SLUG = ""
 DEFAULT_USER_ID = ""
 USER_MAP_PATH = None
 
-# Origin of the Confluence instance the export came from. Page references that
-# cannot be resolved inside the import (other spaces, deleted pages) are
-# repointed there instead of being flattened to plain text.
 CONFLUENCE_BASE_URL = ""
 
-# Stable ids across re-runs: same source object -> same Vektor id.
 ID_NAMESPACE = uuid.UUID("6f9b1e64-3a2f-5c8d-9e71-2b4c6a8d0f13")
 
 
@@ -98,13 +89,11 @@ VOID_TAGS = {
     "meta", "param", "source", "track", "wbr",
 }
 
-# Vektor inline nodes/marks (specs.ts: group "inline" or kind "mark").
 INLINE_TAGS = {
     "a", "strong", "em", "u", "s", "code", "sup", "sub", "span", "br",
     "user-mention", "document-mention", "date-picker", "ticket-link",
 }
 
-# Confluence status lozenge colour -> (background, foreground).
 STATUS_COLOURS = {
     "grey": ("#dfe1e6", "#42526e"),
     "green": ("#e3fcef", "#006644"),
@@ -123,8 +112,6 @@ EMOTICONS = {
     "broken-heart": "\U0001f494",
 }
 
-# Emoticons Confluence serves as <img> from its own /images/icons/emoticons/
-# path rather than as <ac:emoticon>.
 ICON_EMOTICONS = {
     "warning": "⚠️", "add": "+", "forbidden": "🚫", "star_yellow": "⭐",
     "check": "✔", "error": "✘", "help_16": "❓", "information": "ℹ️",
@@ -135,9 +122,7 @@ ICON_EMOTICONS = {
     "heart": "❤️", "broken_heart": "\U0001f494",
 }
 
-# Macros whose rich-text-body is real content and should be kept inline.
 UNWRAP_BODY_MACROS = {"section", "column", "multivote", "chart", "excerpt", "div"}
-# Macros that render a live query in Confluence; no static equivalent exists.
 DROP_MACROS = {
     "toc", "children", "pagetree", "attachments", "contributors", "listlabels",
     "roadmap", "anchor", "recently-updated", "labels", "spacedetails",
@@ -156,9 +141,6 @@ def log(msg):
     sys.stderr.flush()
 
 
-# --------------------------------------------------------------------------
-# entities.xml
-# --------------------------------------------------------------------------
 
 def val(rec, key):
     v = rec.get(key)
@@ -211,9 +193,6 @@ def epoch(dt):
     return "%.1f" % dt.timestamp()
 
 
-# --------------------------------------------------------------------------
-# Slugs
-# --------------------------------------------------------------------------
 
 TRANSLIT = {
     "ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss",
@@ -256,15 +235,12 @@ def det_id(prefix, *parts):
     return "%s_%s" % (prefix, uuid.uuid5(ID_NAMESPACE, "|".join(str(p) for p in parts)))
 
 
-# --------------------------------------------------------------------------
-# Tolerant DOM for Confluence storage format
-# --------------------------------------------------------------------------
 
 class Node(object):
     __slots__ = ("tag", "attrs", "kids", "text")
 
     def __init__(self, tag, attrs=None, text=None):
-        self.tag = tag          # None => text node
+        self.tag = tag
         self.attrs = attrs or {}
         self.kids = []
         self.text = text
@@ -282,7 +258,6 @@ def inline_cdata(body):
         return html.escape(m.group(1), quote=False)
     body, _n = CDATA_RE.subn(repl, body)
     if "<![CDATA[" in body:
-        # Unterminated section: escape the remainder of the body from that point.
         i = body.index("<![CDATA[")
         stats["cdata_unterminated"] += 1
         body = body[:i] + html.escape(body[i + 9:], quote=False)
@@ -310,7 +285,6 @@ class DomBuilder(HTMLParser):
             if self.stack[i].tag == tag:
                 del self.stack[i:]
                 return
-        # Stray close tag; the storage format is XML so this is rare.
         stats["stray_end_tag"] += 1
 
     def handle_data(self, data):
@@ -331,9 +305,6 @@ def node_text(node):
     return "".join(node_text(k) for k in node.kids)
 
 
-# --------------------------------------------------------------------------
-# Serialization
-# --------------------------------------------------------------------------
 
 def serialize(nodes):
     out = []
@@ -546,17 +517,13 @@ def split_paragraph(kids):
     return split_inline_container("p", None, kids)
 
 
-# --------------------------------------------------------------------------
-# Converter
-# --------------------------------------------------------------------------
 
 class Converter(object):
     """Confluence storage-format DOM -> Vektor editor HTML."""
 
     def __init__(self, ctx):
-        self.ctx = ctx          # resolution callbacks + page context
+        self.ctx = ctx
 
-    # -- helpers ----------------------------------------------------------
 
     def kids(self, node):
         out = []
@@ -581,7 +548,6 @@ class Converter(object):
         p = params.get(name)
         return node_text(p).strip() if p is not None else default
 
-    # -- entry ------------------------------------------------------------
 
     def convert(self, node):
         """Returns a list of output nodes."""
@@ -593,21 +559,17 @@ class Converter(object):
         if handler is not None:
             return handler(node)
 
-        # Headings: Vektor supports h1-h4 only (HEADING_LEVELS).
         m = re.match(r"^h([1-6])$", tag)
         if m:
             level = min(int(m.group(1)), 4)
             if int(m.group(1)) > 4:
                 stats["heading_clamped"] += 1
-            # Headings are `inline*`, same as paragraphs: a nested block has to
-            # become a sibling rather than a child.
             return split_inline_container("h%d" % level, None, self.kids(node))
 
         if tag in ("colgroup", "col", "ac:placeholder", "ac:macro-parameter"):
             stats["dropped_" + tag] += 1
             return []
 
-        # Structural wrappers with no Vektor equivalent: keep the children.
         if tag in ("div", "thead", "tbody", "tfoot", "ac:layout", "ac:link-body",
                    "ac:plain-text-link-body", "ac:inline-comment-marker",
                    "ac:rich-text-body", "font", "center", "small", "big",
@@ -618,7 +580,6 @@ class Converter(object):
             stats["dropped_" + tag] += 1
             return []
 
-        # Pass-through tags the schema understands as-is.
         if tag in ("p", "ul", "ol", "li", "table", "tr", "th", "td", "strong",
                    "em", "u", "s", "code", "sup", "sub", "blockquote", "hr",
                    "br", "pre", "b", "i", "del", "strike", "span", "a", "img"):
@@ -627,11 +588,9 @@ class Converter(object):
         stats["unknown_tag_" + tag] += 1
         return self.kids(node)
 
-    # -- generic pass-through --------------------------------------------
 
     def _passthrough(self, node):
         tag = node.tag
-        # Normalize to the tag each mark spec renders.
         tag = {"b": "strong", "i": "em", "strike": "s", "del": "s"}.get(tag, tag)
         attrs = {}
         if tag == "a":
@@ -645,7 +604,6 @@ class Converter(object):
                      "rel": "noopener noreferrer nofollow"}
         elif tag == "span":
             style = node.attrs.get("style")
-            # textStyle only carries colour; a span with anything else is noise.
             if style and re.search(r"(?:^|;)\s*(?:color|background-color)\s*:", style):
                 attrs = {"style": style}
             else:
@@ -655,10 +613,6 @@ class Converter(object):
             if not src or src.startswith("data:"):
                 stats["img_dropped"] += 1
                 return []
-            # Confluence renders some emoticons as an <img> served by the wiki
-            # itself. Those are inline glyphs, not document images: keeping them
-            # would put a block node in an inline run AND leave the content
-            # depending on the old Confluence host staying up.
             glyph = emoticon_icon_glyph(src)
             if glyph is not None:
                 stats["emoticon_img_inlined"] += 1
@@ -706,7 +660,6 @@ class Converter(object):
             return [el("pre", kids=[el("code", kids=[txt(code)])])]
         return [el(tag, attrs, kids)]
 
-    # -- Confluence links -------------------------------------------------
 
     def _t_ac_link(self, node):
         target = None
@@ -720,9 +673,6 @@ class Converter(object):
         label = "".join(node_text(k) for k in label_nodes).strip()
 
         if target is None:
-            # A mention whose <ri:user> was stripped when the account was removed
-            # from Confluence. The display name survives in the link body, so try
-            # to recover the address from it before giving up on the mention.
             email = self.ctx["resolve_display_name"](label)
             if email:
                 stats["mention_recovered_by_name"] += 1
@@ -745,9 +695,6 @@ class Converter(object):
                 stats["page_link_resolved"] += 1
                 return [el("a", {"href": "/%s/doc/%s" % (SPACE_SLUG, slug)},
                            [txt(text)])]
-            # Not in this import (another space, or a page deleted before the
-            # export). Point at the original Confluence page instead of losing
-            # the reference to plain text.
             self.ctx["unresolved_pages"][(space, title)] += 1
             href = confluence_page_url(space, title) if title else None
             if href:
@@ -811,11 +758,9 @@ class Converter(object):
             stats["mention"] += 1
             return [el("user-mention", {"email": user["email"]},
                        [txt("@" + name)])]
-        # No address to mention against; keep the name as plain text.
         stats["mention_no_email"] += 1
         return [txt("@" + name)]
 
-    # -- Confluence media -------------------------------------------------
 
     def _t_ac_image(self, node):
         src = None
@@ -829,7 +774,6 @@ class Converter(object):
         if not src:
             stats["image_unresolved"] += 1
             return []
-        # <ac:image> can also wrap an emoticon icon served by the old wiki.
         glyph = emoticon_icon_glyph(src)
         if glyph is not None:
             stats["emoticon_img_inlined"] += 1
@@ -865,7 +809,6 @@ class Converter(object):
             return [el("date-picker", {"data-date": d})]
         return [txt(d)] if d else []
 
-    # -- tasks ------------------------------------------------------------
 
     def _t_ac_task_list(self, node):
         items = []
@@ -894,13 +837,11 @@ class Converter(object):
             return []
         return [el("ul", {"data-type": "taskList"}, items)]
 
-    # -- layout -----------------------------------------------------------
 
     def _t_ac_layout_section(self, node):
         cells = [k for k in node.kids if k.tag == "ac:layout-cell"]
         if not cells:
             return self.kids(node)
-        # A single-cell section is not a column layout, just a wrapper.
         if len(cells) == 1:
             stats["layout_single"] += 1
             return self.kids(cells[0])
@@ -915,7 +856,6 @@ class Converter(object):
     def _t_ac_layout_cell(self, node):
         return self.kids(node)
 
-    # -- macros -----------------------------------------------------------
 
     def _t_ac_structured_macro(self, node):
         return self._macro(node)
@@ -1010,7 +950,6 @@ class Converter(object):
             return []
 
         unknown_macros[name] += 1
-        # Unknown macro: keep any real body content rather than losing it.
         if body is not None:
             return self.kids(body)
         if plain is not None:
@@ -1018,7 +957,6 @@ class Converter(object):
             return [el("p", kids=[txt(text)])] if text.strip() else []
         return []
 
-    # -- bare ri: elements (outside ac:link) ------------------------------
 
     def _t_ri_attachment(self, node):
         url = self.ctx["resolve_attachment"](node)
@@ -1066,7 +1004,6 @@ class Converter(object):
         return []
 
     def _t_ac_parameter(self, node):
-        # Only reached for stray parameters outside a macro.
         return []
 
 
@@ -1079,15 +1016,11 @@ def convert_body(body, ctx):
     kids = []
     for k in root.kids:
         kids.extend(conv.convert(k))
-    # Document content must be a sequence of blocks.
     blocks = wrap_blocks(kids)
     out = serialize(blocks)
     return out if out.strip() else "<p></p>"
 
 
-# --------------------------------------------------------------------------
-# Main
-# --------------------------------------------------------------------------
 
 def main(argv=None):
     global EXPORT_ROOT, STAGING_DIR, STAGING_DB, STAGING_UPLOADS
@@ -1111,7 +1044,6 @@ def main(argv=None):
     O = parse_entities(entities)
     log("  %d objects" % sum(len(v) for v in O.values()))
 
-    # ---- users ----
     users = {}
     for u in O.get("ConfluenceUserImpl", []):
         name = val(u, "name") or ""
@@ -1127,7 +1059,6 @@ def main(argv=None):
     log("  %d users (%d with email)"
         % (len(users), sum(1 for u in users.values() if u["email"])))
 
-    # ---- pages ----
     pages = O.get("Page", [])
     by_id = dict((p["_id"], p) for p in pages)
     live = [p for p in pages
@@ -1153,12 +1084,9 @@ def main(argv=None):
     globals()["SPACE_SLUG"] = SPACE_SLUG
     if not SPACE_SLUG:
         raise SystemExit("could not derive a space slug; pass --space-slug")
-    # Derived here, not in stage 2: upload URLs are embedded in document HTML,
-    # so the final space id has to be known before any body is converted.
     space_id = det_id("space", "space", space_key)
     log("  space %s -> %r (slug %s)" % (space_key, SPACE_NAME, SPACE_SLUG))
 
-    # ---- tree + slugs (deterministic order) ----
     kids_of = collections.defaultdict(list)
     roots = []
     for p in live:
@@ -1198,7 +1126,6 @@ def main(argv=None):
     if len(full_order) != len(live):
         raise SystemExit("tree walk missed pages (cycle?)")
 
-    # ---- categories: every first-level page under the space home ----
     first_level = []
     for r in sorted(roots, key=sort_key):
         for c in sorted(kids_of[r["_id"]], key=sort_key):
@@ -1206,7 +1133,7 @@ def main(argv=None):
 
     categories = []
     cat_pool = SlugPool()
-    category_of = {}          # page id -> category slug
+    category_of = {}
     for i, p in enumerate(first_level):
         name = val(p, "title")
         cslug = cat_pool.take(name, "category-%s" % p["_id"])
@@ -1216,7 +1143,6 @@ def main(argv=None):
             "slug": cslug,
             "order": i,
         })
-        # Assign the category to the first-level page and every descendant.
         stack = [p]
         while stack:
             cur = stack.pop()
@@ -1224,7 +1150,6 @@ def main(argv=None):
             stack.extend(kids_of[cur["_id"]])
     log("  %d categories" % len(categories))
 
-    # ---- attachments -> content-addressable uploads ----
     if os.path.isdir(STAGING_UPLOADS):
         shutil.rmtree(STAGING_UPLOADS)
     os.makedirs(STAGING_UPLOADS)
@@ -1234,15 +1159,15 @@ def main(argv=None):
         cp_by_content[ref(cp, "content")][val(cp, "name")] = (
             val(cp, "stringValue") or val(cp, "longValue"))
 
-    uploads = []                      # rows for the file table
-    att_by_page_name = {}             # (container_id, lower name) -> url
-    att_by_name = {}                  # lower name -> url (cross-page fallback)
+    uploads = []
+    att_by_page_name = {}
+    att_by_name = {}
     att_missing = 0
 
     attachments = O.get("Attachment", [])
     for a in attachments:
         if ref(a, "originalVersion") is not None:
-            continue                  # only the current version is referenced
+            continue
         aid = a["_id"]
         container = ref(a, "containerContent")
         version = val(a, "version")
@@ -1276,9 +1201,6 @@ def main(argv=None):
 
     log("  %d uploads staged (%d source files missing)" % (len(uploads), att_missing))
 
-    # ---- resolution callbacks ----
-    # Rebuilt in place once the empty container pages are known, so the closures
-    # below keep working against the final slugs.
     title_index = {}
     content_id_index = {}
 
@@ -1307,7 +1229,6 @@ def main(argv=None):
         filename = (node.attrs.get("ri:filename") or "").lower()
         if not filename:
             return None
-        # An explicit content-entity child points at another page's attachment.
         for k in node.kids:
             if k.tag == "ri:content-entity":
                 cid = k.attrs.get("ri:content-id")
@@ -1319,9 +1240,6 @@ def main(argv=None):
             return url
         return att_by_name.get(filename)
 
-    # Confluence stores only the login (an address) for each user, so a display
-    # name is matched back by the "<initial>.<lastname>" shape those logins use.
-    # Ambiguous shapes are dropped rather than guessed at.
     local_index = collections.defaultdict(list)
     for u in users.values():
         if u["email"]:
@@ -1358,11 +1276,6 @@ def main(argv=None):
         "unmatched_names": collections.Counter(),
     }
 
-    # ---- drop empty container pages -----------------------------------------
-    # The space home and the first-level pages exist in Confluence only to hold
-    # children. In Vektor a category already plays that role, so an empty one is
-    # redundant: drop the document and lift its children a level, keeping the
-    # category assignment that already covers the whole subtree.
     def newest_body(page):
         chain = sorted(history.get(page["_id"], []),
                        key=lambda q: int(val(q, "version") or 0))
@@ -1385,7 +1298,6 @@ def main(argv=None):
     for p in container_candidates:
         if renders_empty(p):
             dropped.add(p["_id"])
-    # Counters from the probe pass would otherwise double-count.
     stats.clear()
     ctx["unresolved_pages"].clear()
     ctx["unmatched_names"].clear()
@@ -1416,7 +1328,6 @@ def main(argv=None):
                 % ", ".join(kept_containers))
     log("  %d documents after dropping empty containers" % len(order))
 
-    # ---- staging db ----
     if not os.path.isdir(STAGING_DIR):
         os.makedirs(STAGING_DIR)
     if os.path.exists(STAGING_DB):
@@ -1461,8 +1372,6 @@ def main(argv=None):
                 return mapped
         return DEFAULT_USER_ID
 
-    # Vektor user ids by lowercase email, so imported content keeps its author
-    # wherever the account already exists.
     ctx["user_map"] = {}
     if USER_MAP_PATH:
         if not os.path.exists(USER_MAP_PATH):
@@ -1481,8 +1390,6 @@ def main(argv=None):
     total_revs = 0
     revs_without_body = 0
 
-    # --page-limit / --max-revisions keep smoke tests fast; omit both for a full
-    # import.
     page_limit = args.page_limit or len(order)
     max_revs = args.max_revisions
     if page_limit < len(order) or max_revs:
@@ -1500,13 +1407,10 @@ def main(argv=None):
         created = parse_ts(val(p, "creationDate")) or space_created
         updated = parse_ts(val(p, "lastModificationDate")) or created
 
-        # Version chain: historical versions then the current one, ordered by
-        # Confluence version number. Revs are renumbered 1..N contiguously.
         chain = sorted(history.get(pid, []),
                        key=lambda q: int(val(q, "version") or 0))
         chain.append(p)
         if max_revs and len(chain) > max_revs:
-            # Keep the newest versions: the current one must always survive.
             chain = chain[-max_revs:]
 
         rev_rows = []
@@ -1574,7 +1478,6 @@ def main(argv=None):
     db.commit()
     db.close()
 
-    # ---- report ----
     log("")
     log("=== conversion summary ===")
     log("  space id            %s" % space_id)

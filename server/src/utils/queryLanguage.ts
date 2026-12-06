@@ -1,9 +1,3 @@
-/**
- * The one parser for the query language (`docs/query-language.md`). It is
- * lenient: every surface decides which clauses it honours and whether a
- * problem or free text is an error.
- */
-
 export type QueryValue = { text: string; quoted: boolean };
 
 type QueryClauseBody =
@@ -14,7 +8,6 @@ type QueryClauseBody =
 
 export type QueryClause = { term: string; key: string } & QueryClauseBody;
 
-/** A stretch of the raw query, in input order; `clause` indexes `clauses`. */
 export interface QuerySegment {
   text: string;
   kind: "text" | "key" | "separator" | "value";
@@ -23,17 +16,14 @@ export interface QuerySegment {
 
 export interface ParsedQueryLanguage {
   clauses: QueryClause[];
-  /** The words that are not terms, whitespace collapsed. */
   text: string;
   segments: QuerySegment[];
-  /** Why a term was not understood, one entry per term. */
   problems: string[];
 }
 
 const TERM = /^(-?)([A-Za-z_][A-Za-z0-9_.-]*):(>=|<=|>|<)?(.*)$/s;
 const COMPARISONS = { ">": "gt", ">=": "gte", "<": "lt", "<=": "lte" } as const;
 
-/** Words split on whitespace outside double quotes; an open quote runs to the end. */
 function words(raw: string): Array<{ text: string; start: number }> {
   const found: Array<{ text: string; start: number }> = [];
   let index = 0;
@@ -61,7 +51,6 @@ function unquote(text: string): QueryValue {
   };
 }
 
-/** Comma-separated values; commas inside quotes belong to the value. */
 function splitValues(text: string): QueryValue[] {
   return (text.match(/"[^"]*"?|[^,]+/g) ?? []).map(unquote);
 }
@@ -119,7 +108,6 @@ export function parseQueryLanguage(raw: string): ParsedQueryLanguage {
   for (const word of words(raw)) {
     const match = TERM.exec(word.text);
     const [, negate = "", key = "", comparison = "", rest = ""] = match ?? [];
-    // `https://…` is a word being searched for, not a term on `https`.
     if (!match || rest.startsWith("//")) {
       textWords.push(word.text);
       continue;

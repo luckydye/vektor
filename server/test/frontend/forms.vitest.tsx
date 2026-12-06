@@ -9,25 +9,14 @@ import { SwitchToggle } from "#components/SwitchToggle.tsx";
 const disposers: Array<() => void> = [];
 
 afterEach(() => {
-  // happy-dom keeps one document per file, so a leaked mount leaks into the
-  // next spec.
   for (const dispose of disposers.splice(0)) dispose();
 });
 
 type Props = Record<string, unknown>;
 
-/**
- * Mount a component and return its container.
- *
- * Props are a plain object; a test that needs one to change declares it as a
- * getter over a signal, which is what a real parent's JSX compiles to.
- */
 function mount(Component: unknown, props: Props = {}) {
   const container = document.createElement("div");
   document.body.append(container);
-  // `render`'s own disposer, not an outer `createRoot`: a `Portal` in the tree
-  // attaches to `document.body`, and disposing an outer root leaves that
-  // content behind for the next spec to find.
   const unmount = render(
     () => createComponent(Component as (props: Props) => JSX.Element, props),
     container,
@@ -40,12 +29,10 @@ function mount(Component: unknown, props: Props = {}) {
   return { container, cleanup };
 }
 
-/** The two-way binding a form primitive takes: `value` in, `onInput` out. */
 function modelProps(value: unknown, onChange?: (next: never) => void): Props {
   return { value, ...(onChange ? { onInput: onChange } : {}) };
 }
 
-/** Contract specs for the form primitives. */
 
 describe("Input", () => {
   it("renders as a textbox with its placeholder", () => {
@@ -78,7 +65,6 @@ describe("Input", () => {
 
   it("honours the input type", () => {
     const { container } = mount(Input, { type: "password" });
-    // password inputs have no ARIA role, so query the element directly
     expect(container.querySelector("input")?.getAttribute("type")).toBe("password");
   });
 

@@ -1,10 +1,5 @@
 import { FALLBACK_LANG, normalizeLang, SUPPORTED_LANGS } from "#utils/lang.ts";
 
-/**
- * The language an `Accept-Language` header prefers among those the app has a
- * catalogue for: highest quality first, regions folded into their language
- * (`de-AT` is `de`), `en` when nothing listed is supported.
- */
 export function preferredLang(header: string | null | undefined): string {
   const candidates = (header ?? "")
     .split(",")
@@ -19,7 +14,9 @@ export function preferredLang(header: string | null | undefined): string {
         index,
       };
     })
-    .filter((candidate) => candidate.quality > 0 && SUPPORTED_LANGS.includes(candidate.lang))
+    .filter(
+      (candidate) => candidate.quality > 0 && SUPPORTED_LANGS.includes(candidate.lang),
+    )
     .sort((a, b) => b.quality - a.quality || a.index - b.index);
 
   return candidates[0]?.lang ?? FALLBACK_LANG;

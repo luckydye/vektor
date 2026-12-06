@@ -1,11 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/workflows/schedules/:scheduleId
- *
- * GET:    fetch a workflow schedule (editor)
- * PATCH:  update cronExpression/timezone/inputs/enabled (editor)
- * DELETE: remove the schedule (editor); run history is preserved
- */
-
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -28,11 +20,6 @@ import {
 } from "#db/space/workflowSchedules.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * Read one workflow schedule
- *
- * @tag Workflows
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -57,12 +44,6 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ schedule: toWorkflowScheduleDto(schedule) });
   }, "Failed to get workflow schedule");
 
-/**
- * Update a workflow schedule
- *
- * @tag Workflows
- * @body
- */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -127,11 +108,6 @@ export const PATCH: ApiRouteHandler = (context) =>
     return jsonResponse({ schedule: toWorkflowScheduleDto(schedule) });
   }, "Failed to update workflow schedule");
 
-/**
- * Delete a workflow schedule
- *
- * @tag Workflows
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

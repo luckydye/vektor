@@ -1,13 +1,3 @@
-// <model-viewer-3d src="…"> — a self-contained, dependency-free WebGPU preview
-// for glTF / GLB / OBJ models. Point it at a URL and it loads, frames, and
-// slowly spins the geometry; drag to orbit. Everything (parsing, GPU setup,
-// the render loop) is torn down on disconnect.
-//
-//   <model-viewer-3d src="/path/model.glb"></model-viewer-3d>
-//
-// It renders nothing but a status message when WebGPU is unavailable or the
-// file cannot be parsed, so it degrades gracefully anywhere.
-
 import { loadMesh } from "./load.ts";
 import {
   lookAt,
@@ -21,13 +11,10 @@ import type { Mesh } from "./mesh.ts";
 import { createRenderer, type Renderer } from "./renderer.ts";
 
 const FOV_Y = (45 * Math.PI) / 180;
-const AUTO_SPIN_PER_SECOND = 0.5; // radians
+const AUTO_SPIN_PER_SECOND = 0.5;
 
 export const MODEL_VIEWER_TAG = "model-viewer-3d";
 
-// Guarded so the class body — which extends the DOM `HTMLElement` — is only
-// evaluated in the browser. During SSR `HTMLElement` is undefined and
-// merely loading this module would otherwise throw.
 if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined") {
   class ModelViewer3DElement extends HTMLElement {
     private shadow: ShadowRoot;
@@ -165,8 +152,6 @@ if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined")
       }
     }
 
-    // Centre the model at the origin and pull the camera back far enough that its
-    // bounding sphere fits inside the vertical field of view.
     private frameCamera(mesh: Mesh) {
       this.center = [
         (mesh.min[0] + mesh.max[0]) / 2,
@@ -216,7 +201,6 @@ if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined")
       const aspect = this.clientWidth / Math.max(1, this.clientHeight);
       const proj = perspective(FOV_Y, aspect || 1, 0.01, this.cameraDistance * 100);
       const view = lookAt([0, 0, this.cameraDistance], [0, 0, 0], [0, 1, 0]);
-      // model = pitch * yaw * translate(-center): spin the recentred geometry.
       const recenter = translation(-this.center[0], -this.center[1], -this.center[2]);
       const model = multiply(
         rotationX(this.pitch),
@@ -252,9 +236,7 @@ if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined")
       this.canvas.classList.remove("dragging");
       try {
         this.canvas.releasePointerCapture(event.pointerId);
-      } catch {
-        // Pointer capture may already be gone; ignore.
-      }
+      } catch {}
       this.canvas.removeEventListener("pointermove", this.onPointerMove);
       this.canvas.removeEventListener("pointerup", this.onPointerUp);
       this.canvas.removeEventListener("pointercancel", this.onPointerUp);

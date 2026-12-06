@@ -26,7 +26,6 @@ beforeAll(async () => {
 
     await waitForServer(BASE_URL);
 
-    // Create test space
     const spaceResponse = await apiRequest("/api/v1/spaces", {
       method: "POST",
       body: JSON.stringify({
@@ -43,7 +42,6 @@ beforeAll(async () => {
     const spaceData = await spaceResponse.json();
     testSpaceId = spaceData.space.id;
 
-    // Create test document
     const docResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -140,7 +138,6 @@ describe("API Tests - Readonly Documents", () => {
   });
 
   it("should create lock audit log entry when setting readonly to true", async () => {
-    // Create a new document for this test
     const docResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -154,7 +151,6 @@ describe("API Tests - Readonly Documents", () => {
     const docData = await docResponse.json();
     const newDocId = docData.document.id;
 
-    // Set it as readonly
     await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${newDocId}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -162,7 +158,6 @@ describe("API Tests - Readonly Documents", () => {
       }),
     });
 
-    // Check audit logs
     const auditResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/audit-logs?documentId=${newDocId}`,
     );
@@ -224,8 +219,6 @@ describe("API Tests - Readonly Documents", () => {
 
     expect(response.status).toBe(200);
 
-    // The PUT response omits `content` (see the handler); confirm the update
-    // persisted via a subsequent GET instead.
     const fetched = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
     );
@@ -257,7 +250,7 @@ describe("API Tests - Readonly Documents", () => {
       {
         method: "PATCH",
         body: JSON.stringify({
-          readonly: "true", // String instead of boolean
+          readonly: "true",
         }),
       },
     );
@@ -268,7 +261,6 @@ describe("API Tests - Readonly Documents", () => {
   });
 
   it("should handle readonly undefined (no change)", async () => {
-    // First set to readonly
     await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -276,13 +268,11 @@ describe("API Tests - Readonly Documents", () => {
       }),
     });
 
-    // Get current state
     const beforeResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
     );
     const beforeData = await beforeResponse.json();
 
-    // PATCH without readonly field
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
       {
@@ -299,7 +289,6 @@ describe("API Tests - Readonly Documents", () => {
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
     ).then((res) => res.json());
 
-    // Should remain readonly
     expect(data.document.readonly).toBe(beforeData.document.readonly);
   });
 
@@ -310,14 +299,12 @@ describe("API Tests - Readonly Documents", () => {
     const data = await response.json();
     expect(Array.isArray(data.documents)).toBe(true);
 
-    // Find our test document
     const testDoc = data.documents.find((doc: any) => doc.id === readonlyTestDocId);
     expect(testDoc).toBeDefined();
     expect(typeof testDoc.readonly).toBe("boolean");
   });
 
   it("should allow toggling readonly status multiple times", async () => {
-    // Set to readonly
     let response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
       {
@@ -335,7 +322,6 @@ describe("API Tests - Readonly Documents", () => {
 
     expect(data.document.readonly).toBe(true);
 
-    // Set to not readonly
     response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
       {
@@ -353,7 +339,6 @@ describe("API Tests - Readonly Documents", () => {
 
     expect(data.document.readonly).toBe(false);
 
-    // Set back to readonly
     response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
       {
@@ -389,7 +374,6 @@ describe("API Tests - Readonly Documents", () => {
   });
 
   it("should prevent content updates but allow metadata changes on readonly documents", async () => {
-    // Create a new document
     const docResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -402,7 +386,6 @@ describe("API Tests - Readonly Documents", () => {
     const docData = await docResponse.json();
     const newDocId = docData.document.id;
 
-    // Set as readonly
     await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${newDocId}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -410,7 +393,6 @@ describe("API Tests - Readonly Documents", () => {
       }),
     });
 
-    // Try to update content (should fail)
     const contentResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${newDocId}`,
       {
@@ -422,7 +404,6 @@ describe("API Tests - Readonly Documents", () => {
     );
     expect(contentResponse.status).toBe(403);
 
-    // Update parent (metadata change - should succeed)
     const metadataResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${newDocId}`,
       {
@@ -448,7 +429,6 @@ describe("API Tests - Readonly Documents", () => {
   });
 
   it("should maintain readonly status when publishing revisions", async () => {
-    // Create a document and set as readonly
     const docResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -477,7 +457,6 @@ describe("API Tests - Readonly Documents", () => {
       }),
     });
 
-    // Publish a revision (metadata operation, should work)
     const publishResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${newDocId}`,
       {
@@ -494,14 +473,12 @@ describe("API Tests - Readonly Documents", () => {
       `/api/v1/spaces/${testSpaceId}/documents/${readonlyTestDocId}`,
     ).then((res) => res.json());
 
-    // Readonly status should be maintained
     expect(publishData.document.readonly).toBe(true);
   });
 });
 
 describe("API Tests - Readonly Edge Cases", () => {
   it("should handle concurrent readonly status changes", async () => {
-    // Create test document
     const docResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -514,7 +491,6 @@ describe("API Tests - Readonly Edge Cases", () => {
     const docData = await docResponse.json();
     const newDocId = docData.document.id;
 
-    // Simulate concurrent requests
     const results = await Promise.all([
       apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${newDocId}`, {
         method: "PATCH",
@@ -526,11 +502,9 @@ describe("API Tests - Readonly Edge Cases", () => {
       }),
     ]);
 
-    // Both should succeed (last write wins)
     expect(results[0].status).toBe(200);
     expect(results[1].status).toBe(200);
 
-    // Check final state
     const finalResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${newDocId}`,
     );
@@ -539,7 +513,6 @@ describe("API Tests - Readonly Edge Cases", () => {
   });
 
   it("should preserve readonly status through document retrieval operations", async () => {
-    // Create and set readonly
     const docResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -557,7 +530,6 @@ describe("API Tests - Readonly Edge Cases", () => {
       body: JSON.stringify({ readonly: true }),
     });
 
-    // Fetch multiple times
     for (let i = 0; i < 3; i++) {
       const response = await apiRequest(
         `/api/v1/spaces/${testSpaceId}/documents/${newDocId}`,
@@ -580,10 +552,8 @@ describe("API Tests - Readonly Edge Cases", () => {
     const docData = await docResponse.json();
     const newDocId = docData.document.id;
 
-    // Check create response
     expect(typeof docData.document.readonly).toBe("boolean");
 
-    // Check get response
     const getResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${newDocId}`,
     );

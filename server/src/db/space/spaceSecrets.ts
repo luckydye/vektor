@@ -14,11 +14,6 @@ type SpaceSecretMetadata = {
 
 const SPACE_SECRET_NAMESPACE_SEPARATOR = ":";
 
-/**
- * Namespaced secrets are application-owned and must never be addressable through
- * the generic secrets API. Double-underscore names were the old internal-secret
- * convention and remain reserved so existing rows cannot become visible again.
- */
 function isUserManagedSecretName(name: string): boolean {
   return !name.includes(SPACE_SECRET_NAMESPACE_SEPARATOR) && !name.startsWith("__");
 }

@@ -18,22 +18,9 @@ import {
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 
-/** Role texts compare as the bot editor saves them: trimmed, and empty as none. */
 const sameRole = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? "").trim() === (b ?? "").trim();
 
-/**
- * Apply a role change the bot proposed in this channel or thread
- *
- * The proposal is the bot's `propose_role_update` call, named by `callId`. It is
- * applied only while the role still reads as it did when proposed, and the
- * application is logged in the session as a quiet message by the editor: that is
- * what marks the proposal applied, and how the bot learns of it.
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -67,11 +54,12 @@ export const POST: ApiRouteHandler = (context) =>
       return jsonResponse({ applied: true });
     }
 
-    const { rolePrompt } = JSON.parse(call.function.arguments) as { rolePrompt?: unknown };
+    const { rolePrompt } = JSON.parse(call.function.arguments) as {
+      rolePrompt?: unknown;
+    };
     if (typeof rolePrompt !== "string" || !rolePrompt.trim()) {
       throw badRequestResponse("The proposal holds no role text");
     }
-    // Without the role it was made against there is no telling what it would overwrite.
     const result = rows.find((row) => row.metadata.tool_call_id === callId);
     const previous = result
       ? (JSON.parse(result.content) as { previous?: unknown }).previous

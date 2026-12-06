@@ -15,16 +15,8 @@ import {
   seriesErrorResponse,
 } from "./seriesAccess.ts";
 
-/** How many windows back "last seen" looks. */
 const LATEST_POINT_WINDOWS = 24;
 
-/**
- * Read one time series, with its latest point
- *
- * @tag Series
- * @jobToken
- * @param name Series name.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -44,14 +36,6 @@ export const GET: ApiRouteHandler = (context) =>
     { fallbackMessage: "Failed to read series", onError: seriesErrorResponse },
   );
 
-/**
- * Change a series' retention or compaction threshold
- *
- * @tag Series
- * @jobToken
- * @body
- * @note `windowSeconds` is fixed at declaration: every stored key depends on it.
- */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -69,12 +53,6 @@ export const PATCH: ApiRouteHandler = (context) =>
     { fallbackMessage: "Failed to update series", onError: seriesErrorResponse },
   );
 
-/**
- * Delete a series and every point it holds
- *
- * @tag Series
- * @jobToken
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

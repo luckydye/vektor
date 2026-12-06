@@ -7,8 +7,6 @@
 
 @reference "../../styles/index.css";
 
-/* Resets */
-
 [contenteditable] {
   outline: none;
 }
@@ -21,10 +19,6 @@ h4 {
   font-size: inherit;
   font-weight: inherit;
 }
-
-/* Heading styling */
-/* Only h1-h4 are enabled (see Heading.configure({ levels: [1, 2, 3, 4] }) in
-   editor/extensions.ts) — h5/h6 never appear in editor content. */
 
 h1,
 h2,
@@ -75,12 +69,8 @@ h4 {
   margin-bottom: 0.375rem;
 }
 
-/* paragraph */
-
 p {
   margin-bottom: 1rem;
-  /* 1lh = one line box, same height the ProseMirror trailing <br> produces
-     in edit mode, so empty paragraphs don't jump when toggling modes */
   min-height: 1lh;
 }
 
@@ -88,7 +78,6 @@ p:not(:first-child) {
   margin-top: 1rem;
 }
 
-/* Highlight */
 mark {
   @apply bg-transparent rounded-sm text-inherit;
 }
@@ -97,9 +86,6 @@ a[href] {
   @apply underline text-blue-500;
 }
 
-/* Plain links to a document (pasted rather than picked with @) get the same
-   treatment as a document-mention. Only reachable inside document content, so
-   this stays out of the shared mention stylesheet. */
 a[href*="/doc/"] {
   display: inline-flex;
   align-items: center;
@@ -135,31 +121,16 @@ mark {
   background: yellow;
 }
 
-/* Browsers apply break-word wrapping to editable content. Declare it on both
-   render roots so long text (notably URLs in tables) keeps the same layout
-   in read and edit mode. */
 .tiptap .ProseMirror,
 [part="content"] {
   overflow-wrap: break-word;
   tab-size: 4;
 }
 
-/* Preserve literal tabs and runs of spaces (and still wrap long lines) so a
-   Tab keypress renders as real indentation instead of collapsing to a single
-   space. ProseMirror is designed to run with pre-wrap, and it emits no
-   whitespace text nodes between top-level blocks, so the root can be pre-wrap. */
 .tiptap .ProseMirror {
   white-space: pre-wrap;
 }
 
-/* Read mode is different: the serialized HTML joins top-level blocks with
-   newlines (see normalizeHtmlContent/toCleanHtml in realtime/yjsRooms.ts). If the
-   container were pre-wrap, those inter-block newlines would render as line
-   boxes wedged between adjacent blocks and stop their vertical margins from
-   collapsing — so read mode showed larger gaps than the editor until
-   hydration. Keep the container at `normal` (whitespace-only text nodes between
-   blocks collapse away, restoring margin collapsing) and re-apply pre-wrap to
-   the text blocks themselves so tabs and space runs inside them survive. */
 [part="content"] {
   white-space: normal;
 }
@@ -170,7 +141,6 @@ mark {
 
 :host {
   display: block;
-  /* Containing block for the presence overlay. */
   position: relative;
 }
 
@@ -192,9 +162,6 @@ img {
   display: block;
 }
 
-/* ProseMirror inserts these separators beside inline atom nodes. Keep them
-   inline so the document-level image layout rule above does not add a blank
-   line in edit mode. */
 img.ProseMirror-separator {
   display: inline !important;
   border: none !important;
@@ -206,9 +173,6 @@ img.ProseMirror-separator {
   border-radius: 2px;
 }
 
-/* Inline revision diff redline: added text is highlighted green, removed text
-   is struck through in red. Applied to the <ins>/<del> markers produced by
-   inlineHtmlDiff so a diff reads like the document itself. */
 ins.diff-ins {
   text-decoration: none;
   color: #15803d;
@@ -226,9 +190,6 @@ del.diff-del {
   padding: 0 1px;
 }
 
-/* Void/embedded elements (images, rules) that were added or removed. They have
-   no text to strike or highlight, so mark the element itself: a green outline
-   for additions, a dimmed red outline for removals. */
 ins.diff-ins-media,
 del.diff-del-media {
   display: inline-block;
@@ -247,9 +208,6 @@ del.diff-del-media {
   opacity: 0.55;
 }
 
-/* An <hr> has no intrinsic width, so a shrink-to-fit inline-block marker would
-   collapse to nothing and hide the change. Let a marker wrapping a rule span
-   the row so the added/removed divider stays visible. */
 ins.diff-ins-media:has(> hr),
 del.diff-del-media:has(> hr) {
   display: block;
@@ -264,7 +222,6 @@ img[width] {
   height: auto;
 }
 
-/* Image and video wrapper styles */
 .image-wrapper,
 .video-wrapper {
   display: block;
@@ -279,8 +236,6 @@ img[width] {
   pointer-events: none;
 }
 
-/* Selected media outline: on the wrapper, which is fit-content around the
-   media, so it does not depend on the child element type. */
 .image-wrapper.ProseMirror-selectednode,
 .video-wrapper.ProseMirror-selectednode {
   outline: 2px solid var(--color-primary, #3b82f6);
@@ -288,8 +243,6 @@ img[width] {
   border-radius: var(--radius-sm);
 }
 
-/* Resize handle: the same corner bracket as the canvas resize control, kept
-   inside the element bounds so it never overlaps neighbouring content. */
 .resize-handle {
   position: absolute;
   right: 0;
@@ -319,9 +272,6 @@ img[width] {
   color: var(--color-primary, #3b82f6);
 }
 
-/* Positioned relative to the host (not the viewport) so carets stay correct
-   inside transformed containers like the scaled canvas world, and track the
-   content when it scrolls or the camera moves. */
 .document-presence-overlay {
   position: absolute;
   inset: 0;
@@ -356,7 +306,6 @@ img[width] {
   white-space: nowrap;
 }
 
-/* Custom blocks: the editor's node view and the read-mode element */
 html-block {
   display: block;
   margin-top: 1rem;

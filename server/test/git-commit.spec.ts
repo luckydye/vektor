@@ -1,11 +1,3 @@
-/**
- * Server-side commits end to end: `commitFiles` writes history the way a bot
- * does, and a real `git` client — with git-lfs — clones what it published.
- *
- * Run with:
- *   bunx --bun vitest run --project server test/git-commit.spec.ts
- */
-
 import { mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -31,7 +23,6 @@ const REPOSITORY: RepositoryDocument = {
 };
 const AUTHOR = { name: "Site Bot", email: "noreply@vektor" };
 
-/** A PNG header: binary by git's own test, a NUL inside the first bytes. */
 const IMAGE = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 1, 2, 3,
 ]);
@@ -42,7 +33,6 @@ let storage: BlobStore;
 let server: ReturnType<typeof Bun.serve>;
 let cloneUrl: string;
 
-/** Clones and LFS downloads, read-only: the writes under test are server-side. */
 async function serve(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.split("/").slice(4).join("/");
@@ -97,7 +87,6 @@ async function git(cwd: string, args: string[]): Promise<string> {
   return stdout;
 }
 
-/** A fresh clone, with git-lfs checking out the real bytes. */
 async function clone(name: string): Promise<string> {
   await git(work, ["-c", "filter.lfs.required=true", "clone", "-q", cloneUrl, name]);
   return join(work, name);
@@ -144,8 +133,6 @@ describe("a server-side commit", () => {
   });
 
   it("clones from object storage alone, with the cache deleted", async () => {
-    // Loose objects would live only in the cache; this is what proves the
-    // commit reached storage as a pack.
     await rm(cachePath(SPACE, REPOSITORY.id), { recursive: true, force: true });
     const dir = await clone("cold");
 
@@ -161,7 +148,6 @@ describe("a server-side commit", () => {
     expect(await Bun.file(join(dir, ".gitattributes")).text()).toBe(
       "*.png filter=lfs diff=lfs merge=lfs -text\n",
     );
-    // The committed blob is a pointer; git-lfs checked out the real bytes.
     expect(await git(dir, ["cat-file", "blob", "HEAD:assets/logo.png"])).toMatch(
       /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:[0-9a-f]{64}\nsize 15\n$/,
     );

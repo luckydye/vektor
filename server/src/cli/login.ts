@@ -25,7 +25,6 @@ interface CliTokenResult {
   expiresAt?: string;
 }
 
-/** The approval page's error codes, in terms the user can act on. */
 const LOGIN_ERRORS: Record<string, string> = {
   access_denied: "Access was canceled in the browser.",
   no_spaces: "You have no spaces yet. Create one in the web app, then log in again.",
@@ -42,7 +41,6 @@ export function loginErrorMessage(code: string): string {
 export async function commandLogin(): Promise<void> {
   const host = resolveHost();
 
-  // Random port in a range unlikely to clash with common dev servers.
   const port = 51000 + Math.floor(Math.random() * 8999);
   const state = randomBytes(16).toString("hex");
   const redirectUri = `http://localhost:${port}/callback`;
@@ -149,11 +147,9 @@ export async function commandLogin(): Promise<void> {
         `Logged in to ${host} (space ${spaceId}).`,
         ...(scope.length > 0 ? [`Token scope: ${scope.join(", ")}`] : []),
         `Credentials stored in ${path}`,
-        // The host is env-only, so without the export the next command hits localhost.
         ...(host === DEFAULT_HOST
           ? []
           : ["", `Keep VEKTOR_HOST=${host} in your shell profile — it is not stored.`]),
-        // Env vars still win, so a stale export would silently shadow this token.
         ...(process.env.VEKTOR_ACCESS_TOKEN
           ? [
               "",

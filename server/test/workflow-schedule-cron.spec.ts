@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeNextRunAt, validateCronExpression } from "#db/space/workflowSchedules.ts";
 
-/** What `date` reads as on a wall clock in `timezone`, as `YYYY-MM-DD HH:mm:ss`. */
 function wallClock(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("sv-SE", {
     timeZone: timezone,
@@ -46,7 +45,6 @@ describe("computeNextRunAt", () => {
   });
 
   it("honours the day-of-week field", () => {
-    // 2026-03-10 is a Tuesday; the next Monday is the 16th.
     const from = new Date("2026-03-10T09:00:00Z");
     expect(computeNextRunAt("0 8 * * 1", "UTC", from).toISOString()).toBe(
       "2026-03-16T08:00:00.000Z",
@@ -55,7 +53,6 @@ describe("computeNextRunAt", () => {
 
   it("interprets the expression in the schedule's timezone", () => {
     const from = new Date("2026-01-15T00:00:00Z");
-    // 09:00 in Berlin is 08:00Z in winter, 07:00Z once CEST starts.
     expect(computeNextRunAt("0 9 * * *", "Europe/Berlin", from).toISOString()).toBe(
       "2026-01-15T08:00:00.000Z",
     );
@@ -66,8 +63,6 @@ describe("computeNextRunAt", () => {
   });
 
   it("keeps the wall-clock time across a spring-forward transition", () => {
-    // Berlin skips 02:00–03:00 on 2026-03-29. A 09:00 daily job stays at 09:00
-    // local, so its UTC instant moves back an hour.
     const before = new Date("2026-03-28T12:00:00Z");
     const onTransitionDay = computeNextRunAt("0 9 * * *", "Europe/Berlin", before);
     expect(onTransitionDay.toISOString()).toBe("2026-03-29T07:00:00.000Z");
@@ -75,7 +70,6 @@ describe("computeNextRunAt", () => {
   });
 
   it("keeps the wall-clock time across a fall-back transition", () => {
-    // Berlin repeats 02:00–03:00 on 2026-10-25.
     const before = new Date("2026-10-24T12:00:00Z");
     const onTransitionDay = computeNextRunAt("0 9 * * *", "Europe/Berlin", before);
     expect(onTransitionDay.toISOString()).toBe("2026-10-25T08:00:00.000Z");
@@ -83,7 +77,6 @@ describe("computeNextRunAt", () => {
   });
 
   it("resolves zones on the far side of the date line", () => {
-    // 2026-01-15T19:00Z is already 08:00 on the 16th in Auckland (UTC+13).
     const from = new Date("2026-01-15T19:00:00Z");
     const next = computeNextRunAt("0 9 * * *", "Pacific/Auckland", from);
     expect(wallClock(next, "Pacific/Auckland")).toBe("2026-01-16 09:00:00");

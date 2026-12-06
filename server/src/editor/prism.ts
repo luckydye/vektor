@@ -1,18 +1,3 @@
-/**
- * Shared Prism access for the app.
- *
- * Prism is loaded lazily for two reasons: the core bundle plus grammars is
- * sizeable, and Prism auto-highlights every `code[class*="language-"]` in the
- * page the moment its module body runs — which would rewrite markup the app
- * and ProseMirror own. The `manual` flag is read while that module body executes,
- * so the import has to stay dynamic to guarantee the flag is set first.
- *
- * Grammars beyond Prism's core bundle (markup, css, clike, javascript) are
- * imported on demand. The loader map is written out explicitly so the bundler
- * can see every chunk; `require` order from Prism's own components.json is
- * encoded as awaits on the dependency's loader.
- */
-
 import { escapeHtml } from "#utils/html.ts";
 
 type PrismModule = typeof import("prismjs");
@@ -39,7 +24,6 @@ function loadPrism(): Promise<PrismModule> {
   return prismPromise;
 }
 
-/** Language names as written in a fence or `language-*` class → Prism name. */
 const LANGUAGE_ALIASES: Record<string, string> = {
   "c++": "cpp",
   "c#": "csharp",
@@ -78,10 +62,6 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   zsh: "bash",
 };
 
-/**
- * Grammars that ship in Prism's core bundle. They need no component import,
- * only `loadPrism()`.
- */
 const CORE_LANGUAGES = new Set(["clike", "css", "javascript", "markup"]);
 
 const LANGUAGE_LOADERS: Record<string, () => Promise<unknown>> = {
@@ -137,10 +117,6 @@ async function loadWith(dependency: string, load: () => Promise<unknown>) {
   return load();
 }
 
-/**
- * Resolve a fence/class language to a Prism grammar name. Returns `null` for
- * empty, unknown, or explicitly plain-text languages — those stay unhighlighted.
- */
 export function normalizeLanguage(language: unknown): string | null {
   if (typeof language !== "string") return null;
   const name = language.trim().toLowerCase();
@@ -153,10 +129,6 @@ export function normalizeLanguage(language: unknown): string | null {
 
 const languagePromises = new Map<string, Promise<Grammar | null>>();
 
-/**
- * Load Prism and the grammar for `language`, resolving to the grammar or
- * `null` when the language is unsupported or its component fails to load.
- */
 export function ensureLanguage(language: string): Promise<Grammar | null> {
   const cached = languagePromises.get(language);
   if (cached) return cached;
@@ -171,7 +143,6 @@ export function ensureLanguage(language: string): Promise<Grammar | null> {
     try {
       await load();
     } catch (error) {
-      // A missing grammar degrades to plain text; it shouldn't break the doc.
       console.error(`Failed to load Prism grammar "${language}"`, error);
       return null;
     }
@@ -182,18 +153,10 @@ export function ensureLanguage(language: string): Promise<Grammar | null> {
   return pending;
 }
 
-/** The grammar for `language` if it is already loaded. Never triggers a load. */
 export function grammarFor(language: string): Grammar | null {
   return prism?.languages[language] ?? null;
 }
 
-/**
- * Highlight `code` to token-span HTML. Falls back to escaped plain text when the
- * grammar isn't loaded yet, so a caller can render synchronously and re-render
- * once `ensureLanguage` resolves.
- *
- * For DOM that ProseMirror owns, use tokenRanges/decorations instead.
- */
 export function highlightToHtml(code: string, language: string): string {
   const instance = prism;
   const grammar = grammarFor(language);
@@ -208,18 +171,11 @@ export function highlightToHtml(code: string, language: string): string {
 }
 
 export type CodeTokenRange = {
-  /** Offset into the tokenized source, in code points as JS counts them. */
   from: number;
   to: number;
-  /** Ready-to-use class attribute, e.g. `token keyword`. */
   className: string;
 };
 
-/**
- * Tokenize `code` into flat, possibly nested ranges. Nested tokens produce
- * overlapping ranges, mirroring the nested `<span>`s Prism's own output would
- * have — the innermost class wins by stylesheet order.
- */
 export function tokenRanges(
   code: string,
   grammar: Grammar,
@@ -270,11 +226,6 @@ function collectRanges(
   return offset;
 }
 
-/**
- * Length of a token's content in source characters. Prism sets a `length` on
- * tokens, but only for the top level of a `tokenize` pass, so it is recomputed
- * here rather than trusted.
- */
 function contentLength(
   content: string | PrismToken | Array<string | PrismToken>,
 ): number {
@@ -287,13 +238,6 @@ function contentLength(
   return contentLength(content.content);
 }
 
-/**
- * Highlight static, already-rendered code blocks under `root` (read mode).
- *
- * The `<code>` markup is replaced with Prism's token spans, so only call this
- * on trees nobody else owns — never on a live ProseMirror surface, which uses
- * decorations instead.
- */
 export async function highlightStaticCodeBlocks(root: ParentNode): Promise<void> {
   const blocks = Array.from(
     root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]'),
@@ -313,7 +257,6 @@ export async function highlightStaticCodeBlocks(root: ParentNode): Promise<void>
   await Promise.all([...new Set(languages.values())].map(ensureLanguage));
 
   for (const [block, language] of languages) {
-    // The document may have re-rendered while grammars were loading.
     if (!block.isConnected) continue;
     if (!grammarFor(language)) continue;
     block.innerHTML = highlightToHtml(block.textContent ?? "", language);

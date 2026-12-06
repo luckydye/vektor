@@ -78,9 +78,6 @@ export function ExtensionView(props: Props) {
       mount.style.width = "100%";
       root.replaceChildren(mount);
 
-      // The view paints its own loading state (a board skeleton, a spinner…).
-      // The host skeleton has done its job once that first paint lands; keeping
-      // both up would show two loading screens at once.
       const painted = new MutationObserver(() => {
         if (version === renderVersion) setLoading(false);
       });

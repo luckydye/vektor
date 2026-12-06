@@ -29,22 +29,16 @@ import { webSearch, webSearchTool } from "./webSearch.ts";
 export type AgentResult = {
   content: string;
   stopReason: string;
-  /** The turn's assistant and tool messages, for the persisted conversation history. */
   messages: ChatMessage[];
   shellSnapshot?: string | null;
 };
 
-/** What a turn sends the model besides its messages. */
 export type AgentTurnSetup = {
   model: string;
   systemPrompt: string;
   tools: unknown[];
 };
 
-/**
- * What a turn needs from the main thread: the space databases and the job
- * scheduler. The agent runs in a worker, which reaches these only through here.
- */
 export interface AgentHost {
   reserveAITokens(spaceId: string, inputTokens: number): Promise<SettleAITokens>;
   runIntegrationCommand(request: {
@@ -58,11 +52,8 @@ export interface AgentHost {
 export type AgentShellBootstrap = {
   cwd?: string;
   env?: Record<string, string>;
-  /** Shell commands contributed by the connected integrations' extensions. */
   integrationCommands?: IntegrationAgentCommand[];
-  /** Whose credentials a contributed command's job runs under. */
   userId?: string | null;
-  /** Runs the contributed commands; required when there are any. */
   host?: AgentHost;
 };
 
@@ -83,7 +74,6 @@ export type AgentEvent =
       content: string;
       isError: boolean;
     }
-  /** A remote agent's screen the user can watch and drive. */
   | { type: "screen"; sessionId: string; runner: string; task: string };
 
 function describeNow(timeZone: string): string {
@@ -104,11 +94,6 @@ function describeNow(timeZone: string): string {
   return `It is ${weekday}, ${date} ${time} in the user's time zone ${timeZone} (${offset}), epoch ms ${now.getTime()}; give times in it.`;
 }
 
-/**
- * The core system prompt, built fresh every turn. What changes between turns
- * goes in the turn context instead; the session's own sections and the space's
- * instructions are layered on top.
- */
 function buildCoreAgentSystemPrompt(
   integrationInstructions: string[],
   userProfile?: string,
@@ -122,7 +107,6 @@ function buildCoreAgentSystemPrompt(
 
 const spaceInstructionsHeader = "\n\n## Space Instructions\n";
 
-/** Ends a system prompt with the space's current instructions, when it has any. */
 function withSpaceInstructions(systemPrompt: string, instructions?: string): string {
   const trimmed = instructions?.trim();
   return trimmed ? `${systemPrompt}${spaceInstructionsHeader}${trimmed}` : systemPrompt;
@@ -132,7 +116,6 @@ const turnContextHeader = "Context for this message, from Vektor:\n";
 const unchangedDocumentNote =
   "\n## Current document\n- Unchanged; see the earlier context.";
 
-/** Sent after the user's message: the facts of this turn the session's system prompt cannot hold. */
 function buildTurnContext(
   history: ChatMessage[],
   timeZone: string,
@@ -141,7 +124,6 @@ function buildTurnContext(
   documentReadonly?: boolean,
 ): string {
   const section = documentEditingSection(documentId, documentType, documentReadonly);
-  // The last context that states its document in full; the playbook is only repeated when it changed.
   const lastStated = history.findLast(
     (m) =>
       m.role === "user" &&
@@ -152,19 +134,12 @@ function buildTurnContext(
   return `${turnContextHeader}${describeNow(timeZone)}${repeated ? unchangedDocumentNote : section}`;
 }
 
-/** Maps a document type to the recipe that best explains how to edit it. */
 function recipeForDocumentType(documentType?: string | null): string {
   if (documentType === "canvas") return "canvas";
   if (documentType === "database" || documentType === "record") return "database";
   return "edit-text";
 }
 
-/**
- * When a document is in context, inline the editing playbook directly instead
- * of making the model discover it via \`recipes\`. Small models skip the lookup
- * step, so the most common task gets its instructions up front. The inlined
- * recipe is chosen by document type (canvas / database / html).
- */
 function documentEditingSection(
   documentId?: string,
   documentType?: string | null,
@@ -208,7 +183,6 @@ type AgentDocumentContext = {
   readonly: boolean;
 };
 
-/** Best-effort lookup of document metadata used to tailor the system prompt. */
 async function fetchDocumentContext(
   apiUrl: string,
   spaceId: string,
@@ -234,7 +208,6 @@ async function fetchDocumentContext(
   }
 }
 
-/** The system prompt and tools a turn starts from, before any message. */
 async function prepareAgentTurn(options: {
   messages: ChatMessage[];
   apiUrl: string;
@@ -244,12 +217,10 @@ async function prepareAgentTurn(options: {
   documentReadonly?: boolean;
   connectedProviders?: string[];
   userProfile?: string;
-  /** IANA zone the turn context states the time in; UTC when unset. */
   timeZone?: string;
   jobToken: string;
   spaces?: AgentSpace[];
   integrationSurface: IntegrationAgentSurface;
-  /** Tools for managing sub-agents; unset when the turn cannot start any. */
   subagentTools?: object[];
 }) {
   const {
@@ -262,9 +233,6 @@ async function prepareAgentTurn(options: {
     spaces,
   } = options;
 
-  // Resolve document metadata so the turn context can inline the right
-  // editing playbook and avoid suggesting mutations for locked documents.
-  // A failed lookup falls back to the caller-provided context.
   let documentType = options.documentType;
   let documentReadonly = options.documentReadonly;
   if (documentId && (documentType === undefined || documentReadonly === undefined)) {
@@ -403,7 +371,6 @@ async function prepareAgentTurn(options: {
 }
 
 export async function runAgentPrompt(options: {
-  /** The chat's stable ID, sent to providers that route by conversation. */
   chatId?: string;
   messages: ChatMessage[];
   apiUrl: string;
@@ -414,46 +381,30 @@ export async function runAgentPrompt(options: {
   connectedProviders?: string[];
   userProfile?: string;
   timeZone?: string;
-  /** The session's bot role and memory, after the core prompt. */
   sessionSections?: string;
-  /** The space's own instructions, added to the system prompt on every turn. */
   spaceSystemPrompt?: string;
-  /** Whose credentials a contributed integration command runs under. */
   userId?: string | null;
   jobToken: string;
-  /** Every space the turn works in, `spaceId` included, when there are several. */
   spaces?: AgentSpace[];
-  /** What the connected integrations add; unset adds nothing. */
   integrationSurface?: IntegrationAgentSurface;
-  /** Required unless `modelCaller` is given and no integration command is contributed. */
   host?: AgentHost;
   fetch: SafeFetch;
   bash?: Bash;
-  /** The chat's warm JavaScript VM; a turn-scoped one is created when unset. */
   codeVm?: CodeVm;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void | Promise<void>;
   onEvent?: (event: AgentEvent) => void | Promise<void>;
-  /** Test seam for deterministic provider responses. */
   modelCaller?: (
     options: Omit<Parameters<typeof callModel>[0], "reserveAITokens" | "fetch">,
   ) => ReturnType<typeof callModel>;
-  /** Unset runs on the instance's provider. */
   provider?: AIProvider;
-  /** Receives the turn's setup before its first model call, for the persisted history. */
   onSetup?: (setup: AgentTurnSetup) => void;
-  /**
-   * Receives the turn's messages so far after each step whose tool calls all
-   * have results, so they can be kept against a restart.
-   */
   onStep?: (messages: ChatMessage[]) => void | Promise<void>;
-  /** Set on a sub-agent's run: its messaging tools and inbox, and no way to start sub-agents. */
   link?: AgentLink;
 }): Promise<AgentResult> {
   const { messages, spaceId, bash: providedBash, signal, onChunk, onEvent } = options;
 
   const provider = options.provider ?? getAIProvider();
-  /** A sub-agent has no chat of its own, so its run is the conversation. */
   const runSessionId = crypto.randomUUID();
   const { host, fetch } = options;
   const modelCaller =
@@ -514,11 +465,8 @@ export async function runAgentPrompt(options: {
       userId: options.userId,
       host,
     });
-  // A chat reuses the VM its session owns; a one-off run (a sub-agent, a test)
-  // gets its own for the turn, still reused by every call in that turn.
   const codeVm =
     options.codeVm ?? new CodeVm({ bash, config: { current: mcpConfig }, fetch });
-  // The turn context follows the input, so it is the first of the turn's own messages and persists with them.
   const agentMessages: ChatMessage[] = [
     { role: "system", content: systemPrompt },
     ...messages,
@@ -528,8 +476,6 @@ export async function runAgentPrompt(options: {
   let emptyResponseRetries = 0;
   const maxEmptyResponseRetries = 2;
 
-  // Empty retries are dropped: providers reject assistant turns with no content.
-  // Image bytes stay out of stored history; their uploads are reloaded instead.
   const turnMessages = () =>
     agentMessages
       .slice(1 + messages.length)
@@ -586,7 +532,6 @@ export async function runAgentPrompt(options: {
 
       emptyResponseRetries = 0;
 
-      // Images a tool produced; the model sees them in one message after the results.
       const images: ChatMessage[] = [];
       for (const toolCall of message.tool_calls) {
         await onEvent?.({
@@ -610,8 +555,6 @@ export async function runAgentPrompt(options: {
             if (typeof command !== "string" || !command.trim()) {
               throw new Error('bash requires a non-empty "command".');
             }
-            // The turn's signal stops commands when the round is cancelled, so
-            // Stop cancels the running command instead of leaving it to finish.
             const res = await bash.exec(command, { signal });
             const stdout = res.stdout.trim();
             const stderr = res.stderr.trim();
@@ -665,8 +608,6 @@ export async function runAgentPrompt(options: {
           result = error instanceof Error ? error.message : String(error);
         }
 
-        // A cancelled round stops here: the command's partial output and any
-        // later tool calls belong to work the user already stopped.
         signal?.throwIfAborted();
 
         if (isToolImage(result)) {
@@ -680,7 +621,6 @@ export async function runAgentPrompt(options: {
         }
         const content = typeof result === "string" ? result : JSON.stringify(result);
 
-        // Full content goes to the client for display.
         await onEvent?.({
           type: "tool_result",
           toolCallId: toolCall.id,
@@ -689,8 +629,6 @@ export async function runAgentPrompt(options: {
           isError,
         });
 
-        // Truncate before adding to the LLM context window. Preserve the tail so
-        // structured responses keep pagination metadata such as nextCursor.
         const MAX_TOOL_RESULT_CHARS =
           toolCall.function.name === "search_documents" ? 30_000 : 6_000;
         const TOOL_RESULT_TAIL_CHARS = Math.min(2_000, MAX_TOOL_RESULT_CHARS / 3);

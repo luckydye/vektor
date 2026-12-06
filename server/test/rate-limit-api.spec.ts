@@ -8,10 +8,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-/**
- * Cover for the limiter's wiring into `apiRouter`. The counting rules are
- * unit-tested in `rate-limit.spec.ts` against an injected clock.
- */
 
 process.env.AUTH_SECRET ??= "rate-limit-test-secret-do-not-use-in-production";
 
@@ -19,10 +15,8 @@ const PORT = 7489;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createApiRequest(BASE_URL);
 
-/** Low enough to reach in a test, high enough for the server's own readiness probe. */
 const MAX = 20;
 
-/** No-auth mode resolves every request to the local user, so it gets the wider bucket. */
 const BUDGET = MAX * AUTHENTICATED_WINDOW_FACTOR;
 
 const BLOCKED_IP = "9.9.9.9";
@@ -85,8 +79,6 @@ describe("API rate limiting", () => {
     const budget = await remainingBudget();
     const burst = budget + MAX;
 
-    // The bypass this guards: a bearer nobody validated used to key its own
-    // window, so every ceiling was one header away from advisory.
     const responses = await Promise.all(
       Array.from({ length: burst }, (_, i) =>
         request({
@@ -101,8 +93,6 @@ describe("API rate limiting", () => {
     expect(admitted).toHaveLength(budget);
     expect(statuses.filter((status) => status === 429)).toHaveLength(burst - budget);
 
-    // Each admitted request consumed exactly one slot; a lost update across an
-    // await would not produce budget-1 … 0 with no repeats.
     const remaining = responses
       .filter((response) => response.status !== 429)
       .map((response) => Number(response.headers.get("X-Limit-Remaining")))

@@ -11,10 +11,7 @@ import { basename, join } from "node:path";
 import { kebabToTitle } from "#utils/utils.ts";
 import { createZipBuffer, type ZipEntry } from "#utils/zip.ts";
 
-// Default location for extensions, relative to cwd (i.e. the repo root).
 const EXTENSIONS_DIR = "extensions";
-
-// --- Helpers ---
 
 function validateExtensionId(id: string): void {
   if (!/^[a-z0-9-]+$/.test(id)) {
@@ -42,8 +39,6 @@ function resolveExtension(extensionId: string | undefined): { id: string; dir: s
   validateExtensionId(id);
   return { id, dir: cwd };
 }
-
-// --- File templates for create ---
 
 function createManifest(id: string, name: string): string {
   return JSON.stringify(
@@ -89,8 +84,6 @@ function createPackageJson(id: string): string {
     2,
   );
 }
-
-// --- Commands ---
 
 export function commandCreate(extensionId: string): void {
   validateExtensionId(extensionId);
@@ -178,13 +171,6 @@ export async function commandPackage(extensionId: string | undefined): Promise<v
   console.log(`Package created: ${zipPath}`);
 }
 
-/**
- * Install an extension from the server's configured store.
- *
- * The id (and optional version) is all that is sent: the server resolves it
- * through the registry, verifies the published checksum, and installs the
- * result — so the CLI never handles the package at all.
- */
 export async function commandInstall(
   extensionId: string,
   wikiUrl: string,

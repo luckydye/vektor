@@ -1,10 +1,3 @@
-/**
- * CLI login mints a token, so it delegates: the token must carry the role the
- * approving user holds on the selected space and no more (it used to hardcode
- * `editor` for everyone). These specs drive the real three-step flow — approval
- * page, one-time code, exchange — and check what the token can actually do.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSessionApiRequest,
@@ -31,11 +24,9 @@ interface User {
 let owner: User;
 let editor: User;
 let viewer: User;
-/** Holds no space-wide role in `spaceId` — only a grant on one document. */
 let docGrantee: User;
 let spaceId: string;
 let documentId: string;
-/** A space `docGrantee` owns, so the approval page has something to render. */
 let docGranteeSpaceId: string;
 
 async function createUser(name: string): Promise<User> {
@@ -58,7 +49,6 @@ interface RoleGrant {
   groupId?: string;
   resourceType?: string;
   resourceId?: string;
-  /** Defaults to the shared `spaceId`. */
   space?: string;
 }
 
@@ -85,11 +75,7 @@ async function setRole(action: "grant" | "revoke", options: RoleGrant): Promise<
 const grant = (options: RoleGrant) => setRole("grant", options);
 const revoke = (options: RoleGrant) => setRole("revoke", options);
 
-// ---------------------------------------------------------------------------
-// The CLI flow, driven exactly as a browser drives it
-// ---------------------------------------------------------------------------
 
-/** Step 1: the approval page (or a redirect back to the CLI when nothing is offered). */
 function requestApprovalPage(user: User): Promise<Response> {
   return fetch(
     `${BASE_URL}/api/v1/auth/cli?redirect_uri=${encodeURIComponent(REDIRECT_URI)}&state=${STATE}`,
@@ -109,7 +95,6 @@ async function approvalTokenFor(user: User): Promise<{ html: string; approval: s
   return { html, approval: approval as string };
 }
 
-/** Step 2: submit the approval form for `selectedSpaceId`. */
 async function approve(user: User, selectedSpaceId: string): Promise<Response> {
   const { approval } = await approvalTokenFor(user);
   return fetch(`${BASE_URL}/api/v1/auth/cli`, {
@@ -129,7 +114,6 @@ async function approve(user: User, selectedSpaceId: string): Promise<Response> {
   });
 }
 
-/** Step 2, returning the one-time code the callback page carries. */
 async function approvalCode(user: User, selectedSpaceId: string): Promise<string> {
   const response = await approve(user, selectedSpaceId);
   expect(response.status).toBe(200);
@@ -138,7 +122,6 @@ async function approvalCode(user: User, selectedSpaceId: string): Promise<string
   return code as string;
 }
 
-/** Step 3: exchange the code for a token. */
 function exchange(code: string): Promise<Response> {
   return fetch(`${BASE_URL}/api/v1/auth/cli/token`, {
     method: "POST",
@@ -211,7 +194,6 @@ beforeAll(async () => {
 
   await grant({ role: "editor", userId: editor.id });
   await grant({ role: "viewer", userId: viewer.id });
-  // No space-wide role for docGrantee — a single document grant only.
   await grant({
     role: "viewer",
     userId: docGrantee.id,
@@ -233,7 +215,6 @@ describe("CLI login mints a token at the user's actual role", () => {
   it("does not let a viewer's CLI token perform editor actions", async () => {
     const cli = await cliLogin(viewer);
 
-    // The session is denied this action…
     const session = await apiRequest(
       `/api/v1/spaces/${spaceId}/documents`,
       viewer.token,
@@ -244,7 +225,6 @@ describe("CLI login mints a token at the user's actual role", () => {
     );
     expect(session.status).toBe(403);
 
-    // …and so is the token the CLI flow issued (this was a 201 before the fix).
     const write = await createDocumentWithToken(cli.token, "Escalated");
     expect(write.status).toBe(403);
   });
@@ -269,13 +249,9 @@ describe("CLI login mints a token at the user's actual role", () => {
   });
 
   it("resolves the strongest of several grants, not the first one found", async () => {
-    // Reporting the direct grant would hand the CLI a token weaker than the
-    // access this user has in the browser.
     const mixedSpaceId = await createSpace(owner, "cli-token-mixed-roles");
     const member = await createUser("CLI Mixed Roles");
     await grant({ role: "viewer", userId: member.id, space: mixedSpaceId });
-    // `public` is the one group every test user is in, so it has to come back
-    // off again — later specs assert on what a user with no role can reach.
     await grant({ role: "editor", groupId: "public", space: mixedSpaceId });
 
     try {
@@ -349,7 +325,6 @@ describe("CLI login says why no space is on offer", () => {
 
     const response = await requestApprovalPage(shareOnly);
     expect(response.status).toBe(302);
-    // Not `no_spaces`: their browser lists a space, so that code reads as a bug.
     expect(response.headers.get("location")).toContain("error=no_space_roles");
   });
 

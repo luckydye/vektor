@@ -7,17 +7,11 @@ export interface SharePageProps {
   title: string;
   spaceId: string;
   documentId: string;
-  /** The published content to show as a document; null for a type with no read view. */
   publishedContent: string | null;
-  /** The type of a document that has no read view, named in the placeholder. */
   documentType: string;
   children: { href: string; title: string }[];
 }
 
-/**
- * A shared page, read-only. Rendered on the server only: the `document-view`
- * element upgrades itself in the browser, so there is nothing to hydrate.
- */
 export function SharePage(props: SharePageProps) {
   return (
     <main class="mx-auto w-full max-w-(--document-width) px-xs py-10 md:px-s">
@@ -32,8 +26,7 @@ export function SharePage(props: SharePageProps) {
           </p>
         }
       >
-        {/* A string rather than JSX: the element is upgraded in the browser, and
-            Solid drops un-namespaced dynamic attributes on custom elements. */}
+        {}
         {raw(
           `<document-view space-id="${escapeHtml(props.spaceId)}" document-id="${escapeHtml(props.documentId)}" readonly>${renderDocumentReadShadowHtml(props.publishedContent ?? "", { readonly: true })}</document-view>`,
         )}
@@ -46,7 +39,10 @@ export function SharePage(props: SharePageProps) {
             <For each={props.children}>
               {(child) => (
                 <li>
-                  <a class="text-neutral-900 text-size-medium underline" href={child.href}>
+                  <a
+                    class="text-neutral-900 text-size-medium underline"
+                    href={child.href}
+                  >
                     {child.title}
                   </a>
                 </li>

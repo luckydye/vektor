@@ -1,13 +1,6 @@
 import "@atrium-ui/elements/calendar";
 import "@atrium-ui/elements/popover";
-import {
-  createMemo,
-  createSignal,
-  For,
-  type JSX,
-  onMount,
-  Show,
-} from "solid-js";
+import { createMemo, createSignal, For, type JSX, onMount, Show } from "solid-js";
 import { twMerge } from "tailwind-merge";
 import type { Category, DocumentWithProperties } from "#api/client.ts";
 import { useSelection } from "#composeables/useSelection.ts";
@@ -27,11 +20,6 @@ import { SearchSnippet } from "./SearchSnippet.tsx";
 
 export type DocumentListItem = DocumentWithProperties & {
   snippet?: string;
-  /**
-   * Set on an item from another space, so its links point there rather than at
-   * the current one. Naming that space is the caller's job: a list is one space's
-   * worth of items, and the heading above it says whose.
-   */
   spaceId?: string;
   spaceSlug?: string;
 };
@@ -41,20 +29,9 @@ interface Props {
   categories?: Category[];
   emptyText?: string;
   showToolbar?: boolean;
-  /**
-   * Keep the caller's order — a relevance ranking — instead of newest first.
-   * Honoured only with {@link Props.flat}, since time headings over a list
-   * ordered any other way read as a broken chronology.
-   */
   preserveOrder?: boolean;
-  /** One unlabelled list instead of time groups — for a handful of ranked hits. */
   flat?: boolean;
-  /** Off for a list whose items cannot be acted on together, like another space's. */
   selectable?: boolean;
-  /**
-   * Where {@link Props.splitContent} goes: after this many items, or after the
-   * last one when the list is shorter. The time groups resume below it.
-   */
   splitAfter?: number;
   splitContent?: () => JSX.Element;
   batchActions?: (selectedIds: Set<string>, deselectAll: () => void) => JSX.Element;
@@ -89,7 +66,6 @@ function getTimeGroup(date: Date | string | number): TimeGroup {
   return "older";
 }
 
-/** An upload that gets a thumbnail card instead of a row. */
 function isImageUpload(doc: DocumentListItem): boolean {
   return doc.type === "file" && isTransformableImageUrl(doc.fileUrl);
 }
@@ -146,7 +122,7 @@ export function DocumentGroupedList(props: Props) {
   }
 
   const filtered = createMemo(() => {
-    let docs = props.items; // solid-reactivity-ok: memo body, re-reads per recompute
+    let docs = props.items;
     const rangeStart = dateRangeStart();
     const rangeEnd = dateRangeEnd();
     if (rangeStart) {
@@ -169,7 +145,6 @@ export function DocumentGroupedList(props: Props) {
     );
   });
 
-  /** One bucket of rows: a time group, or the whole list when `flat`. */
   function toGroup(id: TimeGroup, docs: DocumentListItem[], label: string | null) {
     return {
       id,
@@ -180,7 +155,6 @@ export function DocumentGroupedList(props: Props) {
     };
   }
 
-  /** `continuedFrom` is the group the section above ended in, if it is this one. */
   function buildGroups(docs: DocumentListItem[], continuedFrom?: TimeGroup) {
     if (props.flat) return [toGroup("today", docs, null)];
 
@@ -206,10 +180,9 @@ export function DocumentGroupedList(props: Props) {
     });
   }
 
-  /** The groups above and below {@link Props.splitContent}; one section without it. */
   const sections = createMemo(() => {
     const docs = filtered();
-    const splitAfter = props.splitAfter; // solid-reactivity-ok: memo body, re-reads per recompute
+    const splitAfter = props.splitAfter;
     if (splitAfter === undefined || docs.length <= splitAfter) return [buildGroups(docs)];
 
     const above = buildGroups(docs.slice(0, splitAfter));
@@ -219,8 +192,6 @@ export function DocumentGroupedList(props: Props) {
   const allIds = createMemo(() => filtered().map((d) => d.id));
   const { selectedIds, toggleSelect, deselectAll } = useSelection(allIds);
 
-  // Held here rather than in the tile grid: `groups()` hands `For` new objects on
-  // every refetch, which re-creates the grid and would drop its own state.
   const [expandedPreviews, setExpandedPreviews] = createSignal(new Set<TimeGroup>());
 
   const [collapsed, setCollapsed] = createSignal(new Set<TimeGroup>());
@@ -236,7 +207,6 @@ export function DocumentGroupedList(props: Props) {
     return title ? propertyValueToText(title) : t("Untitled");
   }
 
-  /** The document's own space, which is the current one unless it says otherwise. */
   function docSpacePath(doc: DocumentListItem) {
     return spacePath(doc.spaceSlug ?? currentSpace()?.slug, `/doc/${doc.slug}`);
   }
@@ -258,8 +228,6 @@ export function DocumentGroupedList(props: Props) {
     return categoryBySlug().get(slug)?.name ?? slug;
   }
 
-  // Count, then what can be done, then the way out — dismissal last, at the far
-  // end, the way the canvas toolbar keeps its own trailing controls.
   const selectionBar = () => (
     <Show when={selectedIds().size > 0}>
       <span class="px-2 text-neutral-500 text-size-small tabular-nums">
@@ -282,7 +250,6 @@ export function DocumentGroupedList(props: Props) {
   );
 
   return (
-    // Room for the floating bar, so the last rows stay reachable under it.
     <div classList={{ "pb-16": floatingSelection() }}>
       <Show when={props.showToolbar !== false}>
         <div class="mb-4 flex items-center gap-2">
@@ -346,13 +313,10 @@ export function DocumentGroupedList(props: Props) {
         </div>
       </Show>
 
-      {/* Over the list rather than above it: without a toolbar to share, the row
-          this used to sit in was blank on every view that never selects anything.
-          It rides the content column, as `BottomBanner` measures it. */}
+      {}
       <Show when={floatingSelection()}>
         <BottomBanner>
-          {/* The canvas toolbar's shell: same radius, padding, translucency and
-              lift, so the two floating bars read as the same kind of thing. */}
+          {}
           <div class="pointer-events-auto flex items-center gap-1 whitespace-nowrap rounded-lg border border-neutral-200 bg-background/95 p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] backdrop-blur-sm">
             {selectionBar()}
           </div>
@@ -407,7 +371,7 @@ export function DocumentGroupedList(props: Props) {
                           class="overflow-hidden"
                         >
                           <Show when={group.previews.length > 0}>
-                            {/* The inset lines the tiles up with the row icons below: pl-3 + checkbox + px-3. */}
+                            {}
                             <FilePreviews
                               class="mb-4 rounded-lg border border-neutral-100 bg-background px-[2.375rem] py-4"
                               items={group.previews}
@@ -423,8 +387,7 @@ export function DocumentGroupedList(props: Props) {
                           </Show>
 
                           <Show when={group.docs.length > 0}>
-                            {/* Opaque, so the rows keep their white surface (and a
-                                visible hover) on a tinted background. */}
+                            {}
                             <div class="overflow-hidden rounded-lg border border-neutral-100 bg-background">
                               <For each={group.docs}>
                                 {(doc, idx) => (
@@ -469,16 +432,9 @@ export function DocumentGroupedList(props: Props) {
                                       rel={
                                         doc.fileUrl ? "noopener noreferrer" : undefined
                                       }
-                                      // The ring is on the row, so that it takes in the
-                                      // checkbox the tab stop stands in for.
                                       class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 focus-visible:outline-none"
                                       onKeyDown={(event) => {
-                                        // The row's one focus stop answers both keys: Enter
-                                        // for the checkbox it no longer reaches by tab, Space
-                                        // for the link, in place of scrolling the page.
                                         if (event.key === "Enter") {
-                                          // Without a checkbox there is nothing to stand in
-                                          // for: Enter follows the link, as on any other.
                                           if (props.selectable === false) return;
                                           event.preventDefault();
                                           toggleSelect(doc.id, event);
@@ -502,7 +458,7 @@ export function DocumentGroupedList(props: Props) {
                                         <p class="truncate font-medium text-neutral-800 text-size-medium">
                                           {docTitle(doc)}
                                         </p>
-                                        {/* The category is the chip on the right; repeating it here read as two different values. */}
+                                        {}
                                         <p class="truncate text-neutral-400 text-size-extra-small capitalize">
                                           {doc.type || t("Document")}
                                         </p>
@@ -546,9 +502,7 @@ export function DocumentGroupedList(props: Props) {
                   </For>
                 </div>
 
-                {/* `splitAfter` too: with no split asked for there is one section,
-                    and this would append the content to any list that merely
-                    passed a `splitContent` — a later page of results, say. */}
+                {}
                 <Show
                   when={
                     sectionIndex() === 0 &&

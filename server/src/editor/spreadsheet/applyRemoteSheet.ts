@@ -1,12 +1,3 @@
-/**
- * Lands a peer's grid on a live model instead of rebuilding one.
- *
- * Recreating the model is what the node view used to do, and it disposes the
- * Solid tree that holds the cell editor — so any peer's edit threw away
- * whatever the local user was typing. Writing the difference into the existing
- * model leaves the editor, the selection and the scroll position alone.
- */
-
 import { type CellStyle, Model } from "@ironcalc/wasm";
 import { readSheet } from "@vektorapp/spreadsheet/model";
 import type { TableCell, TableLayout } from "@vektorapp/spreadsheet/table";
@@ -16,12 +7,6 @@ const FIRST = 1;
 
 type Json = Record<string, unknown>;
 
-/**
- * The style a cell has when nothing has been done to it. Stored styles are
- * diffs against it, so laying one back down needs the whole thing; read from
- * the engine rather than written out, and cached because building a throwaway
- * `Model` is not free.
- */
 let defaults: CellStyle | undefined;
 
 function baseStyle(): CellStyle {
@@ -53,7 +38,6 @@ function gridWidth(cells: TableCell[][]): number {
   return cells.reduce((widest, row) => Math.max(widest, row.length), 0);
 }
 
-/** What a cell was typed as, which is what `setUserInput` wants back. */
 function input(cell: TableCell | undefined): string | undefined {
   return cell && (cell.source ?? cell.value);
 }
@@ -73,11 +57,6 @@ function applyLayout(model: Model, layout: TableLayout, previous: TableLayout): 
   });
 }
 
-/**
- * Styles go down as one rectangle because `onPasteStyles` works on the
- * selection, so per-cell application would mean moving the selection once per
- * cell. The local selection is saved and put back around it.
- */
 function applyStyles(model: Model, cells: TableCell[][], width: number): void {
   const base = baseStyle() as unknown as Json;
   const grid = cells.map((row) =>
@@ -91,7 +70,6 @@ function applyStyles(model: Model, cells: TableCell[][], width: number): void {
   model.onPasteStyles(grid);
 }
 
-/** Writes `next` into `model`, touching only the cells that actually differ. */
 export function applyRemoteSheet(
   model: Model,
   next: { cells: TableCell[][]; layout: TableLayout },
@@ -105,8 +83,6 @@ export function applyRemoteSheet(
   const previousHeight = previous.cells.length;
   const previousWidth = gridWidth(previous.cells);
 
-  // Whatever the new grid no longer covers has to go, or a shrunk sheet keeps
-  // reporting the old extent and the removed cells come straight back.
   if (previousHeight > height && previousWidth > 0) {
     model.rangeClearAll(
       SHEET,
@@ -145,8 +121,6 @@ export function applyRemoteSheet(
   applyLayout(model, next.layout, previous.layout);
   model.evaluate();
 
-  // IronCalc requires the active cell to be a corner of the range, so it goes
-  // back first (see `SpreadsheetTableView.rebuild`).
   model.setSelectedCell(selected.row, selected.column);
   model.setSelectedRange(rangeRowStart, rangeColumnStart, rangeRowEnd, rangeColumnEnd);
 }

@@ -1,9 +1,3 @@
-/**
- * The slug rules themselves; `slugs-api.spec.ts` covers the endpoints applying
- * them. Includes the one guard that cannot live in the source: that a route or
- * asset the app owns has been added to `reservedSpaceSlugs`.
- */
-
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,7 +9,6 @@ import {
   spaceSlugRejection,
 } from "#utils/slug.ts";
 
-// The runner's cwd is `server/`, see test/helpers/server.ts.
 const WEB_ROUTES_FILE = path.resolve("src/web/routes.ts");
 const PUBLIC_DIR = path.resolve("public");
 const SERVER_FILE = path.resolve("src/server.ts");
@@ -43,7 +36,6 @@ describe("slugify", () => {
   });
 
   it("returns an empty slug for scripts with no ASCII fold", () => {
-    // Empty is a legitimate answer, not an error.
     for (const title of [
       "日本語のドキュメント",
       "Привет мир",
@@ -82,9 +74,6 @@ describe("reservedSpaceSlugs", () => {
     expect(isReservedSpaceSlug("docs-team")).toBe(false);
   });
 
-  // The list cannot be derived at runtime — a compiled binary has no source
-  // tree — so this is what keeps it honest. A space on `metrics` serves
-  // Prometheus output at its root, and no page route records that one.
   it.each([
     ["src/server.ts", SERVER_FILE],
     ["src/web/routes.ts", WEB_ROUTES_FILE],
@@ -102,8 +91,6 @@ describe("reservedSpaceSlugs", () => {
   });
 
   it("covers every asset in public", () => {
-    // Dot-prefixed entries are skipped: no space slug can carry a dot, and the
-    // working copy picks up untracked OS junk like `.DS_Store`.
     for (const entry of readdirSync(PUBLIC_DIR).filter((name) => !name.startsWith("."))) {
       expect(isReservedSpaceSlug(entry), `public/${entry} is not reserved`).toBe(true);
     }
@@ -129,8 +116,6 @@ describe("spaceSlugRejection", () => {
   });
 
   it("names the slug it would have stored", () => {
-    // Both hold nothing but lowercase letters and hyphens, which is what the
-    // form's own hint asks for.
     expect(spaceSlugRejection("my-team-")).toMatch(/try "my-team"/);
     expect(spaceSlugRejection("my--team")).toMatch(/try "my-team"/);
     expect(spaceSlugRejection("Café Wien")).toMatch(/try "cafe-wien"/);
@@ -143,8 +128,6 @@ describe("spaceSlugRejection", () => {
   });
 
   it("rejects a reserved slug by name", () => {
-    // Named, so the user learns why instead of landing in a space called
-    // "docs-1".
     expect(spaceSlugRejection("docs")).toMatch(/"docs" is reserved/);
     expect(spaceSlugRejection("login")).toMatch(/reserved/);
     expect(spaceSlugRejection("api")).toMatch(/reserved/);
@@ -160,7 +143,6 @@ describe("isPlaceholderDocumentSlug", () => {
     expect(isPlaceholderDocumentSlug(fallbackDocumentSlug("doc_ffff1a2b3c4d"))).toBe(
       true,
     );
-    // A UUID tail is hex, so it can be all digits.
     expect(isPlaceholderDocumentSlug("document-12345678")).toBe(true);
     expect(isPlaceholderDocumentSlug("document-1a2b3c4d-2")).toBe(true);
   });

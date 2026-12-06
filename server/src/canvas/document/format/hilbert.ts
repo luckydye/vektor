@@ -7,11 +7,6 @@ function cell(value: number): number {
   return Math.min(GRID - 1, Math.max(0, Math.floor(value) + HALF));
 }
 
-/**
- * The Hilbert key of a bbox's centre on a fixed grid of one-world-unit cells
- * centred on the origin (2³² per axis, clamped at the edges), so a key depends
- * only on its own bbox.
- */
 export function hilbertKey(bbox: BBox): bigint {
   let x = cell((bbox[0] + bbox[2]) / 2);
   let y = cell((bbox[1] + bbox[3]) / 2);
@@ -35,7 +30,6 @@ export function hilbertKey(bbox: BBox): bigint {
   return key;
 }
 
-/** Hilbert key order, ties by id. */
 export function compareHilbert(
   a: { key: bigint; id: string },
   b: { key: bigint; id: string },

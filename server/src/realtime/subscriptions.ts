@@ -1,8 +1,3 @@
-/**
- * The subscription half of one realtime connection: the topics it listens on,
- * and the space events fanned back out to it.
- */
-
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { openSpaceStore } from "#db/client/store.ts";
@@ -24,10 +19,6 @@ import {
   wsEncode,
 } from "./protocol.ts";
 
-/**
- * Topics carrying data from anywhere in the space, so no per-resource check
- * could scope them to a document-level grantee: they stay on a space role.
- */
 const realtimeSpaceTopics = new Set<string>([
   realtimeTopics.acl,
   realtimeTopics.categories,
@@ -43,7 +34,6 @@ const realtimeSpaceTopics = new Set<string>([
 
 type TopicAccess = "allowed" | "denied" | "unknown";
 
-/** Tracks the topic subscriptions belonging to one realtime connection. */
 export class TopicSubscriptions {
   private readonly topics = new Set<string>();
   private readonly off: () => void;
@@ -57,7 +47,6 @@ export class TopicSubscriptions {
     this.off = subscribeToSyncEvents((event) => this.forward(event));
   }
 
-  /** Handles a subscription frame and returns whether the frame was recognized. */
   async handle(type: WsMsgType, payload: Uint8Array): Promise<boolean> {
     if (type !== WsMsgType.Subscribe && type !== WsMsgType.Unsubscribe) {
       return false;
@@ -65,9 +54,6 @@ export class TopicSubscriptions {
 
     const { topics, cursor } = wsDecodeJson<RealtimeSubscribePayload>(payload);
 
-    // Dropping a subscription can leak nothing, so it is never authorized: a
-    // caller whose role was revoked mid-connection has to stay able to stop the
-    // feed, and the fan-out does not re-verify what it already holds.
     if (type === WsMsgType.Unsubscribe) {
       for (const topic of topics) this.topics.delete(topic);
       return true;
@@ -94,12 +80,6 @@ export class TopicSubscriptions {
     return true;
   }
 
-  /**
-   * Tell a subscribing client what changed while it was away, or that the
-   * history no longer reaches its cursor and it has to refetch. A client with
-   * no cursor yet is given the current head, so its next reconnect has a
-   * position to catch up from.
-   */
   private answerCursor(cursor: SyncCursor | undefined): void {
     const catchUp: SyncCatchUp = cursor
       ? catchUpSince(this.spaceId, cursor, (topic) => this.topics.has(topic))
@@ -107,9 +87,6 @@ export class TopicSubscriptions {
     const timestamp = new Date().toISOString();
 
     if (catchUp.kind === "resync") {
-      // No topics: the client synthesises one event per subscription from the
-      // topics it holds, which is narrower than anything this side knows. The
-      // head travels with it so the client does not keep the dead position.
       this.websocket.send(
         wsEncode(WsMsgType.Event, {
           resync: true,
@@ -122,8 +99,6 @@ export class TopicSubscriptions {
       return;
     }
 
-    // Sent even when nothing matched: the cursor still has to advance past
-    // envelopes this connection had no interest in.
     this.websocket.send(
       wsEncode(WsMsgType.Event, {
         topics: catchUp.events.map(({ topic }) => topic),
@@ -167,11 +142,6 @@ export class TopicSubscriptions {
     );
   }
 
-  /**
-   * Whether this connection may subscribe to `topic`. The connection grants
-   * nothing on its own, so every topic is authorized against the resource it
-   * describes.
-   */
   private async authorize(
     topic: string,
     hasSpaceRole: () => Promise<TopicAccess>,
@@ -184,8 +154,6 @@ export class TopicSubscriptions {
       return this.documentAccess(topic.slice("document:".length));
     }
 
-    // A series owned by a document follows its ACL; one that is not, or does
-    // not exist yet, is space-wide.
     if (isSeriesRealtimeTopic(topic)) {
       const store = await openSpaceStore(this.platform, this.spaceId);
       const series = await getSeries(store, topic.slice("series:".length));
@@ -194,8 +162,6 @@ export class TopicSubscriptions {
         : await hasSpaceRole();
     }
 
-    // Pure change signals — the run data is fetched via ACL-checked endpoints —
-    // but which runs exist is space-wide information.
     if (isWorkflowRunRealtimeTopic(topic)) {
       return await hasSpaceRole();
     }
@@ -218,11 +184,6 @@ export class TopicSubscriptions {
     return "allowed";
   }
 
-  /**
-   * A space-viewer verdict for one frame, computed at most once so a frame
-   * naming several space topics costs a single lookup. Deliberately not cached
-   * on the connection, so a revoked role stops authorizing subscriptions.
-   */
   private spaceRoleResolver(): () => Promise<TopicAccess> {
     let verdict: Promise<TopicAccess> | undefined;
     return () => {

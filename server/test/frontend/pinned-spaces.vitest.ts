@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SPACE_SELECTOR_MINIMUM, spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
 
-/**
- * A pin buys a permanent row in the switcher, and the minimum is what keeps a
- * barely-pinned one from shrinking to a single entry. These cover which spaces
- * make the list and in what order.
- */
 
 const spaces = Array.from({ length: 10 }, (_, index) => ({ id: `s${index}` }));
 

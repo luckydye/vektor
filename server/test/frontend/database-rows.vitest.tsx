@@ -1,17 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-/**
- * `useDatabaseRows` against a changing database id.
- *
- * Navigating from one database document to another keeps `DatabaseView`
- * mounted — the route component and the `Match` arm both stay the same, only
- * the prop changes. Everything derived from the document read reactively kept
- * up (the title, the schema-driven columns) while the rows did not, because the
- * id reached the composable as a plain string and was snapshotted into the
- * query key at setup. The result looked like a half-loaded page: second
- * database's name and columns, first database's rows.
- */
 
 const rowsByParent: Record<string, Array<{ id: string; properties: object }>> = {
   db_1: [{ id: "row_a", properties: { title: "First row" } }],
@@ -72,7 +61,6 @@ describe("useDatabaseRows", () => {
     await settle();
 
     expect(database.rows().map((row) => row.id)).toEqual(["row_b"]);
-    // The second fetch has to carry the new parent, not just miss the cache.
     expect(documentsGet).toHaveBeenLastCalledWith(
       "space_1",
       expect.objectContaining({ parentId: "db_2" }),

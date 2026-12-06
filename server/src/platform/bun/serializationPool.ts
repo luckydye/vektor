@@ -7,19 +7,7 @@ import type {
 import { appLogger } from "#observability/logger.ts";
 import type { DocSerializer } from "#platform/platform.ts";
 
-/**
- * A small pool of persistent workers that run document (de)serialization off
- * the main event loop. Large documents otherwise block the loop for seconds
- * (whole-doc HTML⇄ProseMirror⇄Yjs marshalling) and spike transient memory on
- * the request path.
- *
- * A worker that fails to spawn, crashes or times out fails the call, with the
- * worker's error as the cause.
- */
-
 const POOL_SIZE = 2;
-// Safety net: if a worker loses a message or wedges, the call fails instead of
-// hanging the request forever.
 const REQUEST_TIMEOUT_MS = 60_000;
 
 interface Pending {
@@ -48,7 +36,6 @@ function settlePending(id: number): Pending | undefined {
   return waiter;
 }
 
-/** Rejects every in-flight request assigned to a worker that died. */
 function failWorkerRequests(entry: PoolWorker, reason: string): void {
   for (const [id, waiter] of [...pending]) {
     if (waiter.workerEntry === entry) {
@@ -59,13 +46,6 @@ function failWorkerRequests(entry: PoolWorker, reason: string): void {
 
 let workerSpecPromise: Promise<string | URL> | null = null;
 
-/**
- * Resolves where to load the worker from. In a standalone compiled binary the
- * source `.ts` isn't on disk, so we load the pre-bundled, self-contained worker
- * that build.ts embedded via `with { type: "file" }`. In dev/tests (run straight
- * from source with `bun`), we load the `.ts` directly. `$bunfs` in import.meta.url
- * is Bun's virtual filesystem, present only in the compiled executable.
- */
 function resolveWorkerSpec(): Promise<string | URL> {
   if (workerSpecPromise) return workerSpecPromise;
   workerSpecPromise = import.meta.url.includes("$bunfs")
@@ -87,8 +67,6 @@ function spawnWorker(spec: string | URL): PoolWorker {
       appLogger.warn("Serialization worker errored; dropping it from the pool", {
         message: event.message,
       });
-      // Drop the dead worker and fail its in-flight requests; a fresh worker is
-      // spawned lazily on the next request.
       workers = workers?.filter((w) => w !== entry) ?? null;
       failWorkerRequests(entry, "serialization worker crashed");
     });
@@ -105,7 +83,6 @@ async function buildPool(): Promise<PoolWorker[]> {
   try {
     for (let i = 0; i < POOL_SIZE; i++) spawned.push(spawnWorker(spec));
   } catch (error) {
-    // A partial pool is never kept: the next dispatch builds a whole one again.
     for (const entry of spawned) entry.worker.terminate();
     throw error;
   }
@@ -113,10 +90,6 @@ async function buildPool(): Promise<PoolWorker[]> {
   return workers;
 }
 
-// Resolving the worker spec is async, so the pool build must be shared: two
-// concurrent first-time dispatches would otherwise each spawn POOL_SIZE workers
-// and the losing set would be unreachable — never terminated on shutdown, each
-// still holding the full editor/schema graph resident.
 let poolPromise: Promise<PoolWorker[]> | null = null;
 
 function ensurePool(): Promise<PoolWorker[]> {
@@ -128,7 +101,6 @@ function ensurePool(): Promise<PoolWorker[]> {
 }
 
 function pickWorker(pool: PoolWorker[]): PoolWorker {
-  // Prefer an idle worker; otherwise round-robin so load spreads evenly.
   const idle = pool.find((w) => w.inFlight === 0);
   if (idle) return idle;
   const chosen = pool[roundRobin % pool.length] as PoolWorker;
@@ -136,8 +108,6 @@ function pickWorker(pool: PoolWorker[]): PoolWorker {
   return chosen;
 }
 
-// Distributive omit so each discriminated member keeps its own fields (a plain
-// `Omit<Union, "id">` collapses to only the shared keys).
 type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
 
 async function dispatch(
@@ -165,7 +135,6 @@ async function dispatch(
   });
 }
 
-/** Serializes a Y.Doc to persisted content off-thread; a worker failure is the cause of what it throws. */
 async function serializeDocContent(
   format: CollaborationContentFormat,
   doc: Y.Doc,
@@ -185,7 +154,6 @@ async function serializeDocContent(
   });
 }
 
-/** Deserializes persisted content into a Y.Doc off-thread; a worker failure is the cause of what it throws. */
 async function deserializeDocContent(
   format: CollaborationContentFormat,
   content: string,
@@ -210,7 +178,6 @@ export const poolDocSerializer: DocSerializer = {
   deserialize: deserializeDocContent,
 };
 
-/** Terminates all pool workers (used on shutdown). */
 export function stopSerializationPool(): void {
   for (const entry of workers ?? []) {
     entry.worker.terminate();

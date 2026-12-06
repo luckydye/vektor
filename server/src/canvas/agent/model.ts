@@ -1,15 +1,13 @@
-/**
- * A stored canvas snapshot as the agent tools see it: shapes with complete
- * frames (text measured, lines resolved), and which frame holds what, so
- * coordinates can be given relative to a slide.
- */
-
 import type { Font } from "#canvas/render/font.ts";
 import type { FontFace } from "#canvas/render/fonts.ts";
 import { lineStyle, resolveLine } from "#canvas/render/shapeGeometry.ts";
 import { polygonBounds } from "#canvas/render/vector.ts";
 import { rotatedShapeBounds } from "#canvas/runtime/geometry.ts";
-import { measureTextShape, type SceneShape, type SceneStroke } from "#canvas/raster/scene.ts";
+import {
+  measureTextShape,
+  type SceneShape,
+  type SceneStroke,
+} from "#canvas/raster/scene.ts";
 
 export interface Rect {
   x: number;
@@ -18,7 +16,6 @@ export interface Rect {
   height: number;
 }
 
-/** What a stored shape looks like in the snapshot JSON. */
 export interface StoredShape {
   id: string;
   type: string;
@@ -51,7 +48,6 @@ export function parseSnapshot(content: string): StoredSnapshot {
   };
 }
 
-/** Every shape with a full frame; text sizes itself from its content. */
 export function sceneShapes(
   snapshot: StoredSnapshot,
   faces: ReadonlyMap<FontFace, Font>,
@@ -68,10 +64,14 @@ export function sceneShapes(
     return {
       id: shape.id,
       type: shape.type,
-      frame: { x: shape.frame.x, y: shape.frame.y, rotation: shape.frame.rotation ?? 0, ...size },
+      frame: {
+        x: shape.frame.x,
+        y: shape.frame.y,
+        rotation: shape.frame.rotation ?? 0,
+        ...size,
+      },
       style: { color: shape.style?.color ?? "transparent" },
       data: shape.data ?? {},
-      // @deprecated Shapes stored before `z` existed stack by their last edit.
       z: shape.z ?? shape.updatedAt ?? 0,
     };
   });
@@ -79,7 +79,9 @@ export function sceneShapes(
 
 export function sceneStrokes(snapshot: StoredSnapshot): SceneStroke[] {
   return snapshot.strokes.flatMap((stroke) => {
-    const points = Array.isArray(stroke.points) ? (stroke.points as SceneStroke["points"]) : [];
+    const points = Array.isArray(stroke.points)
+      ? (stroke.points as SceneStroke["points"])
+      : [];
     const style = (stroke.style ?? {}) as { color?: string; width?: number };
     return points.length > 0
       ? [{ points, color: style.color ?? "#111827", width: style.width ?? 4 }]
@@ -87,7 +89,6 @@ export function sceneStrokes(snapshot: StoredSnapshot): SceneStroke[] {
   });
 }
 
-/** World bounds of a shape as drawn, rotation and line routes included. */
 export function shapeBounds(
   shape: SceneShape,
   lookup: (id: string) => SceneShape | undefined,
@@ -96,7 +97,12 @@ export function shapeBounds(
     const { points } = resolveLine(shape.data, lookup, 0.5);
     const bounds = polygonBounds([points]);
     const pad = lineStyle(shape.data).width;
-    return { x: bounds.x - pad, y: bounds.y - pad, width: bounds.width + pad * 2, height: bounds.height + pad * 2 };
+    return {
+      x: bounds.x - pad,
+      y: bounds.y - pad,
+      width: bounds.width + pad * 2,
+      height: bounds.height + pad * 2,
+    };
   }
   return rotatedShapeBounds(shape.frame);
 }
@@ -116,10 +122,6 @@ export function overlap(a: Rect, b: Rect) {
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
-/**
- * The frame (section) each shape sits in: the smallest one wholly containing
- * it. A frame can sit in a bigger frame.
- */
 export function parentFrames(shapes: readonly SceneShape[]): Map<string, string> {
   const byId = new Map(shapes.map((shape) => [shape.id, shape]));
   const lookup = (id: string) => byId.get(id);
@@ -130,9 +132,12 @@ export function parentFrames(shapes: readonly SceneShape[]): Map<string, string>
   const parents = new Map<string, string>();
   for (const shape of shapes) {
     const bounds = shapeBounds(shape, lookup);
-    const frame = frames.find((candidate) => candidate.id !== shape.id && contains(candidate.bounds, bounds) &&
-      // A frame is never its own container's container.
-      candidate.bounds.width * candidate.bounds.height > bounds.width * bounds.height);
+    const frame = frames.find(
+      (candidate) =>
+        candidate.id !== shape.id &&
+        contains(candidate.bounds, bounds) &&
+        candidate.bounds.width * candidate.bounds.height > bounds.width * bounds.height,
+    );
     if (frame) parents.set(shape.id, frame.id);
   }
   return parents;

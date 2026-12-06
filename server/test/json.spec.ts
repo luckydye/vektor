@@ -10,7 +10,6 @@ describe("safeJsonParse", () => {
     expect(Object.hasOwn(parsed, "__proto__")).toBe(true);
     expect(Object.hasOwn(parsed, "constructor")).toBe(true);
     expect(parsed.constructor).toBe("c");
-    // Reachable only as own data: there is no chain to walk onto.
     expect(Object.getPrototypeOf(parsed)).toBeNull();
   });
 
@@ -36,9 +35,6 @@ describe("safeJsonParse", () => {
   });
 
   it("cannot string-coerce a parsed object", () => {
-    // Documented consequence of dropping the prototype: no inherited `toString`,
-    // so `String(value)` / `${value}` throws instead of giving "[object Object]".
-    // Serialize with JSON.stringify, which is unaffected.
     const parsed = safeJsonParse('{"a":{"b":2}}') as Record<string, unknown>;
 
     expect(() => String(parsed.a)).toThrow();

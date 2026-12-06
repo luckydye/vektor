@@ -13,11 +13,6 @@ import { openSpaceStore } from "#db/client/store.ts";
 import { getShareLink } from "#db/space/shareLinks.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * Revoke a share link
- *
- * @tag Sharing
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

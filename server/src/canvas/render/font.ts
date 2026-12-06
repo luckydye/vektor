@@ -1,24 +1,14 @@
-/**
- * A minimal TrueType reader: `cmap`, `hmtx` and `glyf` for outlines, and the
- * `GPOS` kern pairs. Expects the bundled fonts, whose composite glyphs were
- * flattened when they were subset.
- */
-
 export interface FontGlyph {
-  /** Advance and bounds in ems, y up. */
   advance: number;
   bounds: { x0: number; y0: number; x1: number; y1: number };
-  /** Quadratic curves in ems, six floats each: p0, p1 (control), p2. */
   curves: Float32Array;
 }
 
-/** Metrics in ems; `descender` is negative. */
 export interface Font {
   ascender: number;
   descender: number;
   glyphIndex: (codePoint: number) => number;
   glyph: (index: number) => FontGlyph;
-  /** Advance adjustment between two glyph indices, in ems. */
   kerning: (left: number, right: number) => number;
 }
 
@@ -42,7 +32,6 @@ function tables(view: DataView) {
   };
 }
 
-// Format 4 (BMP) segment lookup from the Windows Unicode subtable.
 function readCmap(view: DataView, cmap: number): (codePoint: number) => number {
   const count = view.getUint16(cmap + 2);
   let subtable = -1;
@@ -78,9 +67,6 @@ function readCmap(view: DataView, cmap: number): (codePoint: number) => number {
   };
 }
 
-// TrueType contours alternate on- and off-curve points; two off-curve points in
-// a row imply an on-curve point midway, and a line is a curve whose control is
-// its midpoint.
 function contourCurves(xs: number[], ys: number[], on: boolean[], out: number[]) {
   const n = xs.length;
   const firstOn = on.indexOf(true);
@@ -276,14 +262,11 @@ function valueRecordSize(format: number): number {
   return size;
 }
 
-// Byte offset of XAdvance inside a value record: after XPlacement and YPlacement.
 function xAdvanceOffset(format: number): number | null {
   if (!(format & 4)) return null;
   return ((format & 1) + ((format >> 1) & 1)) * 2;
 }
 
-// The `kern` feature's pair-adjustment subtables (lookup type 2, or 9 wrapping
-// it), as one lookup from a glyph pair to an XAdvance in font units.
 function readKernPairs(view: DataView, gpos: number) {
   const features = gpos + view.getUint16(gpos + 6);
   const lookups = gpos + view.getUint16(gpos + 8);

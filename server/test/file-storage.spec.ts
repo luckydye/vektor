@@ -1,11 +1,3 @@
-/**
- * The local storage adapter: the shared adapter contract, plus what only a
- * filesystem backend can get wrong.
- *
- * Run with:
- *   bunx --bun vitest run test/file-storage.spec.ts
- */
-
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,9 +6,6 @@ import type { BlobStore } from "#files/storage.ts";
 import { createLocalBlobStore } from "#platform/bun/localBlobStore.ts";
 import { describeFileStorageContract } from "./helpers/fileStorageContract.ts";
 
-// Its own root, and no touching of the process adapter: the server project runs
-// `isolate: false`, so a spec that changed either would change it for every
-// spec after it.
 let root: string;
 let storage: BlobStore;
 const SPACE = "space_1";

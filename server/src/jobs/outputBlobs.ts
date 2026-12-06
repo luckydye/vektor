@@ -1,25 +1,8 @@
-/**
- * Binary job outputs, handed to the caller as a URL instead of as base64.
- *
- * A job that produces bytes — a thumbnail, a rendered page, a converted file —
- * used to have two ways out: base64 inside a text output, or `uploadArtifact`,
- * which makes the bytes a permanent, searchable space upload. Neither fits
- * something derived and disposable, so `{ type: "blob", bytes }` is stored here
- * and replaced with `{ type: "blob", url }`. The caller fetches it as an
- * ordinary image or file, with no encoding tax and the browser's cache in play.
- *
- * Storage is the job cache: the same compression, the same disk budget and the
- * same least-recently-read eviction. A blob is therefore a handout with a
- * lifetime, not a file — a job that needs its bytes to survive keeps them in its
- * own cache and re-publishes on demand.
- */
-
 import { randomBytes } from "node:crypto";
 import { MIME_TYPES } from "#files/fileTypes.ts";
 import type { Platform } from "#platform/platform.ts";
 import { JobCache } from "./runtime/jobCache.ts";
 
-/** One cache scope for every run's blobs; ids are unguessable, not sequential. */
 function blobCache(platform: Platform): JobCache {
   return new JobCache(platform.jobCache, {
     kind: "internal",
@@ -27,18 +10,10 @@ function blobCache(platform: Platform): JobCache {
   });
 }
 
-/** How long a published blob stays fetchable, absent an earlier eviction. */
 const BLOB_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Ceiling for one blob, so an output cannot flush the whole cache. */
 const MAX_BLOB_BYTES = 64 * 1024 * 1024;
 
-/**
- * The extension a served blob is treated as, which is how the upload path
- * decides inline versus download. A type with no entry here is served as an
- * unnamed download: the response is same-origin with the API, so a job-chosen
- * `text/html` — or an SVG, which scripts — must never render there.
- */
 const EXTENSION_BY_MIME_TYPE = new Map(
   Object.entries(MIME_TYPES).map(([extension, mimeType]) => [mimeType, extension]),
 );
@@ -52,7 +27,6 @@ export interface BlobMeta {
 
 export interface StoredBlob extends BlobMeta {
   bytes: Buffer;
-  /** Drives `Content-Disposition`; undefined for a type nothing maps. */
   extension: string | undefined;
 }
 
@@ -89,10 +63,6 @@ export async function putBlob(
   return { id, size: bytes.byteLength };
 }
 
-/**
- * Returns null when the blob is gone, or when it belongs to another space — the
- * id alone must never be the authorization.
- */
 export async function readBlob(
   platform: Platform,
   spaceId: string,
@@ -116,12 +86,6 @@ function asBytes(value: unknown): Buffer | null {
   return null;
 }
 
-/**
- * Replace every `{ type: "blob", bytes }` in a job's outputs with a stored one
- * carrying a URL. Applied to both ways a run produces its result — `output()`
- * and a workflow script's return value — so neither can leak raw bytes into the
- * run record.
- */
 export async function persistOutputBlobs(
   platform: Platform,
   spaceId: string,

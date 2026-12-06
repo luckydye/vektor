@@ -1,14 +1,6 @@
 import type { BlockInstance, BlockTypes } from "#editor/blocks.ts";
 import "./html-block.ts";
 
-/**
- * Read mode of a `customBlock`: "html" blocks render their sanitized markup,
- * other types their extension's `view`, or their title without one. Viewers and
- * share links load no extensions, so their blocks stay a neutral label.
- *
- * The registry is read off the `vektor` global the extension manager defines,
- * so the share page does not pull the manager in.
- */
 function blockTypes(): BlockTypes | undefined {
   return (globalThis as { vektor?: { extensions: { blockTypes: BlockTypes } } }).vektor
     ?.extensions.blockTypes;

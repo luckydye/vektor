@@ -21,13 +21,6 @@ import {
 
 const MAX_TEXT_CHARS = 20_000;
 
-/**
- * Send the bot's owner a Discord direct message
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -41,7 +34,6 @@ export const POST: ApiRouteHandler = (context) =>
       "read",
     );
 
-    // A bot reaches only its owner, and only through its own channel.
     if (channelOfBotPrincipal(userId) !== session.id) {
       throw forbiddenResponse("Only this bot can message its owner");
     }

@@ -1,9 +1,3 @@
-/**
- * Filled vector paths in world space, drawn stencil-then-cover: the rings write
- * winding counts into the stencil buffer, then one quad over their bounds paints
- * where it is set and clears it again. Edges are smoothed by the pass's MSAA.
- */
-
 import { type FillPath, polygonBounds } from "#canvas/render/vector.ts";
 import {
   type CanvasGpu,
@@ -51,7 +45,6 @@ function pathBuffer(gpu: CanvasGpu): PathBuffer {
   return created;
 }
 
-/** Fills `path` (world units) with a straight-alpha colour. */
 export function fillPath(gpu: CanvasGpu, path: FillPath, color: Rgba, alpha = 1) {
   const rings = path.rings.filter((ring) => ring.length >= 3);
   if (rings.length === 0 || color[3] * alpha <= 0) return;
@@ -60,7 +53,6 @@ export function fillPath(gpu: CanvasGpu, path: FillPath, color: Rgba, alpha = 1)
   const program = useProgram(gpu, "vectorPath", PATH_VERTEX, PATH_FRAGMENT);
   const target = pathBuffer(gpu);
 
-  // Each ring as a fan from its first point; the stencil sorts out the winding.
   let floats = 0;
   for (const ring of rings) floats += (ring.length - 2) * 6;
   floats += 12;

@@ -1,13 +1,3 @@
-/**
- * Color math shared across the app: hex/HSL/RGB conversion, the brand palette
- * generator that feeds the CSS custom properties, and the contrast + hex-format
- * helpers used by category chips and the cursor-color preference.
- *
- * The seeded per-user color *derivation* lives in `avatarColor.ts`, but it uses
- * the conversions here rather than carrying its own copy.
- */
-
-/** Hue (0-360), saturation and lightness (0-1) of a 6-digit `#rrggbb` color. */
 export function hexToHsl(color: string): [number, number, number] {
   const hex = color.replace("#", "");
   const r = parseInt(hex.substring(0, 2), 16);
@@ -16,18 +6,11 @@ export function hexToHsl(color: string): [number, number, number] {
   return rgbToHsl(r, g, b);
 }
 
-/** `#rrggbb` for a hue in degrees (0-360) plus saturation/lightness in 0-1. */
 export function hslToHex(h: number, s: number, l: number): string {
   const [r, g, b] = hslToRgb(h, s, l);
   return `#${componentToHex(r)}${componentToHex(g)}${componentToHex(b)}`;
 }
 
-/**
- * The light-mode brand ramp a base color produces, keyed by Tailwind-style
- * stop. `generatePaletteCss` turns this into the app's custom properties;
- * anything rendering outside the stylesheet — notification email — reads the
- * stops directly so it lands on the same colors the space's UI uses.
- */
 export function generateColorPalette(baseColor: string): Record<string, string> {
   const [h, s] = hexToHsl(baseColor);
 
@@ -159,13 +142,14 @@ export function generatePaletteCss(baseColor: string) {
     ].join("\n  "),
     dark: [
       declare("primary", generateDarkColorPalette(baseColor)),
-      declare("neutral", generateNeutralPalette(baseColor, NEUTRAL_DARK_STOPS, NEUTRAL_DARK_TINT)),
+      declare(
+        "neutral",
+        generateNeutralPalette(baseColor, NEUTRAL_DARK_STOPS, NEUTRAL_DARK_TINT),
+      ),
     ].join("\n  "),
   };
 }
 
-// Accepts undefined: a category may have no colour, and the guard below is
-// already the answer for that case.
 export function getTextColor(bgColor: string | undefined) {
   if (!bgColor) {
     return "#1F2937";
@@ -180,7 +164,6 @@ export function getTextColor(bgColor: string | undefined) {
   return brightness > 155 ? "#1F2937" : "#FFFFFF";
 }
 
-/** Preset colours offered in colour pickers; they stay readable behind an emoji at 24px, in either theme. */
 export const PRESET_COLORS = [
   "#4ECDC4",
   "#5B8DEF",
@@ -192,25 +175,16 @@ export const PRESET_COLORS = [
   "#7A8899",
 ];
 
-/** A category with no background colour: its badge shows only the icon or initial. */
 export const TRANSPARENT_COLOR = "transparent";
 
-/** What a category colour may be: a `#rrggbb` hex, or `TRANSPARENT_COLOR`. */
 export function isCategoryColor(value: string | null): value is string {
   return value === TRANSPARENT_COLOR || isHexColor(value);
 }
 
-/** True for a full 6-digit hex color (`#rrggbb`), the only format we persist. */
 export function isHexColor(value: string | null): value is string {
   return /^#[0-9a-f]{6}$/i.test(value ?? "");
 }
 
-/**
- * A brand color as ink on a light surface: its own hue and saturation at the
- * lightness `generateColorPalette` gives the `600` stop, so another space's name
- * reads the way `text-primary-600` reads for the space you are in. Taking the hex
- * as given would leave a pastel brand illegible and a near-black one flat.
- */
 export function brandTextColor(color: string | undefined): string | undefined {
   if (!color || !isHexColor(color)) return undefined;
 
@@ -218,10 +192,6 @@ export function brandTextColor(color: string | undefined): string | undefined {
   return hslToHex(hue, saturation, 0.35);
 }
 
-/**
- * Lightness of each neutral stop, mirroring the hand-picked ramps in
- * `theme.css` so a tinted neutral drops in where the static one was.
- */
 const NEUTRAL_LIGHT_STOPS: Array<[string, number]> = [
   ["10", 100],
   ["15", 98.4],
@@ -256,25 +226,10 @@ const NEUTRAL_DARK_STOPS: Array<[string, number]> = [
   ["950", 100],
 ];
 
-/**
- * Saturation of the tint at mid lightness. Absolute rather than a fraction of
- * the brand's own saturation, which left a muted brand with plain greys — but
- * capped by it, so a grey brand still gets grey neutrals.
- */
 const NEUTRAL_TINT = 0.14;
 
-/** Dark surfaces read as muddy when tinted as strongly as light ones. */
 const NEUTRAL_DARK_TINT = 0.08;
 
-/**
- * The greys of a space, tinted with the *complement* of its brand hue. A neutral
- * carrying the brand's own hue reads as a washed-out primary and muddies the
- * surfaces it sits behind; the opposite hue stays visibly neutral while still
- * belonging to the palette, and makes primary-on-neutral pop instead of blend.
- *
- * Saturation tapers toward the ends of the ramp so the extremes stay near white
- * and near black rather than turning into pastels.
- */
 function generateNeutralPalette(
   baseColor: string,
   stops: Array<[string, number]>,
@@ -286,7 +241,6 @@ function generateNeutralPalette(
   const palette: Record<string, string> = {};
 
   for (const [key, lightness] of stops) {
-    // Peaks at mid lightness, falls to zero at pure white/black.
     const taper = 1 - Math.abs(lightness - 50) / 50;
     palette[key] = hslToHex(
       complement,

@@ -45,7 +45,6 @@ fn notification(args: &Args) -> Result<EmailNotificationInit> {
     })
 }
 
-/// The retry only reads the row's id and attempts, so the rest is left empty.
 fn retry_row(args: &Args) -> Result<EmailNotificationOutbox> {
     Ok(EmailNotificationOutbox {
         id: args.string("id")?,

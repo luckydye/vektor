@@ -32,22 +32,11 @@ import {
   validateSpacePreferences,
 } from "#utils/spacePreferences.ts";
 
-/**
- * List the spaces the caller can read
- *
- * A session lists the caller's spaces, an access token the space it names in `?space=` (checked there only), and an anonymous caller the publicly readable ones.
- *
- * @tag Spaces
- * @query space ID of the space the access token belongs to; required with a token.
- * @response array #/components/schemas/Space
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const rawToken = extractAccessToken(context.var.credentials);
     if (rawToken) {
       const spaceId = requireSpaceQuery(context);
-      // The token is checked before anything is read for it: the index lookup is
-      // the least that opening its space needs.
       if (!(await isActiveSpace(context.var.platform, spaceId))) return jsonResponse([]);
       const store = await openSpaceStore(context.var.platform, spaceId);
       if (!(await validateAccessToken(store, rawToken))) return jsonResponse([]);
@@ -59,19 +48,10 @@ export const GET: ApiRouteHandler = (context) =>
       const spaces = await listUserSpaces(context.var.platform, user.id);
       return jsonResponse(spaces);
     }
-    // Unauthenticated — return spaces with public viewer access.
     const spaces = await listPublicSpaces(context.var.platform);
     return jsonResponse(spaces);
   }, "Failed to list spaces");
 
-/**
- * Create a space
- *
- * @tag Spaces
- * @status 201
- * @body
- * @response #/components/schemas/CreatedSpace
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -94,8 +74,6 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse(`aiWeeklyTokenLimit cannot exceed ${maxLimit}`);
       }
 
-      // The two halves go to different stores, here as on the update path: the
-      // space's preferences are the space's, a `user:` one is the creator's own.
       const { space: spacePreferences, user: userPreferences } = splitPreferencesByScope(
         validated.preferences ?? {},
       );
@@ -117,8 +95,6 @@ export const POST: ApiRouteHandler = (context) =>
         space: {
           ...space,
           userRole: await getUserSpaceRole(context.var.platform, space, user.id),
-          // Set wherever a space is returned, like `userRole`: the client caches
-          // spaces by id, so a response that omits it overwrites what is stored.
           userPreferences,
         },
       });

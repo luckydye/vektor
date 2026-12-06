@@ -9,26 +9,15 @@ interface Props {
   children?: JSX.Element;
   ariaLabel?: string;
   placements?: string;
-  /** Styles the built-in trigger without introducing a second SSR branch. */
   triggerVariant?: "secondary" | "outline";
   triggerClass?: string;
-  /**
-   * Replaces the default trigger button, which must carry `slot="trigger"`.
-   * For a menu sitting on artwork, where the button's own styling would fight
-   * the surface behind it.
-   */
   trigger?: JSX.Element;
-  /** Classes for the wrapping trigger element; defaults to `flex-none`. */
   class?: string;
-  /** The menu's trigger element, to open and close it from code. */
   ref?: (trigger: ContextMenuHandle) => void;
 }
 
-/** What `ref` hands over: the popover trigger's own methods. */
 export type ContextMenuHandle = HTMLElement & { show(): void; hide(): void };
 
-// A plain element, not an <a-list-item>: a-list only collects list items, so
-// keyboard navigation skips the separator.
 export function ContextMenuSeparator() {
   return <div class="my-5xs border-neutral-100 border-t dark:border-white/10" />;
 }
@@ -87,9 +76,7 @@ export function ContextMenu(props: Props) {
         attr:placements={props.placements ?? "bottom-end"}
       >
         <div class="w-max p-2">
-          {/* Fade the panel itself, not a wrapper: an ancestor with opacity < 1
-              becomes the backdrop root, so the panel's backdrop-filter would
-              blur nothing until the fade ends. */}
+          {}
           <div
             class={`min-w-[100px] ${menuOrigin(props.placements)} surface-menu scale-95 rounded-xl p-5xs opacity-0 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100`}
           >

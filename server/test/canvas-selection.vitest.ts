@@ -10,7 +10,6 @@ import {
   selectedTransformElement,
 } from "#canvas/runtime/selection.ts";
 
-/** Transform affordances per type — the only extension data the model reads. */
 const TRANSFORMS: Record<string, CanvasElementHandle["transform"]> = {
   note: { move: true, rotate: true, resize: "box" },
   section: { move: true, rotate: false, resize: "box" },
@@ -94,7 +93,6 @@ describe("single-element selection", () => {
   });
 
   it("is null when a stroke is selected alongside the shape", () => {
-    // The per-element affordances would otherwise appear over a mixed selection.
     expect(selectedElement(context(all, ["a", "s1"]))).toBeNull();
   });
 
@@ -138,8 +136,6 @@ describe("group selection", () => {
   });
 
   it("still scales that ink as part of a group", () => {
-    // Handles and group scaling are separate questions: ink transforms
-    // uniformly with everything else even though it has no handles of its own.
     expect(selectedScalableSelection(context(all, ["a", "s1"]))?.bounds).toEqual({
       x: 0,
       y: 0,
@@ -167,8 +163,6 @@ describe("group selection", () => {
   });
 
   it("refuses the whole group when one member cannot resize", () => {
-    // A partial scale would pull the selection apart, so one embed disqualifies
-    // every other member too.
     expect(selectedScalableSelection(context(all, ["a", "c"]))).toBeNull();
   });
 
@@ -182,9 +176,6 @@ describe("group selection", () => {
   });
 
   it("refuses a group with no area on either axis", () => {
-    // A degenerate box is a real bounds object with nothing to scale, and each
-    // axis has to be rejected on its own — a vertical line has height but no
-    // width, and scaling it would divide by zero.
     const collapsed = (points: { x: number; y: number }[][]) => {
       const strokes = points.map((p, i) => stroke(`s${i}`, p));
       return context(
@@ -196,11 +187,9 @@ describe("group selection", () => {
     expect(
       selectedScalableSelection(collapsed([[{ x: 5, y: 5 }], [{ x: 5, y: 5 }]])),
     ).toBeNull();
-    // Vertical: zero width, real height.
     expect(
       selectedScalableSelection(collapsed([[{ x: 5, y: 0 }], [{ x: 5, y: 40 }]])),
     ).toBeNull();
-    // Horizontal: real width, zero height.
     expect(
       selectedScalableSelection(collapsed([[{ x: 0, y: 5 }], [{ x: 40, y: 5 }]])),
     ).toBeNull();

@@ -1,17 +1,3 @@
-//! Platform primitives Boa does not provide.
-//!
-//! Boa implements ECMA-262 and nothing else, so `URL`, `crypto` and
-//! `structuredClone` are simply absent. They belong here rather than in the JS
-//! prelude, because they are not capabilities — they mediate no host authority
-//! and grant the guest nothing it could not compute itself. They are the
-//! language runtime, and a runtime is the engine's job.
-//!
-//! The distinction is not cosmetic. Written in guest JS these were three latent
-//! bugs: a regex URL parser that mishandles anything unusual, a `randomUUID`
-//! built on `Math.random`, and a `structuredClone` that silently turned `Date`
-//! into a string. Written here, `URL` is WHATWG-compliant via the `url` crate,
-//! random bytes come from the OS, and the clone walks the real object graph.
-
 use boa_engine::{
     class::{Class, ClassBuilder},
     js_string,
@@ -24,7 +10,6 @@ use boa_engine::{
 };
 use url::Url as ParsedUrl;
 
-/// Install every platform primitive into a fresh context.
 pub fn register(context: &mut Context) -> Result<(), String> {
     context
         .register_global_class::<Url>()
@@ -37,20 +22,13 @@ pub fn register(context: &mut Context) -> Result<(), String> {
     Ok(())
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// URL
-// ─────────────────────────────────────────────────────────────────────────────
 
-/// A `URL`, backed by a spec-compliant parser.
 #[derive(Debug, Trace, Finalize, JsData)]
 pub struct Url {
-    /// The parsed URL. `url::Url` holds no GC references, so it is opaque to the
-    /// collector.
     #[unsafe_ignore_trace]
     inner: ParsedUrl,
 }
 
-/// Parse `input`, resolving against `base` when the input is relative.
 fn parse_url(input: &str, base: Option<&str>) -> JsResult<ParsedUrl> {
     let trimmed = input.trim();
     let parsed = match base {
@@ -65,7 +43,6 @@ fn parse_url(input: &str, base: Option<&str>) -> JsResult<ParsedUrl> {
     })
 }
 
-/// Read the `url::Url` out of a `this` value, for a getter or method.
 fn this_url(this: &JsValue) -> JsResult<ParsedUrl> {
     this.as_object()
         .and_then(|object| object.downcast_ref::<Url>().map(|url| url.inner.clone()))
@@ -76,7 +53,6 @@ fn this_url(this: &JsValue) -> JsResult<ParsedUrl> {
         })
 }
 
-/// Replace the `url::Url` behind a `this` value, for a setter.
 fn set_this_url(this: &JsValue, replacement: ParsedUrl) -> JsResult<()> {
     let object = this
         .as_object()
@@ -88,14 +64,9 @@ fn set_this_url(this: &JsValue, replacement: ParsedUrl) -> JsResult<()> {
     Ok(())
 }
 
-/// Emit a getter reading one component out of the parsed URL.
-///
-/// A macro rather than a factory taking a function pointer: `NativeFunction`
-/// captures must be GC-traceable, and a bare `fn` pointer is not.
 macro_rules! url_getter {
     ($context:expr, $read:expr) => {{
         NativeFunction::from_fn_ptr(|this, _, _| {
-            // The annotation is what gives the closure's parameter a type.
             let read: fn(&ParsedUrl) -> String = $read;
             let url = this_url(this)?;
             Ok(JsValue::new(js_string!(read(&url).as_str())))
@@ -104,10 +75,6 @@ macro_rules! url_getter {
     }};
 }
 
-/// Emit a setter applying one component to the parsed URL.
-///
-/// Per the URL spec an invalid assignment is ignored rather than throwing, which
-/// is why `apply` reports failure instead of propagating an error.
 macro_rules! url_setter {
     ($context:expr, $apply:expr) => {{
         NativeFunction::from_fn_ptr(|this, args, context| {
@@ -156,16 +123,12 @@ impl Class for Url {
     }
 
     fn init(class: &mut ClassBuilder<'_>) -> JsResult<()> {
-        // Components, with the setters the spec defines. `url::Url` normalizes
-        // and validates each assignment, which is the whole point of not doing
-        // this by hand.
         #[allow(clippy::type_complexity)]
         let components: [(&str, JsFunction, Option<JsFunction>); 11] = [
             (
                 "href",
                 url_getter!(class.context(), |u| u.to_string()),
                 Some(url_setter!(class.context(), |url, value| {
-                    // Assigning href reparses from scratch.
                     *url = ParsedUrl::parse(value).map_err(|_| ())?;
                     Ok(())
                 })),
@@ -173,7 +136,6 @@ impl Class for Url {
             (
                 "origin",
                 url_getter!(class.context(), |u| u.origin().ascii_serialization()),
-                // origin is derived; the spec makes it read-only.
                 None,
             ),
             (
@@ -191,7 +153,6 @@ impl Class for Url {
                     (None, _) => String::new(),
                 }),
                 Some(url_setter!(class.context(), |url, value| {
-                    // host carries an optional port, unlike hostname.
                     match value.rsplit_once(':') {
                         Some((name, port)) if port.parse::<u16>().is_ok() => {
                             url.set_host(Some(name)).map_err(|_| ())?;
@@ -281,7 +242,6 @@ impl Class for Url {
             );
         }
 
-        // searchParams is bound to this URL, so mutating it updates the href.
         let search_params_getter = NativeFunction::from_fn_ptr(|this, _, context| {
             let owner = this
                 .as_object()
@@ -315,25 +275,15 @@ impl Class for Url {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// URLSearchParams
-// ─────────────────────────────────────────────────────────────────────────────
 
-/// `URLSearchParams`, either standalone or bound to a `URL`.
-///
-/// When bound, every mutation is written straight back through the owning URL, so
-/// `url.searchParams.set(...)` is visible in `url.href` — which is how callers
-/// expect it to behave.
 #[derive(Debug, Trace, Finalize, JsData)]
 pub struct UrlSearchParams {
-    /// Standalone pairs. Unused while `owner` is set.
     #[unsafe_ignore_trace]
     pairs: Vec<(String, String)>,
     owner: Option<JsObject>,
 }
 
 impl UrlSearchParams {
-    /// Create an instance whose state lives in `owner`'s URL.
     fn bound_to(owner: JsObject, context: &mut Context) -> JsResult<JsValue> {
         let instance = Self {
             pairs: Vec::new(),
@@ -342,7 +292,6 @@ impl UrlSearchParams {
         Ok(Self::from_data(instance, context)?.into())
     }
 
-    /// Read the current pairs, from the owning URL when bound.
     fn read(&self) -> Vec<(String, String)> {
         match &self.owner {
             Some(owner) => owner
@@ -358,7 +307,6 @@ impl UrlSearchParams {
         }
     }
 
-    /// Write pairs back, into the owning URL when bound.
     fn write(&mut self, pairs: Vec<(String, String)>) {
         match &self.owner {
             Some(owner) => {
@@ -380,7 +328,6 @@ impl UrlSearchParams {
     }
 }
 
-/// Run `mutate` against the pairs behind `this`, then store the result.
 fn update_params(
     this: &JsValue,
     mutate: impl FnOnce(&mut Vec<(String, String)>),
@@ -397,7 +344,6 @@ fn update_params(
     Ok(JsValue::undefined())
 }
 
-/// Read the pairs behind `this`.
 fn read_params(this: &JsValue) -> JsResult<Vec<(String, String)>> {
     this.as_object()
         .and_then(|object| {
@@ -440,7 +386,6 @@ impl Class for UrlSearchParams {
                 }
             }
             Some(JsVariant::Object(object)) => {
-                // An existing URLSearchParams, an array of pairs, or a record.
                 if let Some(existing) = object.downcast_ref::<UrlSearchParams>() {
                     pairs = existing.read();
                 } else if object.is_array() {
@@ -492,7 +437,6 @@ impl Class for UrlSearchParams {
                     match pairs.iter().position(|(k, _)| *k == key) {
                         Some(index) => {
                             pairs[index].1 = value;
-                            // Later duplicates of the same key are dropped.
                             let mut seen = false;
                             pairs.retain(|(k, _)| {
                                 if *k != key {
@@ -581,8 +525,6 @@ impl Class for UrlSearchParams {
             }),
         );
 
-        // keys/values/entries return arrays, which are iterable — enough for
-        // for..of and spreading, which is all guest code does with them.
         class.method(
             js_string!("keys"),
             0,
@@ -653,9 +595,6 @@ impl Class for UrlSearchParams {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// crypto
-// ─────────────────────────────────────────────────────────────────────────────
 
 fn random_bytes(buffer: &mut [u8]) -> JsResult<()> {
     getrandom::fill(buffer).map_err(|error| {
@@ -670,8 +609,6 @@ fn register_crypto(context: &mut Context) -> Result<(), String> {
 
     crypto.function(
         NativeFunction::from_fn_ptr(|_, _, _| {
-            // RFC 4122 version 4, from OS entropy — not from Math.random, which
-            // is what a guest-side implementation would be stuck with.
             let mut bytes = [0u8; 16];
             random_bytes(&mut bytes)?;
             bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -734,7 +671,6 @@ fn register_crypto(context: &mut Context) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// `Array.from(value)`, for reading a Map or Set without the iterator protocol.
 fn array_from(value: &JsValue, context: &mut Context) -> JsResult<JsObject> {
     let array_constructor = global_constructor("Array", context)?;
     let from = array_constructor
@@ -750,7 +686,6 @@ fn array_from(value: &JsValue, context: &mut Context) -> JsResult<JsObject> {
         })
 }
 
-/// Look up a global constructor by name.
 fn global_constructor(name: &str, context: &mut Context) -> JsResult<JsObject> {
     context
         .global_object()
@@ -763,11 +698,7 @@ fn global_constructor(name: &str, context: &mut Context) -> JsResult<JsObject> {
         })
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// structuredClone
-// ─────────────────────────────────────────────────────────────────────────────
 
-/// Deep-clone a value, preserving cycles and the types a JSON round-trip loses.
 fn structured_clone(
     value: &JsValue,
     context: &mut Context,
@@ -781,11 +712,9 @@ fn structured_clone(
     }
 
     let Some(object) = value.as_object() else {
-        // Primitives clone by value.
         return Ok(value.clone());
     };
 
-    // A cycle resolves to the clone already made for that object.
     if let Some((_, clone)) = seen
         .iter()
         .find(|(original, _)| JsObject::equals(original, &object))
@@ -799,15 +728,11 @@ fn structured_clone(
             .into());
     }
 
-    // Byte views clone as byte views rather than as index maps.
     if let Some(bytes) = crate::marshal::read_bytes(&object, context) {
         let array = JsUint8Array::from_iter(bytes, context)?;
         return Ok(array.into());
     }
 
-    // Map and Set: read their contents with Array.from, then rebuild through the
-    // real constructors, so the clone is a genuine Map/Set rather than a plain
-    // object (which is what a JSON round-trip produced).
     let is_map = object.is::<boa_engine::builtins::map::ordered_map::OrderedMap<JsValue>>();
     let is_set = object.is::<boa_engine::builtins::set::ordered_set::OrderedSet>();
     if is_map || is_set {
@@ -874,7 +799,6 @@ fn structured_clone(
         return Ok(clone.into());
     }
 
-    // Plain object.
     let clone = JsObject::with_object_proto(context.intrinsics());
     seen.push((object.clone(), clone.clone().into()));
     for key in object.own_property_keys(context)? {
@@ -906,7 +830,6 @@ fn register_structured_clone(context: &mut Context) -> Result<(), String> {
 mod tests {
     use boa_engine::{Context, Source};
 
-    /// Evaluate `code` in a context with the platform primitives installed.
     fn eval(code: &str) -> String {
         let mut context = Context::default();
         super::register(&mut context).expect("platform registration failed");
@@ -930,8 +853,6 @@ mod tests {
 
     #[test]
     fn url_normalizes_the_way_the_spec_requires() {
-        // Default port stripped, dot segments resolved, host lowercased — all the
-        // things a hand-rolled parser gets wrong.
         assert_eq!(
             eval("new URL('https://EXAMPLE.com:443/a/../b/./c?q=1#h').href"),
             "https://example.com/b/c?q=1#h"
@@ -1005,7 +926,6 @@ mod tests {
             ),
             "https://example.com:8080/b?y=2"
         );
-        // An invalid assignment is ignored, not thrown, per the spec.
         assert_eq!(
             eval(
                 "const u = new URL('https://example.com/');
@@ -1017,8 +937,6 @@ mod tests {
 
     #[test]
     fn random_uuid_is_version_4_and_unpredictable() {
-        // Drawn from OS entropy, so 200 draws must not collide. A Math.random
-        // implementation could pass this, which is why the shape is checked too.
         assert!(eval_bool(
             "(() => {
                const seen = new Set();

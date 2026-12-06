@@ -25,12 +25,6 @@ import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
 
-/**
- * Read one chat session
- *
- * @tag AI
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -54,29 +48,16 @@ function optionalText(body: Record<string, unknown>, name: string) {
   return value?.trim() || null;
 }
 
-/**
- * A bot may archive or remove only the bots it manages, never other channels or
- * itself; an app only the bots it spawned.
- */
 function assertMayManage(callerId: string, session: StoredChatSession): void {
   const callerBot = channelOfBotPrincipal(callerId);
   if (callerBot && session.managedBy !== callerBot) {
     throw notFoundResponse("Managed bot");
   }
-  // An app has no channel to manage them under, so it may manage only the bots
-  // it spawned.
   if (!callerBot && appOfPrincipal(callerId) && session.createdBy !== callerId) {
     throw notFoundResponse("Managed bot");
   }
 }
 
-/**
- * Edit a bot: its name, avatar, role prompt and access
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -123,7 +104,6 @@ export const PATCH: ApiRouteHandler = (context) =>
       userId,
     );
     if (archived === true) {
-      // Archiving stops whatever the bot and its threads were doing.
       const threads = await listThreads(store, sessionId);
       for (const id of [sessionId, ...threads.map((thread) => thread.id)]) {
         cancelChatRound(spaceId, id);
@@ -137,12 +117,6 @@ export const PATCH: ApiRouteHandler = (context) =>
     return jsonResponse({ success: true });
   }, "Failed to update chat session");
 
-/**
- * Delete a chat session; a bot's channel goes with its threads
- *
- * @tag AI
- * @jobToken
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -153,10 +127,8 @@ export const DELETE: ApiRouteHandler = (context) =>
       credentials,
       spaceId,
       sessionId,
-      // A private session is its creator's; a bot and its threads are the editors'.
       "edit",
     );
-    // A bot may remove only the bots it manages, never other channels or its own.
     assertMayManage(userId, session);
 
     const deleted = await deleteChatSession(

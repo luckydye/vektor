@@ -53,16 +53,12 @@ async function handleInstall(
   };
 }
 
-async function handleInit(
-  args: string[],
-  ctx: CommandContext,
-): Promise<ExecResult> {
+async function handleInit(args: string[], ctx: CommandContext): Promise<ExecResult> {
   const [nameArg] = args;
   if (!nameArg) {
     return { stdout: "", stderr: USAGE, exitCode: 2 };
   }
 
-  // Validate: lowercase alphanumeric + hyphens only
   if (!/^[a-z0-9-]+$/.test(nameArg)) {
     return {
       stdout: "",

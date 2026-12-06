@@ -160,15 +160,6 @@ import "#editor/elements/rich-text-editor.ts";
 import "#editor/elements/toolbar.ts";
 import "@atrium-ui/elements/popover";
 
-/**
- * Everything the canvas needs from the page around it.
- *
- * The canvas is framework-free, so it cannot call `useSpace`, `useUserProfile`
- * or any other composable. Their resolved values arrive here instead, set as
- * properties on `<vektor-canvas>` by whatever shell is hosting it. That keeps
- * the dependency pointing one way — the shell knows about the canvas, never the
- * reverse — which is what lets the canvas outlive the app's framework.
- */
 export interface CanvasToolDef {
   id: CanvasToolId;
   label: TranslationKey;
@@ -176,7 +167,6 @@ export interface CanvasToolDef {
   icon: string;
 }
 
-/** Element handles the template writes and the controller reads. */
 export interface CanvasDomRefs {
   viewport: HTMLElement | null;
   scene: HTMLCanvasElement | null;
@@ -188,9 +178,6 @@ export interface CanvasDomRefs {
   activeEditorElement: HTMLElement | null;
 }
 
-// Per-shape questions only the extension can answer.
-
-/** Inline CSS for a shape's article wrapper. */
 function shapeArticleStyle(
   shape: CanvasShape,
   extensions: CanvasExtensionManager,
@@ -202,8 +189,6 @@ function shapeArticleStyle(
     top: `${frame.y}px`,
     transform: `rotate(${frame.rotation}deg)`,
   };
-  // Font-resized shapes size themselves from their content; writing a box would
-  // fight the measurement.
   if (extension.behavior.transform.resize !== "font") {
     style.width = `${frame.width}px`;
     style.height = `${frame.height}px`;
@@ -214,7 +199,6 @@ function shapeArticleStyle(
   return { ...style, ...extension.render.article?.style?.(shape) };
 }
 
-/** A container accepts other shapes dropped onto it — a section, for instance. */
 function shapeIsContainer(
   shape: CanvasShape | undefined,
   extensions: CanvasExtensionManager,
@@ -225,40 +209,29 @@ function shapeIsContainer(
 export interface CanvasHost {
   readonly spaceId: string;
   readonly documentId: string | undefined;
-  /** Where the canvas's objects come from; `localCanvasTransport` when no document backs it. */
   readonly transport: CanvasTransport;
   readonly presenceProfiles: CollaborationPresenceProfile<CanvasPresenceState>[];
   readonly extensions: readonly CanvasElementExtension[] | undefined;
   readonly tools: readonly CanvasToolExtension[] | undefined;
-  /** Inspectors and image processors app extensions register at runtime. */
   readonly plugins: CanvasPlugins;
 
-  /** Resolved from `useUserProfile`. */
   readonly currentUserId: string | undefined;
-  /** The cursor-colour override, already resolved against the avatar colour. */
   readonly cursorColor: string;
-  /** Resolved from the space role — whether this user may modify the canvas. */
   readonly canEdit: boolean;
   readonly cursorCompanion: string | null;
-  /** The document's `gridtype` property. */
   readonly gridType: string | undefined;
-  /** Documents and spaces the shell has already loaded, for link previews. */
   readonly documents: DocumentPreviewSource[];
   readonly spaces: ReadonlyArray<{ id: string; slug?: string | null }> | undefined;
   readonly uploadFile: CanvasUploader | undefined;
-  /** Opens a collaboration session for a document embedded on the canvas. */
   readonly createCollaboration: CanvasCollaborationFactory | undefined;
 
   save(snapshot: unknown): Promise<unknown>;
   error(message: string): void;
   presenceChanged(states: CanvasPresenceState[]): void;
-  /** The Y.Doc extensions share on this canvas, or null once it is gone. */
   collaborationChanged(ydoc: Y.Doc | null): void;
   requestRender(): void;
 }
 
-// Derived from the factory, not declared: a hand-written `CanvasView` is a
-// second copy of the view object below that drifts from it silently.
 export type CanvasController = ReturnType<typeof createCanvasController>;
 export type CanvasView = CanvasController["view"];
 
@@ -273,9 +246,6 @@ export function createCanvasController(
         type: "shape";
         pointerId: number;
         startPointer: { x: number; y: number };
-        // Every shape and stroke that moves with this drag (the grabbed shape,
-        // anything else in the selection, and the contents of any dragged
-        // section), captured at their starting positions.
         shapes: { id: string; x: number; y: number; original: CanvasShape }[];
         strokes: { id: string; points: FreehandPoint[] }[];
       }
@@ -285,9 +255,7 @@ export function createCanvasController(
         elementId: string;
         handle: ResizeHandle;
         minSize: { width: number; height: number };
-        // Locked width/height ratio for media; undefined lets the axes move freely.
         aspect?: number;
-        // The box the gesture started from; `rotation` is the frame's own.
         initial: CanvasFrame;
         target: ResizeTarget;
       }
@@ -295,7 +263,6 @@ export function createCanvasController(
         type: "selection-scale";
         pointerId: number;
         handle: ResizeHandle;
-        /** The point the scale keeps fixed: the opposite corner, edge centre or middle. */
         anchor: { x: number; y: number };
         startBounds: Rect;
         minimumScale: number;
@@ -330,17 +297,7 @@ export function createCanvasController(
         baseIds: Set<string>;
       };
 
-  /**
-   * Where a resize or rotate writes its result.
-   *
-   * The pointer maths is the same whichever store the element came from — it is
-   * a box and an angle either way — so the two gestures are one drag each, and
-   * only the write is dispatched. Nesting the discriminant keeps the per-store
-   * start data from leaking into the other branch as optional fields.
-   */
   type ResizeTarget =
-    // "font" scales the type size and lets the element re-measure; text has no
-    // stored box to resize.
     | { store: "shape"; mode: "box" | "font"; initialScale: number }
     | { store: "stroke"; initialPoints: FreehandPoint[] };
 
@@ -348,8 +305,6 @@ export function createCanvasController(
     | { store: "shape" }
     | {
         store: "stroke";
-        // Ink bakes rotation into its points, so the gesture tracks the angle it
-        // started from and applies the delta.
         startRotation: number;
         initialRotation: number;
         initialPoints: FreehandPoint[];
@@ -368,47 +323,25 @@ export function createCanvasController(
     tools: host.tools,
   });
 
-  // Element tools come from the registry, so adding an element type surfaces
-  // its tool without editing the host.
-  // Select is the engine's default, not an extension: it is what "no tool
-  // active" means. The rest arrive through the registry.
   const CANVAS_TOOLS: ToolDef[] = [
     { id: "select", label: "Select", shortcut: "Q", icon: iconMarkup("select-tool") },
     ...extensionManager.toolbarTools(),
   ];
 
-  // Alignment guides shown while dragging shapes; empty when no edge/center of
-  // the dragged group is snapped to another shape. Drawn on the ink overlay.
   let activeSnapGuides: SnapGuide[] = [];
 
   const colorPalettes = extensionManager.colorPalettes();
 
-  // --- state -------------------------------------------------------------
-  /**
-   * Everything a render reads. Writing a field does nothing on its own —
-   * exactly like writing a local — and the entry points that change it ask for
-   * a frame when they are done.
-   */
   const state = {
     shapes: [] as CanvasShape[],
     strokes: [] as CanvasStroke[],
-    // One set for both stores: ids are prefixed and unique across them, and
-    // nothing that reads the selection cares which store an id came from.
     selectedIds: new Set<string>(),
-    // Locked elements are intentionally excluded from normal hit testing. Keep a
-    // separate hover target so their small unlock control remains reachable.
     hoveredLockedElement: null as string | null,
-    // Cursor the shape under the pointer asks for, while nothing is dragged.
     hoverCursor: null as string | null,
-    // The shape region under the pointer, so chrome can paint a hover state.
     hoverRegion: null as { shapeId: string; region: string } | null,
-    // The box a drag-to-create tool is sizing, in world units.
     draftRect: null as Rect | null,
-    // A shape a gesture would attach to, such as a connector end's target.
     targetHighlight: null as string | null,
-    // The frame shown full screen while presenting, by its place in `slides()`.
     presenting: null as { index: number } | null,
-    // An extension's pointer handling for one shape, such as a healing brush.
     editMode: null as {
       shapeId: string;
       mode: CanvasEditMode;
@@ -416,62 +349,40 @@ export function createCanvasController(
       cursor: string | null;
       overlay: readonly CanvasOverlayItem[];
     } | null,
-    // A text field an element paints in its chrome, with the hidden input's selection.
     textEdit: null as
       | (CanvasTextEdit & { selectionStart: number; selectionEnd: number })
       | null,
-    // Section chrome is painted on the canvas. This transient input only appears
-    // while its title is actively being edited.
-    // Live screen-space rectangle while drag-selecting; null when not marqueeing.
     marqueeRect: null as Rect | null,
-    // True only while a pan drag is in progress, so the viewport shows the
-    // grabbing hand during panning and a resting cursor otherwise.
     isPanning: false,
     activeTool: "select" as CanvasToolId,
-    // Active swatch per color-capable element type, seeded from each
-    // extension's palette. Recoloring a selected shape writes here too.
     activeColors: Object.fromEntries(
       colorPalettes.map((entry) => [entry.type, entry.palette[0]]),
     ) as Record<string, string>,
     penColor: PEN_COLORS[0] as string,
-    // Tool property values, keyed by tool then property id. Seeded from each
-    // tool's declared defaults so a tool can read a property before the reader
-    // has touched one.
     toolProperties: extensionManager.toolPropertyDefaults(),
-    // Backdrop grid style, driven by the document's "gridtype" property.
     gridType: "dots" as GridType,
     saveState: "idle" as "idle" | "saving" | "saved",
     isDarkMode: false,
     localPointerScreen: null as { x: number; y: number } | null,
     camera: { centerX: 0, centerY: 0, zoom: 1 } as ViewportCamera,
     screen: { width: 1, height: 1 } as ScreenSize,
-    // Singleton extension-owned editor session. The host only mounts the
-    // supplied tag/props and invokes its finish callback.
     activeEditSession: null as CanvasEditSession | null,
-    // Screen-space position of the long-press context menu, null when hidden.
     contextMenuPos: null as { x: number; y: number } | null,
-    // A text menu an element opened from its chrome, in viewport px.
     menu: null as {
       pos: { x: number; y: number };
       entries: readonly CanvasMenuEntry[];
     } | null,
     intrinsicShapeSizes: new Map<string, { width: number; height: number }>(),
-    // Remote pointers arrive as discrete presence updates; a CSS transition on
-    // the cursor smooths the jumps. While the local camera moves the transition
-    // is suspended, so cursors stay locked to the canvas instead of lagging.
     isCameraMoving: false,
     canUndo: false,
     canRedo: false,
-    // The tree item keyboard focus rests on: the one Tab reaches.
     accessibleFocusId: null as string | null,
   };
 
-  /** Ask for a frame. Batched onto a microtask by the host. */
   const invalidate = () => host.requestRender();
   const watch = createWatchers();
   const watchPost = createWatchers();
 
-  // "grid" draws ruled lines, "dots" a dot grid, "clean" leaves it empty.
   type GridType = "grid" | "clean" | "dots";
 
   let localPointer: { x: number; y: number } | null = null;
@@ -479,7 +390,6 @@ export function createCanvasController(
   const currentOrigin =
     typeof window === "undefined" ? "http://localhost" : window.location.origin;
 
-  /** The document's bounds as the server last reported them; the client may not hold every object. */
   let documentBounds: BBox | null = null;
 
   const doc = createCanvasDocument({
@@ -498,7 +408,6 @@ export function createCanvasController(
     onReload: () => {
       clearSelection();
       stopActiveEdit();
-      // The restore dropped the old state doc with everything else.
       host.collaborationChanged(doc.extensionState());
     },
     onError: (error) => host.error(error.message),
@@ -514,8 +423,6 @@ export function createCanvasController(
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let saveStateTimer: ReturnType<typeof setTimeout> | null = null;
   let dragState: DragState | null = null;
-  // True once a shape drag has actually moved the selection. Interactive
-  // extensions use it to distinguish activation from repositioning.
   let dragMoved = false;
   type ActiveToolPointerGesture = {
     pointerId: number;
@@ -524,8 +431,6 @@ export function createCanvasController(
   };
   let activeToolPointerGesture: ActiveToolPointerGesture | null = null;
   let activeFreehandStroke: FreehandStroke | null = null;
-  // World-space insertion point captured when the context menu was opened.
-  // A ref, because `document/clipboard.ts` consumes and clears it too.
   const contextMenuInsertWorld: { current: { x: number; y: number } | null } = {
     current: null,
   };
@@ -538,20 +443,10 @@ export function createCanvasController(
   let colorSchemeMedia: MediaQueryList | null = null;
   let dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
 
-  /**
-   * Ink mid-gesture: the stored strokes are untouched until the pointer is
-   * released, and the scene paints this in their place meanwhile.
-   *
-   * `strokes` carries replacement geometry for a resize or rotate; a plain move
-   * leaves it as the originals and offsets them by `dx`/`dy` at paint time, so
-   * dragging a hundred strokes does not rebuild a hundred point arrays a frame.
-   */
   let strokePreview: {
     strokes: CanvasStroke[];
     dx: number;
     dy: number;
-    // False until the gesture actually moves something, so a click that lands on
-    // a transform handle without dragging commits nothing.
     changed: boolean;
   } | null = null;
 
@@ -565,8 +460,6 @@ export function createCanvasController(
     spaceId: host.spaceId,
     documentId: host.documentId,
     currentOrigin,
-    // Server-backed data the shell already has loaded; the canvas holds no query
-    // composables of its own.
     documents: () => host.documents,
     spaces: () => host.spaces,
     uploadFile: (file, uploadOptions) =>
@@ -622,7 +515,6 @@ export function createCanvasController(
       for (let i = state.shapes.length - 1; i >= 0; i--) {
         const shape = state.shapes[i];
         const behavior = extensionManager.get(shape.type).behavior;
-        // Connectors and frames are not things to point at; a frame's inside is open space.
         if (shape.id === except || behavior.reshape || behavior.container) continue;
         if (pointInRotatedShape(point, shapeBounds(shape))) return shape;
       }
@@ -637,7 +529,6 @@ export function createCanvasController(
     beginEditMode: (shapeId, mode) => beginEditMode(shapeId, mode),
   });
 
-  /** One undoable resize, kept above the type's minimum; locked shapes are left alone. */
   function resizeShape(id: string, size: CanvasSize) {
     const shape = shapesById().get(id);
     if (!shape) return;
@@ -692,14 +583,6 @@ export function createCanvasController(
 
   let cameraMoveTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /**
-   * Resolves a selected id to the engine's uniform view of it.
-   *
-   * The two stores stay separate — a board holds tens of shapes and can hold
-   * thousands of strokes, and the stroke list is deliberately the cheap one —
-   * but selection, locking, permissions and transform handles do not care which
-   * store an id came from, so they come through here instead of branching.
-   */
   function elementHandle(id: string): CanvasElementHandle | null {
     const shape = shapesById().get(id);
     if (shape) {
@@ -717,7 +600,6 @@ export function createCanvasController(
     }
     const stored = strokesById().get(id);
     if (!stored) return null;
-    // Mid-gesture the box and handles follow the preview, not the stored points.
     const preview = strokePreview;
     const previewed = preview?.strokes.find((item) => item.id === id);
     const stroke = previewed ?? stored;
@@ -733,18 +615,11 @@ export function createCanvasController(
           ? { ...bounds, x: bounds.x + preview.dx, y: bounds.y + preview.dy }
           : bounds,
       rotation: stroke.rotation ?? 0,
-      // Ink scales as part of a group whatever it is, but only a stamped
-      // primitive has a box worth grabbing on its own.
       transform: { move: true, resize: "box", rotate: stroke.kind === "shape" },
       handles: stroke.kind === "shape",
     };
   }
 
-  /**
-   * Built once with getters: the selectors below run every frame. It stays a
-   * separate object because that is the seam `canvas-selection.vitest.ts`
-   * drives the maths through.
-   */
   const selectionModel: SelectionContext = {
     get selectedIds() {
       return state.selectedIds;
@@ -761,13 +636,11 @@ export function createCanvasController(
   const selectedScalableSelection = () =>
     selection.selectedScalableSelection(selectionModel);
 
-  /** The single selected shape, when the selection is exactly one shape. */
   const selectedShape = () => {
     const element = selectedElement();
     return element?.kind === "shape" ? (shapesById().get(element.id) ?? null) : null;
   };
 
-  /** A box's corner handles, in screen space. */
   function cornerHandlesFor(bounds: Rect, rotation: number) {
     const frame = { ...bounds, rotation };
     return CORNER_HANDLES.map((handle) => ({
@@ -781,13 +654,8 @@ export function createCanvasController(
     }));
   }
 
-  /**
-   * Screen positions of a single element's corner handles. Empty for elements
-   * with no box handles (lines, whose points carry the geometry).
-   */
   function boxHandlePositions(element: CanvasElementHandle) {
     if (element.kind === "stroke") {
-      // A stamped ink primitive has a box; freehand ink is edited as points.
       if (!element.handles || !element.bounds) return [];
       return cornerHandlesFor(element.bounds, 0);
     }
@@ -799,34 +667,25 @@ export function createCanvasController(
     return cornerHandlesFor(shapeBounds(shape), shape.frame.rotation);
   }
 
-  /** The same four handles around a multi-element selection box. */
   function selectionHandlePositions(bounds: Rect) {
     return cornerHandlesFor(bounds, 0);
   }
 
-  // Custom-element tag of a shape that stays live DOM (a PDF viewer).
   function elementTagForShape(shape: CanvasShape): string | null {
     const tag = extensionManager.get(shape.type).render.tag;
     if (!tag || typeof customElements === "undefined" || !customElements.get(tag)) {
       return null;
     }
-    // While an extension edits inline, the host swaps in the editor supplied by
-    // that extension's active edit session.
     if (state.activeEditSession?.shapeId === shape.id) {
       return null;
     }
     return tag;
   }
 
-  // Inline style for a shape's <article> wrapper, driven by extension metadata
-  // rather than type-name checks. Font-resize types (text) auto-size to their
-  // content, so they set a font-size variable instead of a fixed box; types that
-  // paint their own visual (image) opt out of the card background.
   function articleStyle(shape: CanvasShape): Record<string, string> {
     return shapeArticleStyle(shape, extensionManager);
   }
 
-  // Sets the host-owned singleton slot for an extension-supplied editor.
   function beginEdit(session: CanvasEditSession) {
     if (state.activeEditSession?.shapeId === session.shapeId) return;
     stopActiveEdit();
@@ -836,8 +695,6 @@ export function createCanvasController(
 
   const extHost = extensionRuntime.host;
 
-  // Stable helpers/data handed to every element custom element via its
-  // `canvasContext` property. Per-shape reactive values flow through `shape`/`data`.
   const hostContext: CanvasElementContext = {
     t,
     spaceId: host.spaceId,
@@ -845,7 +702,6 @@ export function createCanvasController(
     updateData: (id, patch) => {
       const shape = shapesById().get(id);
       if (!shape || shape.locked) return;
-      // Text travels in the body the editor is bound to; the rest is properties.
       const { text: _text, ...properties } = patch;
       if (Object.keys(properties).length > 0) updateShapeData(id, properties);
       const fitted = extensionManager
@@ -886,7 +742,6 @@ export function createCanvasController(
         next.set(id, measured);
         state.intrinsicShapeSizes = next;
         renderScene();
-        // Only a client lays out text: a summary computed without it gets corrected.
         if (host.canEdit) {
           const bounds = summaryBounds(id);
           if (bounds) doc.sync.checkExtent(id, bounds);
@@ -914,13 +769,11 @@ export function createCanvasController(
 
   const isEditing = (shape: CanvasShape) => state.activeEditSession?.shapeId === shape.id;
 
-  // Live DOM: shapes WebGL cannot draw, plus the one being edited in place.
   const domShapes = () =>
     state.shapes.filter(
       (shape) => extensionManager.rendersInDom(shape) || isEditing(shape),
     );
 
-  // Shapes WebGL draws: everything not mounted as live DOM.
   const canvasShapes = () =>
     state.shapes.filter(
       (shape) =>
@@ -964,9 +817,6 @@ export function createCanvasController(
   const hasLockedStrokes = () => state.strokes.some((stroke) => stroke.locked);
 
   function canMoveUserScopedElement(authorId: string | undefined): boolean {
-    // `authorId` is an internal creation-time capability, not a user-facing
-    // canvas setting. Future cosmetic/sticker creators set it to the active
-    // user's id; every movement path below then honors that ownership.
     return !authorId || authorId === host.currentUserId;
   }
 
@@ -978,9 +828,6 @@ export function createCanvasController(
     return !stroke.locked && canMoveUserScopedElement(stroke.authorId);
   }
 
-  // Screen position of the unlock control: the element's top-right corner. A
-  // shape's box can be rotated and the control rides the rotated corner; ink
-  // bakes its rotation into its points, so its box is already axis-aligned.
   const hoveredLockedElementPosition = () => {
     const id = state.hoveredLockedElement;
     const element = id ? elementHandle(id) : null;
@@ -1001,13 +848,11 @@ export function createCanvasController(
     return elementHandle(id)?.locked === true;
   }
 
-  /** Replaces the selection with one element. */
   function selectOnly(id: string) {
     if (isElementLocked(id)) return;
     setSelection(new Set([id]));
   }
 
-  /** Adds or removes one element, leaving the rest of the selection alone. */
   function toggleSelection(id: string) {
     if (isElementLocked(id)) return;
     const next = new Set(state.selectedIds);
@@ -1020,7 +865,6 @@ export function createCanvasController(
     if (state.selectedIds.size > 0) setSelection(new Set());
   }
 
-  // Selection outlines are painted, so every change to the set needs a frame.
   function setSelection(ids: Set<string>) {
     state.selectedIds = ids;
     renderInk();
@@ -1033,7 +877,6 @@ export function createCanvasController(
     setSelection(next);
   }
 
-  /** Drops ids that no longer resolve, or that have since been locked. */
   function pruneSelection() {
     const next = new Set<string>();
     for (const id of state.selectedIds) {
@@ -1053,9 +896,6 @@ export function createCanvasController(
     );
   }
 
-  // Auto-sizing (font-resize) shapes report a measured box that the host caches;
-  // their persisted width/height is a placeholder, so geometry uses the cache.
-  // Every other type is sized by its stored box.
   function shapeBounds(shape: CanvasShape) {
     const frame =
       extensionManager.get(shape.type).behavior.transform.resize === "font"
@@ -1064,13 +904,9 @@ export function createCanvasController(
     return { ...frame, id: shape.id, type: shape.type };
   }
 
-  // Container extensions cascade drag/lock/marquee to their contents.
   function isContainerShape(shape: CanvasShape | undefined): boolean {
     return shapeIsContainer(shape, extensionManager);
   }
-
-  // Whether the host should preventDefault a shape's pointer interaction. Types
-  // whose whole body is a live editor (text) opt out so native focus/caret works.
 
   function shapeAabb(shape: CanvasShape): Rect {
     return rotatedShapeBounds(shapeBounds(shape));
@@ -1080,10 +916,6 @@ export function createCanvasController(
     return boundsOfPoints(stroke.points);
   }
 
-  /**
-   * The bbox a record's summary carries: the shape as laid out, a connector's
-   * route with its endpoints, a stroke's points with their width.
-   */
   function summaryBounds(id: string): BBox | null {
     const shape = shapesById().get(id);
     if (shape) {
@@ -1109,7 +941,6 @@ export function createCanvasController(
     ];
   }
 
-  /** Binds the ambient page origin and space id; the parsing itself is shared. */
   function toShape(
     id: string,
     source: CanvasSerializedShape | Record<string, unknown>,
@@ -1128,7 +959,6 @@ export function createCanvasController(
     return toCanvasStroke(id, source);
   }
 
-  /** Rebuilds the shapes from the store. A type no extension claims is left out, not deleted. */
   function syncShapesFromStore() {
     state.shapes = resolveShapes(
       doc
@@ -1147,9 +977,6 @@ export function createCanvasController(
 
     pruneSelection();
 
-    // Drop cached measured sizes for shapes that no longer exist (text elements
-    // report their intrinsic size via reportSize; the element can't clean up
-    // after itself once it's gone).
     if (state.intrinsicShapeSizes.size > 0) {
       const live = new Set(state.shapes.map((shape) => shape.id));
       let changed = false;
@@ -1164,11 +991,6 @@ export function createCanvasController(
     }
   }
 
-  /**
-   * Runs each type's `behavior.resolve` against the shapes as measured, so a
-   * connector's route follows what it joins. Derived shapes may join derived
-   * shapes, so a resolve sees only the unresolved ones.
-   */
   function resolveShapes(shapes: CanvasShape[]): CanvasShape[] {
     const byId = new Map(shapes.map((shape) => [shape.id, shape]));
     const lookup = (id: string) => {
@@ -1181,7 +1003,6 @@ export function createCanvasController(
     });
   }
 
-  /** What each stroke was decoded from; the same values give the same stroke. */
   const strokeSources = new WeakMap<
     CanvasStroke,
     { points: unknown; updatedAt: unknown }
@@ -1189,15 +1010,11 @@ export function createCanvasController(
 
   function syncStrokesFromStore() {
     const previous = new Map(state.strokes.map((stroke) => [stroke.id, stroke]));
-    // Unchanged strokes keep their object identity: `strokePointBounds` memoizes
-    // against it, and culling asks for those bounds on every frame.
     const next = doc
       .strokeEntries()
       .map((entry) => {
         const existing = previous.get(entry.id);
         const source = existing && strokeSources.get(existing);
-        // Every stroke write moves `updatedAt`; the points are compared as well
-        // because a gesture can rewrite them within one millisecond.
         if (
           source &&
           source.points === entry.points &&
@@ -1258,21 +1075,11 @@ export function createCanvasController(
   async function manualSave() {
     if (!isReady) return;
 
-    // A collaborative canvas is persisted server-side straight from the Yjs
-    // update stream (see scheduleYRoomDraftPersist in the realtime websocket
-    // handler): every local edit is already broadcast to the server, which
-    // serializes and stores it. PUTing the whole serialized snapshot from the
-    // client would just duplicate that work — and a large canvas is tens of MB,
-    // so echoing it on every edit stalled the single-threaded server for every
-    // connected client. So for a document-backed canvas we only reflect save
-    // status locally and let the server own persistence.
     if (host.documentId) {
       markSaved();
       return;
     }
 
-    // Legacy path: a canvas not yet backed by a document has no Yjs room, so it
-    // still needs an explicit create.
     state.saveState = "saving";
     dispatchSaveStatus();
     try {
@@ -1308,11 +1115,6 @@ export function createCanvasController(
     return screenPointIn(event, cachedViewportRect);
   }
 
-  /**
-   * A docked panel can move without resizing — the sidebar collapsing, another
-   * docked panel opening — and the resize observer does not see that. Refresh
-   * before a gesture starts so its first coordinates are against the real rect.
-   */
   function refreshViewportRect() {
     const rect = dom.viewport?.getBoundingClientRect();
     if (rect) cachedViewportRect = rect;
@@ -1320,22 +1122,10 @@ export function createCanvasController(
 
   const transform = () => buildTransform(state.camera, state.screen, FIT_REFERENCE);
 
-  // --- camera ----------------------------------------------------------------
-  // The canvas's entire scroll model; the viewport element never scrolls.
-
-  // Owned here rather than by the controller: only `fitInitialView` reads it,
-  // and it exists to make that call happen exactly once per document.
   let hasFitInitialView = false;
 
-  /**
-   * How much of the viewport's left edge the docked sidebar covers.
-   *
-   * Content is centred in the part the reader can actually see, not in the
-   * full viewport, or it sits half behind the sidebar.
-   */
   function reservedSidebarWidth(): number {
     if (typeof window === "undefined") return 0;
-    // Below the md breakpoint the sidebar is an overlay drawer and reserves no space.
     if (!window.matchMedia("(min-width: 768px)").matches) return 0;
     const rect = document.querySelector(".sidebar")?.getBoundingClientRect();
     return Math.max(0, rect?.right ?? 0);
@@ -1346,16 +1136,12 @@ export function createCanvasController(
     const scale = transform().scale;
     state.camera = {
       ...state.camera,
-      // Center within the unobscured part of the canvas, not behind the sidebar.
       centerX: bounds.x + bounds.width / 2 - inset / (2 * scale),
       centerY: bounds.y + bounds.height / 2,
     };
     invalidate();
   }
 
-  // --- presenting --------------------------------------------------------------
-
-  /** Frames in reading order: rows top to bottom, each left to right. */
   function slides(): CanvasShape[] {
     const frames = state.shapes.filter(
       (shape) => extensionManager.get(shape.type).behavior.container,
@@ -1396,7 +1182,6 @@ export function createCanvasController(
     stopActiveEdit();
     exitEditMode();
     clearSelection();
-    // Starts at the frame under the pointer, else the first.
     const pointer = localPointer;
     const selected = pointer
       ? slides().findIndex((frame) => pointInRotatedShape(pointer, frame.frame))
@@ -1430,19 +1215,16 @@ export function createCanvasController(
     return true;
   }
 
-  /** The server's document bounds, or null for an empty document or none known yet. */
   function documentContentBounds(): BBox | null {
     const bounds = documentBounds;
     return bounds && (bounds[2] > bounds[0] || bounds[3] > bounds[1]) ? bounds : null;
   }
 
-  /** Loads the objects around what the viewport shows, and lets go of those far away. */
   function loadViewport() {
     const rect = worldViewportBounds(state.camera, state.screen, FIT_REFERENCE);
     doc.sync.setViewport([rect.x, rect.y, rect.x + rect.width, rect.y + rect.height]);
   }
 
-  /** The world box around the selection, or null when nothing is selected. */
   function selectionContentBounds(): BBox | null {
     let box: BBox | null = null;
     for (const id of state.selectedIds) {
@@ -1461,22 +1243,17 @@ export function createCanvasController(
   }
 
   function fitView(maxZoom = 5) {
-    // Accumulated rather than spread into Math.min/max: a freehand stroke can
-    // carry tens of thousands of points, which overflows the argument stack.
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
     let maxX = Number.NEGATIVE_INFINITY;
     let maxY = Number.NEGATIVE_INFINITY;
     let hasContent = false;
 
-    // A selection is what the viewer is looking at; the whole canvas is the
-    // fallback when there is none.
     const selected = selectionContentBounds();
     if (selected) {
       [minX, minY, maxX, maxY] = selected;
       hasContent = true;
     } else {
-      // The client holds only the objects around its view; the document's extent is the server's.
       const known = documentContentBounds();
       if (known) {
         [minX, minY, maxX, maxY] = known;
@@ -1509,7 +1286,6 @@ export function createCanvasController(
     );
 
     if (!hasContent) {
-      // Center the world origin within the visible region (right of the nav).
       state.camera = { centerX: -inset / (2 * baseScale), centerY: 0, zoom: 1 };
       invalidate();
       return;
@@ -1517,15 +1293,12 @@ export function createCanvasController(
 
     const width = Math.max(1, maxX - minX + 160);
     const height = Math.max(1, maxY - minY + 160);
-    // Fit the content into the visible width, not the full (occluded) viewport.
     const availableWidth = Math.max(1, state.screen.width - inset);
     const fitScale = Math.min(availableWidth / width, state.screen.height / height);
     const zoom = Math.max(0.25, Math.min(maxZoom, fitScale / baseScale));
     const appliedScale = baseScale * zoom;
 
     state.camera = {
-      // Shift the camera left by half the inset so the content centers in the
-      // visible region rather than the full viewport.
       centerX: (minX + maxX) / 2 - inset / (2 * appliedScale),
       centerY: (minY + maxY) / 2,
       zoom,
@@ -1533,12 +1306,6 @@ export function createCanvasController(
     invalidate();
   }
 
-  /**
-   * Frame the document the first time it has content, and never again.
-   *
-   * Content can arrive before or after the viewport is measured, so both the
-   * Yjs sync and mount call this and whichever is second does the work.
-   */
   function fitInitialView(isInitialContent: boolean) {
     if (hasFitInitialView || !isReady) return;
     if (
@@ -1549,16 +1316,9 @@ export function createCanvasController(
       return;
     }
     hasFitInitialView = true;
-    // Frame the content but never magnify past 100% on load.
     if (isInitialContent) fitView(1);
   }
 
-  /**
-   * Bring a shape revealed by the browser's own find-in-page into view.
-   *
-   * Shapes are marked `hidden=until-found` so native find can reach their text.
-   */
-  // The shape a find-in-page match revealed, outlined while it fades out.
   let foundShape: { id: string; at: number } | null = null;
   const FOUND_FADE_MS = 1500;
 
@@ -1607,24 +1367,13 @@ export function createCanvasController(
     foundShape = { id: shape.id, at: performance.now() };
     scheduleInkRender();
 
-    // The browser removes hidden=until-found after beforematch. Restore the
-    // marker once it has finished revealing this match so advancing to another
-    // result in the same shape emits beforematch again.
     requestAnimationFrame(() => {
       if (article.isConnected) article.setAttribute("hidden", "until-found");
-      // Native find may try to scroll the overflow-hidden viewport as well as
-      // revealing the match. Camera state is the canvas's only scroll model.
       dom.viewport?.scrollTo(0, 0);
     });
   }
 
   const fitInitialViewIfNeeded = fitInitialView;
-
-  // --- clipboard -------------------------------------------------------------
-  // Copy, cut and paste are document I/O: they convert between shapes and an
-  // external representation, and every change goes through the Yjs document.
-  // Native clipboard events are synchronous and fire on `window`, so the window
-  // handlers below pass the event straight in.
 
   async function pasteFromContextMenu() {
     const insertAt = contextMenuInsertWorld.current ?? insertionPointFromEvent();
@@ -1643,8 +1392,6 @@ export function createCanvasController(
       files: [] as unknown as FileList,
       items: [] as unknown as DataTransferItemList,
       types: [CANVAS_CLIPBOARD_MIME, "text/html", "text/plain"],
-      // Only the four members the paste path reads; a real DataTransfer cannot be
-      // constructed with content.
     } as unknown as DataTransfer;
     routeExtensionInput(
       "paste",
@@ -1678,8 +1425,6 @@ export function createCanvasController(
 
   function selectedCanvasClipboard(): CanvasClipboard | null {
     const selection = collectSelection();
-    // The HTML flavor names the resized variant the canvas is showing, so a
-    // paste into a document loads those bytes instead of the full-size original.
     const imageSrc: Record<string, string> = {};
     for (const shape of selection.shapes) {
       if (shape.type !== "image") continue;
@@ -1696,9 +1441,6 @@ export function createCanvasController(
     return createCanvasClipboard(selection, imageSrc);
   }
 
-  /** True when the user has a real text selection (let the browser copy that instead). */
-  // Native clipboard events are synchronous and land in the system clipboard, so
-  // copies work across documents, canvases, tabs, and spaces.
   function handleCopy(event: ClipboardEvent) {
     if (hasActiveTextSelection(event)) return;
     const payload = selectedCanvasClipboard();
@@ -1767,10 +1509,6 @@ export function createCanvasController(
     deleteSelection();
   }
 
-  /**
-   * Recreates clipboard shapes/strokes with fresh ids, translated so the group's
-   * top-left lands at the insertion point. One transaction = one undo step.
-   */
   function pasteCanvasClipboard(
     payload: CanvasClipboard,
     at: { x: number; y: number },
@@ -1815,11 +1553,8 @@ export function createCanvasController(
             y: Math.round(shape.frame.y + dy),
           },
           data: { ...rebound.data, ...moved },
-          // A pasted personal element belongs to the person who pasted it,
-          // never the author of the source clipboard item.
           authorId: shape.authorId ? host.currentUserId : undefined,
           updatedAt: now,
-          // On top of everything, in the order they were copied.
           z: now + index,
         });
       });
@@ -1903,12 +1638,6 @@ export function createCanvasController(
     routeExtensionInput("paste", event, event.clipboardData, insertionPointFromEvent());
   }
 
-  // The canvas moves shapes by transforming the viewport, which fires no
-  // scroll/resize event — so the fixed-position formatting toolbar won't follow
-  // on its own. Re-anchor it after each transform is painted, so the editor DOM
-  // reflects the new position when we read its coords.
-  // Panning (middle/right-drag) shows the grabbing hand; otherwise the canvas uses
-  // a local colored cursor that matches the color broadcast to collaborators.
   const viewportCursor = () => {
     if (state.isPanning) return "grabbing";
     if (state.editMode) return state.editMode.cursor ?? "crosshair";
@@ -1923,9 +1652,6 @@ export function createCanvasController(
     return viewportWorldToScreen(point.x, point.y, transform());
   }
 
-  // Cached CSS variable values — read once at mount and on theme change.
-  // getComputedStyle().getPropertyValue() forces a style recalc so we must
-  // not call it per-frame.
   let cssGridMajor = "rgba(15, 23, 42, 0.13)";
   let cssGridMinor = "rgba(15, 23, 42, 0.07)";
   let cssInkColor = FREEHAND_STYLE.color;
@@ -1963,11 +1689,6 @@ export function createCanvasController(
     return cssInkColor;
   }
 
-  /**
-   * The strokes as the user currently sees them: stored geometry, with anything
-   * under an in-flight gesture swapped for its preview. A move is an offset at
-   * paint time, so dragging strokes never re-tessellates them.
-   */
   function renderedInk(): { strokes: CanvasStroke[]; moved: InkOffset | null } {
     const preview = strokePreview;
     if (!preview) return { strokes: state.strokes, moved: null };
@@ -2008,15 +1729,12 @@ export function createCanvasController(
     };
   };
 
-  // One context renders both passes; it is created on the first frame, once the
-  // canvases exist, and rebuilt from scratch after a context loss.
   let gpu: CanvasGpu | null = null;
   function gpuView() {
     gpu ??= createCanvasGpu(renderInk, true);
     return gpu.lost ? null : gpu;
   }
 
-  // The scene: everything below the transformed DOM world.
   function renderScene() {
     const canvas = dom.scene;
     const target = canvas ? gpuView() : null;
@@ -2032,7 +1750,6 @@ export function createCanvasController(
     });
     const visible = worldViewportBounds(state.camera, state.screen, FIT_REFERENCE, 64);
     renderContent(target, helpers, visible, renderScene);
-    // After the content, so a shape overlapping a section never covers its title row.
     for (const shape of state.presenting ? [] : canvasShapes()) {
       const chrome = extensionManager.get(shape.type).render.chrome;
       if (chrome && rectsIntersect(visible, shapeAabb(shape)))
@@ -2042,7 +1759,6 @@ export function createCanvasController(
     presentPass(target, canvas);
   }
 
-  /** Shapes, tiles and ink: everything a scene or an export shows. */
   function renderContent(
     target: CanvasGpu,
     helpers: CanvasPaintHelpers,
@@ -2056,10 +1772,6 @@ export function createCanvasController(
     drawStrokes(target, ink.strokes, defaultInkColor(), ink.moved);
   }
 
-  /**
-   * Renders a world region into its own context and downloads it. Repaints
-   * until images and processors have settled, so nothing exports half-loaded.
-   */
   async function exportRegion(options: CanvasExportOptions) {
     const { region, scale } = options;
     const width = Math.round(region.width * scale);
@@ -2124,18 +1836,12 @@ export function createCanvasController(
     }
   }
 
-  /**
-   * The overlay above the DOM world: the stroke under the pen, snap guides and
-   * selection outlines — an outline around a card must not be covered by it.
-   */
   let overlayPainted = false;
   function renderOverlay() {
     const canvas = dom.overlay;
     const target = canvas ? gpuView() : null;
     if (!canvas || !target) return;
 
-    // Most frames have nothing above the DOM world; skipping the pass spares the
-    // GPU a full-screen multisampled clear and resolve.
     const selection = selectionSnapshot();
     const empty =
       !activeFreehandStroke &&
@@ -2182,7 +1888,6 @@ export function createCanvasController(
     presentPass(target, canvas);
   }
 
-  /** The lone selected shape's own grab points, and what a gesture would attach to. */
   function drawPointHandles(target: CanvasGpu) {
     const accent = parseColor("#2563eb");
     const highlighted = state.targetHighlight && shapesById().get(state.targetHighlight);
@@ -2220,7 +1925,6 @@ export function createCanvasController(
     }
   }
 
-  /** A drag-to-create box: dashed, with its size in a pill above the end corner. */
   function drawDraft(target: CanvasGpu, rect: Rect) {
     const { scale, dx, dy } = transform();
     const screen = {
@@ -2251,10 +1955,6 @@ export function createCanvasController(
     );
   }
 
-  /**
-   * Shapes that paint from cached tiles. `refresh` decides for itself whether the
-   * zoom moved far enough to re-rasterize; the engine cannot know.
-   */
   function renderTileShapes(target: CanvasGpu, visible: Rect, refresh: () => void) {
     const view: CanvasTileView = {
       scale: target.view.transform.scale,
@@ -2294,7 +1994,6 @@ export function createCanvasController(
     ]);
   }
 
-  // Theme colours painters ask for, resolved once per theme.
   const themeColors = new Map<string, string>();
   function themeColor(property: string): string {
     let color = themeColors.get(property);
@@ -2307,7 +2006,6 @@ export function createCanvasController(
     return color;
   }
 
-  // Animated painters (video, GIFs, a spinning model) ask for the next frame.
   let sceneFrameId: number | null = null;
   function requestSceneFrame() {
     if (sceneFrameId !== null) return;
@@ -2317,7 +2015,6 @@ export function createCanvasController(
     });
   }
 
-  // A late asset (font, image, preview) can change sizes and handles too.
   function repaint() {
     renderInk();
     invalidate();
@@ -2337,7 +2034,6 @@ export function createCanvasController(
       invalidate: options.invalidate,
       requestFrame: requestSceneFrame,
       color: themeColor,
-      // Painting must not write the document mid-frame.
       reportSize: (id, size) => queueMicrotask(() => hostContext.reportSize(id, size)),
       t,
       chromeTextColor: cssChromeText,
@@ -2353,8 +2049,6 @@ export function createCanvasController(
     };
   }
 
-  // In z-order, culled to the viewport with room for chrome drawn outside a
-  // frame, such as a section's title.
   function renderShapes(
     target: CanvasGpu,
     helpers: CanvasPaintHelpers,
@@ -2369,7 +2063,6 @@ export function createCanvasController(
     }
   }
 
-  /** Runs `paint` cut to the shape's clipping containers, if any hold it. */
   function clipped(
     target: CanvasGpu,
     shape: CanvasShape,
@@ -2394,8 +2087,6 @@ export function createCanvasController(
     );
   }
 
-  // Input events outrun frames; their repaints coalesce onto one per frame. A
-  // frame that already painted (a camera change) passes it on to the next.
   let inkRafId: number | null = null;
   let inkDirty = false;
   let paintedAt = 0;
@@ -2490,7 +2181,6 @@ export function createCanvasController(
     returnAccessibleFocus(session.shapeId);
   }
 
-  // Insertion/engine services the tool extensions (draw/shape/create) drive.
   const canvasToolContext: CanvasToolContext = {
     penColor: () => state.penColor,
     property: <T extends CanvasToolPropertyValue>(id: string) =>
@@ -2583,7 +2273,6 @@ export function createCanvasController(
 
   function addShape(type: CanvasShapeType, at: CanvasPoint, size?: CanvasSize) {
     const extension = extensionManager.get(type);
-    // The active swatch (if the type has a palette) feeds the factory; text has none.
     const created = extension.creation?.create(at, { color: state.activeColors[type] });
     if (!created) return;
     const { minSize } = extension.defaults;
@@ -2603,8 +2292,6 @@ export function createCanvasController(
     selectOnly(shape.id);
     state.activeTool = "select";
 
-    // Enter edit mode per the extension: a canvas-painted title overlay, or the
-    // element's own rich-text editor.
     if (extension.creation?.editOnCreate === "chrome") {
       extension.events?.editChrome?.(shape, extHost);
     } else if (extension.creation?.editOnCreate === "element") {
@@ -2620,10 +2307,6 @@ export function createCanvasController(
     );
   }
 
-  /**
-   * The world rect `shape` is cut to, or null when no clipping container holds
-   * it. An empty overlap of nested clips collapses to a zero-size rect.
-   */
   function clipRectFor(
     shape: CanvasShape,
     containers: readonly CanvasShape[] = clippingContainers(),
@@ -2709,20 +2392,14 @@ export function createCanvasController(
     doc.setStrokePoints(id, points, rotation);
   }
 
-  // Sets the swatch used by the active creation tool. This deliberately does not
-  // affect a selected shape: tool defaults and selected-element properties are
-  // rendered in separate toolbars.
   function setActiveElementColor(type: CanvasShapeType, color: string) {
     state.activeColors = { ...state.activeColors, [type]: color };
   }
 
-  /** The element a resize/rotate drag is acting on, if either is in progress. */
   function draggingElementId(): string | undefined {
     return dragState && "elementId" in dragState ? dragState.elementId : undefined;
   }
 
-  // Recolors only the selected shape. Creation defaults remain owned by the
-  // active-tool toolbar.
   function setSelectedElementColor(type: CanvasShapeType, color: string) {
     const shape = selectedShape();
     if (shape?.type === type) updateShapeStyle(shape.id, { color });
@@ -2731,12 +2408,10 @@ export function createCanvasController(
   function toolPropertyValue(tool: CanvasToolId, id: string): CanvasToolPropertyValue {
     const current = state.toolProperties[tool]?.[id];
     if (current !== undefined) return current;
-    // A tool registered after state was seeded still answers with its default.
     const declared = extensionManager.toolProperties(tool).find((p) => p.id === id);
     return declared?.default ?? "";
   }
 
-  /** Controls the active tool contributes to the properties bar. */
   const activeToolProperties = () => extensionManager.toolProperties(state.activeTool);
 
   function setToolProperty(id: string, value: CanvasToolPropertyValue) {
@@ -2839,8 +2514,6 @@ export function createCanvasController(
       else if (strokesById().has(id)) strokeIds.add(id);
     }
 
-    // A container cascades locking to everything inside its bounds, including
-    // elements already locked or user-scoped to someone else.
     for (const id of state.selectedIds) {
       const container = shapesById().get(id);
       if (!isContainerShape(container) || !container) continue;
@@ -2862,11 +2535,6 @@ export function createCanvasController(
     state.hoveredLockedElement = null;
   }
 
-  /**
-   * Selects the contents of the innermost section under the pointer, or
-   * everything when there is none or its contents are already selected.
-   */
-  /** Every object is loaded first: the client holds only those around its view. */
   function selectAll() {
     void doc.sync
       .loadAll()
@@ -2916,10 +2584,6 @@ export function createCanvasController(
     clearSelection();
   }
 
-  /**
-   * The selected elements a tidy-up lays out, or null for fewer than two. A
-   * selected section's contents ride along with it rather than being laid out.
-   */
   function tidyItems() {
     if (state.selectedIds.size < 2) return null;
     const riders = new Set<string>();
@@ -2953,7 +2617,6 @@ export function createCanvasController(
     translateStroke(id, stroke.points, dx, dy);
   }
 
-  /** Moves a shape from where `original` had it; data-shaped geometry goes through `reshape`. */
   function translateShape(original: CanvasShape, dx: number, dy: number) {
     const reshape = extensionManager.get(original.type).behavior.reshape;
     if (!reshape) {
@@ -2970,7 +2633,6 @@ export function createCanvasController(
     );
   }
 
-  /** Rearranges the selection into non-overlapping rows. */
   function tidySelection() {
     const items = tidyItems();
     if (!items) return;
@@ -2986,17 +2648,12 @@ export function createCanvasController(
     });
   }
 
-  /** Screen point above the middle of a multi-selection, for its toolbar. */
   function selectionToolbarPosition() {
     const bounds = selectedGroupBounds();
     if (!bounds) return null;
     return worldToScreen({ x: bounds.x + bounds.width / 2, y: bounds.y });
   }
 
-  // Snapshots the start positions of everything that should move with a shape
-  // drag: the whole current selection, plus the contents of any selected
-  // section. Strokes are deduped against section contents so a stroke that is
-  // both selected and inside a dragged section only moves once.
   function buildElementDragState(
     event: PointerEvent,
   ): Extract<DragState, { type: "shape" }> {
@@ -3046,7 +2703,6 @@ export function createCanvasController(
     renderInk();
   }
 
-  /** Replacement geometry, for the gestures that reshape a stroke. */
   function updateStrokeTransformInteraction(transformedStrokes: CanvasStroke[]) {
     if (!strokePreview) return;
     strokePreview = { strokes: transformedStrokes, dx: 0, dy: 0, changed: true };
@@ -3054,7 +2710,6 @@ export function createCanvasController(
     invalidate();
   }
 
-  /** A plain move, which leaves the captured geometry alone. */
   function offsetStrokeTransformInteraction(dx: number, dy: number) {
     if (!strokePreview) return;
     strokePreview = { ...strokePreview, dx, dy, changed: true };
@@ -3085,15 +2740,12 @@ export function createCanvasController(
       return;
     }
 
-    // Shift toggles membership and does not begin a drag.
     event.preventDefault();
     if (event.shiftKey) {
       toggleSelection(shape.id);
       return;
     }
 
-    // Clicking a shape outside the current selection collapses to just it;
-    // clicking one already inside keeps the selection so the whole group drags.
     if (!state.selectedIds.has(shape.id)) {
       selectOnly(shape.id);
     }
@@ -3113,7 +2765,6 @@ export function createCanvasController(
   ) {
     if (event.button !== 0 || !canMoveShape(shape)) return;
     selectOnly(shape.id);
-    // Text auto-sizes to its content, so drive off its measured box.
     const bounds = shapeBounds(shape);
     const transform = extensionManager.get(shape.type).behavior.transform;
     const usesIntrinsicScale = transform?.resize === "font";
@@ -3183,8 +2834,6 @@ export function createCanvasController(
       type: "selection-scale",
       pointerId: event.pointerId,
       handle,
-      // Scaling from a corner keeps the opposite corner still; an edge keeps the
-      // opposite edge still and the other axis centred.
       anchor: {
         x:
           handle.x === 1
@@ -3200,7 +2849,6 @@ export function createCanvasController(
               : bounds.y + bounds.height / 2,
       },
       startBounds: { ...bounds },
-      // Keep every selected item above its own supported minimum size.
       minimumScale,
       shapes: shapes.map((shape) => ({
         id: shape.id,
@@ -3220,7 +2868,6 @@ export function createCanvasController(
     event.preventDefault();
   }
 
-  /** Starts a rotate on whichever store the element lives in. */
   function startRotation(element: CanvasElementHandle, event: PointerEvent) {
     refreshViewportRect();
     const stroke = strokesById().get(element.id);
@@ -3229,7 +2876,6 @@ export function createCanvasController(
     if (shape) startShapeRotation(shape, event);
   }
 
-  /** Starts a resize on whichever store the element lives in. */
   function startResize(
     element: CanvasElementHandle,
     event: PointerEvent,
@@ -3281,8 +2927,6 @@ export function createCanvasController(
       pointerId: event.pointerId,
       elementId: stroke.id,
       handle,
-      // Ink has no declared minimum; this keeps a stroke grabbable after it has
-      // been scaled all the way down.
       minSize: { width: 32, height: 32 },
       initial: { ...bounds, rotation: 0 },
       target: { store: "stroke", initialPoints: stroke.points.map(cloneFreehandPoint) },
@@ -3340,9 +2984,6 @@ export function createCanvasController(
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }
 
-  // Recomputes the selection from the marquee rectangle. Sections must be fully
-  // enclosed to be picked up (a marquee inside a big section selects its
-  // contents, not the section); every other shape selects on intersection.
   function applyMarqueeSelection(
     drag: Extract<DragState, { type: "marquee" }>,
     rect: Rect,
@@ -3381,8 +3022,6 @@ export function createCanvasController(
     setSelection(ids);
   }
 
-  // Shared geometry the canvas-painted extensions' hitTest hooks need. The host
-  // keeps the z-order (below) and calls ext.hitTest per shape.
   const hitTestHelpers: CanvasHitTestHelpers = {
     worldToScreen: (point) => worldToScreen(point),
     t,
@@ -3390,14 +3029,10 @@ export function createCanvasController(
     chromeSize: elementChromeSize,
   };
 
-  // WebGL-drawn shapes, topmost first, via each shape's own hitTest hook (a
-  // rotated-box "body" without one). A null region is click-through, like a
-  // section's interior.
   function hitTestShape(
     worldPoint: CanvasPoint,
   ): { shape: CanvasShape; region: string } | null {
     const shapes = canvasShapes();
-    // Chrome is painted above every shape, so it is hit first.
     for (let i = shapes.length - 1; i >= 0; i--) {
       const shape = shapes[i];
       const region = extensionManager
@@ -3421,7 +3056,6 @@ export function createCanvasController(
     return null;
   }
 
-  // A press on a shape that has not moved yet: released in place, it is a click.
   let pendingClick: { shape: CanvasShape; region: string; local: CanvasPoint } | null =
     null;
 
@@ -3461,7 +3095,6 @@ export function createCanvasController(
     }
   }
 
-  // Fires the pending click when its press ends without having dragged.
   function releasePress(event: PointerEvent) {
     const press = pendingClick;
     pendingClick = null;
@@ -3472,7 +3105,6 @@ export function createCanvasController(
     renderScene();
   }
 
-  // Cursor and region under the pointer, from the extension that drew it.
   function hoverAt(worldPoint: CanvasPoint): {
     cursor: string | null;
     region: { shapeId: string; region: string } | null;
@@ -3490,7 +3122,6 @@ export function createCanvasController(
     };
   }
 
-  // Repaints only when the hovered region changes, which chrome styles by.
   function setHoverRegion(region: { shapeId: string; region: string } | null) {
     const current = state.hoverRegion;
     if (current?.shapeId === region?.shapeId && current?.region === region?.region)
@@ -3499,7 +3130,6 @@ export function createCanvasController(
     renderScene();
   }
 
-  /** Text the browser's find-in-page sees for painted shapes. */
   function findableShapes() {
     return canvasShapes().map((shape) => {
       const data = shape.data;
@@ -3507,7 +3137,6 @@ export function createCanvasController(
         .filter((value): value is string => typeof value === "string" && value !== "")
         .join(" ");
       const bounds = shapeBounds(shape);
-      // Laid over the painted shape, so a match reveals the right spot.
       const style = {
         left: `${bounds.x}px`,
         top: `${bounds.y}px`,
@@ -3518,10 +3147,6 @@ export function createCanvasController(
       return { id: shape.id, text, style };
     });
   }
-
-  // --- accessibility tree ---------------------------------------------------
-  // Painted elements have no DOM, so the template gives the scene canvas a tree
-  // of plain items as fallback content. Rebuilt only when the elements change.
 
   let accessibility: { key: readonly unknown[]; tree: CanvasAccessibleNode[] } | null =
     null;
@@ -3561,7 +3186,6 @@ export function createCanvasController(
   const accessibleIds = () =>
     flattenAccessibilityTree(accessibilityTree()).map((node) => node.id);
 
-  /** The one item in the tab order: the focused one, else the selection, else the first. */
   function accessibleTabStop(): string | null {
     const ids = accessibleIds();
     const focused = state.accessibleFocusId;
@@ -3569,7 +3193,6 @@ export function createCanvasController(
     return ids.find((id) => state.selectedIds.has(id)) ?? ids[0] ?? null;
   }
 
-  // Set when the keyboard moved focus; DOM focus follows after the next render.
   let pullAccessibleFocus = false;
 
   function focusAccessibleElement(id: string, extendSelection: boolean) {
@@ -3586,7 +3209,6 @@ export function createCanvasController(
     if (!rectContains(visible, bounds)) moveToBounds(bounds);
   }
 
-  // An edit ending inside the focused element hands focus back to its item.
   function returnAccessibleFocus(id: string) {
     if (state.accessibleFocusId === id) pullAccessibleFocus = true;
   }
@@ -3595,7 +3217,6 @@ export function createCanvasController(
     const id = state.accessibleFocusId;
     if (!pullAccessibleFocus || !id) return;
     pullAccessibleFocus = false;
-    // Never steal focus from something outside the canvas.
     const active = document.activeElement;
     if (active !== document.body && !dom.viewport?.contains(active)) return;
     const item = dom.scene?.querySelector<HTMLElement>(
@@ -3605,7 +3226,6 @@ export function createCanvasController(
     item.focus({ preventScroll: true });
   }
 
-  /** Opens an element's editor, as a press or a double-click on its title would. */
   function editElement(id: string) {
     const shape = shapesById().get(id);
     if (!shape || shape.locked || !host.canEdit) return;
@@ -3621,7 +3241,6 @@ export function createCanvasController(
     if (id) state.accessibleFocusId = id;
   }
 
-  // Arrows on the canvas itself, after a click, step into the tree at the selection.
   function handleViewportKey(event: KeyboardEvent) {
     if (event.target !== dom.viewport || !event.key.startsWith("Arrow")) return;
     const id = accessibleTabStop();
@@ -3640,7 +3259,6 @@ export function createCanvasController(
     } else if (event.key === " ") {
       toggleSelection(id);
     } else if (event.key === "Delete" || event.key === "Backspace") {
-      // Focus moves on to whatever takes the deleted item's place.
       const index = accessibleIds().indexOf(id);
       deleteSelection();
       const remaining = accessibleIds();
@@ -3654,8 +3272,6 @@ export function createCanvasController(
     }
     event.preventDefault();
   }
-
-  // --- edit modes ---------------------------------------------------------
 
   function beginEditMode(shapeId: string, mode: CanvasEditMode) {
     if (shapesById().get(shapeId)?.locked) return null;
@@ -3704,7 +3320,6 @@ export function createCanvasController(
     renderOverlay();
   }
 
-  /** A pointer in the edited shape's own space: 0..1 across the frame. */
   function editPointer(
     shape: CanvasShape,
     world: CanvasPoint,
@@ -3743,7 +3358,6 @@ export function createCanvasController(
     event.preventDefault();
   }
 
-  /** Paints an edit mode's overlay over its shape, in the overlay pass only. */
   function drawEditOverlay(
     target: CanvasGpu,
     active: NonNullable<typeof state.editMode>,
@@ -3758,7 +3372,6 @@ export function createCanvasController(
         y: point.y * bounds.height,
       });
     const screen = (point: CanvasLocalPoint) => worldToScreen(world(point));
-    // Local lengths are fractions of the frame width.
     const pixels = (value: number, unit: "local" | "screen" = "local") =>
       unit === "screen" ? value : value * bounds.width * scale;
     const paint = (item: { fill?: string; stroke?: string; strokeWidth?: number }) => ({
@@ -3768,8 +3381,6 @@ export function createCanvasController(
     });
     for (const item of active.overlay) {
       if (item.kind === "path") {
-        // Ink is drawn in world units and covers each pixel once, so a
-        // translucent brush preview does not darken where it overlaps itself.
         const width = pixels(item.width, item.unit) / scale;
         const stroke = {
           points: item.points.map((point) => ({ ...world(point), width })),
@@ -3806,7 +3417,6 @@ export function createCanvasController(
     }
   }
 
-  /** Ends the painted text edit, applying it unless cancelled; safe to call twice. */
   function finishTextEdit(commit: boolean) {
     const edit = state.textEdit;
     if (!edit) return;
@@ -3819,15 +3429,12 @@ export function createCanvasController(
   function handleViewportPointerDown(event: PointerEvent) {
     refreshViewportRect();
     if (event.pointerType === "touch" && !event.isPrimary) return;
-    // A click while presenting advances, like a clicker; nothing is editable.
     if (state.presenting) {
       if (event.button === 0) showSlide(state.presenting.index + 1);
       event.preventDefault();
       return;
     }
 
-    // Dismiss context menu on any tap outside of it (the menu itself stops
-    // propagation with @pointerdown.stop so taps inside it don't reach here).
     state.menu = null;
     if (state.contextMenuPos) {
       state.contextMenuPos = null;
@@ -3835,11 +3442,6 @@ export function createCanvasController(
       return;
     }
 
-    // The handlers below call preventDefault(), which suppresses the browser's
-    // default focus shift — so without this the canvas never holds focus and
-    // copy/cut/paste events are never dispatched to it. Shape/text pointerdowns
-    // use @pointerdown.stop, so this only fires for empty-canvas/stroke clicks
-    // and won't pull focus out of a text shape being edited.
     dom.viewport?.focus({ preventScroll: true });
 
     const point = screenPoint(event);
@@ -3867,17 +3469,11 @@ export function createCanvasController(
           event.preventDefault();
           return;
         }
-        // Match regular shapes: Shift only changes selection membership, while
-        // a normal pointerdown selects the stroke and starts a drag for the
-        // current stroke selection.
         if (additive) {
           toggleSelection(hitStroke);
           event.preventDefault();
           return;
         }
-        // Grabbing a stroke that's already part of the selection keeps the whole
-        // group (including any selected shapes/text) so it all drags together;
-        // grabbing an unselected stroke collapses to just it.
         if (!state.selectedIds.has(hitStroke)) {
           selectOnly(hitStroke);
         }
@@ -3900,8 +3496,6 @@ export function createCanvasController(
         return;
       }
 
-      // Empty space: touch leaves panning/zooming to the two-finger gesture
-      // handler; mouse/pen drag-selects with a marquee.
       if (event.pointerType === "touch") {
         if (!additive) clearSelection();
         return;
@@ -3910,8 +3504,6 @@ export function createCanvasController(
       return;
     }
 
-    // Non-select tools (draw / shape / text / section) dispatch to their tool
-    // extension.
     extensionManager
       .tool(state.activeTool)
       ?.onPointerDown(screenToWorld(point), event, canvasToolContext);
@@ -3920,8 +3512,6 @@ export function createCanvasController(
 
   function handleViewportDoubleClick(event: MouseEvent) {
     refreshViewportRect();
-    // A double-click is an empty-canvas shortcut for text. A section title is
-    // the exception: it opens that title for editing.
     if (state.activeTool === "draw") return;
 
     const point = screenPoint(event);
@@ -3956,9 +3546,6 @@ export function createCanvasController(
     if (type) addShape(type, worldPoint);
   }
 
-  // World-space bounding box of everything moving in a shape drag, at its
-  // starting position. Stroke point extents are included so freehand selections
-  // snap by their drawn bounds too.
   function movingGroupBounds(
     drag: Extract<DragState, { type: "shape" }>,
   ): WorldRect | null {
@@ -3977,7 +3564,6 @@ export function createCanvasController(
     return unionBounds(boxes);
   }
 
-  /** Binds the drag's moving group and the shapes it can snap against. */
   function snapDragOffset(
     drag: Extract<DragState, { type: "shape" }>,
     dx: number,
@@ -4084,7 +3670,6 @@ export function createCanvasController(
     }
 
     const drag = dragState;
-    // A gesture is previewed locally and written once, when the pointer is released.
     if (drag.type !== "pan" && drag.type !== "marquee") doc.store.beginGesture();
     dragBehavior(drag).move(drag, {
       event,
@@ -4095,27 +3680,14 @@ export function createCanvasController(
 
   type DragMove = {
     event: PointerEvent;
-    /** Pointer in viewport pixels. */
     screen: { x: number; y: number };
-    /** The same point in world coordinates. */
     world: { x: number; y: number };
   };
 
-  /**
-   * What one kind of drag does, in one place.
-   *
-   * A drag used to be spelled out four times — in the `DragState` union, in its
-   * `startX`, in a branch of `handlePointerMove`, and again in the commit and
-   * cancel paths — several hundred lines apart, so adding a gesture meant
-   * finding all four. Here a gesture is a `DragState` variant and one entry.
-   */
   type DragBehavior<S> = {
     move: (drag: S, at: DragMove) => void;
-    /** Applied when the pointer is released. */
     commit?: (drag: S) => void;
-    /** Puts back what the gesture changed. Present only where Escape aborts it. */
     revert?: (drag: S) => void;
-    /** Runs however the gesture ended, before `dragState` is cleared. */
     end?: (drag: S) => void;
   };
 
@@ -4159,8 +3731,6 @@ export function createCanvasController(
 
     shape: {
       move(drag, { event, world }) {
-        // A few pixels of travel (in screen space) promotes this from a click to
-        // a drag, so a click on a document card opens it instead of nudging it.
         if (
           !dragMoved &&
           Math.hypot(world.x - drag.startPointer.x, world.y - drag.startPointer.y) *
@@ -4183,15 +3753,11 @@ export function createCanvasController(
           }
         });
         offsetStrokeTransformInteraction(dx, dy);
-        // Yjs shape edits don't trigger an ink redraw, so guides won't appear
-        // without this explicit render.
         scheduleInkRender();
       },
       commit(drag) {
         const preview = takeStrokePreview();
         if (!preview) return;
-        // Only the strokes this drag captured move; `state.strokes` would sweep
-        // up every stroke on the canvas.
         doc.transact(() => {
           for (const stroke of drag.strokes) {
             translateStroke(stroke.id, stroke.points, preview.dx, preview.dy);
@@ -4234,9 +3800,6 @@ export function createCanvasController(
         const shape = shapesById().get(drag.elementId);
         if (!shape || !canMoveShape(shape)) return;
         if (drag.target.mode === "font") {
-          // Text has no stored box; translate the drag into a proportional font
-          // scale and let the node re-measure its own width/height. Top-left
-          // stays put, so it grows toward the corner being dragged.
           const ratio = drag.initial.width > 0 ? box.width / drag.initial.width : 1;
           const nextScale = clampFontScale(drag.target.initialScale * ratio);
           updateShapeData(
@@ -4299,20 +3862,16 @@ export function createCanvasController(
 
     "selection-scale": {
       move(drag, { world }) {
-        // A corner follows its farthest axis, as an aspect-locked box does; an
-        // edge scales from that one axis.
         const ratioX =
           drag.handle.x === 0
             ? null
-            : (drag.handle.x === 1
-                ? world.x - drag.anchor.x
-                : drag.anchor.x - world.x) / Math.max(1, drag.startBounds.width);
+            : (drag.handle.x === 1 ? world.x - drag.anchor.x : drag.anchor.x - world.x) /
+              Math.max(1, drag.startBounds.width);
         const ratioY =
           drag.handle.y === 0
             ? null
-            : (drag.handle.y === 1
-                ? world.y - drag.anchor.y
-                : drag.anchor.y - world.y) / Math.max(1, drag.startBounds.height);
+            : (drag.handle.y === 1 ? world.y - drag.anchor.y : drag.anchor.y - world.y) /
+              Math.max(1, drag.startBounds.height);
         const scale = Math.max(
           drag.minimumScale,
           ratioX ?? Number.NEGATIVE_INFINITY,
@@ -4366,19 +3925,14 @@ export function createCanvasController(
           }
         });
       },
-      // The gesture only previewed its shapes and strokes; ending it drops them.
       revert() {},
     },
   };
 
-  // One cast, so every call site below stays type-safe: the table is keyed by
-  // the same discriminant the state carries, which TypeScript cannot follow
-  // through an index on a union.
   function dragBehavior<S extends DragState>(drag: S): DragBehavior<S> {
     return DRAG_BEHAVIORS[drag.type] as DragBehavior<S>;
   }
 
-  /** The pending preview, cleared, or null when the gesture changed nothing. */
   function takeStrokePreview() {
     const preview = strokePreview;
     strokePreview = null;
@@ -4389,12 +3943,6 @@ export function createCanvasController(
     strokePreview = null;
   }
 
-  /**
-   * Writes a finished resize or rotate back to whichever store it came from.
-   *
-   * A shape has been written to Yjs throughout the drag and needs nothing here;
-   * ink was only previewed, so this is where its new points land.
-   */
   function commitElementTransform(
     drag: Extract<DragState, { type: "resize" | "rotate" }>,
   ) {
@@ -4416,12 +3964,9 @@ export function createCanvasController(
       cancelStrokeTransformInteraction();
       return;
     }
-    // A shape was only previewed; ending the gesture drops it.
   }
 
-  /** Ends the active drag, clearing the transient state every gesture leaves. */
   function endDrag(drag: DragState) {
-    // An interrupted gesture commits nothing; a committed one has already ended.
     doc.store.endGesture(false);
     dragBehavior(drag).end?.(drag);
     dragState = null;
@@ -4442,10 +3987,6 @@ export function createCanvasController(
     releasePress(event);
   }
 
-  /**
-   * Aborts a drag that changed the document, putting it back. Reports whether
-   * there was one, so Escape can fall through to whatever else it does.
-   */
   function cancelTransformDrag() {
     const drag = dragState;
     const revert = drag && dragBehavior(drag).revert;
@@ -4529,12 +4070,10 @@ export function createCanvasController(
   }
 
   function handleContextMenu(event: MouseEvent) {
-    // Always prevent the native context menu / iOS callout.
     event.preventDefault();
     if (!dom.viewport) return;
     refreshViewportRect();
 
-    // Don't open the menu when the draw tool is active.
     if (state.activeTool === "draw") return;
 
     dragState = null;
@@ -4546,12 +4085,6 @@ export function createCanvasController(
     state.contextMenuPos = pos;
   }
 
-  /**
-   * Per-type context-menu entries contributed by the selected shape's extension.
-   *
-   * Only for a lone selected shape: an extension's action is about *its* shape,
-   * and a mixed or multiple selection has no single type to ask.
-   */
   function openMenu(at: CanvasClientPoint, entries: readonly CanvasMenuEntry[]) {
     const rect = dom.viewport?.getBoundingClientRect();
     if (!rect) throw new Error("A menu needs the mounted viewport");
@@ -4589,11 +4122,6 @@ export function createCanvasController(
     input.click();
   }
 
-  // Centers the viewport on the document's content the first time it loads, so a
-  // saved canvas opens framed instead of pinned to world origin. Fires at most
-  // once: `isInitialContent` is false for the user's own first edit (Yjs origin
-  // null), which only disarms the one-shot rather than recentering their view.
-
   function refreshUndoState() {
     state.canUndo = doc.store.canUndo();
     state.canRedo = doc.store.canRedo();
@@ -4607,18 +4135,9 @@ export function createCanvasController(
     doc.store.redo();
   }
 
-  /**
-   * Escape only; every other shortcut is a `canvas:*` action (`runtime/actions.ts`).
-   * It cancels an in-flight gesture rather than selecting a command, so it has to
-   * beat the global `escape` binding — hence handled locally.
-   */
   function handleKeydown(event: KeyboardEvent) {
-    // The origin, not `target`: keys typed into an inspector's shadow root
-    // retarget to its host and would otherwise reach the edit mode.
     const origin = event.composedPath()[0];
     const target = origin instanceof HTMLElement ? origin : null;
-    // document-view hosts the embedded document editor; shadow-DOM events
-    // retarget to the host element, so closest() must match the host itself.
     if (target?.closest("textarea, input, select, document-view")) return;
     if (handlePresentingKey(event)) return;
     const editing = state.editMode;
@@ -4638,9 +4157,6 @@ export function createCanvasController(
     }
   }
 
-  // Moving a card changes updatedAt and refreshes the shapes array, so watch a
-  // stable key of the actual preview inputs instead — visual edits then never
-  // cause preview work. The loaders remain responsible for caching.
   const extensionPreparationKey = () =>
     state.shapes
       .map((shape) => {
@@ -4652,13 +4168,6 @@ export function createCanvasController(
       .sort()
       .join("\u001f");
 
-  // --- reactions ---------------------------------------------------------
-  /**
-   * Each entry fires when the value it is handed differs from the previous
-   * flush. The order they appear in is the order they run in — that is the
-   * point of the single pass, rather than reactions declared far apart whose
-   * relative order is an accident of where they sit in the file.
-   */
   function runReactions(): void {
     watch("cursorColor", host.cursorColor, () => updatePresence());
 
@@ -4674,8 +4183,6 @@ export function createCanvasController(
     });
 
     watch("selection", state.selectedIds, (ids) => {
-      // Before an edit: a partial object brings in what references it, and a
-      // section brings in everything inside it, which moves with it.
       const sections = [...ids].flatMap((id) => {
         const shape = shapesById().get(id);
         return shape && isContainerShape(shape) ? [shapeAabb(shape)] : [];
@@ -4737,11 +4244,6 @@ export function createCanvasController(
     );
   }
 
-  /**
-   * Reactions that need the DOM to already show the new state: the canvas
-   * layers are drawn from measured element geometry, so running them before the
-   * template is patched would paint against the previous frame's layout.
-   */
   function runPostRenderReactions(): void {
     watchPost("transform", transform(), () => dom.canvasToolbar?.reposition());
     focusPulledAccessibleElement();
@@ -4752,19 +4254,9 @@ export function createCanvasController(
       () => updatePresence(),
     );
 
-    // Repainted after every flush rather than watched: the values a watch would
-    // compare are rebuilt on each read. The host flushes per input event, so the
-    // paint itself waits for the frame.
     scheduleInkRender();
   }
 
-  // --- lifecycle ---------------------------------------------------------
-  /**
-   * Input handled on `window` rather than on the element: a drag has to keep
-   * tracking once the pointer leaves the canvas, and the keyboard has no
-   * position at all. The host's own input listener never sees these, so each
-   * one asks for a frame itself.
-   */
   const windowHandlers = (
     [
       ["keydown", handleKeydown],
@@ -4783,14 +4275,6 @@ export function createCanvasController(
     return [type, draws] as const;
   });
 
-  // --- canvas:* actions ------------------------------------------------------
-  // Registered on mount so the command palette lists them and every shortcut has
-  // one definition. Bindings are mapped here rather than in `shortcuts.json`:
-  // tool keys come from whatever extensions are loaded, and `mod-z` is already
-  // bound to `format:undo` — `getActionForShortcut` returns the *last* match, so
-  // mapping on mount makes the canvas win while it is mounted and hands the
-  // binding back on dispose. A focused document editor still wins, because its
-  // Tiptap keymap calls preventDefault and `Actions.handleKey` honours that.
   const registeredActions: string[] = [];
   const mappedShortcuts = new Map<string, string[]>();
 
@@ -4858,8 +4342,6 @@ export function createCanvasController(
       ["mod-enter"],
     );
 
-    // Select is the engine's default rather than a registered tool, so its key is
-    // contributed here alongside the ones extensions declare.
     const tools = [
       { id: "select" as CanvasToolId, shortcut: "Q" },
       ...extensionManager.toolShortcuts(),
@@ -4894,10 +4376,7 @@ export function createCanvasController(
     unsubscribeStore = doc.store.listen((_ids, origin) => {
       syncShapesFromStore();
       syncStrokesFromStore();
-      // Nobody touched the canvas — the document changed underneath it, whether
-      // from a peer, an undo, or a load arriving.
       invalidate();
-      // Only this client's own edits report a save; the server persists every record.
       if (origin !== "remote") scheduleSave();
       refreshUndoState();
       fitInitialViewIfNeeded(origin === "remote");
@@ -4913,14 +4392,7 @@ export function createCanvasController(
       getCamera: () => state.camera,
       setCamera: (nextCamera) => {
         state.camera = nextCamera;
-        // Painted now, inside the frame that moved the camera; a scheduled paint
-        // would land a frame late. The DOM layers follow from the flush below.
         renderInk();
-        // Must ask for the frame itself. The host's capture-phase input listener
-        // already fired for the `wheel` event that scheduled this, and its
-        // microtask drained before the rAF that runs `flushWheel` — so without
-        // this the new camera is not painted until the *next* input event, which
-        // trails every layer by a frame and drops the last step of a zoom.
         invalidate();
       },
       getScreen: () => state.screen,
@@ -4936,8 +4408,6 @@ export function createCanvasController(
       maxZoom: 10,
     });
 
-    // Neither the viewport resizing nor the theme flipping is an interaction,
-    // so both say so themselves.
     resizeObserver = new ResizeObserver(() => {
       resize();
       invalidate();
@@ -4953,16 +4423,12 @@ export function createCanvasController(
     colorSchemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
     colorSchemeMedia.addEventListener("change", updateThemeMode);
 
-    // A processor appearing or going away changes what images paint.
     unsubscribePlugins = host.plugins.subscribe(invalidate);
 
     updatePresence();
     registerCanvasActions();
     host.collaborationChanged(doc.extensionState());
     isReady = true;
-    // If the room state already arrived before mount, frame it now that the
-    // screen has been measured; otherwise the Yjs observer frames it on first
-    // sync. Either way the first content to land counts as initial.
     fitInitialViewIfNeeded(true);
     for (const [type, handler] of windowHandlers) {
       window.addEventListener(type, handler);
@@ -4995,16 +4461,7 @@ export function createCanvasController(
     gpu = null;
   }
 
-  // --- view --------------------------------------------------------------
-  /**
-   * Everything the template is allowed to touch — an explicit surface rather
-   * than the whole closure, so this list is what rendering depends on, and the
-   * template can live in its own module.
-   */
   const view = {
-    // state
-    // Read wholesale: the proxy is already the live object, and a per-field
-    // getter list has to be extended by hand every time state gains a field.
     get state(): Readonly<typeof state> {
       return state;
     },
@@ -5014,7 +4471,6 @@ export function createCanvasController(
       return activeShapeId.get();
     },
 
-    // host-supplied
     get cursorColor() {
       return host.cursorColor;
     },
@@ -5023,7 +4479,6 @@ export function createCanvasController(
     },
     tools: CANVAS_TOOLS,
 
-    // derived
     transform,
     domShapes,
     uploadPlaceholders: () => uploadPlaceholders.get(),
@@ -5046,7 +4501,6 @@ export function createCanvasController(
     viewportCursor,
     hostContext: () => hostContext,
 
-    // per-shape queries
     articleStyle,
     findableShapes,
     accessibilityTree,
@@ -5060,7 +4514,6 @@ export function createCanvasController(
     clearSelection,
     worldToScreen,
 
-    // commands
     setActiveTool: (tool: CanvasToolId) => {
       state.activeTool = tool;
     },
@@ -5069,7 +4522,6 @@ export function createCanvasController(
     setActivePenColor,
     setSelectedElementColor,
     setSelectedStrokeColor,
-    /** One undoable edit; locked shapes are left alone. */
     updateShapeData: (id: string, patch: Record<string, unknown>) =>
       doc.transact(() => hostContext.updateData(id, patch)),
     resizeShape,
@@ -5081,11 +4533,9 @@ export function createCanvasController(
     },
     finishTextEdit,
     beginEditMode,
-    /** Ends `mode` if it is still the one running, e.g. when its panel closes. */
     endEditMode: (mode: CanvasEditMode) => {
       if (state.editMode?.mode === mode) exitEditMode();
     },
-    /** Mirrors the hidden input into the painted field. */
     updateTextEdit: (value: string, selectionStart: number, selectionEnd: number) => {
       const edit = state.textEdit;
       if (!edit) return;
@@ -5110,7 +4560,6 @@ export function createCanvasController(
     stopActiveEdit,
     setActiveEditorRef,
 
-    // pointer / drag entry points
     startElementDrag,
     startRotation,
     startResize,
@@ -5128,16 +4577,11 @@ export function createCanvasController(
     handleViewportKey,
   };
 
-  // Page-level values live outside this host's revision counter, so the host
-  // says once that it is on screen and wants repainting when any of them move.
   const unregister = registerCanvas(invalidate);
 
   return {
-    /** The live view model the template reads. */
     view,
     mount,
-    /** Marks the canvas dirty — host properties live outside the state proxy,
-     * so writing one schedules nothing on its own. */
     invalidate,
     flush() {
       runReactions();

@@ -8,7 +8,6 @@ import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 
 type TlsMode = "starttls" | "implicit" | "off";
 
-/** Standard port of each mode: submission, SMTPS, plain SMTP. */
 const MODE_PORT: Record<TlsMode, number> = { starttls: 587, implicit: 465, off: 25 };
 
 let smtpTransport: Transporter | null = null;
@@ -32,8 +31,6 @@ function smtpPort(mode: TlsMode, raw: string | undefined): number {
     throw new Error(`VEKTOR_SMTP_PORT must be a port number, got "${raw}"`);
   }
 
-  // Mismatched mode and port fail as a bogus certificate error rather than as a
-  // protocol error: the plaintext SMTP greeting is read as a TLS ServerHello.
   if (mode === "implicit" && (port === 587 || port === 25)) {
     throw new Error(
       `VEKTOR_SMTP_TLS=implicit cannot be used with VEKTOR_SMTP_PORT=${port}, which expects an upgrade; use port 465 or VEKTOR_SMTP_TLS=starttls`,
@@ -67,8 +64,6 @@ function trustedCertificates(
     certificates.push(read(file, "VEKTOR_SMTP_CA_FILE"));
   }
   if (dir) {
-    // A CA directory names its files unpredictably (hash symlinks, mixed
-    // extensions), so read every entry and keep what turns out to be a PEM.
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (entry.isDirectory()) continue;
       const pem = read(join(dir, entry.name), "VEKTOR_SMTP_CA_DIR");
@@ -129,7 +124,6 @@ function configuredTransport(): Transporter | null {
   return smtpTransport;
 }
 
-/** SMTP through nodemailer, configured by the `VEKTOR_SMTP_*` settings. */
 export const smtpMailer: Mailer = {
   available: () => !!configuredTransport(),
 

@@ -37,7 +37,6 @@ function avatarColor(id: string) {
 
 export function ExtensionSettings() {
   const lang = useLocale();
-  // Adding an extension happens in one dialog, whichever way it arrives.
   const [showAdd, setShowAdd] = createSignal(false);
 
   const uploadAllowed = createMemo(() => {
@@ -226,16 +225,14 @@ export function ExtensionSettings() {
               )}
             </For>
 
-            {/* Adding is one action with two sources, so the tile opens the
-                dialog rather than being a drop target for one of them. */}
+            {}
             <button
               type="button"
               onClick={() => setShowAdd(true)}
               class="flex min-h-[168px] flex-col items-center justify-center gap-3 rounded-lg border border-neutral-200 border-dashed text-center transition-colors hover:border-neutral-300 hover:bg-neutral-50"
             >
               <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-400">
-                {/* Decorative: the button's own label already names it, and a
-                    titled icon made it read "Add extension Add extension". */}
+                {}
                 <svg
                   class="h-6 w-6"
                   fill="none"

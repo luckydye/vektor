@@ -1,32 +1,3 @@
-/**
- * Registry-driven access coverage.
- *
- * Every other ACL spec proves that a *chosen* route enforces a *chosen* rule.
- * This one asks the opposite question: given the whole route registry, does any
- * route let a caller through who should not be there? It walks `apiRoutes`, so a
- * route added tomorrow is probed tomorrow — nobody has to remember to add a case.
- *
- * Each route is called by five identities:
- *
- *   anonymous   no credentials at all
- *   outsider    a real account with no grant anywhere in the space
- *   viewer      space-level `viewer`
- *   editor      space-level `editor`
- *   owner       the space creator
- *
- * Every identity gets its own fixture space, so a write that succeeds destroys
- * only that identity's fixture and cannot skew another's results. Within an
- * identity, reads run first and the destructive routes run last (the document,
- * then the space), so earlier probes still see a live fixture.
- *
- * The assertions are deliberately narrow — an outsider must never get a 2xx,
- * and must never see fixture data whatever the status — because "what should an
- * editor reach?" is a judgement call per route. The generated matrix is the
- * artefact for that judgement: `test/output/route-access.md` to read, and
- * `route-access.csv` (one row per route × method × identity) to filter in a
- * spreadsheet.
- */
-
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -41,7 +12,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-// Every route the Bun target serves, git included.
 const apiRoutes = [...sharedRoutes, ...gitRoutes];
 
 const PORT = 7492;
@@ -60,10 +30,6 @@ const HTTP_METHODS = [
   "DELETE",
 ] as const;
 
-/**
- * Routes that are public by design. Each needs a reason, and the list is the
- * thing to argue about in review — everything not on it must reject an outsider.
- */
 const PUBLIC_ROUTES: Record<string, string> = {
   "/.well-known/vektor": "service discovery, no space data",
   "/.well-known/jwks.json": "public keys that verify job tokens; no space data",
@@ -74,17 +40,8 @@ const PUBLIC_ROUTES: Record<string, string> = {
     "the instance's own API description: routes, never data — read before a client has credentials",
 };
 
-/**
- * Routes scoped to the caller rather than to a space: a 2xx for an outsider is
- * correct because the answer is about *them*. They are still held to the leak
- * assertion below — the response must not mention the fixture space.
- */
 const USER_SCOPED_ROUTES: Record<string, string> = {
   "/api/v1/access-tokens": "the caller's own tokens, in the spaces it belongs to",
-  // Instance-level, not space-level: the store catalogue this server is
-  // configured to browse. It carries no space data — the same listing the
-  // registry publishes to anyone — and installing from it is a separate,
-  // space-scoped route with its own capability gate.
   "/api/v1/marketplace/extensions": "the configured store catalogue; no space data",
   "/api/v1/marketplace/extensions/[extensionId]": "one store listing; no space data",
   "/api/v1/access-tokens/[tokenId]": "reaches only a token the caller issued",
@@ -95,7 +52,6 @@ const USER_SCOPED_ROUTES: Record<string, string> = {
   "/api/v1/users/suggestions": "invite suggestions from the caller's own groups",
 };
 
-/** Fixture ids for one identity's own space. */
 interface Fixture {
   spaceId: string;
   documentId: string;
@@ -103,29 +59,12 @@ interface Fixture {
   tokenId: string;
 }
 
-/**
- * Query strings for routes that validate parameters before authorizing. Without
- * them the probe dies in validation with a 400 and never reaches the guard, so
- * the cell would prove nothing about access.
- */
 const ROUTE_QUERY: Record<string, (fixture: Fixture) => string> = {
   "/api/v1/spaces/[spaceId]/comments": (f) => `?documentId=${f.documentId}`,
   "/api/v1/spaces/[spaceId]/documents/[documentId]/diff": () => "?rev=1",
-  // The scoped form, which is the one every signed-in account may ask. Unscoped
-  // it is the instance register, which answers an admin with every account and
-  // everyone else with `[]`; no identity here administers the instance, so
-  // `user-register.spec.ts` is what probes that form.
   "/api/v1/users": (f) => `?spaceId=${f.spaceId}`,
-  // `url-metadata` and `proxy-media` are deliberately absent: satisfying them
-  // means handing the server a URL it will actually fetch, and this suite has
-  // no business making outbound requests. Their cells stay inconclusive.
 };
 
-/**
- * Bodies for write routes that validate shape before authorizing. The chat
- * routes are deliberately absent: a well-formed body there would drive a real
- * model call, which this spec has no business doing.
- */
 const ROUTE_BODY: Record<string, (fixture: Fixture) => unknown> = {
   "/api/v1/spaces/[spaceId]": () => ({ name: "Matrix Renamed" }),
   "/api/v1/spaces/[spaceId]/comments": (f) => ({
@@ -144,7 +83,6 @@ const ROUTE_BODY: Record<string, (fixture: Fixture) => unknown> = {
   }),
 };
 
-/** Identities the matrix is computed for, weakest first. */
 type IdentityName = "anonymous" | "outsider" | "viewer" | "editor" | "owner";
 const IDENTITIES: IdentityName[] = ["anonymous", "outsider", "viewer", "editor", "owner"];
 
@@ -154,9 +92,7 @@ interface Probe {
   pattern: string;
   method: string;
   results: Record<IdentityName, number | null>;
-  /** Response bodies for the identities that must see nothing of the space. */
   outsiderBodies: Partial<Record<"anonymous" | "outsider", string>>;
-  /** Params in the pattern that no fixture could fill. */
   unresolved: string[];
 }
 
@@ -165,23 +101,14 @@ let sessions: Record<Exclude<IdentityName, "anonymous">, string>;
 let fixtures: Record<IdentityName, Fixture>;
 let probes: Probe[] = [];
 
-/**
- * How a status reads as an access verdict. A 404 is deliberately ambiguous: it
- * may hide a private resource or report a missing one, so it cannot prove that
- * the guard ran. A 400/405 likewise means the request died before or beside the
- * guard rather than proving denial.
- */
 function outcomeOf(status: number | null): Outcome {
   if (status === null) return "not-probed";
-  // A 3xx counts as admission: the guard ran, let the caller through, and the
-  // handler answered with a destination — which the leak assertion then reads.
   if (status >= 200 && status < 400) return "allowed";
   if (status === 401 || status === 403) return "denied";
   if (status >= 500) return "error";
   return "inconclusive";
 }
 
-/** Substitute fixture ids into a bracket pattern; report what could not be filled. */
 function buildPath(
   pattern: string,
   fixture: Fixture,
@@ -195,8 +122,6 @@ function buildPath(
     resourceType: "document",
     userId: "self",
     provider: "gitlab",
-    // No fixture exists for these: a well-formed but absent id, so a 404 is
-    // expected and only a 2xx would be alarming.
     extensionId: "matrix-missing-extension",
     sessionId: "matrix-missing-session",
     scheduleId: "matrix-missing-schedule",
@@ -223,15 +148,9 @@ function buildPath(
   return { path: `${path}${ROUTE_QUERY[pattern]?.(fixture) ?? ""}`, unresolved };
 }
 
-/**
- * The methods a route module answers. A module may export one handler per
- * method, or a single `ALL` catch-all — git smart HTTP and better-auth use
- * the latter, so probing only named exports would skip them entirely.
- */
 function methodsOf(module: Record<string, unknown>): string[] {
   const named = HTTP_METHODS.filter((method) => typeof module[method] === "function");
   if (typeof module.ALL === "function") {
-    // Representative sample: a read and a write.
     for (const method of ["GET", "POST"]) {
       if (!named.includes(method as (typeof HTTP_METHODS)[number])) {
         named.push(method as (typeof HTTP_METHODS)[number]);
@@ -241,12 +160,6 @@ function methodsOf(module: Record<string, unknown>): string[] {
   return named;
 }
 
-/**
- * Probe order within one identity: reads, then writes, then the routes that
- * destroy the fixture — the document last but one, the space last. A successful
- * `DELETE /spaces/:id` early on would turn every later probe for that identity
- * into a 404.
- */
 function probeOrder(pattern: string, method: string): number {
   if (READ_METHODS.has(method)) return 0;
   if (method !== "DELETE") return 1;
@@ -263,9 +176,6 @@ async function probeRoute(
   const fixture = fixtures[identity];
   const { path, unresolved } = buildPath(pattern, fixture);
 
-  // `manual`, so the cell records what the route answered. Following a redirect
-  // records the *target's* status instead — the integrations callback then reads
-  // as the space page's 200, and turns red whenever that unrelated render fails.
   const init: RequestInit = { method, redirect: "manual" };
   if (!READ_METHODS.has(method)) {
     init.body = JSON.stringify(ROUTE_BODY[pattern]?.(fixture) ?? {});
@@ -279,16 +189,12 @@ async function probeRoute(
         })
       : await apiRequest(path, sessions[identity], init);
 
-  // Always drained, so the server can close the connection.
   const body = await response.text().catch(() => "");
-  // A redirect carries its ids in `Location` and has no body at all, so the leak
-  // assertion has to read the header to see them.
   const location = response.headers.get("location");
   const recorded = location ? `${location}\n${body}` : body;
   return { status: response.status, body: recorded.slice(0, 20_000), unresolved };
 }
 
-/** A space with a document, a category and an access token, created by `ownerToken`. */
 async function createFixture(ownerToken: string, label: string): Promise<Fixture> {
   const spaceResponse = await apiRequest("/api/v1/spaces", ownerToken, {
     method: "POST",
@@ -352,9 +258,6 @@ beforeAll(async () => {
     VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "matrix-test-secret-do-not-use",
-    // No extension store: the marketplace routes would otherwise fetch a real
-    // outbound host, and this suite has no business making outbound requests.
-    // Unconfigured, they answer from local state and their cells stay stable.
     VEKTOR_MARKETPLACE_URL: "",
   });
   await waitForServer(BASE_URL);
@@ -372,9 +275,6 @@ beforeAll(async () => {
     outsider: outsiderUser.token,
   };
 
-  // One space per identity. `anonymous` and `outsider` share the space nobody
-  // granted them anything on — it is also the space the leak assertion checks,
-  // and it survives the run because every write they attempt is rejected.
   const outsiderView = await createFixture(sessions.owner, "outsider");
   const viewerFixture = await createFixture(sessions.owner, "viewer");
   const editorFixture = await createFixture(sessions.owner, "editor");
@@ -432,8 +332,6 @@ beforeAll(async () => {
     });
   }
 
-  // Identity-major, so each identity's destructive routes run last against its
-  // own fixture.
   const ordered = [...pairs].sort(
     (a, b) =>
       probeOrder(a.pattern, a.method) - probeOrder(b.pattern, b.method) ||
@@ -479,14 +377,12 @@ function noteFor(probe: Probe): string {
   return notes.join("; ");
 }
 
-/** How a route is classified for review, mirroring the allowlists above. */
 function scopeOf(probe: Probe): string {
   if (probe.pattern in PUBLIC_ROUTES) return "public";
   if (probe.pattern in USER_SCOPED_ROUTES) return "caller-scoped";
   return "space-scoped";
 }
 
-/** The matrix as a markdown table, restricted to `identities` columns. */
 function renderTable(rows: Probe[], identities: IdentityName[]): string[] {
   return [
     `| Route | Method | ${identities.join(" | ")} | notes |`,
@@ -500,11 +396,6 @@ function renderTable(rows: Probe[], identities: IdentityName[]): string[] {
   ];
 }
 
-/**
- * One row per route × method × identity — the shape a spreadsheet wants. "What
- * does a viewer get a 200 for" is then filter `identity = viewer`,
- * `outcome = allowed`, and pivots work without reshaping.
- */
 function renderCsv(rows: Probe[]): string {
   const quoteCell = (value: string): string =>
     /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
@@ -529,7 +420,6 @@ function renderCsv(rows: Probe[]): string {
   return [header.join(","), ...body].join("\n");
 }
 
-/** Stable row order, so the snapshot below diffs by cell rather than by shuffle. */
 function sortedProbes(): Probe[] {
   return [...probes].sort(
     (a, b) => a.pattern.localeCompare(b.pattern) || a.method.localeCompare(b.method),
@@ -554,7 +444,6 @@ describe("route access matrix", () => {
     expect(gaps).toEqual([]);
   });
 
-  /** Space-scoped: not public, not about the caller themselves. */
   function spaceScoped(probe: Probe): boolean {
     return !(probe.pattern in PUBLIC_ROUTES) && !(probe.pattern in USER_SCOPED_ROUTES);
   }
@@ -563,8 +452,6 @@ describe("route access matrix", () => {
     it(`never admits ${identity} to a space-scoped route`, () => {
       const admitted = probes
         .filter(spaceScoped)
-        // OPTIONS is discovery: it answers 204 with no body, and the leak
-        // assertion below still covers whatever it does return.
         .filter((probe) => probe.method !== "OPTIONS")
         .filter((probe) => outcomeOf(probe.results[identity]) === "allowed")
         .map((probe) => `${probe.method} ${probe.pattern} → ${probe.results[identity]}`);
@@ -595,11 +482,6 @@ describe("route access matrix", () => {
     });
   }
 
-  // The matrix carries a space in the path and so cannot probe this route: it
-  // takes its space from an `X-Space-Id` header, which is exactly how a session
-  // alone once bought a stranger the use of that space's AI provider. The guard
-  // runs before the body is parsed and before the provider is loaded, so a
-  // rejected caller here never reaches a model.
   for (const identity of ["anonymous", "outsider"] as const) {
     it(`denies chat completions to ${identity} naming a space by header`, async () => {
       const path = "/api/v1/chat/completions";
@@ -620,8 +502,6 @@ describe("route access matrix", () => {
   }
 
   it("answers every caller with a verdict, not a crash", () => {
-    // A 5xx is never an access verdict: for an outsider it hides whether the
-    // guard ran, and for a member it is a bug reached through an open door.
     const crashes = probes
       .flatMap((probe) =>
         IDENTITIES.filter(
@@ -636,13 +516,6 @@ describe("route access matrix", () => {
     expect(crashes).toEqual([]);
   });
 
-  /**
-   * The invariants above only catch a cell turning *permissive*. This catches any
-   * cell moving at all — including a 403 becoming a 400, which means validation
-   * overtook the guard and the cell stopped proving anything. The generated files
-   * under `test/output/` cannot serve: they are gitignored, so drift in them is
-   * invisible. Run vitest with `-u` to accept an intended change.
-   */
   it("matches the committed access matrix", async () => {
     const table = renderTable(sortedProbes(), IDENTITIES).join("\n");
 
@@ -682,7 +555,6 @@ describe("route access matrix", () => {
     writeFileSync(markdownPath, markdown);
     writeFileSync(csvPath, `${renderCsv(rows)}\n`);
 
-    // The files are the artefact; printing every row on each run is noise.
     console.log(
       [
         "",

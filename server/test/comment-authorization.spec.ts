@@ -17,7 +17,6 @@ let serverProcess: TestServerProcess;
 let owner: TestUserSession;
 let editor: TestUserSession;
 let commenter: TestUserSession;
-/** Holds a document-scoped grant only — no role on the space. */
 let scopedEditor: TestUserSession;
 let spaceId: string;
 let documentId: string;
@@ -57,7 +56,6 @@ async function setCommentFeature(action: "grant" | "revoke"): Promise<void> {
   expect(response.status).toBe(200);
 }
 
-/** Grant `userId` a role on one document tree, without any space-wide role. */
 async function grantDocumentTreeRole(
   userId: string,
   docId: string,
@@ -296,8 +294,6 @@ describe("comment/document binding (issue #139)", () => {
     expect(created.status).toBe(200);
     const commentId = (await created.json()).comment.id;
 
-    // `documentId` is a document the caller may comment on, but not the one the
-    // comment hangs off — the authorized resource and the acted-on one differ.
     const deleted = await deleteComment(owner.token, documentId, commentId);
     expect(deleted.status).toBe(404);
     expect(

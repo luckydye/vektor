@@ -1,4 +1,3 @@
-/** A spawned server, or one the suite reaches at `VEKTOR_TEST_BASE_URL` and does not own. */
 export interface TestServerProcess {
   kill(): void;
 }
@@ -10,18 +9,8 @@ export interface TestUserSession {
   name: string;
 }
 
-/**
- * Where to spawn the server from.
- *
- * `import.meta.url` is not a `file:` URL inside a vitest-transformed module, so
- * deriving the path from it silently yields the wrong directory — the server
- * then starts somewhere without `dist/client` and answers every frontend route
- * with a 404 while the API keeps working. `process.cwd()` is the runner root,
- * which is `server/`.
- */
 const APP_DIR = process.cwd();
 
-/** `VEKTOR_TEST_BASE_URL` when set, so every spec talks to that one server. */
 export function testBaseUrl(port: number): string {
   const external = process.env.VEKTOR_TEST_BASE_URL;
   return external ? new URL(external).origin : `http://127.0.0.1:${port}`;
@@ -38,21 +27,12 @@ export async function waitForServer(
       const res = await fetch(`${baseUrl}/api/v1/spaces`);
       if (res.status < 500) return;
     } catch {
-      // not ready yet
     }
     await Bun.sleep(intervalMs);
   }
   throw new Error(`Server did not become ready within ${timeoutMs}ms`);
 }
 
-/**
- * How to launch the server under test.
- *
- * Jobs and workflows load a native addon and execute inside it, which behaves
- * differently in a compiled binary — where the addon and its loader are embedded
- * in `$bunfs` — than under `bun src/server.ts`. Setting `VEKTOR_TEST_BINARY` to a
- * compiled `./vektor` runs the specs against the shipped form instead.
- */
 export function testServerCommand(port: number): string[] {
   const binary = process.env.VEKTOR_TEST_BINARY;
   return binary
@@ -60,15 +40,6 @@ export function testServerCommand(port: number): string[] {
     : ["bun", "./src/server.ts", "--port", String(port)];
 }
 
-/**
- * Vite's injected env vars, which must not reach the server.
- *
- * The runner puts these in `process.env`, and spreading it into the child hands
- * the server `DEV=1` — Bun reads that into `import.meta.env.DEV`, so
- * `src/server.ts` takes its dev branch and boots Vite instead of loading the
- * built SSR bundle. The API keeps answering while every page is rendered from
- * source, which reads like a frontend bug rather than a runner artefact.
- */
 const VITE_INJECTED = new Set([
   "BASE_URL",
   "DEV",
@@ -91,8 +62,6 @@ export function startTestServer(
   port: number,
   env: Record<string, string | undefined>,
 ): TestServerProcess {
-  // A server at VEKTOR_TEST_BASE_URL is already running, so nothing starts or
-  // stops, and a spec that needs its own settings cannot run against it.
   if (process.env.VEKTOR_TEST_BASE_URL) {
     const overrides = Object.keys(env);
     if (overrides.length > 0) {
@@ -103,8 +72,6 @@ export function startTestServer(
     return { kill() {} };
   }
 
-  // Set VEKTOR_TEST_SERVER_LOG to a path to keep the server's output; without it
-  // the specs stay quiet.
   const logPath = process.env.VEKTOR_TEST_SERVER_LOG;
   const sink = logPath ? Bun.file(logPath).writer() : undefined;
 
@@ -113,9 +80,6 @@ export function startTestServer(
       ...childEnv(),
       HOST: "127.0.0.1",
       NODE_ENV: "test",
-      // Every spec drives the server from 127.0.0.1, so they share one rate
-      // limit key and would spend each other's budget. `rate-limit-api.spec.ts`
-      // switches it back on.
       VEKTOR_RATE_LIMIT: "0",
       ...env,
     },

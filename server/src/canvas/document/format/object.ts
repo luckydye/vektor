@@ -1,9 +1,3 @@
-/**
- * Objects: an id, properties merged per key, and optionally a body, a Yjs
- * update holding rich text. A shape or a stroke of today's snapshot JSON maps
- * onto one object, its nested maps flattened to dotted keys.
- */
-
 import * as Y from "yjs";
 import {
   applyGroups,
@@ -24,29 +18,20 @@ import {
 export interface CanvasObject {
   id: string;
   properties: PropertyState;
-  /** The body's encoded state, null for none. */
   body: Uint8Array | null;
 }
 
-/** The type of objects that are strokes rather than shapes. */
 export const STROKE_TYPE = "stroke";
 
-/**
- * The one object per canvas whose body is the extensions' shared Y.Doc
- * (`ctx.collaboration`). It has no geometry, is never drawn and is not part of
- * the snapshot JSON.
- */
 export const EXTENSION_STATE_ID = "extension-state";
 export const EXTENSION_STATE_TYPE = "extension-state";
 
-/** The `XmlFragment` of a body doc the rich-text editor binds to. */
 export const BODY_FIELD = "text";
 
 export function createObject(id: string): CanvasObject {
   return { id, properties: new Map(), body: null };
 }
 
-/** Merges `record` into `object`: the winning value per key, the body updates combined. */
 export function applyRecord(
   object: CanvasObject,
   record: Pick<ObjectRecord, "groups" | "body">,
@@ -68,7 +53,6 @@ export function objectType(object: CanvasObject): string | undefined {
   return typeof type === "string" ? type : undefined;
 }
 
-/** The ids named by `refs.<role>` properties, in role order. */
 export function objectRefs(object: CanvasObject): string[] {
   const refs: string[] = [];
   for (const key of [...object.properties.keys()].sort()) {
@@ -79,7 +63,6 @@ export function objectRefs(object: CanvasObject): string[] {
   return refs;
 }
 
-/** The object's whole state as one `full` record. */
 export function objectToRecord(
   object: CanvasObject,
   bbox: BBox,
@@ -97,22 +80,16 @@ export function objectToRecord(
   };
 }
 
-/** A new body doc holding `state`, for editing or decoding. */
 export function bodyDoc(state: Uint8Array | null): Y.Doc {
   const doc = new Y.Doc();
   if (state) Y.applyUpdate(doc, state);
   return doc;
 }
 
-/** Re-encodes a body, which garbage-collects deleted content. */
 export function compactBody(state: Uint8Array): Uint8Array {
   return Y.encodeStateAsUpdate(bodyDoc(state));
 }
 
-/**
- * `refs.<role>` for a type whose `data` names other objects. `line` is built
- * in: its ends name the shapes they are bound to.
- */
 export function dataRefs(
   type: string,
   data: Record<string, unknown>,
@@ -144,30 +121,21 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-/** A snapshot item as properties, and the rich text that becomes its body. */
 export interface FlattenedItem {
   id: string;
   entries: [string, PropertyValue][];
   text: string | undefined;
 }
 
-/**
- * Notes are rounded rectangles now. A note stored before that reads as one,
- * keeping its text, fill and corner radius.
- *
- * @deprecated Only for reading canvases written before notes were removed.
- */
 function noteAsGeo(data: Record<string, unknown>): Record<string, unknown> {
   return {
     ...data,
     kind: typeof data.kind === "string" ? data.kind : "rect",
     radius: typeof data.radius === "number" ? data.radius : 8,
-    // Notes were a flat fill; a rectangle's default outline would change that.
     strokeWidth: typeof data.strokeWidth === "number" ? data.strokeWidth : 0,
   };
 }
 
-/** A shape of the snapshot JSON as properties; `data.text` is split off for the body. */
 export function flattenShape(shape: Record<string, unknown>): FlattenedItem {
   if (typeof shape.id !== "string") throw new Error("Canvas shape without an id");
   const type = typeof shape.type === "string" ? shape.type : "geo";
@@ -201,7 +169,6 @@ export function flattenShape(shape: Record<string, unknown>): FlattenedItem {
   };
 }
 
-/** A stroke of the snapshot JSON as properties, its points packed. */
 export function flattenStroke(stroke: Record<string, unknown>): FlattenedItem {
   if (typeof stroke.id !== "string") throw new Error("Canvas stroke without an id");
   const points = Array.isArray(stroke.points)
@@ -219,7 +186,6 @@ export function flattenStroke(stroke: Record<string, unknown>): FlattenedItem {
         points.map((point) => ({
           x: point.x as number,
           y: point.y as number,
-          // @deprecated Stamped shapes used to store points without a width.
           width: point.width ?? fallbackWidth,
         })),
       ),
@@ -248,10 +214,6 @@ function unflatten(properties: PropertyState, prefix: string): Record<string, un
   return result;
 }
 
-/**
- * The object as a shape or stroke of the snapshot JSON, `text` being its
- * body's decoded text. The inverse of `flattenShape` and `flattenStroke`.
- */
 export function objectToItem(
   object: CanvasObject,
   text: string | undefined,
@@ -271,8 +233,6 @@ export function objectToItem(
     if (read("locked") === true) item.locked = true;
     return { kind: "stroke", item };
   }
-  // @deprecated Notes were an element of their own; anything stored as one reads
-  // as the rectangle that replaced them.
   const isNote = type === "note";
   item.type = isNote ? "geo" : (type ?? "geo");
   item.frame = unflatten(properties, "frame.");

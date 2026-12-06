@@ -28,12 +28,6 @@ export interface LinkMetadata {
   favicon: string | null;
   updatedAt: string | null;
   fetchedAt: number;
-  /**
-   * Rich third-party embed HTML (currently only X/Twitter, via oEmbed).
-   * When present the canvas renders this instead of the generic OpenGraph
-   * card. The HTML is script-free (oEmbed is fetched with `omit_script`);
-   * the client loads the provider's widget script itself.
-   */
   embed?: {
     provider: "twitter";
     html: string;
@@ -55,12 +49,10 @@ interface CacheEntry {
   expiresAt: number;
 }
 
-// In-memory cache with TTL (10 minutes for external, 2 minutes for internal)
 const EXTERNAL_CACHE_TTL_MS = 10 * 60 * 1000;
 const INTERNAL_CACHE_TTL_MS = 2 * 60 * 1000;
 const cache = new Map<string, CacheEntry>();
 
-/** SSRF-validate a URL, translating violations into a 400 API response. */
 async function validateExternalUrl(url: string): Promise<URL> {
   try {
     return await assertPublicUrl(url);
@@ -161,8 +153,6 @@ async function fetchExternalMetadata(
   const timeout = setTimeout(() => controller.abort(), 5000);
 
   try {
-    // The platform `fetch` pins the socket to the address it validated and re-validates
-    // every redirect hop, closing the DNS-rebinding window a bare `fetch` leaves.
     const response = await platform.fetch(url, {
       method: "GET",
       signal: controller.signal,
@@ -210,7 +200,6 @@ async function fetchExternalMetadata(
   }
 }
 
-/** Detect an X/Twitter status (tweet) URL, e.g. `x.com/user/status/123`. */
 function isTwitterStatusUrl(url: URL): boolean {
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
   const isTwitterHost =
@@ -219,20 +208,10 @@ function isTwitterStatusUrl(url: URL): boolean {
   return /^\/[^/]+\/status(?:es)?\/\d+/.test(url.pathname);
 }
 
-/**
- * Resolve an X/Twitter tweet to its embeddable oEmbed markup. Twitter blocks
- * generic OpenGraph scraping, so tweets would otherwise render as a bare link
- * card; the oEmbed endpoint returns a `<blockquote>` the client hydrates into
- * the live embed via widgets.js. `omit_script` keeps the returned HTML free of
- * any `<script>`, and `dnt` opts out of tracking.
- */
 async function fetchTwitterEmbed(
   platform: Platform,
   url: string,
 ): Promise<LinkMetadata | null> {
-  // Use `publish.x.com` directly: `publish.twitter.com` 301-redirects here, and
-  // `fetchJsonWithTimeout` rejects redirects (`redirect: "error"`) as an SSRF
-  // guard, so the legacy host would never resolve.
   const oembedUrl = new URL("https://publish.x.com/oembed");
   oembedUrl.searchParams.set("url", url);
   oembedUrl.searchParams.set("omit_script", "true");
@@ -253,9 +232,6 @@ async function fetchTwitterEmbed(
     favicon: null,
     updatedAt: null,
     fetchedAt: Date.now(),
-    // Parsed into a native card by the canvas link painter, and written by X
-    // rather than by this app, so it goes through the same walker as any other
-    // remote preview.
     embed: { provider: "twitter", html: sanitizeVektorDocumentPreviewHtml(data.html) },
   };
 }
@@ -450,7 +426,6 @@ function parseInternalPath(
 
     const spaceSlug = pathParts[0];
 
-    // Handle /{spaceSlug}/doc/{documentSlug} format
     if (pathParts[1] === "doc" && pathParts[2]) {
       return { spaceSlug, documentSlug: pathParts[2] };
     }
@@ -461,17 +436,9 @@ function parseInternalPath(
   }
 }
 
-/**
- * Read link preview metadata for a URL
- *
- * @tag Media
- * @query url! Absolute URL to inspect.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      // This endpoint drives server-side fetches; require an authenticated user
-      // so it cannot be used as an open SSRF-probing proxy by anonymous callers.
       requireUser(context);
 
       const url = new URL(context.req.url).searchParams.get("url");
@@ -480,7 +447,6 @@ export const GET: ApiRouteHandler = (context) =>
         throw badRequestResponse("url parameter is required");
       }
 
-      // Validate URL
       try {
         new URL(url);
       } catch {
@@ -489,7 +455,6 @@ export const GET: ApiRouteHandler = (context) =>
 
       const siteUrl = new URL(context.req.url).origin;
 
-      // Handle internal document links
       if (isInternalUrl(url, siteUrl)) {
         const internalPath = parseInternalPath(url);
 
@@ -547,7 +512,6 @@ export const GET: ApiRouteHandler = (context) =>
         return jsonResponse(metadata);
       }
 
-      // Handle external URLs
       const cacheKey = `external:${url}`;
 
       const cached = getCachedMetadata(cacheKey);

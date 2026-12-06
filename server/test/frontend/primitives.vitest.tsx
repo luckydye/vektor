@@ -11,25 +11,14 @@ import { PagerCursor } from "#components/PagerCursor.tsx";
 const disposers: Array<() => void> = [];
 
 afterEach(() => {
-  // happy-dom keeps one document per file, so a leaked mount leaks into the
-  // next spec.
   for (const dispose of disposers.splice(0)) dispose();
 });
 
 type Props = Record<string, unknown>;
 
-/**
- * Mount a component and return its container.
- *
- * Props are a plain object; a test that needs one to change declares it as a
- * getter over a signal, which is what a real parent's JSX compiles to.
- */
 function mount(Component: unknown, props: Props = {}) {
   const container = document.createElement("div");
   document.body.append(container);
-  // `render`'s own disposer, not an outer `createRoot`: a `Portal` in the tree
-  // attaches to `document.body`, and disposing an outer root leaves that
-  // content behind for the next spec to find.
   const unmount = render(
     () => createComponent(Component as (props: Props) => JSX.Element, props),
     container,
@@ -42,12 +31,6 @@ function mount(Component: unknown, props: Props = {}) {
   return { container, cleanup };
 }
 
-/**
- * Contract specs for the display primitives.
- *
- * Assertions are on rendered DOM only — role, text, attributes, and what a
- * click actually causes. Nothing here inspects component internals.
- */
 
 describe("Button", () => {
   it("renders its text as an accessible button", () => {
@@ -169,8 +152,6 @@ describe("Icon", () => {
     expect(container.textContent?.trim()).toBe("");
   });
 
-  // The `svg` prop takes markup, and an icon name is also a string, so a caller
-  // that meant `name` used to get its name printed as text.
   it("draws a glyph, never text, when a name arrives where markup was expected", () => {
     const { container } = mount(Icon, { svg: "confirmation" });
     expect(container.querySelector("svg")).toBeTruthy();

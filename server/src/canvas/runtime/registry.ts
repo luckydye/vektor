@@ -1,8 +1,3 @@
-/**
- * Registering extensions, and the services they are handed. The half that knows
- * about the built-ins — hence separate from the contract in `extensionApi.ts`.
- */
-
 import { api } from "#api/client.ts";
 import type { CanvasCollaborationFactory } from "#canvas/document/collaboration.ts";
 import {
@@ -59,23 +54,14 @@ import type {
 import { mediaTypeForFile } from "#files/fileTypes.ts";
 import type { TranslationKey } from "#utils/lang.ts";
 
-// ---------------------------------------------------------------------------
-// from extensions/registry.ts
-// ---------------------------------------------------------------------------
-
 type CanvasColorPalette = {
   type: CanvasShapeType;
   label: TranslationKey;
   palette: readonly string[];
 };
 
-/** Below this many screen px a drag counts as a click and places the default size. */
 const DRAG_TO_CREATE_THRESHOLD = 6;
 
-/**
- * Sizes a new shape by the dragged box, showing it as a draft meanwhile. Shift
- * keeps it square.
- */
 function dragToCreate(
   type: CanvasShapeType,
   origin: CanvasPoint,
@@ -197,12 +183,6 @@ export class CanvasExtensionManager {
       .filter((tool): tool is CanvasElementTool => Boolean(tool));
   }
 
-  /**
-   * Every tool that wants a toolbar button, registration order first.
-   *
-   * Tool extensions come before element tools so the built-in draw button keeps
-   * its place ahead of the element-creating tools.
-   */
   toolbarTools(): CanvasElementTool[] {
     const fromTools = [...this.#tools.values()].flatMap((tool) =>
       tool.toolbar
@@ -216,22 +196,13 @@ export class CanvasExtensionManager {
           ]
         : [],
     );
-    // An element's tool is synthesised into #tools without toolbar metadata, so
-    // the two lists never overlap.
     return [...fromTools, ...this.elementTools().filter((tool) => tool.button !== false)];
   }
 
-  /** Controls the given tool contributes to the tool-properties bar. */
   toolProperties(id: CanvasToolId): readonly CanvasToolProperty[] {
     return this.#tools.get(id)?.properties ?? [];
   }
 
-  /**
-   * Every tool's property defaults, for seeding engine state.
-   *
-   * Keyed by tool so two tools may declare the same property id without
-   * sharing a value.
-   */
   toolPropertyDefaults(): Record<string, Record<string, CanvasToolPropertyValue>> {
     const defaults: Record<string, Record<string, CanvasToolPropertyValue>> = {};
     for (const tool of this.#tools.values()) {
@@ -243,12 +214,6 @@ export class CanvasExtensionManager {
     return defaults;
   }
 
-  /**
-   * Keyboard shortcut per tool, for whoever registers the actions.
-   *
-   * Covers both tool extensions and element-contributed tools, so a tool with a
-   * shortcut but no button (the shape tool) is still reachable by key.
-   */
   toolShortcuts(): Array<{ id: CanvasToolId; shortcut: string }> {
     const entries = [...this.#tools.values()].flatMap((tool) =>
       tool.shortcut ? [{ id: tool.id, shortcut: tool.shortcut }] : [],
@@ -302,7 +267,6 @@ export class CanvasExtensionManager {
     return { ...serialized, frame } as CanvasSerializedShape;
   }
 
-  /** Shapes are painted with WebGL unless their extension keeps them as live DOM. */
   rendersInDom(shape: CanvasShape) {
     return this.get(shape.type).render.dom?.(shape) === true;
   }
@@ -332,10 +296,6 @@ export function createCanvasExtensionManager(
   });
 }
 
-// ---------------------------------------------------------------------------
-// from extensions/services.ts
-// ---------------------------------------------------------------------------
-
 type CanvasExtensionRuntimeOptions = {
   spaceId: string;
   documentId?: string;
@@ -352,8 +312,6 @@ type CanvasExtensionRuntimeOptions = {
   wasDragged: () => boolean;
   beginEdit: (session: CanvasEditSession) => void;
   reportError: (error: unknown) => void;
-  // Server-backed data the app already has loaded. Passed in rather than read
-  // from a query composable, so the canvas keeps no framework dependency.
   documents: () => DocumentPreviewSource[];
   spaces: () => ReadonlyArray<{ id: string; slug?: string | null }> | undefined;
   uploadFile: CanvasUploader;
@@ -404,7 +362,6 @@ function createCanvasExtensionRuntime(options: CanvasExtensionRuntimeOptions) {
     wasDragged: options.wasDragged,
     beginEdit: options.beginEdit,
     createCollaboration: options.createCollaboration,
-    // Shape data is editor-written: only open web URLs, never `javascript:`.
     openUrl: (url) => {
       const { protocol } = new URL(url, location.href);
       if (protocol !== "https:" && protocol !== "http:") {

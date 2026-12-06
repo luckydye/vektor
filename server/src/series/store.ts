@@ -1,8 +1,3 @@
-/**
- * The series storage engine. A window is read as its newest chunk plus every
- * segment that chunk does not name; appends only ever add a segment.
- */
-
 import { randomUUID } from "node:crypto";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { SeriesRow } from "#db/schema/space.ts";
@@ -35,7 +30,6 @@ import { matchesAll, type SeriesPredicate } from "./predicates.ts";
 
 const OBJECT_SUFFIX = ".tsc.br";
 const LISTING_TTL_MS = 1000;
-/** Windows one read or query may span. */
 export const SERIES_MAX_WINDOWS = 10_000;
 const WINDOW_CONCURRENCY = 8;
 const MAX_FIELDS = 64;
@@ -58,7 +52,6 @@ export function windowPrefix(seriesId: string, window: number): string {
   return `${seriesPrefix(seriesId)}${pad(window)}/`;
 }
 
-/** `s-{arrival}-{uuid}` or `c-{watermark}`, from a stored key. */
 export function objectName(key: string): string {
   return key.slice(key.lastIndexOf("/") + 1, -OBJECT_SUFFIX.length);
 }
@@ -67,7 +60,6 @@ export function chunkKey(seriesId: string, window: number, watermark: number): s
   return `${windowPrefix(seriesId, window)}c-${pad(watermark)}${OBJECT_SUFFIX}`;
 }
 
-/** A segment's arrival or a chunk's watermark. */
 export function objectStamp(name: string): number {
   return Number(name.slice(2, 17));
 }
@@ -76,7 +68,6 @@ export function isChunk(key: string): boolean {
   return objectName(key).startsWith("c-");
 }
 
-/** `map` with at most {@link WINDOW_CONCURRENCY} calls in flight, in order. */
 export async function mapLimited<T, R>(
   items: T[],
   map: (item: T) => Promise<R>,
@@ -90,9 +81,6 @@ export async function mapLimited<T, R>(
   return results;
 }
 
-// ─── caches ─────────────────────────────────────────────────────────────────
-
-/** Objects are immutable, so a key names the same bytes for as long as it exists. */
 const objectCache = new Map<
   string,
   { value: DecodedObject | ObjectHeader; bytes: number }
@@ -141,12 +129,9 @@ async function cached<T extends DecodedObject | ObjectHeader>(
   }
 }
 
-/** Drop a window's cached listing after this process changed it. */
 export function forgetListing(spaceId: string, seriesId: string, window: number): void {
   listings.delete(`${spaceId}/${windowPrefix(seriesId, window)}`);
 }
-
-// ─── objects ────────────────────────────────────────────────────────────────
 
 async function readRange(
   platform: Platform,
@@ -183,7 +168,6 @@ export async function readObject(
   return cached(`o:${spaceId}/${key}`, async () => {
     const buffer = await platform.blobStore.read(spaceId, key);
     if (!buffer) throw new Error(`Series object vanished mid-read: ${key}`);
-    // Decoded JSON runs roughly ten times the brotli bytes.
     return {
       value: await decodeObject(buffer, objectName(key)),
       bytes: buffer.length * 10,
@@ -191,7 +175,6 @@ export async function readObject(
   });
 }
 
-/** Every key under the window, listed fresh or from a listing under a second old. */
 export async function listWindow(
   platform: Platform,
   spaceId: string,
@@ -213,12 +196,10 @@ export async function listWindow(
 }
 
 export interface ResolvedWindow {
-  /** The newest chunk, if any, and the segments it does not name. */
   keys: string[];
   chunk: { key: string; header: ObjectHeader } | null;
 }
 
-/** Rule 2: the newest chunk plus every segment it does not name. */
 export async function resolveWindow(
   platform: Platform,
   spaceId: string,
@@ -250,7 +231,6 @@ export async function windowPoints(
   return objects.flatMap((object) => object.points).sort(compareStoredPoints);
 }
 
-/** Windows covering `[from, to)`, clipped to what may hold objects. */
 export function windowsBetween(row: SeriesRow, from: number, to: number): number[] {
   if (row.oldestWindow === null) return [];
   const first = Math.max(windowOf(row, from), row.oldestWindow);
@@ -265,8 +245,6 @@ export function windowsBetween(row: SeriesRow, from: number, to: number): number
   }
   return Array.from({ length: count }, (_, index) => first + index * windowMs(row));
 }
-
-// ─── append ─────────────────────────────────────────────────────────────────
 
 function validatePoint(point: unknown): SeriesPoint {
   const { ts, type, fields } = (point ?? {}) as Record<string, unknown>;
@@ -305,10 +283,6 @@ export interface AppendResult {
   count: number;
 }
 
-/**
- * Store a batch as one new segment per window it touches. The whole batch is
- * refused if any point is invalid or out of bounds.
- */
 export async function appendPoints(
   store: SpaceStore,
   name: string,
@@ -363,7 +337,6 @@ export async function appendPoints(
     return { window, bytes: buffer.length, points: windowPoints.length };
   });
 
-  // Account for every segment that landed, even when a sibling failed.
   const settled = await Promise.allSettled(writes);
   const landed = settled.flatMap((result) =>
     result.status === "fulfilled" ? [result.value] : [],
@@ -388,15 +361,12 @@ export async function appendPoints(
   };
 }
 
-// ─── read ───────────────────────────────────────────────────────────────────
-
 export interface ReadOptions {
   from: number;
   to: number;
   where?: SeriesPredicate[];
   limit?: number;
   cursor?: string;
-  /** `desc` reads newest first; the cursor then pages further back in time. */
   order?: "asc" | "desc";
 }
 
@@ -405,7 +375,6 @@ export interface ReadResult {
   nextCursor: string | null;
 }
 
-/** A cursor names the last point returned, so it survives compaction. */
 function encodeCursor(point: StoredPoint): string {
   return `${point.ts}:${point.src}:${point.idx}`;
 }
@@ -433,7 +402,6 @@ function publicPoint({ ts, type, fields }: StoredPoint): SeriesPoint {
   return { ts, type, fields };
 }
 
-/** Points in `[from, to)` in stable order, oldest or newest first, one page at a time. */
 export async function readSeriesPoints(
   store: SpaceStore,
   name: string,
@@ -449,7 +417,6 @@ export async function readSeriesPoints(
   const row = await requireSeries(store, name);
   const after = options.cursor ? decodeCursor(options.cursor) : null;
   const where = options.where ?? [];
-  // Windows disjoint in ts: reversing their order and each window's points is newest first.
   const windows = descending
     ? windowsBetween(
         row,

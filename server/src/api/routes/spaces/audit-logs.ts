@@ -19,27 +19,17 @@ import {
 import { getDocument } from "#db/space/documents.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * List the space's audit log
- *
- * @tag Spaces
- * @paginated
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     const documentId = new URL(context.req.url).searchParams.get("documentId");
 
-    // Ahead of opening the store, which a space that does not exist would
-    // answer with a read error rather than a verdict.
     await requireSpace(context.var.platform, spaceId);
 
     const store = await openSpaceStore(context.var.platform, spaceId);
     const document = documentId ? await getDocument(store, documentId) : null;
 
-    // An audit trail outlives the document it describes, so a deleted one is
-    // gated on the space role — which is what its own grants resolved to.
     if (documentId && document) {
       await verifyAccess(
         store.platform,
@@ -58,7 +48,6 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    // Verify user has audit log viewing feature access
     await verifyFeatureAccess(store.platform, spaceId, Feature.VIEW_AUDIT, user.id);
 
     const { limit, cursor } = parsePaginationParams(

@@ -1,23 +1,3 @@
-/**
- * Everything a job is allowed to do, implemented once.
- *
- * This replaces the two near-identical wrappers that used to be stringified into
- * a worker thread and into an external sandbox process. Guest code no longer
- * implements capabilities on top of `fetch`; it asks the host, and the host is
- * here.
- *
- * Two rules shape the surface:
- *
- * - **Deny by default.** A capability the guest asks for that is not in this
- *   table rejects. Adding a capability is a deliberate edit to this file, or
- *   to the target's `JobVm` for the scratch directory and `exec`.
- * - **Space operations keep going through the HTTP API.** `readDocument` and
- *   friends call the local origin with a scoped job token, exactly as before, so
- *   authorization stays in the route handlers and is not re-derived here.
- *   Everything else — the compute helpers, the filesystem, subprocesses — is
- *   native, because there is no route to protect and no reason to pay for a hop.
- */
-
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { Attribution } from "#acl/apps.ts";
@@ -47,43 +27,24 @@ import {
 } from "./portable.ts";
 import type { CapabilityTable } from "./types.ts";
 
-/** Encoders the image addon ships; an unknown name would keep the input format silently. */
 const IMAGE_OUTPUT_FORMATS = new Set(["webp", "jpeg", "png"]);
 
 export interface CapabilityContext {
   spaceId: string;
-  /** Logical job id; scopes the disk cache and labels errors. */
   jobId: string;
   initiatedByUserId: string | null;
   attribution: Attribution;
   onLog: (message: string) => void;
   signal?: AbortSignal;
-  /**
-   * The guest runs on a runner (#runners/jobs.ts), which brings its own
-   * `fetch`, scratch directory and `exec`: the table leaves them out, so a
-   * runner's job can never make the server fetch, touch disk or run tools.
-   */
   onRunner?: boolean;
-  /** Capabilities layered on top of the standard table (workflows add runJob). */
   extra?: CapabilityTable;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Egress control
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Reject requests aimed at this host or the local network. Egress is otherwise
- * open, since job code legitimately fetches the public internet. Only the error
- * wording and the `JOB_FETCH_ALLOW_PRIVATE` hatch are job-specific, so this is a
- * {@link UrlValidator} over the shared denylist rather than a second copy of it.
- */
 export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
   const url = new URL(rawUrl);
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error(`fetch: unsupported protocol "${url.protocol}"`);
   }
-  // No pinning either: the hatch exists to reach the local network.
   if (config().JOB_FETCH_ALLOW_PRIVATE === "1") return { url, addresses: [] };
 
   const allowLoopback = config().JOB_FETCH_ALLOW_LOOPBACK === "1";
@@ -92,7 +53,6 @@ export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
     throw new Error(`fetch: ${url.hostname} is not reachable from a job`);
   }
 
-  // Resolve first so a public name pointing at a private address is caught too.
   const addresses = isIP(hostname)
     ? [hostname]
     : (
@@ -104,7 +64,6 @@ export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
   const port = url.port || (url.protocol === "https:" ? "443" : "80");
   for (const address of addresses) {
     if (allowLoopback && isLoopbackIp(address)) {
-      // Unproxied, the instance would believe a job-chosen `X-Forwarded-For`.
       if (port === new URL(getLocalOrigin()).port) {
         throw new Error(`fetch: ${url.host} is this instance, use apiFetch instead`);
       }
@@ -117,13 +76,8 @@ export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
     }
   }
 
-  // A literal IP has nothing to re-resolve, so nothing to pin.
   return { url, addresses: isIP(hostname) ? [] : addresses };
 };
-
-// ─────────────────────────────────────────────────────────────────────────────
-// The table
-// ─────────────────────────────────────────────────────────────────────────────
 
 export interface Capabilities {
   table: CapabilityTable;
@@ -138,8 +92,6 @@ export function createCapabilities(
   const host = context.onRunner ? null : platform.jobVm.hostCapabilities(signal);
   const cache = new JobCache(platform.jobCache, { kind: "job", spaceId, jobId });
 
-  // Space operations authenticate exactly as they did from the sandbox: a
-  // short-lived token scoped to this space and the initiating user.
   const origin = getLocalOrigin();
   const token = createJobToken(spaceId, initiatedByUserId ?? null, attribution);
   const spaceUrl = (path: string) => `${origin}/api/v1/spaces/${spaceId}${path}`;
@@ -160,8 +112,6 @@ export function createCapabilities(
     return response;
   }
 
-  // Validated and pinned on every hop: a bare `fetch` here let a public 302
-  // walk the server into loopback or the metadata endpoint.
   const { fetch: guestFetch, ...portable } = createPortableCapabilities(
     (url, init) => platform.fetch(url, init, assertEgressAllowed),
     signal,
@@ -171,15 +121,6 @@ export function createCapabilities(
     ...portable,
     ...(host && { fetch: guestFetch, ...host.table }),
 
-    /**
-     * Call this Vektor instance's own API with the run's job token.
-     *
-     * Jobs cannot reach the loopback interface through `fetch`, and they no
-     * longer receive a token to authenticate with — but a few of them genuinely
-     * need endpoints that have no dedicated capability (chat completions, for
-     * one). This is that door: the host owns the origin and the credential, and
-     * the guest only chooses a path.
-     */
     apiFetch: (async (rawPath: unknown, rawInit: unknown) => {
       const path = String(rawPath ?? "");
       if (!path.startsWith("/")) {
@@ -212,11 +153,6 @@ export function createCapabilities(
       return await describeResponse(response, `${origin}${path}`);
     }) as never,
 
-    /**
-     * One turn in an agent session, opening one unless `sessionId` names it.
-     * The host streams it, so plan and tool-call lines reach the run log as
-     * they happen.
-     */
     agentPrompt: ((text: unknown, options: unknown) => {
       const sessionId = (options as { sessionId?: unknown } | undefined)?.sessionId;
       if (sessionId !== undefined && typeof sessionId !== "string") {
@@ -232,14 +168,9 @@ export function createCapabilities(
       });
     }) as never,
 
-    // ── compute ──────────────────────────────────────────────────────────────
     imageMetadata: (async (bytes: unknown) =>
       platform.imageTransformer.metadata(asBuffer(bytes))) as never,
 
-    /**
-     * Decode, fit inside the given box without enlarging, re-encode. Shares the
-     * transformer and the no-upscale rule with the upload transform path.
-     */
     imageTransform: (async (bytes: unknown, rawOptions: unknown) => {
       const options = asRecord(rawOptions);
       const input = asBuffer(bytes);
@@ -259,7 +190,6 @@ export function createCapabilities(
       return toBytes(out);
     }) as never,
 
-    // ── cache ────────────────────────────────────────────────────────────────
     cacheGet: ((key: unknown) => cache.get(String(key))) as never,
     cacheSet: ((key: unknown, value: unknown, rawOptions: unknown) => {
       const { ttlMs } = asRecord(rawOptions);
@@ -267,7 +197,6 @@ export function createCapabilities(
     }) as never,
     cacheDelete: ((key: unknown) => cache.delete(String(key)).then(() => null)) as never,
 
-    // ── space operations ─────────────────────────────────────────────────────
     uploadArtifact: (async (filename: unknown, content: unknown, mimeType: unknown) => {
       const data = asBuffer(content);
       checkPayloadSize(data.byteLength, `artifact ${String(filename)}`);

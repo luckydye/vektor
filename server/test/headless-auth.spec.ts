@@ -1,9 +1,3 @@
-/**
- * Headless auth end to end: the server keeps no accounts of its own and signs
- * people in at a stub OIDC issuer, which signs its tokens with a key only it
- * holds. Driven over HTTP the way a browser and an API client would.
- */
-
 import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -23,10 +17,8 @@ interface StubIssuer {
   origin: string;
   stop: () => void;
   tokenRequests: number;
-  /** Seconds the next id token lives. */
   idTokenLifetime: number;
   groups: string[];
-  /** Whether the issuer still honours its refresh token, as it stops for a disabled user. */
   refreshAllowed: boolean;
 }
 
@@ -83,7 +75,6 @@ function startStubIssuer(): StubIssuer {
         });
       }
       if (url.pathname === "/jwks") return Response.json({ keys: [publicJwk] });
-      // Signs in at once, as an issuer does for a browser it already knows.
       if (url.pathname === "/authorize") {
         const code = `code-${crypto.randomUUID()}`;
         nonces.set(code, url.searchParams.get("nonce") ?? "");
@@ -122,14 +113,11 @@ function startStubIssuer(): StubIssuer {
 let issuer: StubIssuer;
 let serverProcess: TestServerProcess;
 
-/** The cookie a response sets, as a `Cookie` header value. */
 function cookiesFrom(response: Response): string[] {
   return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0] as string);
 }
 
-/** Sign in as a browser does, following each redirect by hand to carry the cookies. */
 async function signIn(): Promise<string> {
-  // `/login` redirects here; this server runs without its pages.
   const start = await fetch(`${BASE_URL}/api/auth/oidc/sign-in?callbackURL=/spaces`, {
     redirect: "manual",
   });
@@ -182,7 +170,6 @@ describe("headless auth", () => {
 
     const me = await fetch(`${BASE_URL}/api/v1/users/me`, { headers: { Cookie: cookie } });
     expect(me.status).toBe(200);
-    // The issuer's groups reached the ACL: the admin group makes an instance admin.
     expect((await me.json()).isAdmin).toBe(true);
   });
 
@@ -244,7 +231,6 @@ describe("headless auth", () => {
       expect(cookiesFrom(response).some((c) => c.startsWith("vektor.oidc_session="))).toBe(true);
     }
 
-    // The refresh re-read the groups: the admin group is gone.
     const me = await fetch(`${BASE_URL}/api/v1/users/me`, { headers: { Cookie: cookie } });
     expect((await me.json()).isAdmin).toBe(false);
     issuer.groups = ["editors", "vektor-admins"];

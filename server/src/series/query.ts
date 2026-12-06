@@ -1,9 +1,3 @@
-/**
- * Stored queries: prune objects by their headers, refuse before reading bodies
- * when too much survives, then bucket. Every aggregate is mergeable, so rollup
- * objects can answer the same queries later.
- */
-
 import type { SpaceStore } from "#db/client/store.ts";
 import { requireSeries } from "./catalog.ts";
 import { parseSeriesFilter } from "./filter.ts";
@@ -40,7 +34,6 @@ export interface SeriesQuery {
   from: number;
   to: number;
   where?: SeriesPredicate[];
-  /** Bucket width in ms; omitted, the whole range is one bucket. */
   every?: number;
   groupBy?: { column: string };
   select: SeriesAggregate[];
@@ -118,7 +111,6 @@ function parseFilterField(filter: unknown): SeriesPredicate[] {
   return parseSeriesFilter(filter);
 }
 
-/** Mergeable state of one aggregate in one bucket and group. */
 type AggregateState =
   | { fn: "count"; count: number }
   | { fn: "sum" | "avg"; sum: number; count: number }
@@ -189,10 +181,6 @@ function compareGroups(a: SeriesValue | undefined, b: SeriesValue | undefined): 
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/**
- * Answer `query` from the series' objects. `prune: false` reads every object
- * the range lists, which must produce the same rows.
- */
 export async function querySeries(
   store: SpaceStore,
   name: string,

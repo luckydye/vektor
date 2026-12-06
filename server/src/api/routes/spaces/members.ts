@@ -17,11 +17,6 @@ import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
-/**
- * List the members of a space with their roles
- *
- * @tag Spaces
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -36,8 +31,6 @@ export const GET: ApiRouteHandler = (context) =>
         Permission.VIEWER,
       );
 
-      // Member email addresses are PII: only expose them to editors/owners
-      // (who need them e.g. for mentions); plain viewers get id/name/image.
       const canSeeEmails = await canAccess(
         context.var.platform,
         spaceId,
@@ -53,12 +46,6 @@ export const GET: ApiRouteHandler = (context) =>
         spaceId,
       );
 
-      // Users who only hold a document/tree/category grant (no space-wide
-      // role) still need to resolve to a name/avatar wherever this endpoint
-      // is used to look up "who is userId X" — comments, revisions,
-      // mentions, the members table itself. A group grant on a category is one
-      // such grant for everyone in the group, so it is expanded like the
-      // space-level ones.
       const resourceScoped = await getResourceScopedGrantees(
         context.var.platform,
         spaceId,
@@ -68,7 +55,6 @@ export const GET: ApiRouteHandler = (context) =>
         ...(await getGroupMemberIds(store.platform, [...resourceScoped.groupIds])),
       ]);
 
-      // Fetch user data for all members
       const authDb = getAuthDb(context.var.platform);
       const allUserIds = [
         ...new Set([...directUserIds, ...groupMembers.keys(), ...resourceScopedUserIds]),
@@ -79,10 +65,7 @@ export const GET: ApiRouteHandler = (context) =>
 
       const userMap = new Map(users.map((u) => [u.id, u]));
 
-      // Add direct user permissions
       const members = permissions
-        // A token holds a space grant but is a credential a member issued, not
-        // a member — and it is listed with the rest of the access elsewhere.
         .filter((p) => p.userId && !p.groupId && !p.kind)
         .map((p) => {
           const userData = p.userId ? userMap.get(p.userId) : undefined;
@@ -104,7 +87,6 @@ export const GET: ApiRouteHandler = (context) =>
           };
         });
 
-      // Add group-only permissions (groups themselves, not individual users through groups)
       const groupPermissions = permissions
         .filter((p) => p.groupId && !p.userId)
         .map((p) => ({
@@ -118,7 +100,6 @@ export const GET: ApiRouteHandler = (context) =>
 
       members.push(...groupPermissions);
 
-      // Add group members as individual entries
       for (const [userId, userGroupIds] of groupMembers) {
         const userData = userMap.get(userId);
         if (userData) {
@@ -144,8 +125,6 @@ export const GET: ApiRouteHandler = (context) =>
         }
       }
 
-      // Add resource-scoped-only grantees (no space-wide role, not covered
-      // by any of the entries above) purely so their name/avatar resolves.
       const alreadyListedUserIds = new Set(
         members.map((m) => m.userId).filter((id): id is string => !!id),
       );

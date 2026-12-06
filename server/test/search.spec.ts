@@ -25,7 +25,6 @@ beforeAll(async () => {
 
     await waitForServer(BASE_URL);
 
-    // Create test space
     const uniqueSlug = `search-test-space-${Date.now()}`;
     const spaceResponse = await apiRequest("/api/v1/spaces", {
       method: "POST",
@@ -45,7 +44,6 @@ beforeAll(async () => {
     testSpaceId = spaceData.space.id;
     console.log("Test space created:", testSpaceId);
 
-    // Create test documents with different content
     const testDocs = [
       {
         slug: "javascript-guide",
@@ -98,7 +96,6 @@ beforeAll(async () => {
 
     console.log(`Created ${testDocIds.length} test documents`);
 
-    // Give the search embeddings a moment to finish writing
     await new Promise((resolve) => setTimeout(resolve, 100));
   } catch (error) {
     console.error("Failed to set up test environment:", error);
@@ -131,7 +128,6 @@ describe("Search API Tests", () => {
     expect(data.results).toBeDefined();
     expect(data.results.length).toBeGreaterThan(0);
 
-    // Should find JavaScript Guide and React Components (mentions JavaScript)
     const slugs = data.results.map((r: any) => r.slug);
     expect(slugs).toContain("javascript-guide");
   });
@@ -143,7 +139,6 @@ describe("Search API Tests", () => {
     const data = await response.json();
 
     expect(data.results.length).toBeGreaterThan(0);
-    // Should match "javascript" with prefix search
     const slugs = data.results.map((r: any) => r.slug);
     expect(slugs).toContain("javascript-guide");
   });
@@ -156,7 +151,6 @@ describe("Search API Tests", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
 
-    // Should find documents containing either "programming" or "language"
     expect(data.results.length).toBeGreaterThan(0);
   });
 
@@ -190,7 +184,6 @@ describe("Search API Tests", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
 
-    // Should find documents with the exact phrase
     expect(data.results).toBeDefined();
   });
 
@@ -226,7 +219,6 @@ describe("Search API Tests", () => {
     if (data.results.length > 0) {
       const result = data.results[0];
       expect(result.snippet).toBeDefined();
-      // Snippet should contain HTML mark tags for highlighting
       expect(result.snippet).toContain("<mark>");
       expect(result.snippet).toContain("</mark>");
     }
@@ -277,15 +269,12 @@ describe("Search API Tests", () => {
       `/api/v1/spaces/${testSpaceId}/search?q=${encodeURIComponent("test@#$%")}`,
     );
 
-    // Should not crash, even if no results
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.results).toBeDefined();
   });
 
   it.skip("should not find archived documents", async () => {
-    // Skip this test - archive endpoint may not be implemented yet
-    // Create and archive a document
     const docResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -300,7 +289,6 @@ describe("Search API Tests", () => {
     const docData = await docResponse.json();
     const archivedDocId = docData.document.id;
 
-    // Archive the document
     const archiveResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${archivedDocId}/archive`,
       { method: "POST" },
@@ -308,7 +296,6 @@ describe("Search API Tests", () => {
 
     expect(archiveResponse.status).toBe(200);
 
-    // Search should not find it
     const searchResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?q=uniquearchivedsearchterm`,
     );
@@ -332,7 +319,6 @@ describe("Search API Tests", () => {
   });
 });
 
-// The #128 repro, in its own space so the corpus is exactly these three docs.
 describe("Search Precision", () => {
   let precisionSpaceId: string;
 
@@ -394,7 +380,6 @@ describe("Search Precision", () => {
 
 describe("Search Property Filters", () => {
   it("should filter documents by property value", async () => {
-    // Filter for documents with category = "Programming"
     const filters = JSON.stringify([{ key: "category", value: "Programming" }]);
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?filters=${encodeURIComponent(filters)}`,
@@ -407,7 +392,6 @@ describe("Search Property Filters", () => {
     expect(data.results.length).toBeGreaterThan(0);
     expect(data.filters).toEqual([{ key: "category", value: "Programming" }]);
 
-    // All results should have category = Programming
     for (const result of data.results) {
       expect(result.properties.category).toBe("Programming");
     }
@@ -448,7 +432,6 @@ describe("Search Property Filters", () => {
   });
 
   it("should filter documents by property existence", async () => {
-    // Filter for documents that have the "category" property (any value)
     const filters = JSON.stringify([{ key: "category", value: null }]);
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?filters=${encodeURIComponent(filters)}`,
@@ -460,7 +443,6 @@ describe("Search Property Filters", () => {
     expect(data.results).toBeDefined();
     expect(data.results.length).toBeGreaterThan(0);
 
-    // All results should have a category property
     for (const result of data.results) {
       expect(result.properties.category).toBeDefined();
       expect(result.properties.category).not.toBe("");
@@ -468,7 +450,6 @@ describe("Search Property Filters", () => {
   });
 
   it("should combine text query with property filters", async () => {
-    // Search for "javascript" AND category = "Programming"
     const filters = JSON.stringify([{ key: "category", value: "Programming" }]);
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?q=javascript&filters=${encodeURIComponent(filters)}`,
@@ -481,7 +462,6 @@ describe("Search Property Filters", () => {
     expect(data.query).toBe("javascript");
     expect(data.filters).toEqual([{ key: "category", value: "Programming" }]);
 
-    // Results should match both the query and the filter
     for (const result of data.results) {
       expect(result.properties.category).toBe("Programming");
     }
@@ -500,7 +480,6 @@ describe("Search Property Filters", () => {
   });
 
   it("should support multiple property filters", async () => {
-    // Filter for documents with category = "Programming" AND title exists
     const filters = JSON.stringify([
       { key: "category", value: "Programming" },
       { key: "title", value: null },
@@ -514,7 +493,6 @@ describe("Search Property Filters", () => {
 
     expect(data.results).toBeDefined();
 
-    // All results should match both filters
     for (const result of data.results) {
       expect(result.properties.category).toBe("Programming");
       expect(result.properties.title).toBeDefined();
@@ -548,7 +526,6 @@ describe("Search Property Filters", () => {
   });
 
   it("should be case-insensitive when matching filter values", async () => {
-    // Filter with lowercase value should match "Programming"
     const filters = JSON.stringify([{ key: "category", value: "programming" }]);
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?filters=${encodeURIComponent(filters)}`,
@@ -569,10 +546,8 @@ describe("Search Embedding Rebuild", () => {
 
     expect(response.status).toBe(200);
     const data = await response.json();
-    // Response is the string directly
     expect(typeof data === "string").toBe(true);
 
-    // Verify search still works after rebuild
     const searchResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?q=javascript`,
     );
@@ -586,12 +561,6 @@ describe("Search Date Filters", () => {
   const dateFilter = (value: string) =>
     `filters=${encodeURIComponent(JSON.stringify([{ key: "_date", value }]))}`;
 
-  /**
-   * The stored column is `integer(mode: "timestamp")`, i.e. unix seconds, and
-   * search selects it through raw `sql` — which bypasses drizzle's codec. These
-   * guard the conversion: without it the seconds reach the client as a number
-   * and every date comparison lands in January 1970.
-   */
   it("returns ISO-string timestamps for a text query", async () => {
     const response = await apiRequest(`/api/v1/spaces/${testSpaceId}/search?q=python`);
 
@@ -606,7 +575,6 @@ describe("Search Date Filters", () => {
   });
 
   it("returns ISO-string timestamps for a filters-only search", async () => {
-    // Separate code path: no query means a second raw query with its own conversion.
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?${dateFilter("today")}`,
     );
@@ -641,7 +609,6 @@ describe("Search Date Filters", () => {
   });
 
   it("does not match today's documents as earlier this week", async () => {
-    // "week" is [weekStart, todayStart) — deliberately excludes today.
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?q=javascript&${dateFilter("week")}`,
     );
@@ -679,7 +646,6 @@ describe("Search Date Range Filters", () => {
       type: "database",
       properties: { title: "Range Calendar" },
     });
-    // Untyped text values, as the calendar sync wrote them, in every accepted shape.
     for (const [slug, start] of [
       ["range-monday", "2026-09-28"],
       ["range-tuesday", "2026-09-29T16:00:00.000Z"],
@@ -738,7 +704,6 @@ describe("Search Date Range Filters", () => {
     const { properties } = (await response.json()) as {
       properties: Array<{ name: string }>;
     };
-    // Only the rows' keys: not the space-wide `_type` filter key, nor other documents' keys.
     expect(properties.map((entry) => entry.name)).toEqual(["Start", "title"]);
   });
 

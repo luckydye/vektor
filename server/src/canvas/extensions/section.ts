@@ -21,19 +21,11 @@ import {
 import { iconMarkup } from "#components/Icon.tsx";
 import type { TranslationKey } from "#utils/lang.ts";
 
-// Sections are click-through in their interior; only the painted border (this
-// many world px) is grabbable, preserving access to content placed inside.
 const SECTION_BORDER = 6;
 
-/**
- * The frame's screen box and colour. Sections never rotate, so it is
- * axis-aligned; a transparent one keeps a neutral border so it can be found.
- */
 function sectionFrame(shape: CanvasShape, helpers: CanvasPaintHelpers) {
   const { scale, dx, dy, dpr } = helpers;
   const frame = shape.frame;
-  // A one-pixel border lands on device pixels at any zoom: an odd device width
-  // is centred on a pixel, an even one on a pixel edge.
   const half = (Math.round(dpr) % 2) / (2 * dpr);
   const snap = (value: number) => Math.round(value * dpr) / dpr + half;
   const left = snap(frame.x * scale + dx);
@@ -54,19 +46,15 @@ function sectionFrame(shape: CanvasShape, helpers: CanvasPaintHelpers) {
   };
 }
 
-// The fill, under the section's contents.
 function paintSection(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
   if (shape.frame.width <= 0 || shape.frame.height <= 0) return;
   const { quad, transparent, fade } = sectionFrame(shape, helpers);
-  // A slide's background is opaque; the accent colour only tints.
   if (typeof shape.data.background === "string") {
     drawRoundedRect(gpu, quad, { fill: parseColor(shape.data.background) });
   }
   if (!transparent) drawRoundedRect(gpu, quad, { fill: fade(0.06) });
 }
 
-// The border and title row: title, size readout and export chips. Screen-space
-// geometry comes from the host so hit-testing paints and tests the same boxes.
 function paintSectionChrome(
   gpu: CanvasGpu,
   shape: CanvasShape,
@@ -75,8 +63,6 @@ function paintSectionChrome(
   const { scale, dx } = helpers;
   const frame = shape.frame;
   if (frame.width <= 0 || frame.height <= 0) return;
-  // The border sits above the contents, like the title row, so overlapping
-  // shapes never hide where the frame is.
   const outline = sectionFrame(shape, helpers);
   drawRoundedRect(gpu, outline.quad, { stroke: outline.fade(0.9), strokeWidth: 1 });
 
@@ -170,7 +156,6 @@ function controlStyle(color: string): TextStyle {
 }
 
 function controlTextWidth(text: string): number {
-  // Until the font loads, an estimate of 7px per character.
   const layout = lineLayout(text, controlStyle("#000"), () => {});
   return layout ? Math.ceil(layout.width) : text.length * 7;
 }
@@ -182,10 +167,6 @@ type SectionControl = {
   width: number;
 };
 
-/**
- * The size readout and export chips, right-aligned on the title row in screen
- * px; null when they would run into the title.
- */
 function sectionControls(
   shape: CanvasShape,
   row: { x: number; y: number },
@@ -211,7 +192,6 @@ function sectionControls(
   return { size: { label, x, width }, chips };
 }
 
-/** The title row's controls as the pointer sees them, in viewport px. */
 function sectionControlsAt(shape: CanvasShape, helpers: CanvasHitTestHelpers) {
   const row = helpers.chromePosition(shape);
   const chrome = helpers.chromeSize(shape);
@@ -223,7 +203,6 @@ function sectionControlsAt(shape: CanvasShape, helpers: CanvasHitTestHelpers) {
   return controls && { ...controls, row: { ...row, height: chrome.height } };
 }
 
-/** "800x600", "800 × 600" or "800, 600" as a size; null for anything else. */
 function parseSize(value: string): { width: number; height: number } | null {
   const match = /^\s*(\d+(?:\.\d+)?)\s*[x×X*,\s]\s*(\d+(?:\.\d+)?)\s*$/.exec(value);
   if (!match) return null;
@@ -234,8 +213,6 @@ function titleStyle(color: string): TextStyle {
   return { face: "regular", size: 12, color };
 }
 
-// Section frame accent colors offered by the toolbar swatch.
-// "transparent" comes first, so a new frame has no fill unless one is picked.
 const SECTION_COLORS = [
   "transparent",
   "#60a5fa",
@@ -258,8 +235,6 @@ function sectionContainsPoint(section: CanvasShape, point: { x: number; y: numbe
   );
 }
 
-// Sections are drawn entirely on a dedicated canvas layer (frame + title) and
-// only expose a resize handle — they never rotate and have no DOM body.
 export const CanvasSection = CanvasElement.create({
   name: "section",
 
@@ -301,7 +276,6 @@ export const CanvasSection = CanvasElement.create({
   addRender() {
     return {
       paint: paintSection,
-      // The interior is click-through; the border and title row are chrome.
       hitTest: () => null,
       cursor: (_shape, region) =>
         region === "size"
@@ -323,7 +297,6 @@ export const CanvasSection = CanvasElement.create({
           const title =
             (typeof shape.data.text === "string" && shape.data.text) ||
             helpers.t("Section");
-          // Until the font loads, an estimate of 8px per character.
           const label = lineLayout(title, titleStyle("#000"), () => {});
           const width = label ? Math.ceil(label.width) + 16 : title.length * 8 + 16;
           return { width: Math.min(maxWidth, Math.max(40, width)), height: 22 };
@@ -403,10 +376,8 @@ export const CanvasSection = CanvasElement.create({
         resize: "box" as const,
         rotate: false,
       },
-      // Behind everything else: a section frames content rather than covering it.
       zOrder: -1,
       container: {
-        // A clipping section crops what it holds, so its contents may overhang it.
         containsBounds: (section, bounds) =>
           sectionClips(section)
             ? sectionContainsPoint(section, {
@@ -424,8 +395,6 @@ export const CanvasSection = CanvasElement.create({
   },
 });
 
-// The title row (screen-space, above the frame) takes priority over the border
-// (world-space edge band); the interior is click-through (null).
 function hitTestSection(
   shape: CanvasShape,
   world: { x: number; y: number },

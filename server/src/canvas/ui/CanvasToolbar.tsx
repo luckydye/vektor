@@ -8,7 +8,7 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 export function CanvasToolbar(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
 
-  const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
+  const { view, frame, run } = props.chrome;
 
   const activeTool = frame(() => view()?.state.activeTool);
   const canUndo = frame(() => view()?.state.canUndo ?? false);

@@ -1,10 +1,3 @@
-/**
- * The client's object store (see docs/canvas-format.md, Client): the objects
- * it holds, merged per key; local transactions turned into records; a gesture
- * overlay that commits once; an undo stack over property writes; and the
- * body docs being edited.
- */
-
 import * as Y from "yjs";
 import { bodyMarkdown, fragmentMarkdown } from "#canvas/document/bodyText.ts";
 import {
@@ -33,16 +26,10 @@ import type {
   PropertyValue,
 } from "#canvas/document/format/records.ts";
 
-/**
- * Who caused a change: this client, its undo stack, someone else's record, or
- * this client's bookkeeping, which no undo takes back.
- */
 export type ChangeOrigin = "local" | "undo" | "remote" | "internal";
 
 export interface CanvasStoreOptions {
-  /** The object's world bbox as laid out, or null when it has none. */
   bounds(id: string): BBox | null;
-  /** Records of one local transaction, to be sent in one frame. */
   send(records: ObjectRecord[]): void;
 }
 
@@ -51,7 +38,6 @@ interface UndoKey {
   stamp: Timestamp;
 }
 
-/** One user action: for each object, what each key it wrote held before. */
 type UndoEntry = Map<string, Map<string, UndoKey>>;
 
 interface PendingObject {
@@ -71,9 +57,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
   const undoStack: UndoEntry[] = [];
   const redoStack: UndoEntry[] = [];
 
-  /** Gesture overlay: values shown but not written until the gesture commits. */
   let overlay: Map<string, Map<string, PropertyValue>> | null = null;
-  /** Set while a gesture runs: everything it commits becomes one undo step. */
   let gestureUndo: UndoEntry | null = null;
   let pending: Map<string, PendingObject> | null = null;
   let pendingOrigin: ChangeOrigin = "local";
@@ -84,7 +68,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     for (const listener of [...listeners]) listener(ids, origin);
   }
 
-  /** The object as it renders: its merged state with the gesture overlay on top. */
   function view(id: string): CanvasObject | undefined {
     const object = objects.get(id);
     const shown = overlay?.get(id);
@@ -118,7 +101,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     return text;
   }
 
-  /** Runs `fn` as one transaction: its writes become one record per object. */
   function transact(fn: () => void, origin: ChangeOrigin = "local"): void {
     if (depth === 0) {
       pending = new Map();
@@ -137,11 +119,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     }
   }
 
-  /**
-   * During a gesture, a local property-only transaction is previewed in the
-   * overlay, so the gesture commits (and undoes) as one step. Creates and body
-   * edits still commit immediately.
-   */
   function foldIntoOverlay(
     written: Map<string, PendingObject>,
     origin: ChangeOrigin,
@@ -172,7 +149,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     return entry;
   }
 
-  /** Writes `entries` to `id`; `null` removes a key. Inside a gesture, only the overlay changes. */
   function write(id: string, entries: Iterable<[string, PropertyValue]>): void {
     if (overlay && depth === 0) {
       let shown = overlay.get(id);
@@ -192,7 +168,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     for (const [key, value] of entries) target.entries.set(key, value);
   }
 
-  /** A new object with its whole state. */
   function create(
     id: string,
     entries: Iterable<[string, PropertyValue]>,
@@ -236,7 +211,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       if (entries.length > 0) {
         const stamp = clock.next(object.properties);
         group = { ...stamp, entries };
-        // Undoing a create deletes the object; any other write restores what each key held.
         const keys = new Map<string, UndoKey>(
           change.full
             ? [["deleted", { previous: true, stamp }]]
@@ -252,7 +226,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       if (!group && body.length === 0) continue;
       applyRecord(object, { groups: group ? [group] : [], body });
       texts.delete(id);
-      // An undone delete sends the whole object: a base rewrite may have dropped it.
       const revived = group?.entries.some(
         ([key, value]) => key === "deleted" && value === false,
       );
@@ -274,7 +247,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     options.send(buildRecords(records));
   }
 
-  /** The records of a transaction, plus summaries for the connectors its objects move. */
   function buildRecords(
     written: Map<
       string,
@@ -287,7 +259,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       result.push({
         ...summaryRecord(id),
         full: write.full,
-        // A full record carries every winning value and the whole body.
         groups: write.full
           ? stateToGroups(object.properties)
           : write.group
@@ -303,7 +274,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     return result;
   }
 
-  /** A record with only the object's summary, computed from its state. */
   function summaryRecord(id: string): ObjectRecord {
     const object = objects.get(id) as CanvasObject;
     return {
@@ -318,7 +288,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     };
   }
 
-  /** Held objects referencing any of `ids`, transitively. */
   function referencing(ids: ReadonlySet<string>): Set<string> {
     const found = new Set<string>();
     let frontier = new Set(ids);
@@ -336,7 +305,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     return found;
   }
 
-  /** Merges someone else's record, or a load response's, into the store. */
   function applyRemote(records: readonly ObjectRecord[]): void {
     const changed = new Set<string>();
     for (const record of records) {
@@ -358,7 +326,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     notify(changed, "remote");
   }
 
-  /** Folds `next` into `into`: the oldest `previous` is kept, the newest stamp wins. */
   function mergeUndo(into: UndoEntry, next: UndoEntry): void {
     for (const [id, keys] of next) {
       const merged = into.get(id);
@@ -368,7 +335,10 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       }
       for (const [key, undoKey] of keys) {
         const earlier = merged.get(key);
-        merged.set(key, earlier ? { previous: earlier.previous, stamp: undoKey.stamp } : undoKey);
+        merged.set(
+          key,
+          earlier ? { previous: earlier.previous, stamp: undoKey.stamp } : undoKey,
+        );
       }
     }
   }
@@ -378,7 +348,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     gestureUndo ??= new Map();
   }
 
-  /** Ends the gesture: its overlay becomes one transaction, or is dropped. */
   function endGesture(commitIt: boolean): void {
     const shown = overlay;
     overlay = null;
@@ -392,7 +361,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
         for (const [id, entries] of shown) write(id, entries);
       });
     } finally {
-      // What the gesture committed on its own (creates, bodies) stays undoable, as one step.
       const committed = gestureUndo;
       gestureUndo = null;
       if (committed && committed.size > 0) {
@@ -404,7 +372,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
 
   let pendingUndoTarget: UndoEntry[] | null = null;
 
-  /** Writes back what `entry` replaced, for keys whose winning write is still its own. */
   function revert(entry: UndoEntry, into: UndoEntry[]): void {
     pendingUndoTarget = into;
     try {
@@ -416,7 +383,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
           for (const [key, undoKey] of keys) {
             const current = object.properties.get(key);
             if (!current || compareTimestamps(current, undoKey.stamp) !== 0) continue;
-            // A delete undone is `deleted: false`, which sends the whole object.
             entries.push([key, undoKey.previous ?? (key === "deleted" ? false : null)]);
           }
           if (entries.length > 0) write(id, entries);
@@ -437,7 +403,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     if (entry) revert(entry, undoStack);
   }
 
-  /** Ids an undo or redo may still touch; they are kept through eviction. */
   function undoIds(): Set<string> {
     const ids = new Set<string>();
     for (const entry of [...undoStack, ...redoStack])
@@ -445,10 +410,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     return ids;
   }
 
-  /**
-   * The body doc for editing, with a fresh Yjs client id: a doc rebuilt from
-   * state lacking some of its own updates would otherwise reuse clocks.
-   */
   function editBody(id: string): Y.Doc {
     let doc = liveBodies.get(id);
     if (doc) return doc;
@@ -469,7 +430,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     texts.delete(id);
   }
 
-  /** Forgets objects the region loader evicted. */
   function evict(ids: Iterable<string>): void {
     const removed = new Set<string>();
     for (const id of ids) {
@@ -481,7 +441,6 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     notify(removed, "remote");
   }
 
-  /** Drops everything, for a restore that replaced the document. */
   function clear(): void {
     const ids = new Set(objects.keys());
     objects.clear();

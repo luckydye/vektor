@@ -1,12 +1,3 @@
-/**
- * The `ids` and `refs` tables: fixed-width `hash u64 | recordOffset u64`
- * entries sorted by hash, so a lookup is a binary search. `hash` is the first
- * 8 bytes of SHA-256 of an id; a match is a candidate the reader confirms by
- * decoding the record.
- *
- * Server-only: it hashes with `node:crypto`.
- */
-
 import { createHash } from "node:crypto";
 import { ByteReader, ByteWriter } from "#canvas/document/format/records.ts";
 
@@ -54,7 +45,6 @@ export function decodeLookup(payload: Uint8Array): LookupTable {
   return { hashes, offsets };
 }
 
-/** Record offsets whose entry hash equals `hash`. */
 export function lookupOffsets(table: LookupTable, hash: bigint): number[] {
   let low = 0;
   let high = table.hashes.length;

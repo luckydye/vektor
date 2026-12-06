@@ -1,11 +1,9 @@
 import { createEffect, createSignal, on } from "solid-js";
 
-/** A set of selected ids out of `ids`, in order, with shift-click range selection. */
 export function useSelection(ids: () => string[]) {
   const [selectedIds, setSelectedIds] = createSignal(new Set<string>());
   let lastClickedId: string | null = null;
 
-  // Takes the event structurally: a tile selects from a keydown, a row from a click.
   function toggleSelect(id: string, event: { shiftKey: boolean }) {
     const next = new Set(selectedIds());
 
@@ -35,7 +33,6 @@ export function useSelection(ids: () => string[]) {
     setSelectedIds(new Set<string>());
   }
 
-  // Ids that are gone can no longer be acted on.
   createEffect(
     on(
       ids,

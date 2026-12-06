@@ -85,7 +85,6 @@ const CELLS_CLIPBOARD_ATTRIBUTE = "data-vektor-table-cells";
 
 type CellAxis = "rows" | "columns";
 
-/** Null unless the selection covers whole rows or whole columns. */
 function selectionAxis(selection: Selection): CellAxis | null {
   if (!(selection instanceof CellSelection)) return null;
   if (selection.isRowSelection()) return "rows";
@@ -93,10 +92,6 @@ function selectionAxis(selection: Selection): CellAxis | null {
   return null;
 }
 
-/**
- * Copies of a row or column selection are tagged so a later paste knows the
- * clipboard holds whole rows or columns rather than loose cell content.
- */
 function writeCellSelectionToClipboard(
   view: EditorView,
   event: ClipboardEvent,
@@ -115,11 +110,6 @@ function writeCellSelectionToClipboard(
   return true;
 }
 
-/**
- * Cutting removes the rows or columns themselves instead of only emptying their
- * cells, which is what ProseMirror's default cut does. Emptying the table out
- * entirely is not possible, so a whole-table selection drops the table.
- */
 function cutCellSelection(view: EditorView, event: ClipboardEvent, axis: CellAxis) {
   if (!writeCellSelectionToClipboard(view, event, axis)) return false;
 
@@ -136,8 +126,6 @@ function clipboardAxis(event: ClipboardEvent): CellAxis | null {
   const mime = data.getData(CELLS_CLIPBOARD_MIME);
   if (mime === "rows" || mime === "columns") return mime;
 
-  // The attribute carries the axis through the OS clipboard, which drops
-  // custom MIME types.
   const html = data.getData("text/html");
   const match = new RegExp(
     `<table\\b[^>]*\\b${CELLS_CLIPBOARD_ATTRIBUTE}="(rows|columns)"`,
@@ -146,10 +134,6 @@ function clipboardAxis(event: ClipboardEvent): CellAxis | null {
   return (match?.[1] as CellAxis | undefined) ?? null;
 }
 
-/**
- * Pasting whole rows or columns inserts them after the ones the cursor sits on
- * instead of overwriting the cells it happens to cover.
- */
 function pasteCellsAfterSelection(view: EditorView, event: ClipboardEvent, slice: Slice) {
   const axis = clipboardAxis(event);
   if (!axis || !isInTable(view.state)) return false;
@@ -167,10 +151,6 @@ function pasteCellsAfterSelection(view: EditorView, event: ClipboardEvent, slice
   const count = rows ? cells.height : cells.width;
   const insertAt = rows ? rect.bottom : rect.right;
 
-  // Make room first: filling only grows the table past its last row or column,
-  // so pasting into the middle would otherwise overwrite what follows. addRow
-  // works on raw positions and so needs a rect for the current doc, while
-  // addColumn maps its own positions and so needs the original one.
   const tr = view.state.tr;
   for (let i = 0; i < count; i++) {
     if (!rows) {
@@ -191,10 +171,6 @@ function pasteCellsAfterSelection(view: EditorView, event: ClipboardEvent, slice
   return true;
 }
 
-/**
- * Runs ahead of the table package's own clipboard handling, which is why it is
- * a separate extension: child extensions are registered before their parent.
- */
 const TableCellClipboard = Extension.create({
   name: "tableCellClipboard",
 
@@ -315,10 +291,6 @@ export const TableEditing = Extension.create({
   name: "tableEditing",
 
   addExtensions() {
-    // The table package supplies the editing behaviour — commands, the
-    // tableEditing plugin, column resizing, and the Tab / Shift-Tab cell
-    // navigation keymap. Its schema half is replaced with the shared spec
-    // table, so the server serializes tables without it.
     return [
       Table.extend({
         ...nodeFromSpec("table"),

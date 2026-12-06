@@ -36,7 +36,6 @@ export interface DocumentWithProperties {
   publishedRev: number | null;
   changeSeq: number;
   properties: DocumentProperties;
-  /** Individual property types, populated by document reads. */
   propertyTypes?: Record<string, string | null>;
   createdAt: Date;
   updatedAt: Date;
@@ -46,9 +45,7 @@ export interface DocumentWithProperties {
   archived: boolean;
   mentionCount?: number;
   locked?: boolean;
-  /** Set for file-table entries — use this URL instead of the doc route */
   fileUrl?: string;
-  /** Set for file-table entries: the stored size in bytes, where it is known */
   fileSize?: number;
 }
 
@@ -70,10 +67,6 @@ interface CreateDocumentOptions {
   updatedAt?: Date;
 }
 
-/**
- * Enforce the generic parent document's child-type policy before creating or
- * reparenting a document.
- */
 async function assertDocumentCanParent(
   s: SpaceStore,
   parentId: string,
@@ -99,9 +92,6 @@ export async function createDocument(
 ): Promise<DocumentWithProperties> {
   const { properties: initialProperties, parentId, type } = options;
   if (parentId) await assertDocumentCanParent(s, parentId, type);
-  // Every key up front, before the document row exists: the property inserts
-  // below are not in one transaction with it, so rejecting halfway would leave a
-  // document behind that the caller was told was never created.
   for (const key of Object.keys(initialProperties ?? {})) {
     assertWritableDocumentPropertyKey(storedPropertyKey(key));
   }
@@ -128,7 +118,6 @@ export async function createDocument(
   return toDocumentWithProperties(created);
 }
 
-/** Document fields excluding its content. */
 export type DocumentMeta = Omit<DocumentWithProperties, "content">;
 
 type CoreDocumentMeta = Omit<DocumentMeta, "createdAt" | "updatedAt"> & {
@@ -188,10 +177,6 @@ function toDocumentListing(listing: CoreDocumentListing): {
   };
 }
 
-/**
- * The ids a document listing must be narrowed to for `viewer`, or `undefined`
- * when the viewer's space role already reaches every document.
- */
 async function readableDocumentIds(
   s: SpaceStore,
   viewer: AclViewer | null,
@@ -222,7 +207,6 @@ async function readableDocumentIds(
   return [...readable];
 }
 
-/** Loads a document's metadata; callers that need the body call `getDocumentContent`. */
 export async function getDocument(
   s: SpaceStore,
   id: string,
@@ -233,7 +217,6 @@ export async function getDocument(
   return row ? toDocumentMeta(row) : null;
 }
 
-/** The document carrying this property key and value, if one does. */
 export async function findDocumentByProperty(
   s: SpaceStore,
   key: string,
@@ -246,12 +229,6 @@ export async function findDocumentByProperty(
   return row ? toDocumentMeta(row) : null;
 }
 
-/**
- * `getDocument` for many ids: one query instead of two per document.
- *
- * For callers that resolve a list of references — a page of workflow runs, an
- * activity log — where the metadata is wanted and the bodies are not.
- */
 export async function getDocumentsByIds(
   s: SpaceStore,
   ids: string[],
@@ -262,7 +239,6 @@ export async function getDocumentsByIds(
   return new Map(Object.entries(rows).map(([id, row]) => [id, toDocumentMeta(row)]));
 }
 
-/** Loads only a document's content. Pair with `getDocument` when both metadata and body are needed. */
 export async function getDocumentContent(
   s: SpaceStore,
   id: string,
@@ -270,11 +246,6 @@ export async function getDocumentContent(
   return invoke<string | null>(s, "documents.content", { id });
 }
 
-/**
- * What an auth check needs about a document: that it exists, and whether it is
- * archived (which raises the role required to reach it). Null when there is no
- * such document.
- */
 export async function getDocumentAuthState(
   s: SpaceStore,
   id: string,
@@ -285,7 +256,6 @@ export async function getDocumentAuthState(
   return archived === null ? null : { archived };
 }
 
-/** Checks the readonly verdict without loading document content or properties. */
 export async function documentIsReadonlyById(
   s: SpaceStore,
   id: string,
@@ -293,7 +263,6 @@ export async function documentIsReadonlyById(
   return invoke<boolean>(s, "documents.isReadonly", { id });
 }
 
-/** `getDocument` by slug: metadata only, like it. */
 export async function getDocumentBySlug(
   s: SpaceStore,
   slug: string,
@@ -333,10 +302,6 @@ export async function archiveDocument(
   );
 }
 
-/**
- * Clearing `archived` is all a restore has to do: the grants were never revoked,
- * only outranked while the document sat in the trash, so the shares come back.
- */
 export async function restoreDocument(
   s: SpaceStore,
   id: string,
@@ -365,7 +330,6 @@ export async function deleteDocument(
   );
 }
 
-// Cursor encodes the (updatedAt, id) position of the last returned document.
 function encodeListCursor(updatedAt: Date, id: string): string {
   return encodeSeekCursor(updatedAt.getTime(), id);
 }
@@ -377,7 +341,6 @@ function decodeListCursor(cursor: string): { updatedAt: Date; id: string } | nul
 }
 
 interface DocumentSort {
-  /** Property key, matched case-insensitively like columns merge their keys. */
   key: string;
   order: "asc" | "desc";
 }
@@ -387,17 +350,9 @@ export async function listDocuments(
   options: {
     limit?: number;
     type?: string;
-    /** Leave out documents of this type, e.g. "record" (database rows). */
     excludeType?: string;
-    /** Required: pass null only where the caller has already authorised. */
     viewer: AclViewer | null;
     cursor?: string;
-    /**
-     * Append the space's uploaded files, as pseudo-documents, to the first
-     * page. Opt-in: the file index is unpaginated — it ships in full whatever
-     * `limit` says — and producing it scans the upload directory. Listings that
-     * only want documents must not pay for either.
-     */
     includeFiles?: boolean;
   },
 ): Promise<{
@@ -425,9 +380,6 @@ export async function listArchivedDocuments(
   viewer: AclViewer | null,
   options?: { limit?: number; cursor?: string },
 ): Promise<{ documents: DocumentMeta[]; nextCursor: string | null }> {
-  // Reading an archived document takes `editor`, and unlike a live listing a
-  // per-document grant below it can take access away from a space-wide role, so
-  // the filter has to see every archived id before the page is cut.
   const all = await invoke<CoreDocumentListing>(s, "documents.listArchived", {
     limit: Number.MAX_SAFE_INTEGER,
   });
@@ -466,11 +418,6 @@ export async function listArchivedDocuments(
   return { documents: page, nextCursor };
 }
 
-/**
- * The pinned documents in a space — those carrying `properties.pinned === "true"`.
- * Small and manually curated, so unlike `listArchivedDocuments` this has no
- * pagination; it's read in full every time.
- */
 export async function listPinnedDocuments(
   s: SpaceStore,
   viewer: AclViewer | null,
@@ -482,16 +429,6 @@ export async function listPinnedDocuments(
   return docs.map(toDocumentMeta);
 }
 
-/**
- * List documents for multiple categories in one pass.
- * For each category slug, includes documents directly in that category plus all descendants, except records.
- *
- * Returns a `Map`, not a `Record`: the slugs come straight off the query string,
- * and `result["__proto__"] = docs` on an object literal reassigns the prototype
- * instead of storing the bucket — the slug then vanishes from `Object.entries`
- * and the caller reads `Object.prototype` back in its place, which is not an
- * array and so 500s the whole listing.
- */
 export async function listAllDocumentsByCategories(
   s: SpaceStore,
   categorySlugs: string[],

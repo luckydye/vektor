@@ -1,21 +1,9 @@
-/**
- * Sub-agents of one agent turn: background runs the agent starts, polls,
- * waits for and cancels through tools. They live only as long as the turn;
- * `cancelAll` stops whatever is still running when it ends.
- *
- * The parent and its sub-agents also message each other with `send_message`.
- * A message reaches its recipient before the recipient's next model call, or
- * ends the parent's `wait_subagents` early.
- */
-
 const PARENT = "parent";
 
-/** One agent's side of the turn: the tools it is given and its inbox. */
 export type AgentLink = {
   tools: object[];
   handles: (name: string) => boolean;
   call: (name: string, args: Record<string, unknown>) => Promise<unknown>;
-  /** Takes the messages sent to this agent since the last call, formatted for the model. */
   drain: () => string | undefined;
 };
 

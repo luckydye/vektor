@@ -47,11 +47,10 @@ export function useCategoryDocuments(categorySlugs: Accessor<string[]>) {
       );
     },
     enabled: createMemo(() => !!currentSpaceId() && categorySlugs().length > 0),
-    staleTime: 1000 * 60 * 5, // 5 minutes
+    staleTime: 1000 * 60 * 5,
     placeholderData: (prev) => prev,
   });
 
-  // Ensure all expanded slugs exist in the returned map, even when empty.
   const documentsBySlug = createMemo(() => {
     const batchedDocuments = documentsData() || {};
     const map = new Map<string, DocumentWithProperties[]>();
@@ -69,8 +68,6 @@ export function useCategoryDocuments(categorySlugs: Accessor<string[]>) {
   const isSlugLoading = (slug: string) =>
     isFetching() && documentsData()?.[slug] === undefined;
 
-  // TODO: syncs are not scopped to documents,
-  // one prop updates will send a sync event to all users anywhere in the space
   useSync(
     currentSpaceId,
     [

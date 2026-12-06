@@ -9,8 +9,6 @@ import {
 } from "#search/ranking.ts";
 import { platform } from "./helpers/platform.ts";
 
-// The similarity distributions bge actually produces: a tight band when nothing
-// matches, one outlier when something does.
 describe("semantic match threshold", () => {
   it("keeps the absolute floor when there is nothing to measure", () => {
     expect(semanticMatchThreshold([])).toBe(MIN_SEMANTIC_SIMILARITY);
@@ -21,7 +19,6 @@ describe("semantic match threshold", () => {
   });
 
   it("rejects every document when the corpus sits at one baseline", () => {
-    // A term present in no document: all three score alike, none stands out.
     const similarities = [0.63, 0.62, 0.6];
     const threshold = semanticMatchThreshold(similarities);
 
@@ -41,7 +38,6 @@ describe("semantic match threshold", () => {
   });
 
   it("takes the baseline from the median, not from the outliers", () => {
-    // Two strong matches out of many must not pull the baseline up with them.
     const noise = Array.from({ length: 20 }, () => 0.65);
     const threshold = semanticMatchThreshold([0.9, 0.88, ...noise]);
 
@@ -57,8 +53,6 @@ describe("semantic match threshold", () => {
   });
 });
 
-// Embeddings are unit vectors and similarity is their dot product, so a 2D
-// vector can be aimed at an exact similarity against the query.
 describe("ranking search candidates", () => {
   const queryEmbedding = [1, 0];
 
@@ -87,7 +81,6 @@ describe("ranking search candidates", () => {
       (result) => (result.candidate as { id: string }).id,
     );
 
-  // The #128 corpus, similarities all in the model's usual band.
   const fruits = [
     candidate("apple", "Apple", "red fruit orchard", 0.63),
     candidate("banana", "Banana", "yellow tropical", 0.62),

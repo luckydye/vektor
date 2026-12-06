@@ -1,15 +1,3 @@
-/**
- * Repositories end to end: a real `git` client against the real pipeline —
- * `git-http-backend`, the cache, and publication into object storage.
- *
- * The test that matters is the cold clone. Push, delete the entire cache
- * directory, clone again: if the bytes come back, object storage genuinely is
- * the source of truth rather than a copy of local disk.
- *
- * Run with:
- *   bunx --bun vitest run test/git-repositories.spec.ts
- */
-
 import { mkdtempSync, rmSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -38,8 +26,6 @@ import {
 import { platform } from "./helpers/platform.ts";
 
 const SPACE = "space_git";
-// The git layer knows repositories only by their document id; that the id
-// belongs to a document of type `repository` is the route's business.
 const DOC = "doc_piano";
 const BRANCH = "main";
 
@@ -49,13 +35,8 @@ let storage: BlobStore;
 let server: ReturnType<typeof Bun.serve>;
 let origin: string;
 
-/**
- * The route's own logic, minus space resolution and access control: enough to
- * drive a real git client at the parts this phase builds.
- */
 async function serveRepo(slug: string, request: Request): Promise<Response> {
   const url = new URL(request.url);
-  // Same shape the route serves: /<space>/git/<repo>.git/<backend path>
   const path = url.pathname.split("/").slice(4).join("/");
   const query = url.search.slice(1);
   const write = path === "git-receive-pack" || query.includes("service=git-receive-pack");
@@ -101,7 +82,6 @@ async function serveRepo(slug: string, request: Request): Promise<Response> {
   return write ? withRepoLock(SPACE, slug, run) : run();
 }
 
-/** A git command in `cwd`, failing the test with stderr rather than silently. */
 async function git(cwd: string, args: string[]): Promise<string> {
   const proc = Bun.spawn(["git", ...args], {
     cwd,
@@ -143,8 +123,6 @@ afterAll(() => {
 
 describe("an empty repository", () => {
   it("clones, with HEAD pointing at the branch it was created for", async () => {
-    // A fresh bare repo's HEAD follows git's own default unless told
-    // otherwise, so an empty clone is where a wrong default first shows up.
     const empty = Bun.serve({
       port: 0,
       fetch: (request) => serveRepo("hollow", request),
@@ -189,7 +167,6 @@ describe("push and clone", () => {
   });
 
   it("clones from object storage alone, with the cache deleted", async () => {
-    // The acceptance test for the whole phase: nothing but the bucket is left.
     await rm(cachePath(SPACE, DOC), { recursive: true, force: true });
 
     await git(work, ["clone", "-q", `${origin}/${SPACE}/git/${DOC}.git`, "cold"]);
@@ -220,8 +197,6 @@ describe("push and clone", () => {
   });
 
   it("writes no loose objects, only packs", async () => {
-    // `receive.unpackLimit=0` is what makes the storage model work: loose
-    // objects would be thousands of small keys instead of one immutable blob.
     const objects = join(cachePath(SPACE, DOC), "objects");
     const entries = await readdir(objects);
     expect(entries.filter((entry) => /^[0-9a-f]{2}$/.test(entry))).toEqual([]);
@@ -242,8 +217,6 @@ describe("a lost compare-and-swap", () => {
   });
 
   it("does not conflict when the winner touched another branch", () => {
-    // The property the whole retry exists for. Two people pushing different
-    // branches both write one state object, and the loser is still valid.
     const winner = applyEntry(
       base({ "refs/heads/main": "aaa" }),
       [],
@@ -284,7 +257,6 @@ describe("a lost compare-and-swap", () => {
     await git(stale, ["config", "user.name", "Other"]);
     await git(stale, ["config", "commit.gpgsign", "false"]);
 
-    // Both sides commit on top of the same base; the first to arrive wins.
     await commit(dir, "FIRST.md", "first\n");
     await git(dir, ["push", "-q", "origin", "main"]);
     await commit(stale, "SECOND.md", "second\n");
@@ -302,22 +274,16 @@ describe("repack", () => {
       await git(dir, ["push", "-q", "origin", "main"]);
     }
 
-    // Cold-start cost is proportional to pack count, so it must not simply
-    // grow with every push.
     const state = (await readState(storage, SPACE, DOC))?.state;
     expect(state?.packs.length).toBeLessThanOrEqual(12);
 
     await rm(cachePath(SPACE, DOC), { recursive: true, force: true });
     await git(work, ["clone", "-q", `${origin}/${SPACE}/git/${DOC}.git`, "packed"]);
     expect(await Bun.file(join(work, "packed", "track-13.md")).text()).toBe("track 13\n");
-    // Fourteen real pushes through a real git client; the default 5s is for
-    // tests that do not spawn a process per assertion.
   }, 60_000);
 });
 
 describe("the routing gate", () => {
-  // Duplicated in the server and the API router and run on every request, so
-  // its edges are pinned here rather than left to the two call sites.
   it.each([
     ["/personal/git/piano.git/info/refs", true],
     ["/personal/git/piano/git-upload-pack", true],
@@ -335,10 +301,6 @@ describe("the routing gate", () => {
 });
 
 describe("the clone URL", () => {
-  // The route lives at the repository's own address rather than under /api, so
-  // `isGitPath` — duplicated in the server and the API router — is what decides
-  // whether it is reached at all. Miss one copy and the request either 404s as
-  // an unknown API path or falls through to the frontend.
   const PORT = 7541;
   const appUrl = testBaseUrl(PORT);
   let serverProcess: TestServerProcess;
@@ -380,8 +342,6 @@ describe("housekeeping", () => {
   });
 
   it("deletes a repository's objects, not just its cache", async () => {
-    // What deleting the document triggers. Removing only the cache would leave
-    // every object in the bucket with nothing failing to say so.
     await ensureState(storage, SPACE, "doc_doomed", BRANCH);
     const removed = await deleteRepositoryObjects(platform, storage, SPACE, "doc_doomed");
     expect(removed).toBeGreaterThan(0);

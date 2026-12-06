@@ -6,10 +6,6 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 import { registerScopedAction } from "#utils/scopedAction.ts";
 import { SPACE_SETTINGS_DESTINATIONS } from "#utils/spaceSettingsDestinations.ts";
 
-/**
- * A command palette action per place in the space settings — "Settings: AI
- * Runners" — for the settings the current user may open.
- */
 export function useSpaceSettingsActions() {
   const t = useTranslation();
   const navigate = useNavigate();

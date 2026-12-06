@@ -8,7 +8,6 @@ interface Props {
   text?: string;
   icon?: IconName;
   ariaLabel?: string;
-  /** Shows the label in the app tooltip instead of the native title. */
   tooltipPos?: "top" | "bottom";
   disabled?: boolean;
   type?: "button" | "submit" | "reset";

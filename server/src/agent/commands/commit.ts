@@ -7,7 +7,6 @@ const USAGE =
   "  A directory commits its contents at the repository root; a file commits under its name.\n" +
   "  --replace makes these paths the whole tree, deleting every other file.\n";
 
-/** Every file under `path`, keyed by where it lands in the repository. */
 async function collect(
   fs: IFileSystem,
   path: string,

@@ -1,26 +1,3 @@
-// Figma Embed Extension
-//
-// Shows a suggestion popup when a Figma URL is pasted, allowing the user
-// to convert it into an embedded Figma viewer.
-//
-// Supported URL formats:
-// - https://www.figma.com/file/XXXX/...
-// - https://www.figma.com/design/XXXX/...
-// - https://www.figma.com/proto/XXXX/...
-// - https://www.figma.com/board/XXXX/...
-//
-// Usage:
-// 1. Paste a Figma URL into the editor
-// 2. A popup appears asking if you want to convert to embed
-// 3. Click "Embed" to convert, or "Dismiss" to keep as plain text
-//
-// Example in editor.ts:
-//   import { FigmaEmbed } from "./extensions/FigmaEmbed.ts";
-//   // Add to extensions array:
-//   FigmaEmbed,
-//
-// Note: Relies on the <figma-embed> custom element defined in utils/elements.ts
-
 import type { CommandProps } from "@tiptap/core";
 import { Node } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
@@ -63,8 +40,6 @@ function createSuggestionPopup(
     box-sizing: border-box;
   `;
 
-  // Wrapping is the fallback for a pane too narrow to hold the popup on one
-  // line; the buttons keep their size so they stay clickable.
   const label = document.createElement("span");
   label.textContent = "Convert to Figma embed?";
   label.style.cssText = "font-size: 14px; color: #374151;";
@@ -212,9 +187,6 @@ export const FigmaEmbed = Node.create({
               popup.style.visibility = "hidden";
               document.body.appendChild(popup);
 
-              // The anchor is the caret at the end of a pasted URL, so it sits
-              // near the right edge and moves whenever the editor reflows —
-              // re-read it and re-clamp on every reflow, not just once.
               const reposition = () => {
                 let coords: { left: number; bottom: number };
                 try {
@@ -240,8 +212,6 @@ export const FigmaEmbed = Node.create({
 
               window.addEventListener("resize", reposition);
               window.addEventListener("scroll", reposition, true);
-              // The editor pane can resize without the window doing so, e.g. a
-              // sidebar or split-view drag.
               const observer = new ResizeObserver(reposition);
               observer.observe(view.dom);
 

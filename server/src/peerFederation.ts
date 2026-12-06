@@ -9,19 +9,11 @@ import type { config } from "./config.ts";
 import type { Database } from "./db/client/connection.ts";
 import { oauthClient } from "./db/schema/auth.ts";
 
-/**
- * Peer federation: every instance is an OIDC provider for the peers it lists,
- * and signs in the users of those peers through them. Each side derives the
- * other's client from config alone — the client id is the peer's origin — so
- * there is no registration handshake and no shared secret.
- */
-
 type AppConfig = ReturnType<typeof config>;
 
 export interface Peer {
   origin: string;
   issuer: string;
-  /** The genericOAuth provider id this instance signs the peer's users in with. */
   providerId: string;
 }
 
@@ -57,7 +49,6 @@ function peerAt(raw: string, setting: string): Peer {
   };
 }
 
-/** Undefined when VEKTOR_PEERS is unset, which leaves the instance unfederated. */
 export function federationOf(appConfig: AppConfig): Federation | undefined {
   const listed = (appConfig.PEERS ?? "")
     .split(",")
@@ -74,10 +65,6 @@ export function federationOf(appConfig: AppConfig): Federation | undefined {
   return { self, peers };
 }
 
-/**
- * Registers each peer as a public PKCE client that skips consent, and removes
- * the clients of peers no longer listed.
- */
 export async function syncPeerClients(
   authDb: Database,
   federation: Federation | undefined,
@@ -136,13 +123,10 @@ export function peerOAuthConfigs(federation: Federation): GenericOAuthConfig[] {
       const hint = ctx.body?.additionalData?.loginHint;
       return typeof hint === "string" ? { login_hint: hint } : {};
     },
-    // A peer vouches for its own users only. A verified email would let
-    // better-auth link the login onto a local account with the same address.
     mapProfileToUser: () => ({ emailVerified: false }),
   }));
 }
 
-/** Where an account lives, judged by its sign-in methods: any non-peer one makes it local. */
 async function homeOf(ctx: GenericEndpointContext, email: string) {
   const found = await ctx.context.internalAdapter.findUserByEmail(email, {
     includeAccounts: true,
@@ -154,7 +138,6 @@ async function homeOf(ctx: GenericEndpointContext, email: string) {
     : providerIds;
 }
 
-/** The listed peer that signed the request's bearer assertion. */
 async function authenticatePeer(
   headers: Headers | undefined,
   federation: Federation,
@@ -182,7 +165,6 @@ async function authenticatePeer(
   }
 }
 
-/** Asks a peer whether the email's account lives there, authenticated by an assertion signed with our key. */
 async function peerClaims(
   ctx: GenericEndpointContext,
   federation: Federation,
@@ -232,7 +214,6 @@ const peerFederation = (federation: Federation) =>
   ({
     id: "peer-federation",
     endpoints: {
-      /** WebFinger issuer discovery, answered only to listed peers and only for local accounts. */
       peerWebfinger: createAuthEndpoint(
         "/federation/webfinger",
         { method: "GET" },
@@ -252,7 +233,6 @@ const peerFederation = (federation: Federation) =>
           });
         },
       ),
-      /** Where the login page should send an email: a password prompt here, or a peer. */
       resolveLogin: createAuthEndpoint(
         "/federation/resolve",
         { method: "POST" },
@@ -291,8 +271,6 @@ export function federationPlugins(federation: Federation) {
     jwt({ disableSettingJwtHeader: true }),
     oauthProvider({
       loginPage: "/login",
-      // Peer clients skip consent and no other clients exist, so a consent
-      // prompt only ever means a misconfigured client.
       consentPage: "/error",
       scopes: SCOPES,
       grantTypes: ["authorization_code"],

@@ -2,13 +2,7 @@ import type { CapabilityTable, JobExecution } from "#jobs/runtime/types.ts";
 import type { VmEvent } from "#native/exec/index.d.ts";
 import { getNativeExec } from "./native.ts";
 
-/**
- * Runs one script in the Boa VM with the capabilities the caller grants. Guest
- * code runs on its own OS thread; this only translates its events into
- * capability calls and back, with no polling loop.
- */
 export function runScriptVm(options: {
-  /** Globals available before the script; see `PRELUDE`. */
   prelude: string;
   script: string;
   inputs: Record<string, unknown>;
@@ -33,8 +27,6 @@ export function runScriptVm(options: {
         };
 
         const onAbort = () => {
-          // The VM rejects in-flight calls and lets the script unwind, so the
-          // terminal error event still arrives and settles this promise.
           if (vmId !== null) native.vmDestroy(vmId);
         };
 
@@ -42,8 +34,6 @@ export function runScriptVm(options: {
           switch (event.type) {
             case "log":
               onLog(event.message ?? "");
-              // A guest log is observable proof of progress, so it renews the
-              // inactivity timeout even if the next host call takes a while.
               if (vmId !== null) native.vmTouch(vmId);
               return;
 
@@ -52,14 +42,11 @@ export function runScriptVm(options: {
               if (!callId || !name) return;
               const capability = capabilities[name];
               if (!capability) {
-                // Deny by default: a capability the host did not grant.
                 if (vmId !== null) {
                   native.vmReject(vmId, callId, `"${name}" is not available`);
                 }
                 return;
               }
-              // Capabilities may be sync or async; normalize to a promise so a
-              // synchronous throw becomes a rejection in the guest too.
               void (async () => {
                 try {
                   const args = (event.args ?? []) as never[];
@@ -93,7 +80,6 @@ export function runScriptVm(options: {
           return;
         }
 
-        // An abort that arrives before the VM is created still has to land.
         if (signal?.aborted) onAbort();
         else signal?.addEventListener("abort", onAbort, { once: true });
       }),

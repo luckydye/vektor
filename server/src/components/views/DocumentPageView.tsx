@@ -68,7 +68,6 @@ const AUTO_CREATE_TYPES: Record<string, { title: string; content: string }> = {
   },
   repository: {
     title: placeholderDocumentTitle("repository"),
-    // A repository's contents live in git, so the document carries none.
     content: "",
   },
   canvas: {
@@ -121,7 +120,6 @@ export function DocumentPageView(props: Props) {
     queryFn: async () => {
       const spaceId = currentSpace()?.id;
       if (!spaceId || !props.documentSlug) return null;
-      // A canvas loads its objects by region; the page needs its metadata only.
       return await api.document.get(spaceId, props.documentSlug, {
         canvasContent: false,
       });
@@ -161,8 +159,6 @@ export function DocumentPageView(props: Props) {
     enabled: createMemo(() => !isDraft() && !!currentSpace()?.id && !!doc()?.id),
   });
 
-  // A move changes the trail of every document under it, not just the one that
-  // moved, so any tree change refetches rather than only a matching id.
   useSync(
     createMemo(() => currentSpace()?.id ?? null),
     [realtimeTopics.documentTree],
@@ -224,8 +220,6 @@ export function DocumentPageView(props: Props) {
       isWorkflow() ||
       documentType() === repositoryDocumentType,
   );
-  // Mirrors the chips DocumentProperties renders beside the category; without
-  // any, the toolbar pill holds only the add button and needs no toggle.
   const hasToolbarPropertyChips = createMemo(
     () =>
       isCanvas() ||
@@ -500,7 +494,6 @@ export function DocumentPageView(props: Props) {
         class={twMerge(
           "pointer-events-auto flex min-w-0 items-center gap-1 rounded-lg border border-neutral-100 bg-background dark:border-neutral-200",
           hasToolbarProperties() && !inlineAddProperty() ? "h-9 px-1 pr-2" : "h-9 px-1",
-          // The crumbs are hidden here for these types, leaving only the empty pill.
           !hasToolbarProperties() && "max-md:hidden",
         )}
       >
@@ -515,12 +508,10 @@ export function DocumentPageView(props: Props) {
             spaceId={currentSpace()?.id}
             canEdit={userCanEdit()}
             categorySlot={documentPropertiesBlock("toolbar", "category")}
-            // Without a title block these types have nothing else naming them on mobile.
             class={hasToolbarProperties() ? undefined : "max-md:hidden"}
           />
         </Show>
-        {/* A lone add button would be an empty box of its own. On phones the
-            properties live in a sheet opened from the actions menu. */}
+        {}
         <Show when={inlineAddProperty()}>
           <div class="mx-0.5 h-4 w-px shrink-0 bg-neutral-200 max-md:hidden" />
           <div class="shrink-0 max-md:hidden">
@@ -528,8 +519,7 @@ export function DocumentPageView(props: Props) {
           </div>
         </Show>
       </div>
-      {/* These types have no title block, so their properties ride the toolbar
-          in a pill of their own, folding away sideways. */}
+      {}
       <Show when={hasToolbarProperties() && hasToolbarPropertyChips()}>
         <div class="pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-lg border border-neutral-100 bg-background px-1 max-md:hidden dark:border-neutral-200">
           <Show when={documentDetailsVisible()}>
@@ -545,8 +535,6 @@ export function DocumentPageView(props: Props) {
   const documentToolbar = (transparent = false): JSX.Element => (
     <div
       class={twMerge(
-        // Above the details block below it, which raises itself to z-20 for
-        // its popovers and would otherwise scroll over this sticky bar.
         "@container page-spacing sticky top-0 z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-3xs",
         !transparent && "border-neutral-50 border-b bg-neutral-10",
       )}
@@ -566,7 +554,6 @@ export function DocumentPageView(props: Props) {
         <Dialog
           show={propertiesSheetOpen()}
           title={t("Properties")}
-          // Full height, so the editor pages sliding over it have room.
           expand
           onUpdateShow={setPropertiesSheetOpen}
         >
@@ -576,17 +563,13 @@ export function DocumentPageView(props: Props) {
     </div>
   );
 
-  // The body's content sits one page-spacing step further in than the toolbar.
   const alignDetailsWithBody = (layout?: "labeled") =>
     isPaddedDocument() && layout !== "labeled";
 
   const documentDetails = (layout?: "labeled"): JSX.Element => (
     <div
       class={twMerge(
-        // Property popovers need the wrapper itself above the body below it.
         "relative z-20 flex min-w-0 shrink-0 flex-col",
-        // Growing is for the row layout beside a portrait header; in a
-        // full-height view it would stretch the header over the content.
         layout === "labeled" && "flex-1",
       )}
     >
@@ -665,8 +648,7 @@ export function DocumentPageView(props: Props) {
           </Show>
         }
       >
-        {/* A full-height view owns the viewport and scrolls inside itself, so
-            the page must not grow past it. */}
+        {}
         <div
           class={twMerge(
             isFullHeightView() &&
@@ -766,7 +748,6 @@ export function DocumentPageView(props: Props) {
                   <div
                     class={twMerge(
                       "min-w-0",
-                      // Every document type ends on the same gap, footer or not.
                       !isCanvas() && "pb-2xs",
                       isFullHeightView() && "flex min-h-0 flex-1 flex-col",
                     )}

@@ -20,7 +20,6 @@ import type { ApiContext, ApiRouteMethod, ApiRouteModule } from "./types.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-/** Trusted origins, normalized to `proto://host[:port]` for exact comparison. */
 const trustedOrigins = new Set(
   authTrustedOrigins().flatMap((value) => {
     try {
@@ -31,22 +30,11 @@ const trustedOrigins = new Set(
   }),
 );
 
-/**
- * CSRF guard: browsers attach the session cookie to cross-site requests (and
- * always send an `Origin` header on cross-site non-GET requests), so unsafe
- * methods from an untrusted origin are rejected outright. Requests without an
- * `Origin` header (curl, access tokens, git clients, same-origin GET
- * navigations) pass through — they are not forgeable by a hostile web page.
- * This is an explicit second layer on top of the SameSite cookie default.
- */
 function isCrossSiteForgery(c: ApiContext, method: string): boolean {
   if (SAFE_METHODS.has(method)) return false;
   const origin = c.req.header("origin");
   if (!origin) return false;
   if (trustedOrigins.has(origin)) return false;
-  // Same-origin fallback for deployments without VEKTOR_SITE_URL: the browser
-  // sets Host to the target server, so Origin host === Host implies the
-  // request came from a page served by this very host.
   try {
     return new URL(origin).host !== c.req.header("host");
   } catch {
@@ -58,7 +46,6 @@ function clientIp(c: ApiContext): string {
   return resolveClientIp(c.env.clientAddress, c.req.header("x-forwarded-for"));
 }
 
-/** @returns A cookie the response must carry, when resolving the session renewed or ended it. */
 async function hydrateRequestContext(c: ApiContext): Promise<string | undefined> {
   const headers = new Headers(c.req.raw.headers);
   const ip = clientIp(c);
@@ -77,10 +64,8 @@ async function hydrateRequestContext(c: ApiContext): Promise<string | undefined>
   c.set("requestHeaders", headers);
   c.set("session", session);
   c.set("user", user);
-  // The seam with `#acl`: guards read this struct and never the context itself.
   c.set("credentials", {
     jobToken: headers.get("X-Job-Token"),
-    // A bearer that signed the user in is spent: it is no space access token.
     authorization: bearer ? null : headers.get("Authorization"),
     cookie: headers.get("Cookie"),
     user,
@@ -88,16 +73,6 @@ async function hydrateRequestContext(c: ApiContext): Promise<string | undefined>
   return setCookie;
 }
 
-/**
- * Git smart HTTP lives under a literal `git` segment inside a space: the second
- * segment is the whole test. It runs on every request the server handles, so it
- * is two index operations rather than a pattern match, and `//git/x` and a space
- * whose own slug is `git` both fall out of the arithmetic rather than needing a
- * case of their own.
- *
- * Part of `isApiPath`: miss it and a clone either 404s as an unknown API path
- * or reaches the space page route.
- */
 export function isGitPath(pathname: string): boolean {
   const spaceEnd = pathname.indexOf("/", 1);
   return spaceEnd > 1 && pathname.startsWith("/git/", spaceEnd);
@@ -125,14 +100,10 @@ function jsonError(status: number, message: string): Response {
 function withRateLimitHeaders(response: Response, limit: RateLimitCheck): Response {
   try {
     response.headers.set("X-Limit-Remaining", String(limit.remaining));
-  } catch {
-    // A Response proxied from `fetch` (better-auth) has immutable headers, and
-    // an advisory hint is not worth reconstructing the body around.
-  }
+  } catch {}
   return response;
 }
 
-/** The key is logged so an operator can name it in VEKTOR_RATE_LIMIT_BLOCK. */
 function logRateLimit(path: string, method: string, limit: RateLimitCheck): void {
   appLogger.warn("API rate limit exceeded", {
     path,
@@ -159,10 +130,6 @@ function rateLimitedResponse(limit: RateLimitCheck): Response {
   );
 }
 
-/**
- * Hono middleware that serves `routes` on `platform`, which handlers read as
- * `c.var.platform`. Non-API paths fall through to the next handler.
- */
 export function createApiRouter(
   platform: Platform,
   routes: ApiRoute[],
@@ -204,9 +171,6 @@ async function routeApiRequest(
     spaceId: c.req.header("x-space-id") ?? match.params.spaceId,
   };
 
-  // Ahead of `hydrateRequestContext` so a flooding address is turned away
-  // before the session lookup, and ahead of the 405 so unsupported methods are
-  // counted rather than routing freely. The route ceiling waits for a caller.
   const address = checkAddressRateLimit(caller);
   if (address && !address.allowed) {
     logRateLimit(pathname, method, address);
@@ -225,13 +189,9 @@ async function routeApiRequest(
   }
 
   try {
-    // One identity cache for the length of this request, so the IdP staleness
-    // bound stays a per-request bound rather than a per-check one.
     const { limit, result, setCookie } = await requestScope.within(() =>
       withAttributionScope(async () => {
         const setCookie = await hydrateRequestContext(c);
-        // Keyed on the resolved user: a credential the server never accepted
-        // must not buy a window of its own.
         const limit = checkRateLimit({
           ...caller,
           pattern: match.pattern,

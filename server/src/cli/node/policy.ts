@@ -12,7 +12,6 @@ type PermissionRequest = {
   options?: Array<{ optionId: string; kind: string }>;
 };
 
-/** Kinds that never change anything, so they pass without asking. */
 const HARMLESS = new Set(["read", "search", "think"]);
 const MUTATING = new Set(["edit", "delete", "move", "execute"]);
 
@@ -35,7 +34,6 @@ export function decide(
   return "ask";
 }
 
-/** The ACP response to a `session/request_permission` the agent made. */
 export async function answerPermission(
   policy: Policy,
   params: unknown,
@@ -61,7 +59,6 @@ export async function answerPermission(
     : { outcome: { outcome: "cancelled" } };
 }
 
-/** Asks on the node's terminal, one question at a time; refuses when nobody is there. */
 export function terminalConfirm(): Policy["confirm"] {
   let queue: Promise<unknown> = Promise.resolve();
   return (question) => {

@@ -8,21 +8,14 @@ export interface CreatePersonalTokenInput {
   expiresInDays: number | null;
 }
 
-/** A freshly minted secret and the space its callers must name alongside it. */
 export interface CreatedPersonalToken {
   token: string;
   spaceId: string;
 }
 
-/**
- * The caller's own access tokens. The secret of a freshly minted token is held
- * here until dismissed — the server hands it over once and never again.
- */
 export function usePersonalAccessTokens() {
   const t = useTranslation();
   const [tokens, setTokens] = createSignal<PersonalAccessToken[]>([]);
-  // Starts true so the list shows loading rather than "no tokens" before the
-  // first load runs — the caller loads lazily, when the tab is opened.
   const [isLoading, setIsLoading] = createSignal(true);
   const [isCreating, setIsCreating] = createSignal(false);
   const [pendingTokenId, setPendingTokenId] = createSignal<string | null>(null);

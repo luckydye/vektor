@@ -36,15 +36,6 @@ import { openSpaceStore } from "#db/client/store.ts";
 import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 
-// GET /api/v1/spaces/:spaceId/permissions
-// List all permissions (roles and feature overrides)
-// Query params: ?type=role|feature|all (default: all)
-/**
- * List the space's roles and feature overrides
- *
- * @tag Permissions
- * @query type Which entries to list.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -68,7 +59,6 @@ export const GET: ApiRouteHandler = (context) =>
 
     const permissions: Array<{ type: string; permission: unknown }> = [];
 
-    // Get role permissions (space members)
     if (typeFilter === "all" || typeFilter === "role") {
       const rolePermissions = allResources
         ? await listAllRolePermissions(store)
@@ -81,7 +71,6 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    // Get feature permissions
     if (typeFilter === "all" || typeFilter === "feature") {
       const featurePermissions = await listFeaturePermissions(store);
       permissions.push(
@@ -118,24 +107,6 @@ async function isSpaceOwner(
   }
 }
 
-// POST /api/v1/spaces/:spaceId/permissions
-// Grant or revoke a role, or grant/deny/revoke a feature
-// Body: {
-//   type: "role" | "feature",
-//   roleOrFeature: "viewer" | "editor" | "owner" | "comment" | "view_history" | ...,
-//   userId?: string,
-//   email?: string,
-//   groupId?: string,
-//   resourceType?: "space" | "document" | "document_tree" | "category" | ...,
-//   resourceId?: string,
-//   action: "grant" | "revoke" for roles, "grant" | "deny" | "revoke" for features
-// }
-/**
- * Grant, deny or revoke a permission
- *
- * @tag Permissions
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -189,10 +160,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Only one of userId, email, or groupId may be provided");
     }
 
-    // Resolve an email address to a user id so owners can invite people by
-    // email without knowing their internal id. Exact, case-insensitive match;
-    // returns 404 when no account exists for that email. Gated behind the
-    // space-role authorization already enforced above.
     if (!userId && !groupId && email) {
       const authDb = getAuthDb(context.var.platform);
       const match = await one(
@@ -219,9 +186,6 @@ export const POST: ApiRouteHandler = (context) =>
       const targetResourceId = resourceId || spaceId;
       const resultingRole = action === "grant" ? roleOrFeature : undefined;
 
-      // Owner is authority over the space — the configuration, the members, the
-      // existence of the thing. On one document it would name nothing, so it is
-      // refused rather than stored as a role that outranks editor by accident.
       if (
         resultingRole === Permission.OWNER &&
         targetResourceType !== ResourceType.SPACE
@@ -239,9 +203,6 @@ export const POST: ApiRouteHandler = (context) =>
         actorIsOwner: callerIsOwner,
       });
 
-      // The refusals the write reached inside its transaction, translated. The
-      // domain operation answers with a result; what that looks like over HTTP
-      // is this route's business and nobody else's.
       if (result.outcome === "needs-owner") throw forbiddenResponse();
       if (result.outcome === "last-owner") {
         throw badRequestResponse("A space must have at least one owner");
@@ -251,7 +212,6 @@ export const POST: ApiRouteHandler = (context) =>
         : jsonResponse({ success: true });
     }
 
-    // type === "feature"; owner already verified above
     if (!isFeature(roleOrFeature)) {
       throw badRequestResponse(
         `roleOrFeature must be one of: ${allFeatures().join(", ")}`,
@@ -280,7 +240,6 @@ export const POST: ApiRouteHandler = (context) =>
       return jsonResponse({ permission: entry });
     }
 
-    // action === "revoke"
     await revokeFeature(context.var.platform, spaceId, roleOrFeature, grantee, user.id);
     return jsonResponse({ success: true });
   }, "Failed to update permissions");

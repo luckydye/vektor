@@ -1,13 +1,3 @@
-/**
- * Publishing a push: what turns a receive-pack that touched local disk into a
- * change everyone else can see.
- *
- * The ordering is the correctness story. Packs are uploaded before any ref can
- * name them, so a reader that sees a new ref can always fetch the objects
- * behind it; the reverse order would publish references to bytes that may never
- * arrive.
- */
-
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { BlobStore } from "#files/storage.ts";
@@ -29,13 +19,10 @@ import {
   repoPrefix,
 } from "./state.ts";
 
-/** Packs beyond which a repository is consolidated. */
 const REPACK_THRESHOLD = 12;
 
-/** How long a superseded pack stays readable for clones already streaming it. */
 const SUPERSEDED_GRACE_MS = 60_000;
 
-/** Attempts to publish before giving up on a repository under sustained load. */
 const COMMIT_ATTEMPTS = 5;
 
 export async function readRefs(dir: string): Promise<Record<string, string>> {
@@ -77,13 +64,6 @@ async function uploadPacks(
   }
 }
 
-/**
- * Publish `refUpdates` and the packs backing them.
- *
- * Losing the compare-and-swap does not mean losing the push: another writer
- * landing first only invalidates this one if it moved a ref this push is also
- * moving. Anything else is re-applied to the state that won.
- */
 async function commit(
   storage: BlobStore,
   spaceId: string,
@@ -107,13 +87,6 @@ async function commit(
   return { conflict: true };
 }
 
-/**
- * Consolidate a repository whose pack count has grown past the threshold.
- *
- * Cold-start cost is proportional to the number of pushes rather than the size
- * of the history, so this is part of writing, not housekeeping deferred to a
- * quiet moment.
- */
 async function repack(
   storage: BlobStore,
   spaceId: string,
@@ -132,16 +105,12 @@ async function repack(
   const next: RepoState = { ...loaded.state, packs: names };
   const etag = await commitState(storage, spaceId, next, loaded.etag);
   if (!etag) {
-    // Someone pushed while this ran. The new pack is uploaded and unreferenced,
-    // which the orphan sweep collects; the old ones stay live and correct.
     appLogger.info("Repack lost the race, leaving packs consolidated locally", {
       documentId,
     });
     return loaded;
   }
 
-  // A clone that started before the commit is still reading these, so they go
-  // after a grace period rather than the moment nothing new can name them.
   setTimeout(() => {
     for (const name of superseded) {
       for (const extension of ["pack", "idx"]) {
@@ -159,10 +128,6 @@ export interface PublishResult {
   refUpdates: RefUpdate[];
 }
 
-/**
- * Turn whatever receive-pack just wrote into local disk into published state.
- * Returns unpublished when a genuinely conflicting push won the race.
- */
 export async function publishPush(
   storage: BlobStore,
   spaceId: string,
@@ -184,7 +149,6 @@ export async function publishPush(
   if ("conflict" in result) return { published: false, refUpdates };
 
   await markCache(dir, result.etag);
-  // Viewers of the repository — a browse, a live preview — refetch on this.
   sendSyncEvent(spaceId, {
     topic: realtimeTopics.document(documentId),
     data: { kind: gitRefsUpdatedKind, refs: refUpdates },
@@ -196,13 +160,6 @@ export async function publishPush(
   return { published: true, refUpdates };
 }
 
-/**
- * Delete packs no state names any more.
- *
- * They come from a push whose objects uploaded and whose refs never published —
- * a crash, or a conflict — so nothing will ever reference them, and nothing
- * else would ever remove them.
- */
 export async function sweepOrphanedPacks(
   storage: BlobStore,
   spaceId: string,

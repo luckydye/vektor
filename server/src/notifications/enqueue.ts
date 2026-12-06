@@ -1,14 +1,3 @@
-/**
- * Who gets emailed about a change, and why.
- *
- * The recipient set is policy, not storage: contributors and mentions and
- * thread participants, minus the actor, minus anyone who muted the document.
- * A mentioned user is notified about the mention instead of the change that
- * carried it, so each event splits into a `*_mention` fan-out and a generic one
- * over everybody else. The queries behind each of those live in the repository
- * that owns the table; writing the resulting rows is `insertEmailNotifications`.
- */
-
 import { config } from "#config";
 import { getUserIdsByEmail } from "#db/auth/users.ts";
 import { openSpaceStore } from "#db/client/store.ts";
@@ -33,12 +22,6 @@ async function mentionedUserIds(
   return getUserIdsByEmail(platform, getUniqueMentionedEmails(html));
 }
 
-/**
- * Drop the actor and anyone who muted the document, then queue the rest.
- * Without SMTP configured nothing is queued at all, so a deployment that never
- * sends mail does not accumulate an unbounded outbox — except in dev and test,
- * where the rows are the point.
- */
 async function enqueueRecipients(
   platform: Platform,
   spaceId: string,
@@ -87,9 +70,6 @@ export async function enqueueDocumentPublishedEmails(
       : getRevisionContent(store, params.documentId, params.previousPublishedRevision),
   ]);
 
-  // A mention is news the first time it reaches a published revision. Everyone
-  // mentioned earlier stays on the generic fan-out, or every later publish
-  // would announce the same mention again.
   const carriedOver = new Set(await mentionedUserIds(platform, previousContent));
   const newlyMentioned = mentioned.filter((userId) => !carriedOver.has(userId));
   const announced = new Set(newlyMentioned);
@@ -126,7 +106,6 @@ export async function enqueueCommentCreatedEmails(
     spaceId: string;
     documentId: string;
     commentId: string;
-    /** Null for a comment that is not text at all, such as a reaction. */
     commentContent: string | null;
     commentReference: string | null;
     commentParentId: string | null;
@@ -142,8 +121,6 @@ export async function enqueueCommentCreatedEmails(
       params.commentReference,
       params.commentParentId,
     ),
-    // A comment is stored as markdown; a mention is only a `<user-mention>`
-    // once rendered, which is also how the thread displays it.
     mentionedUserIds(
       platform,
       params.commentContent ? renderMessageMarkdown(params.commentContent) : null,
@@ -175,7 +152,6 @@ export async function enqueueCommentCreatedEmails(
   return queued[0] + queued[1];
 }
 
-/** Queue an automated job's report for the account that started the job. */
 export async function enqueueJobNotificationEmail(
   platform: Platform,
   params: {

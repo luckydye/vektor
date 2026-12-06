@@ -27,7 +27,6 @@ interface CoreRevision {
   documentId: string;
   rev: number;
   slug: string;
-  /** Hex-encoded compressed snapshot; empty when it spilled to the blob store. */
   snapshot: string;
   checksum: string;
   parentRev: number | null;
@@ -50,7 +49,6 @@ function toRevisionMetadata(row: CoreRevisionMetadata): Omit<Revision, "snapshot
   return { ...row, createdAt: new Date(row.createdAt * 1000) };
 }
 
-/** Returns when the most recent revision was created without loading its snapshot. */
 export async function getLatestRevisionCreatedAt(
   s: SpaceStore,
   documentId: string,
@@ -110,7 +108,6 @@ export async function resolvePublishedDocumentContent<
   return content === null ? document : { ...document, content };
 }
 
-/** The base a canvas revision names, or null when `rev` is not one. */
 export async function getCanvasRevisionBaseKey(
   s: SpaceStore,
   documentId: string,
@@ -122,10 +119,6 @@ export async function getCanvasRevisionBaseKey(
   });
 }
 
-/**
- * Restores `rev`. A canvas is replaced by a copy of the revision's base and
- * its room reloads; anything else returns the content for the caller to write.
- */
 export async function restoreRevision(
   s: SpaceStore,
   documentId: string,

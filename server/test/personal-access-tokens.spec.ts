@@ -1,12 +1,3 @@
-/**
- * Personal access tokens: `/api/v1/access-tokens`, the endpoint behind the
- * preferences tab and the equivalent of what `vektor login` mints.
- *
- * The interesting claims are that a plain member can mint one at all (the
- * space-wide endpoint is owner-only), that it carries exactly the issuer's own
- * role, and that one caller's tokens are invisible and untouchable to another.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSessionApiRequest,
@@ -124,8 +115,6 @@ describe("personal access tokens", () => {
     expect(created.permission).toBe("editor");
     expect(created.token).toMatch(/^at_/);
 
-    // The same member may not use the space-wide endpoint, which is the whole
-    // reason this one exists.
     const spaceEndpoint = await apiRequest(
       `/api/v1/spaces/${spaceId}/access-tokens`,
       member.token,

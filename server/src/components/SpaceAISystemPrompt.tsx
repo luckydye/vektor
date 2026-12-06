@@ -9,10 +9,6 @@ import {
 import { Button } from "./Button.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
 
-/**
- * Instructions the space adds to every agent session's system prompt. The
- * agent reads them again on each turn, so an edit applies to open sessions.
- */
 export function SpaceAISystemPrompt() {
   const { currentSpace } = useSpace();
   const toast = useToast();
@@ -25,8 +21,6 @@ export function SpaceAISystemPrompt() {
     () => currentSpace()?.preferences?.[spacePreferenceKeys.aiSystemPrompt] ?? "",
   );
 
-  // Only when the space changes, so a background space update does not discard
-  // what the owner is writing.
   let loadedSpaceId: string | null = null;
   createEffect(() => {
     const space = currentSpace();
@@ -70,8 +64,8 @@ export function SpaceAISystemPrompt() {
               Instructions for the agent
             </label>
             <p class="mt-0.5 text-neutral-500 text-size-small">
-              Use it for how this space works, who the agent is, or rules it should
-              always follow.
+              Use it for how this space works, who the agent is, or rules it should always
+              follow.
             </p>
             <textarea
               id="ai-system-prompt-text"

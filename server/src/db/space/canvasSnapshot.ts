@@ -1,9 +1,3 @@
-/**
- * A canvas as snapshot JSON (`{ version, shapes, strokes }`), for consumers
- * that read or write the document whole: content reads, search, export, the
- * agent's canvas API.
- */
-
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { StoredDocumentContent } from "./documents.ts";
@@ -14,7 +8,6 @@ export interface CanvasSnapshot {
   strokes: Record<string, unknown>[];
 }
 
-/** Every live object of the canvas, as merged now, pending records included. */
 export async function readCanvasSnapshot(
   s: SpaceStore,
   documentId: string,
@@ -34,7 +27,6 @@ export function parseCanvasSnapshot(content: string): {
   return parsed as { shapes?: unknown; strokes?: unknown };
 }
 
-/** A new canvas's content: snapshot JSON written as its first base. */
 export async function storeCanvasContent(
   s: SpaceStore,
   documentId: string,

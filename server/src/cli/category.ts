@@ -17,7 +17,6 @@ type Category = {
   order: number;
 };
 
-/** `--limit` as sent: a count, or 0 to show every document. */
 function parseLimit(limit: string): number | undefined {
   const value = Number(limit);
   if (!Number.isInteger(value) || value < 0) {
@@ -121,7 +120,6 @@ export async function commandCategoryEdit(
         description: flags.description ?? existing.description,
         color: flags.color ?? existing.color,
         icon: flags.icon ?? existing.icon,
-        // A PUT replaces the category, so unchanged settings are sent back as they were.
         documentSort: flags.sort ?? existing.documentSort,
         documentLimit:
           flags.limit === undefined ? existing.documentLimit : parseLimit(flags.limit),

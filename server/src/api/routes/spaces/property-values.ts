@@ -12,11 +12,6 @@ import { openSpaceStore } from "#db/client/store.ts";
 import { listPropertyValues } from "#db/space/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * List the distinct values documents hold for one property key
- *
- * @tag Documents
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

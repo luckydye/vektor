@@ -6,17 +6,12 @@ import { SelectMenu, type SelectMenuItem } from "./SelectMenu.tsx";
 const SERVER_LABEL = "Vektor";
 
 interface Props {
-  /** Runners and nodes to offer besides the server, by name. */
   runners: string[];
-  /** The chosen one; null is the server. */
   value: string | null;
-  /** Unset shows the choice without letting it change, as for a running chat. */
   onChange?: (runner: string | null) => void;
-  /** What runs there, as in "Run the agent on". */
   label: string;
 }
 
-/** Where a chat's agent or a workflow runs: on the server, or on a runner or node. */
 export function RunnerPicker(props: Props) {
   let trigger: (HTMLElement & { hide: () => void }) | undefined;
   const items = createMemo<SelectMenuItem[]>(() => [
@@ -28,13 +23,21 @@ export function RunnerPicker(props: Props) {
     <Show
       when={props.onChange}
       fallback={
-        <span class="truncate rounded-full border border-neutral-200 bg-neutral-10 px-3 py-1 text-neutral-600 text-size-small" title="Runs on">
+        <span
+          class="truncate rounded-full border border-neutral-200 bg-neutral-10 px-3 py-1 text-neutral-600 text-size-small"
+          title="Runs on"
+        >
           {props.value ?? SERVER_LABEL}
         </span>
       }
     >
       {(onChange) => (
-        <a-popover-trigger ref={trigger} showdelay="0" hidedelay="100" class="flex min-w-0">
+        <a-popover-trigger
+          ref={trigger}
+          showdelay="0"
+          hidedelay="100"
+          class="flex min-w-0"
+        >
           <button
             slot="trigger"
             type="button"

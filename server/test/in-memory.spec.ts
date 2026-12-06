@@ -1,14 +1,3 @@
-/**
- * Integration tests for the noAuth + in-memory server mode.
- *
- * The suite spawns its own isolated server process so it can be run
- * standalone without a pre-existing server, and without touching the
- * filesystem (no data/ directory is created or modified).
- *
- * Run with:
- *   bun test test/in-memory.spec.ts
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createApiRequest,
@@ -24,9 +13,6 @@ const api = createApiRequest(BASE_URL);
 
 let serverProcess: TestServerProcess;
 
-// ---------------------------------------------------------------------------
-// Server lifecycle
-// ---------------------------------------------------------------------------
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
@@ -42,9 +28,6 @@ afterAll(() => {
   serverProcess?.kill();
 });
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 async function apiJson<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await api(path, options);
@@ -55,16 +38,10 @@ async function apiJson<T = unknown>(path: string, options: RequestInit = {}): Pr
   return res.json() as Promise<T>;
 }
 
-// ---------------------------------------------------------------------------
-// Test state shared across suites
-// ---------------------------------------------------------------------------
 
 let spaceId: string;
 const docIds: string[] = [];
 
-// ---------------------------------------------------------------------------
-// Space tests
-// ---------------------------------------------------------------------------
 
 describe("in-memory server — spaces", () => {
   it("starts with an empty space list", async () => {
@@ -116,9 +93,6 @@ describe("in-memory server — spaces", () => {
   });
 
   it("keeps a member's own preferences out of the space's", async () => {
-    // One request writes both halves; they land in different rows and come back
-    // in different fields, because `preferences` is shared with every member and
-    // `userPreferences` is the requester's alone.
     const res = await api(`/api/v1/spaces/${spaceId}`, {
       method: "PATCH",
       body: JSON.stringify({
@@ -132,8 +106,6 @@ describe("in-memory server — spaces", () => {
     expect(patched.preferences["user:sidebar"]).toBeUndefined();
     expect(patched.userPreferences["user:sidebar"]).toBe("collapsed");
 
-    // And read back the same way on the space and in the listing, which is where
-    // the client takes its copy from.
     const space = await apiJson<{
       preferences: Record<string, string>;
       userPreferences: Record<string, string>;
@@ -152,9 +124,6 @@ describe("in-memory server — spaces", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Document tests
-// ---------------------------------------------------------------------------
 
 describe("in-memory server — documents", () => {
   it("starts with an empty document list", async () => {
@@ -295,7 +264,6 @@ describe("in-memory server — documents", () => {
     const { document } = await res.json();
     expect(document.content).toBeUndefined();
 
-    // Confirm the change persists in a subsequent GET
     const { document: fetched } = await apiJson<{
       document: { content: string };
     }>(`/api/v1/spaces/${spaceId}/documents/${docIds[0]}`);
@@ -308,13 +276,11 @@ describe("in-memory server — documents", () => {
     });
     expect(res.status).toBe(200);
 
-    // Archived document is still accessible but flagged
     const { document } = await apiJson<{ document: { archived: boolean } }>(
       `/api/v1/spaces/${spaceId}/documents/${docIds[1]}`,
     );
     expect(document.archived).toBe(true);
 
-    // Active list no longer includes it
     const { documents } = await apiJson<{ documents: { id: string }[] }>(
       `/api/v1/spaces/${spaceId}/documents`,
     );

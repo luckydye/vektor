@@ -1,10 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/available-runners?for=jobs|agents
- *
- * GET: the names of the runners and nodes the caller may run jobs or agents on,
- *      and for agents which agents each offers
- */
-
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import {
@@ -17,12 +10,6 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { agentRunners, jobRunners } from "#runners/runners.ts";
 
-/**
- * List where the caller can run jobs or agents
- *
- * @tag Jobs
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -47,7 +34,6 @@ export const GET: ApiRouteHandler = (context) =>
     const runners = await agentRunners(context.var.platform, scope);
     return jsonResponse({
       runners: runners.map((runner) => runner.name),
-      // What a chat on each may pin.
       agents: Object.fromEntries(
         runners.map((runner) => [runner.name, runner.description.agents]),
       ),

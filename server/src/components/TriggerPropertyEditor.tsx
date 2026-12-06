@@ -8,12 +8,10 @@ import { SelectMenu, type SelectMenuItem } from "./SelectMenu.tsx";
 interface Props {
   spec: TriggerSpec | null;
   workflows: SelectMenuItem[];
-  /** The date properties of the document a `from` trigger can follow. */
   dateProperties: SelectMenuItem[];
   onSave: (spec: TriggerSpec) => void;
 }
 
-/** `datetime-local` reads and writes the wall clock, without a zone. */
 function toLocalInputValue(iso: string): string {
   const date = new Date(iso);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
@@ -24,7 +22,7 @@ function toLocalInputValue(iso: string): string {
 export function TriggerPropertyEditor(props: Props) {
   const t = useTranslation();
 
-  const initial = props.spec; // solid-reactivity-ok: a draft seeded once from the stored spec
+  const initial = props.spec;
   const [workflow, setWorkflow] = createSignal(initial?.workflow ?? "");
   const [mode, setMode] = createSignal<"at" | "from">(
     initial && "from" in initial ? "from" : "at",

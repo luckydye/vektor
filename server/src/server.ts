@@ -59,9 +59,7 @@ function requestUrl(req: IncomingMessage): string {
   if (siteUrl) {
     try {
       return `${new URL(siteUrl).origin}${req.url ?? "/"}`;
-    } catch {
-      // Fall through to the request-derived origin for invalid configuration.
-    }
+    } catch {}
   }
 
   const socketEncrypted = (req.socket as { encrypted?: boolean })?.encrypted;
@@ -91,24 +89,9 @@ function createHonoRequest(req: IncomingMessage): Request {
   return new Request(requestUrl(req), init);
 }
 
-/**
- * Where Vite serves source modules from in development. Checked ahead of the API
- * test because a repository URL is `/<space>/git/...`, which `/src/git/graph.ts`
- * would otherwise be taken for.
- */
 const VITE_MODULE_PATH = /^\/(?:src|node_modules|@id|@fs|@vite)\//;
 
-/**
- * How often deleted spaces past their retention window are reclaimed. A space
- * that waited 30 days can wait another hour.
- */
 const SPACE_RETENTION_SWEEP_MS = 60 * 60 * 1000;
-
-/**
- * How often space connections that have gone quiet are released from the
- * cache. Each local connection holds worker threads, so this is the point where
- * a space nobody is using stops costing memory.
- */
 
 function purgeExpiredSpacesLogged(platform: Platform): void {
   void purgeExpiredSpaces(platform, new Date()).then(
@@ -121,7 +104,6 @@ function purgeExpiredSpacesLogged(platform: Platform): void {
   );
 }
 
-/** Log `req` now and its response once it finishes or the client drops it. */
 function logRequest(req: IncomingMessage, res: ServerResponse): void {
   const startTime = Date.now();
   const request = {
@@ -155,12 +137,6 @@ function logRequest(req: IncomingMessage, res: ServerResponse): void {
   });
 }
 
-// A client that disconnects mid-response (e.g. navigating away while the SSR
-// stream is still being written) surfaces as an `aborted` / `ECONNRESET` error
-// on the Node request socket, which can reach the process as an unhandled
-// rejection. It is a benign network condition, not a server
-// bug, so it must NOT take the whole process (and every live WebSocket) down.
-// Genuine errors still crash so we notice real issues.
 function isBenignConnectionError(reason: unknown): boolean {
   if (typeof reason !== "object" || reason === null) {
     return false;
@@ -175,27 +151,13 @@ function isBenignConnectionError(reason: unknown): boolean {
   );
 }
 
-/**
- * Serve the API, the frontend and the realtime endpoint on `platform`, which
- * everything below that touches a database, a blob or a timer is handed.
- */
 export async function startServer(platform: Platform): Promise<void> {
-  // Not strict: `/docs/` and `/login/` are the pages, not a space slug.
   const app = new Hono<ApiBindings>({ strict: false });
 
-  // Everything below is uncompressed without this: a database listing of a
-  // few thousand records is megabytes of JSON, and the calendar asks for its
-  // records all at once. Registered first so it wraps every handler's
-  // response; streamed and already-encoded bodies are left alone.
   app.use("*", compress());
 
-  // Database schema preparation and local-file reconciliation must complete
-  // before requests or background workers can observe the space index.
   await initializeDatabases(platform);
 
-  // Agent turns live in process memory, so one a previous process left running
-  // has no agent behind it: its saved work goes back to the log, and it resumes
-  // once the server listens. Before listening: afterwards a turn may be live.
   const interruptedTurns = new Map<string, string[]>();
   for (const spaceId of await listActiveSpaceIds(platform)) {
     interruptedTurns.set(
@@ -207,29 +169,20 @@ export async function startServer(platform: Platform): Promise<void> {
     );
   }
 
-  // Before listening: no canvas is served from its JSON snapshot any more.
   await migrateCanvases(platform);
 
-  // From source the route files may have changed since the last build, so the
-  // OpenAPI document is regenerated; a compiled binary has no `scripts/` and embeds it.
   const generateOpenApiScript = join(import.meta.dir, "../scripts/generate-openapi.ts");
   if (existsSync(generateOpenApiScript)) {
-    // A computed specifier, so `bun build --compile` leaves the doc tooling out.
     const { generateOpenApiModule } = await import(generateOpenApiScript);
     await generateOpenApiModule();
   }
 
-  // Operational metrics in Prometheus exposition format. Kept outside the API
-  // router so it is reachable even in API-only deployments and without auth.
   app.get("/metrics", async (c) =>
     c.body(await renderPrometheusMetrics(platform), 200, {
       "Content-Type": METRICS_CONTENT_TYPE,
     }),
   );
 
-  // Serve the API directly from Hono so it can operate without the web
-  // frontend. Hono retains ownership of request bodies for JSON, multipart,
-  // and binary uploads.
   app.use(
     "*",
     createApiRouter(
@@ -238,15 +191,12 @@ export async function startServer(platform: Platform): Promise<void> {
     ),
   );
 
-  // The web frontend is optional: set VEKTOR_API_ONLY=1 to run a headless API
-  // server (no client assets, no page rendering).
   const apiOnly = config().API_ONLY === "1" || config().API_ONLY === "true";
 
   let devWeb: DevWeb | undefined;
 
   if (!apiOnly) {
     if (import.meta.env.DEV) {
-      // Vite serves the browser modules and public files itself, ahead of Hono.
       const { startDevWeb } = await import("./web/dev.ts");
       devWeb = await startDevWeb();
       registerWebRoutes(app, createWebRuntime(devWeb.source));
@@ -294,8 +244,6 @@ export async function startServer(platform: Platform): Promise<void> {
     }
   };
   const server = createServer((req, res) => {
-    // A malformed request target must not throw out of this callback: it is
-    // outside any handler, so it would take the whole process down.
     let pathname = "/";
     try {
       pathname = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -307,9 +255,6 @@ export async function startServer(platform: Platform): Promise<void> {
       void handleRequest(req, res);
       return;
     }
-    // Vite answers its own module and public-file requests, and passes
-    // everything else on. The API never goes through it: its CORS handling
-    // would answer API preflights.
     devWeb.middleware(req, res, (error?: unknown) => {
       if (error) {
         appLogger.error("Dev server middleware failed", {
@@ -328,7 +273,6 @@ export async function startServer(platform: Platform): Promise<void> {
 
   server.listen(port, host, () => {
     appLogger.info("Server listening", { host, port });
-    // A round's tools call this server's API, so it resumes only now.
     for (const [spaceId, sessionIds] of interruptedTurns) {
       resumeChatTurns(platform, spaceId, sessionIds).catch((error) => {
         appLogger.error("Resuming chat rounds failed", { spaceId, error });
@@ -336,7 +280,6 @@ export async function startServer(platform: Platform): Promise<void> {
     }
   });
 
-  // Each space's pass arms its own next wake from what it finds due.
   for (const spaceId of await listActiveSpaceIds(platform)) {
     platform.spaceHost.at(spaceId, new Date());
   }
@@ -389,7 +332,6 @@ export async function startServer(platform: Platform): Promise<void> {
       realtimeWebSocketServer.close();
       nodeWebSocketServer.close();
       await shutdownCore();
-      // Clients see records before they are durable; a graceful stop keeps them.
       await flushAllCanvasRooms(platform);
 
       await new Promise<void>((resolve, reject) => {

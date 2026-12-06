@@ -1,10 +1,3 @@
-/**
- * An attachment is part of the document it was uploaded to, so the document —
- * not a space-wide role — decides who may read it. The two audiences a bare
- * space check gets wrong: an anonymous reader of a publicly shared document,
- * and a document/tree/category grantee holding no space role.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createJobToken } from "#jobs/jobToken.ts";
 import {
@@ -17,7 +10,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-// Shared with the spawned server below, so a token minted here verifies there.
 process.env.AUTH_SECRET ??= "attachment-test-secret-do-not-use-in-production";
 
 const PORT = 7523;
@@ -63,7 +55,6 @@ async function upload(
   });
 }
 
-/** Upload as the owner and return the stored file's URL. */
 async function ownerUpload(content: string, documentId?: string): Promise<string> {
   const response = await upload(ownerToken, content, "note.txt", documentId);
   if (!response.ok) {
@@ -184,9 +175,6 @@ describe("attachments of a publicly shared document", () => {
     await grantOnDocument(shared, "viewer", { groupId: "public" });
     expect((await fetch(`${BASE_URL}${url}`)).status).toBe(200);
 
-    // Content-addressable keys: attaching the same file to a private document
-    // lands on the same row, and must not move the image out from under the
-    // document that is already showing it.
     const private_ = await createDocument("Private Reuse");
     const reupload = await upload(ownerToken, "IDENTICAL BYTES", "note.txt", private_);
     expect(reupload.status).toBe(200);
@@ -210,7 +198,6 @@ describe("attachments of a publicly shared document", () => {
     );
     expect(archived.status).toBe(200);
 
-    // Archive raises the bar to `editor` for the attachment as for the document.
     expect((await fetch(`${BASE_URL}${url}`)).status).toBe(404);
     const asSpaceViewer = await apiRequest(url, spaceViewerToken);
     expect(asSpaceViewer.status).toBe(403);
@@ -289,7 +276,6 @@ describe("attachments for a document-scoped grantee", () => {
     expect([401, 403]).toContain(served.status);
     expect(await served.text()).not.toContain("OUTSIDER DENIED");
 
-    // Whatever was shared with `public`, and nothing else — this file included.
     expect(await listUploads(outsiderToken)).not.toContain(url);
 
     const posted = await upload(outsiderToken, "OUTSIDER UPLOAD", "nope.txt", documentId);
@@ -328,8 +314,6 @@ describe("conditional requests", () => {
   });
 
   it("revalidates before authorizing nothing — a 304 still needs access", async () => {
-    // The validator is not a capability: knowing the ETag of a private file
-    // must not turn into a way to confirm it exists.
     const documentId = await createDocument("Private Cached Media");
     const url = await ownerUpload("PRIVATE CACHED", documentId);
 
@@ -350,13 +334,9 @@ describe("the upload listing", () => {
     const hiddenUrl = await ownerUpload("LISTED PRIVATE", hidden);
     const loose = await ownerUpload("LISTED LOOSE");
 
-    // A document-level public grant reaches the space, so the listing answers
-    // rather than 401 — confined to what that grant covers. A space with no
-    // public grant at all still refuses; the route access matrix pins that.
     const listed = await listUploads();
     expect(listed).toContain(sharedUrl);
     expect(listed).not.toContain(hiddenUrl);
-    // Belongs to the space rather than to any document, so no grant reaches it.
     expect(listed).not.toContain(loose);
   });
 });
@@ -370,7 +350,6 @@ describe("space-wide uploads", () => {
     expect(await asViewer.text()).toBe("LOOSE UPLOAD");
 
     expect(await listUploads(spaceViewerToken)).toContain(url);
-    // A grantee reaches the space through one document, not this file.
     expect(await listUploads(scopedToken)).not.toContain(url);
   });
 });

@@ -27,10 +27,8 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";
 
-/** Default retention for a deleted space, in days. */
 const DEFAULT_SPACE_RETENTION_DAYS = 30;
 
-/** How long deleted data is kept, `0` when a delete should purge at once. */
 function retentionMs(): number {
   const configured = config().SPACE_RETENTION_DAYS?.trim();
   const days =
@@ -50,30 +48,18 @@ export interface Space {
   updatedAt: Date;
   userRole?: string;
   memberCount?: number;
-  /**
-   * Set on a listing only: the space is reachable because the caller
-   * administers the instance, not because any grant in it names them.
-   */
   adminAccess?: boolean;
-  /** The caller's own `user:` preferences, which live in per-user rows. */
   userPreferences?: Record<string, string>;
 }
 
-/** A caller-supplied space slug that cannot become a space URL. */
 export class InvalidSpaceSlugError extends Error {}
 
-/** A space slug another space already owns. */
 export class SpaceSlugTakenError extends Error {
   constructor(slug: string) {
     super(`Space with slug "${slug}" already exists`);
   }
 }
 
-/**
- * The database is the authority on slug uniqueness; the pre-check below only
- * turns the common case into a readable message. This maps the race that slips
- * past it onto the same failure.
- */
 function isSlugUniqueViolation(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (
@@ -82,11 +68,6 @@ function isSlugUniqueViolation(error: unknown): boolean {
   );
 }
 
-/**
- * The single place a caller-supplied space slug becomes a stored one, so create
- * and update cannot drift apart again — creation used to sanitize silently while
- * update stored whatever it was handed.
- */
 async function resolveSpaceSlug(
   platform: Platform,
   input: string,
@@ -169,7 +150,6 @@ export async function getSpace(platform: Platform, id: string): Promise<Space | 
   return await readSpace(await openSpaceStore(platform, id));
 }
 
-/** The space's own metadata and preferences, for a space already known to be indexed. */
 async function readSpace(store: SpaceStore): Promise<Space | null> {
   const { platform, spaceId: id } = store;
   const row = await invoke<{
@@ -184,8 +164,6 @@ async function readSpace(store: SpaceStore): Promise<Space | null> {
 
   if (!row) return null;
 
-  // Legacy spaces predate the defaults; the core reads what is stored, and a
-  // read still fills in the brand colour the sidebar expects.
   const preferences = { ...row.preferences };
   if (!("brandColor" in preferences)) {
     preferences.brandColor = "#1e293b";
@@ -215,10 +193,6 @@ export async function getSpaceBySlug(
   return indexed ? readSpace(await openSpaceStore(platform, indexed.spaceId)) : null;
 }
 
-/**
- * `read` over every indexed space at once, dropping the spaces it answers null for.
- * Each read gets one space's store and nothing shared, so it maps onto one call per space.
- */
 async function readIndexedSpaces(
   platform: Platform,
   read: (store: SpaceStore) => Promise<Space | null>,
@@ -232,20 +206,11 @@ async function readIndexedSpaces(
   return spaces.filter((space): space is Space => space !== null);
 }
 
-/**
- * The user's space-wide role, or undefined when they hold no space-wide grant.
- *
- * Every response that carries a `Space` to the client must set `userRole` —
- * the client caches spaces by id, so a response that omits it overwrites the
- * role the listing established and locks the user out of role-gated UI.
- */
 export async function getUserSpaceRole(
   platform: Platform,
   space: Space,
   userId: string,
 ): Promise<Permission | undefined> {
-  // Instance admins included, so a space they administer without belonging to
-  // still hands the client the role the guards will decide the request at.
   const identity = await resolveIdentity(platform, userId);
   if (identity.isInstanceAdmin) return Permission.OWNER;
 
@@ -256,7 +221,6 @@ export async function getUserSpaceRole(
   }
 }
 
-/** The user's own and group-inherited role grants on the space itself. */
 async function spaceGrants(
   platform: Platform,
   space: Space,
@@ -275,12 +239,6 @@ async function spaceGrants(
     .map((p) => p.permission);
 }
 
-/**
- * What `identity` holds in the space on their own account: their space-wide role,
- * and whether any grant in it reaches them at all. Both unset means they are not
- * a member, which for an instance admin separates a space they administer from
- * one they belong to.
- */
 async function spaceMembership(
   platform: Platform,
   space: Space,
@@ -305,11 +263,6 @@ async function spaceMembership(
   }
 }
 
-/**
- * The space as `identity`'s listing shows it, or null when it is not theirs to see.
- * The `user:` preferences ride along because the client caches spaces by id, so a
- * response that omits them overwrites what the last one established.
- */
 async function describeSpaceFor(
   store: SpaceStore,
   identity: ResolvedIdentity,
@@ -320,15 +273,10 @@ async function describeSpaceFor(
   const membership = await spaceMembership(store.platform, space, identity);
   let listed: Space;
   if (identity.isInstanceAdmin) {
-    // The whole instance, at the role the guards will decide their requests
-    // at. `adminAccess` is what tells the two apart in the UI.
     listed = { ...space, userRole: Permission.OWNER, adminAccess: !membership.reachable };
   } else if (membership.role) {
     listed = { ...space, userRole: membership.role };
   } else if (membership.reachable) {
-    // No space-wide grant, but a document/tree/category grant in this space —
-    // surface it so they can reach it, with `userRole` left unset so
-    // space-wide UI stays gated as before.
     listed = { ...space };
   } else {
     return null;
@@ -347,7 +295,6 @@ export async function listUserSpaces(
   return await readIndexedSpaces(platform, (store) => describeSpaceFor(store, identity));
 }
 
-/** The space behind `slug` as `userId`'s listing shows it, or null when it is not theirs to see. */
 export async function findUserSpaceBySlug(
   platform: Platform,
   userId: string,
@@ -381,7 +328,6 @@ export async function listPublicSpaces(platform: Platform): Promise<Space[]> {
   });
 }
 
-/** The index's copy of a space's name and slug, with a taken slug reported as such. */
 async function writeIndexedSpaceMetadata(
   platform: Platform,
   spaceId: string,
@@ -408,15 +354,11 @@ export async function updateSpace(
     return null;
   }
 
-  // Only when it changes, so a space that predates these rules can still be
-  // renamed.
   if (slug !== existing.slug) {
     slug = await resolveSpaceSlug(store.platform, slug, id);
   }
 
   const now = new Date();
-  // The index is written before the space's transaction, so a taken slug fails
-  // before the space changes, and it is restored if that transaction then fails.
   await writeIndexedSpaceMetadata(store.platform, id, { name, slug, updatedAt: now });
   let updated: { name: string; slug: string; preferences: Record<string, string> } | null;
   try {
@@ -450,20 +392,10 @@ export async function updateSpace(
     preferences: { ...existing.preferences, ...updated.preferences },
     createdAt: existing.createdAt,
     updatedAt: now,
-    // Carried over: the client caches spaces by id, so a response without it
-    // overwrites the count the listing established and the sidebar reads zero.
     memberCount: existing.memberCount,
   };
 }
 
-/**
- * The space was taken out of service, but reclaiming its data did not finish.
- *
- * Distinct from a failed delete, and the reason a purge failure is not
- * swallowed: the space is gone from the instance either way, so a caller that
- * asked for a hard delete has to learn that some of the data is still there and
- * that the retention sweep will try again.
- */
 export class SpacePurgeFailedError extends Error {
   constructor(spaceId: string, cause: unknown) {
     super(`Space ${spaceId} was deleted, but its data could not be reclaimed`, {
@@ -473,16 +405,6 @@ export class SpacePurgeFailedError extends Error {
   }
 }
 
-/**
- * Take a space out of service, and start the retention window on its data.
- *
- * Nothing is reclaimed here beyond the local database file, which has to leave
- * `data/spaces` or the local index resurrects it. The uploads stay where they
- * are: they are already unreachable — no route can open a deleted space — and
- * moving them would mean copying every object in the space on an object store,
- * where there is no rename. {@link purgeSpace} deletes them once the window has
- * passed, or immediately when `purge` is set.
- */
 export async function deleteSpace(
   platform: Platform,
   id: string,
@@ -499,8 +421,6 @@ export async function deleteSpace(
     try {
       await purgeSpace(platform, id);
     } catch (error) {
-      // Logged here because the cause is what an operator needs and a caller
-      // only sees which half failed.
       appLogger.error("Failed to purge a space during its delete", {
         spaceId: id,
         error,
@@ -512,26 +432,15 @@ export async function deleteSpace(
   return databaseExisted;
 }
 
-/**
- * Delete everything a deleted space still occupies: its uploads, its database,
- * and its identity in the index. Idempotent, and the hard-delete path a data
- * subject request needs — after it there is nothing left to hand anyone.
- */
 export async function purgeSpace(platform: Platform, spaceId: string): Promise<void> {
   await initializeDatabases(platform);
   const record = await getSpaceDatabaseRecord(platform, spaceId);
-  // A live space has to be deleted first: this reclaims its storage, and the
-  // status is the only thing standing between an operator's typo and the data.
   if (record && record.status !== "deleted") {
     throw new Error(`Space ${spaceId} is ${record.status}, not deleted; delete it first`);
   }
 
-  // Every prefix, not just the uploads layout: a space also stores git
-  // repositories and extension bundles under its own id.
   await platform.blobStore.deleteAll(spaceId);
 
-  // Transformed variants live in their own cache root, outside the space's
-  // blob tree, so deleting the space's uploads does not reach them.
   await platform.transformCache.deleteAll(spaceId);
 
   await platform.spaceDatabase.purge(spaceId);
@@ -540,11 +449,6 @@ export async function purgeSpace(platform: Platform, spaceId: string): Promise<v
   appLogger.info("Purged a deleted space", { spaceId, record: record.id });
 }
 
-/**
- * Purge every deleted space whose retention window has passed, returning the
- * ids reclaimed. One failure is logged and skipped rather than left to abort
- * the sweep: a database that cannot be reached now is retried on the next one.
- */
 export async function purgeExpiredSpaces(
   platform: Platform,
   now: Date = new Date(),

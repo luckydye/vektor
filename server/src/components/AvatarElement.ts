@@ -48,7 +48,6 @@ const eyesParts = [
 const mouthParts = [mouthOne, mouthTwo, mouthThree, mouthFour];
 const robotAvatar = `data:image/svg+xml,${encodeURIComponent(avatarRobot)}`;
 
-// A four-point spark: the agent, as distinct from an extension or bot.
 const agentIcon = `<svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2c.6 4.9 2.6 7.4 10 10-7.4 2.6-9.4 5.1-10 10-.6-4.9-2.6-7.4-10-10 7.4-2.6 9.4-5.1 10-10z"/></svg>`;
 
 const userCache = new Map<string, { expiresAt: number; user: AvatarUser | undefined }>();
@@ -161,8 +160,6 @@ function getGeneratedAvatar(
   const hash = hashAvatarSeed(seed);
   const color = avatarColorFromHash(hash);
 
-  // Machines get a robot face rather than hash-selected human features, on the
-  // say-so of the caller listing them — never inferred from the id.
   if (kind === "credential") {
     return { color, src: robotAvatar };
   }
@@ -211,9 +208,6 @@ function loadUser(userId: string): Promise<AvatarUser | undefined> {
       userCache.set(userId, { expiresAt: Date.now() + userCacheDuration, user });
       return user;
     })
-    // A miss is cached like a hit: plenty of ids in an activity list belong to
-    // nobody — a credential that wrote a revision, an account since deleted —
-    // and each would otherwise 404 once per row that mentions it.
     .catch(() => {
       userCache.set(userId, {
         expiresAt: Date.now() + userCacheDuration,
@@ -236,7 +230,6 @@ const AvatarElement =
 
         private readonly avatarContainer: HTMLDivElement;
         private fetchedUser: AvatarUser | undefined;
-        /** Set once a lookup has come back with nobody behind the id. */
         private noSuchUser = false;
         private loadVersion = 0;
         private providedUser: AvatarUser | null | undefined;
@@ -300,12 +293,6 @@ const AvatarElement =
           void this.resolveUser();
         }
 
-        /**
-         * What the caller says this id is, when it knows: `credential` for any
-         * machine identity, `person` for an account. Absent means it does not
-         * know, and the server is asked. Deliberately not a property — a
-         * getter-only `kind` would break a dynamic `kind={…}` binding.
-         */
         private get declaredKind(): "credential" | "person" | undefined {
           const kind = this.getAttribute("kind")?.trim();
           return kind === "credential" || kind === "person" ? kind : undefined;
@@ -314,10 +301,7 @@ const AvatarElement =
         private async resolveUser() {
           if (!this.isConnected || this.providedUser?.image) return;
 
-          // Session profiles contain the stored image only. Resolve any missing
-          // image here so every avatar also gets a server-derived Gravatar URL.
           const userId = (this.providedUser?.id || this.getAttribute("user-id"))?.trim();
-          // A credential has no user row, so there is no profile to resolve.
           if (!userId || this.declaredKind === "credential") return;
 
           const version = ++this.loadVersion;
@@ -346,14 +330,9 @@ const AvatarElement =
           image.alt = user?.name || user?.email || "User profile";
           image.className = "avatar-image";
 
-          // Generated avatars are seeded by the stable user id so the same
-          // person renders identically everywhere, regardless of whether the
-          // caller has their (PII-gated) email.
           const seed = (user?.id ?? this.getAttribute("user-id"))?.trim();
           const drawGeneratedAvatar = () => {
             const kind = this.declaredKind;
-            // No id yet is still loading; an id that resolves to nobody stays an
-            // empty circle, since inventing a face for it would claim a person.
             if (!seed || (this.noSuchUser && !kind)) {
               image.remove();
               avatar.classList.add("avatar-placeholder");
@@ -369,9 +348,6 @@ const AvatarElement =
           avatar.appendChild(image);
 
           if (user?.image) {
-            // A remote picture can fail for reasons we can't see up front: a
-            // Gravatar URL 404s for an address with no account (d=404), and a
-            // provider URL can expire. Either way, draw the generated face.
             image.addEventListener("error", drawGeneratedAvatar, { once: true });
             image.src = user.image;
           } else {
@@ -385,7 +361,6 @@ const AvatarElement =
             root.appendChild(frame);
           }
 
-          // The app that acted for this person, badged on their face.
           const app = this.getAttribute("app")?.trim();
           if (app) {
             const badge = document.createElement("div");

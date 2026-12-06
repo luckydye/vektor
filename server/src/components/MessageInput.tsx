@@ -33,7 +33,6 @@ export type PendingAttachment = {
 export interface MessageInputHandle {
   focus: () => void;
   clearAttachments: () => void;
-  /** Attaches files as if picked, e.g. to restore a message being edited. */
   addFiles: (files: Iterable<File>) => void;
   removeAttachment: (id: string) => void;
   pendingAttachments: () => PendingAttachment[];
@@ -80,7 +79,6 @@ export function MessageInput(props: Props) {
     },
     props,
   );
-  // Resolved once: reading the JSX getter twice builds the elements twice and breaks hydration.
   const actions = children(() => merged.actions);
 
   const [editorElement, setEditorElement] = createSignal<RichTextEditorElementApi | null>(
@@ -329,7 +327,6 @@ export function MessageInput(props: Props) {
           attr:document-id={merged.documentId}
           classList={{ "max-h-40": merged.autoGrow }}
           class="min-w-0 flex-1 overflow-y-auto bg-transparent text-neutral-800 text-size-medium leading-5"
-          // min-height on the host too: the shadow-root rule only applies after upgrade, so SSR would render it collapsed.
           style={{
             "--editor-min-height": `${Math.max(1, merged.rows) * 1.25}rem`,
             "min-height": "var(--editor-min-height)",

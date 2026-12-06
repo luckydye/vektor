@@ -28,32 +28,17 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { updateDocumentEmbedding } from "#search/indexing.ts";
 
-/**
- * Files above this are stored without extracting their text. Extraction is
- * synchronous and decompresses the whole document in memory, so it runs only on
- * inputs small enough not to stall the event loop. It bounds the indexing, not
- * the upload: a file over it is stored in full, just not searched by content.
- */
 const MAX_TEXT_EXTRACTION_SIZE = 25 * 1024 * 1024;
 
-/** The extension a key is built from, or `bin` for a name that carries none. */
 function safeExtension(originalName: string): string {
   const candidate = originalName.split(".").pop()?.toLowerCase() ?? "";
   return /^[a-z0-9]{1,16}$/.test(candidate) ? candidate : "bin";
 }
 
-/**
- * List the files uploaded to a space
- *
- * @tag Files
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
-      // Admitted on a resource grant alone, since every row is then filtered
-      // against the documents it reaches.
       const access = await authenticateSpaceAccess(
         context.var.platform,
         context.var.credentials,
@@ -65,8 +50,6 @@ export const GET: ApiRouteHandler = (context) =>
       );
 
       const storage = context.var.platform.blobStore;
-      // `limit` is opt-in: without it the response stays the whole listing it
-      // has always been, and a caller that asks for a page gets a cursor back.
       const query = new URL(context.req.raw.url).searchParams;
       const limitParam = query.get("limit");
       const limit = limitParam === null ? undefined : Number(limitParam);
@@ -88,8 +71,6 @@ export const GET: ApiRouteHandler = (context) =>
         context.var.platform,
         spaceId,
         files.map((f) => {
-          // A file on disk with no index row is still a real file; it lists
-          // with nulls rather than disappearing.
           const entry = index.get(f.key);
           return {
             ...f,
@@ -101,18 +82,12 @@ export const GET: ApiRouteHandler = (context) =>
         spaceAccessToViewer(access),
       );
 
-      // `documentId` is returned rather than stripped: every row here has
-      // already been filtered against the document that authorizes it, so
-      // naming that document tells the caller nothing it cannot already read.
-      // A client listing uploads needs it — and `originalName` — to show a file
-      // as anything other than the content hash it is stored under.
       return jsonResponse(
         {
           files: visible.map((f) => ({
             ...f,
             url: storage.url(spaceId, f.key),
           })),
-          // Only present on a paged request, and only while more remain.
           ...(listing.cursor ? { cursor: listing.cursor } : {}),
         },
         200,
@@ -127,22 +102,11 @@ export const GET: ApiRouteHandler = (context) =>
     },
   );
 
-/**
- * Upload a file
- *
- * @tag Files
- * @jobToken
- * @body binary
- * @status 201
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
 
-      // The real gate is below, on the document the query names. This one runs
-      // first so a caller with no editor reach into the space at all cannot
-      // stream a gigabyte at the disk.
       await authenticateSpaceAccess(
         context.var.platform,
         context.var.credentials,
@@ -153,9 +117,6 @@ export const POST: ApiRouteHandler = (context) =>
         },
       );
 
-      // The file is the request body, not a multipart part: the body streams
-      // straight to storage, so an upload costs a chunk of memory rather than
-      // its own size however large it is.
       const query = new URL(context.req.raw.url).searchParams;
       const originalName = query.get("filename") ?? "upload";
       const documentId = query.get("documentId");
@@ -169,8 +130,6 @@ export const POST: ApiRouteHandler = (context) =>
         return badRequestResponse("Invalid documentId");
       }
 
-      // Editor on the document being attached to, or on the space itself for
-      // an upload that belongs to no document.
       await authenticateJobTokenOrSpaceRole(
         context.var.platform,
         context.var.credentials,
@@ -188,17 +147,12 @@ export const POST: ApiRouteHandler = (context) =>
         contentType,
       );
 
-      // Read back rather than keeping the bytes: only files small enough to
-      // extract are held in memory at all.
       const stored =
         size > MAX_TEXT_EXTRACTION_SIZE ? null : await storage.read(spaceId, key);
       const extractedText = stored
         ? extractFileTextFromBuffer(stored, originalName, contentType)
         : null;
 
-      // Dimensions come from the file's first bytes, so an image too large to
-      // hold still gets them — and nothing has to fetch it again later to lay
-      // out the page that shows it.
       const dimensions = stored
         ? readImageDimensions(stored)
         : await readStoredImageDimensions(storage, spaceId, key);
@@ -217,7 +171,6 @@ export const POST: ApiRouteHandler = (context) =>
       });
 
       if (documentId) {
-        // Re-index the parent document (reads from file table, no FS scan)
         updateDocumentEmbedding(store, documentId).catch((err) => {
           appLogger.warn("Failed to re-index document after upload", { error: err });
         });

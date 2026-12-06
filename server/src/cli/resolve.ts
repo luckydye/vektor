@@ -5,10 +5,6 @@ import { config } from "#config";
 
 export const DEFAULT_HOST = "http://localhost:8080";
 
-/**
- * What `vektor login` persists; both fields stay overridable by env var. The host
- * is deliberately not stored — it comes from VEKTOR_HOST only.
- */
 export interface StoredConfig {
   spaceId?: string;
   accessToken?: string;
@@ -24,23 +20,19 @@ export function readStoredConfig(): StoredConfig {
     const parsed = JSON.parse(readFileSync(configPath(), "utf8")) as unknown;
     return typeof parsed === "object" && parsed !== null ? (parsed as StoredConfig) : {};
   } catch {
-    // Never logged in, or the file is unreadable: env vars and defaults still apply.
     return {};
   }
 }
 
-/** Merges into the existing file and returns the path written. */
 export function writeStoredConfig(update: StoredConfig): string {
   const path = configPath();
   const next = { ...readStoredConfig(), ...update };
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-  // writeFileSync's mode only applies when it creates the file.
   chmodSync(path, 0o600);
   return path;
 }
 
-/** Returns the path removed, or undefined when there was nothing stored. */
 export function clearStoredConfig(): string | undefined {
   const path = configPath();
   const existed = Object.keys(readStoredConfig()).length > 0;
@@ -59,7 +51,6 @@ function resolveToken(): string | undefined {
 async function resolveSpaceId(host: string, token?: string): Promise<string> {
   const configured = config().CLI_SPACE_ID || readStoredConfig().spaceId;
   if (configured) return configured;
-  // A token is only checked in the space its caller names, so it cannot discover one.
   if (token) {
     throw new Error(
       "Set VEKTOR_SPACE_ID to the space this access token belongs to, or run `vektor login`.",
@@ -73,10 +64,6 @@ async function resolveSpaceId(host: string, token?: string): Promise<string> {
   return spaces[0].id;
 }
 
-/**
- * Everything a command needs to reach the API. Discovering the space may cost a
- * request, so call this once per command rather than per API call.
- */
 export async function resolveConfig(): Promise<{
   host: string;
   token: string | undefined;

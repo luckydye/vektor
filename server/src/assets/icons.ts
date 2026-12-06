@@ -1,5 +1,3 @@
-// Icons
-
 export { default as twoColumnsIcon } from "#assets/icons/2-columns.svg?raw";
 export { default as threeColumnsIcon } from "#assets/icons/3-columns.svg?raw";
 export { default as fourColumnsIcon } from "#assets/icons/4-columns.svg?raw";

@@ -15,6 +15,227 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (30, "property value index"),
 ];
 
+struct Pending {
+    id: i64,
+    name: &'static str,
+    columns: &'static [(&'static str, &'static str)],
+    statements: &'static [&'static str],
+}
+
+const AFTER_CHAT_SESSIONS: &[Pending] = &[
+    Pending {
+        id: 25,
+        name: "managed bots",
+        columns: &[("chat_session", "managed_by TEXT")],
+        statements: &[
+            "CREATE INDEX IF NOT EXISTS chat_session_managed_by_idx ON chat_session (managed_by)",
+        ],
+    },
+    Pending {
+        id: 26,
+        name: "chat rounds",
+        columns: &[
+            ("chat_message", "reverted INTEGER NOT NULL DEFAULT 0"),
+            ("chat_message", "pending INTEGER NOT NULL DEFAULT 0"),
+        ],
+        statements: &[],
+    },
+    Pending {
+        id: 27,
+        name: "hot read indexes",
+        columns: &[],
+        statements: &[
+            "CREATE INDEX IF NOT EXISTS document_live_parent_updated_idx ON document (parent_id, updated_at DESC, id) WHERE CAST(archived AS INTEGER) = 0",
+            "CREATE INDEX IF NOT EXISTS property_key_canonical_idx ON property (CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END)",
+        ],
+    },
+    Pending {
+        id: 28,
+        name: "event triggers",
+        columns: &[
+            ("workflow_schedule", "topic TEXT"),
+            ("workflow_schedule", "event_match TEXT"),
+            ("workflow_schedule", "quiet INTEGER NOT NULL DEFAULT 0"),
+        ],
+        statements: &[],
+    },
+    Pending {
+        id: 29,
+        name: "archived bots",
+        columns: &[("chat_session", "archived INTEGER NOT NULL DEFAULT 0")],
+        statements: &[],
+    },
+    Pending {
+        id: 30,
+        name: "property value index",
+        columns: &[],
+        statements: &[
+            "CREATE INDEX IF NOT EXISTS property_key_canonical_value_idx ON property ((CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END), lower(value), document_id)",
+            "CREATE INDEX IF NOT EXISTS document_id_archived_updated_idx ON document (id, archived, updated_at)",
+        ],
+    },
+];
+
+const CHAT_SESSION_DROPPED_COLUMNS: &[&str] =
+    &["messages", "conversation_history", "last_message_role"];
+
+const CHAT_SESSION_V24_COLUMNS: &[&str] = &[
+    "shell_snapshot TEXT",
+    "source TEXT NOT NULL DEFAULT 'chat'",
+    "node TEXT",
+    "visibility TEXT NOT NULL DEFAULT 'private'",
+    "access TEXT NOT NULL DEFAULT 'editor'",
+    "role_prompt TEXT",
+    "avatar TEXT",
+    "memory TEXT NOT NULL DEFAULT ''",
+    "memory_through_seq INTEGER NOT NULL DEFAULT 0",
+    "replied_through_seq INTEGER NOT NULL DEFAULT 0",
+    "parent_session_id TEXT",
+    "thread_root_seq INTEGER",
+    "node_agent TEXT",
+];
+
+const CHAT_MESSAGE_TABLE: &str = r#"CREATE TABLE IF NOT EXISTS chat_message (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  author_id TEXT,
+  content TEXT NOT NULL,
+  visible INTEGER NOT NULL DEFAULT 1,
+  metadata TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  "reverted" INTEGER NOT NULL DEFAULT 0,
+  "pending" INTEGER NOT NULL DEFAULT 0
+)"#;
+
+async fn table_exists(db: &Db, table: &str) -> Result<bool> {
+    Ok(db
+        .query_opt(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            params![table],
+            |r| r.string(0),
+        )
+        .await?
+        .is_some())
+}
+
+async fn column_exists(db: &Db, table: &str, column: &str) -> Result<bool> {
+    let names = db
+        .query_all(&format!("PRAGMA table_info({table})"), params![], |r| r.string(1))
+        .await?;
+    Ok(names.iter().any(|name| name == column))
+}
+
+async fn add_column(db: &Db, table: &str, definition: &str) -> Result<()> {
+    let column = definition.split_whitespace().next().expect("column definition has a name");
+    if column_exists(db, table, column).await? {
+        return Ok(());
+    }
+    db.execute(&format!("ALTER TABLE {table} ADD COLUMN {definition}"), params![]).await?;
+    Ok(())
+}
+
+async fn drop_column(db: &Db, table: &str, column: &str) -> Result<()> {
+    if column_exists(db, table, column).await? {
+        db.execute(&format!("ALTER TABLE {table} DROP COLUMN {column}"), params![]).await?;
+    }
+    Ok(())
+}
+
+async fn stamp(db: &Db, id: i64, name: &str) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO schema_migration (id, name, applied_at) VALUES (?, ?, ?)",
+        params![id, name, time::now_ms()],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn migrate_chat_sessions(db: &Db) -> Result<()> {
+    if table_exists(db, "ai_chat_session").await? {
+        if table_exists(db, "chat_session").await? {
+            let rows = db
+                .query_scalar_i64("SELECT count(*) FROM chat_session", params![])
+                .await?
+                .unwrap_or(0);
+            if rows > 0 {
+                return Err(Error::Conflict(
+                    "both ai_chat_session and a non-empty chat_session exist".to_owned(),
+                ));
+            }
+            db.execute("DROP TABLE chat_session", params![]).await?;
+        }
+        db.execute("ALTER TABLE ai_chat_session RENAME TO chat_session", params![]).await?;
+    }
+
+    db.execute("DELETE FROM chat_session", params![]).await?;
+
+    for column in CHAT_SESSION_DROPPED_COLUMNS {
+        drop_column(db, "chat_session", column).await?;
+    }
+    for definition in CHAT_SESSION_V24_COLUMNS {
+        add_column(db, "chat_session", definition).await?;
+    }
+    add_column(db, "workflow_schedule", "session_id TEXT").await?;
+
+    db.execute(CHAT_MESSAGE_TABLE, params![]).await?;
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS chat_message_session_seq_idx ON chat_message (session_id, seq)",
+        params![],
+    )
+    .await?;
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS chat_session_parent_idx ON chat_session (parent_session_id)",
+        params![],
+    )
+    .await?;
+    Ok(())
+}
+
+async fn apply_pending(db: &Db, from: i64) -> Result<()> {
+    let mut current = from;
+    if current < 24 {
+        migrate_chat_sessions(db).await?;
+        stamp(db, 24, "chat sessions").await?;
+        current = 24;
+    }
+
+    for migration in AFTER_CHAT_SESSIONS.iter().filter(|m| m.id > current) {
+        for (table, definition) in migration.columns {
+            add_column(db, table, definition).await?;
+        }
+        for statement in migration.statements {
+            db.execute(statement, params![]).await?;
+        }
+        stamp(db, migration.id, migration.name).await?;
+    }
+    Ok(())
+}
+
+async fn migrate_space(db: &Db, from: i64) -> Result<()> {
+    db.execute("PRAGMA foreign_keys = OFF", params![]).await?;
+    let result = apply_pending(db, from).await;
+    db.execute("PRAGMA foreign_keys = ON", params![]).await?;
+    result
+}
+
+async fn create_space_schema(db: &Db) -> Result<()> {
+    db.execute("PRAGMA foreign_keys = OFF", params![]).await?;
+    for statement in schema::SPACE_SCHEMA {
+        db.execute(statement, params![]).await?;
+    }
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migration (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)",
+        params![],
+    )
+    .await?;
+    for (id, name) in SPACE_MIGRATIONS {
+        stamp(db, *id, *name).await?;
+    }
+    db.execute("PRAGMA foreign_keys = ON", params![]).await?;
+    Ok(())
+}
+
 pub async fn applied_version(db: &Db) -> Result<Option<i64>> {
     let table = db
         .query_opt(
@@ -32,32 +253,13 @@ pub async fn applied_version(db: &Db) -> Result<Option<i64>> {
 pub async fn ensure_space_schema(db: &Db) -> Result<()> {
     match applied_version(db).await? {
         Some(LATEST_SPACE_MIGRATION) => Ok(()),
-        Some(v) if v < LATEST_SPACE_MIGRATION => Err(Error::Schema(format!(
-            "space database is at migration {v}, this build needs {LATEST_SPACE_MIGRATION}; \
-             open it with the TypeScript server first"
-        ))),
-        Some(v) => Err(Error::Schema(format!(
+        Some(v) if v > LATEST_SPACE_MIGRATION => Err(Error::Schema(format!(
             "space database is at migration {v}, newer than this build's {LATEST_SPACE_MIGRATION}"
         ))),
-        None => {
-            db.execute("PRAGMA foreign_keys = OFF", params![]).await?;
-            for statement in schema::SPACE_SCHEMA {
-                db.execute(statement, params![]).await?;
-            }
-            db.execute(
-                "CREATE TABLE IF NOT EXISTS schema_migration (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)",
-                params![],
-            )
-            .await?;
-            for (id, name) in SPACE_MIGRATIONS {
-                db.execute(
-                    "INSERT OR REPLACE INTO schema_migration (id, name, applied_at) VALUES (?, ?, ?)",
-                    params![*id, *name, time::now_ms()],
-                )
-                .await?;
-            }
-            db.execute("PRAGMA foreign_keys = ON", params![]).await?;
-            Ok(())
-        }
+        Some(v) if v < 23 => Err(Error::Schema(format!(
+            "space database is at migration {v}, older than this build's baseline (23)"
+        ))),
+        Some(v) => migrate_space(db, v).await,
+        None => create_space_schema(db).await,
     }
 }

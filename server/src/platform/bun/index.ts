@@ -24,7 +24,6 @@ import { poolDocSerializer } from "./serializationPool.ts";
 import { createLibsqlSpaceDatabase } from "./spaceDatabase.ts";
 import { createTimerSpaceHost } from "./spaceHost.ts";
 
-/** S3-compatible object storage when a bucket is set, and `data/uploads` otherwise. */
 function configuredBlobStore(): BlobStore {
   const env = config();
   const bucket = env.S3_BUCKET?.trim();
@@ -44,7 +43,6 @@ function configuredBlobStore(): BlobStore {
   });
 }
 
-/** `.mjs` bundles in `./jobs`, read relative to the working directory. */
 function localJobFiles(): LocalJobFile[] {
   const directory = join(process.cwd(), "jobs");
   let names: string[];
@@ -56,21 +54,17 @@ function localJobFiles(): LocalJobFile[] {
   return names.map((name) => ({ name, data: readFileSync(join(directory, name)) }));
 }
 
-/** The self-hosted binary: one process for every space, everything on local disk. */
 export function createBunPlatform(): Platform {
-  // Resolved on first use rather than here, so the environment is read after config.
   let blobStore: BlobStore | undefined;
   let transformCache: BlobStore | undefined;
 
   const platform: Platform = {
-    // Through `createDatabase`, so an in-memory auth database is tracked like a space one.
     globalDatabase: { open: () => createDatabase(getAuthDatabaseUrl()) },
     spaceDatabase: createLibsqlSpaceDatabase(() => platform),
     get blobStore() {
       blobStore ??= configuredBlobStore();
       return blobStore;
     },
-    // Local whatever the blob store is, and under the working directory rather than `DATA_DIR`.
     get transformCache() {
       transformCache ??= createLocalBlobStore(
         resolve(process.cwd(), "data", "transforms"),

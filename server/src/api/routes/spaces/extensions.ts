@@ -26,16 +26,6 @@ import { serializeExtension } from "#extensions/serialize.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * List the extensions installed in a space
- *
- * GET /api/v1/spaces/:spaceId/extensions
- * List extension metadata in a space. Any space viewer may list; the list is filtered by per-extension access.
- * Jobs may list all extensions in the space; user sessions only see extensions they can access.
- *
- * @tag Extensions
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -74,27 +64,13 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list extensions");
 
-/**
- * Upload an extension package
- *
- * POST /api/v1/spaces/:spaceId/extensions
- * Upload a new extension (zip file)
- *
- * @tag Extensions
- * @jobToken
- * @body binary
- * @status 201
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
 
-      // Authorize before touching the body: the gate is space-wide and never
-      // looks at the manifest, so nothing here needs the upload parsed first.
       const createdBy = await authorizeExtensionInstall(context, spaceId);
 
-      // Enforce the server-wide allowed-sources policy
       const allowedSources = getExtensionSourcePolicy();
       if (!allowedSources.includes("upload")) {
         return forbiddenResponse(
@@ -102,7 +78,6 @@ export const POST: ApiRouteHandler = (context) =>
         );
       }
 
-      // Caller is authorized: now read the upload.
       const formData = await parseFormBody(context.req.raw);
       const file = formData.get("file") as File | null;
 
@@ -110,7 +85,6 @@ export const POST: ApiRouteHandler = (context) =>
         return badRequestResponse("No file provided");
       }
 
-      // Validate file type
       if (!file.name.endsWith(".zip") && file.type !== "application/zip") {
         return badRequestResponse("Extension must be a zip file");
       }
@@ -136,10 +110,8 @@ export const POST: ApiRouteHandler = (context) =>
         return badRequestResponse(`Invalid extension package: ${message}`);
       }
 
-      // Use manifest.id as the extension ID
       const extensionId = manifest.id;
 
-      // Check if extension already exists - update it if so
       const store = await openSpaceStore(context.var.platform, spaceId);
       const existing = await getExtension(store, extensionId, {
         includeDisabled: true,
@@ -151,9 +123,6 @@ export const POST: ApiRouteHandler = (context) =>
           ? await updateExtension(store, extensionId, buffer)
           : await createExtension(store, extensionId, buffer, createdBy);
       } catch (err) {
-        // A failed write is not a bad package. Drizzle's message repeats the
-        // bound parameters, which for this query means the whole zip, so log
-        // the driver error and answer without either.
         appLogger.error("Failed to save extension", {
           extensionId,
           error: err instanceof Error && err.cause ? err.cause : err,

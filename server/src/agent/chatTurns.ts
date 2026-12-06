@@ -1,13 +1,3 @@
-/**
- * The one turn loop every chat session runs through, private or a bot's.
- *
- * Posting appends a user row and makes sure the session's loop is running. A
- * round answers every user row up to the newest it saw when it started (its
- * `target`); rows posted while it runs wait for the next round of the same
- * loop. A loop is owned by the server, not by any connection: a disconnect does
- * not stop it, and `session/load` re-attaches to the round in progress.
- */
-
 import { appOfPrincipal } from "#acl/apps.ts";
 import { resolveGranteeName } from "#acl/directory.ts";
 import { canAccess } from "#acl/guards.ts";
@@ -52,25 +42,16 @@ import { callModel } from "./model.ts";
 import { scheduleProfileUpdate } from "./profileUpdater.ts";
 import { AgentTurnError } from "./turnError.ts";
 
-/**
- * One round of a session's loop. Finished rounds stay readable until the
- * loop is dropped, so a load just after a round ends still gets its result.
- */
 export type ChatRound = {
-  /** The newest user row this round answers. */
   target: number;
-  /** All events emitted so far; replayed to late-joining clients. */
   events: AgentEvent[];
-  /** Callbacks for clients subscribed to live events. */
   listeners: Set<(event: AgentEvent) => void>;
-  /** Resolves once the round's rows are written. */
   promise: Promise<void>;
   done: boolean;
   error: string | null;
   abort: () => void;
 };
 
-/** A post held until the running round's reply is written. */
 type QueuedChatPost = {
   id: string;
   text: string;
@@ -79,33 +60,24 @@ type QueuedChatPost = {
 type ChatLoop = {
   round: ChatRound | null;
   done: boolean;
-  /** The newest user row a poster is waiting on. */
   wanted: number;
   waiters: Array<{
     seq: number;
     resolve: (round: ChatRound) => void;
     reject: (error: Error) => void;
   }>;
-  /** Posts waiting for the running round to be answered first. */
   pending: QueuedChatPost[];
-  /** A private session's rounds run with the token its latest post came with. */
   jobToken: string | null;
-  /** Set by `stopChat`: no further round starts. */
   stopping: boolean;
-  /** Resolves once the loop has ended, its memory compaction included. */
   ended: Promise<void>;
 };
 
-/** Keyed by `spaceId:sessionId`. */
 const loops = new Map<string, ChatLoop>();
 
-/** How long a finished loop stays readable for clients catching up. */
 const LOOP_RETENTION_MS = 5 * 60_000;
 
-/** How much of the log past the memory the model reads before the oldest part is summarized. */
 const MEMORY_BUDGET_CHARS = 120_000;
 
-/** How many rows a fresh node session is told about. */
 const PREAMBLE_ROWS = 12;
 
 const MAX_CHAT_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -121,23 +93,16 @@ export function isChatRunning(spaceId: string, sessionId: string): boolean {
   return !!loop && !loop.done;
 }
 
-/** The posts waiting behind the running round, in the order they arrived. */
 function chatQueue(spaceId: string, sessionId: string): string[] {
   const loop = loops.get(loopKey(spaceId, sessionId));
   return loop && !loop.done ? loop.pending.map((post) => post.text) : [];
 }
 
-/** Stops the round in progress; its whole batch counts as answered. */
 export function cancelChatRound(spaceId: string, sessionId: string): void {
   const round = chatRound(spaceId, sessionId);
   if (round && !round.done) round.abort();
 }
 
-/**
- * Stops the session's loop for good and resolves once it has ended: the round
- * in progress is cancelled and writes what it finished, and no other round
- * starts. A post that arrives afterwards starts a new loop.
- */
 async function stopChat(spaceId: string, sessionId: string): Promise<void> {
   const loop = loops.get(loopKey(spaceId, sessionId));
   if (!loop || loop.done) return;
@@ -146,23 +111,16 @@ async function stopChat(spaceId: string, sessionId: string): Promise<void> {
   await loop.ended;
 }
 
-/**
- * Rewinds a session to just before its row `seq`, stopping any round first so
- * nothing is written behind the rewind. Refused for a row already folded into
- * the bot's memory, which cannot be unlearned.
- */
 export async function revertChat(
   store: SpaceStore,
   session: StoredChatSession,
   seq: number,
 ): Promise<{ ok: true } | { ok: false; reason: "in-memory" }> {
   await stopChat(store.spaceId, session.id);
-  // Read after stopping: the loop compacts memory as it ends.
   const current = await getChatSession(store, session.id);
   if (!current) throw new Error(`Chat session ${session.id} was deleted`);
   if (seq <= current.memoryThroughSeq) return { ok: false, reason: "in-memory" };
   await invoke(store, "chat.revert", { sessionId: session.id, seq });
-  // A node agent's own session remembers the rewound turns; the next round opens a fresh one.
   if (session.node) closeChat({ spaceId: store.spaceId, chatId: session.id });
   announce(session, "reverted");
   return { ok: true };
@@ -173,7 +131,6 @@ function emitRoundEvent(round: ChatRound, event: AgentEvent) {
   for (const listener of round.listeners) listener(event);
 }
 
-/** A user row's own facts the model reads beside its text. */
 export type ChatPost = {
   authorId: string;
   text: string;
@@ -182,24 +139,13 @@ export type ChatPost = {
   additionalContext?: string;
   documentId?: string;
   timeZone?: string;
-  /** The posting bot's channel, when one bot messages another. */
   fromBot?: string;
 };
 
-/**
- * Appends a user row (and its additional context, as a row only the model
- * reads). Resolves once the round that answers it has started.
- *
- * A post that arrives while a round runs is held until that round's reply is
- * written, so the log reads in the order things were answered: the reply to
- * what came before, then the post, then its own reply. The caller does not
- * wait for that: a streaming response starts at once and simply begins later.
- */
 export function postChatMessage(
   platform: Platform,
   session: StoredChatSession,
   post: ChatPost,
-  /** The poster's job token; a private session's rounds run with it. */
   jobToken: string,
 ): Promise<ChatRound> {
   const loop = loops.get(loopKey(session.spaceId, session.id));
@@ -221,7 +167,6 @@ async function appendPost(
   session: StoredChatSession,
   post: ChatPost,
   jobToken: string,
-  /** The queue entry to drop once the post is written. */
   waiting?: { loop: ChatLoop; id: string },
 ): Promise<ChatRound> {
   const store = await openSpaceStore(platform, session.spaceId);
@@ -253,7 +198,6 @@ async function appendPost(
         ]
       : []),
   ]).finally(() => {
-    // The row is written (or the write failed); the queue no longer holds it.
     if (waiting) {
       const index = waiting.loop.pending.findIndex((entry) => entry.id === waiting.id);
       if (index >= 0) {
@@ -265,28 +209,18 @@ async function appendPost(
   return waitForRound(platform, session, seq, jobToken);
 }
 
-/** An event from an outside service, posted to a session. */
 export type ChatEvent = {
-  /** Names the service, e.g. `github`; see `EVENT_SOURCE_PATTERN`. */
   source: string;
   text: string;
-  /** A JSON payload the model reads beside the text. */
   data?: unknown;
-  /** Waits for the next round instead of starting one. */
   quiet: boolean;
-  /** The principal that posted it, kept for the record. */
   sentBy: string;
 };
 
-/**
- * Appends event rows as one block, then has a single round answer the waking
- * ones. Batching them is what keeps a burst of events from taking a turn each.
- */
 async function appendChatEvents(
   platform: Platform,
   session: StoredChatSession,
   events: ChatEvent[],
-  /** The poster's job token; a private session's rounds run with it. */
   jobToken: string | null,
 ): Promise<number> {
   const store = await openSpaceStore(platform, session.spaceId);
@@ -316,7 +250,6 @@ async function appendChatEvents(
   if (waking === -1) {
     announce(session, "posted");
   } else {
-    // The round's target is read after the whole batch landed, so it answers all of it.
     const seq = seqs[waking];
     if (seq === undefined) throw new Error("A waking event appended no row");
     waitForRound(platform, session, seq, jobToken).catch((error) => {
@@ -330,16 +263,10 @@ async function appendChatEvents(
   return last;
 }
 
-/**
- * Appends an event row. A waking event starts a round like a post does, and is
- * batched with whatever else arrived; a quiet one is only read by the next.
- * Neither waits for the round: the service posting it is not listening.
- */
 export async function postChatEvent(
   platform: Platform,
   session: StoredChatSession,
   event: ChatEvent,
-  /** The poster's job token; a private session's rounds run with it. */
   jobToken: string | null,
 ): Promise<number> {
   if (session.visibility === "private" && !jobToken) {
@@ -348,16 +275,10 @@ export async function postChatEvent(
   return await appendChatEvents(platform, session, [event], jobToken);
 }
 
-/**
- * Appends a batch of events as one block. The caller waits for a running round
- * first (see {@link waitForChatIdle}), so the batch is answered by one round
- * after it rather than interrupting the current one.
- */
 export async function postChatEvents(
   platform: Platform,
   session: StoredChatSession,
   events: ChatEvent[],
-  /** The poster's job token; a private session's rounds run with it. */
   jobToken: string | null,
 ): Promise<number> {
   if (events.length === 0) throw new Error("A chat event batch cannot be empty");
@@ -367,17 +288,11 @@ export async function postChatEvents(
   return await appendChatEvents(platform, session, events, jobToken);
 }
 
-/** Resolves once no round runs for the session, so work can be queued behind it. */
 export function waitForChatIdle(spaceId: string, sessionId: string): Promise<void> {
   const running = loops.get(loopKey(spaceId, sessionId))?.round;
   return running && !running.done ? running.promise : Promise.resolve();
 }
 
-/**
- * Registers interest in the round that answers `seq`, starting the session's
- * loop when none runs. Nothing awaits between the check and the registration,
- * so a loop finishing concurrently either sees this waiter or is replaced.
- */
 function waitForRound(
   platform: Platform,
   session: StoredChatSession,
@@ -402,7 +317,6 @@ function waitForRound(
   }
   loop.wanted = Math.max(loop.wanted, seq);
   if (session.visibility === "private") loop.jobToken = jobToken;
-  // Already answered (or being answered) by this loop's latest round.
   const current = loop.round;
   if (current && current.target >= seq) return Promise.resolve(current);
   return new Promise((resolve, reject) => {
@@ -428,7 +342,6 @@ async function runLoop(
   loop: ChatLoop,
 ): Promise<void> {
   const key = loopKey(spaceId, sessionId);
-  /** The wanted row a pass already looked for again; a rewound one is never found. */
   let rechecked = 0;
   try {
     for (;;) {
@@ -437,12 +350,10 @@ async function runLoop(
       if (!session) throw new Error(`Chat session ${sessionId} was deleted`);
       const target = await lastUserSeq(store, sessionId);
       if (target <= session.repliedThroughSeq) {
-        // A post that registered after the read above is answered by another pass.
         if (loop.wanted > session.repliedThroughSeq && loop.wanted !== rechecked) {
           rechecked = loop.wanted;
           continue;
         }
-        // Anyone still waiting posted a row an earlier round already answered.
         for (const waiter of loop.waiters) {
           if (loop.round) waiter.resolve(loop.round);
           else waiter.reject(new Error("The message was already answered"));
@@ -450,8 +361,6 @@ async function runLoop(
         loop.waiters = [];
         break;
       }
-      // Checked with no await before the round is set, so `stopChat` either
-      // sees this round to cancel or stops it from starting.
       if (loop.stopping) {
         for (const waiter of loop.waiters)
           waiter.reject(new Error("The chat was rewound"));
@@ -509,18 +418,12 @@ async function runLoop(
   }
 }
 
-/** Who a round runs as, and the persona it carries. */
 type RoundContext = {
-  /** The bot's channel; the session itself when it is a channel or private. */
   channel: StoredChatSession;
-  /** The owner whose provider, nodes and (for a private session) profile it uses. */
   ownerId: string;
-  /** The ACL principal the round's job token carries. */
   principal: string;
   jobToken: string;
-  /** Null for a private session. */
   bot: { name: string; rolePrompt: string | null } | null;
-  /** A thread's root row, from its channel. */
   root: StoredChatMessage | null;
 };
 
@@ -575,7 +478,6 @@ async function roundContext(
   };
 }
 
-/** Display names of who posted `rows`, by id; a bot is named by its channel. */
 async function authorNames(
   store: SpaceStore,
   rows: StoredChatMessage[],
@@ -585,7 +487,6 @@ async function authorNames(
     ids.map(async (id) => {
       const source = sourceOfEventAuthor(id);
       if (source) return [id, `${source} (event)`] as const;
-      // The server's own apps, such as the Discord bot, post as themselves.
       const app = appOfPrincipal(id);
       if (app) return [id, app.label] as const;
       const channelId = channelOfBotPrincipal(id);
@@ -599,13 +500,8 @@ async function authorNames(
   return new Map(names);
 }
 
-/** How a bot's own scheduled posts are labelled for the model. */
 const SCHEDULED_TASK = "a task it scheduled";
 
-/**
- * How a row's author reads to the model. A bot's post is either a task it
- * scheduled for itself, or a message to another bot.
- */
 function authorName(row: StoredChatMessage, names: Map<string, string>): string {
   const authorId = row.authorId ?? "";
   const name = names.get(authorId) ?? authorId;
@@ -614,7 +510,6 @@ function authorName(row: StoredChatMessage, names: Map<string, string>): string 
   return name;
 }
 
-/** A row as the model reads it: a person's post is prefixed with their name. */
 function toModelMessage(
   row: StoredChatMessage,
   names: Map<string, string>,
@@ -628,7 +523,6 @@ function toModelMessage(
     const data = row.metadata.event?.data;
     if (data !== undefined)
       content += `\n\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``;
-    // The batch being answered states where each poster is.
     const { documentId, timeZone } = row.metadata;
     if (facts && (documentId || timeZone)) {
       const notes = [
@@ -657,7 +551,6 @@ function rowLine(row: StoredChatMessage, names: Map<string, string>): string {
   return `Assistant: ${row.content}`;
 }
 
-/** The sections a session adds after the core system prompt. */
 async function sessionSections(
   store: SpaceStore,
   session: StoredChatSession,
@@ -711,7 +604,6 @@ async function sessionSections(
   return sections.join("\n\n");
 }
 
-/** Loads persisted image references only for the outbound model request. */
 async function hydrateMessageImages(
   platform: Platform,
   spaceId: string,
@@ -735,10 +627,6 @@ async function hydrateMessageImages(
   );
 }
 
-/**
- * A node turn's rows, rebuilt from its events in the order they streamed. A
- * tool call is kept only with its result, so the log never holds a dangling call.
- */
 function rowsFromEvents(events: AgentEvent[]): NewChatMessage[] {
   const results = new Map(
     events.flatMap((event) =>
@@ -784,7 +672,6 @@ function rowsFromEvents(events: AgentEvent[]): NewChatMessage[] {
   return rows;
 }
 
-/** A server turn's model messages as rows, tool results labelled for the UI. */
 function rowsFromMessages(
   messages: ChatMessage[],
   events: AgentEvent[],
@@ -814,7 +701,6 @@ function rowsFromMessages(
       {
         role,
         content: content ?? "",
-        // A user message the turn wrote itself (its context, a tool's images) is the model's alone.
         visible: role !== "user",
         metadata: {
           ...(tool_calls ? { tool_calls } : {}),
@@ -834,20 +720,11 @@ function rowsFromMessages(
   });
 }
 
-/**
- * What a resumed round is told about the restart that interrupted it: logged
- * as a row only the model reads, after the steps that were saved.
- */
 export const RESUME_NOTE =
   "(From Vektor: a server restart interrupted your answer to the messages above. The work you had " +
   "done before it is above; continue from where it stopped rather than starting over. Sub-agents you " +
   "had started were stopped, and shell files from the last minute may be gone; redo what you still need.)";
 
-/**
- * Starts again the loops of the sessions `restoreInterruptedChatTurns`
- * prepared. Called once the server takes requests, since a round's tools
- * call its API.
- */
 export async function resumeChatTurns(
   platform: Platform,
   spaceId: string,
@@ -857,7 +734,6 @@ export async function resumeChatTurns(
   for (const sessionId of sessionIds) {
     const session = await getChatSession(store, sessionId);
     if (!session) continue;
-    // A private round runs with its poster's token, which did not survive the restart.
     const jobToken = createJobToken(spaceId, session.createdBy, {
       app: "agent",
     });
@@ -872,7 +748,6 @@ export async function resumeChatTurns(
 const partialText = (events: AgentEvent[]) =>
   events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
 
-/** Runs one round and writes its rows; throws only when they cannot be written. */
 async function runRound(
   platform: Platform,
   store: SpaceStore,
@@ -888,20 +763,12 @@ async function runRound(
   );
   const latest = batch.filter(isAnsweredRow).at(-1) as StoredChatMessage;
   const names = await authorNames(store, rows);
-  // What a restart interrupted this round in, past its target: the steps it
-  // had finished, and the notes telling it about the restart.
   const restored = rows.filter(
     (row) => row.seq > round.target && (row.metadata.interrupted || row.metadata.restart),
   );
   const restartNote = restored.findLast((row) => row.metadata.restart);
-  // Other rows posted after the target wait for the next round.
   const history = rows.filter((row) => row.seq <= round.target || restored.includes(row));
 
-  /**
-   * Each finished step goes to the log at once, pending until the round ends,
-   * so a restart finds it. `messages` and `events` are how much of the turn's
-   * messages and of `round.events` the steps written so far cover.
-   */
   const steps: NewChatMessage[] = [];
   let written = { messages: 0, events: 0 };
   let saving: Promise<void> = Promise.resolve();
@@ -921,7 +788,6 @@ async function runRound(
       if (snapshot)
         await updateChatSessionState(store, session.id, { shellSnapshot: snapshot });
     });
-    // Awaited, and its failure reported, before the round's last rows are written.
     saving.catch(() => {});
   };
 
@@ -944,7 +810,6 @@ async function runRound(
       const result = await runChatOnRunner(platform, {
         spaceId,
         userId: context.ownerId,
-        // A managed bot is temporary: its own disposable VM, not the manager's persistent one.
         environmentId: context.channel.managedBy ? undefined : context.channel.id,
         chatId: session.id,
         runner: session.node,
@@ -954,7 +819,6 @@ async function runRound(
           ...batch
             .filter((row) => row.role === "user")
             .map((row) => toModelMessage(row, names, true).content),
-          // The node's own session died with the restart, so it is told what it had done.
           ...(restartNote
             ? [
                 restartNote.content,
@@ -1011,7 +875,6 @@ async function runRound(
         shellSnapshot: session.shellSnapshot,
         signal,
         onEvent: (event) => emitRoundEvent(round, event),
-        // A step's messages always follow the ones written before it.
         onStep: (step) =>
           saveStep(
             rowsFromMessages(step.messages.slice(written.messages), round.events),
@@ -1024,7 +887,6 @@ async function runRound(
     }
   } catch (error) {
     if (signal.aborted) {
-      // The steps it finished stay; only what streamed after them is text alone.
       const text = partialText(round.events.slice(written.events));
       closing = [
         ...(text.trim() ? [{ role: "assistant" as const, content: text }] : []),
@@ -1047,7 +909,6 @@ async function runRound(
   }
 
   await saving;
-  // Together, so a restart in between neither loses the rows nor resumes an answered round.
   await coreTx(store, { userId: session.createdBy }, async (tx) => {
     await tx("chat.settlePending", { sessionId: session.id });
     await tx("chat.append", { sessionId: session.id, messages: closing });
@@ -1073,11 +934,6 @@ async function runRound(
   }
 }
 
-/**
- * Summarizes the oldest rows past the memory into it while the rest exceeds
- * the budget. A chunk ends just before a user row, so a tool call is never
- * split from its result. Runs between rounds, never beside one.
- */
 async function compactMemory(
   platform: Platform,
   store: SpaceStore,
@@ -1098,7 +954,6 @@ async function compactMemory(
   if (!channel) return;
 
   while (size(rows) > MEMORY_BUDGET_CHARS) {
-    // Never past a row still waiting for its answer: the next round reads it in full.
     const unanswered = rows.findIndex(
       (row) => isAnsweredRow(row) && row.seq > session.repliedThroughSeq,
     );
@@ -1151,7 +1006,6 @@ async function compactMemory(
   }
 }
 
-/** A session as clients list it, with whether a round runs and what waits behind it. */
 export function withRunning<T extends ChatSessionSummary>(
   session: T,
 ): T & { running: boolean; queued: string[] } {

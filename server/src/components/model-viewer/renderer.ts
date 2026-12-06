@@ -1,11 +1,6 @@
-// A tiny WebGPU renderer: one lit, indexed triangle mesh drawn with a fixed
-// three-point-ish lighting rig. No materials, no textures, no post-processing —
-// just enough to read the shape of a model. Everything lives behind
-// `createRenderer` so the custom element never touches raw WebGPU objects.
-
 import type { Mesh } from "./mesh.ts";
 
-const SHADER = /* wgsl */ `
+const SHADER = `
 struct Uniforms {
   mvp: mat4x4<f32>,
   model: mat4x4<f32>,
@@ -81,7 +76,7 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<Rendere
   });
 
   const uniformBuffer = device.createBuffer({
-    size: 128, // two mat4x4<f32>
+    size: 128,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
   const bindGroup = device.createBindGroup({

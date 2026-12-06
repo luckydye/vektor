@@ -1,9 +1,3 @@
-/**
- * The places in space settings a link can point at: each tab, and the sections
- * within them worth jumping to. Addressed by URL hash — `/settings#runners` —
- * so a section id also selects the tab it sits in.
- */
-
 export const SPACE_SETTINGS_TABS = [
   { id: "general", label: "General" },
   { id: "integrations", label: "Integrations" },
@@ -15,13 +9,10 @@ export const SPACE_SETTINGS_TABS = [
 export type SpaceSettingsTab = (typeof SPACE_SETTINGS_TABS)[number]["id"];
 
 export interface SpaceSettingsDestination {
-  /** The URL hash: a tab id, or the id of a section within `tab`. */
   id: string;
   tab: SpaceSettingsTab;
-  /** As the command palette lists it. */
   title: string;
   description: string;
-  /** Shown to space owners only, as its section is. */
   ownerOnly?: boolean;
 }
 
@@ -116,14 +107,11 @@ export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = 
   },
 ];
 
-/** The tab a settings hash opens, and the section to scroll to when it names one. */
 export function resolveSpaceSettingsHash(hash: string): {
   tab: SpaceSettingsTab;
   section?: string;
 } {
   const id = hash.replace(/^#/, "");
-  // A tab's own id opens it, whether or not a destination is listed under that
-  // name: `integrations` has none, since its sections are listed individually.
   const tab = SPACE_SETTINGS_TABS.find((entry) => entry.id === id);
   if (tab) return { tab: tab.id };
   const destination = SPACE_SETTINGS_DESTINATIONS.find((entry) => entry.id === id);

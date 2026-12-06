@@ -1,10 +1,3 @@
-/**
- * Vector point editing for a geo: its outline becomes a "path" whose points are
- * dragged, inserted on a segment, and deleted, with bezier handles pulled out
- * by Alt. Points are stored 0..1 across the frame, so the shape keeps resizing
- * and rotating as a box; the frame is refitted to the points when editing ends.
- */
-
 import {
   geoOutline,
   geoStyle,
@@ -30,7 +23,6 @@ const ACCENT = "#2563eb";
 
 type Grip = { kind: "node" | "in" | "out"; index: number };
 
-/** The geo's outline as normalized path points, whatever kind it is now. */
 function asPath(shape: CanvasShape): { points: StoredPathPoint[]; closed: boolean } {
   const style = geoStyle(shape.data);
   if (style.kind === "path") {
@@ -49,7 +41,13 @@ function asPath(shape: CanvasShape): { points: StoredPathPoint[]; closed: boolea
   };
 }
 
-function splitCubic(a: CanvasPoint, b: CanvasPoint, c: CanvasPoint, d: CanvasPoint, t: number) {
+function splitCubic(
+  a: CanvasPoint,
+  b: CanvasPoint,
+  c: CanvasPoint,
+  d: CanvasPoint,
+  t: number,
+) {
   const lerp = (p: CanvasPoint, q: CanvasPoint) => ({
     x: p.x + (q.x - p.x) * t,
     y: p.y + (q.y - p.y) * t,
@@ -62,7 +60,6 @@ function splitCubic(a: CanvasPoint, b: CanvasPoint, c: CanvasPoint, d: CanvasPoi
   return { aOut: ab, in: abc, at: lerp(abc, bcd), out: bcd, dIn: cd };
 }
 
-/** Drops absent handles: stored data has no `undefined`. */
 function storable(point: StoredPathPoint): StoredPathPoint {
   return {
     x: point.x,
@@ -87,7 +84,8 @@ export function beginPointEdit(shape: CanvasShape, host: CanvasExtensionHost) {
 
   const points = (session: CanvasEditModeSession) =>
     storedPathPoints(session.shape().data);
-  const closed = (session: CanvasEditModeSession) => session.shape().data.closed !== false;
+  const closed = (session: CanvasEditModeSession) =>
+    session.shape().data.closed !== false;
   const write = (next: StoredPathPoint[]) =>
     host.updateData(shape.id, { points: next.map(storable) });
 
@@ -102,14 +100,14 @@ export function beginPointEdit(shape: CanvasShape, host: CanvasExtensionHost) {
       const node = nodes[selected];
       for (const kind of ["in", "out"] as const) {
         const handle = node?.[kind];
-        if (handle && distance(session, handle, at) <= GRAB) return { kind, index: selected };
+        if (handle && distance(session, handle, at) <= GRAB)
+          return { kind, index: selected };
       }
     }
     const index = nodes.findIndex((node) => distance(session, node, at) <= GRAB);
     return index >= 0 ? { kind: "node", index } : null;
   };
 
-  /** Splits the segment under `at`, keeping its curve, and returns the new point's index. */
   const insertAt = (session: CanvasEditModeSession, at: CanvasPoint): number | null => {
     const nodes = points(session);
     const count = closed(session) ? nodes.length : nodes.length - 1;
@@ -157,8 +155,22 @@ export function beginPointEdit(shape: CanvasShape, host: CanvasExtensionHost) {
     const node = selected === null ? undefined : nodes[selected];
     for (const handle of [node?.in, node?.out]) {
       if (!node || !handle) continue;
-      items.push({ kind: "path", unit: "screen", points: [node, handle], width: 1, color: ACCENT });
-      items.push({ kind: "circle", unit: "screen", center: handle, radius: 3.5, fill: "#ffffff", stroke: ACCENT, strokeWidth: 1.5 });
+      items.push({
+        kind: "path",
+        unit: "screen",
+        points: [node, handle],
+        width: 1,
+        color: ACCENT,
+      });
+      items.push({
+        kind: "circle",
+        unit: "screen",
+        center: handle,
+        radius: 3.5,
+        fill: "#ffffff",
+        stroke: ACCENT,
+        strokeWidth: 1.5,
+      });
     }
     nodes.forEach((point, index) => {
       items.push({
@@ -189,7 +201,6 @@ export function beginPointEdit(shape: CanvasShape, host: CanvasExtensionHost) {
             write(nodes);
             grip = null;
           } else {
-            // Alt-dragging a corner pulls out mirrored handles from it.
             nodes[grip.index] = { ...node, in: { ...node }, out: { ...node } };
             write(nodes);
             grip = { kind: "out", index: grip.index };
@@ -221,12 +232,19 @@ export function beginPointEdit(shape: CanvasShape, host: CanvasExtensionHost) {
       const shift = (point: CanvasPoint | undefined) =>
         point && { x: point.x + dx, y: point.y + dy };
       if (grip.kind === "node") {
-        nodes[grip.index] = { x: node.x + dx, y: node.y + dy, in: shift(node.in), out: shift(node.out) };
+        nodes[grip.index] = {
+          x: node.x + dx,
+          y: node.y + dy,
+          in: shift(node.in),
+          out: shift(node.out),
+        };
       } else {
         const other = grip.kind === "in" ? "out" : "in";
         const moved = { ...at };
-        // Keep the handles opposite each other, so the point stays smooth.
-        const mirrored = node[other] && { x: node.x * 2 - moved.x, y: node.y * 2 - moved.y };
+        const mirrored = node[other] && {
+          x: node.x * 2 - moved.x,
+          y: node.y * 2 - moved.y,
+        };
         nodes[grip.index] = { ...node, [grip.kind]: moved, [other]: mirrored };
       }
       write(nodes);
@@ -264,7 +282,6 @@ export function beginPointEdit(shape: CanvasShape, host: CanvasExtensionHost) {
   if (session) overlay(session);
 }
 
-/** Moves the frame onto the edited points, so selection and resizing hug the outline. */
 function refit(host: CanvasExtensionHost, id: string) {
   const shape = host.shape(id);
   if (!shape) return;
@@ -285,7 +302,12 @@ function refit(host: CanvasExtensionHost, id: string) {
   const y0 = Math.min(...flat.map((point) => point.y));
   const w = Math.max(1, Math.max(...flat.map((point) => point.x)) - x0);
   const h = Math.max(1, Math.max(...flat.map((point) => point.y)) - y0);
-  if (Math.abs(x0) < 0.5 && Math.abs(y0) < 0.5 && Math.abs(w - width) < 0.5 && Math.abs(h - height) < 0.5) {
+  if (
+    Math.abs(x0) < 0.5 &&
+    Math.abs(y0) < 0.5 &&
+    Math.abs(w - width) < 0.5 &&
+    Math.abs(h - height) < 0.5
+  ) {
     return;
   }
   const center = pointOnRotatedShape(shape.frame, { x: x0 + w / 2, y: y0 + h / 2 });
@@ -297,7 +319,11 @@ function refit(host: CanvasExtensionHost, id: string) {
     frame: { x: center.x - w / 2, y: center.y - h / 2, width: w, height: h },
     data: {
       points: nodes.map((node) =>
-        storable({ ...map(node), in: node.in && map(node.in), out: node.out && map(node.out) }),
+        storable({
+          ...map(node),
+          in: node.in && map(node.in),
+          out: node.out && map(node.out),
+        }),
       ),
     },
   });

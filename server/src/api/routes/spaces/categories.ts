@@ -21,10 +21,6 @@ import type { Platform } from "#platform/platform.ts";
 import { parseCategoryDocumentListing } from "#documents/categorySort.ts";
 import { isCategoryColor } from "#utils/color.ts";
 
-/**
- * The categories the caller may see: `null` when a space-wide role carries all
- * of them, otherwise the ids their category grants reach.
- */
 async function visibleCategoryIds(
   platform: Platform,
   context: Parameters<ApiRouteHandler>[0],
@@ -43,13 +39,6 @@ async function visibleCategoryIds(
   return access.resourceScope ? new Set(access.resourceScope) : null;
 }
 
-/**
- * List the categories of a space
- *
- * @tag Categories
- * @jobToken
- * @response array #/components/schemas/Category
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -70,21 +59,10 @@ export const GET: ApiRouteHandler = (context) =>
 
     return jsonResponse({
       categories: visibleCategories,
-      // Lets the client tell "this space truly has no categories" apart from
-      // "categories exist here, but none are visible to you" — the two
-      // render very different empty states.
       hasHiddenCategories: visibleCategories.length < categories.length,
     });
   }, "Failed to list categories");
 
-/**
- * Create a category
- *
- * @tag Categories
- * @jobToken
- * @body
- * @status 201
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -108,7 +86,6 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("Name and slug are required");
       }
 
-      // A category colour is rendered into a style attribute for every member.
       if (color && !isCategoryColor(color)) {
         throw badRequestResponse(
           'color must be a hex color, e.g. #4ecdc4, or "transparent"',
@@ -138,13 +115,6 @@ export const POST: ApiRouteHandler = (context) =>
     },
   );
 
-/**
- * Reorder the categories of a space
- *
- * @tag Categories
- * @jobToken
- * @body
- */
 export const PUT: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

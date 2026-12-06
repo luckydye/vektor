@@ -1,13 +1,3 @@
-/**
- * One local SQLite connection, run on its own thread.
- *
- * libsql reads `file:` databases synchronously behind an async API, so on the
- * main thread every query froze the whole process — static files, websockets
- * and other spaces included — for as long as the slowest query took. Here a
- * worker owns a libsql client and executes what `workerClient.ts` sends it, in
- * the order it was sent.
- */
-
 import {
   type Client,
   createClient,
@@ -28,12 +18,6 @@ import {
 
 declare const self: Worker;
 
-/**
- * How long a write waits for another connection's lock before failing with
- * `SQLITE_BUSY`. libsql's default is to fail at once, which a single thread
- * never noticed: two of its writes could not overlap. On threads they do, and
- * a transaction holds the write lock until it commits.
- */
 const BUSY_TIMEOUT_MS = 5_000;
 
 let client: Client | null = null;
@@ -51,7 +35,6 @@ function transaction(): Transaction {
   return tx;
 }
 
-/** Structured clone hands a Buffer over as a plain Uint8Array; libsql binds Buffers. */
 function toArg(value: unknown): unknown {
   return value instanceof Uint8Array && !Buffer.isBuffer(value)
     ? Buffer.from(value.buffer, value.byteOffset, value.byteLength)
@@ -77,7 +60,6 @@ function toWireError(error: unknown): WireError {
     const prefix = `${error.code}: `;
     return {
       name: error.name,
-      // LibsqlError prepends the code; the main thread's constructor adds it again.
       message: error.message.startsWith(prefix)
         ? error.message.slice(prefix.length)
         : error.message,
@@ -104,7 +86,6 @@ async function run(
           timeout: BUSY_TIMEOUT_MS,
         });
       } catch (error) {
-        // Kept rather than thrown once: every later request fails with it.
         openError = error;
         throw error;
       }
@@ -136,7 +117,6 @@ async function run(
       await transaction().executeMultiple(request.sql);
       return null;
     case "commit":
-      // A failed commit leaves the transaction open for the rollback that follows.
       await transaction().commit();
       tx = null;
       return null;
@@ -163,7 +143,6 @@ async function run(
   }
 }
 
-// Chained, so requests run strictly in arrival order even across awaits.
 let queue: Promise<void> = Promise.resolve();
 
 self.onmessage = (event: MessageEvent<DatabaseRequest>) => {

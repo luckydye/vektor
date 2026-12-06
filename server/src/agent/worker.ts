@@ -21,19 +21,10 @@ import {
 import type { IntegrationAgentSurface } from "./integrations.ts";
 import { AgentTurnError } from "./turnError.ts";
 
-/**
- * Agent worker: runs agent turns off the main event loop — the model loop, the
- * emulated shell, and the shell snapshots — and holds the
- * sessions' shells between turns. What needs the space databases or the job
- * scheduler it asks the main thread for, through `AgentHost`.
- */
-
-/** A provider as it crosses to the worker; an integration's token is fetched per call. */
 export type AgentWorkerProvider =
   | InstanceAIProvider
   | Omit<IntegrationAIProvider, "accessToken">;
 
-/** A turn's options as they cross to the worker: data only. */
 export type AgentTurnRequest = {
   chatId: string;
   messages: ChatMessage[];
@@ -41,13 +32,10 @@ export type AgentTurnRequest = {
   spaceId: string;
   documentId?: string;
   connectedProviders: string[];
-  /** What the connected integrations add, resolved on the main thread. */
   integrationSurface: IntegrationAgentSurface;
   userProfile?: string;
   timeZone?: string;
-  /** The session's bot role and memory, after the core prompt. */
   sessionSections?: string;
-  /** The space's own instructions, resolved on the main thread. */
   spaceSystemPrompt?: string;
   userId?: string | null;
   provider?: AgentWorkerProvider;
@@ -81,7 +69,6 @@ export type AgentWorkerResponse =
       type: "step";
       turnId: number;
       messages: ChatMessage[];
-      /** The shell as it is now, at most every `STEP_SNAPSHOT_INTERVAL_MS`. */
       shellSnapshot?: string;
     }
   | { type: "done"; turnId: number; result: AgentResult }
@@ -90,7 +77,6 @@ export type AgentWorkerResponse =
       turnId: number;
       error: string;
       aborted: boolean;
-      /** The messages a failed turn produced, when it got as far as the model. */
       messages: ChatMessage[] | null;
     }
   | ({ type: "hostCall"; callId: number } & AgentHostCall);
@@ -102,11 +88,9 @@ const ctx = self as unknown as {
 
 type AgentSession = {
   bash: Bash;
-  /** The chat's resident JavaScript VM, created on the first code call. */
   codeVm: CodeVm;
   mcpConfigRef: { current: VektorMcpConfig };
   connectedProviders: string[];
-  /** Fixed at the session's first turn, like its system prompt. */
   integrationSurface: IntegrationAgentSurface;
   updatedAt: number;
 };
@@ -162,11 +146,6 @@ function sweepExpiredSessions(now: number) {
 
 const gzip = promisify(gzipCallback);
 
-/**
- * What the shell looks like without reading any file: every path with its
- * kind, size and mtime, the working directory and the environment. Equal
- * fingerprints mean a snapshot would capture nothing new.
- */
 async function shellFingerprint(bash: Bash): Promise<string> {
   const entries: string[] = [];
   for (const path of bash.fs.getAllPaths().sort()) {
@@ -216,8 +195,6 @@ async function captureShellState(bash: Bash): Promise<string> {
     env: bash.getEnv(),
     entries,
   };
-  // Compressed on zlib's thread pool: the worker runs every session's turns,
-  // and they keep going while a large shell is packed.
   return (await gzip(Buffer.from(JSON.stringify(state), "utf-8"))).toString("base64");
 }
 
@@ -305,8 +282,6 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
   return session;
 }
 
-// Main-thread calls
-
 let nextCallId = 1;
 const hostCalls = new Map<
   number,
@@ -321,7 +296,6 @@ function callHost<T>(call: AgentHostCall): Promise<T> {
   });
 }
 
-/** The worker is a Bun thread without a platform, so it builds the platform's `fetch` itself. */
 const workerFetch = createBunFetch();
 
 const workerHost: AgentHost = {
@@ -338,11 +312,8 @@ const workerHost: AgentHost = {
   },
 };
 
-// Turns
-
 const turnControllers = new Map<number, AbortController>();
 
-/** Capturing the shell walks all of it, so a step carries it only this often. */
 const STEP_SNAPSHOT_INTERVAL_MS = 60_000;
 
 async function runTurn(turnId: number, request: AgentTurnRequest): Promise<void> {
@@ -351,8 +322,6 @@ async function runTurn(turnId: number, request: AgentTurnRequest): Promise<void>
   let lastSnapshotAt = Date.now();
   try {
     const session = await getOrCreateSession(request);
-    // The shell as the session last saved it: restored from that snapshot, or
-    // kept in memory since the turn that saved it ended.
     let savedFingerprint = await shellFingerprint(session.bash);
     const { provider } = request;
     const result = await runAgentPrompt({
@@ -378,7 +347,6 @@ async function runTurn(turnId: number, request: AgentTurnRequest): Promise<void>
         let shellSnapshot: string | undefined;
         if (Date.now() - lastSnapshotAt >= STEP_SNAPSHOT_INTERVAL_MS) {
           lastSnapshotAt = Date.now();
-          // Most steps change no file; those skip reading and packing the shell.
           const fingerprint = await shellFingerprint(session.bash);
           if (fingerprint !== savedFingerprint) {
             shellSnapshot = await captureShellState(session.bash);

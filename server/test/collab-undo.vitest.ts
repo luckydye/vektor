@@ -8,11 +8,6 @@ import { docToYDoc } from "#documents/schema/yEncode.ts";
 import { Collaboration } from "#editor/extensions/Collaboration.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * History lives in the Yjs UndoManager, so the whole editor has to reach it
- * through one plugin key. A second ProseMirror↔Yjs binding in the bundle gives
- * out a key that looks right and resolves to nothing.
- */
 
 let editor: Editor | null = null;
 
@@ -62,12 +57,8 @@ describe("collaborative history", () => {
   it("keeps recording after a plugin reconfigure", () => {
     const { editor: view } = mountEditor();
     view.commands.insertContentAt(view.state.doc.content.size - 1, "!");
-    // Without this the two edits merge into one stack item and a single undo
-    // takes back both, whether or not the manager survived.
     yUndoPluginKey.getState(view.state)?.undoManager.stopCapturing();
 
-    // Rebuilds every plugin view, which tears down the UndoManager the
-    // reconfigured plugin state keeps pointing at.
     view.registerPlugin(new Plugin({ key: new PluginKey("undoReconfigureProbe") }));
     view.commands.insertContentAt(view.state.doc.content.size - 1, "?");
     expect(view.state.doc.textContent).toBe("Body!?");

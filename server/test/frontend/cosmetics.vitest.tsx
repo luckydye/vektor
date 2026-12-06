@@ -16,11 +16,6 @@ const inventory = listCosmeticAssets();
 const frames = inventory.filter((asset) => asset.slot === "avatarFrame");
 const carets = inventory.filter((asset) => asset.slot === "caret");
 
-/**
- * Mount the panel with a live loadout, the way `UserPreferencesPanel` does:
- * `onEquip` writes back and the appearance is derived from it, so the specs
- * exercise the equipped state the user actually sees rather than a static prop.
- */
 function mountPanel(initial: CosmeticLoadout = {}) {
   const [loadout, setLoadout] = createSignal<CosmeticLoadout>(initial);
   const onEquip = vi.fn((slot: CosmeticSlot, id: string | null) => {
@@ -52,7 +47,6 @@ function mountPanel(initial: CosmeticLoadout = {}) {
   return { container, loadout, onEquip };
 }
 
-/** The inventory tiles: a radio per item, labelled by the tile around it. */
 const tiles = (container: HTMLElement) =>
   getAllByRole(container, "radio") as HTMLInputElement[];
 const tileNames = (container: HTMLElement) =>
@@ -163,7 +157,6 @@ describe("CosmeticsPanel", () => {
     const { container } = mountPanel();
     const shelf = getByRole(container, "radiogroup");
 
-    // Items plus vacancies, so the card never ends on a half-empty row.
     expect(shelf.children).toHaveLength(6);
   });
 

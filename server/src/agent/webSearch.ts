@@ -21,7 +21,6 @@ export const webSearchTool = {
   },
 };
 
-/** Exa's hosted MCP server: free and keyless, rate-limited per client IP. */
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 
 type JsonRpcResponse = {
@@ -56,7 +55,6 @@ export async function webSearch(args: Record<string, unknown>): Promise<string> 
     throw new Error(`Exa ${response.status} ${response.statusText}: ${body}`);
   }
 
-  // Streamable HTTP may answer as a single SSE event instead of plain JSON.
   const json = response.headers.get("Content-Type")?.includes("text/event-stream")
     ? body
         .split("\n")

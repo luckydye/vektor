@@ -10,10 +10,6 @@ interface Props {
   email: string;
 }
 
-/**
- * Confirms handing this browser's sign-in to the desktop app. An explicit step,
- * so a link alone cannot sign an app in on someone's behalf.
- */
 export function DesktopLogin(props: Props) {
   const translate = (key: TranslationKey) => t(key, props.lang);
   const [sent, setSent] = createSignal(false);
@@ -38,7 +34,11 @@ export function DesktopLogin(props: Props) {
       <div>
         <h2
           class="font-semibold text-neutral-900"
-          style={{ "font-size": "1.6rem", "line-height": "1.2", "letter-spacing": "-0.02em" }}
+          style={{
+            "font-size": "1.6rem",
+            "line-height": "1.2",
+            "letter-spacing": "-0.02em",
+          }}
         >
           {translate("Sign in to the Vektor app")}
         </h2>

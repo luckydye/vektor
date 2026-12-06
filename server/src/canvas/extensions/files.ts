@@ -33,12 +33,6 @@ function fileSource(shape: CanvasShape) {
   return typeof shape.data.src === "string" ? shape.data.src : "";
 }
 
-/**
- * Shape data is stored as any editor wrote it, so a `javascript:` src would run
- * in the app origin once assigned to the un-sandboxed preview frame. Uploaded
- * PDFs are same-origin (`parseData` resolves their relative paths), so nothing
- * else needs to load there.
- */
 function pdfFrameSource(shape: CanvasShape): string | null {
   const src = fileSource(shape);
   if (!src) return null;
@@ -71,7 +65,6 @@ export const CanvasFile = CanvasElement.create({
 
   addRender() {
     return {
-      // A PDF keeps its live viewer: WebGL has no PDF renderer.
       dom: (shape: CanvasShape) =>
         isPdfFile(fileName(shape)) || isPdfFile(fileSource(shape)),
       tag: "canvas-file",
@@ -80,7 +73,6 @@ export const CanvasFile = CanvasElement.create({
     };
   },
 
-  // A click that did not drag opens the file.
   addEvents() {
     return {
       click: (shape: CanvasShape, host: { openUrl: (url: string) => void }) => {
@@ -94,8 +86,6 @@ export const CanvasFile = CanvasElement.create({
     return { transform: { move: true, resize: "none" as const, rotate: false } };
   },
 
-  // Relative upload paths are stored as-is and resolved against the origin the
-  // document is being read from, so a canvas survives moving between hosts.
   parseData(data, context) {
     const src = data.src;
     return {
@@ -143,8 +133,6 @@ function isCanvasFile(file: File) {
   return !isMediaFile(file);
 }
 
-// Card geometry from `<file-attachment>`: an icon or text preview above a 1px
-// divider and an info bar with a small icon and the filename.
 const INFO_BAR = 34;
 const textPreviews = new Map<string, string | "loading" | "error">();
 
@@ -182,7 +170,6 @@ function paintFile(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpe
     stroke: parseColor(helpers.color("--canvas-doc-divider")),
     strokeWidth: helpers.scale,
   });
-  // The preview area's tint is translucent in dark mode, so it sits on the card.
   drawRoundedRect(
     gpu,
     shapeQuad(shape, helpers, 1, 1, width - 2, height - INFO_BAR - 1),
@@ -273,7 +260,6 @@ function paintFile(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpe
   }
 }
 
-// The live PDF viewer: an <iframe> under a filename header that drags.
 class CanvasPdfElement extends CanvasElementBase {
   private frame: HTMLIFrameElement | null = null;
   private header: HTMLElement | null = null;
@@ -281,8 +267,6 @@ class CanvasPdfElement extends CanvasElementBase {
   protected mount() {
     const wrap = document.createElement("div");
     wrap.className = "canvas-pdf-preview";
-    // The viewer keeps scroll/text-selection/toolbar events; only the header
-    // starts a drag.
     wrap.addEventListener("pointerdown", (event) => event.stopPropagation());
 
     const header = document.createElement("div");
@@ -315,7 +299,6 @@ if (typeof customElements !== "undefined" && !customElements.get("canvas-file"))
   customElements.define("canvas-file", CanvasPdfElement);
 }
 
-/** Whether a filename or upload URL points at a PDF. */
 export function isPdfFile(value: string | undefined): boolean {
   return /\.pdf(?:$|[?#])/i.test(value ?? "");
 }
@@ -390,8 +373,6 @@ export async function createUploadedFileShape(
   if (!isCanvasFile(file)) return null;
   const src = await uploadMediaFile(file, options);
   const filename = file.name || "file";
-  // 3D models render as a dedicated resizable model shape; every other file
-  // keeps the generic attachment card.
   if (isModelFile(file)) return createModelShape({ at, src, filename });
   return createFileShape({ at, src, filename });
 }

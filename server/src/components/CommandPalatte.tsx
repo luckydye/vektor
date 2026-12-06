@@ -37,7 +37,6 @@ export function CommandPalatte() {
   let resultsContainer: HTMLDivElement | undefined;
 
   const quickSearch = useQuickSearch({ query: searchQuery, active: isOpen });
-  // Closed keeps the last list so it fades out with the overlay instead of emptying first.
   const filteredResults = quickSearch.results;
   const sectionStarts = quickSearch.sectionStarts;
 

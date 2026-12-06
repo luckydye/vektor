@@ -28,7 +28,6 @@ import { Icon } from "./Icon.tsx";
 
 interface Props {
   tokens: PersonalAccessToken[];
-  /** Spaces a token can be minted for: the ones the user holds a role on. */
   spaces: Space[];
   defaultSpaceId: string | null;
   isLoading: boolean;
@@ -36,7 +35,6 @@ interface Props {
   pendingTokenId: string | null;
   createdToken: CreatedPersonalToken | null;
   error: string | null;
-  /** Whether the create form takes the list's place; the parent's header opens it. */
   isFormOpen: boolean;
   onCloseForm: () => void;
   onCreate: (input: CreatePersonalTokenInput) => Promise<boolean>;
@@ -64,10 +62,6 @@ export function AccessTokensPanel(props: Props) {
   const [expiresInDays, setExpiresInDays] = createSignal<number | null>(30);
   const [copied, setCopied] = createSignal(false);
 
-  /**
-   * One region, one thing in it: creating a token and reading its secret take
-   * the list's place rather than stacking above it, so nothing below moves.
-   */
   const view = createMemo<"form" | "created" | "list">(() => {
     if (props.isFormOpen) return "form";
     return props.createdToken ? "created" : "list";
@@ -97,7 +91,7 @@ export function AccessTokensPanel(props: Props) {
   }
 
   async function copyToken() {
-    const value = props.createdToken?.token; // solid-reactivity-ok: click handler, reads per click
+    const value = props.createdToken?.token;
     if (!value) return;
     await navigator.clipboard.writeText(value);
     setCopied(true);
@@ -124,16 +118,13 @@ export function AccessTokensPanel(props: Props) {
         </div>
       </Show>
 
-      {/* A floor for every state, so loading, empty and full do not resize the panel. */}
+      {}
       <div>
         <Switch>
           <Match when={view() === "form"}>
             <form onSubmit={(event) => void submitForm(event)} class="space-y-3">
               <div>
-                <label
-                  for="personal-token-name"
-                  class="form-label"
-                >
+                <label for="personal-token-name" class="form-label">
                   {t("Name")}
                 </label>
                 <input
@@ -149,10 +140,7 @@ export function AccessTokensPanel(props: Props) {
 
               <div class="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
                 <div>
-                  <label
-                    for="personal-token-space"
-                    class="form-label"
-                  >
+                  <label for="personal-token-space" class="form-label">
                     {t("Space")}
                   </label>
                   <select
@@ -167,10 +155,7 @@ export function AccessTokensPanel(props: Props) {
                   </select>
                 </div>
                 <div>
-                  <label
-                    for="personal-token-expiry"
-                    class="form-label"
-                  >
+                  <label for="personal-token-expiry" class="form-label">
                     {t("Expiration")}
                   </label>
                   <select
@@ -299,7 +284,7 @@ export function AccessTokensPanel(props: Props) {
                             >
                               {tokenRole(token)}
                             </span>
-                            {/* Active is the default, so only say what is wrong. */}
+                            {}
                             <Show when={tokenStatus(token) !== "Active"}>
                               <span
                                 class={`shrink-0 rounded-sm px-1.5 py-px text-label ${tokenStatusClass(tokenStatus(token))}`}

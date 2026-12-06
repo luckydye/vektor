@@ -62,12 +62,6 @@ function resolveBrowserSocketHost(
   return window.location.host;
 }
 
-/**
- * Default API client instance
- * @example
- * import { api } from "@/api/client";
- * const users = await api.users.get("space-123");
- */
 export const api = new ApiClient({
   baseUrl: resolveBrowserBaseUrl(config().API_URL),
   socketHost: resolveBrowserSocketHost(config().COLLABORATION_HOST, config().API_URL),

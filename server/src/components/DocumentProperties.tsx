@@ -31,9 +31,7 @@ import type { SelectMenuItem } from "./SelectMenu.tsx";
 interface Props {
   documentId?: string;
   documentType?: string;
-  /** `sheet` is a full-width list for phones; editors open as pages over it. */
   layout?: "inline" | "labeled" | "toolbar" | "sheet";
-  /** Splits the set so the category chip can render apart from the rest. */
   part?: "category" | "others";
   readonly?: boolean;
   initialProperties: Record<string, string | string[] | null | undefined> | undefined;
@@ -73,7 +71,6 @@ export function DocumentProperties(props: Props) {
     documents().map((candidate) => documentOption(candidate, lang)),
   );
   const { currentSpace } = useSpace();
-  // Triggers start workflows, so they are offered only where workflows are on.
   const triggersEnabled = createMemo(() =>
     isWorkflowCreationEnabled(currentSpace()?.preferences),
   );
@@ -277,7 +274,6 @@ export function DocumentProperties(props: Props) {
       .replace(/^./, (character) => character.toUpperCase());
   };
 
-  /** An empty trigger is one not armed yet. */
   const triggerSpecOf = (property: Property): TriggerSpec | null => {
     const value = propertyValueToScalar(property.value);
     if (!value) return null;
@@ -348,7 +344,6 @@ export function DocumentProperties(props: Props) {
 
     if (property.type === "document") return documentOptions();
 
-    // A text value only one document holds is free text rather than an option.
     const minDocuments = property.type === "text" ? 2 : 1;
     return (await listValues(property.name, minDocuments)).map((value) => ({
       id: value,
@@ -360,9 +355,6 @@ export function DocumentProperties(props: Props) {
   const properties = createMemo((): Property[] => {
     const list: Property[] = [];
 
-    // The marker is hidden from the editable properties below, so being a
-    // template would otherwise be invisible on the document itself. It leads
-    // the row and stays read-only: publishing is what sets it.
     if (isTemplate()) {
       list.push({
         id: templatePropertyKey,
@@ -404,8 +396,6 @@ export function DocumentProperties(props: Props) {
           (sp) => canonicalPropertyKey(sp.name) === canonicalPropertyKey(key),
         );
         const localTypes = document()?.propertyTypes;
-        // A space-wide suggestion cannot determine an existing value's type.
-        // Before the document read arrives, do not infer a trigger editor.
         const suggestedType =
           spaceProperty?.type === TRIGGER_PROPERTY_TYPE ? "text" : spaceProperty?.type;
         const propertyType =
@@ -427,8 +417,6 @@ export function DocumentProperties(props: Props) {
   });
 
   const availableNewProperties = createMemo(() => {
-    // Folded: offering a property the document already holds under another case
-    // would overwrite its value.
     const held = new Set(Object.keys(documentProperties()).map(canonicalPropertyKey));
 
     return spaceProperties().filter((sp) => {
@@ -450,7 +438,7 @@ export function DocumentProperties(props: Props) {
         props.layout === "toolbar" && "mx-0 flex-nowrap gap-5xs",
       )}
     >
-      {/* The toolbar scrolls its chips sideways instead of wrapping out of its bar. */}
+      {}
       <div
         class={
           props.layout === "toolbar"
@@ -460,19 +448,14 @@ export function DocumentProperties(props: Props) {
       >
         <For each={properties()}>
           {(property) => {
-            // The chip already reads "Template", so the labeled layout keeps the
-            // name column empty for it — width and all, to stay on the grid.
             const isMarker = property.id === templatePropertyKey;
             const readonly = () =>
               props.readonly ||
               isMarker ||
               (property.type === TRIGGER_PROPERTY_TYPE && !triggersEnabled());
 
-            // On phones the toolbar's category shrinks to its badge to leave the title room;
-            // the chip's label-side padding would then push the separator away.
             const badgeOnly = props.layout === "toolbar" && property.id === "category";
             const sheet = props.layout === "sheet";
-            // The sheet names each row, so an empty value can't fall back to the name.
             const isEmpty = () =>
               sheet &&
               (Array.isArray(property.value)
@@ -550,7 +533,6 @@ export function DocumentProperties(props: Props) {
           class={twMerge(
             "pointer-events-auto",
             props.layout === "labeled" && "relative ml-28 pl-3xs",
-            // Unpositioned in the sheet, so the form's page covers the whole sheet.
             props.layout !== "labeled" && props.layout !== "sheet" && "relative",
           )}
         >

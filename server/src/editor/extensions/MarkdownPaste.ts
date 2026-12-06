@@ -10,8 +10,6 @@ function wrapInParagraph(content: string): string {
   return `<p>${content.trimEnd()}</p>`;
 }
 
-// Isolated marked instance — does not mutate the global marked export.
-// Renderer mirrors documentContent.ts so task lists are Tiptap-compatible.
 const md = new Marked();
 md.use({
   renderer: {
@@ -45,23 +43,21 @@ md.use({
   },
 });
 
-// Patterns that indicate pasted text is intentional markdown (not plain prose).
 const MARKDOWN_PATTERNS = [
-  /^#{1,6}\s+\S/m, // headings
-  /\*\*[^*\n]+\*\*/, // bold **text**
-  /^[-*+]\s+\S/m, // unordered list item
-  /^\d+\.\s+\S/m, // ordered list item
-  /^>\s+\S/m, // blockquote
-  /^```/m, // fenced code block
-  /\[[^\]]+\]\([^)]+\)/, // link [text](url)
-  /^---+\s*$/m, // horizontal rule
+  /^#{1,6}\s+\S/m,
+  /\*\*[^*\n]+\*\*/,
+  /^[-*+]\s+\S/m,
+  /^\d+\.\s+\S/m,
+  /^>\s+\S/m,
+  /^```/m,
+  /\[[^\]]+\]\([^)]+\)/,
+  /^---+\s*$/m,
 ] as const;
 
 function looksLikeMarkdown(text: string): boolean {
   return MARKDOWN_PATTERNS.some((p) => p.test(text));
 }
 
-// If the clipboard HTML already contains rich formatting, trust it over plain text.
 const RICH_HTML_RE = /<(strong|b|em|i|h[1-6]|ul|ol|table|code|pre|blockquote)\b/i;
 
 export const MarkdownPaste = Extension.create({
@@ -77,7 +73,6 @@ export const MarkdownPaste = Extension.create({
           handlePaste(_view, event) {
             const clipboardHtml = event.clipboardData?.getData("text/html") ?? "";
             if (RICH_HTML_RE.test(clipboardHtml)) {
-              // Rich text already in clipboard — defer to Tiptap's default handler.
               return false;
             }
 

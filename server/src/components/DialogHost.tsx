@@ -4,12 +4,10 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 import { Dialog } from "./Dialog.tsx";
 import { DialogFooter } from "./DialogFooter.tsx";
 
-/** Renders the dialogs raised through `confirmDialog` and `promptDialog`. */
 export function DialogHost() {
   const t = useTranslation();
   const { request, settle } = useDialogRequest();
   const [value, setValue] = createSignal("");
-  // Settling clears the request at once; the closing dialog keeps showing it.
   const shown = createMemo<DialogRequest | null>(
     (previous) => request() ?? previous,
     request(),
@@ -25,7 +23,6 @@ export function DialogHost() {
       "a-blur",
     );
     if (!field || !layer) throw new Error("Prompt input is not mounted");
-    // The layer stays inert, refusing focus, until its own update enables it.
     void layer.updateComplete.then(() => {
       field.focus();
       field.select();

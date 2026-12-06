@@ -1,12 +1,5 @@
-/**
- * The canvas's one WebGL2 context. It renders offscreen and hands each finished
- * pass to an on-page `<canvas>` as a bitmap, so the scene below the DOM world and
- * the overlay above it share every buffer, texture and program.
- */
-
 import type { ScreenSize, WorldTransform } from "#canvas/runtime/geometry.ts";
 
-/** Straight (not premultiplied) RGBA in 0..1. */
 export type Rgba = readonly [number, number, number, number];
 
 export interface CanvasView {
@@ -15,10 +8,8 @@ export interface CanvasView {
   dpr: number;
 }
 
-/** GPU objects. Replaced wholesale when the context is restored after a loss. */
 export interface CanvasGpuResources {
   programs: Map<string, CanvasProgram>;
-  /** Keyed by the object the GPU data was built from: a path, an image, a tile. */
   objects: WeakMap<object, unknown>;
   named: Map<string, unknown>;
 }
@@ -29,19 +20,11 @@ export interface CanvasGpu {
   resources: CanvasGpuResources;
   view: CanvasView;
   lost: boolean;
-  /** Backing stores grow in `backingSize` steps instead of matching every resize. */
   bucketed: boolean;
   maxSamples: number;
-  /** Device-pixel row the pass's viewport starts at: its content sits at the top. */
   originY: number;
-  /** The program last bound, so a repeat bind is skipped. */
   boundProgram: CanvasProgram | null;
-  /**
-   * Draws queued for one instanced call, and the program they use. Binding any
-   * other program, changing the scissor or presenting flushes them first.
-   */
   pending: { key: string; flush: () => void } | null;
-  /** The active `withScissor` rect in screen CSS px, or null when unclipped. */
   scissor: ScreenRect | null;
 }
 
@@ -49,14 +32,12 @@ type ScreenRect = { x: number; y: number; width: number; height: number };
 
 export interface CanvasProgram {
   program: WebGLProgram;
-  /** The pass view its shared uniforms were last set for. */
   view: CanvasView | null;
   uniform: (name: string) => WebGLUniformLocation | null;
 }
 
 const liveGpus = new Set<CanvasGpu>();
 
-/** Every context currently mounted, for releasing a texture from all of them. */
 export function canvasGpus(): ReadonlySet<CanvasGpu> {
   return liveGpus;
 }
@@ -65,11 +46,6 @@ function createResources(): CanvasGpuResources {
   return { programs: new Map(), objects: new WeakMap(), named: new Map() };
 }
 
-/**
- * Device-pixel size of the canvases behind a screen, in 256px steps, so a
- * viewport animating its size reallocates only every 256px. Passes draw the
- * exact screen into its top-left; the viewport element clips the rest.
- */
 export function backingSize(screen: { width: number; height: number }, dpr: number) {
   return {
     width: Math.ceil((screen.width * dpr) / 256) * 256,
@@ -79,8 +55,6 @@ export function backingSize(screen: { width: number; height: number }, dpr: numb
 
 export function createCanvasGpu(onRestored: () => void, bucketed = false): CanvasGpu {
   const canvas = new OffscreenCanvas(1, 1);
-  // Anti-aliasing comes from our own multisampled framebuffer: some engines
-  // ignore `antialias` on an OffscreenCanvas.
   const gl = canvas.getContext("webgl2", {
     alpha: true,
     antialias: false,
@@ -136,7 +110,6 @@ interface MultisampleTarget {
   samples: number;
 }
 
-// Every pass draws here and is resolved into the canvas on present.
 function multisampleTarget(
   gpu: CanvasGpu,
   width: number,
@@ -189,7 +162,6 @@ function multisampleTarget(
   return target;
 }
 
-/** Clears the drawing buffer for a new pass at the given camera. */
 export function beginPass(gpu: CanvasGpu, view: CanvasView) {
   const { gl, canvas } = gpu;
   flushPending(gpu);
@@ -201,7 +173,6 @@ export function beginPass(gpu: CanvasGpu, view: CanvasView) {
     canvas.width = backing.width;
     canvas.height = backing.height;
   }
-  // Dense screens hide jaggies, and their fill cost is four times higher.
   const samples = Math.min(view.dpr >= 2 ? 2 : 4, gpu.maxSamples);
   multisampleTarget(gpu, backing.width, backing.height, samples);
   gpu.originY = backing.height - height;
@@ -217,10 +188,6 @@ export function beginPass(gpu: CanvasGpu, view: CanvasView) {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 }
 
-/**
- * Paints with drawing limited to `rect` (screen CSS px), intersected with any
- * clip already active, and restores that clip afterwards.
- */
 export function withScissor(gpu: CanvasGpu, rect: ScreenRect, paint: () => void) {
   const { gl } = gpu;
   const outer = gpu.scissor;
@@ -257,7 +224,6 @@ export function withScissor(gpu: CanvasGpu, rect: ScreenRect, paint: () => void)
   }
 }
 
-/** Resolves the samples and hands the finished pass to an on-page canvas. */
 export function presentPass(gpu: CanvasGpu, target: HTMLCanvasElement) {
   const context = target.getContext("bitmaprenderer");
   if (!context) throw new Error("bitmaprenderer context unavailable");
@@ -265,7 +231,6 @@ export function presentPass(gpu: CanvasGpu, target: HTMLCanvasElement) {
   context.transferFromImageBitmap(gpu.canvas.transferToImageBitmap());
 }
 
-/** Resolves the samples into `gpu.canvas`, where they can be read or encoded. */
 export function resolvePass(gpu: CanvasGpu) {
   flushPending(gpu);
   const { gl, canvas } = gpu;
@@ -276,7 +241,6 @@ export function resolvePass(gpu: CanvasGpu) {
   const height = Math.max(1, Math.round(screen.height * dpr));
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, multisample.framebuffer);
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-  // A multisample resolve needs matching rects; the pass drew at the top.
   gl.blitFramebuffer(
     0,
     gpu.originY,
@@ -292,10 +256,6 @@ export function resolvePass(gpu: CanvasGpu) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
-/**
- * Shared by every program: `u_view` is the world→screen transform (scale, dx,
- * dy) and positions leave the vertex shader in CSS pixels via `screenToClip`.
- */
 export const GLSL_PRELUDE = `#version 300 es
 precision highp float;
 precision highp int;
@@ -319,7 +279,6 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string) {
   return shader;
 }
 
-/** A linked program, cached per context, with the shared view uniforms set. */
 export function useProgram(
   gpu: CanvasGpu,
   key: string,
@@ -364,14 +323,12 @@ export function useProgram(
   return cached;
 }
 
-/** Draws whatever is queued for an instanced call. */
 export function flushPending(gpu: CanvasGpu) {
   const pending = gpu.pending;
   gpu.pending = null;
   pending?.flush();
 }
 
-/** Sets a premultiplied colour uniform from a straight colour and extra alpha. */
 export function setColor(
   gpu: CanvasGpu,
   location: WebGLUniformLocation | null,
@@ -384,7 +341,6 @@ export function setColor(
 
 const parsedColors = new Map<string, Rgba>();
 
-/** `#rgb[a]`, `#rrggbb[aa]`, `rgb()`/`rgba()` and `transparent` — what the canvas themes use. */
 export function parseColor(color: string): Rgba {
   const cached = parsedColors.get(color);
   if (cached) return cached;
@@ -416,10 +372,6 @@ export function parseColor(color: string): Rgba {
   return rgba;
 }
 
-/**
- * A mipmapped texture for an image or tile, uploaded once per context. Call
- * `releaseTexture` when the source is replaced, or it stays resident.
- */
 export function textureFor(gpu: CanvasGpu, source: TexImageSource): WebGLTexture {
   const cached = gpu.resources.objects.get(source);
   if (cached) return cached as WebGLTexture;

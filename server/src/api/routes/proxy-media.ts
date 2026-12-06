@@ -3,8 +3,6 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import { SsrfError } from "#utils/ssrf.ts";
 
-// Only relay content types the canvas can display. An SVG is a document that
-// could run script, which the sandbox CSP on every response forbids.
 const ALLOWED_CONTENT_TYPE_PREFIXES = ["video/", "audio/"];
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/png",
@@ -25,14 +23,8 @@ const HEADERS_TO_FORWARD = [
   "accept-ranges",
 ];
 
-/**
- * One message for every reason a URL is not proxyable. Distinguishable answers
- * made the endpoint a host/port scanner: the pair told the caller whether a
- * target was reachable. The specific reason goes to the server log instead.
- */
 const REJECTED_MESSAGE = "URL cannot be proxied as media";
 
-/** Origin and path only: the query and userinfo can carry the caller's secrets. */
 function redactForLog(raw: string): string {
   try {
     const url = new URL(raw);
@@ -47,15 +39,6 @@ function rejectMedia(url: string, reason: string): Response {
   return badRequestResponse(REJECTED_MESSAGE);
 }
 
-/**
- * Proxy a remote media file
- *
- * Fetches an external raster image, video or audio file on the server's behalf so a document can embed it without leaking the reader's address. Requires a session.
- *
- * @tag Media
- * @query url! Absolute media URL.
- * @media any
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     requireUser(context);
@@ -80,8 +63,6 @@ export const GET: ApiRouteHandler = (context) =>
 
     let upstream: Response;
     try {
-      // The platform `fetch`, never a bare one: a public URL must not be able to 302
-      // the server into loopback or the metadata endpoint.
       upstream = await context.var.platform.fetch(url, {
         method: "GET",
         signal: controller.signal,
@@ -111,8 +92,6 @@ export const GET: ApiRouteHandler = (context) =>
     out.set("cache-control", "public, max-age=3600, immutable");
     out.set("x-content-type-options", "nosniff");
     out.set("content-security-policy", "sandbox; default-src 'none'");
-    // The proxied media is meant to be embedded cross-origin. No credentials
-    // cross the boundary, so allowing any origin exposes only the public URL.
     out.set("access-control-allow-origin", "*");
 
     return new Response(upstream.body, { status: upstream.status, headers: out });

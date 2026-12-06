@@ -3,11 +3,6 @@ import { createSignal, type JSX } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * The palette's "create with title" row: the query that matches nothing is
- * exactly the title of the document that does not exist yet, so this row has to
- * survive an empty filter — every other row is filter output.
- */
 
 const navigate = vi.fn();
 const [documents, setDocuments] = createSignal<Array<Record<string, unknown>>>([]);
@@ -36,7 +31,6 @@ afterEach(() => {
   for (const [id] of [...Actions.entries()]) Actions.unregister(id);
 });
 
-/** Mounted and opened: a closed palette deliberately renders no rows at all. */
 function mountPalette(): HTMLElement {
   const container = document.createElement("div");
   document.body.append(container);
@@ -49,10 +43,6 @@ function mountPalette(): HTMLElement {
   return container;
 }
 
-/**
- * Row labels in display order, section headings excluded. Keyed on the label's
- * own class: the first `span` in a row is the icon.
- */
 function rowLabels(container: HTMLElement): string[] {
   return [...container.querySelectorAll("[data-result-index]")].map(
     (row) => row.querySelector("span.truncate")?.textContent ?? "",
@@ -70,7 +60,6 @@ function pressEnter(container: HTMLElement) {
   });
 }
 
-/** Clicks the row whose label starts with `prefix`. */
 function clickRow(container: HTMLElement, prefix: string) {
   const row = [...container.querySelectorAll("[data-result-index]")].find((candidate) =>
     candidate.querySelector("span.truncate")?.textContent?.startsWith(prefix),
@@ -138,10 +127,6 @@ describe("command palette create-with-title", () => {
   });
 });
 
-/**
- * The palette filters cached titles and slugs; the search page runs the
- * server-side index over document bodies. This row is the handoff between them.
- */
 describe("command palette search-in-space", () => {
   it("hands the typed query to the search page", async () => {
     const container = mountPalette();
@@ -152,10 +137,6 @@ describe("command palette search-in-space", () => {
     expect(navigate).toHaveBeenCalledWith("/search?q=quarterly%20plan");
   });
 
-  /**
-   * Nothing matched by title, so the body-text search is the better guess than
-   * a new document named after the query.
-   */
   it("wins Enter over the create row when no document matches", async () => {
     const container = mountPalette();
 
@@ -184,10 +165,6 @@ describe("command palette search-in-space", () => {
   });
 });
 
-/**
- * The palette stays mounted for its keyboard shortcut, so its list is what the
- * document cache re-renders on every write. Both of these bound that cost.
- */
 describe("command palette list size", () => {
   const manyDocuments = (count: number) =>
     Array.from({ length: count }, (_, index) => ({
@@ -232,11 +209,6 @@ describe("command palette list size", () => {
   });
 });
 
-/**
- * `page-target` reads the document off its attributes, and a spread through
- * `Dynamic` lands on a custom element as properties instead — so the assertion
- * is on `getAttribute`, not on the props being passed.
- */
 describe("command palette drag source", () => {
   const seedOne = () =>
     setDocuments([
@@ -254,11 +226,6 @@ describe("command palette drag source", () => {
     expect(row?.getAttribute("data-document-url")).toBe("/first/doc/notes");
   });
 
-  /**
-   * Hiding the drag source from within `dragstart` cancels the drag before the
-   * browser has taken it over, so the palette waits for the first `drag` — by
-   * which point the drag survives losing its source.
-   */
   it("stays open through dragstart and closes once the drag runs", () => {
     seedOne();
     const container = mountPalette();

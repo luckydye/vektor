@@ -2,12 +2,6 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToast } from "#composeables/useToast.ts";
 
-/**
- * A publish that the server refuses must never look like one that worked. Each
- * of the three save modes reaches the network through a different call that
- * swallows its own rejection, so each one needs its own report — the editor
- * stays open, and `saveStatus`/`saveError` are what the toolbar renders.
- */
 
 vi.mock("#composeables/useSpace.ts", () => ({
   useSpace: () => ({
@@ -50,14 +44,12 @@ function messages(type?: "error" | "success") {
 
 beforeEach(() => {
   clearToasts();
-  // The doubles are module-level, so history leaks between tests otherwise.
   documentPut.mockReset().mockResolvedValue({ document: {} });
   propertyPatch.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(clearToasts);
 
-/** Drive one save through a real `useEditor`, then report what it left behind. */
 async function save(mode: "revision" | "template") {
   const { useEditor, setEditing } = await import("#composeables/useEditor.ts");
   let result = { status: "", error: undefined as string | undefined, editing: false };
@@ -94,7 +86,6 @@ describe("save failures in the editor", () => {
 
     expect(result.status).toBe("error");
     expect(result.error).toContain("403");
-    // Leaving edit mode is what made a refused publish read as a success.
     expect(result.editing).toBe(true);
     expect(messages("error")).toEqual(["API request failed: 403 Forbidden"]);
     expect(messages("success")).toEqual([]);

@@ -10,19 +10,6 @@ import {
   useQueryClient,
 } from "#composeables/query.ts";
 
-/**
- * Contract specs for the query binding.
- *
- * Runs under vitest, not `bun test`, and that is not a style choice: bun
- * resolves `solid-js` to its server build, where `createMemo` computes once and
- * never again. `isPending` would sit at its first value forever and the spec
- * would report a reactivity bug that does not exist. `vite-plugin-solid` sets
- * the browser/development conditions, so the client runtime is what gets
- * tested.
- *
- * Specs run inside `createRoot(dispose => …)`; disposing the root is what
- * unregisters observers.
- */
 
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -54,7 +41,6 @@ function installClient(options?: ConstructorParameters<typeof QueryClient>[0]) {
   return queryClient;
 }
 
-/** `createRoot` plus the disposer, so a test can tear its observers down. */
 function inRoot<T>(run: () => T): [T, () => void] {
   let dispose!: () => void;
   const value = createRoot((disposeRoot) => {
@@ -77,8 +63,6 @@ describe("query client", () => {
 
     const read = (client: QueryClient) =>
       createRoot((dispose) => {
-        // A Provider hands its children back as a memo, so the read has to be
-        // forced before the root is disposed.
         const children = createComponent(QueryClientContext.Provider, {
           value: client,
           get children() {
@@ -353,7 +337,6 @@ describe("query client", () => {
     });
 
     setPage(2);
-    // The previous page stays on screen instead of blanking out.
     expect(query.data()).toEqual(["page-1"]);
 
     await waitFor(() => {
@@ -556,7 +539,6 @@ describe("external query data sources", () => {
       expect(query.data()).toBe("from-network");
     });
 
-    // The slow hydration resolves after the network response and must not win.
     await wait(40);
     expect(query.data()).toBe("from-network");
 

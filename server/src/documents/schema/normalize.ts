@@ -12,26 +12,7 @@ import {
   nodeSpec,
 } from "./specs.ts";
 
-/**
- * Content-model enforcement.
- *
- * This is the piece the pipeline's correctness rests on. The editor's Yjs sync
- * plugin does not throw on schema-invalid content — it *deletes the offending
- * item* (`y-prosemirror`'s `createNodeFromYElement` catches the failure and
- * removes the Y item). Invalid server output is therefore silent data loss on
- * the first client that opens the room, not a visible error, so everything the
- * server writes is made valid here first.
- *
- * The rules are not hand-written per node: they fall out of the `content`
- * expression in the spec table, the same way ProseMirror derives them.
- */
-
-// ---------------------------------------------------------------------------
-// Content expressions
-// ---------------------------------------------------------------------------
-
 interface Term {
-  /** Node names this term accepts, groups already expanded. */
   options: string[];
   min: number;
   max: number;
@@ -39,11 +20,6 @@ interface Term {
 
 const termCache = new Map<string, Term[]>();
 
-/**
- * Parses the subset of ProseMirror content expressions the schema uses: a
- * sequence of terms, each a node name or a `(a | b)` choice, optionally
- * quantified with `+`, `*` or `?`.
- */
 export function contentTerms(expression: string | undefined): Term[] {
   if (!expression) return [];
   const cached = termCache.get(expression);
@@ -72,16 +48,10 @@ function accepts(terms: Term[], name: string): boolean {
   return terms.some((term) => term.options.includes(name));
 }
 
-// ---------------------------------------------------------------------------
-// Building valid nodes out of thin air
-// ---------------------------------------------------------------------------
-
-/** The node a term is filled with when it is required but nothing matched. */
 function preferredOption(options: string[]): string | undefined {
   return options.includes("paragraph") ? "paragraph" : options[0];
 }
 
-/** An empty, valid instance of `name` — its required content filled in too. */
 function emptyNode(name: string, depth = 0): DocNode | null {
   const spec = nodeSpec(name);
   if (!spec || depth > 4) return null;
@@ -101,12 +71,6 @@ function emptyNode(name: string, depth = 0): DocNode | null {
   return node;
 }
 
-/**
- * The shortest chain of wrapper nodes that lets `name` sit inside one of
- * `options` — `["paragraph"]` for a bare text node at block level,
- * `["table", "tableRow"]` for a stray `<td>`. ProseMirror's `findWrapping`,
- * bounded to the depths this schema actually needs.
- */
 function findWrapping(options: string[], name: string): string[] | null {
   const seen = new Set<string>();
   let frontier: string[][] = options.map((option) => [option]);
@@ -129,38 +93,15 @@ function findWrapping(options: string[], name: string): string[] | null {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Fitting children to a content expression
-// ---------------------------------------------------------------------------
-
-/**
- * Walks `children` against `terms`, repairing anything that does not fit:
- * wrapping a child that needs a container, filling a required term that nothing
- * matched, and dropping what neither can rescue. Valid content passes through
- * untouched.
- */
 function fitContent(terms: Term[], children: DocNode[], depth: number): DocNode[] {
   if (terms.length === 0) return [];
 
   const out: DocNode[] = [];
-  /**
-   * Wrappers this pass invented. They are normalized again at the end: a
-   * wrapper is chosen because it *can* hold the child somewhere, which is not
-   * the same as the child being valid where it landed — a code block goes in a
-   * list item, but only after the paragraph the item has to start with.
-   */
   const created = new Set<DocNode>();
   let index = 0;
   let used = 0;
-  /**
-   * The wrapper chain built for the child just placed, so a run of children
-   * needing the same one shares it instead of getting a wrapper each. Empty
-   * whenever the last child went in directly; when it is set, the wrapper is
-   * the last node in `out`.
-   */
   let openChain = "";
 
-  /** Advances to the term accepting `child`, or reports that none can. */
   const place = (child: DocNode): boolean => {
     let term = index;
     let count = used;
@@ -179,12 +120,6 @@ function fitContent(terms: Term[], children: DocNode[], depth: number): DocNode[
     return false;
   };
 
-  /**
-   * Node types that can still be placed here. A term that has not met its
-   * minimum blocks everything after it — a list item's leading paragraph is not
-   * optional, so a heading must not be wrapped into whatever the *later* term
-   * would have taken.
-   */
   const reachable = (): string[] => {
     const options: string[] = [];
     let count = used;
@@ -220,16 +155,12 @@ function fitContent(terms: Term[], children: DocNode[], depth: number): DocNode[
       }
     }
 
-    // The current term is required and nothing matched it — a list item whose
-    // first child is not a paragraph, say. Fill it, then retry the child.
     const required = terms[index];
     if (required && used < required.min) {
       const filler = preferredOption(required.options);
       const node = filler ? emptyNode(filler) : null;
       if (node && place(node) && place(child)) continue;
     }
-    // Nothing can hold it. Dropping is the last resort, and it is still better
-    // than emitting content the editor would delete on load.
   }
 
   for (let term = index; term < terms.length; term++) {
@@ -247,7 +178,6 @@ function fitContent(terms: Term[], children: DocNode[], depth: number): DocNode[
   );
 }
 
-/** Builds the wrapper chain around `child`, outermost node returned. */
 function buildWrapper(chain: string[], child: DocNode): DocNode | null {
   let node: DocNode | null = null;
   for (let i = chain.length - 1; i >= 0; i--) {
@@ -262,20 +192,11 @@ function buildWrapper(chain: string[], child: DocNode): DocNode | null {
   return node;
 }
 
-/**
- * The innermost node of a wrapper chain `depth` nodes deep — the one a
- * following child of the same shape is appended to. Every node above it holds
- * exactly the one child, so descending the first child each time finds it.
- */
 function innermost(node: DocNode | undefined, depth: number): DocNode | null {
   let current = node;
   for (let level = 1; level < depth; level++) current = current?.content?.[0];
   return current ?? null;
 }
-
-// ---------------------------------------------------------------------------
-// Normalizing a tree
-// ---------------------------------------------------------------------------
 
 export function normalizeDocument(doc: DocNode): DocNode {
   return (
@@ -309,8 +230,6 @@ function normalizeNode(node: DocNode, depth = 0): DocNode | null {
     .map((child) => normalizeNode(child, depth + 1))
     .filter((child): child is DocNode => child !== null);
 
-  // A block node inside an inline-only parent has no valid position; keep its
-  // inline content rather than dropping the text with it.
   const inlineContent = accepts(terms, "text");
   if (inlineContent) children = children.flatMap(inlineContentOf);
   if (spec.marks === "") children = children.map(withoutMarks);
@@ -321,11 +240,6 @@ function normalizeNode(node: DocNode, depth = 0): DocNode | null {
   return result;
 }
 
-/**
- * Drops marks the schema does not know and re-applies the exclusion rules, so a
- * pair that cannot coexist never reaches the encoder. `undefined` means "no
- * marks", which is how a text node with none is written.
- */
 function normalizeMarks(marks: DocMark[] | undefined): DocMark[] | undefined {
   if (!marks?.length) return undefined;
   let set: DocMark[] = [];
@@ -348,7 +262,6 @@ function normalizeAttrs(spec: NodeSpec, attrs: Attrs | undefined): Attrs | undef
   return normalized;
 }
 
-/** The inline content of a node, for hoisting it into an inline-only parent. */
 function inlineContentOf(node: DocNode): DocNode[] {
   if (node.type === "text") return [node];
   const spec = nodeSpec(node.type);
@@ -362,17 +275,6 @@ function withoutMarks(node: DocNode): DocNode {
   return rest;
 }
 
-/**
- * Collapses whitespace in text the way an HTML parser does: runs become one
- * space, and a leading space is dropped where a text run starts — at the very
- * beginning, after a hard break, after text that already ends in a space, or at
- * a block position after a block, because a fresh paragraph opens there.
- *
- * It runs here rather than in the parser because text hoisted out of a code
- * block — where whitespace *was* significant — lands in a paragraph, and
- * whitespace that survives into the HTML would be collapsed by the next parse,
- * leaving the document different after a round trip than before it.
- */
 function collapseWhitespace(children: DocNode[], inline: boolean): DocNode[] {
   const out: DocNode[] = [];
   for (const child of children) {
@@ -396,12 +298,6 @@ function startsTextRun(previous: DocNode | undefined, inline: boolean): boolean 
   return !inline && !nodeSpec(previous.type)?.inline;
 }
 
-/**
- * Merges adjacent text nodes carrying identical marks, as a ProseMirror
- * fragment does. The Y encoder writes one `Y.XmlText` per run of text nodes and
- * one delta per node, so an unmerged pair would produce different Y state for
- * the same document.
- */
 function mergeText(children: DocNode[]): DocNode[] {
   const out: DocNode[] = [];
   for (const child of children) {

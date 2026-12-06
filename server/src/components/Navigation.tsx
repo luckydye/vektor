@@ -99,8 +99,6 @@ export function Navigation() {
     spaceSelectorSlots(uiSpaces(), pinnedSpaceIds()),
   );
 
-  // Looked up separately: an unpinned current space can fall outside the listed
-  // ones, and the trigger still has to name it.
   const currentUiSpace = createMemo(
     () => uiSpaces().find((space) => space.id === currentSpace()?.id) ?? null,
   );
@@ -114,8 +112,6 @@ export function Navigation() {
   const [showBotEditor, setShowBotEditor] = createSignal(false);
   const agentsByRunner = useAgentRunnerAgents(showBotEditor);
 
-  // A space reached through admin rights is not one the viewer belongs to, so
-  // there is nothing for them to leave.
   const userCanLeaveSpace = createMemo(() => {
     const space = currentSpace();
     return !isLoading() && !!space && !isOwner(space.userRole) && !space.adminAccess;
@@ -145,12 +141,8 @@ export function Navigation() {
     }
   }
 
-  // Quick search inline, as in macOS Settings: typing swaps the navigation for
-  // results, and clearing the field brings it back.
   const [searchQuery, setSearchQuery] = createSignal("");
   const [selectedResult, setSelectedResult] = createSignal(0);
-  // The keyboard selection only means something while typing; otherwise only the
-  // open document is marked.
   const [isSearchFocused, setIsSearchFocused] = createSignal(false);
   const isSearching = createMemo(() => searchQuery().trim() !== "");
   const quickSearch = useQuickSearch({ query: searchQuery, active: isSearching });
@@ -166,8 +158,6 @@ export function Navigation() {
   function runSearchResult(result: QuickSearchResult, index: number) {
     setSelectedResult(index);
     quickSearch.runResult(result);
-    // A document opens beside the results so the next match is one click away;
-    // anything else leaves the search behind.
     if (result.type !== "document") {
       clearSearch();
       searchInput?.blur();
@@ -204,7 +194,6 @@ export function Navigation() {
 
   onCleanup(
     registerInlineQuickSearch(() => {
-      // Hidden by the collapsed sidebar or the mobile layout: let the palette open.
       if (!searchInput || searchInput.getClientRects().length === 0) return false;
       searchInput.focus();
       searchInput.select();
@@ -254,7 +243,7 @@ export function Navigation() {
 
   return (
     <div class="z-1 flex h-full flex-col">
-      {/* A pushed category is a screen of its own, headed by its back button instead. */}
+      {}
       <div
         class="sticky top-0 z-10 flex-none rounded-t-md px-4xs @max-xs:px-1.5 pt-4xs pb-5xs"
         classList={{ hidden: documentTree()?.isCategoryPushed === true }}
@@ -263,8 +252,6 @@ export function Navigation() {
           show={showCreateDialog()}
           onUpdateShow={setShowCreateDialog}
           onCreate={async (data) => {
-            // Failures propagate on purpose: the dialog shows them in its form
-            // error and stays open so the slug can be corrected.
             const newSpace = await createSpace(data.name, data.slug, {
               brandColor: data.brandColor,
               logoSvg: data.logoSvg,
@@ -289,7 +276,7 @@ export function Navigation() {
       </div>
 
       <div class="flex flex-none flex-col gap-0.5 px-3xs @max-xs:px-3xs pt-3xs">
-        {/* Collapsed, the sidebar has no room for results: the icon opens the palette. */}
+        {}
         <button
           type="button"
           class="button-with-icon mb-xs flex min-h-[36px] max-md:hidden @xs:hidden w-full cursor-pointer items-center justify-start rounded-lg border border-neutral-400/25 bg-neutral-25 px-3xs text-left text-neutral-500 text-size-normal transition-colors hover:bg-primary-50 hover:transition-none active:bg-primary-100"
@@ -351,7 +338,7 @@ export function Navigation() {
           </div>
         </Show>
 
-        {/* Kept mounted while searching, so the tree's state survives the search. */}
+        {}
         <nav
           class={twMerge(
             "@container flex flex-col gap-3xs",
@@ -406,15 +393,16 @@ export function Navigation() {
               show={showBotEditor()}
               onUpdateShow={setShowBotEditor}
               agentsByRunner={agentsByRunner() ?? {}}
-              onSave={async (draft) => navigate(`/bots/${await botActions.create(draft)}`)}
+              onSave={async (draft) =>
+                navigate(`/bots/${await botActions.create(draft)}`)
+              }
             />
 
             <PinnedDocuments />
           </div>
 
           <div class="@max-xs:hidden px-5xs pb-s">
-            {/* The hint gives the lone Done button something to belong to, and says
-                what the mode is for — nothing else on screen does. */}
+            {}
             <Show when={documentTree()?.isEditMode}>
               <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-3xs">
                 <span class="truncate text-neutral-500 text-size-extra-small">
@@ -431,7 +419,7 @@ export function Navigation() {
             </Show>
 
             <Show when={!documentTree()?.isCategoryPushed}>
-              {/* Inside the tree's px-5xs, so this lines up with the other labels' px-3xs. */}
+              {}
               <div class="flex flex-col px-4xs">
                 <SectionLabel text={t("Categories")} />
               </div>

@@ -15,14 +15,6 @@ function storageKey(id: string) {
   return `docked-window:${id}`;
 }
 
-/**
- * Module-level shared state: a docked window is addressed by id from anywhere
- * in the app, and the layout components render whatever is registered. Browser
- * only — it reads `localStorage` — so there is no SSR isolation concern.
- *
- * The map is replaced rather than mutated on every write: `Map.set` is
- * invisible to a signal.
- */
 const [windows, setWindows] = createSignal(new Map<string, DockedWindowState>());
 
 function writeWindows(mutate: (next: Map<string, DockedWindowState>) => void) {
@@ -55,7 +47,6 @@ function update(id: string, patch: Partial<DockedWindowState>) {
   writeStored(storageKey(id), next);
 }
 
-// Register a window (on mount) — respects persisted open state
 function register(
   id: string,
   opts?: Partial<Pick<DockedWindowState, "mode" | "side" | "width">>,
@@ -85,7 +76,6 @@ function register(
   }
 }
 
-// Remove window from reactive state (localStorage untouched so state survives navigation)
 function deregister(id: string) {
   writeWindows((map) => map.delete(id));
 }
@@ -94,8 +84,6 @@ function open(
   id: string,
   opts?: Partial<Pick<DockedWindowState, "mode" | "side" | "width">>,
 ) {
-  // Opening registers the window; there is no earlier open state to restore,
-  // only a remembered size and position.
   register(id, opts, false);
   update(id, { open: true });
 }

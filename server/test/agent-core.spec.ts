@@ -73,14 +73,11 @@ describe("agent model loop", () => {
     });
     expect(explicit.max_tokens).toBe(64_000);
 
-    // Anthropic requires a cap, so an absent one must not fall back to a value
-    // small enough to clip a long answer mid-sentence.
     const defaulted = toAnthropicRequestBody("claude-sonnet-4-6", {
       messages: [{ role: "user", content: "Hello" }],
     });
     expect(defaulted.max_tokens).toBe(32_000);
 
-    // A nonsense value must not be forwarded as-is; Anthropic would reject it.
     const invalid = toAnthropicRequestBody("claude-sonnet-4-6", {
       messages: [{ role: "user", content: "Hello" }],
       max_tokens: 0,
@@ -97,8 +94,6 @@ describe("agent model loop", () => {
     expect(tuned.output_config).toEqual({ effort: "low" });
     expect(tuned.thinking).toEqual({ type: "disabled" });
 
-    // Models accept these at different tiers, so an unasked-for default would
-    // break spaces configured with a model that predates them.
     const bare = toAnthropicRequestBody("claude-sonnet-4-6", {
       messages: [{ role: "user", content: "Hello" }],
     });
@@ -107,8 +102,6 @@ describe("agent model loop", () => {
   });
 
   it("reports a clipped answer as length so callers can resume it", () => {
-    // Collapsing this to "stop" makes a truncated answer indistinguishable from
-    // a complete one, which is what silently put partial ratings in the results.
     expect(toOpenAIFinishReason("max_tokens")).toBe("length");
     expect(toOpenAIFinishReason("end_turn")).toBe("stop");
     expect(toOpenAIFinishReason("tool_use")).toBe("tool_calls");
@@ -116,9 +109,6 @@ describe("agent model loop", () => {
   });
 
   it("converts a resumed conversation into alternating Anthropic turns", () => {
-    // The chat-completion job resumes a clipped answer by replaying the partial
-    // as an assistant turn followed by a user turn asking for the remainder. A
-    // trailing assistant turn would be a prefill, which current models reject.
     const body = toAnthropicRequestBody("claude-sonnet-4-6", {
       messages: [
         { role: "system", content: "Rate the page." },
@@ -313,7 +303,6 @@ describe("agent model loop", () => {
   it("tells the model that locked documents are readonly", async () => {
     for (const documentContext of [
       { documentType: "document", documentReadonly: true },
-      // Workflow runs carry the lock on the row, not on their type.
       { documentType: "workflow-run", documentReadonly: true },
     ]) {
       await runAgentPrompt({
@@ -326,7 +315,6 @@ describe("agent model loop", () => {
         jobToken: "token",
         provider,
         modelCaller: async (options) => {
-          // The turn context, not the session's system prompt, describes the document.
           expect(options.messages[0]?.content).not.toContain("## Current document");
           expect(options.messages.at(-1)?.content).toContain(
             "The current document is read-only",
@@ -450,7 +438,6 @@ describe("agent model loop", () => {
             expect(toolNames).not.toContain("install_extension");
             expect(toolNames).not.toContain("integration_api_request");
           } else {
-            // Listings are pointers: no properties unless the call names them.
             expect(options.messages.at(-1)?.content).toBe(
               JSON.stringify({
                 results: [

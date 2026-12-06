@@ -5,7 +5,6 @@ export interface ExtensionRouteMenuItem {
   icon?: string;
 }
 
-/** @deprecated Use "standalone". Kept so existing extension manifests continue to work. */
 export type DeprecatedPageExtensionPlacement = "page";
 
 export interface ExtensionRoute {
@@ -27,14 +26,12 @@ export interface ExtensionRoute {
 export interface JobIOField {
   type: "string" | "number" | "boolean" | "object" | "file" | "blob";
   required?: boolean;
-  /** What the value means, shown to the agent and in workflow tooling. */
   description?: string;
 }
 
 export interface JobDefinition {
   id: string;
   name: string;
-  /** What the job does, shown to the agent so it can pick and call the job. */
   description?: string;
   entry: string;
   inputs?: Record<string, JobIOField>;
@@ -42,81 +39,41 @@ export interface JobDefinition {
 }
 
 export interface ExtensionIntegrationProfile {
-  /** Response fields tried in order for the external account id. */
   accountId: string[];
-  /** Response fields tried in order for a display name. */
   username?: string[];
 }
 
 export interface ExtensionIntegrationAgent {
-  /** Appended to the agent system prompt while a user has the provider connected. */
   instructions?: string;
-  /** A shell command for the agent, implemented by a job in manifest.jobs. */
   command?: { name: string; jobId: string };
 }
 
-/**
- * A model API the integration's access token pays for. While a user has the
- * integration connected and a model picked, their agent chats run on it
- * instead of the instance's provider.
- */
 export interface ExtensionIntegrationAI {
   format: "openai-responses";
-  /** Resolved against the provider origin like proxied requests, e.g. "/v1/responses". */
   path: string;
-  /** Lists the models the account may use, e.g. "/v1/models". */
   modelsPath: string;
 }
 
-/**
- * For providers that register a client per user: the authorization redirect
- * carries this instance's stable host id, and the callback carries the issued
- * `client_id`, which the token exchange and every refresh use from then on.
- */
 export interface ExtensionIntegrationRegistration {
   hostIdParam: string;
 }
 
-/**
- * An OAuth provider an extension contributes. The server runs the flow; the
- * manifest only describes the endpoints, and `{instance}` in any of them is
- * replaced with the operator-configured instance URL.
- */
 export interface ExtensionIntegration {
   id: string;
   label: string;
   description?: string;
   authorizationUrl: string;
   tokenUrl: string;
-  /** Without it, the profile fields are read from the token response's `id_token`. */
   userInfoUrl?: string;
-  /**
-   * A public client id. The provider then needs no operator credentials, and
-   * the flow runs as a public PKCE client without a client secret.
-   */
   clientId?: string;
-  /**
-   * A fixed redirect URI for providers that only accept loopback addresses.
-   * The browser lands on a page that does not load, and the user pastes its
-   * address back into Vektor to finish connecting.
-   */
   redirectUri?: string;
   registration?: ExtensionIntegrationRegistration;
-  /** Extra form parameters for the token exchange and refresh. */
   tokenParams?: Record<string, string>;
-  /** Where the user manages the connected account's usage. */
   manageUrl?: string;
   ai?: ExtensionIntegrationAI;
   scopes?: string[];
-  /** Instance URL used when the operator configures none. */
   defaultInstanceUrl?: string;
-  /** Every proxied request is forced under this path, e.g. "/api/v4". */
   apiBasePath?: string;
-  /**
-   * Extra query parameters for the authorization redirect. Providers that only
-   * hand out a refresh token when asked need this — Google, for one, returns
-   * none without `access_type=offline`.
-   */
   authorizationParams?: Record<string, string>;
   profile: ExtensionIntegrationProfile;
   agent?: ExtensionIntegrationAgent;
@@ -136,7 +93,6 @@ export interface ExtensionManifest {
   integrations?: ExtensionIntegration[];
 }
 
-/** Unpacked package contents, keyed by the archive path of each entry. */
 type ZipFiles = Record<string, Uint8Array>;
 
 function normaliseZipPath(filePath: string): string {
@@ -147,11 +103,6 @@ function normaliseZipPath(filePath: string): string {
   return normalised;
 }
 
-/**
- * Look an entry up by archive path. The requested path is normalised (which
- * rejects traversal), and entry names only have a leading "./" stripped — an
- * entry whose own name escapes the archive can therefore never be matched.
- */
 function findZipEntry(files: ZipFiles, filePath: string): Uint8Array | undefined {
   const normalisedPath = normaliseZipPath(filePath);
   for (const [name, data] of Object.entries(files)) {
@@ -160,12 +111,6 @@ function findZipEntry(files: ZipFiles, filePath: string): Uint8Array | undefined
   return undefined;
 }
 
-/**
- * Unpack a package. Anything fflate cannot read (truncated upload, not a ZIP)
- * and anything past the decompressed-size limits throws; the upload route turns
- * that into a "Invalid extension package: …" bad-request, so the message here is
- * the bare cause.
- */
 function unzipPackage(buffer: Buffer): ZipFiles {
   try {
     return unzipExtensionPackage(buffer);
@@ -215,14 +160,8 @@ function resolveMenuIcon(icon: string, files: ZipFiles): string {
 
 const INTEGRATION_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
-/** Extension ids end up in URLs, scoped ids, presence rooms and canvas slot keys. */
 export const EXTENSION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/**
- * Parameters the server derives itself. A manifest that could overwrite `state`
- * or the PKCE challenge could disarm both, so an extension may only add
- * parameters the flow does not depend on.
- */
 const RESERVED_AUTHORIZATION_PARAMS = new Set([
   "response_type",
   "client_id",
@@ -234,7 +173,6 @@ const RESERVED_AUTHORIZATION_PARAMS = new Set([
   "code_challenge_method",
 ]);
 
-/** The token exchange's own parameters, which `tokenParams` may not overwrite. */
 const RESERVED_TOKEN_PARAMS = new Set([
   "grant_type",
   "code",
@@ -330,10 +268,6 @@ function validateAI(integration: ExtensionIntegration): void {
   }
 }
 
-/**
- * The server fetches these endpoints itself, so a `file:` or `data:` value would
- * make it read whatever that scheme resolves to.
- */
 function validateEndpointSchemes(integration: ExtensionIntegration): void {
   for (const field of [
     "authorizationUrl",
@@ -352,10 +286,6 @@ function validateEndpointSchemes(integration: ExtensionIntegration): void {
   }
 }
 
-/**
- * Integrations are how a provider reaches the OAuth routes, so a malformed one
- * has to fail the install rather than surface as a half-configured provider.
- */
 function validateIntegrations(manifest: ExtensionManifest): void {
   const integrations = manifest.integrations;
   if (!Array.isArray(integrations)) {
@@ -528,7 +458,6 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
     validateIntegrations(manifest);
   }
 
-  // Validate that declared entry files are present in the ZIP.
   for (const [key, entryPath] of Object.entries(manifest.entries)) {
     if (entryPath && !findZipEntry(files, entryPath)) {
       throw new Error(
@@ -537,7 +466,6 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
     }
   }
 
-  // Routes require a view entry to render; a view entry without routes is never loaded.
   const hasRoutes = manifest.routes && manifest.routes.length > 0;
   const hasViewEntry = Boolean(manifest.entries.view);
   if (hasRoutes && !hasViewEntry) {

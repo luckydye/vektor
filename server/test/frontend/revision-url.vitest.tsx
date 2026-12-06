@@ -2,12 +2,6 @@ import { createSignal, type JSX } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * Opening a revision from a link. The panel reads the query once, but the space
- * it needs resolves asynchronously after mount — a restore that gives up before
- * that lands never happens at all, and the document renders as if the link
- * carried nothing.
- */
 
 const [spaceId, setSpaceId] = createSignal<string | null>(null);
 const navigate = vi.fn();
@@ -62,7 +56,6 @@ afterEach(() => {
   navigate.mockClear();
 });
 
-/** Mounts the panel with `search` in the URL, resolving the space afterwards. */
 function mountWith(search: string) {
   window.history.replaceState({}, "", `/space/doc${search}`);
   const container = document.createElement("div");
@@ -77,7 +70,6 @@ function mountWith(search: string) {
   });
 }
 
-/** Resolves after the panel's revision fetch has had a turn to dispatch. */
 function nextEvent(type: string): Promise<CustomEvent> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -97,7 +89,6 @@ describe("revision URL restore", () => {
   it("opens the redline against the base revision from the URL", async () => {
     const diff = nextEvent("revision:diff");
     mountWith("?revision=7&base=3");
-    // The space is only known after the panel has mounted.
     setSpaceId("space_1");
 
     expect((await diff).detail).toMatchObject({ revision: 7, base: 3 });

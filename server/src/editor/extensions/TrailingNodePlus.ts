@@ -40,8 +40,6 @@ async function createDocumentAndInsertMention(editor: Editor, spaceId: string) {
     properties: { title },
   });
 
-  // Match the href form produced by the @-mention suggestion popup for a
-  // navigable document reference: `/${spaceSlug}/doc/${id}`.
   const spaceSlug = window.location.pathname.split("/").filter(Boolean)[0];
   const href = spaceSlug ? `/${spaceSlug}/doc/${doc.id}` : null;
   if (!href) return;
@@ -157,8 +155,6 @@ function createContentItems(spaceId: string, documentId?: string): ContentItem[]
       icon: iconMarkup("document"),
       command: (editor) => {
         void createDocumentAndInsertMention(editor, spaceId).catch(async (error) => {
-          // Imported lazily: this module is also built to derive the schema,
-          // where the browser-only toast store must stay out of the graph.
           const { useToast } = await import("#composeables/useToast.ts");
           useToast().error(
             error instanceof Error ? error.message : t("Failed to create the document"),
@@ -192,7 +188,10 @@ function createContentItems(spaceId: string, documentId?: string): ContentItem[]
         editor
           .chain()
           .focus()
-          .insertCustomBlock({ blockType: type.id, props: structuredClone(type.defaults) })
+          .insertCustomBlock({
+            blockType: type.id,
+            props: structuredClone(type.defaults),
+          })
           .run();
       },
     });
@@ -222,7 +221,6 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
     const popupPadding = 8;
     const popupGap = 8;
 
-    // Slash command state
     let slashPopup: HTMLDivElement | null = null;
     let slashSelectedIndex = 0;
     let slashItems: ContentItem[] = [];
@@ -386,7 +384,6 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
       renderPopup();
       placePopup(buttonRect);
 
-      // Add event listeners after a brief delay to avoid immediate close
       setTimeout(() => {
         document.addEventListener("click", handleOutsideClick);
         document.addEventListener("keydown", handleKeyDown);
@@ -559,11 +556,6 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
       }, 0);
     }
 
-    /**
-     * The trailing line is a decoration, so writing after the last block needs a
-     * paragraph to write into. Adding it here keeps it a change the user asked
-     * for — the document is shared, and anything else records as their edit.
-     */
     function focusTrailingParagraph() {
       const editor = extension.editor;
       const { doc } = editor.state;
@@ -616,7 +608,6 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
               openPopup(rect);
             });
 
-            // Visibility is row-aware and is updated from the plugin view below.
             return DecorationSet.create(doc, [
               Decoration.widget(doc.content.size, widget, {
                 side: 1,

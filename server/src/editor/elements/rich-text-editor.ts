@@ -22,10 +22,6 @@ type FormatCommandChain = {
 
 export interface RichTextEditorElementApi extends HTMLElement {
   value: string;
-  /**
-   * A fragment to edit collaboratively, set before the element connects. The
-   * content then follows the fragment and `value` only reports it.
-   */
   fragment: Y.XmlFragment | null;
   readonly el: HTMLElement | null;
   readonly editorInstance: Editor | null;
@@ -186,8 +182,6 @@ if (
       }
 
       connectedCallback() {
-        // Like <textarea>, read initial content from child text if the value
-        // property wasn't already set programmatically before connect.
         if (!this.lastValue) {
           this.lastValue = this.textContent?.trim() ?? "";
         }
@@ -202,15 +196,9 @@ if (
         this.editor = null;
       }
 
-      // When the editor is not yet focused, prevent mousedown from reaching
-      // ProseMirror (which would start text-selection tracking). Instead,
-      // detect click vs drag ourselves and only focus on a clean click.
       private _onPointerDown = (event: PointerEvent) => {
         if (this.editor?.isFocused) return;
 
-        // Suppressing pointerdown's default prevents the browser from firing
-        // the corresponding mousedown, which ProseMirror uses to start
-        // selection tracking — so dragging the shape won't select text.
         event.preventDefault();
 
         const startX = event.clientX;
@@ -259,14 +247,10 @@ if (
         const headingsEnabled = this.headingsEnabled;
         const fragment = this.fragment;
 
-        // Bold/Italic/Underline shortcuts ship on the marks themselves
-        // (baseExtensions.ts). List and heading toggles don't have a home on
-        // a mark, so bind those here for the standalone rich-text-editor.
         const KeyboardShortcuts = Extension.create({
           name: "richTextKeyboardShortcuts",
           addKeyboardShortcuts() {
             const shortcuts: Record<string, () => boolean> = {
-              // A bound fragment undoes through the collaboration UndoManager.
               ...(fragment
                 ? {}
                 : {
@@ -299,8 +283,6 @@ if (
             ...(fragment ? [Collaboration.configure({ fragment })] : []),
             Placeholder.configure({ placeholder: this.placeholderText }),
             KeyboardShortcuts,
-            // Opt-in (canvas text/notes): enables the `## `→H2 markdown input
-            // rule and heading nodes. Chat input leaves this off.
             ...(headingsEnabled ? [Heading.configure({ levels: [1, 2, 3, 4] })] : []),
             ...(this.mentionsEnabled
               ? [
@@ -328,9 +310,6 @@ if (
               return event.defaultPrevented;
             },
             handleDOMEvents: {
-              // Stop keyboard events from bubbling out of the shadow so
-              // canvas-level shortcuts (Delete, Escape, etc.) don't fire
-              // while the user is typing.
               keydown: (_view, event) => {
                 this.dispatchEvent(
                   new CustomEvent("editor-keydown", {
@@ -425,8 +404,6 @@ if (
         return this.editor?.view.dom ?? null;
       }
 
-      // Exposes the underlying TipTap editor so a shared formatting toolbar
-      // (see <document-toolbar variant="canvas">) can issue commands against it.
       get editorInstance() {
         return this.editor;
       }
@@ -439,7 +416,6 @@ if (
         if (v === this.lastValue) return;
         this.lastValue = v;
         if (!this.editor || this.fragment) return;
-        // External value changes aren't the user's edits, so they stay out of undo.
         this.editor
           .chain()
           .setMeta("addToHistory", false)

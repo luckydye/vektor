@@ -1,32 +1,3 @@
-/**
- * The JS runtime the guest sees inside the VM.
- *
- * This file holds *capabilities* — everything the guest can only do because the
- * host does it on its behalf, built on a single primitive,
- * `call(name, ...args) -> Promise`, with `call("log", line)` fire-and-forget.
- * `JOB_SCOPE` is that surface as a function from `call` to the guest's globals,
- * so the job VM and any other runner (`JOB_RUNNER`) share it.
- *
- * Platform primitives Boa lacks are deliberately NOT here. `URL`,
- * `URLSearchParams`, `crypto`, `structuredClone`, `TextEncoder`/`TextDecoder`
- * and `btoa`/`atob` are provided by the engine in
- * `native/exec/src/platform.rs`: they mediate no host authority, so they are
- * runtime, not contract — and implementing them in guest JS made them both slow
- * and subtly wrong.
- *
- * Two conventions matter:
- *
- * - **Bytes.** A `Uint8Array` crosses the boundary as a base64 envelope, encoded
- *   in Rust for the VM and by `JOB_RUNNER` elsewhere. Guest code just sees a
- *   real `Uint8Array`, so the scope does not convert.
- * - **Globals.** The scope is a plain object. The VM assigns it to
- *   `globalThis`, since its prelude and the guest are separate evals; a JS
- *   runner passes it to the guest as parameters, so concurrent jobs share none.
- *
- * Capabilities that take content accept a string *or* a `Uint8Array`, so jobs
- * rarely need to convert by hand. Where they do, `TextEncoder`/`TextDecoder` are
- * backed by native codecs rather than implemented here — see below.
- */
 export const JOB_SCOPE = String.raw`
 (call) => {
   const g = {};
@@ -245,10 +216,6 @@ export const JOB_SCOPE = String.raw`
 }
 `;
 
-/**
- * The native text codecs every guest needs. Kept separate from the job scope so
- * a smaller host (the agent's code tool) can use the codecs without the job API.
- */
 export const RUNTIME_PRELUDE = String.raw`
 (() => {
   const g = globalThis;
@@ -284,10 +251,6 @@ export const RUNTIME_PRELUDE = String.raw`
 })();
 `;
 
-/**
- * The job VM's prelude: the native text codecs, then the scope as globals.
- * `log` is the VM's own `__log`, which renews the inactivity deadline.
- */
 export const PRELUDE = `${RUNTIME_PRELUDE}
 (() => {
   const g = globalThis;
@@ -297,14 +260,6 @@ export const PRELUDE = `${RUNTIME_PRELUDE}
 })();
 `;
 
-/**
- * What a JS runner evaluates to run a job (see docs/runners.md):
- * `eval(prelude)(host, extra)(script, input)` runs it and reports its result
- * to the server, resolving once that is delivered. Capability calls go to
- * `host.url` with `host.token`; bytes cross as base64 envelopes, which this
- * encodes and decodes. `extra` adds globals of the runner's own, and the
- * guest's `fetch` and timers are the runner's.
- */
 export const JOB_RUNNER = String.raw`
 (host, extra = {}) => {
   const toBase64 = (bytes) => {

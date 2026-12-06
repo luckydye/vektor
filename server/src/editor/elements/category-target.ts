@@ -2,38 +2,6 @@ import { parseVektorDocumentAddress } from "#documents/address.ts";
 
 const DOCUMENT_LINK_MIME = "application/x-vektor-document-link";
 
-/**
- * category-target
- *
- * A custom element that enables drag and drop functionality for categories.
- * This element acts as a drop target for page-target elements (documents).
- *
- * Usage:
- * ```html
- * <category-target
- *   data-category-id="cat-123"
- *   class="block [&[data-drag-over]]:bg-neutral-100"
- * >
- *   <div class="category-header">Your category content</div>
- * </category-target>
- * ```
- *
- * Attributes:
- * - data-category-id: Required. The unique ID of the category
- * - data-drag-over: Automatically added when a document is dragged over this category
- *
- * Events:
- * - document-category-change: Fired when a document is dropped onto this category
- *   detail: { documentId: string, newCategoryId: string }
- *
- * Example event handling:
- * ```javascript
- * window.addEventListener('document-category-change', (e) => {
- *   const { documentId, newCategoryId } = e.detail;
- *   // Update document category in your database
- * });
- * ```
- */
 customElements.define(
   "category-target",
   class extends HTMLElement {

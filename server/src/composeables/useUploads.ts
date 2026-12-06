@@ -3,12 +3,6 @@ import { api, isUploadAborted } from "#api/client.ts";
 import { type ToastAction, useToast } from "./useToast.ts";
 import { useOptionalTranslation } from "./useTranslation.ts";
 
-// Generic upload manager. It owns the shared upload feedback — a progress
-// toast (reusing useToast), success/error notifications, and a reactive
-// registry of in-flight uploads — so every call site (canvas, editor,
-// header image, AI chat) reports uploads the same way. Each surface keeps
-// its own placeholder/busy UI and just calls uploadFile/uploadFiles.
-
 export type UploadStatus = "uploading" | "done" | "error";
 
 export interface UploadResult {
@@ -20,7 +14,6 @@ export interface UploadResult {
 export interface ActiveUpload {
   id: string;
   filename: string;
-  /** Upload progress in the 0..1 range. */
   progress: number;
   status: UploadStatus;
 }
@@ -28,18 +21,13 @@ export interface ActiveUpload {
 export interface UploadOptions {
   spaceId: string;
   documentId?: string;
-  /** Label shown in the toast; defaults to the file name. */
   label?: string;
-  /** Show the progress + success toast. Default true. */
   progressToast?: boolean;
-  /** Show an error toast when the upload fails. Default true. */
   errorToast?: boolean;
-  /** Receives upload progress in the 0..1 range. */
   onProgress?: (progress: number) => void;
 }
 
 export interface UploadFileOptions extends UploadOptions {
-  /** Customize the success state of the progress toast. */
   successToast?: {
     message?: string;
     duration?: number;
@@ -47,25 +35,15 @@ export interface UploadFileOptions extends UploadOptions {
   };
 }
 
-// Module-level so all callers share one registry, like useToast.
 const [activeUploads, setActiveUploads] = createSignal<ActiveUpload[]>([]);
 let nextUploadId = 0;
 
-// Failures already put in front of the user, so `reportUploadFailure` can tell
-// a rejection it has toasted from one that never reached the manager at all.
 const reportedFailures = new WeakSet<object>();
 
 function markReported(error: unknown) {
   if (error && typeof error === "object") reportedFailures.add(error);
 }
 
-/**
- * Report a rejected upload at the call site that gives up on it.
- *
- * Every upload that reaches the manager is toasted already; this exists for the
- * ones that fail before that, which would otherwise leave a placeholder to
- * appear and vanish with nothing logged and nothing shown.
- */
 export function reportUploadFailure(error: unknown, filename: string): void {
   if (isUploadAborted(error)) return;
 
@@ -104,13 +82,6 @@ export function useUploads() {
     setActiveUploads(activeUploads().filter((upload) => upload.id !== id));
   }
 
-  /**
-   * Report the outcome of a cancelled upload.
-   *
-   * Deliberately not `notifyError`: the user asked for this, so it is stated
-   * plainly and briefly, and the progress bar and cancel button both go — there
-   * is nothing left to progress or to cancel.
-   */
   function notifyCancelled(toastId: number | null, error: unknown) {
     markReported(error);
     if (toastId == null) return;
@@ -145,7 +116,6 @@ export function useUploads() {
     }
   }
 
-  /** Upload a single file, reporting progress through the shared toast. */
   async function uploadFile(
     file: File,
     options: UploadFileOptions,
@@ -204,10 +174,6 @@ export function useUploads() {
     }
   }
 
-  /**
-   * Upload several files at once. A single aggregated progress toast is shown
-   * for the batch. Results are returned in the same order as the input files.
-   */
   async function uploadFiles(
     files: File[],
     options: UploadOptions,
@@ -218,8 +184,6 @@ export function useUploads() {
     const showProgress = options.progressToast !== false;
     const showError = options.errorToast !== false;
     const label = options.label ?? `${files.length} ${t("files")}`;
-    // One controller for the batch: the toast is aggregated, so cancelling it
-    // cancels the whole thing rather than an arbitrary file of it.
     const controller = new AbortController();
     const toastId = showProgress
       ? toast.show(`${t("Uploading")} ${label}`, "info", 0, {

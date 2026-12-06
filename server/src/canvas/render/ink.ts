@@ -1,10 +1,3 @@
-/**
- * Freehand ink on the GPU. Each stroke is tessellated once, in world space, into
- * a mesh whose vertices carry their centreline point, outward normal and half
- * width, so panning and zooming only change uniforms and the vertex shader can
- * grow a silhouette by a constant number of screen pixels for selection rings.
- */
-
 import {
   FREEHAND_STYLE,
   type FreehandPoint,
@@ -21,7 +14,6 @@ import {
 } from "#canvas/render/webgl.ts";
 import type { CanvasPoint } from "#canvas/runtime/geometry.ts";
 
-/** Strokes under a move drag: drawn at an offset instead of being re-tessellated. */
 export interface InkOffset {
   strokes: ReadonlySet<FreehandStroke>;
   dx: number;
@@ -40,7 +32,6 @@ interface InkSample {
   radius: number;
 }
 
-// A curve is split until its handles lie within this share of its chord.
 const FLATNESS = 0.01;
 const MAX_CURVE_DEPTH = 6;
 const FAN_STEP = Math.PI / 16;
@@ -100,10 +91,6 @@ function flattenCubic(
   flattenCubic(split, rightOne, twoEnd, end, [middle, amounts[1]], depth + 1, out);
 }
 
-/**
- * The uniform cubic B-spline through the control points, flattened. Mirrored
- * phantom points at both ends make the curve start and end on them.
- */
 function curveSamples(points: readonly FreehandPoint[]): InkSample[] {
   const control = (index: number) =>
     index < 0
@@ -145,8 +132,6 @@ function curveSamples(points: readonly FreehandPoint[]): InkSample[] {
   return samples;
 }
 
-// A circle inside its neighbour adds nothing to the silhouette and leaves no
-// tangent between the two, so it is dropped.
 function withoutNested(samples: readonly InkSample[]): InkSample[] {
   const inside = (inner: InkSample, outer: InkSample) =>
     Math.hypot(inner.x - outer.x, inner.y - outer.y) + inner.radius <= outer.radius;
@@ -164,11 +149,6 @@ function wrapped(angle: number): number {
   return angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
 }
 
-/**
- * The stroke as a chain of tapered capsules: per span the trapezoid along both
- * circles' outer tangents, round wedges where spans meet, round caps at the
- * ends. Interleaved per vertex: centre (2), normal (2), half width (1).
- */
 function tessellate(stroke: FreehandStroke): Float32Array {
   const samples = withoutNested(curveSamples(stroke.points));
   const data: number[] = [];
@@ -190,8 +170,6 @@ function tessellate(stroke: FreehandStroke): Float32Array {
     return new Float32Array(data);
   }
 
-  // Where a side touches both circles, its normal u satisfies
-  // u·direction = (r0 - r1) / length.
   const spans = samples.slice(1).map((to, index) => {
     const from = samples[index];
     const heading = Math.atan2(to.y - from.y, to.x - from.x);
@@ -199,8 +177,6 @@ function tessellate(stroke: FreehandStroke): Float32Array {
     const spread = Math.acos((from.radius - to.radius) / length);
     return { from, to, left: heading + spread, right: heading - spread, spread };
   });
-  // Spans are fanned from their centres: a tapered span's end edge misses the
-  // centre, and the wedges around a joint only close the gap at the centre.
   const triangle = (...corners: [InkSample, number | null][]) => {
     for (const [sample, angle] of corners) vertex(sample, angle);
   };
@@ -245,7 +221,6 @@ function upload(gpu: CanvasGpu, mesh: InkMesh, stroke: FreehandStroke, usage: nu
   mesh.count = data.length / 5;
 }
 
-// A stroke's points never change in place, so they key its mesh.
 function meshFor(gpu: CanvasGpu, stroke: FreehandStroke): InkMesh {
   const cached = gpu.resources.objects.get(stroke.points) as InkMesh | undefined;
   if (cached) return cached;
@@ -255,8 +230,6 @@ function meshFor(gpu: CanvasGpu, stroke: FreehandStroke): InkMesh {
   return mesh;
 }
 
-// The stroke under the pen is rebuilt on every pointer move, so it streams
-// through one reused buffer rather than leaving a mesh per frame behind.
 function activeMesh(gpu: CanvasGpu, stroke: FreehandStroke): InkMesh {
   let mesh = gpu.resources.named.get("activeInk") as InkMesh | undefined;
   if (!mesh) {
@@ -267,8 +240,6 @@ function activeMesh(gpu: CanvasGpu, stroke: FreehandStroke): InkMesh {
   return mesh;
 }
 
-// Sub-pixel strokes keep a quarter-pixel half width so a zoomed-out sketch
-// thins out rather than vanishing.
 const INK_VERTEX = `
 layout(location = 0) in vec2 a_center;
 layout(location = 1) in vec2 a_normal;
@@ -314,10 +285,6 @@ function isOnScreen(gpu: CanvasGpu, stroke: FreehandStroke, offset: CanvasPoint)
   );
 }
 
-/**
- * Fills strokes in order. Each stroke stamps its own stencil value, so where a
- * stroke overlaps itself a translucent colour is not blended twice.
- */
 export function drawStrokes(
   gpu: CanvasGpu,
   strokes: readonly FreehandStroke[],
@@ -351,7 +318,6 @@ export function drawStrokes(
   gl.disable(gl.STENCIL_TEST);
 }
 
-/** The stroke under the pen, streamed rather than cached. */
 export function drawActiveStroke(
   gpu: CanvasGpu,
   stroke: FreehandStroke,
@@ -378,11 +344,6 @@ export function drawActiveStroke(
   gl.disable(gl.STENCIL_TEST);
 }
 
-/**
- * A ring of `lineWidth` screen pixels, `expand` pixels outside each stroke's
- * silhouette. Rings around overlapping strokes merge: every inner silhouette
- * is masked out before any ring is drawn.
- */
 export function drawStrokeRings(
   gpu: CanvasGpu,
   groups: readonly { strokes: readonly FreehandStroke[]; color: string }[],

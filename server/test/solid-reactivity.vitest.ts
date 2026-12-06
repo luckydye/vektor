@@ -2,35 +2,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/**
- * Guards Solid components against the destructuring that silently kills
- * reactivity.
- *
- * In Solid, `props` is a proxy whose getters *are* the subscription. Reading a
- * value out of it — by destructuring, or into a local — takes the value once
- * and unsubscribes forever. The component still renders, still type-checks, and
- * simply stops updating, so it is worth catching at the source level.
- *
- * A source scan rather than ESLint, following the precedent
- * `server-frontend-imports.spec.ts` sets: same runner, same `task test`, no
- * second toolchain. Biome has no Solid rules.
- *
- * **Honest limits.** This sees prop destructuring and read-once locals. It
- * cannot see a signal read stored in a plain local inside a nested closure, or
- * a prop crossing a non-tracking boundary. Tier 1's interaction specs are the
- * backstop for those.
- */
 
-// `process.cwd()`, not `import.meta.dirname` (Bun-only) and not `import.meta.url`
-// (vitest transforms modules, so it is not a `file:` URL inside a test).
-// Vitest runs with its config root as the working directory, which is `server/`.
 const APP_ROOT = resolve(process.cwd());
 const SOURCE_DIR = join(APP_ROOT, "src");
 
-/** Opt out on the offending line: `// solid-reactivity-ok: forwarded verbatim`. */
 const ESCAPE_HATCH = /\/\/\s*solid-reactivity-ok:/;
 
-/** These legitimately return props-like objects that may be destructured. */
 const SAFE_HELPERS = /\b(?:splitProps|mergeProps)\s*\(/;
 
 export interface Violation {
@@ -58,30 +35,25 @@ function collectTsxFiles(dir: string): string[] {
   return found;
 }
 
-/** Strips comments so a commented-out example is not reported. */
 function stripBlockComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "));
 }
 
 const RULES: Array<{ name: string; pattern: RegExp }> = [
   {
-    // const { a, b } = props   /   let { a } = props
     name: "destructured props object",
     pattern: /\b(?:const|let|var)\s*\{[^}]*\}\s*=\s*(?:props|_props)\b/,
   },
   {
-    // const [local, rest] = props — array destructuring is just as lossy
     name: "destructured props array",
     pattern: /\b(?:const|let|var)\s*\[[^\]]*\]\s*=\s*(?:props|_props)\b/,
   },
   {
-    // function Name({ a, b })   /   ({ a }: Props) =>
     name: "destructured component parameter",
     pattern:
       /(?:function\s+[A-Z]\w*\s*\(\s*\{|\(\s*\{[^}]*\}\s*:\s*[A-Z]\w*(?:Props)?\s*\)\s*=>)/,
   },
   {
-    // const value = props.thing — reads once, never updates again
     name: "read-once local from props",
     pattern: /\b(?:const|let|var)\s+\w+\s*=\s*props\.\w+\s*;?\s*$/,
   },
@@ -132,20 +104,10 @@ describe("solid reactivity", () => {
   });
 
   it("has something to scan", () => {
-    // Phase 1 wrote this as `toEqual([])` — there were no `.tsx` components, so
-    // the scan above proved nothing and the detector cases below were the only
-    // real check. Phase 3 landed the primitives, so the assertion inverts: the
-    // scan is now load-bearing, and an empty result would mean the guard had
-    // quietly stopped looking rather than that the tree was clean.
     expect(collectTsxFiles(SOURCE_DIR).length).toBeGreaterThan(0);
   });
 });
 
-/**
- * The scan has nothing to scan until phase 3, so the detector is exercised
- * directly. Without this, the guard could match nothing at all and still look
- * green for months — which is exactly how a lint quietly stops working.
- */
 describe("solid reactivity detector", () => {
   const BAD: Array<[label: string, code: string]> = [
     ["object destructuring", "const { title, count } = props;"],

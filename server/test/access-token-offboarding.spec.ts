@@ -132,7 +132,6 @@ function createDocumentWithToken(token: string): Promise<Response> {
   });
 }
 
-/** The ACL grantees in the space, which is where a token's grant shows up. */
 async function granteeIds(): Promise<string[]> {
   const response = await apiRequest(
     `/api/v1/spaces/${spaceId}/permissions?type=role&allResources=true`,
@@ -234,12 +233,9 @@ describe("access-token creator lifecycle", () => {
 
     await setDelegateRole("viewer");
 
-    // The credential is still good — its creator is still a member — but it may
-    // no longer outrank them, so the write it was minted for is refused.
     expect((await createDocumentWithToken(token.token)).status).toBe(403);
     expect((await readDocumentWithToken(token.token)).status).toBe(200);
 
-    // Not destructive: restoring the role restores the token.
     await grantDelegateOwnership();
     expect((await createDocumentWithToken(token.token)).status).toBe(201);
   });
@@ -317,8 +313,6 @@ describe("access-token audit trail", () => {
       expect(response.status, `revoke attempt ${attempt}`).toBe(200);
     }
 
-    // Re-revoking is a success for the caller but changes nothing, so it must
-    // not write a second entry.
     const entries = (await spaceAuditLogs()).filter(
       (log) => log.event === "acl_revoke" && log.details?.targetUserId === token.id,
     );
@@ -359,8 +353,6 @@ describe("access-token audit trail", () => {
       );
 
     expect(entriesFor(live.id)).toHaveLength(1);
-    // The revoke was logged when it happened; deleting the row afterwards takes
-    // away a grant that was already gone.
     expect(entriesFor(alreadyRevoked.id)).toHaveLength(1);
   });
 });

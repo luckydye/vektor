@@ -13,22 +13,6 @@ export interface ExtractedMention {
   label?: string;
 }
 
-/**
- * Extracts user mentions from HTML content by parsing for <user-mention> elements
- *
- * The HTML is parsed using html5parser to create an AST (Abstract Syntax Tree),
- * which is then traversed to find all <user-mention> custom elements. These elements
- * are created by the TipTap editor's MentionExtension when users type @ followed by
- * a user's name.
- *
- * Example HTML input:
- *   <p>Hey <user-mention email="john@example.com">@John Doe</user-mention>, check this out!</p>
- *
- * Returns:
- *   [{ email: "john@example.com", label: "John Doe" }]
- *
- * Used to compute per-user mention counts for published document revisions.
- */
 export function extractMentionsFromHtml(html: string): ExtractedMention[] {
   const mentions: ExtractedMention[] = [];
 
@@ -64,9 +48,6 @@ export function extractMentionsFromHtml(html: string): ExtractedMention[] {
   return mentions;
 }
 
-/**
- * Recursively traverses the AST nodes
- */
 function traverseNodes(nodes: HtmlNode[], callback: (node: HtmlNode) => void): void {
   for (const node of nodes) {
     callback(node);
@@ -77,9 +58,6 @@ function traverseNodes(nodes: HtmlNode[], callback: (node: HtmlNode) => void): v
   }
 }
 
-/**
- * Gets unique mentioned user emails from HTML content
- */
 export function getUniqueMentionedEmails(html: string): string[] {
   const mentions = extractMentionsFromHtml(html);
   const uniqueEmails = new Set(mentions.map((m) => m.email));
@@ -91,13 +69,6 @@ function mentionEmail(node: HtmlTagNode): string | undefined {
   return node.attributes?.find((attr) => attr.name.value === "email")?.value?.value;
 }
 
-/**
- * The text around every mention, keyed by lowercased email — what a mention
- * notification quotes back so the recipient reads what they were pulled into.
- *
- * The excerpt is the innermost block the `<user-mention>` sits in, so a mention
- * in a list item quotes that item and not the whole list.
- */
 export function getMentionContexts(html: string): Map<string, string[]> {
   const contexts = new Map<string, string[]>();
 

@@ -22,37 +22,21 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
-/**
- * Put the CORS header on the route's error responses too. A cross-origin fetch
- * otherwise reports a missing file, a bad path or a server failure as a CORS
- * error, hiding the status the caller needs to see.
- */
 function withMediaCors(response: Response): Response {
   response.headers.set("Access-Control-Allow-Origin", "*");
   return response;
 }
 
-/**
- * Download an uploaded file
- *
- * @tag Files
- * @jobToken
- * @param path Storage path of the file.
- * @media any
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
       const path = requireParam(context.var.params, "path");
 
-      // Security: Validate path to prevent traversal and malformed paths
       if (!isSafeUploadPath(path)) {
         return new Response("Invalid path", { status: 400 });
       }
 
-      // The extension decides how the bytes are labelled and whether the file
-      // is public by direct link.
       const extension = path.split(".").pop()?.toLowerCase();
       if (!extension) {
         return new Response("Missing file extension", { status: 400 });
@@ -60,18 +44,8 @@ export const GET: ApiRouteHandler = (context) =>
       const mimeType = mimeTypeForExtension(extension);
       const storage = context.var.platform.blobStore;
 
-      // The document an upload hangs off is what authorizes it: a public share,
-      // a resource grant and an archive all reach the file through its document
-      // and not through a space role. A file that belongs to none — a workflow
-      // artifact, say — keeps the space check.
-      //
-      // Media is public by direct link: its content-addressed URL is the
-      // capability, so an <img>, <video>, audio player or another origin can
-      // load it without a Vektor session. Everything else stays gated.
       const indexed = await getFileIndexEntry(context.var.platform, spaceId, path);
       if (isMediaExtension(extension)) {
-        // A deleted or suspended space keeps its bytes during retention, but its
-        // direct links stop resolving with the rest of the space.
         await requireSpace(context.var.platform, spaceId);
       } else {
         const documentId = indexed?.documentId ?? null;
@@ -94,9 +68,6 @@ export const GET: ApiRouteHandler = (context) =>
         }
       }
 
-      // If transform params are present, serve via the transform+cache path.
-      // This bypasses redirectUrl so the server can read, transform, and cache
-      // the result locally regardless of the storage backend.
       const transformParams = parseTransformParams(
         new URL(context.req.url).searchParams,
         extension,
@@ -111,7 +82,6 @@ export const GET: ApiRouteHandler = (context) =>
         );
       }
 
-      // Object storage adapters can redirect to their own CDN URL
       const redirect = await storage.redirectUrl?.(spaceId, path);
       if (redirect) {
         return new Response(null, {
@@ -124,19 +94,12 @@ export const GET: ApiRouteHandler = (context) =>
         });
       }
 
-      // Through the adapter, not the filesystem: the bytes may not be local,
-      // and a range must be asked for rather than seeked to. Containment of the
-      // key is the adapter's own business now.
       const info = await storage.stat(spaceId, path);
       if (!info) {
         return new Response("File not found", { status: 404 });
       }
       const fileSize = info.size;
 
-      // A stored object never changes under its key — uploads are content
-      // addressed — so a matching validator can always answer 304, and the
-      // browser stops re-fetching whole images and videos once its cache entry
-      // goes stale.
       const ifNoneMatch = context.req.raw.headers.get("if-none-match");
       if (ifNoneMatch && matchesWeak(ifNoneMatch, info.etag)) {
         return new Response(null, {
@@ -152,15 +115,8 @@ export const GET: ApiRouteHandler = (context) =>
       const baseHeaders: Record<string, string> = {
         "Content-Type": mimeType,
         "Cache-Control": "private, max-age=3600",
-        // Range support is required for video playback (Safari probes with
-        // a byte-range request and refuses to play without a 206 response).
         "Accept-Ranges": "bytes",
         ETag: info.etag,
-        // Prevent stored XSS: force download for active types (svg/html),
-        // disallow MIME sniffing, and sandbox any rendered content.
-        // The stored key is a content hash, so without the uploaded name a
-        // download saves as one. The name is advisory: it does not affect the
-        // inline/attachment decision, which is a security control.
         ...servedFileSecurityHeaders(extension, indexed?.originalName),
       };
 
@@ -223,13 +179,6 @@ export const GET: ApiRouteHandler = (context) =>
     },
   ).then(withMediaCors);
 
-/**
- * Delete an uploaded file
- *
- * @tag Files
- * @jobToken
- * @param path Storage path of the file.
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -251,8 +200,6 @@ export const DELETE: ApiRouteHandler = (context) =>
         documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
       );
 
-      // The original and index row go now; the variant purge runs on the next
-      // event-loop turn, so this path never lists the transform cache.
       await context.var.platform.blobStore.delete(spaceId, path);
       await invoke(await openSpaceStore(context.var.platform, spaceId), "files.delete", {
         path,

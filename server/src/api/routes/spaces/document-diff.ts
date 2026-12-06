@@ -39,17 +39,6 @@ async function getRevision(platform: Platform, rev: number, spaceId: string, id:
   return content;
 }
 
-/**
- * Diff a revision against its parent
- *
- * Returns a patch between two revisions: `rev` against `base`, defaulting to
- * the published revision. The resolved base comes back in
- * `X-Diff-Base-Rev` so a caller that took the default can name both sides of
- * the comparison — the viewer puts them in its URL.
- *
- * @tag Documents
- * @query rev! Revision number to diff.
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -74,7 +63,6 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    // Both sides are content, so both are held to the `?rev=N` rule.
     await verifyRevisionAccess(context.var.platform, spaceId, id, aclUserId, [rev]);
 
     const revisionContent = await getRevision(context.var.platform, rev, spaceId, id);
@@ -101,8 +89,6 @@ export const GET: ApiRouteHandler = (context) =>
     const serialized = isSerializedDocumentType(document.type);
     const sourcePatch = createPatch(id, baseContent, revisionContent);
 
-    // Rich text gets an inline redline. Serialized representations get an
-    // escaped source patch: their JSON/source must never enter the HTML parser.
     if (searchParams.get("format") === "html") {
       const html = serialized
         ? `<pre>${escapeHtml(sourcePatch)}</pre>`
@@ -110,8 +96,6 @@ export const GET: ApiRouteHandler = (context) =>
       return new Response(html, {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
-          // Bun omits Content-Length on larger bodies and nginx then waits for
-          // a chunked terminator that never comes.
           "Content-Length": Buffer.byteLength(html).toString(),
           "X-Diff-Base-Rev": String(compareBaseRev),
         },

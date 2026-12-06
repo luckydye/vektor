@@ -1,7 +1,10 @@
 import { type Component, Suspense } from "solid-js";
 import { generateHydrationScript, NoHydration, renderToStringAsync } from "solid-js/web";
 import { PAGE_META, type PageName } from "./pages.ts";
-import { DesktopLoginPage, type DesktopLoginPageProps } from "./pages/DesktopLoginPage.tsx";
+import {
+  DesktopLoginPage,
+  type DesktopLoginPageProps,
+} from "./pages/DesktopLoginPage.tsx";
 import {
   DocsIndexPage,
   type DocsIndexPageProps,
@@ -13,13 +16,6 @@ import { NotFoundPage, type NotFoundPageProps } from "./pages/NotFoundPage.tsx";
 import { SharePage, type SharePageProps } from "./pages/SharePage.tsx";
 import { SpacePage, type SpacePageProps } from "./pages/SpacePage.tsx";
 import { SpacesPage, type SpacesPageProps } from "./pages/SpacesPage.tsx";
-
-/**
- * The server-rendering entry, built into `dist/server/render.js` (and loaded
- * through Vite in development). Everything that renders a component lives
- * behind it, so the code that talks to the database never has to be bundled
- * with the UI.
- */
 
 export interface PageProps {
   login: LoginPageProps;
@@ -44,9 +40,7 @@ const PAGES: { [N in PageName]: Component<PageProps[N]> } = {
 };
 
 export interface RenderedPage {
-  /** The page's markup, which goes inside the root element. */
   html: string;
-  /** What must run before the browser's bundle to hydrate it; empty for a static page. */
   hydrationScript: string;
 }
 

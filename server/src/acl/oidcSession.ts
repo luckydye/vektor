@@ -1,20 +1,3 @@
-/**
- * Headless auth: with `VEKTOR_AUTH_ISSUER` set, this instance keeps no accounts,
- * passwords or sessions of its own. People sign in at the OIDC issuer, and a
- * request is authenticated by what the issuer vouches for:
- *
- *  - a browser carries a sealed session cookie holding the issuer's verdict (the
- *    verified id token's subject, until that token's `exp`) and its refresh
- *    token. Past `exp` the issuer is asked again, so a user it disabled is
- *    signed out within one token lifetime;
- *  - an API client sends the issuer's JWT access token as `Bearer`, verified
- *    against the issuer's published keys on every request.
- *
- * The `user` table stays, as a profile cache filled from the issuer's claims:
- * names and emails for member lists and mentions, and the groups every ACL
- * decision — background work included — resolves against.
- */
-
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Session, User } from "better-auth";
 import { symmetricDecodeJWT, symmetricEncodeJWT } from "better-auth/crypto";
@@ -30,18 +13,13 @@ import type { Platform } from "#platform/platform.ts";
 
 const SESSION_COOKIE = "vektor.oidc_session";
 const FLOW_COOKIE = "vektor.oidc_flow";
-/** How long a browser keeps its session cookie; the refresh token decides whether it still works. */
 const SESSION_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-/** How long a sign-in may take at the issuer. */
 const FLOW_MAX_AGE_SECONDS = 10 * 60;
 const DEFAULT_SCOPES = "openid profile email offline_access";
 const DEFAULT_GROUPS_CLAIM = "groups";
-/** Where a sign-in starts; `/login` sends browsers here. */
 export const SIGN_IN_PATH = "/api/auth/oidc/sign-in";
-/** Where the issuer sends a browser back to, under this instance's origin. */
 export const CALLBACK_PATH = "/api/auth/oidc/callback";
 
-/** jose codes for a token that is not acceptable, as opposed to keys that could not be read. */
 const REJECTED_TOKEN_CODES = new Set([
   "ERR_JWT_EXPIRED",
   "ERR_JWT_INVALID",
@@ -66,17 +44,14 @@ interface TokenResponse {
   refresh_token?: string;
 }
 
-/** What the session cookie holds, sealed with `AUTH_SECRET`. */
 interface SealedSession {
   sid: string;
   sub: string;
-  /** Epoch seconds until which the issuer's verdict holds: its id token's `exp`. */
   validUntil: number;
   refreshToken?: string;
   createdAt: number;
 }
 
-/** A sign-in in progress at the issuer, sealed into its own short-lived cookie. */
 interface SignInFlow {
   state: string;
   nonce: string;
@@ -89,9 +64,7 @@ type CachedUser = typeof user.$inferSelect;
 export interface HeadlessIdentity {
   user: User | null;
   session: Session | null;
-  /** A cookie the response must carry: a refreshed session, or a cleared one. */
   setCookie?: string;
-  /** The `Authorization` header was the user's own credential, not a space access token. */
   bearer?: boolean;
 }
 
@@ -119,7 +92,6 @@ function settings() {
 
 let metadata: Promise<IssuerMetadata> | undefined;
 
-/** The issuer's discovery document, read once and kept for the life of the process. */
 function issuerMetadata(): Promise<IssuerMetadata> {
   metadata ??= (async () => {
     const { issuer } = settings();
@@ -129,8 +101,6 @@ function issuerMetadata(): Promise<IssuerMetadata> {
       throw new Error(`OIDC discovery at ${url} answered ${response.status}`);
     }
     const document = (await response.json()) as IssuerMetadata;
-    // A discovery document naming another issuer would have every token
-    // verified against an authority nobody configured.
     if (document.issuer !== issuer) {
       throw new Error(
         `OIDC discovery at ${url} names issuer "${document.issuer}", not "${issuer}"`,
@@ -138,17 +108,12 @@ function issuerMetadata(): Promise<IssuerMetadata> {
     }
     return document;
   })();
-  // A failed read is not kept: the next request asks again.
   metadata.catch(() => {
     metadata = undefined;
   });
   return metadata;
 }
 
-/**
- * Verify a JWT the issuer signed for `audience`. Null when the token itself is
- * unacceptable; an issuer whose keys cannot be read throws.
- */
 async function verifyIssuerToken(
   token: string,
   audience: string,
@@ -171,11 +136,6 @@ function claimString(claims: Record<string, unknown>, name: string): string | un
   return typeof value === "string" && value ? value : undefined;
 }
 
-/**
- * Write what the issuer says about a person into the profile cache, and return
- * the row. Claims an access token leaves out (most leave out the profile)
- * change nothing; a person the cache has never seen needs an email to be stored.
- */
 async function cacheUser(
   platform: Platform,
   claims: Record<string, unknown>,
@@ -232,10 +192,6 @@ async function cacheUser(
   return updated;
 }
 
-/**
- * Ask the token endpoint. Null when the issuer refuses the grant — the code or
- * refresh token is spent or revoked; any other failure throws.
- */
 async function tokenRequest(
   params: Record<string, string>,
 ): Promise<TokenResponse | null> {
@@ -265,7 +221,6 @@ async function tokenRequest(
   return json;
 }
 
-/** The session a token response establishes, from its verified id token. */
 async function sessionFromTokens(
   platform: Platform,
   tokens: TokenResponse,
@@ -285,7 +240,6 @@ async function sessionFromTokens(
       sid: base.sid,
       sub: cached.id,
       validUntil: claims.exp as number,
-      // An issuer that does not rotate refresh tokens leaves the one it gave.
       refreshToken: tokens.refresh_token ?? base.refreshToken,
       createdAt: base.createdAt,
     },
@@ -293,14 +247,6 @@ async function sessionFromTokens(
   };
 }
 
-/**
- * Refreshes in flight or recently done, by the refresh token they spent. Parallel
- * requests carrying one cookie, and a request whose cookie predates the refresh
- * that rotated it, share the one result instead of spending a refresh token
- * twice — which an issuer detecting reuse answers by revoking the session.
- * Kept until the refreshed verdict itself expires. Per process: replicas behind
- * a load balancer need sticky sessions, or an issuer that does not rotate.
- */
 const refreshes = new Map<
   string,
   { result: Promise<{ sealed: SealedSession; user: CachedUser } | null>; until: number }
@@ -330,7 +276,6 @@ function refreshSession(
         })
       : null,
   );
-  // Until the outcome is known, long enough for any request racing this one.
   const entry = { result, until: now + 60_000 };
   refreshes.set(session.refreshToken, entry);
   result.then(
@@ -393,17 +338,13 @@ function toLocals(sealed: SealedSession, cached: CachedUser): HeadlessIdentity {
 
 const ANONYMOUS: HeadlessIdentity = { user: null, session: null };
 
-/** Who a request is, per the issuer: its bearer access token, or its session cookie. */
 export async function resolveHeadlessIdentity(
   platform: Platform,
   headers: Headers,
 ): Promise<HeadlessIdentity> {
   const authorization = headers.get("authorization");
-  // `at_` tokens are this instance's own space access tokens, which the guards
-  // authenticate; anything else sent as a bearer is the issuer's.
   if (authorization?.startsWith("Bearer ") && !authorization.startsWith("Bearer at_")) {
     const claims = await verifyIssuerToken(authorization.slice(7), settings().audience);
-    // Left in place, the header is refused by the guards as a credential.
     if (!claims) return ANONYMOUS;
     const cached = await cacheUser(platform, claims);
     const exp = claims.exp as number;
@@ -457,10 +398,6 @@ function base64url(bytes: number): string {
   return randomBytes(bytes).toString("base64url");
 }
 
-/**
- * Start a sign-in: where to send the browser at the issuer, and the cookie that
- * remembers the attempt until it comes back.
- */
 export async function beginSignIn(
   callbackURL: string,
 ): Promise<{ location: string; setCookie: string }> {
@@ -498,10 +435,6 @@ export async function beginSignIn(
   };
 }
 
-/**
- * Finish a sign-in the issuer sent back with `code`. Null when the attempt is
- * not one this browser started, or the issuer will not honour it.
- */
 export async function completeSignIn(
   platform: Platform,
   headers: Headers,
@@ -533,11 +466,6 @@ export async function completeSignIn(
   };
 }
 
-/**
- * End the session here, and where the browser goes to end it at the issuer —
- * which would otherwise sign it straight back in. No URL when the issuer
- * publishes no logout endpoint.
- */
 export async function signOut(): Promise<{ url?: string; setCookie: string }> {
   const meta = await issuerMetadata();
   const setCookie = clearedCookie(SESSION_COOKIE);

@@ -1,12 +1,8 @@
-/* Document tables */
 .spreadsheet-table-wrapper {
   display: flex;
   width: 100%;
   height: var(--spreadsheet-viewport-height, calc(100dvh - 1.5rem));
-  min-height: min(
-    520px,
-    var(--spreadsheet-viewport-height, calc(100dvh - 1.5rem))
-  );
+  min-height: min(520px, var(--spreadsheet-viewport-height, calc(100dvh - 1.5rem)));
   margin-bottom: 1rem;
   flex-direction: column;
   overflow: hidden;
@@ -56,7 +52,6 @@ table {
   margin-bottom: 1.5rem;
   overflow: hidden;
 
-  /* The editor wrapper owns spacing and horizontal overflow. */
   .tableWrapper & {
     margin-bottom: 0;
   }
@@ -146,7 +141,6 @@ table {
   cursor: col-resize;
 }
 
-/* Row / column reorder handles */
 .table-reorder-handle {
   position: fixed;
   z-index: 40;
@@ -189,7 +183,6 @@ table {
   cursor: grabbing;
 }
 
-/* Append-a-column / append-a-row buttons on the focused table's edges */
 .table-insert-control {
   position: fixed;
   z-index: 40;
@@ -197,8 +190,6 @@ table {
   align-items: center;
   justify-content: center;
   padding: 0;
-  /* At rest this is a hint, not a control: only the glyph shows, and faintly.
-     The bar it sits on is the hover affordance. */
   color: var(--color-neutral-400);
   background-color: transparent;
   border: 0;

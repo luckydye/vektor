@@ -20,11 +20,9 @@ import { extensions } from "#extensions/manager.ts";
 interface Props {
   spaceId: string;
   documentId?: string;
-  /** Fills its container instead of the viewport, for a docked panel. */
   fill?: boolean;
 }
 
-/** The canvas room and load endpoint of one document, over the app's realtime client. */
 function documentCanvasTransport(spaceId: string, documentId: string): CanvasTransport {
   return {
     join: (handlers) => api.joinCanvasRoom(spaceId, documentId, handlers),
@@ -42,7 +40,6 @@ export function CanvasView(props: Props) {
   });
   provideCollaboration(collaboration);
 
-  // A new transport is a new canvas: the host restarts its controller on it.
   const transport = createMemo(() => {
     const id = documentId();
     return id ? documentCanvasTransport(props.spaceId, id) : localCanvasTransport();
@@ -61,14 +58,11 @@ export function CanvasView(props: Props) {
       return;
     }
 
-    // Presence only: the canvas syncs through its own room, not a Yjs one.
     collaboration.setPresenceState(state);
     void collaboration.setupPresence();
     collaboration.updatePresence(state);
   }
 
-  // An effect, not `onMount`: a canvas → canvas navigation swaps the props
-  // without remounting, and extensions would keep acting on the old document.
   createEffect(() => {
     extensions.setActiveDocumentId(documentId() ?? null);
   });

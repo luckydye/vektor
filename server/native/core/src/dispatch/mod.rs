@@ -41,7 +41,6 @@ impl Args {
         self.0.get(key).filter(|value| !value.is_null())
     }
 
-    /// The value even when it is an explicit `null`, for fields where null clears a column.
     pub fn raw(&self, key: &str) -> Option<&Value> {
         self.0.get(key)
     }

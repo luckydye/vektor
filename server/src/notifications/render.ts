@@ -6,38 +6,19 @@ import { escapeHtml, htmlToPlainText } from "#utils/html.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
 
 const PREVIEW_MAX_LENGTH = 700;
-/** A recipient mentioned all over a document gets the first few spots, not all. */
 const MENTION_QUOTE_LIMIT = 3;
 const ACCESS_FOOTER = "You received this because you have access to this document.";
 const MENTION_FOOTER = "You received this because you were mentioned.";
-/**
- * Single-quoted on purpose: this goes into a double-quoted `style` attribute,
- * and a `"Segoe UI"` inside one closes the attribute — silently dropping every
- * declaration that follows the font in that same style.
- */
 const EMAIL_FONT = "system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
-/** Marks where unchanged text was dropped between two pieces of one delta. */
 const GAP = " … ";
-/** What a space is given at creation, and the fallback for one without a color. */
 const DEFAULT_BRAND_COLOR = "#1e293b";
 
 interface Accent {
-  /** Headings, the space name, the document link. */
   text: string;
-  /** Tints: the document glyph tile, the avatar disc, the mention bar. */
   soft: string;
   softBorder: string;
 }
 
-/**
- * The space's own palette, from the generator that feeds its CSS custom
- * properties — the mail is the only place these stops are read outside the
- * stylesheet, so a space's mail looks like that space and not like the app.
- *
- * Re-validated here rather than trusted: `brandColor` reaches a `style`
- * attribute, and a preference that skipped its write rule would be an injection
- * point.
- */
 function accentFor(brandColor: string | null | undefined): Accent {
   const base = isHexColor(brandColor ?? null) ? brandColor : DEFAULT_BRAND_COLOR;
   const palette = generateColorPalette(base as string);
@@ -52,39 +33,22 @@ function headerText(value: string): string {
   return value.replace(/[\r\n]+/g, " ").trim();
 }
 
-/**
- * Horizontal whitespace collapses, line breaks survive: every container these
- * excerpts land in is `white-space:pre-wrap`, so a flattened heading running
- * into the paragraph below it is the block structure being thrown away here
- * rather than something the markup could put back.
- */
 function excerpt(value: string, maxLength = PREVIEW_MAX_LENGTH): string {
   const compact = value.replace(/[^\S\n]+/g, " ").trim();
   return compact.length > maxLength ? `${compact.slice(0, maxLength - 1)}…` : compact;
 }
 
-/**
- * Concatenate every added (or removed) run into one readable delta. The text
- * the runs were separated by is gone, so the runs cannot simply be joined:
- * without a separator the last and first words of two runs fuse into one
- * ("thisdoesnotwork"). Runs split by nothing but whitespace rejoin with a
- * space; a real dropped span becomes an ellipsis.
- */
 function collectDelta(changes: Change[], kind: "added" | "removed"): string {
   const pieces: string[] = [];
   let separator = "";
 
   for (const change of changes) {
     if (!change[kind]) {
-      // The counterpart side of a replacement carries no text of this side, so
-      // it neither separates nor bridges the runs around it.
       if (change.added || change.removed) continue;
       if (!change.value.trim()) {
         if (!separator) separator = " ";
         continue;
       }
-      // Unchanged punctuation with no whitespace joined one word rather than
-      // separating two ("request" + "-" + "scoped"): keep it verbatim.
       separator =
         change.value.length <= 2 && !/\s/.test(change.value) ? change.value : GAP;
       continue;
@@ -155,7 +119,6 @@ function previewHtml(preview: ChangePreview | null): string {
     </tr>`;
 }
 
-/** The passages that mention this recipient, in document order. */
 function mentionQuotes(
   html: string | null | undefined,
   recipientEmail: string | null | undefined,
@@ -295,9 +258,7 @@ export function renderNotificationEmail(params: {
   actorImage?: string | null;
   previousPublishedContent?: string | null;
   publishedContent?: string | null;
-  /** Which mentions to quote — the recipient's own, not everybody else's. */
   recipientEmail?: string | null;
-  /** The space's `brandColor` preference; anything invalid falls back. */
   brandColor?: string | null;
 }): { subject: string; text: string; html: string } {
   const { notification, actorName, documentTitle, spaceName, documentUrl } = params;
@@ -327,8 +288,6 @@ export function renderNotificationEmail(params: {
     notification.kind === "comment_mention"
   ) {
     const mention = notification.kind === "comment_mention";
-    // Comments are stored as markdown: rendering it first is what turns a
-    // mention into the “@Name” the recipient wrote, not its link syntax.
     const comment = excerpt(
       htmlToPlainText(renderMessageMarkdown(params.commentContent ?? "")),
     );

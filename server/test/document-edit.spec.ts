@@ -119,11 +119,6 @@ describe("Document edit operations", () => {
   });
 
   it("appends without a live room without re-parsing the whole document", async () => {
-    // A compact, multi-block single line: the old non-live path ran a
-    // whole-document generateJSON parse (normalizeHtmlContent) that re-flowed
-    // blocks onto separate lines and — on large append-only logs — OOM'd the
-    // process. Append (`insert $`) must skip that parse, leaving stored blocks
-    // untouched and only tacking the new block on the end.
     const documentId = await createDocument("<p>a</p><p>b</p>");
     const response = await editDocument(documentId, [
       { op: "insert", line: "$", content: "<p>c</p>" },
@@ -136,12 +131,10 @@ describe("Document edit operations", () => {
   it("normalizes compact single-line html for line edits and live reads", async () => {
     const documentId = await createDocument("<h1>Title</h1><p>one</p><p>two</p>");
 
-    // Live read splits compact content into one block per line.
     expect(await readContent(documentId, "?live=true")).toBe(
       "<h1>Title</h1>\n<p>one</p>\n<p>two</p>",
     );
 
-    // Line edits operate on the same normalized structure.
     const response = await editDocument(documentId, [{ op: "delete", range: "2" }]);
     expect(response.status).toBe(200);
     expect(await readContent(documentId)).toBe("<h1>Title</h1>\n<p>two</p>");
@@ -163,7 +156,6 @@ describe("Document edit operations", () => {
     expect(content).toContain("🔴 ROT oder 🟢 GRÜN für die Seite");
     expect(content).toContain("<p> is cool.</p>");
 
-    // A pattern that matches nothing fails loudly instead of pretending success.
     const miss = await editDocument(documentId, [
       { op: "sub", pattern: "does-not-exist-anywhere", replacement: "x" },
     ]);
@@ -214,9 +206,6 @@ describe("Document edit operations", () => {
       expect(response.status, path).toBe(400);
     }
 
-    // The document is untouched, and a key that does not exist still does not
-    // resolve — the flip from 400 to 200 here was the original proof that a
-    // previous request had polluted the server's `Object.prototype`.
     expect(JSON.parse(await readContent(documentId))).toEqual({ a: 1 });
     expect(
       (await editDocument(documentId, [{ op: "unset", path: ".polluted" }])).status,
@@ -272,34 +261,28 @@ describe("Document edit operations", () => {
       ws.addEventListener("error", () => reject(new Error("websocket error")));
     });
 
-    // Join the collaboration room and load the initial state.
     ws.send(wsEncode(WsMsgType.YjsJoin, { documentId }));
     const statePayload = await waitForFrame(WsMsgType.YjsUpdate);
     const clientDoc = new Y.Doc();
     Y.applyUpdate(clientDoc, wsDecodeYjsUpdate(statePayload).update);
 
-    // Concurrent client edit: append a paragraph through the websocket.
     const stateBefore = Y.encodeStateVector(clientDoc);
     const fragment = clientDoc.getXmlFragment("default");
     const paragraph = new Y.XmlElement("paragraph");
     paragraph.insert(0, [new Y.XmlText("from client")]);
     fragment.push([paragraph]);
     ws.send(wsEncodeYjsUpdate(documentId, Y.encodeStateAsUpdate(clientDoc, stateBefore)));
-    // Give the server a moment to apply the websocket update to the room.
     await new Promise((resolve) => setTimeout(resolve, 250));
 
-    // Server-side edit through the edit endpoint; must merge, not overwrite.
     const response = await editDocument(documentId, [
       { op: "replace", range: "2", content: "<p>EDITED</p>" },
     ]);
     expect(response.status).toBe(200);
     expect((await response.json()).live).toBe(true);
 
-    // The edit is broadcast to connected clients as a Yjs update.
     const broadcastPayload = await waitForFrame(WsMsgType.YjsUpdate);
     Y.applyUpdate(clientDoc, wsDecodeYjsUpdate(broadcastPayload).update);
 
-    // The edit carries a presence cursor for "Agent" over the edited blocks.
     const presencePayload = await waitForFrame(WsMsgType.PresenceUpdate);
     const { presence } = JSON.parse(new TextDecoder().decode(presencePayload)) as {
       presence: {
@@ -314,7 +297,6 @@ describe("Document edit operations", () => {
     expect(presence.room).toBe(documentId);
     expect(presence.state.kind).toBe("editor");
     expect(presence.state.selection).not.toBeNull();
-    // The positions must be valid Yjs relative positions in the shared doc.
     const anchor = Y.createRelativePositionFromJSON(presence.state.selection?.anchor);
     const head = Y.createRelativePositionFromJSON(presence.state.selection?.head);
     expect(
@@ -327,8 +309,6 @@ describe("Document edit operations", () => {
     expect(persisted).toContain("from client");
     expect(persisted).not.toContain("<p>one</p>");
 
-    // A live read (?live=true) reflects unsaved collaborative changes, so
-    // line references stay consistent with what edit operations act on.
     const unsavedStateBefore = Y.encodeStateVector(clientDoc);
     const unsaved = new Y.XmlElement("paragraph");
     unsaved.insert(0, [new Y.XmlText("unsaved change")]);
@@ -369,8 +349,6 @@ describe("Document edit operations", () => {
       Y.applyUpdate(clientDoc, wsDecodeYjsUpdate(payload).update);
     }
 
-    // Concurrent client edit through the websocket — the incremental server
-    // append must merge with this, not overwrite it.
     const stateBefore = Y.encodeStateVector(clientDoc);
     const clientPara = new Y.XmlElement("paragraph");
     clientPara.insert(0, [new Y.XmlText("from client")]);
@@ -378,15 +356,12 @@ describe("Document edit operations", () => {
     ws.send(wsEncodeYjsUpdate(documentId, Y.encodeStateAsUpdate(clientDoc, stateBefore)));
     await new Promise((resolve) => setTimeout(resolve, 250));
 
-    // Append via `insert $` — exercises the incremental block-splice fast path.
     const appendRes = await editDocument(documentId, [
       { op: "insert", line: "$", content: "<p>appended</p>" },
     ]);
     expect(appendRes.status).toBe(200);
     expect((await appendRes.json()).live).toBe(true);
 
-    // The append is broadcast as an incremental Yjs update and carries an
-    // Agent presence cursor anchored on the newly inserted block.
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(updates.length).toBeGreaterThan(0);
     for (const payload of updates.splice(0)) {
@@ -394,20 +369,17 @@ describe("Document edit operations", () => {
     }
     expect(presenceFrames.length).toBeGreaterThan(0);
 
-    // Prepend via `insert 1`.
     const prependRes = await editDocument(documentId, [
       { op: "insert", line: "1", content: "<p>prepended</p>" },
     ]);
     expect(prependRes.status).toBe(200);
 
     const persisted = await readContent(documentId);
-    // Merged with the concurrent client edit and preserved original content.
     expect(persisted).toContain("<p>appended</p>");
     expect(persisted).toContain("<p>prepended</p>");
     expect(persisted).toContain("from client");
     expect(persisted).toContain("<h1>Title</h1>");
     expect(persisted).toContain("<p>one</p>");
-    // Ordering: prepend at the very start, append after the original body.
     expect(persisted.indexOf("prepended")).toBeLessThan(persisted.indexOf("Title"));
     expect(persisted.indexOf("<p>one</p>")).toBeLessThan(persisted.indexOf("appended"));
 
@@ -454,7 +426,6 @@ describe("Document edit operations", () => {
     });
 
     ws.send(wsEncodeDocumentFrame(WsMsgType.CanvasJoin, documentId, new Uint8Array(0)));
-    // Presence lives in the document's presence room, which a canvas client joins too.
     ws.send(
       wsEncode(WsMsgType.PresenceJoin, {
         room: documentId,
@@ -464,7 +435,6 @@ describe("Document edit operations", () => {
     );
     while (!joined) await new Promise((resolve) => setTimeout(resolve, 50));
 
-    // Push a new note shape through the edit endpoint while the room is open.
     const response = await editDocument(documentId, [
       {
         op: "push",
@@ -483,7 +453,6 @@ describe("Document edit operations", () => {
     expect(response.status).toBe(200);
     expect((await response.json()).live).toBe(true);
 
-    // The change reaches the joined client as records: the new shape whole, the recolour as one key.
     while (records.length < 2) await new Promise((resolve) => setTimeout(resolve, 50));
     const story = records.find((record) => record.id === "shape-story");
     expect(story?.full).toBe(true);
@@ -503,7 +472,6 @@ describe("Document edit operations", () => {
       persisted.shapes.find((shape: { id: string }) => shape.id === "shape-story").data.text,
     ).toBe("a short story");
 
-    // An "Agent" canvas presence is broadcast, pointing at the changed shapes.
     while (presenceFrames.length < 1)
       await new Promise((resolve) => setTimeout(resolve, 50));
     const { presence } = JSON.parse(
@@ -529,11 +497,6 @@ describe("Document edit operations", () => {
   });
 });
 
-/**
- * In-process, deliberately: pollution lands on the `Object.prototype` of
- * whatever process applies the operation, so only a direct call can assert that
- * nothing leaked. The HTTP spec above covers the 400 the route returns.
- */
 describe("Document edit json paths cannot reach the prototype chain", () => {
   const content = JSON.stringify({ config: { timeout: 10 }, items: [1, 2] });
   const pollutingPaths = [
@@ -546,8 +509,6 @@ describe("Document edit json paths cannot reach the prototype chain", () => {
   ];
 
   it("parses paths without deciding key policy", () => {
-    // `parseJsonPath` stays a pure parser: whether a segment is safe depends on
-    // the operation, so that call belongs where the operation is applied.
     expect(parseJsonPath(".__proto__.polluted")).toEqual(["__proto__", "polluted"]);
     expect(parseJsonPath('.config.timeout["weird key"][2]')).toEqual([
       "config",
@@ -572,25 +533,18 @@ describe("Document edit json paths cannot reach the prototype chain", () => {
       }
     }
 
-    // Nothing landed on the shared prototype.
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(({} as Record<string, unknown>).prototype).toBeUndefined();
     expect(Object.hasOwn(Object.prototype, "polluted")).toBe(false);
   });
 
   it("treats a dangerous key as ordinary data, and lets it be deleted again", () => {
-    // No key denylist: a document may legitimately hold a field named
-    // `prototype` or `constructor`, and a nested `set` value can carry a literal
-    // `__proto__` through JSON regardless. What matters is that such a key is
-    // only ever own data — never a prototype write — and stays removable.
     const stored = '{"__proto__":{"x":1},"prototype":{"status":"draft"},"a":1}';
 
     const written = applyEditOperations(stored, [
       { op: "set", path: ".prototype", value: { status: "done" } },
       { op: "set", path: ".constructor", value: "Foo" },
     ]);
-    // Built via JSON.parse, not a literal: `{__proto__: …}` in source sets the
-    // prototype instead of defining the key we mean to assert on.
     expect(JSON.parse(written)).toEqual(
       JSON.parse(
         '{"__proto__":{"x":1},"prototype":{"status":"done"},"constructor":"Foo","a":1}',
@@ -604,13 +558,6 @@ describe("Document edit json paths cannot reach the prototype chain", () => {
   });
 
   it("does not observe inherited keys on an operable path", () => {
-    // A prototype key from any other source must not look like document data:
-    // `unset` may only delete own properties, and `push` may only append to an
-    // own array.
-    //
-    // Defined non-enumerable on purpose: a plain assignment would put an
-    // enumerable key on `Object.prototype`, which every `for...in` in this
-    // process would then walk.
     const proto = Object.prototype as unknown as Record<string, unknown>;
     Object.defineProperty(Object.prototype, "inheritedKey", {
       value: ["from prototype"],

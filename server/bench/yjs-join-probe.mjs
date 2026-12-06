@@ -1,5 +1,3 @@
-// Probe the Yjs-join path: how long from YjsJoin to receiving the doc state,
-// and whether the event loop is blocked meanwhile.
 const HOST = process.env.HOST ?? "127.0.0.1:8080";
 const SPACE = process.env.SPACE ?? "8624ada5-822e-479a-8202-f7a656e9d8ee";
 const DOC = process.env.DOC ?? "doc_5bdef611-6543-4de0-b6c2-531400849e07";
@@ -60,8 +58,6 @@ ws.onmessage = (e) => {
 ws.onclose = (e) => log(`WS closed code=${e.code}`);
 ws.onerror = () => log("WS error");
 
-// Liveness pinger: send a presence update every 500ms; if the server is blocked,
-// we'll see no responses and know when it recovers.
 setInterval(() => {
   if (ws.readyState === 1) {
     try {

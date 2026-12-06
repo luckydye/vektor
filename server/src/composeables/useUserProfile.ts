@@ -12,8 +12,6 @@ type UserProfile = {
   image?: string | null | undefined;
 };
 
-// Browser islands share the session profile. SSR must not retain either the
-// authenticated user or an in-flight session lookup in the server module graph.
 const [browserUser, setBrowserUser] = createSignal<UserProfile>();
 let browserLoading = false;
 
@@ -33,12 +31,8 @@ async function loadUserSession(): Promise<void> {
 }
 
 export function useUserProfile(): Accessor<UserProfile | undefined> {
-  // An empty accessor on the server, not the shared one: the module-level
-  // signal is a browser cache, and a server render must never retain a user.
   if (typeof window === "undefined") return () => undefined;
 
-  // A plain boolean rather than a signal — nothing reads it reactively, it only
-  // stops a second island kicking off the same session lookup.
   if (!browserLoading) {
     browserLoading = true;
     void loadUserSession();

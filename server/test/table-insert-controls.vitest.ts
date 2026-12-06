@@ -2,11 +2,6 @@ import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * The controls append at the end of the table regardless of where the caret
- * sits — that is the whole point of them next to the toolbar's insert-here
- * commands. Their placement needs layout, so only the commands are covered.
- */
 
 let editor: Editor | null = null;
 

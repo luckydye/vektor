@@ -32,15 +32,8 @@ export type CollaborationPresenceProfile<TState> = {
   state: TState | null;
 };
 
-// Module scope: the composable holds a shared ref and installs no lifecycle
-// hooks, so presenceColor() below can read it outside a component context.
 const { cursorColorOverride } = useCanvasCursorColor();
 
-/**
- * The local user's presence color: the explicit cursor-color preference when
- * set, otherwise the automatic avatar-derived color. Shared by canvas and
- * editor presence so a user shows up in one consistent color everywhere.
- */
 function presenceColor(user: { id: string }): string {
   return cursorColorOverride() ?? getAvatarColor(user.id);
 }
@@ -48,24 +41,10 @@ function presenceColor(user: { id: string }): string {
 export type CollaborationSession<TPresenceState = unknown> = ReturnType<
   typeof useCollaboration<TPresenceState>
 >;
-/**
- * The session for the subtree below a provider.
- *
- * The module-level fallback exists because `useActiveCollaboration` is read
- * from places that sit outside the provider — the canvas host among them —
- * and those need the current session without one.
- */
 export const CollaborationContext = createContext<CollaborationSession | null>(null);
 const [activeCollaboration, setActiveCollaboration] =
   createSignal<CollaborationSession | null>(null);
 
-/**
- * Reports a join failure that nothing else is waiting on, to the console and to
- * the user. An abandoned join is neither: the caller left the room on purpose.
- *
- * Callers that surface the failure themselves — a toast of their own, or an
- * error painted into the view — must not route it through here.
- */
 export function reportJoinFailure(error: unknown): void {
   if (error instanceof CollaborationJoinAbandoned) return;
   console.error("Could not join the collaboration room", error);
@@ -73,9 +52,7 @@ export function reportJoinFailure(error: unknown): void {
   useToast().error(`Could not sync this document: ${reason}`);
 }
 
-/** Budget for the server's first state frame, counted only while connected. */
 const SYNC_TIMEOUT_MS = 20_000;
-/** Ceiling for the whole wait, so a socket that never opens still reports. */
 const SYNC_OFFLINE_TIMEOUT_MS = 60_000;
 const SYNC_WATCHDOG_INTERVAL_MS = 500;
 
@@ -108,8 +85,6 @@ function hasActiveClientIdLease(clientId: string) {
   );
 }
 
-// Best effort: if the write fails, presence still works but duplicate-window
-// detection may not.
 function writeClientIdLease(clientId: string) {
   writeStored(clientIdLeaseKey(clientId), {
     owner: pageInstanceId,
@@ -119,7 +94,6 @@ function writeClientIdLease(clientId: string) {
 
 function releaseClientIdLease(clientId: string) {
   const lease = readStored<{ owner?: string }>(clientIdLeaseKey(clientId));
-  // Only ever drop our own lease: another window's is still live.
   if (lease?.owner === pageInstanceId) removeStored(clientIdLeaseKey(clientId));
 }
 
@@ -133,13 +107,6 @@ function startClientIdHeartbeat(clientId: string) {
   window.addEventListener("beforeunload", () => releaseClientIdLease(clientId));
 }
 
-/**
- * This tab's client ID, reused across reloads but never across tabs.
- *
- * `session` is load-bearing, not a default: two tabs sharing one client ID is
- * exactly the duplicate-presence case the lease below exists to detect. The ID
- * must die with the tab, so it can never live in `local`.
- */
 const CLIENT_ID_SESSION = { ...storedText, area: "session" as const };
 
 function getBrowserClientId() {
@@ -161,13 +128,6 @@ function getBrowserClientId() {
 
 export const browserClientId = getBrowserClientId();
 
-/**
- * Publishes a session as the active one.
- *
- * Callers still wrap their subtree in `CollaborationContext.Provider`; this
- * registers the same session for readers outside it and clears the
- * registration on disposal.
- */
 export function provideCollaboration<TPresenceState>(
   collaboration: CollaborationSession<TPresenceState>,
 ) {
@@ -186,24 +146,12 @@ export function useActiveCollaboration(): Accessor<CollaborationSession | null> 
   return injected ? () => injected : activeCollaboration;
 }
 
-/**
- * A collaboration session.
- *
- * Usable from a component, where it cleans itself up on disposal, and from
- * outside one, where the caller owns `dispose()`. The canvas needs the second
- * form: its inline document editor is a plain custom element that would
- * otherwise leak its room membership and its `pagehide`/`beforeunload`
- * listeners.
- */
 export function useCollaboration<TPresenceState>(options: {
   spaceId: string;
   documentId: Accessor<string | undefined>;
   presenceRoomId?: Accessor<string | undefined>;
 }) {
   const { spaceId, documentId } = options;
-  // Watchers created outside a component are never stopped on their own. The
-  // scope collects them so `dispose()` can, and it is inert for the component
-  // callers, whose `onUnmounted` runs `dispose()` for them.
   const presenceRoomId = options.presenceRoomId ?? documentId;
   const user = useUserProfile();
   const { appearance } = useCosmetics();
@@ -234,13 +182,6 @@ export function useCollaboration<TPresenceState>(options: {
   let cancelSyncWait: (() => void) | null = null;
   let resetInFlight: Promise<void> | null = null;
 
-  /**
-   * Waits for the server's first state frame, or for the server to refuse the
-   * room. Gives up after `SYNC_TIMEOUT_MS` of *connected* time: the join is
-   * replayed on the next open, so a socket that is down is not a document that
-   * will never sync. Both budgets are counted in watchdog ticks, which a
-   * background tab throttles, so they are floors rather than wall-clock.
-   */
   function waitForInitialSync(
     onJoin: (onSynced: () => void, onFailed: (error: Error) => void) => void,
   ): Promise<void> {
@@ -249,8 +190,6 @@ export function useCollaboration<TPresenceState>(options: {
       let connectedMs = 0;
       let settled = false;
 
-      // The four outcomes race — synced, refused, timed out, abandoned — and
-      // whichever lands first owns the watchdog and the promise.
       function settle(error: Error | null): void {
         if (settled) return;
         settled = true;
@@ -291,16 +230,12 @@ export function useCollaboration<TPresenceState>(options: {
       const pending = waitForInitialSync((onSynced, onFailed) => {
         const onReset = () => {
           const reset = new CollaborationResetRequired();
-          // Before the first state frame, let the awaiting join own the retry.
           if (cancelSyncWait) {
             onFailed(reset);
             return;
           }
           if (resetInFlight) return;
 
-          // A later socket reconnect has no caller awaiting `joinUntilReady`.
-          // Replace the stale Y.Doc here and restore the room membership that
-          // was active before the transient server generation disappeared.
           const restorePresence = presenceRequested;
           leave();
           resetInFlight = joinUntilReady()
@@ -314,7 +249,6 @@ export function useCollaboration<TPresenceState>(options: {
               resetInFlight = null;
             });
         };
-        // Returns a cleanup function that disconnects from the Y.js room.
         leaveYjsRoom = api.joinYjsRoom(
           spaceId,
           currentDocumentId,
@@ -324,10 +258,6 @@ export function useCollaboration<TPresenceState>(options: {
           onReset,
         );
       });
-      // A join that failed still holds the room and a document that never
-      // synced, and rejoining an already-held room resolves against that stale
-      // copy. Dropping both makes a retry a real join instead of a replay of
-      // this rejection.
       yjsReady = pending.catch((error: unknown) => {
         if (
           !(error instanceof CollaborationJoinAbandoned) &&
@@ -462,8 +392,6 @@ export function useCollaboration<TPresenceState>(options: {
 
   function leave() {
     clearPresence();
-    // The room this join was waiting on is being dropped, so nothing will ever
-    // answer it; left alone the watchdog would report that as a sync failure.
     cancelSyncWait?.();
     cancelSyncWait = null;
     leaveYjsRoom?.();
@@ -481,18 +409,11 @@ export function useCollaboration<TPresenceState>(options: {
   createEffect(
     on(documentId, (currentDocumentId, previousDocumentId) => {
       if (currentDocumentId === previousDocumentId) return;
-      // Consumers rejoin from their own effect on the same id, and the order
-      // of the two is not guaranteed. Once the session already holds the room
-      // for this id, leaving would drop that membership and swap in an empty
-      // document that nothing rejoins.
       if (joinedDocumentId === currentDocumentId) return;
       leave();
     }),
   );
 
-  // The presence `user` (and its color) is only sent on join, so re-announce
-  // when the cursor-color preference changes to broadcast the new color to
-  // peers in both editor and canvas rooms.
   function handleCursorColorPreferenceChange() {
     syncRoomPresenceProfiles();
     if (!presenceHandle) return;
@@ -515,8 +436,6 @@ export function useCollaboration<TPresenceState>(options: {
     leave();
   }
 
-  // Solid's owner handles this: inside a component or a `createRoot`, cleanup
-  // runs on disposal, and the canvas host owns its own root.
   onCleanup(dispose);
 
   return {

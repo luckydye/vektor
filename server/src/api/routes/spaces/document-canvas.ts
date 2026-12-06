@@ -33,7 +33,6 @@ import { documentIsReadonly } from "#documents/types.ts";
 import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
 import { showAgentOnCanvas } from "#realtime/yjsRooms.ts";
 
-/** The canvas document and the caller, checked for `permission` on it. */
 export async function canvasRequest(context: ApiContext, permission: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const id = requireParam(context.var.params, "documentId");
@@ -63,21 +62,11 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
     store,
     document,
     auth,
-    /** The whole canvas; describe and render hold every object, as they did before. */
     snapshot: async () =>
       (await readCanvasSnapshot(store, id)) as unknown as StoredSnapshot,
   };
 }
 
-/**
- * Read a canvas as elements
- *
- * The live canvas as flat elements addressed by id, positioned relative to the
- * frame each sits in: the representation the agent tools edit.
- *
- * @tag Documents
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { snapshot } = await canvasRequest(context, Permission.VIEWER);
@@ -113,17 +102,6 @@ function parseLoadQuery(body: Record<string, unknown>): CanvasLoadQuery {
   return query;
 }
 
-/**
- * Load canvas objects
- *
- * Streams `application/vnd.vektor.canvas` records: the objects in `view`, the
- * named `ids`, every record after `since` in `epoch` (409 when that cannot be
- * answered), or everything for an empty query.
- *
- * @tag Documents
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { store, id } = await canvasRequest(context, Permission.VIEWER);
@@ -154,17 +132,6 @@ export const POST: ApiRouteHandler = (context) =>
     });
   }, "Failed to load canvas");
 
-/**
- * Edit a canvas by element
- *
- * Applies add, update, delete, front, back and diagram operations as the
- * server's writes, and reports warnings about the resulting layout. Returns
- * once the edit is durable.
- *
- * @tag Documents
- * @jobToken
- * @body
- */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { spaceId, id, document, snapshot } = await canvasRequest(

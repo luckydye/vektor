@@ -1,10 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/runners
- *
- * GET: the space's runners (docs/runners.md), and the caller's nodes
- * POST: register one; its secret is in this answer only
- */
-
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { nodeRegistry } from "#agent/nodes/registry.ts";
@@ -21,11 +14,6 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { createSpaceRunner, listSpaceRunners } from "#db/space/runners.ts";
 
-/**
- * List the space's runners and the caller's nodes
- *
- * @tag Jobs
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -44,15 +32,6 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list runners");
 
-/**
- * Register a job runner
- *
- * The answer carries the secret the server sends the runner as a bearer
- * token; it is not shown again.
- *
- * @tag Jobs
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

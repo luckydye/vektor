@@ -1,7 +1,3 @@
-// Minimal column-major 4x4 matrix / vec3 helpers for the model preview.
-// Column-major to match WGSL's mat4x4<f32> memory layout, so a Float32Array
-// built here can be uploaded to a uniform buffer without transposing.
-
 export type Mat4 = Float32Array;
 export type Vec3 = [number, number, number];
 
@@ -28,7 +24,6 @@ export function multiply(a: Mat4, b: Mat4): Mat4 {
   return out;
 }
 
-// Right-handed perspective with a [0,1] depth range (WebGPU clip space).
 export function perspective(
   fovYRad: number,
   aspect: number,
@@ -113,7 +108,6 @@ export function rotationX(rad: number): Mat4 {
   return m;
 }
 
-// Transforms a point by a 4x4 matrix (assumes w = 1), writing into `out`.
 export function transformPoint(
   m: Mat4,
   x: number,
@@ -127,7 +121,6 @@ export function transformPoint(
   return out;
 }
 
-// Compose a TRS transform (translation, quaternion rotation, scale).
 export function composeTRS(
   t: [number, number, number],
   q: [number, number, number, number],

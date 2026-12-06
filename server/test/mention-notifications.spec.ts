@@ -1,15 +1,3 @@
-/**
- * The mention fan-out at the level the bug lived: rows in the outbox.
- *
- * Issue #136 — a mention inside a comment notified nobody, because the comment
- * fan-out computed its mentions from the published document instead of the
- * comment. What the mails look like is `notification-email.spec.ts`; what this
- * spec pins down is who gets queued at all.
- *
- * The space database is read from this process, so the server runs file-backed:
- * an in-memory one would live only inside the child.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { invoke } from "#core/client.ts";
 import { deleteSpace } from "#db/space/spaces.ts";
@@ -30,9 +18,7 @@ const apiRequest = createSessionApiRequest(BASE_URL);
 
 let serverProcess: TestServerProcess;
 let author: TestUserSession;
-/** Mentioned in a comment only — never a contributor, never in the thread. */
 let commentReader: TestUserSession;
-/** Mentioned in the document body only. */
 let documentReader: TestUserSession;
 let spaceId: string;
 let documentId: string;
@@ -159,7 +145,6 @@ describe("Mention notifications", () => {
     const rows = (await outbox()).filter((row) => row.sourceId === commentId);
 
     expect(kindsFor(rows, commentReader)).toEqual(["comment_mention"]);
-    // The author caused the event, so nothing is queued back to them.
     expect(kindsFor(rows, author)).toEqual([]);
   });
 
@@ -170,7 +155,6 @@ describe("Mention notifications", () => {
 
     expect(kindsFor(await outbox(), documentReader)).toEqual(["document_mention"]);
 
-    // The same mention, carried into a second publish, is not news again.
     await publish(
       `<p>The locale is request-scoped, finally.</p><p>Owner: ${mentionHtml(documentReader)} signs off.</p>`,
     );

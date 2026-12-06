@@ -1,10 +1,4 @@
-/**
- * The `.vcanvas` wire format: varints, tagged values, records and stroke
- * points. One codec for the stored file, the load response and the live op
- * frame (see docs/canvas-format.md, File layout).
- */
-
-export const MAGIC = new Uint8Array([0x56, 0x43, 0x4e, 0x56]); // "VCNV"
+export const MAGIC = new Uint8Array([0x56, 0x43, 0x4e, 0x56]);
 export const FORMAT_VERSION = 1;
 export const PREAMBLE_BYTES = MAGIC.length + 1;
 
@@ -19,7 +13,6 @@ export const RecordKind = {
 
 export type RecordKind = (typeof RecordKind)[keyof typeof RecordKind];
 
-/** World-space AABB as `[x0, y0, x1, y1]`. */
 export type BBox = [number, number, number, number];
 
 export type JsonValue =
@@ -30,7 +23,6 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-/** A property value: `null` removes the key. */
 export type PropertyValue =
   | null
   | boolean
@@ -40,7 +32,6 @@ export type PropertyValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-/** Writes of one timestamp: `(counter, writer)`; `writer` is 16 hex digits of a u64. */
 export interface PropertyGroup {
   counter: number;
   writer: string;
@@ -49,15 +40,12 @@ export interface PropertyGroup {
 
 export interface ObjectRecord {
   id: string;
-  /** 0 from a client, the server's order otherwise; in a base, the covered `seq`. */
   seq: number;
   bbox: BBox;
   refs: string[];
   deleted: boolean;
-  /** The record holds every property and the whole body. */
   full: boolean;
   groups: PropertyGroup[];
-  /** A Yjs update for the body, empty for none. */
   body: Uint8Array;
 }
 
@@ -88,7 +76,6 @@ const textDecoder = new TextDecoder();
 
 const TWO_POW_32 = 2 ** 32;
 
-/** A growable little-endian byte buffer. */
 export class ByteWriter {
   bytes = new Uint8Array(256);
   view = new DataView(this.bytes.buffer);
@@ -115,7 +102,6 @@ export class ByteWriter {
     this.length += 4;
   }
 
-  /** A u64 from a safe integer. */
   u64(value: number): void {
     if (!Number.isSafeInteger(value) || value < 0) {
       throw new Error(`Not a u64: ${value}`);
@@ -144,7 +130,6 @@ export class ByteWriter {
     this.length += 8;
   }
 
-  /** Unsigned LEB128 of a safe non-negative integer. */
   varint(value: number): void {
     if (!Number.isSafeInteger(value) || value < 0) {
       throw new Error(`Not a varint: ${value}`);
@@ -276,7 +261,6 @@ export class ByteReader {
   }
 }
 
-/** Reads a varint at `offset` of `bytes`, or null when the bytes end first. */
 export function peekVarint(
   bytes: Uint8Array,
   offset: number,
@@ -303,7 +287,6 @@ export function preamble(): Uint8Array {
   return writer.finish();
 }
 
-/** Asserts `bytes` start with the preamble this build reads. */
 export function assertPreamble(bytes: Uint8Array): void {
   for (let i = 0; i < MAGIC.length; i++) {
     if (bytes[i] !== MAGIC[i]) throw new Error("Not a canvas file");
@@ -313,7 +296,6 @@ export function assertPreamble(bytes: Uint8Array): void {
   }
 }
 
-/** `kind | length | payload`. */
 export function writeRecord(
   writer: ByteWriter,
   kind: RecordKind,
@@ -330,7 +312,6 @@ export function encodeRecord(kind: RecordKind, payload: Uint8Array): Uint8Array 
   return writer.finish();
 }
 
-/** The payload of the record whose bytes are `record`. */
 export function recordPayload(record: Uint8Array): Uint8Array {
   const reader = new ByteReader(record);
   reader.u8();
@@ -342,7 +323,6 @@ export interface RawRecord {
   payload: Uint8Array;
 }
 
-/** Every record in `bytes`, which holds whole records and no preamble. */
 export function* readRecords(bytes: Uint8Array): Generator<RawRecord> {
   const reader = new ByteReader(bytes);
   while (!reader.done) {
@@ -401,7 +381,6 @@ function readWriter(reader: ByteReader): string {
   return reader.bigU64().toString(16).padStart(16, "0");
 }
 
-/** Narrows to f32, rounding outward so the box still contains the f64 one. */
 export function outwardBBox(bbox: BBox): BBox {
   const down = (value: number) => {
     const narrow = Math.fround(value);
@@ -489,7 +468,6 @@ export function decodeObjectPayload(payload: Uint8Array): ObjectRecord {
   };
 }
 
-/** Rewrites the `seq` of an encoded object payload without decoding the rest. */
 export function withSeq(payload: Uint8Array, seq: number): Uint8Array {
   const reader = new ByteReader(payload);
   reader.string();
@@ -502,7 +480,6 @@ export function withSeq(payload: Uint8Array, seq: number): Uint8Array {
   return writer.finish();
 }
 
-/** The leading fields of an object payload: what an index needs, and no values. */
 export interface ObjectSummary {
   id: string;
   seq: number;
@@ -530,7 +507,6 @@ export function decodeObjectSummary(payload: Uint8Array): ObjectSummary {
   };
 }
 
-/** Fixed width, so the offsets it holds do not depend on their own length. */
 export const HEADER_PAYLOAD_BYTES = 4 + 8 + 16 + 6 * 8;
 
 export function encodeHeaderPayload(header: BaseHeader): Uint8Array {
@@ -554,7 +530,6 @@ export function decodeHeaderPayload(payload: Uint8Array): BaseHeader {
   return { count, coveredSeq, bounds, index: span(), ids: span(), refs: span() };
 }
 
-/** Bytes of the header record, `kind | length | payload`, at the start of a base after the preamble. */
 export const HEADER_RECORD_BYTES = 1 + 1 + HEADER_PAYLOAD_BYTES;
 
 export function encodeCursorRecord(epoch: string): Uint8Array {
@@ -573,10 +548,8 @@ export interface StrokePoint {
   width: number;
 }
 
-/** Points per world unit. */
 const POINT_SCALE = 64;
 
-/** Quantized to 1/64 world unit; deltas between quantized points, so errors do not add up. */
 export function encodePoints(points: readonly StrokePoint[]): Uint8Array {
   const writer = new ByteWriter();
   writer.varint(points.length);

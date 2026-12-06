@@ -61,8 +61,6 @@ export function WorkflowEditorOverlay(props: Props) {
         try {
           await collaboration.joinUntilReady();
         } catch (error) {
-          // Presence in a room that never synced would announce an editor
-          // showing nothing, so it stays behind the join.
           reportJoinFailure(error);
           return;
         }

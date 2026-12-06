@@ -23,9 +23,6 @@ const HOST = "https://vektor.example.com";
 const SPACE_ID = "space-test-1";
 const TMP = "/tmp/vektor-cli-spec";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 function mockFetch(
   handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
@@ -63,7 +60,6 @@ beforeEach(() => {
   mkdirSync(TMP, { recursive: true });
   process.env.VEKTOR_HOST = HOST;
   process.env.VEKTOR_SPACE_ID = SPACE_ID;
-  // Keep the developer's real ~/.config/vektor/config.json out of the tests.
   process.env.XDG_CONFIG_HOME = join(TMP, "config");
   delete process.env.VEKTOR_ACCESS_TOKEN;
 });
@@ -74,9 +70,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// ---------------------------------------------------------------------------
-// upload — toAbsoluteUrl
-// ---------------------------------------------------------------------------
 
 describe("toAbsoluteUrl", () => {
   test("prepends host to a relative path", () => {
@@ -97,9 +90,6 @@ describe("toAbsoluteUrl", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// upload — commandUploadFile
-// ---------------------------------------------------------------------------
 
 describe("commandUploadFile", () => {
   test("outputs the absolute URL in plain mode", async () => {
@@ -148,9 +138,6 @@ describe("commandUploadFile", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// category — slug-first output
-// ---------------------------------------------------------------------------
 
 const CATEGORY = { id: "cat_abc123", name: "Engineering", slug: "engineering", order: 0 };
 
@@ -217,9 +204,6 @@ describe("commandCategoryRm", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// vektor write — markdown create path
-// ---------------------------------------------------------------------------
 
 describe("commandCreate (vektor write --slug <slug>)", () => {
   test("sends contentType:text/markdown so the server converts content to HTML before storing", async () => {
@@ -413,9 +397,6 @@ describe("commandCreate (vektor write --slug <slug>)", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// vektor set — property and metadata patches
-// ---------------------------------------------------------------------------
 
 describe("commandSet", () => {
   const DOC_ID = "doc-set-test";
@@ -524,9 +505,6 @@ describe("loginErrorMessage", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// stored config — ~/.config/vektor/config.json
-// ---------------------------------------------------------------------------
 
 describe("stored config", () => {
   beforeEach(() => {
@@ -568,7 +546,6 @@ describe("stored config", () => {
       return Response.json([]);
     });
 
-    // A token is only checked in the space its caller names, so there is nothing to discover.
     await expect(resolveConfig()).rejects.toThrow("Set VEKTOR_SPACE_ID");
     expect(requested).toBe(false);
   });

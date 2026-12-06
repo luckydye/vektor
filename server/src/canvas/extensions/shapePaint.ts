@@ -1,9 +1,3 @@
-/**
- * Helpers the built-in painters share: boxes and text placed in a shape's own
- * rotated frame, and the rich-text editor's stylesheet as a layout theme, so a
- * painted shape matches the live `<rich-text-editor>` mounted while editing.
- */
-
 import { remembered } from "#canvas/render/lru.ts";
 import type { ScreenQuad } from "#canvas/render/primitives.ts";
 import type { RichTextTheme } from "#canvas/render/richText.ts";
@@ -14,7 +8,6 @@ import type { CanvasPaintHelpers, CanvasShape } from "#canvas/runtime/extensionA
 import { pointOnRotatedShape } from "#canvas/runtime/geometry.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
 
-/** `.tiptap` in `rich-text-editor.ts` at a given font size. */
 export function editorTheme(size: number, color: string): RichTextTheme {
   return {
     size,
@@ -52,7 +45,6 @@ export function shapeTextLayout(
   return richTextLayout(shapeMarkdownHtml(shape), theme, width, invalidate);
 }
 
-/** A placement for content whose top-left sits at `local` inside the shape. */
 export function shapePlacement(
   shape: CanvasShape,
   helpers: Pick<CanvasPaintHelpers, "scale" | "dx" | "dy">,
@@ -71,7 +63,6 @@ export function shapePlacement(
   };
 }
 
-/** A box at `x, y` in the shape's own frame, as a screen quad. */
 export function shapeQuad(
   shape: CanvasShape,
   helpers: Pick<CanvasPaintHelpers, "scale" | "dx" | "dy">,

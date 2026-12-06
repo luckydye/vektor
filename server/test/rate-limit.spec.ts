@@ -12,7 +12,6 @@ import {
 } from "#api/rateLimit.ts";
 import { createJobToken } from "#jobs/jobToken.ts";
 
-/** A clock the test drives, so no spec waits on a real window. */
 function fixedClock(start = 1_000_000) {
   let now = start;
   return {
@@ -65,7 +64,7 @@ describe("RateLimiter", () => {
     const limiter = new RateLimiter({ now: clock.now });
 
     for (let i = 0; i < RULE.max; i++) limiter.check("ip:a", RULE);
-    clock.advance(900); // 100ms left: rounding down would invite an instant retry.
+    clock.advance(900);
 
     expect(limiter.check("ip:a", RULE).retryAfterSeconds).toBe(1);
   });
@@ -186,8 +185,6 @@ describe("ruleForRoute", () => {
     const anonymous = ruleForRoute(uploads, "GET");
     const signedIn = ruleForRoute(uploads, "GET", false, true);
 
-    // A stranger enumerating a space stays bounded; a signed-in client reading
-    // a file in ranges does not, since that is ordinary use and not abuse.
     expect(anonymous.max).toBe(300);
     expect(signedIn.max).toBeGreaterThan(anonymous.max);
     expect(signedIn.windowMs).toBe(anonymous.windowMs);
@@ -262,7 +259,7 @@ describe("checkRateLimit", () => {
     const decision = checkRateLimit(request, limiter);
     expect(decision).toMatchObject({ allowed: false, blocked: true });
     expect(decision?.retryAfterSeconds).toBeGreaterThan(0);
-    expect(limiter.size()).toBe(0); // blocked callers cost nothing to track
+    expect(limiter.size()).toBe(0);
 
     expect(checkRateLimit({ ...request, ip: "5.5.5.5" }, limiter)).toMatchObject({
       allowed: true,
@@ -276,7 +273,6 @@ describe("checkRateLimit", () => {
     expect(
       checkRateLimit({ ...request, userId: "abusive" }, new RateLimiter()),
     ).toMatchObject({ allowed: false, blocked: true });
-    // The same address, someone else: untouched.
     expect(
       checkRateLimit({ ...request, userId: "innocent" }, new RateLimiter()),
     ).toMatchObject({ allowed: true, blocked: false });
@@ -293,7 +289,6 @@ describe("checkRateLimit", () => {
 
     const { max } = ruleForRoute(run.pattern, run.method, false, true);
 
-    // The regression: an unvalidated credential used to key a window of its own.
     for (let i = 0; i < max; i++) {
       expect(checkRateLimit({ ...run, jobToken: `junk-${i}` }, limiter)?.allowed).toBe(
         true,
@@ -326,7 +321,6 @@ describe("checkRateLimit", () => {
       method: "POST",
     };
 
-    // More ordinary requests than jobs/run allows, all well inside the default.
     for (let i = 0; i < 40; i++)
       expect(checkRateLimit(request, limiter)?.allowed).toBe(true);
 
@@ -336,7 +330,6 @@ describe("checkRateLimit", () => {
   it("counts space creation against one window for the whole instance", () => {
     const limiter = new RateLimiter();
     const create = { ...request, pattern: "/api/v1/spaces", method: "POST" };
-    // A fresh account is a caller key away, so the ceiling has to be shared.
     const other = { ...create, ip: "9.9.9.9", userId: "someone-else" };
 
     for (let i = 0; i < 10; i++) {
@@ -345,7 +338,6 @@ describe("checkRateLimit", () => {
     expect(checkRateLimit(create, limiter)).toMatchObject({ allowed: false });
     expect(checkRateLimit(other, limiter)).toMatchObject({ allowed: false });
 
-    // Only that route: listing spaces is untouched by a full creation window.
     expect(checkRateLimit({ ...create, method: "GET" }, limiter)).toMatchObject({
       allowed: true,
     });
@@ -380,8 +372,6 @@ describe("checkRateLimit", () => {
       method: "POST",
     };
 
-    // The rebuild rule holds its window for an hour; the default one must still
-    // reset a minute later.
     expect(checkRateLimit(rebuild, limiter)?.allowed).toBe(true);
     expect(checkRateLimit(request, limiter)).toMatchObject({
       allowed: true,
@@ -400,7 +390,6 @@ describe("checkRateLimit", () => {
     const run = {
       pattern: "/api/v1/spaces/[spaceId]/jobs/run",
       method: "POST",
-      // Jobs reach the API over loopback, so every one of them shares this ip.
       ip: "127.0.0.1",
       spaceId,
     };
@@ -410,7 +399,6 @@ describe("checkRateLimit", () => {
     const decision = checkRateLimit({ ...run, jobToken: first }, limiter);
     expect(decision?.key.startsWith("job:")).toBe(true);
 
-    // A second run, and an ordinary caller from the same address, are untouched.
     for (let i = 0; i < 60; i++) {
       expect(checkRateLimit({ ...run, jobToken: first }, limiter)?.allowed).toBe(true);
     }
@@ -448,7 +436,6 @@ describe("checkRateLimit", () => {
       jobToken: `${Date.now()}.-.${"0".repeat(64)}`,
     };
 
-    // Falls back to the address, rather than minting a window per invention.
     expect(checkRateLimit(forged, limiter)).toMatchObject({ key: "ip:1.2.3.4" });
     expect(
       checkRateLimit(

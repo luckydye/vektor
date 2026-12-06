@@ -1,5 +1,3 @@
-/** Series compaction and pruning run inside the core; this is the space-work adapter. */
-
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { SpaceWork } from "#platform/spaceWork.ts";

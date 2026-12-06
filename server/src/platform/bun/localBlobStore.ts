@@ -28,15 +28,6 @@ import {
   type StoredUpload,
 } from "#files/storage.ts";
 
-/**
- * A filesystem stand-in for an object store's entity tag.
- *
- * The inode is in it because mtime and size alone are not enough: two writes in
- * the same millisecond that happen to produce the same length would otherwise
- * be indistinguishable, and a conditional write would accept a stale tag.
- * {@link LocalBlobStore.putConditional} renames into place, so a new
- * version always lands on a new inode.
- */
 function fileEtag(info: Stats): string {
   const parts = [info.size, Math.floor(info.mtimeMs), info.ino];
   return `"${parts.map((part) => part.toString(36)).join("-")}"`;
@@ -47,7 +38,6 @@ class LocalBlobStore implements BlobStore {
 
   constructor(readonly root: string) {}
 
-  /** Where a key lives, or null when it would land outside the space. */
   resolvePath(spaceId: string, key: string): string | null {
     const contained = containedKey(spaceId, key);
     return contained ? join(this.root, contained) : null;
@@ -64,22 +54,12 @@ class LocalBlobStore implements BlobStore {
     _contentType?: string,
   ): Promise<string> {
     const filePath = this.resolvePath(spaceId, key);
-    // A write is the one caller that must not fail quietly: silently storing
-    // nothing would report a URL that serves 404 forever.
     if (!filePath) throw new Error(`Refusing to write outside the space: ${key}`);
     await mkdir(dirname(filePath), { recursive: true });
     await writeFile(filePath, buffer);
     return this.url(spaceId, key);
   }
 
-  /**
-   * Emulated with a serialized check-then-rename.
-   *
-   * The lock is per process, which is the whole scope this adapter serves: a
-   * local filesystem backs one node, and two of them sharing a directory is not
-   * a supported deployment. Create-if-absent needs no lock at all — `wx` is
-   * atomic in the kernel.
-   */
   async putConditional(
     spaceId: string,
     key: string,
@@ -111,8 +91,6 @@ class LocalBlobStore implements BlobStore {
       const current = await this.stat(spaceId, key);
       if (!current || current.etag !== condition.ifMatch) return { ok: false };
 
-      // Renamed rather than overwritten so the new version lands on its own
-      // inode, which is what makes the entity tag change every time.
       const stagingPath = join(dirname(filePath), `.${randomUUID()}.tmp`);
       try {
         await writeFile(stagingPath, buffer);
@@ -127,7 +105,6 @@ class LocalBlobStore implements BlobStore {
     });
   }
 
-  /** Run `work` with no other conditional write to `filePath` interleaved. */
   serialize<T>(filePath: string, work: () => Promise<T>): Promise<T> {
     const previous = this.locks.get(filePath) ?? Promise.resolve();
     const next = previous.then(work, work);
@@ -167,9 +144,6 @@ class LocalBlobStore implements BlobStore {
       const digest = hash.digest("hex");
       const key = `${digest.slice(0, 2)}/${digest}.${extension}`;
       const filePath = this.resolvePath(spaceId, key);
-      // The digest cannot escape the space, so only a hostile `extension` could
-      // — and a write that would land outside must fail rather than report a
-      // URL for bytes nobody can serve.
       if (!filePath) throw new Error(`Refusing to write outside the space: ${key}`);
       await mkdir(dirname(filePath), { recursive: true });
       await rename(stagingPath, filePath);
@@ -220,8 +194,6 @@ class LocalBlobStore implements BlobStore {
     if (!filePath) return null;
     try {
       const info = await stat(filePath);
-      // A directory is not a stored object, and answering with its size would
-      // send a caller on to request bytes that do not exist.
       if (!info.isFile()) return null;
       return { size: info.size, updatedAt: info.mtime, etag: fileEtag(info) };
     } catch {
@@ -236,8 +208,6 @@ class LocalBlobStore implements BlobStore {
   ): Promise<ReadableStream<Uint8Array> | null> {
     const filePath = this.resolvePath(spaceId, key);
     if (!filePath) return null;
-    // `createReadStream` does not reject a missing file — it emits on the
-    // stream, which by then is already the response body. Ask first.
     if (!(await this.stat(spaceId, key))) return null;
     const stream = range
       ? createReadStream(filePath, { start: range.start, end: range.end })
@@ -263,8 +233,6 @@ class LocalBlobStore implements BlobStore {
     }
     const root = join(this.root, spaceId);
     const keys = await this.collectKeys(root, options.prefix);
-    // Sorted so a cursor can be a key: the page after `cursor` is well defined
-    // only if the order is, and lexical order is the one S3 also lists in.
     keys.sort();
 
     const after = options.cursor;
@@ -282,12 +250,6 @@ class LocalBlobStore implements BlobStore {
     return more ? { files, cursor: limited.at(-1) } : { files };
   }
 
-  /**
-   * Keys under `prefix`, or every content-addressable key when it is omitted.
-   *
-   * The `.staging` directory is skipped: an upload in flight is not a stored
-   * object, and it disappears again either way.
-   */
   async collectKeys(root: string, prefix?: string): Promise<string[]> {
     const walk = async (dir: string, base: string): Promise<string[]> => {
       const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -314,8 +276,6 @@ class LocalBlobStore implements BlobStore {
       return found;
     }
 
-    // A prefix is a key prefix, not necessarily a directory: list its parent
-    // and keep what starts with it, the way an object store would.
     const slash = prefix.lastIndexOf("/");
     const parent = slash === -1 ? "" : prefix.slice(0, slash);
     const keys = await walk(join(root, parent), parent);
@@ -323,13 +283,6 @@ class LocalBlobStore implements BlobStore {
   }
 }
 
-/**
- * A local adapter rooted at `root`, which holds one directory per space.
- *
- * Exported so a root can be chosen rather than inherited from the process's
- * working directory — a test wants its own, and a configured deployment will
- * want one that is not relative to wherever the binary was started.
- */
 export function createLocalBlobStore(root: string): BlobStore {
   return new LocalBlobStore(root);
 }

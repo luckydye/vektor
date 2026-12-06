@@ -1,12 +1,3 @@
-/**
- * Lightweight in-process metrics for operational visibility. Deliberately
- * dependency-free: counters and gauges are updated from hot paths (HTTP
- * middleware, WebSocket lifecycle) and rendered on demand at `/metrics`.
- *
- * The output uses the Prometheus text exposition format so it can be scraped
- * directly by Prometheus/Grafana or read by hand during debugging.
- */
-
 import { eq, sql } from "drizzle-orm";
 import { corePlatform } from "#core/client.ts";
 import { getAuthDb } from "#db/client/connection.ts";
@@ -18,14 +9,10 @@ import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";
 import { getOpStats } from "./trace.ts";
 
-/** Rolling window, in seconds, used to compute the HTTP request rate. */
 const REQUEST_RATE_WINDOW_SECONDS = 60;
 
 let httpRequestsTotal = 0;
 
-// One count per second in a fixed-size ring. `bucketSeconds` records which
-// wall-clock second each slot currently represents so stale slots (older than
-// the window) are ignored instead of being cleared eagerly.
 const requestBuckets = new Array<number>(REQUEST_RATE_WINDOW_SECONDS).fill(0);
 const requestBucketSeconds = new Array<number>(REQUEST_RATE_WINDOW_SECONDS).fill(-1);
 
@@ -35,7 +22,6 @@ function currentSecond(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-/** Records a single served HTTP request for the total counter and rate window. */
 export function recordHttpRequest(): void {
   httpRequestsTotal += 1;
 
@@ -48,7 +34,6 @@ export function recordHttpRequest(): void {
   requestBuckets[index] += 1;
 }
 
-/** Average requests per second over the rolling window. */
 function httpRequestsPerSecond(): number {
   const now = currentSecond();
   let sum = 0;
@@ -61,30 +46,13 @@ function httpRequestsPerSecond(): number {
   return sum / REQUEST_RATE_WINDOW_SECONDS;
 }
 
-/** Marks a WebSocket connection as established. */
 export function incrementWebSocketConnections(): void {
   activeWebSocketConnections += 1;
 }
 
-/** Marks a WebSocket connection as closed. */
 export function decrementWebSocketConnections(): void {
   activeWebSocketConnections = Math.max(0, activeWebSocketConnections - 1);
 }
-
-// ---------------------------------------------------------------------------
-// CPU + event-loop monitoring
-//
-// These catch the failure mode where a single request performs heavy
-// synchronous work (e.g. compressing/serializing a tens-of-MB document) and
-// blocks Bun's single event-loop thread, stalling *every* connected client.
-//
-//  - Event-loop delay measures how late a fixed-interval timer fires. While the
-//    loop is blocked the timer can't run, so when it finally does, the overage
-//    equals the stall duration. A multi-second value here is the smoking gun
-//    for that class of bug.
-//  - CPU utilization (rolling) and the cumulative CPU-time counters surface
-//    sustained heavy load, whether from one hot request or aggregate traffic.
-// ---------------------------------------------------------------------------
 
 const MONITOR_INTERVAL_MS = 500;
 const MONITOR_WINDOW_SECONDS = 60;
@@ -92,8 +60,6 @@ const MONITOR_SAMPLES = Math.ceil((MONITOR_WINDOW_SECONDS * 1000) / MONITOR_INTE
 
 let eventLoopDelayLastMs = 0;
 
-// Ring buffers of per-tick deltas so utilization and peak delay are averaged /
-// maxed over a rolling window instead of since process start.
 const cpuMicrosDeltas = new Array<number>(MONITOR_SAMPLES).fill(0);
 const wallMsDeltas = new Array<number>(MONITOR_SAMPLES).fill(0);
 const eventLoopDelaysMs = new Array<number>(MONITOR_SAMPLES).fill(0);
@@ -108,8 +74,6 @@ function sampleMonitor(): void {
   const wallDelta = nowWall - lastSampleWallMs;
   lastSampleWallMs = nowWall;
 
-  // Anything beyond the scheduled interval is time the loop wasn't free to run
-  // this timer — i.e. event-loop delay.
   const delay = Math.max(0, wallDelta - MONITOR_INTERVAL_MS);
   eventLoopDelayLastMs = delay;
 
@@ -124,14 +88,12 @@ function sampleMonitor(): void {
   samplesFilled = Math.min(samplesFilled + 1, MONITOR_SAMPLES);
 }
 
-/** Sample the event loop on a background timer; returns what stops it. */
 export function startMetricsMonitor(): () => void {
   lastSampleWallMs = performance.now();
   lastCpu = process.cpuUsage();
   return every(MONITOR_INTERVAL_MS, sampleMonitor);
 }
 
-/** Peak event-loop delay, in seconds, over the rolling window. */
 function rollingEventLoopDelayMaxSeconds(): number {
   let maxMs = 0;
   for (let i = 0; i < samplesFilled; i += 1) {
@@ -140,12 +102,6 @@ function rollingEventLoopDelayMaxSeconds(): number {
   return maxMs / 1000;
 }
 
-/**
- * Fraction of a single CPU core used over the rolling window. On the
- * single-threaded loop, values approaching 1.0 mean it is CPU-saturated;
- * values above 1.0 come from work offloaded to the threadpool (native modules,
- * async zlib, etc.).
- */
 function rollingCpuUtilizationRatio(): number {
   let cpuMicros = 0;
   let wallMs = 0;
@@ -157,15 +113,6 @@ function rollingCpuUtilizationRatio(): number {
   return cpuMicros / 1000 / wallMs;
 }
 
-// ---------------------------------------------------------------------------
-// Tenancy counts
-//
-// Sourced from the auth database's index tables rather than in-memory state so
-// they stay accurate across restarts and multiple app instances. Only "active"
-// spaces are counted; provisioning/deleted index rows are excluded.
-// ---------------------------------------------------------------------------
-
-/** Number of active spaces registered in the space index. */
 async function activeSpaceCount(platform: Platform): Promise<number> {
   const row = await one(
     getAuthDb(platform)
@@ -176,7 +123,6 @@ async function activeSpaceCount(platform: Platform): Promise<number> {
   return row?.total ?? 0;
 }
 
-/** Number of registered users. */
 async function userCount(platform: Platform): Promise<number> {
   const row = await one(
     getAuthDb(platform).select({ total: sql<number>`count(*)` }).from(user),
@@ -192,7 +138,6 @@ interface MetricLine {
   labels?: Record<string, string>;
 }
 
-/** Renders a Prometheus label set, e.g. `{op="yjs.applyUpdate"}`. */
 function formatLabels(labels: Record<string, string>): string {
   const pairs = Object.entries(labels).map(
     ([key, value]) => `${key}="${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`,
@@ -200,7 +145,6 @@ function formatLabels(labels: Record<string, string>): string {
   return `{${pairs.join(",")}}`;
 }
 
-/** Per-label operation timing, as counter pairs Prometheus can average. */
 function opStatsMetrics(): MetricLine[] {
   const lines: MetricLine[] = [];
   for (const { label, count, totalMs } of getOpStats()) {
@@ -382,10 +326,8 @@ async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
   ];
 }
 
-/** Content type for the Prometheus text exposition format. */
 export const METRICS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8";
 
-/** Renders the current metrics snapshot in Prometheus exposition format. */
 export async function renderPrometheusMetrics(platform: Platform): Promise<string> {
   const lines: string[] = [];
   const seenNames = new Set<string>();

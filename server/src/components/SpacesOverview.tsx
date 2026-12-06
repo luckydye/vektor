@@ -14,7 +14,6 @@ export interface OverviewSpace {
   description?: string;
   members?: number;
   role?: string;
-  /** Reachable only because the viewer administers the instance. */
   adminAccess?: boolean;
   color?: string;
   logoSvg?: string;
@@ -33,8 +32,6 @@ interface Props {
 }
 
 function runMenuAction(event: Event, action: () => void) {
-  // Close the menu before the action can raise a dialog; a popover left open
-  // sits above it and swallows the dialog's own clicks.
   (event.target as Element | null)?.dispatchEvent(
     new CustomEvent("exit", { bubbles: true }),
   );
@@ -52,21 +49,17 @@ function SpaceCard(props: {
   const lang = useLocale();
 
   const canDelete = () => props.space.role === "owner";
-  // A space reached through admin rights is not one the viewer belongs to, so
-  // there is nothing for them to leave.
   const canLeave = () => !canDelete() && !props.space.adminAccess;
 
   return (
     <div class="group relative flex flex-col rounded-xl border border-neutral-400/25 bg-neutral-25 transition-colors hover:border-neutral-400/70">
-      {/* Rounded here rather than clipped on the card, which would cut the
-          actions menu off at the card's edge. */}
+      {}
       <div
         class="h-14 w-full rounded-t-xl bg-primary-500"
         style={{ "background-color": props.space.color }}
       />
 
-      {/* Over the banner, so it reads on whatever brand colour sits behind it.
-          Beside the link rather than inside it: an anchor may not wrap a button. */}
+      {}
       <button
         type="button"
         onClick={() => props.onTogglePin?.(props.space.id)}
@@ -81,9 +74,7 @@ function SpaceCard(props: {
         <Icon name="pin-to-home" class="block h-4 w-4" />
       </button>
 
-      {/* Owners delete from the overview rather than from inside the space: an
-          admin administering one they are not a member of has no reason to open
-          it first. A non-owner gets the one action that is theirs — leaving. */}
+      {}
       <Show when={canDelete() || canLeave()}>
         <div class="absolute top-2 right-11 z-10">
           <ContextMenu
@@ -100,8 +91,7 @@ function SpaceCard(props: {
             }
           >
             <Show when={canDelete()}>
-              {/* Only on a space the admin has no grant in: elsewhere the role
-                  they already hold is the access. */}
+              {}
               <Show when={props.space.adminAccess}>
                 <ContextMenuItem
                   onClick={(event) =>
@@ -143,15 +133,13 @@ function SpaceCard(props: {
           class="-mt-7 mb-4xs flex h-14 w-14 flex-none items-center justify-center overflow-hidden rounded-xl border-2 border-neutral-25"
           classList={{ "bg-primary-500": !props.space.logoSvg }}
           style={
-            props.space.logoSvg
-              ? undefined
-              : { "background-color": props.space.color }
+            props.space.logoSvg ? undefined : { "background-color": props.space.color }
           }
         >
           <SpaceLogo logoSvg={props.space.logoSvg} class="h-full w-full object-cover" />
         </div>
 
-        {/* The whole card follows this link; the pin button stacks above it. */}
+        {}
         <a
           href={`/${props.space.slug}/`}
           class="truncate font-semibold text-foreground text-size-medium leading-snug after:absolute after:inset-0"
@@ -168,8 +156,7 @@ function SpaceCard(props: {
         <p class="mt-auto flex items-center pt-4xs text-neutral-500 text-size-small">
           <span>{memberCountLabel(props.space.members, lang)}</span>
 
-          {/* An admin's role here is owner, but printing that on a space they do
-              not belong to would read as membership. */}
+          {}
           <Show when={props.space.adminAccess}>
             <span class="px-1">·</span>
             <Icon name="lock-element" class="h-3.5 w-3.5 flex-none" />

@@ -3,13 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Document, Paragraph, Text } from "#editor/extensions/baseExtensions.ts";
 import { ImageUpload } from "#editor/extensions/ImageUpload.ts";
 
-/**
- * The image node's schema-level behaviour, which used to come from
- * `@tiptap/extension-image`: what parses into an image, what does not, and the
- * two ways one gets inserted.
- *
- * Uploading is not covered here — it needs real files and the upload manager.
- */
 
 let editor: Editor | null = null;
 
@@ -83,8 +76,6 @@ describe("image node", () => {
 
   it("turns typed markdown image syntax into an image", () => {
     const instance = createEditor();
-    // The input rule fires on the closing paren, so the text has to arrive as
-    // typed input rather than as inserted content.
     instance.commands.insertContent("![A picture](https://example.com/a.png");
     instance.view.someProp("handleTextInput", (handler) =>
       handler(

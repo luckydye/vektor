@@ -1,15 +1,6 @@
 import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-/**
- * Smoke coverage for the ported query-wrapper composables.
- *
- * These are thin by design, so there is little logic to test — but "thin" is
- * exactly what makes a mechanical port dangerous: a mis-rewritten `.value`
- * typechecks fine as long as the shape happens to match, and nothing else in
- * the suite calls them. This asserts the one thing that would break silently:
- * that reading an accessor returns data the query actually fetched.
- */
 
 const spaces = [
   { id: "space_1", name: "First", slug: "first" },
@@ -63,7 +54,6 @@ describe("ported query composables", () => {
     await settle();
 
     expect(space.spaces()).toHaveLength(2);
-    // No active id in context, so it falls back to the first space.
     expect(space.currentSpace()?.slug).toBe("first");
     expect(space.currentSpaceId()).toBe("space_1");
     expect(space.spaceNotFound()).toBe(false);
@@ -99,8 +89,6 @@ describe("useToast", () => {
     expect(toast.toasts().map((t) => t.message)).toContain("Saved");
     expect(toast.toasts().find((t) => t.id === id)?.exiting).toBeUndefined();
 
-    // The whole point of the two-step: the container needs the element to
-    // survive `dismiss` long enough to animate out.
     toast.dismiss(id);
     expect(toast.toasts().find((t) => t.id === id)?.exiting).toBe(true);
 

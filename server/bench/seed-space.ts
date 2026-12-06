@@ -1,44 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Builds a large space database for load, perf and UI-at-scale work:
- * tens of thousands of documents, a long-tailed revision history (a handful of
- * documents reach `--max-revisions`), and hundreds of members.
- *
- * Rows are written straight through the DB layer rather than the HTTP API.
- * `createDocument` rescans every slug in the space per document and embeds each
- * body, and `createRevision` reads the previous revision and writes an audit
- * entry — minutes of work per thousand documents. The bulk inserts here
- * produce the same rows in the same shape.
- *
- * Run from `server/`:
- *   bun bench/seed-space.ts                             # 30k docs, 300 members → bench/data
- *   bun bench/seed-space.ts --docs 50000 --members 500
- *   bun bench/seed-space.ts --memory --no-auth          # RAM-only, served (nothing persists)
- *   bun bench/seed-space.ts --serve --no-auth --port 7500
- *
- * Flags:
- *   --docs <n>           documents to create (default 30000)
- *   --members <n>        space members, one auth user each (default 300)
- *   --max-revisions <n>  revisions of the busiest document (default 1000)
- *   --memory             keep every database in RAM; implies --serve because
- *                        the data dies with this process
- *   --fs                 file-backed SQLite under <dir>/data (default)
- *   --dir <path>         working directory holding ./data (default bench)
- *   --no-auth            seed as, and serve without auth for, the local super-user
- *   --serve              start the server on the seeded data when seeding is done
- *   --port <n>           port for --serve (default 8080, parsed by src/server.ts)
- *   --api-only           serve the API without the web frontend (auto-enabled
- *                        when there is no client build to serve)
- *   --reset              delete the auth db, spaces and uploads under <dir>/data first
- *   --name <name>        space name (default "Bench Space")
- *   --slug <slug>        space slug (default "bench")
- *   --seed <n>           PRNG seed (default 1) — same seed, same database
- *   --quality <0-11>     brotli quality for revision snapshots (default 4). Only
- *                        trades seed time against file size; any level reads back.
- *   --no-audit           skip the audit trail (one row per document creation,
- *                        revision, publish and grant — the largest table by row
- *                        count after `revision`)
- */
 
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
@@ -46,9 +6,6 @@ import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { Database } from "#db/client/connection.ts";
 import type { Platform } from "#platform/platform.ts";
 
-// ---------------------------------------------------------------------------
-// Options
-// ---------------------------------------------------------------------------
 export interface SeedOptions {
   docs: number;
   members: number;
@@ -102,8 +59,6 @@ function parseOptions(args: string[]): CliOptions {
     audit: !flag("no-audit"),
     inMemory,
     dir: opt("dir", "bench"),
-    // An in-memory database exists only inside this process, so seeding it and
-    // exiting would produce nothing at all.
     serve: flag("serve") || inMemory,
     apiOnly: flag("api-only"),
     reset: flag("reset"),
@@ -111,10 +66,6 @@ function parseOptions(args: string[]): CliOptions {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Deterministic content generation
-// ---------------------------------------------------------------------------
-/** mulberry32 — small, fast, and identical across runs for a given seed. */
 function createRng(seed: number): () => number {
   let state = seed >>> 0 || 1;
   return () => {
@@ -274,13 +225,6 @@ function generateHtml(rng: () => number, title: string, paragraphs: number): str
   return blocks.join("");
 }
 
-/**
- * How many revisions a document carries.
- *
- * Real spaces are long-tailed: most documents are saved a handful of times and
- * a few live documents accumulate hundreds. A uniform distribution would make
- * both the average and the worst case wrong.
- */
 function revisionCount(rng: () => number, maxRevisions: number): number {
   const roll = rng();
   const clamp = (value: number) => Math.max(1, Math.min(maxRevisions, value));
@@ -291,13 +235,6 @@ function revisionCount(rng: () => number, maxRevisions: number): number {
   return clamp(intBetween(rng, Math.floor(maxRevisions / 2), maxRevisions));
 }
 
-// ---------------------------------------------------------------------------
-// Bulk write helpers
-// ---------------------------------------------------------------------------
-/**
- * Rows per INSERT. SQLite binds one parameter per column per row and rejects a
- * statement past ~32k of them, so the widest table sets the ceiling.
- */
 const ROWS_PER_INSERT = 400;
 
 async function insertChunked<Table extends SQLiteTable>(
@@ -314,7 +251,6 @@ async function insertChunked<Table extends SQLiteTable>(
   }
 }
 
-/** Brotli runs on libuv's threadpool, so revision snapshots compress in parallel. */
 async function mapWithConcurrency<Item, Result>(
   items: Item[],
   limit: number,
@@ -340,14 +276,6 @@ function formatDuration(ms: number): string {
   return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`;
 }
 
-// ---------------------------------------------------------------------------
-// Seeding
-// ---------------------------------------------------------------------------
-/**
- * The database modules resolve their data directory and their environment when
- * they are first imported, so they must not be imported until the CLI has
- * chdir'd and set `VEKTOR_*`. Hence the dynamic imports.
- */
 export async function seedSpace(
   platform: Platform,
   options: SeedOptions,
@@ -382,22 +310,15 @@ export async function seedSpace(
 
   const rng = createRng(options.seed);
   const startedAt = Date.now();
-  // Content is dated backwards from a fixed "now" so listings and history
-  // spread over two years instead of piling onto one timestamp.
   const now = new Date();
   const HISTORY_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
   await initializeDatabases(platform);
   const authDb = getAuthDb(platform);
 
-  // --- members -------------------------------------------------------------
-  // Ids and emails are namespaced by slug so seeding a second space into the
-  // same auth database does not collide on the unique email index.
   const memberIdPrefix = `${slugify(options.slug)}_member`;
   const members = Array.from({ length: options.members }, (_, i) => {
     const name = `${pick(rng, FIRST_NAMES)} ${pick(rng, LAST_NAMES)}`;
-    // A third of the members reach the space through a group grant instead of
-    // a direct one, which is the case ACL resolution is slowest on.
     const groups = rng() < 0.35 ? [pick(rng, GROUPS)] : [];
     const createdAt = new Date(now.getTime() - Math.floor(rng() * HISTORY_MS));
     return {
@@ -409,7 +330,6 @@ export async function seedSpace(
       groups: groups.length > 0 ? JSON.stringify(groups) : null,
       createdAt,
       updatedAt: createdAt,
-      /** Not persisted — drives the ACL rows below. */
       groupNames: groups,
     };
   });
@@ -422,8 +342,6 @@ export async function seedSpace(
 
   const noAuth = isNoAuthMode();
   if (noAuth) {
-    // The members table resolves display names from the auth database, so the
-    // super-user needs a row there to show up as the owner.
     await insertChunked(authDb, authSchema.user, [{ ...LOCAL_USER, groups: null }]);
   }
   const ownerId = noAuth ? LOCAL_USER_ID : (members[0]?.id ?? "bench_owner");
@@ -431,13 +349,11 @@ export async function seedSpace(
 
   console.log(`Members: ${members.length} (owner: ${ownerId})`);
 
-  // --- space ---------------------------------------------------------------
   const created = await createSpace(platform, ownerId, options.name, options.slug);
   const spaceId = created.id;
   const { db } = await openSpaceStore(platform, spaceId);
   console.log(`Space:   ${spaceId} (/${created.slug})`);
 
-  // --- categories ----------------------------------------------------------
   const categories = CATEGORIES.map((entry, order) => ({
     id: createId("category"),
     name: entry.name,
@@ -451,7 +367,6 @@ export async function seedSpace(
   }));
   await insertChunked(db, space.category, categories);
 
-  // --- documents, properties, revisions ------------------------------------
   type DocRow = typeof space.document.$inferInsert;
   type PropRow = typeof space.property.$inferInsert;
   type RevRow = typeof space.revision.$inferInsert;
@@ -470,11 +385,9 @@ export async function seedSpace(
     category: string | null;
     department: string;
     section: string;
-    /** Forces the extreme of the revision distribution onto one document. */
     busiest?: boolean;
   }
 
-  /** Builds and writes one batch of documents with their properties and history. */
   async function writeDocuments(plans: DocPlan[]): Promise<string[]> {
     const docRows: DocRow[] = [];
     const propRows: PropRow[] = [];
@@ -530,7 +443,6 @@ export async function seedSpace(
         });
       }
 
-      // Published a while ago, published at head, or never published.
       const publishRoll = rng();
       const publishedRev =
         publishRoll < 0.15
@@ -568,8 +480,6 @@ export async function seedSpace(
         });
       }
 
-      // Revision bodies march from the document's creation to its last update;
-      // the head revision holds exactly the document's current content.
       const span = Math.max(1, updatedAt.getTime() - createdAt.getTime());
       for (let rev = 1; rev <= revisions; rev++) {
         const revisionAt = new Date(
@@ -633,7 +543,6 @@ export async function seedSpace(
 
     await insertChunked(db, space.document, docRows);
     await insertChunked(db, space.property, propRows);
-    // Snapshots are blobs; fewer rows per statement keeps each one small.
     await insertChunked(db, space.revision, revRows, 100);
     await insertChunked(db, space.auditLog, auditRows);
 
@@ -656,8 +565,6 @@ export async function seedSpace(
     return ids;
   }
 
-  // Department roots carry the category; sections and leaves inherit it through
-  // the tree, which is how the app resolves category membership.
   const departmentPlans: DocPlan[] = DEPARTMENTS.map((department, i) => ({
     title: `${department} Overview`,
     slug: slugify(`${department}-overview`),
@@ -691,8 +598,6 @@ export async function seedSpace(
       const sectionIndex = i % sectionIds.length;
       const department = DEPARTMENTS[Math.floor(sectionIndex / SECTIONS.length)];
       const section = SECTIONS[sectionIndex % SECTIONS.length];
-      // The index in the title keeps the slug unique without the per-document
-      // slug scan `createDocument` does.
       const title = `${department} ${section} ${i}`;
       batch.push({
         title,
@@ -707,14 +612,12 @@ export async function seedSpace(
     await writeDocuments(batch);
   }
 
-  // --- access control ------------------------------------------------------
   type AclRow = typeof space.acl.$inferInsert;
   const aclRows: AclRow[] = [];
   const grantedAt = { createdAt: now, updatedAt: now };
 
   for (const member of members) {
     if (member.id === ownerId) continue;
-    // Group members get their access through the group grant below.
     if (member.groupNames.length > 0) continue;
     const roll = rng();
     aclRows.push({
@@ -743,8 +646,6 @@ export async function seedSpace(
     });
   }
 
-  // A slice of members holds only a document-scoped grant. Those are the rows
-  // that make listing and search filter per document instead of per space.
   const scopedGrantees = members.filter(() => rng() < 0.05);
   for (const member of scopedGrantees) {
     aclRows.push({
@@ -760,8 +661,6 @@ export async function seedSpace(
   await insertChunked(db, space.acl, aclRows);
 
   if (options.audit) {
-    // Mirrors logAclChange: space-wide grants are logged against the space,
-    // document-scoped ones against the document they apply to.
     const memberNames = new Map(members.map((member) => [member.id, member.name]));
     await insertChunked(
       db,
@@ -802,8 +701,6 @@ export async function seedSpace(
     `ACL:     ${aclRows.length} grants (${GROUPS.length} group, ${scopedGrantees.length} document-scoped)`,
   );
 
-  // The space metadata timestamp should reflect the seeded history, not the
-  // moment createSpace ran.
   await db
     .update(space.spaceMetadata)
     .set({ updatedAt: now })
@@ -821,9 +718,6 @@ export async function seedSpace(
   };
 }
 
-// ---------------------------------------------------------------------------
-// CLI
-// ---------------------------------------------------------------------------
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));
 
@@ -835,8 +729,6 @@ async function main(): Promise<void> {
     process.env.VEKTOR_IN_MEMORY_DB = "1";
   } else {
     if (options.reset) {
-      // Only the generated artefacts — the directory also holds tracked files
-      // such as bench/data/baseline.json.
       for (const target of [
         "auth.db",
         "auth.db-wal",
@@ -849,8 +741,6 @@ async function main(): Promise<void> {
       console.log(`Reset:   cleared databases under ${dataDir}`);
     }
 
-    // The DB layer resolves ./data against the process directory, so this must
-    // happen before any of it is imported.
     mkdirSync(workingDir, { recursive: true });
     process.chdir(workingDir);
   }
@@ -863,7 +753,6 @@ async function main(): Promise<void> {
       ` (${options.inMemory ? "in-memory" : dataDir}${options.noAuth ? ", no-auth" : ""})`,
   );
 
-  // Created after the chdir above, like everything that resolves the data directory.
   const { createBunPlatform } = await import("#platform/bun/index.ts");
   const platform = createBunPlatform();
   const result = await seedSpace(platform, options);
@@ -882,8 +771,6 @@ async function main(): Promise<void> {
   }
 
   if (!options.serve) {
-    // Serving happens from the seeded working directory, because that is where
-    // the server looks for ./data.
     const env = options.noAuth ? "VEKTOR_NO_AUTH=1 " : "";
     const relative = path.relative(appDir, workingDir);
     const target = relative.startsWith("..") ? workingDir : relative || ".";
@@ -898,9 +785,6 @@ async function main(): Promise<void> {
     console.log("In-memory: the database lives only as long as this process.");
   }
 
-  // Without a client build there is nothing to serve the frontend from, and the
-  // page renderer throws on import — run headless instead of failing after a
-  // multi-minute seed.
   const hasClientBuild = existsSync(path.join(appDir, "dist", "server", "render.js"));
   if (options.apiOnly || !hasClientBuild) {
     if (!options.apiOnly) {
@@ -909,8 +793,6 @@ async function main(): Promise<void> {
     process.env.VEKTOR_API_ONLY = "1";
   }
 
-  // Served on the seeded platform, which an in-memory database lives on. The path
-  // is built because the process has chdir'd, and a relative parent import is banned.
   const { startServer } = await import(path.join(appDir, "src", "server.ts"));
   await startServer(platform);
 }

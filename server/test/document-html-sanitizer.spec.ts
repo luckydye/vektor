@@ -8,12 +8,10 @@ import {
 } from "#utils/html.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
 
-/** An "html" custom block, in the encoding the schema renders. */
 function htmlBlock(payload: string): string {
   return `<vektor-block data-block="html" data-props="${encodeURIComponent(JSON.stringify({ html: payload }))}"></vektor-block>`;
 }
 
-/** The HTML of a sanitized "html" block, decoded. */
 function htmlBlockPayload(html: string): string {
   const encoded = /data-props="([^"]*)"/.exec(html)?.[1] ?? "";
   return JSON.parse(decodeURIComponent(encoded)).html;
@@ -59,11 +57,6 @@ describe("sanitizeDocumentHtml", () => {
   });
 
   it("rejects a javascript: URL hidden behind character references", () => {
-    // A browser decodes the attribute before resolving it, so the sanitizer has
-    // to judge the decoded value. Every one of these resolves to
-    // `javascript:alert(1)` in a browser and executes when the link is clicked:
-    // the semicolon is optional on a numeric reference, `&NewLine;` and `&Tab;`
-    // insert characters the URL parser strips, and `&colon;` writes the `:`.
     const payloads = [
       "&#106;avascript:alert(1)",
       "&#106avascript:alert(1)",
@@ -82,9 +75,6 @@ describe("sanitizeDocumentHtml", () => {
   });
 
   it("keeps the relative URLs and query strings a document links to", () => {
-    // The rule that refuses the payloads above rejects a `&` in the region a
-    // browser reads before it knows the value is relative. A query string's `&`
-    // is past that point, and every one of these has to survive verbatim.
     const links = [
       "/docs/page",
       "/search?a=1&amp;b=2",
@@ -105,15 +95,12 @@ describe("sanitizeDocumentHtml", () => {
   });
 
   it("drops an attribute whose name a browser reads differently than the parser", () => {
-    // `html5parser` reports this attribute as `/onerror`, which an `on*` prefix
-    // test does not catch, while a browser reads it as an `onerror` handler.
     const html = sanitizeDocumentHtml('<img/src="x"/onerror="alert(1)">');
 
     expect(html).toBe("<img>");
   });
 
   it("drops comments, including the abruptly-closed kind that hides markup", () => {
-    // `<!-->` ends the comment for a browser, which then runs the `<img>`.
     const html = sanitizeDocumentHtml("<!--><img src=x onerror=alert(1)> -->");
 
     expect(html).not.toContain("onerror");
@@ -129,9 +116,6 @@ describe("sanitizeDocumentHtml", () => {
   });
 
   it("drops a url() written with character references", () => {
-    // The browser decodes the attribute before the CSS parser reads it, so
-    // `&#117;rl(` is a `url()` — and its own semicolon splits the declaration
-    // list, which is why decoding has to come before the split.
     for (const declaration of [
       "background-image:&#117;rl(//evil.example/x.png)",
       "background-image:url&#40;//evil.example/y.png)",
@@ -144,8 +128,6 @@ describe("sanitizeDocumentHtml", () => {
   });
 
   it("keeps a declaration whose quoted value contains a semicolon", () => {
-    // Splitting on every `;` cuts this declaration in half and leaves the
-    // remains of its value as a declaration of its own.
     const html = sanitizeDocumentHtml(
       '<p style="background:url(x);font-family:&quot;A;B&quot;">t</p>',
     );
@@ -154,8 +136,6 @@ describe("sanitizeDocumentHtml", () => {
   });
 
   it("stops at a nesting depth that would overflow the stack", () => {
-    // The walker recurses per element and runs on every document write, so a
-    // document nested this deep costs one save and must not throw.
     const deep = `${"<div>".repeat(50_000)}x${"</div>".repeat(50_000)}`;
 
     expect(() => sanitizeDocumentHtml(deep)).not.toThrow();
@@ -175,8 +155,6 @@ describe("sanitizeDocumentHtml", () => {
     const payload = htmlBlockPayload(html);
     expect(payload).not.toContain("onerror");
     expect(payload).not.toContain("<script");
-    // The block exists to keep markup the schema has no node for, so what is
-    // left of the payload has to survive verbatim.
     expect(payload).toContain(
       '<section class="dashboard" style="color: red"><p>Dashboard</p></section>',
     );
@@ -206,8 +184,6 @@ describe("sanitizeDocumentHtml", () => {
   });
 
   it("leaves the markup the editor writes byte-identical", () => {
-    // Sanitizing runs on write and on render, so anything it rewrites here it
-    // rewrites in every stored document and in every revision diff.
     const documents = [
       '<p style="text-align: right;">t</p>',
       "<p>a &amp; b &nbsp; c</p>",
@@ -242,8 +218,6 @@ describe("sanitizeSvgMarkup", () => {
     );
 
     expect(svg).not.toContain("onerror");
-    // An external reference is dropped with it: a logo renders for every
-    // member, so it must not become a request to a host it names.
     expect(svg).not.toContain('href="x"');
     expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
   });
@@ -296,7 +270,6 @@ describe("isSafeImageUrl", () => {
 
     expect(isSafeImageUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeImageUrl("data:text/html,<script>alert(1)</script>")).toBe(false);
-    // An inline SVG is markup, not pixels.
     expect(isSafeImageUrl("data:image/svg+xml,<svg onload=alert(1)>")).toBe(false);
     expect(isSafeImageUrl("java\nscript:alert(1)")).toBe(false);
     expect(isSafeImageUrl("&#106avascript:alert(1)")).toBe(false);
@@ -350,8 +323,6 @@ describe("renderMessageMarkdown", () => {
       ].join("\n\n"),
     );
 
-    // Inline HTML arrives escaped as text, so the payloads are visible in the
-    // output — as prose, not as tags with handlers on them.
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<div");
     expect(html).not.toContain("<iframe");

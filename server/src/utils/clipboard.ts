@@ -13,11 +13,6 @@ export type CanvasClipboard = {
   "vektor-canvas-clipboard": 1;
   shapes: CanvasSerializedShape[];
   strokes: CanvasStrokeSnapshot[];
-  /**
-   * The src each image was painted with on the source canvas, keyed by shape id.
-   * The shapes keep their original src so a paste back into a canvas still
-   * renders at whatever size the new canvas needs.
-   */
   imageSrc?: Record<string, string>;
 };
 
@@ -414,19 +409,11 @@ export function documentClipboardToCanvasShapes(params: {
 }
 
 export interface SystemClipboardPayload {
-  /** Canvas shapes copied from this app, if the clipboard carries them. */
   canvasJson: string;
   html: string;
   text: string;
 }
 
-/**
- * Everything the system clipboard offers that a canvas paste can use.
- *
- * Every read is individually guarded: `navigator.clipboard.read` rejects
- * outright without permission, and one unreadable item must not lose the
- * others. Falls back to `readText`, which is permitted more often.
- */
 export async function readSystemClipboard(): Promise<SystemClipboardPayload> {
   const result: SystemClipboardPayload = { canvasJson: "", html: "", text: "" };
 
@@ -459,10 +446,6 @@ export async function readSystemClipboard(): Promise<SystemClipboardPayload> {
   return result;
 }
 
-/**
- * Whether the event originates in a text control, which owns its own clipboard and keys.
- * Reads the composed origin, since shadow-root editors retarget events to their host.
- */
 export function isTextEditingEvent(event: Event): boolean {
   const origin = event.composedPath()[0];
   if (!(origin instanceof HTMLElement)) return false;
@@ -472,12 +455,6 @@ export function isTextEditingEvent(event: Event): boolean {
   );
 }
 
-/**
- * Whether the reader is selecting text rather than canvas objects.
- *
- * A copy inside a text field or editor belongs to that control, not to the canvas —
- * intercepting it would break ordinary text copying.
- */
 export function hasActiveTextSelection(event: Event): boolean {
   if (isTextEditingEvent(event)) return true;
   const selection = window.getSelection?.();

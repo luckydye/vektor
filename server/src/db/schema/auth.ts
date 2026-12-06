@@ -55,7 +55,6 @@ export const verification = sqliteTable("verification", {
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
 });
 
-/** Signing keys of the better-auth `jwt` plugin, which the OIDC provider signs id tokens with. */
 export const jwks = sqliteTable("jwks", {
   id: text("id").primaryKey(),
   publicKey: text("public_key").notNull(),
@@ -64,10 +63,6 @@ export const jwks = sqliteTable("jwks", {
   expiresAt: integer("expires_at", { mode: "timestamp" }),
 });
 
-/**
- * Clients of this instance's OIDC provider. Array and object fields hold JSON,
- * which is how better-auth stores them on SQLite.
- */
 export const oauthClient = sqliteTable("oauth_client", {
   id: text("id").primaryKey(),
   clientId: text("client_id").notNull().unique(),
@@ -150,11 +145,6 @@ export const oauthConsent = sqliteTable("oauth_consent", {
 
 export const spaceIndex = sqliteTable("space_index", {
   id: text("id").primaryKey(),
-  /**
-   * Where the space's database lives, read by the driver in use: a file URL
-   * under libsql, `memory:{spaceId}` in tests, and a schema name under a server
-   * dialect. Only `resolveSpaceLocation` interprets it.
-   */
   location: text("location").notNull().unique(),
   status: text("status", {
     enum: ["available", "claimed", "active", "disabled", "deleted"],
@@ -165,19 +155,10 @@ export const spaceIndex = sqliteTable("space_index", {
   name: text("name"),
   slug: text("slug"),
   createdBy: text("created_by"),
-  /**
-   * This database's own libSQL token, encrypted with the secrets key. Null only
-   * on local files, which authenticate with nothing.
-   */
   authTokenCiphertext: text("auth_token_ciphertext"),
   authTokenIv: text("auth_token_iv"),
   authTokenAuthTag: text("auth_token_auth_tag"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
-  /**
-   * When the space was deleted, which starts its retention window. Null on
-   * every other status; a purge reads it rather than `updatedAt`, which any
-   * later bookkeeping write would push forward.
-   */
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
 });

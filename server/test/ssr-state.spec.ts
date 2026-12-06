@@ -6,8 +6,6 @@ import { useUserProfile } from "#composeables/useUserProfile.ts";
 
 describe("SSR state isolation", () => {
   it("does not share user profile state between server renders", () => {
-    // Two roots stand in for two concurrent renders. A module-level signal
-    // would hand the second render the first one's user.
     const [first, disposeFirst] = createRoot((dispose) => [useUserProfile(), dispose]);
     const [second, disposeSecond] = createRoot((dispose) => [useUserProfile(), dispose]);
 
@@ -18,15 +16,6 @@ describe("SSR state isolation", () => {
     disposeSecond();
   });
 
-  /**
-   * A source scan, because the alternative is rendering the whole space island
-   * on the server. The failure it guards is silent and was real: with only
-   * the pathname handed to the island, `useSearchParams()` is empty
-   * during SSR, so a route parameterised by a search param alone (`/new?title=`
-   * seeds a draft title) renders its default. The client router does read the
-   * query, but a component that snapshots props on setup — `TitleEditor` — has
-   * already taken the wrong value by then.
-   */
   it("hands the space island a url that carries the query string", () => {
     const routes = readFileSync(resolve(process.cwd(), "src/web/routes.ts"), "utf8");
     const url = routes.match(/^\s*url: (.+),$/m)?.[1];

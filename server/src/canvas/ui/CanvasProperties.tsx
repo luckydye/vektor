@@ -22,7 +22,7 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 export function CanvasProperties(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
 
-  const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
+  const { view, frame, run } = props.chrome;
 
   const visible = frame(() => view()?.hasSelectedElementProperties() ?? false);
   const shapePalette = frame(() => view()?.selectedShapeColorPalette());
@@ -35,16 +35,12 @@ export function CanvasProperties(props: { chrome: CanvasChrome }) {
   const hasAppearance = () =>
     shapePalette() !== undefined || hasStrokes() || elementProperties().length > 0;
 
-  // One tab per panel, like Blender's sidebar. The chosen tab is kept while the
-  // selection changes, and falls back to the first one a shape does not offer.
-  // Stable objects, so the strip is not rebuilt on every painted frame.
   const appearanceTab = { id: APPEARANCE, title: t("Appearance") };
   const tabs = createMemo((): readonly { id: string; title: string }[] => [
     ...(hasAppearance() ? [appearanceTab] : []),
     ...inspectors(),
   ]);
   const [chosenTab, setChosenTab] = createSignal(APPEARANCE);
-  // Clicking the open tab folds the panel down to its tab strip.
   const [collapsed, setCollapsed] = createSignal(false);
   const activeTab = () =>
     tabs().some((tab) => tab.id === chosenTab()) ? chosenTab() : tabs()[0]?.id;
@@ -124,7 +120,9 @@ export function CanvasProperties(props: { chrome: CanvasChrome }) {
                   const set = (next: unknown) => {
                     const id = selectedId();
                     if (id)
-                      run((canvas) => canvas.updateShapeData(id, { [property.id]: next }));
+                      run((canvas) =>
+                        canvas.updateShapeData(id, { [property.id]: next }),
+                      );
                   };
                   return (
                     <section class="canvas-property-section">
@@ -141,7 +139,9 @@ export function CanvasProperties(props: { chrome: CanvasChrome }) {
                       <Show when={property.kind === "swatches" && property}>
                         {(swatches) => (
                           <>
-                            <span class="canvas-property-label">{t(swatches().label)}</span>
+                            <span class="canvas-property-label">
+                              {t(swatches().label)}
+                            </span>
                             <div class="canvas-property-colors">
                               <For each={swatches().options}>
                                 {(color) => (
@@ -236,15 +236,14 @@ export function CanvasProperties(props: { chrome: CanvasChrome }) {
 
 const APPEARANCE = "appearance";
 
-/** An extension's panel, in a shadow root so its styles and ours stay apart. */
 function InspectorMount(props: {
   chrome: CanvasChrome;
   inspector: CanvasInspector;
   shapeId: string;
 }) {
   const t = useTranslation();
-  const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
-  const { inspector, shapeId } = props; // solid-reactivity-ok: keyed by the parent
+  const { view, frame, run } = props.chrome;
+  const { inspector, shapeId } = props;
   const updatedAt = frame(() => view()?.shapeById(shapeId)?.updatedAt);
   const disabled = frame(() => {
     const shape = view()?.shapeById(shapeId);
@@ -274,7 +273,6 @@ function InspectorMount(props: {
     const mounted = handle;
     createEffect(on(updatedAt, () => mounted.notify(), { defer: true }));
     onCleanup(inspector.render(container, mounted));
-    // A mode started from this panel ends with it.
     onCleanup(() => {
       const mode = editMode;
       if (mode) run((canvas) => canvas.endEditMode(mode));

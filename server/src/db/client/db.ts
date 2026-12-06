@@ -6,7 +6,6 @@ import type { Platform } from "#platform/platform.ts";
 import { type Database, getAuthDb } from "./connection.ts";
 import { prepareAuthDb } from "./init.ts";
 
-/** Process-wide state shared by every module instance. Space data lives in the core. */
 export interface PlatformState {
   authDb: Database | null;
   auth: Auth | null;

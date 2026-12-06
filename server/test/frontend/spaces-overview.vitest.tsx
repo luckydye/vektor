@@ -4,11 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type OverviewSpace, SpacesOverview } from "#components/SpacesOverview.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * The overview lists spaces an instance admin does not belong to, so two things
- * have to hold on every card: destructive actions are not one click away, and a
- * space reachable only through admin rights says so instead of claiming a role.
- */
 
 const disposers: Array<() => void> = [];
 
@@ -58,7 +53,6 @@ describe("SpacesOverview", () => {
     mount({ spaces: [space({ role: "owner" })], onDelete: vi.fn() });
     await settle();
 
-    // The trigger is there, but nothing deletes until the menu is opened.
     expect(document.body.querySelector('[aria-label="Space actions"]')).toBeTruthy();
     expect(deleteItem()?.closest("a-popover")).toBeTruthy();
   });
@@ -121,8 +115,6 @@ describe("SpacesOverview", () => {
     expect(onGainAccess).toHaveBeenCalledWith(expect.objectContaining({ id: "s1" }));
   });
 
-  // Owner is what the guards decide an admin's requests at, so the role alone
-  // would read as membership on a space they have no grant in.
   it("marks a space reached through admin rights instead of naming the role", async () => {
     mount({ spaces: [space({ role: "owner", adminAccess: true })] });
     await settle();

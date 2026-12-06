@@ -21,10 +21,8 @@ function textEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEdi
   return { shapeId: shape.id, tag: "canvas-text", props: { caret: at } };
 }
 
-// The article's 1px (transparent) border plus the editor's 4px padding.
 const INSET = 5;
 
-// Colour comes from the theme; a throwaway colour is fine for measuring.
 function textTheme(shape: CanvasShape, fontSize: number, color: string): RichTextTheme {
   const theme = editorTheme(fontSize * (Number(shape.data.fontScale) || 1), color);
   return { ...theme, preserveWhitespace: true };
@@ -37,7 +35,6 @@ export const CanvasText = CanvasElement.create({
     return {
       size: { width: 220, height: 88 },
       minSize: { width: 32, height: 40 },
-      /** Base font size in world units; `fontScale` multiplies it. */
       fontSize: 15,
       placeholder: "",
     };
@@ -78,8 +75,6 @@ export const CanvasText = CanvasElement.create({
           helpers.invalidate,
         );
         if (layout) {
-          // The stored frame is only a placeholder. Text is sized by what it
-          // measures, so rotate about that box's centre, not the placeholder's.
           const measured = {
             ...shape,
             frame: {
@@ -123,8 +118,6 @@ export const CanvasText = CanvasElement.create({
             height: Math.max(minSize.height, Math.ceil(layout.height + INSET * 2)),
           };
         },
-        // Text sizes itself from its content, so the persisted box is a
-        // placeholder. This is the estimate used before the element has measured.
         fallback: (shape: CanvasShape) => {
           const text = typeof shape.data.text === "string" ? shape.data.text : "";
           const lines = (text || placeholder).split(/\n/);
@@ -138,7 +131,6 @@ export const CanvasText = CanvasElement.create({
     };
   },
 
-  // A press drags; a click that did not drag starts editing at that point.
   addEvents() {
     return {
       click: (
@@ -182,7 +174,6 @@ export const CanvasText = CanvasElement.create({
   },
 });
 
-// The live text, mounted only while editing: just the rich-text editor.
 class CanvasTextElement extends CanvasRichTextElement {
   protected readonly showHandle = false;
   protected readonly removeWhenEmpty = true;

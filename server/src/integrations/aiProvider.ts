@@ -12,10 +12,6 @@ import {
 } from "#integrations/oauthProviders.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * The provider a user's agent chats run on: the integration they picked a
- * model on, or the instance's provider when they picked none.
- */
 export async function resolveUserAIProvider(
   platform: Platform,
   spaceId: string,
@@ -43,8 +39,6 @@ export async function resolveUserAIProvider(
     integration: selected.provider,
     format: providerConfig.ai.format,
     url: buildIntegrationApiUrl(providerConfig, providerConfig.ai.path).href,
-    // Read fresh on every call: a refresh replaces the stored tokens, and a
-    // turn can outlast the access token it started with.
     accessToken: async () => {
       const credential = await getOAuthIntegrationCredentialForUser(
         store,

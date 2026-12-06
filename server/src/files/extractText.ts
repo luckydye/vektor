@@ -23,14 +23,12 @@ function stripXmlTags(xml: string): string {
     .trim();
 }
 
-/** Extract plain text from a DOCX file buffer via fflate. */
 function extractDocxText(buffer: Buffer): string {
   try {
     const files = unzipSync(new Uint8Array(buffer));
     const xmlBytes = files["word/document.xml"];
     if (!xmlBytes) return "";
     const xml = new TextDecoder().decode(xmlBytes);
-    // Preserve paragraph breaks, then strip tags
     const withBreaks = xml.replace(/<w:p[ >]/g, "\n<w:p ").replace(/<w:p\/>/g, "\n");
     return stripXmlTags(withBreaks);
   } catch {
@@ -61,10 +59,6 @@ function extractPptxText(buffer: Buffer): string {
   }
 }
 
-/**
- * Extract searchable text from a file buffer.
- * Returns null for file types where extraction is not supported (images, video, etc.).
- */
 export function extractFileTextFromBuffer(
   buffer: Buffer,
   originalName: string,

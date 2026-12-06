@@ -11,23 +11,11 @@ import { type PartialToolCall, parseNDJSON } from "./utils.ts";
 
 type OllamaProvider = { provider: "ollama"; baseUrl: string; model: string };
 
-/**
- * Egress policy for a configured provider base URL: any viewer triggers the
- * request and gets the upstream body back in the completion, so an unchecked
- * value is a read primitive, not a misconfiguration. Private targets need
- * `VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1`, since self-hosted Ollama normally is one.
- */
 export const resolveProviderUrl: UrlValidator = async (rawUrl) => {
   if (config().JOB_FETCH_ALLOW_PRIVATE !== "1") return await resolvePublicUrl(rawUrl);
-  // No pinning under the hatch: its point is to reach the local network.
   return { url: parseHttpUrl(rawUrl), addresses: [] };
 };
 
-/**
- * The absolute chat URL under a configured Ollama base URL. Grows the parsed
- * base's path so the URL that gets validated is the URL that gets requested;
- * concatenating instead sent `http://host/#` and `http://host?` to `/`.
- */
 export function ollamaChatUrl(baseUrl: string): string {
   const url = parseHttpUrl(baseUrl.trim());
   if (url.username || url.password || url.search || url.hash) {
@@ -36,7 +24,6 @@ export function ollamaChatUrl(baseUrl: string): string {
     );
   }
   url.pathname = `${url.pathname.replace(/\/+$/, "")}/api/chat`;
-  // Both are empty here, so this only drops a bare trailing `?`/`#` delimiter.
   url.search = "";
   url.hash = "";
   return url.href;
@@ -112,8 +99,6 @@ export async function callOllama(options: {
   onText?: (text: string) => void | Promise<void>;
   onThinking?: (text: string) => void | Promise<void>;
 }): Promise<{ message: ChatMessage; finishReason: string }> {
-  // Never a bare `fetch`: a stored base URL may predate the write-time check, and
-  // its name may resolve somewhere else by now.
   const response = await options.fetch(
     ollamaChatUrl(options.provider.baseUrl),
     {
@@ -211,9 +196,6 @@ export async function proxyToOllama(
   body: Record<string, unknown>,
   signal: AbortSignal,
 ): Promise<Response> {
-  // Ollama takes generation limits under `options`, and its own defaults (notably
-  // num_ctx) clip long answers mid-sentence. Translate the OpenAI-shaped output
-  // cap so callers can raise it the same way they do for other providers.
   const maxTokens = body.max_tokens ?? body.max_completion_tokens;
 
   const ollamaBody = {

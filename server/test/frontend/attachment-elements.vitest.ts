@@ -1,10 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-/**
- * The attributes these elements read come out of stored document HTML, where
- * the sanitizer keeps a custom element's attributes verbatim — so each one is
- * an untrusted input, and none of them may reach markup or a navigation.
- */
 beforeAll(async () => {
   await import("#editor/elements/document-attachment.ts");
   await import("#editor/elements/figma-embed.ts");

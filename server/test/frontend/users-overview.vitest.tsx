@@ -4,11 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type OverviewUser, UsersOverview } from "#components/UsersOverview.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * The register is the only page that prints an account the viewer shares no
- * space with, so what matters is that it prints one at all — and that an empty
- * table is only ever shown once the server has actually answered.
- */
 
 const disposers: Array<() => void> = [];
 
@@ -67,8 +62,6 @@ describe("UsersOverview", () => {
     expect(queryByText(document.body, "No accounts have signed in yet.")).toBeTruthy();
   });
 
-  // One page of the register is not the instance, so a page with another behind
-  // it offers the walk rather than counting what it happens to hold.
   it("offers the pager only when there is another page", async () => {
     mount({ users: [user()] });
     await settle();
@@ -91,9 +84,6 @@ describe("UsersOverview", () => {
     expect(advanced).toBe(1);
   });
 
-  // The register comes back empty for a caller who may not see it, so a request
-  // that failed outright has to say so — an empty table would otherwise read as
-  // an instance with nobody in it.
   it("reports a failure instead of an empty register", async () => {
     mount({ users: [], error: "Failed to list users" });
     await settle();

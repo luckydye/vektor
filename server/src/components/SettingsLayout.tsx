@@ -10,13 +10,10 @@ interface Tab {
 
 interface Props {
   tabs: readonly Tab[];
-  /** The tab to show; changing it switches tabs, as a link into the settings does. */
   activeTab?: string;
-  /** The id of a section to scroll to once its tab shows. */
   activeSection?: string;
   panels: Record<string, () => JSX.Element>;
   class?: string;
-  /** Background of the sticky tab bar; must match the surface the layout sits on. */
   stickyClass?: string;
   onTabChange?: (id: string) => void;
 }
@@ -43,12 +40,10 @@ export function SettingsLayout(props: Props) {
     });
   }
 
-  // Once the bar is stuck, the old panel's scroll offset would carry over to the new one.
   function scrollToPanelStart() {
     if (!tabsEl || !stickyEl) throw new Error("Tab selected before the tab bar mounted");
     const stuck =
       stickyEl.getBoundingClientRect().top > tabsEl.getBoundingClientRect().top;
-    // The stuck bar reports its pinned position, so scroll its non-sticky parent instead.
     if (stuck) tabsEl.scrollIntoView({ block: "start" });
   }
 
@@ -70,7 +65,6 @@ export function SettingsLayout(props: Props) {
   }
 
   function scrollToSection(id: string) {
-    // A frame later, so the panel holding the section is on screen.
     requestAnimationFrame(() => {
       tabsEl
         ?.querySelector(`#${CSS.escape(id)}`)
@@ -78,7 +72,6 @@ export function SettingsLayout(props: Props) {
     });
   }
 
-  // Follows links into the settings, including ones followed while already here.
   createEffect(
     on(
       [ready, () => props.activeTab, () => props.activeSection],
@@ -124,9 +117,16 @@ export function SettingsLayout(props: Props) {
           </>
         }
       >
-        {/* Scroll anchoring would follow the old panel's content and undo scrollToPanelStart. */}
-        <a-tabs ref={tabsEl} class="[overflow-anchor:none]" on:tab-selected={onTabSelected}>
-          <div ref={stickyEl} class={`sticky top-0 z-10 pt-3 ${props.stickyClass ?? "bg-neutral-10"}`}>
+        {}
+        <a-tabs
+          ref={tabsEl}
+          class="[overflow-anchor:none]"
+          on:tab-selected={onTabSelected}
+        >
+          <div
+            ref={stickyEl}
+            class={`sticky top-0 z-10 pt-3 ${props.stickyClass ?? "bg-neutral-10"}`}
+          >
             <TabsList class="w-full">
               <For each={props.tabs}>
                 {(tab, index) => (

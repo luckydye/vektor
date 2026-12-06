@@ -34,12 +34,6 @@ const DEFAULT_DOCUMENT_CONTEXT: DocumentContext = {
   userCanEdit: false,
 };
 
-/**
- * The document the surrounding view is showing.
- *
- * A context, like the active space id: SSR-safe because nothing is shared at
- * module level, and it removes the need for a renderless provider component.
- */
 export const DocumentContextContext = createContext<
   [Accessor<DocumentContext>, (next: DocumentContext) => void] | null
 >(null);
@@ -64,22 +58,12 @@ function sameDocumentContext(a: DocumentContext, b: DocumentContext): boolean {
   );
 }
 
-/**
- * Create the signal pair a `DocumentContextContext.Provider` carries.
- *
- * Owned by whoever renders the provider, so nothing lives at module level and
- * SSR renders stay isolated from each other. A component that both writes the
- * context and renders readers has to split: the writer's own
- * `useDocumentContext()` runs outside the provider it creates and would get a
- * private signal instead.
- */
 export function provideDocumentContext(
   initial?: DocumentContextInput,
 ): [Accessor<DocumentContext>, (next: DocumentContext) => void] {
   const [documentContext, setDocumentContext] = createSignal<DocumentContext>(
     initial ? normalizeDocumentContext(initial) : { ...DEFAULT_DOCUMENT_CONTEXT },
   );
-  // Callers place the returned pair on `DocumentContextContext.Provider`.
   return [documentContext, setDocumentContext];
 }
 
@@ -122,15 +106,6 @@ export function useDocumentContext() {
   };
 }
 
-/**
- * Read a document and the mutations that write it back.
- *
- * The id and type are accessors because the views that render a document are
- * reused across navigation: `DocumentPageView` only tears its subtree down when
- * the next document has to be fetched, so a cached one swaps in under the same
- * component instances. A snapshotted id would freeze the query key on whichever
- * document happened to be showing when the caller was created.
- */
 export function useDocument(
   documentIdInput: MaybeAccessor<string | undefined>,
   documentTypeInput: MaybeAccessor<string> = "document",
@@ -159,7 +134,6 @@ export function useDocument(
       const docId = documentId();
       if (!id) throw new Error("No space ID");
       if (!docId) return null;
-      // A canvas loads its objects by region; here only its metadata is read.
       return await api.document.get(id, docId, { canvasContent: false });
     },
     initialData: async () => {
@@ -180,7 +154,6 @@ export function useDocument(
   const document = createMemo(() => data());
 
   if (!import.meta.env.SSR) {
-    // Listen for title changes when creating a new document
     window.addEventListener("pending-title-changed", (event: Event) => {
       const customEvent = event as CustomEvent;
       pendingTitle = customEvent.detail.title;
@@ -211,13 +184,8 @@ export function useDocument(
       } else {
         const defaultTitle = placeholderDocumentTitle(documentType());
         const params = new URLSearchParams(window.location.search);
-        // `?title=` is how the command palette seeds a draft. It is a fallback
-        // behind `pendingTitle` — the title editor only reports a change when the
-        // user actually edits, so an untouched seeded title never arrives there.
         const title = pendingTitle || params.get("title")?.trim() || defaultTitle;
         const category = params.get("category");
-        // `?parent=` is how the command palette files a draft under the document
-        // the user was reading when they created it.
         const parentId = params.get("parent");
         const response = await api.documents.post(spaceId, {
           content,
@@ -253,7 +221,6 @@ export function useDocument(
       setSaveStatus("error");
       const message = error instanceof Error ? error.message : "Unknown error";
       setSaveError(message);
-      // `saveError` is only read for status; without this the failure is silent.
       toast.error(message);
     },
   });
@@ -291,8 +258,6 @@ export function useDocument(
     }
   }
 
-  // TODO: syncs are not scopped to documents,
-  // one prop updates will send a sync event to all users anywhere in the space
   useSync(
     spaceId,
     () => {

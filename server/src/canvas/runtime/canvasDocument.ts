@@ -1,9 +1,3 @@
-/**
- * The canvas document as the controller edits it: shapes and strokes over the
- * object store, kept in step with the server by the sync (see
- * docs/canvas-format.md, Client).
- */
-
 import type * as Y from "yjs";
 import { bodyFromMarkdown, writeBodyMarkdown } from "#canvas/document/bodyText.ts";
 import {
@@ -43,9 +37,7 @@ import type { CanvasExtensionManager } from "#canvas/runtime/registry.ts";
 export interface CanvasDocumentOptions {
   transport: CanvasTransport;
   extensions: CanvasExtensionManager;
-  /** The object's world bbox as laid out, for its summary. */
   bounds(id: string): BBox | null;
-  /** Selected and edited ids, kept through eviction. */
   pinned(): ReadonlySet<string>;
   onBounds(bounds: BBox): void;
   onReload(): void;
@@ -54,7 +46,6 @@ export interface CanvasDocumentOptions {
 
 export type CanvasDocument = ReturnType<typeof createCanvasDocument>;
 
-/** Keys a full write of an item owns; anything else under them it does not name is removed. */
 const ITEM_KEY =
   /^(type|z|updatedAt|authorId|locked|rotation|kind|points|(frame|style|data|refs)\..+)$/;
 
@@ -73,7 +64,6 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     onError: options.onError,
   });
 
-  /** Live shapes, as the snapshot JSON holds them. */
   function shapeItems(): Record<string, unknown>[] {
     const result: Record<string, unknown>[] = [];
     for (const id of store.objects.keys()) {
@@ -86,10 +76,6 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     return result;
   }
 
-  /**
-   * Live strokes without decoding them: `points` is the packed value, whose
-   * identity changes only when the stroke is rewritten.
-   */
   function strokeEntries(): {
     id: string;
     points: unknown;
@@ -110,7 +96,6 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     return result;
   }
 
-  /** Writes a whole item: new objects whole, existing ones by the keys that differ. */
   function put(flat: FlattenedItem): void {
     const existing = store.view(flat.id);
     if (!existing || !store.live(flat.id)) {
@@ -134,7 +119,6 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
       setText(flat.id, flat.text);
   }
 
-  /** Replaces a body's text, as one body update. */
   function setText(id: string, text: string): void {
     const editing = store.editingBodies().has(id);
     writeBodyMarkdown(store.editBody(id), text);
@@ -149,11 +133,6 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     put(flattenStroke(strokeToItem(stroke)));
   }
 
-  /**
-   * Writes some of a shape's `frame`, `style` or `data` keys, with
-   * `updatedAt`; `undefined` removes a key. A `data` write that changes what
-   * the type references writes its `refs.*` too, under the same timestamp.
-   */
   function patchShape(
     id: string,
     group: "frame" | "style" | "data",
@@ -205,11 +184,6 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     ]);
   }
 
-  /**
-   * The extensions' shared Y.Doc: the body of the canvas's one state object,
-   * synced and stored like any body. Created on first use; one a peer created
-   * meanwhile merges in when it loads.
-   */
   function extensionState(): Y.Doc {
     if (!store.live(EXTENSION_STATE_ID)) {
       store.transact(
@@ -239,10 +213,6 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
   };
 }
 
-/**
- * A transport for a canvas no document backs: it joins at once, loads
- * nothing and sends nowhere.
- */
 export function localCanvasTransport(): CanvasTransport {
   return {
     join(handlers) {

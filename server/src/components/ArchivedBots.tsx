@@ -7,7 +7,6 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { Icon } from "./Icon.tsx";
 
-/** The space's archived bots, with the way to restore or delete them. */
 export function ArchivedBots() {
   const { currentSpace } = useSpace();
   const channels = useBotChannels();

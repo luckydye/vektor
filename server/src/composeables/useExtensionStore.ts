@@ -10,21 +10,12 @@ import { extensions as extensionRuntime } from "#extensions/manager.ts";
 import { useMutation, useQuery, useQueryClient } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 
-/** A listing paired with what the space already has installed of it. */
 export interface StoreListing {
   extension: StoreExtension;
   installed: ExtensionInfo | null;
-  /** Installed, but at a version the store no longer calls latest. */
   updateAvailable: boolean;
 }
 
-/**
- * Browse the extension store and install from it.
- *
- * Everything goes through this server: it fronts the registry, so the browser
- * never needs cross-origin access, and the install itself is a single call that
- * names an extension rather than a URL.
- */
 export function useExtensionStore(installed: () => ExtensionInfo[]) {
   const queryClient = useQueryClient();
   const { currentSpaceId } = useSpace();
@@ -34,8 +25,6 @@ export function useExtensionStore(installed: () => ExtensionInfo[]) {
   const [search, setSearch] = createSignal("");
   const [category, setCategory] = createSignal<string | null>(null);
 
-  // The server reports whether a store exists at all, but the flag is in the
-  // public env too so the tab can be hidden without a round trip first.
   const storeEnabled = createMemo(() => config().MARKETPLACE_ENABLED === "1");
 
   const {
@@ -55,7 +44,6 @@ export function useExtensionStore(installed: () => ExtensionInfo[]) {
     return map;
   });
 
-  /** Catalogue entries with install state folded in, filtered by the UI state. */
   const listings = createMemo<StoreListing[]>(() => {
     const query = search().trim().toLowerCase();
     const activeCategory = category();
@@ -112,8 +100,6 @@ export function useExtensionStore(installed: () => ExtensionInfo[]) {
       queryClient.invalidateQueries({ queryKey: ["extensions", currentSpaceId()] });
       setInstallError(null);
       setInstallingId(null);
-      // Reload rather than load: installing over an existing version has to
-      // replace the running copy, not add a second one.
       extensionRuntime.reloadExtension(extension.id);
     },
     onError: (err) => {

@@ -7,9 +7,7 @@ import { SwitchToggle } from "./SwitchToggle.tsx";
 
 interface Props {
   app: NativeApp;
-  /** Spaces the user can mint an access token for, which is what a mount needs. */
   spaces: Space[];
-  /** Preselected in the picker. */
   currentSpaceId: string | null;
   mounts: NativeMount[];
   error: string | null;
@@ -19,13 +17,11 @@ interface Props {
   onReveal: (spaceId: string) => void;
 }
 
-/** Preferences that only exist inside the desktop app. */
 export function DesktopAppPreferences(props: Props) {
   const t = useTranslation();
   const available = createMemo(() =>
     props.spaces.filter((space) => !props.mounts.some((m) => m.spaceId === space.id)),
   );
-  // Several spaces can share a name; the slug tells them apart.
   const label = (space: Space) =>
     props.spaces.some((other) => other !== space && other.name === space.name)
       ? `${space.name} (${space.slug})`

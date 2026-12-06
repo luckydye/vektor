@@ -1,10 +1,3 @@
-/**
- * Archive is the product's "delete", so it must withdraw the document from
- * everyone it was shared with. It does that by requiring `editor` to read an
- * archived document rather than by deleting the grants — which is why restoring
- * one brings its shares back, and why a permanent delete still purges them.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createApiRequest,
@@ -39,7 +32,6 @@ async function createDocument(title: string, content: string): Promise<string> {
   return data.document.id;
 }
 
-/** Share a document with the public group at `role`, as the space owner. */
 async function sharePublicly(
   documentId: string,
   role = "viewer",
@@ -66,7 +58,6 @@ interface Grant {
   permission: string;
 }
 
-/** The document-scoped ACL rows the owner can see for `documentId`. */
 async function documentGrants(documentId: string): Promise<Grant[]> {
   const response = await apiRequest(
     `/api/v1/spaces/${spaceId}/permissions?type=role&resourceType=document&resourceId=${documentId}`,
@@ -88,14 +79,12 @@ const archive = (documentId: string, token = ownerToken) =>
     method: "DELETE",
   });
 
-/** Restore lives on PUT (see `ApiClient.document.restore`), not on PATCH. */
 const restore = (documentId: string, token = ownerToken) =>
   apiRequest(`/api/v1/spaces/${spaceId}/documents/${documentId}`, token, {
     method: "PUT",
     body: JSON.stringify({ restore: true }),
   });
 
-/** Grant `userId` a space-wide role, as the space owner. */
 async function grantSpaceRole(userId: string, role: string): Promise<void> {
   const response = await apiRequest(`/api/v1/spaces/${spaceId}/permissions`, ownerToken, {
     method: "POST",
@@ -139,8 +128,6 @@ beforeAll(async () => {
   }
   spaceId = (await spaceResponse.json()).space.id;
 
-  // Both roles come from the space, not from any one document: archiving must
-  // leave the editor alone and lock the viewer out.
   await grantSpaceRole(editor.userId, "editor");
   await grantSpaceRole(viewer.userId, "viewer");
 });
@@ -175,7 +162,6 @@ describe("archiving a publicly shared document", () => {
     );
     await sharePublicly(documentId);
 
-    // Sanity: a later refusal is then caused by the archive, not a broken grant.
     const beforeArchive = await anonRequest(
       `/api/v1/spaces/${spaceId}/documents/${documentId}`,
     );
@@ -218,7 +204,6 @@ describe("archiving a publicly shared document", () => {
     const restored = await restore(documentId);
     expect(restored.status).toBe(200);
 
-    // The grant was never touched, only outranked while the document sat in trash.
     const anonymous = await anonRequest(
       `/api/v1/spaces/${spaceId}/documents/${documentId}`,
     );
@@ -289,7 +274,6 @@ describe("archiving locks out space viewers", () => {
     expect(afterArchive.status).toBe(403);
     expect(await afterArchive.text()).not.toContain("viewer content");
 
-    // Restoring hands it back, so this is a withdrawal and not a lost document.
     await restore(documentId);
     expect((await readDocument(documentId, viewerToken)).status).toBe(200);
   });
@@ -309,8 +293,6 @@ describe("archiving locks out space viewers", () => {
 
     const afterArchive = await breadcrumbs(documentId, viewerToken);
     expect(afterArchive.status).toBe(403);
-    // The titles are the disclosure: a viewer may see them in the space at
-    // large, but the archive withdraws this document from them.
     expect(await afterArchive.text()).not.toContain("Archived Title Secret");
 
     expect((await breadcrumbs(documentId, editorToken)).status).toBe(200);
@@ -371,7 +353,6 @@ describe("permanently deleting a document", () => {
     );
     expect(deleted.status).toBe(200);
 
-    // Nothing is left for whatever reuses this id to inherit.
     expect(await documentGrants(documentId)).toHaveLength(0);
     expect(
       (await anonRequest(`/api/v1/spaces/${spaceId}/documents/${documentId}`)).status,

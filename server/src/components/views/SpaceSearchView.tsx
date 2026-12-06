@@ -8,7 +8,6 @@ export function SpaceSearchView() {
 
   usePageTitle("Search");
 
-  // No `pt-*` on the view: the sticky search bar carries the top gutter itself.
   return (
     <Show when={currentSpace()}>
       {(space) => (

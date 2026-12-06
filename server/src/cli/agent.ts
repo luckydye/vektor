@@ -1,8 +1,3 @@
-/**
- * `vektor agent` — terminal chat UI backed by the server's ACP endpoint.
- * Inference and tool execution run server-side; the CLI streams and renders events.
- */
-
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { resolveConfig } from "./resolve.ts";
@@ -93,7 +88,6 @@ function renderUpdate(update: Record<string, unknown>): void {
   }
 }
 
-/** Runs one `session/prompt` turn, passing every update to `onUpdate`, and returns the reply text. */
 export async function streamAcpPrompt(
   host: string,
   authHeaders: Record<string, string>,
@@ -172,7 +166,6 @@ export async function streamAcpPrompt(
   return accumulatedText;
 }
 
-/** Sends a non-streaming ACP request and returns its JSON-RPC result. */
 export async function acpCall<T>(
   host: string,
   authHeaders: Record<string, string>,
@@ -201,7 +194,6 @@ export async function commandAgent(options: AgentCliOptions): Promise<void> {
     documentId = resolved.id;
   }
 
-  /** Opened on the first turn, titled by its message. */
   let sessionId: string | null = null;
 
   process.stdout.write(
@@ -219,7 +211,6 @@ export async function commandAgent(options: AgentCliOptions): Promise<void> {
     ).sessionId;
     const turnSessionId = sessionId;
     const controller = new AbortController();
-    // The turn runs on the server; aborting the stream alone would leave it running.
     const onInterrupt = () => {
       controller.abort();
       void acpCall(host, authHeaders, "session/cancel", {

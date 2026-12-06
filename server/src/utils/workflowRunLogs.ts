@@ -1,4 +1,3 @@
-/** The series a workflow run logs to, one `workflow.log` point per line. */
 export function workflowRunSeriesName(runId: string): string {
   return `workflow-run:${runId}`;
 }
@@ -8,7 +7,6 @@ interface RunLogSource {
   createdAt: string;
 }
 
-/** Every log line of a run, read through the API with `getJson`. */
 export async function readWorkflowRunLogLines(
   getJson: (path: string) => Promise<unknown>,
   spaceId: string,

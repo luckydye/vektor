@@ -26,11 +26,6 @@ import {
 } from "#components/model-viewer/math.ts";
 import type { Material, Mesh } from "#components/model-viewer/mesh.ts";
 
-// A 3D model on the canvas: a resizable shape whose textured mesh is lit with the
-// canvas's own WebGL context, framed like <model-viewer-3d>. It stays still until
-// it is grabbed: a ray from the pointer must hit the mesh itself (not just its
-// box) for a drag to rotate it instead of moving the shape.
-
 const FOV_Y = (45 * Math.PI) / 180;
 const INITIAL_PITCH = 0.35;
 const RADIANS_PER_PIXEL = 0.01;
@@ -38,7 +33,6 @@ const MAX_PITCH = Math.PI / 2 - 0.01;
 
 const meshes = new Map<string, Mesh | "loading" | "error">();
 
-// Per-viewer view state, kept out of the shared document on purpose.
 type ModelView = { yaw: number; pitch: number };
 const views = new Map<string, ModelView>();
 
@@ -51,9 +45,7 @@ function viewFor(shapeId: string): ModelView {
   return view;
 }
 
-// Three-point lighting, fixed relative to the camera so the model turns through it.
-// Only the key light casts (self-)shadows, from a depth map rendered each frame.
-const KEY_DIRECTION: Vec3 = [0.5, 0.8, 0.6]; // towards the light, normalised in the shader
+const KEY_DIRECTION: Vec3 = [0.5, 0.8, 0.6];
 const SHADOW_SIZE = 1024;
 
 const MODEL_VERTEX = `
@@ -222,7 +214,6 @@ function shadowTarget(gpu: CanvasGpu): ShadowTarget {
   return target;
 }
 
-// Orthographic view from the key light that just contains the model's bounding sphere.
 function lightMatrix(mesh: Mesh) {
   const { radius } = framing(mesh);
   const length = Math.hypot(...KEY_DIRECTION);
@@ -239,7 +230,6 @@ function lightMatrix(mesh: Mesh) {
   return multiply(proj, view);
 }
 
-// Renders the model's depth from the key light, then puts the previous target back.
 function renderShadowMap(
   gpu: CanvasGpu,
   mesh: Mesh,
@@ -264,7 +254,12 @@ function renderShadowMap(
   gl.bindVertexArray(null);
   gl.disable(gl.DEPTH_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER, previousFramebuffer);
-  gl.viewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+  gl.viewport(
+    previousViewport[0],
+    previousViewport[1],
+    previousViewport[2],
+    previousViewport[3],
+  );
   return target;
 }
 
@@ -285,7 +280,6 @@ function materialTexture(gpu: CanvasGpu, image: ImageBitmap): WebGLTexture {
   return texture;
 }
 
-// The mesh's centre, and a camera distance at which its bounding sphere fits the field of view.
 function framing(mesh: Mesh) {
   const radius =
     0.5 *
@@ -302,7 +296,6 @@ function framing(mesh: Mesh) {
   return { center, radius, distance: (radius / Math.sin(FOV_Y / 2)) * 1.25 };
 }
 
-// Recentres the model and backs the camera off until its bounding sphere fits the field of view.
 function modelMatrices(mesh: Mesh, aspect: number, view3d: ModelView) {
   const { center, distance } = framing(mesh);
   const recenter = translation(-center[0], -center[1], -center[2]);
@@ -334,7 +327,6 @@ function paintModel(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
   }
 
   const { model, mvp } = modelMatrices(mesh, width / height, viewFor(shape.id));
-  // Places the [-1,1] clip square onto the rect, so gl.viewport stays the full canvas.
   const place = new Float32Array(16);
   place[0] = width / screen.width;
   place[5] = height / screen.height;
@@ -373,8 +365,6 @@ function paintModel(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
   });
 }
 
-// Whether the ray through `point` (world units) strikes the mesh itself, rather than
-// only the shape's box. The ray is moved into model space so the triangles are used as loaded.
 function rayHitsMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint) {
   const { frame } = shape;
   const aspect = frame.width / frame.height;
@@ -391,7 +381,6 @@ function rayHitsMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint) {
   transformPoint(inverse, ndcX * tan * aspect, ndcY * tan, -1, d);
   for (let axis = 0; axis < 3; axis++) o[axis] += center[axis];
 
-  // Cheap reject against the bounding box (slab test) before any triangle.
   let near = -Infinity;
   let far = Infinity;
   for (let axis = 0; axis < 3; axis++) {
@@ -403,7 +392,6 @@ function rayHitsMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint) {
   }
   if (far < Math.max(near, 0)) return false;
 
-  // Möller–Trumbore against every triangle; any hit in front of the camera counts.
   const { positions, indices } = mesh;
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i] * 3;
@@ -435,14 +423,12 @@ function rayHitsMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint) {
   return false;
 }
 
-// "model" when the ray strikes the mesh, "body" for the rest of the box (which moves the shape).
 function hitTestModel(shape: CanvasShape, point: CanvasPoint) {
   if (!pointInRotatedShape(point, shape.frame)) return null;
   const mesh = meshes.get(modelSource(shape));
   return typeof mesh === "object" && rayHitsMesh(shape, mesh, point) ? "model" : "body";
 }
 
-// Dragging a grabbed model turns it; the controller repaints after each move.
 function grabModel(shape: CanvasShape): CanvasPointerGestureHandlers {
   const view = viewFor(shape.id);
   let last: CanvasPoint | null = null;

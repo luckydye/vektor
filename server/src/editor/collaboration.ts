@@ -25,7 +25,6 @@ export type EditorPresenceState = {
   } | null;
 };
 
-/** A cell range in one spreadsheet table embedded in the rich-text document. */
 export type SpreadsheetPresenceState = {
   kind: "spreadsheet";
   table: {
@@ -79,16 +78,10 @@ export function findYSyncState(
   const state = target && "state" in target ? target.state : target;
   if (!state) return null;
 
-  // The plugin key is typed `any`, and an editor without the Collaboration
-  // extension has no sync state at all.
   const syncState: unknown = ySyncPluginKey.getState(state);
   return isYSyncState(syncState) ? syncState : null;
 }
 
-/**
- * Snapshot of the local user's editor presence (focus + selection as Yjs
- * relative positions) for broadcasting to the document's presence room.
- */
 export function currentEditorPresenceState(
   editor: Editor | null | undefined,
 ): EditorPresenceState {
@@ -104,8 +97,6 @@ export function currentEditorPresenceState(
   try {
     const focused = editor.isFocused || editor.view.hasFocus();
     const selection = editor.state.selection;
-    // findYSyncState only surfaces the binding's mapping, but at runtime the
-    // plugin state holds the full y-prosemirror binding.
     const { anchor, head } = getRelativeSelection(
       syncState.binding as Parameters<typeof getRelativeSelection>[0],
       editor.state,
@@ -125,11 +116,6 @@ export function currentEditorPresenceState(
   }
 }
 
-/**
- * Anchors an embedded spreadsheet selection to its table in the shared Yjs
- * document. The absolute position is a fallback for the instant before the
- * collaboration binding has produced its mapping.
- */
 export function currentSpreadsheetPresenceState(
   editor: Editor,
   tablePosition: number,
@@ -169,7 +155,6 @@ export function currentSpreadsheetPresenceState(
   }
 }
 
-/** Resolves a peer's table anchor against this editor's current document. */
 export function spreadsheetPresenceTablePosition(
   editor: Editor,
   state: SpreadsheetPresenceState,
@@ -187,19 +172,13 @@ export function spreadsheetPresenceTablePosition(
         >[3],
       );
       if (resolved !== null) return resolved;
-    } catch {
-      // Fall through to the absolute position carried for unsynced clients.
-    }
+    } catch {}
   }
 
   const absolutePosition = state.table.absolutePosition;
   return Number.isFinite(absolutePosition) ? absolutePosition : null;
 }
 
-/**
- * Rejection for a join whose room was left before the server answered. The
- * caller moved on by definition, so it is not a failure worth reporting.
- */
 export class CollaborationJoinAbandoned extends Error {
   constructor() {
     super("Left the document before it finished syncing");

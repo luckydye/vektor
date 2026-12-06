@@ -1,17 +1,3 @@
-/**
- * Tests for image header parsing and upload URL → storage key resolution.
- *
- * Pixel dimensions themselves are stored on the `file` row at upload time; this
- * file covers the parser that produces them and the key resolution in front of
- * the lookup.
- *
- * The parser is cross-checked against the native addon's `metadata()`, which
- * fully decodes the image: the two must agree on every format the app serves.
- *
- * Run with:
- *   bunx --bun vitest run test/image-dimensions.spec.ts
- */
-
 import { describe, expect, it } from "vitest";
 import { getUploadImageAspectRatio, getUploadImageDimensions } from "#db/space/files.ts";
 import { readImageDimensions } from "#files/imageDimensions.ts";
@@ -26,14 +12,10 @@ if (!native) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// readImageDimensions — cross-checked against a full native decode
-// ---------------------------------------------------------------------------
 
 describe("readImageDimensions", () => {
   for (const format of ["png", "jpeg", "webp", "gif"]) {
     it(`matches the native decode for ${format}`, () => {
-      // Non-square on purpose: a transposed read still passes on a square image.
       const buf = Buffer.from(native.encodeSolid(100, 200, 200, 50, 50, format, 80));
       const expected = native.metadata(buf);
       expect(readImageDimensions(buf)).toEqual({
@@ -43,8 +25,6 @@ describe("readImageDimensions", () => {
     });
   }
 
-  // encodeSolid only emits lossy VP8, so the other two RIFF variants are
-  // asserted against hand-built headers.
   it("reads lossless WebP (VP8L) dimensions", () => {
     const buf = Buffer.alloc(30);
     buf.write("RIFF", 0, "ascii");
@@ -74,9 +54,6 @@ describe("readImageDimensions", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// uploadKeyFromUrl
-// ---------------------------------------------------------------------------
 
 describe("uploadKeyFromUrl", () => {
   it("extracts the key from a relative upload URL", () => {
@@ -120,17 +97,7 @@ describe("uploadKeyFromUrl", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// getUploadImageDimensions — the paths that answer before opening a database
-// ---------------------------------------------------------------------------
 
-/**
- * Dimensions now come off the `file` row, written at upload, so the cases that
- * used to be about storage reads and a per-process cache are gone with it. What
- * is still worth pinning here is that a URL which names no upload is refused on
- * its shape, ahead of any space lookup — the rest needs a seeded space and is
- * exercised through the upload route.
- */
 describe("upload image dimensions", () => {
   it("returns null for a URL that names no upload", async () => {
     expect(

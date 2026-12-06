@@ -2,7 +2,6 @@ import { acpCall, streamAcpPrompt } from "#cli/agent.ts";
 import { openAcpSession, spawnTransport } from "./acpClient.ts";
 import type { Adapter, AdapterSession } from "./types.ts";
 
-/** Answers with what it was asked; for trying a node out. */
 export const echoAdapter: Adapter = {
   async open() {
     return {
@@ -19,18 +18,12 @@ export const echoAdapter: Adapter = {
   },
 };
 
-/** Any agent that speaks ACP on stdio, started as `command` in the session's directory. */
 export function commandAdapter(command: string[]): Adapter {
   return {
     open: (init) => openAcpSession(spawnTransport(command, { cwd: init.cwd }), init),
   };
 }
 
-/**
- * The Vektor server's own agent, reached over its ACP endpoint with the
- * node's login. It runs there, not on this device, so it gets no files or
- * tools from the node.
- */
 export function vektorAdapter(connection: {
   host: string;
   token: string | undefined;

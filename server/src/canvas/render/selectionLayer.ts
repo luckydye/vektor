@@ -1,8 +1,3 @@
-/**
- * Selection outlines: a ring around every selected stroke and shape, local and
- * remote. Drawn in the overlay pass, the only one above the DOM world.
- */
-
 import type { FreehandStroke } from "#canvas/render/freehand.ts";
 import { drawStrokeRings, type InkOffset } from "#canvas/render/ink.ts";
 import { drawRoundedRect, rectQuad } from "#canvas/render/primitives.ts";
@@ -19,11 +14,8 @@ interface OutlineBounds {
 export interface CanvasSelectionSnapshot {
   strokes: ReadonlyMap<string, FreehandStroke>;
   moved: InkOffset | null;
-  /** Every selected id; the ones that name a stroke get an ink outline. */
   selectedIds: Set<string>;
   remoteSelectedStrokeIds: Array<{ ids: Set<string>; color: string }>;
-  // Present for a multi-item local selection: one axis-aligned box around the
-  // individual outlines, for group transforms.
   selectionBounds?: OutlineBounds;
   selectedShapeBounds: OutlineBounds[];
   remoteSelectedShapeBounds: Array<OutlineBounds & { color: string }>;

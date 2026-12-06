@@ -8,9 +8,6 @@ export function appendCaretDecoration(
   const decoration = createCosmeticElement(appearance?.caret);
   if (!decoration) return;
 
-  // A caret cosmetic replaces the regular caret stroke; it is not a companion
-  // positioned beside it. Both editor implementations use either borders or a
-  // background to draw that stroke, so clear both before mounting the asset.
   caret.style.borderColor = "transparent";
   caret.style.backgroundColor = "transparent";
   decoration.className = "cosmetic-caret-decoration";

@@ -1,42 +1,5 @@
-/**
- * Rendered export HTML -> HTML the document schema can hold.
- *
- * Both a Confluence and an XWiki HTML export are a full skinned page: the body
- * is real HTML, but wrapped in layers of presentational `<div>`s and carrying
- * macro output as CSS classes. Three things make that unusable as-is.
- *
- * Any block tag the schema has no node for is captured *verbatim* as an
- * `htmlBlock` (see `HTML_BLOCK_TAGS`), so a leftover `<div class="innerCell">`
- * does not degrade to a wrong-looking paragraph — it freezes a chunk of export
- * scaffolding into the document as opaque markup. Every wrapper therefore has to
- * be resolved here, not left to the parser.
- *
- * This schema has no inline image and no inline code block, so an `<img>` inside
- * a `<p>` is *dropped* on parse rather than moved. Confluence puts every image
- * inside a paragraph, so blocks are lifted out of inline containers below.
- *
- * And `htmlToDoc` decodes only a handful of named entities, so `H&ouml;lzinger`
- * would be stored as those literal eight characters. Entities are therefore
- * decoded on the way in and re-escaped on the way out, and anything not in the
- * table is reported rather than passed through.
- *
- * The rewriting is a tree walk with a per-format rule callback, because deciding
- * what a `<div class="task-macro">` means is the one part that differs between
- * exports.
- */
-
 import { type HtmlNode, type HtmlTagNode, parseHtml, SyntaxKind } from "#utils/html.ts";
 
-// ---------------------------------------------------------------------------
-// Entities
-// ---------------------------------------------------------------------------
-
-/**
- * Named entities these exports use, plus the rest of the set a wiki plausibly
- * emits. Deliberately not exhaustive: an entity that is missing gets counted and
- * shows up in the report, which is how the list was arrived at in the first
- * place.
- */
 const ENTITIES: Record<string, string> = {
   amp: "&",
   lt: "<",
@@ -173,10 +136,8 @@ const ENTITIES: Record<string, string> = {
 
 const ENTITY = /&(?:#x([\da-fA-F]+)|#(\d+)|([a-zA-Z][a-zA-Z0-9]{1,10}));/g;
 
-/** Named entities that were left as-is because the table has no entry. */
 export const unknownEntities = new Map<string, number>();
 
-/** Source text -> the characters it stands for. */
 export function decodeEntities(value: string): string {
   if (!value.includes("&")) return value;
   return value.replace(ENTITY, (match, hex, decimal, name) => {
@@ -198,7 +159,6 @@ function codePoint(value: number, match: string): string {
   }
 }
 
-/** Characters -> HTML text. Attribute values additionally need the quote out. */
 function escapeText(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
@@ -207,11 +167,6 @@ function escapeAttr(value: string): string {
   return escapeText(value).replaceAll('"', "&quot;");
 }
 
-// ---------------------------------------------------------------------------
-// Tag classification
-// ---------------------------------------------------------------------------
-
-/** Marks and inline nodes: allowed inside a paragraph. */
 const INLINE = new Set([
   "a",
   "b",
@@ -234,25 +189,16 @@ const INLINE = new Set([
   "user-mention",
 ]);
 
-/** Blocks whose content is inline, so a block child has to be lifted out. */
 const INLINE_CONTENT = new Set(["p", "h1", "h2", "h3", "h4"]);
 
-/** Blocks whose content is other blocks, so a bare text child needs wrapping. */
 const BLOCK_CONTENT = new Set(["blockquote", "div", "li", "td", "th"]);
 
-/** Tags kept for structure alone; their children carry the content model. */
 const STRUCTURAL = new Set(["ol", "table", "tbody", "tfoot", "thead", "tr", "ul"]);
 
 const VOID_BLOCK = new Set(["file-attachment", "figma-embed", "hr", "img", "video"]);
 
-/**
- * Tags unwrapped by design, so they are not counted as content that lost its
- * framing: column widths are rebuilt by the table renderer from the cells, and
- * `<font>`/`<center>` say nothing the schema's marks do not.
- */
 const EXPECTED_UNWRAP = new Set(["col", "colgroup", "center", "font", "tt", "nobr"]);
 
-/** Never content, whatever they contain. */
 const DISCARD = new Set([
   "button",
   "form",
@@ -271,15 +217,6 @@ const DISCARD = new Set([
   "title",
 ]);
 
-// ---------------------------------------------------------------------------
-// Attribute policy
-// ---------------------------------------------------------------------------
-
-/**
- * Attributes kept per tag. Everything else goes: an export carries dozens of
- * `data-linked-resource-*` and `aui-*` attributes per element, none of which the
- * schema reads, and all of which would be stored on every document forever.
- */
 const KEEP_ATTRS: Record<string, string[]> = {
   a: ["href", "title"],
   img: ["src", "alt", "title", "width", "height"],
@@ -303,7 +240,6 @@ const KEEP_ATTRS: Record<string, string[]> = {
   div: ["data-type", "data-columns"],
 };
 
-/** Style declarations the schema reads; the rest is export theming. */
 const KEEP_STYLES = new Set(["color", "background-color", "text-align"]);
 
 function filterStyle(value: string): string {
@@ -313,8 +249,6 @@ function filterStyle(value: string): string {
     const name = property?.trim().toLowerCase();
     const setting = rest.join(":").trim();
     if (!name || !setting || !KEEP_STYLES.has(name)) continue;
-    // A `transparent` background carries no meaning here and `inherit` actively
-    // fights the theme.
     if (/^(inherit|initial|unset|transparent|currentcolor|none)$/i.test(setting))
       continue;
     kept.push(`${name}: ${setting}`);
@@ -331,8 +265,6 @@ function renderAttrs(tag: string, attrs: Map<string, string>): string {
     let value = attrs.get(name);
     if (value === undefined) continue;
     if (name === "style") value = filterStyle(value);
-    // A height without a width is an export rendering hint — Confluence sizes
-    // its attachment tiles that way — and forcing it would distort the image.
     if (
       (name === "height" || name === "width") &&
       !(attrs.get("width") && attrs.get("height"))
@@ -345,46 +277,27 @@ function renderAttrs(tag: string, attrs: Map<string, string>): string {
   return parts.join("");
 }
 
-// ---------------------------------------------------------------------------
-// Rule interface
-// ---------------------------------------------------------------------------
-
 export interface Element {
   tag: string;
   classes: Set<string>;
-  /** Attribute value with entities already decoded. */
   attr(name: string): string | null;
-  /** Plain text of the whole subtree, decoded. */
   text(): string;
-  /** The subtree converted by the same rules, as block-level HTML. */
   inner(): string;
-  /** The subtree converted by the same rules, as inline HTML. */
   innerInline(): string;
-  /** Child elements, for a rule that has to rebuild a structure from them. */
   childElements(): Element[];
-  /** Descendant elements matching `match`, outermost first. */
   find(match: (el: Element) => boolean): Element[];
   children: HtmlNode[];
 }
 
 export type Action =
-  /** Element and everything in it goes away. */
   | "drop"
-  /** Element goes, its children are converted in its place. */
   | "unwrap"
-  /** Element becomes a different tag; children are converted as usual. */
   | { tag: string; attrs?: Record<string, string> }
-  /** Finished HTML, spliced in without further conversion. */
   | { inline: string }
   | { block: string }
-  /** Default handling. */
   | null;
 
 export type Rule = (el: Element) => Action;
-
-// ---------------------------------------------------------------------------
-// Conversion
-// ---------------------------------------------------------------------------
 
 interface Piece {
   block: boolean;
@@ -393,19 +306,10 @@ interface Piece {
 
 export interface CleanResult {
   html: string;
-  /** Tags unwrapped because the schema has no node for them, by tag name. */
   unwrapped: Map<string, number>;
-  /** Tags discarded with their content, by tag name. */
   discarded: Map<string, number>;
 }
 
-/**
- * Converts export HTML into schema-shaped HTML.
- *
- * `rule` sees every element before the defaults do and decides what a
- * format-specific wrapper or macro means; returning null falls through to the
- * generic handling.
- */
 export function cleanHtml(html: string, rule: Rule): CleanResult {
   const unwrapped = new Map<string, number>();
   const discarded = new Map<string, number>();
@@ -428,8 +332,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
       if (node.type === SyntaxKind.Text) {
         const text = decodeEntities(node.value);
         if (text.trim()) pieces.push({ block: false, html: escapeText(text) });
-        // Whitespace between two inline runs is meaningful; between blocks it is
-        // export indentation and only inflates the document.
         else if (text && pieces.at(-1)?.block === false) {
           pieces.push({ block: false, html: " " });
         }
@@ -440,7 +342,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
     return pieces;
   };
 
-  /** Groups pieces into blocks, wrapping loose inline runs in a paragraph. */
   const asBlocks = (pieces: Piece[]): string => {
     const out: string[] = [];
     let run: string[] = [];
@@ -459,15 +360,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
     return out.join("");
   };
 
-  /**
-   * Serializes a container, splitting it wherever a block child turned up inside
-   * it. `<p>text <img></p>` has to become `<p>text</p><img>` because the schema
-   * has no inline image and would otherwise drop it.
-   *
-   * `wrapEmpty` keeps a genuinely empty paragraph from being invented, while
-   * still letting an inline wrapper like `<strong>` disappear when it holds
-   * nothing.
-   */
   const split = (
     tag: string,
     attrs: string,
@@ -539,7 +431,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
 
   function convertTag(node: HtmlTagNode): Piece[] {
     const name = node.name.toLowerCase();
-    // Comments and declarations are not content.
     if (name.startsWith("!")) return [];
 
     const { element, attrs } = elementFor(node);
@@ -565,8 +456,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
       count(discarded, tag);
       return [];
     }
-    // Headings deeper than the schema's four levels flatten to the last one
-    // rather than becoming paragraphs.
     if (tag === "h5" || tag === "h6") tag = "h4";
 
     const rendered = renderAttrs(tag, attrs);
@@ -594,8 +483,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
         : [];
     }
     if (BLOCK_CONTENT.has(tag)) {
-      // A bare `<div>` carries no meaning the schema keeps — only a layout div,
-      // which a rule has already retagged with its `data-type`.
       if (tag === "div" && !attrs.get("data-type")) {
         count(unwrapped, "div");
         return convert(body);
@@ -605,7 +492,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
       return [{ block: true, html: `<${tag}${rendered}>${inner}</${tag}>` }];
     }
 
-    // Nothing claims it: keep the content, lose the element.
     if (!EXPECTED_UNWRAP.has(tag)) count(unwrapped, tag);
     return convert(body);
   }
@@ -613,17 +499,6 @@ export function cleanHtml(html: string, rule: Rule): CleanResult {
   return { html: asBlocks(convert(parseHtml(html))), unwrapped, discarded };
 }
 
-// ---------------------------------------------------------------------------
-// Shared macro output
-// ---------------------------------------------------------------------------
-
-/**
- * Confluence status badge colours as a foreground/background pair, fixed on both
- * halves so a badge stays legible whatever it is sitting on.
- *
- * Both exports need these: the XWiki wiki was migrated off Confluence and its
- * pages still carry `aui-lozenge` markup.
- */
 const LOZENGE_COLOURS: Record<string, [string, string]> = {
   success: ["#dcfce7", "#166534"],
   green: ["#dcfce7", "#166534"],
@@ -638,7 +513,6 @@ const LOZENGE_COLOURS: Record<string, [string, string]> = {
   grey: ["#e5e7eb", "#374151"],
 };
 
-/** A status badge; the schema keeps the colour as a `textStyle` mark. */
 export function lozenge(names: Iterable<string>, label: string): string {
   const named = [...names]
     .map((entry) =>
@@ -652,10 +526,6 @@ export function lozenge(names: Iterable<string>, label: string): string {
   return `<span style="background-color: ${background}; color: ${foreground}">${escapeText(label.trim())}</span>`;
 }
 
-/**
- * Emoticon images, which both exports write as `<img>` against a skin path an
- * import cannot carry. The glyph is the whole content of the element.
- */
 const EMOTICONS: Record<string, string> = {
   smile: "🙂",
   sad: "🙁",
@@ -683,7 +553,6 @@ const EMOTICONS: Record<string, string> = {
   broken_heart: "💔",
 };
 
-/** The glyph an emoticon image stands for, or null if it is not one. */
 export function emoticon(src: string, alt = ""): string | null {
   const match = /emoticons?\/([\w-]+?)(?:_\d+)?\.(?:svg|png|gif)/.exec(src);
   const name = (match?.[1] ?? alt.replace(/:/g, "")).trim().toLowerCase();
@@ -691,7 +560,6 @@ export function emoticon(src: string, alt = ""): string | null {
   return EMOTICONS[name] ?? EMOTICONS[name.replace(/-/g, "_")] ?? null;
 }
 
-/** A user mention, keyed by email so it resolves once the account exists. */
 export function mention(email: string): string {
   const address = email.trim();
   if (!address.includes("@")) return escapeText(`@${address}`);

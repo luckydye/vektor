@@ -16,11 +16,6 @@ import {
 } from "#integrations/oauthProviders.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * List the integrations configured for a space
- *
- * @tag Integrations
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

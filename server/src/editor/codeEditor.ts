@@ -16,8 +16,6 @@ const PAIRS: Record<string, string> = {
 const CLOSING = new Set(Object.values(PAIRS));
 
 function codeTextOffset(position: number) {
-  // The only child is a codeBlock, whose content starts immediately after the
-  // document's opening token.
   return position - 1;
 }
 
@@ -239,6 +237,4 @@ export function codeEditorExtensions(): Extensions {
   ];
 }
 
-// The shape a source file is stored as, shared with the workflow-source
-// (de)serializer so the editor and the server agree on it.
 export { codeToDoc as codeEditorContent } from "#documents/schema/parse.ts";

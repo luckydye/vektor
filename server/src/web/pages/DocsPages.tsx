@@ -74,16 +74,10 @@ export function DocsIndexPage(props: DocsIndexPageProps) {
 
 export interface DocsMarkdownPageProps {
   currentPath: string;
-  /** Rendered by `renderMarkdown` from a docs file this repo ships, so trusted. */
   html: string;
   outline: { slug: string; text: string }[];
 }
 
-/**
- * A markdown docs page inside a shadow root, so the editor's document styles can
- * be reused without leaking into the surrounding site chrome. The markdown ends
- * up *inside* the declarative template, which is what puts it under these styles.
- */
 export function DocsMarkdownPage(props: DocsMarkdownPageProps) {
   return (
     <DocsLayout currentPath={props.currentPath} outline={props.outline}>

@@ -110,17 +110,14 @@ describe("Permission Utilities", () => {
 
   describe("Permission Hierarchy", () => {
     it("should enforce correct hierarchy: owner > editor > viewer", () => {
-      // Owner can do everything
       expect(meetsPermissionLevel(Permission.OWNER, Permission.OWNER)).toBe(true);
       expect(meetsPermissionLevel(Permission.OWNER, Permission.EDITOR)).toBe(true);
       expect(meetsPermissionLevel(Permission.OWNER, Permission.VIEWER)).toBe(true);
 
-      // Editor can do editor, viewer
       expect(meetsPermissionLevel(Permission.EDITOR, Permission.OWNER)).toBe(false);
       expect(meetsPermissionLevel(Permission.EDITOR, Permission.EDITOR)).toBe(true);
       expect(meetsPermissionLevel(Permission.EDITOR, Permission.VIEWER)).toBe(true);
 
-      // Viewer can only view
       expect(meetsPermissionLevel(Permission.VIEWER, Permission.OWNER)).toBe(false);
       expect(meetsPermissionLevel(Permission.VIEWER, Permission.EDITOR)).toBe(false);
       expect(meetsPermissionLevel(Permission.VIEWER, Permission.VIEWER)).toBe(true);
@@ -161,19 +158,16 @@ describe("Permission Utilities", () => {
     });
 
     it("should fall back to defaults when no explicit feature set", () => {
-      // Owner defaults
       expect(resolveFeature("owner", Feature.COMMENT)).toBe(true);
       expect(resolveFeature("owner", Feature.VIEW_HISTORY)).toBe(true);
       expect(resolveFeature("owner", Feature.VIEW_AUDIT)).toBe(true);
       expect(resolveFeature("owner", Feature.MANAGE_EXTENSIONS)).toBe(true);
 
-      // Editor defaults
       expect(resolveFeature("editor", Feature.COMMENT)).toBe(true);
       expect(resolveFeature("editor", Feature.VIEW_HISTORY)).toBe(true);
       expect(resolveFeature("editor", Feature.VIEW_AUDIT)).toBe(true);
       expect(resolveFeature("editor", Feature.MANAGE_EXTENSIONS)).toBe(false);
 
-      // Viewer defaults
       expect(resolveFeature("viewer", Feature.COMMENT)).toBe(false);
       expect(resolveFeature("viewer", Feature.VIEW_HISTORY)).toBe(false);
       expect(resolveFeature("viewer", Feature.VIEW_AUDIT)).toBe(false);
@@ -190,9 +184,7 @@ describe("Permission Utilities", () => {
     });
 
     it("should prioritise explicit features over defaults", () => {
-      // Editor normally has comment, but explicit deny overrides
       expect(resolveFeature("editor", Feature.COMMENT, { comment: false })).toBe(false);
-      // Viewer normally doesn't have comment, but explicit grant overrides
       expect(resolveFeature("viewer", Feature.COMMENT, { comment: true })).toBe(true);
     });
   });

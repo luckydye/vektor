@@ -8,9 +8,7 @@ export interface OverviewUser {
   name: string;
   email: string;
   image?: string | null;
-  /** The IdP group claim their access is decided by, already formatted. */
   groups: string[];
-  /** When the account first signed in, already formatted for display. */
   joined: string;
 }
 
@@ -18,7 +16,6 @@ interface Props {
   users: OverviewUser[];
   loading?: boolean;
   error?: string | null;
-  /** True while a page other than the first one is in flight. */
   paging?: boolean;
   hasPrevPage?: boolean;
   hasNextPage?: boolean;
@@ -26,10 +23,6 @@ interface Props {
   onNext?: () => void;
 }
 
-/**
- * Every account on the instance, which only an admin may read — the page that
- * mounts this decides that, since the same rule is what makes the tab visible.
- */
 export function UsersOverview(props: Props) {
   const t = useTranslation();
 

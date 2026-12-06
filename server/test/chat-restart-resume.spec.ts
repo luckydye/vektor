@@ -7,11 +7,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-/**
- * A bot round keeps the steps it finished when it is cut short: by the server
- * being killed mid-answer, after which it resumes from them, or by a person
- * pressing stop.
- */
 
 process.env.AUTH_SECRET ??= "chat-restart-test-secret-do-not-use-in-production";
 
@@ -22,9 +17,7 @@ const apiRequest = createApiRequest(BASE_URL);
 type OllamaMessage = { role: string; content: string };
 type Row = { role: string; content: string; metadata: Record<string, unknown> };
 
-/** What the fake model was asked during the current case, in order. */
 let requests: OllamaMessage[][] = [];
-/** Resolves once the current case's round is stuck in its third model call. */
 let hung: Promise<void>;
 let markHung: () => void;
 
@@ -53,10 +46,6 @@ const bashCall = (command: string) =>
     { message: { role: "assistant", content: "" }, done: true },
   ]);
 
-/**
- * An Ollama stand-in: two bash steps, then a call that never answers until
- * the server dies or the round is stopped. Once told about a restart it finishes.
- */
 const model = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -108,7 +97,6 @@ async function acp(method: string, params: Record<string, unknown>) {
   });
 }
 
-/** A fresh space and bot channel, and a post to it whose round is left running. */
 async function startRound(): Promise<{ spaceId: string; sessionId: string }> {
   const created = await apiRequest("/api/v1/spaces", {
     method: "POST",
@@ -121,7 +109,6 @@ async function startRound(): Promise<{ spaceId: string; sessionId: string }> {
   expect(opened, JSON.stringify(opened)).toHaveProperty("result.sessionId");
   const sessionId = opened.result.sessionId as string;
 
-  // The stream is not read; the round's outcome is read from the log.
   void acp("session/prompt", {
     spaceId,
     sessionId,
@@ -134,7 +121,6 @@ async function startRound(): Promise<{ spaceId: string; sessionId: string }> {
   return { spaceId, sessionId };
 }
 
-/** The session's visible rows once `done` holds for them, or when time runs out. */
 async function rowsWhen(
   spaceId: string,
   sessionId: string,
@@ -156,9 +142,7 @@ async function rowsWhen(
 describe("cut-short chat rounds", () => {
   it("resumes a round from the steps it had finished after a restart", async () => {
     const { spaceId, sessionId } = await startRound();
-    // The second step is written beside the third model call.
     await Bun.sleep(1_000);
-    // Written, but pending: the transcript shows the round's steps only once it ends.
     const midRound = await rowsWhen(spaceId, sessionId, () => true);
     expect(midRound.map((row) => row.content)).toEqual(["Find me a workshop"]);
     server.kill("SIGKILL");
@@ -171,7 +155,6 @@ describe("cut-short chat rounds", () => {
       list.some((row) => row.content === "Finished after the restart."),
     );
 
-    // The finished steps are back, once each, marked as interrupted work.
     const toolRows = rows.filter((row) => row.role === "tool");
     expect(toolRows.map((row) => row.content)).toEqual([
       "step-one-done",
@@ -181,8 +164,6 @@ describe("cut-short chat rounds", () => {
     expect(rows.at(-1)?.content).toBe("Finished after the restart.");
     expect(rows.some((row) => row.metadata.isError)).toBe(false);
 
-    // The resumed round saw its earlier work and was told about the restart,
-    // and no step ran twice.
     const resumedText = (requests.at(-1) ?? []).map((message) => message.content).join("\n");
     expect(resumedText).toContain("step-one-done");
     expect(resumedText).toContain("step-two-done");
@@ -200,7 +181,6 @@ describe("cut-short chat rounds", () => {
       list.some((row) => row.content === "Response stopped."),
     );
 
-    // Both steps stay, as ordinary rows, and the round says it was stopped.
     const toolRows = rows.filter((row) => row.role === "tool");
     expect(toolRows.map((row) => row.content)).toEqual([
       "step-one-done",
@@ -211,7 +191,6 @@ describe("cut-short chat rounds", () => {
       content: "Response stopped.",
       metadata: { stopped: true },
     });
-    // Stopping answers the round; nothing resumes or asks the model again.
     await Bun.sleep(500);
     expect(requests).toHaveLength(3);
   }, 60_000);

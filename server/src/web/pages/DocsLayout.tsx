@@ -8,15 +8,22 @@ export interface DocsLayoutProps {
   children: JSX.Element;
 }
 
-/** The docs site chrome: header, sidebar, mobile section nav and the content column. */
 export function DocsLayout(props: DocsLayoutProps) {
   return (
     <div class="min-h-screen flex flex-col">
       <header class="sticky top-0 z-10 border-b border-primary-600/12 bg-background/80 backdrop-blur-sm">
         <div class="max-w-[84rem] mx-auto flex items-center gap-3 px-5 sm:px-6 h-16">
           <a href="/" class="docs-logo shrink-0">
-            <img src="/favicon_dark.png" alt="" class="docs-logo-mark docs-logo-mark-light" />
-            <img src="/favicon_light.png" alt="" class="docs-logo-mark docs-logo-mark-dark" />
+            <img
+              src="/favicon_dark.png"
+              alt=""
+              class="docs-logo-mark docs-logo-mark-light"
+            />
+            <img
+              src="/favicon_light.png"
+              alt=""
+              class="docs-logo-mark docs-logo-mark-dark"
+            />
             Vektor
           </a>
           <span class="text-neutral-300">/</span>
@@ -31,7 +38,7 @@ export function DocsLayout(props: DocsLayoutProps) {
 
       <main class="flex-1 max-w-[84rem] w-full mx-auto px-5 sm:px-6">
         <div class="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
-          {/* Sidebar */}
+          {}
           <aside class="hidden lg:block border-r border-primary-600/12">
             <nav
               class="docs-nav sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto py-10 pr-6"
@@ -52,9 +59,9 @@ export function DocsLayout(props: DocsLayoutProps) {
             </nav>
           </aside>
 
-          {/* Content */}
+          {}
           <article class="min-w-0 py-10 lg:py-14">
-            {/* Mobile section nav */}
+            {}
             <details class="mb-8 lg:hidden">
               <summary class="flex cursor-pointer items-center justify-between rounded-xl border border-primary-600/20 bg-primary-600/5 px-4 py-3 text-size-medium font-semibold text-primary-700">
                 Browse documentation

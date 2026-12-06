@@ -35,11 +35,6 @@ let testDocumentSlug: string;
 let privateDocumentId: string;
 let privateDocumentSlug: string;
 
-/**
- * A page body with the two things that cannot carry an authorization verdict
- * removed: the address the caller typed, which the shell echoes back as the
- * router's initial url, and any per-render hydration id.
- */
 function maskVolatile(body: string, slug: string): string {
   return body.replaceAll(slug, "<addr>").replace(/uid="[^"]*"/g, 'uid="<uid>"');
 }
@@ -59,7 +54,6 @@ async function assignUserToGroup(userId: string, groups: string[]): Promise<void
     .where(eq(userTable.id, userId))
     .run();
 
-  // Verify the groups were saved
   const verifyUser = await authDb
     .select()
     .from(userTable)
@@ -77,7 +71,6 @@ beforeAll(async () => {
   await waitForServer(BASE_URL, 25_000, 200);
 
   try {
-    // Create three test users
     const user1Data = await createTestUser("Frontend User 1");
     session1Token = user1Data.token;
 
@@ -97,7 +90,6 @@ beforeAll(async () => {
     };
     session3Token = user3Data.token;
 
-    // Create a test space as user1
     testSpaceSlug = `frontend-acl-test-${Date.now()}`;
     const spaceResponse = await apiRequest("/api/v1/spaces", session1Token, {
       method: "POST",
@@ -110,7 +102,6 @@ beforeAll(async () => {
     const spaceData = await spaceResponse.json();
     testSpaceId = spaceData.space.id;
 
-    // Create a test document
     const docResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -129,7 +120,6 @@ beforeAll(async () => {
     testDocumentId = docData.document.id;
     testDocumentSlug = docData.document.slug;
 
-    // Create a private document (no access for user2/user3)
     const privateDocResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -176,7 +166,6 @@ describe("Frontend ACL Tests - Document Page Access", () => {
       session2Token,
     );
 
-    // Should return 403 Forbidden, not 200
     expect(response.status).not.toBe(200);
     expect([403, 404]).toContain(response.status);
   });
@@ -184,7 +173,6 @@ describe("Frontend ACL Tests - Document Page Access", () => {
   it("should deny access to unauthenticated user via frontend route", async () => {
     const response = await pageRequest(`/${testSpaceSlug}/doc/${testDocumentSlug}`, "");
 
-    // Should redirect to login or return 403
     expect([302, 303, 307, 401, 403]).toContain(response.status);
   });
 });
@@ -210,7 +198,6 @@ describe("Frontend ACL Tests - Document Addressed By ID", () => {
   beforeAll(async () => {
     outsiderToken = (await createTestUser("Doc Id Outsider")).token;
 
-    // Viewer on the private document itself: authorized, so still redirected.
     const grantee = await createTestUser("Doc Id Grantee");
     granteeToken = grantee.token;
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
@@ -225,7 +212,6 @@ describe("Frontend ACL Tests - Document Addressed By ID", () => {
       }),
     });
 
-    // Viewer on a *different* document: reaches the space, may not read this one.
     const otherDocGrantee = await createTestUser("Doc Id Other Grantee");
     otherDocGranteeToken = otherDocGrantee.token;
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
@@ -261,7 +247,6 @@ describe("Frontend ACL Tests - Document Addressed By ID", () => {
     expect(byId.location).toBe(missing.location);
     expect(byId.status).toBe(403);
     expect(byId.location).toBeNull();
-    // The slug is title-derived: it must not come back.
     expect(byId.body).not.toContain(privateDocumentSlug);
   });
 
@@ -297,11 +282,9 @@ describe("Frontend ACL Tests - Document Addressed By ID", () => {
     expect(byId.location).toBe(bySlug.location);
     expect(byId.status).toBe(missing.status);
     expect(byId.location).toBe(missing.location);
-    // Pinned, not just equal: all three are the shell, not a shared refusal.
     expect(byId.status).toBe(200);
     expect(byId.location).toBeNull();
     expect(byId.body).not.toContain(privateDocumentSlug);
-    // By slug the caller typed the slug, so only the document can be asserted absent.
     expect(bySlug.body).not.toContain("Private Document");
     expect(bySlug.body).not.toContain("This is a private document.");
   });
@@ -341,7 +324,6 @@ describe("Frontend ACL Tests - Space Access", () => {
   it("should deny non-member access to space index", async () => {
     const response = await pageRequest(`/${testSpaceSlug}`, session2Token);
 
-    // Should not allow access
     expect(response.status).not.toBe(200);
     expect([403, 404]).toContain(response.status);
   });
@@ -349,7 +331,6 @@ describe("Frontend ACL Tests - Space Access", () => {
   it("should deny unauthenticated access to space index", async () => {
     const response = await pageRequest(`/${testSpaceSlug}`, "");
 
-    // Should redirect to login
     expect([302, 303, 307, 401, 403]).toContain(response.status);
   });
 });
@@ -364,7 +345,6 @@ describe("Frontend ACL Tests - Search Page Access", () => {
   it("should deny non-member access to search page", async () => {
     const response = await pageRequest(`/${testSpaceSlug}/search`, session2Token);
 
-    // Search page enforces ACL at the data level, not at the page level in production builds
     expect(response.status).not.toBe(500);
   });
 });
@@ -384,8 +364,6 @@ describe("Frontend ACL Tests - Settings Page Access", () => {
   });
 
   it("should deny viewer access to settings page", async () => {
-    // Add user3 as viewer to space
-    // Add user3 as viewer
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -398,7 +376,6 @@ describe("Frontend ACL Tests - Settings Page Access", () => {
 
     const response = await pageRequest(`/${testSpaceSlug}/settings`, session3Token);
 
-    // Viewers should not access settings
     expect(response.status).not.toBe(200);
     expect([403, 404]).toContain(response.status);
   });
@@ -406,7 +383,6 @@ describe("Frontend ACL Tests - Settings Page Access", () => {
 
 describe("Frontend ACL Tests - Permission Inheritance on Frontend", () => {
   beforeAll(async () => {
-    // Add user2 as viewer to space
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -436,14 +412,11 @@ describe("Frontend ACL Tests - Permission Inheritance on Frontend", () => {
   });
 
   it("should deny space viewer access to private document without explicit permission", async () => {
-    // User2 has space viewer access, but private document has no explicit permissions
-    // This should be allowed due to space inheritance
     const response = await pageRequest(
       `/${testSpaceSlug}/doc/${privateDocumentSlug}`,
       session2Token,
     );
 
-    // With space-level viewer access, user2 should see the document
     expect(response.status).toBe(200);
   });
 });
@@ -459,8 +432,6 @@ describe("Frontend ACL Tests - Document-Level Permissions on Frontend", () => {
   });
 
   it("should allow document-specific access even without space membership", async () => {
-    // Grant user direct access to specific document
-    // Grant user viewer access to SPECIFIC document only
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -488,8 +459,6 @@ describe("Frontend ACL Tests - Document-Level Permissions on Frontend", () => {
     );
     const html = await response.text();
 
-    // The shell still renders — a refusal would confirm the slug exists — but it
-    // carries nothing of the document the grant does not reach.
     expect(response.status).toBe(200);
     expect(html).not.toContain("Private Document");
     expect(html).not.toContain("This is a private document.");
@@ -497,8 +466,6 @@ describe("Frontend ACL Tests - Document-Level Permissions on Frontend", () => {
   });
 
   it("answers a refused document url exactly as an unresolvable one, for the same caller", async () => {
-    // The refusal may not become an existence oracle: a slug the caller may not
-    // read has to be indistinguishable from a slug that resolves to nothing.
     const refusedSlug = privateDocumentSlug;
     const unresolvableSlug = "no-document-answers-to-this-slug";
     const refused = await pageRequest(
@@ -518,8 +485,6 @@ describe("Frontend ACL Tests - Document-Level Permissions on Frontend", () => {
   });
 
   it("still lets a space viewer read the document a document-level grantee is refused", async () => {
-    // testUser2 holds space-wide viewer by now: the refusal above is scoped to
-    // the grant, not to the document.
     const response = await pageRequest(
       `/${testSpaceSlug}/doc/${privateDocumentSlug}`,
       session2Token,
@@ -530,20 +495,12 @@ describe("Frontend ACL Tests - Document-Level Permissions on Frontend", () => {
   });
 
   it.skip("should deny space index access without space membership", async () => {
-    // User has document-level access but no space membership
     const response = await pageRequest(`/${testSpaceSlug}`, docLevelToken);
 
     expect(response.status).not.toBe(200);
   });
 });
 
-/**
- * Archive raises the role a document needs to `editor`, so a space-wide `public`
- * viewer grant stops reaching it — the one way a public space comes to hold a
- * document an anonymous caller may not read. The page must not answer that
- * caller any differently than it answers them an unresolvable slug, or the
- * refusal enumerates archived documents by their title-derived slug.
- */
 describe("Frontend ACL Tests - Archived Document In A Public Space", () => {
   let publicSpaceId: string;
   let publicSpaceSlug: string;
@@ -601,7 +558,6 @@ describe("Frontend ACL Tests - Archived Document In A Public Space", () => {
   it("answers an archived url exactly as an unresolvable one, anonymously", async () => {
     const unresolvableSlug = "no-document-answers-to-this-slug";
 
-    // Sanity: a refusal below is then caused by the archive, not a missing grant.
     const beforeArchive = await pageRequest(
       `/${publicSpaceSlug}/doc/${archivedDocumentSlug}`,
       "",
@@ -627,7 +583,6 @@ describe("Frontend ACL Tests - Archived Document In A Public Space", () => {
 
     expect(refused.status).toBe(unresolvable.status);
     expect(refused.headers.get("location")).toBe(unresolvable.headers.get("location"));
-    // Pinned, not just equal: both are the shell, not a shared /login redirect.
     expect(refused.status).toBe(200);
     expect(refused.headers.get("location")).toBeNull();
     expect(maskVolatile(await refused.text(), archivedDocumentSlug)).toBe(
@@ -638,7 +593,6 @@ describe("Frontend ACL Tests - Archived Document In A Public Space", () => {
 
 describe("Frontend ACL Tests - Role-Based Access on Frontend", () => {
   beforeAll(async () => {
-    // Add user2 as editor
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -668,7 +622,6 @@ describe("Frontend ACL Tests - Role-Based Access on Frontend", () => {
   it("should deny editor access to settings page", async () => {
     const response = await pageRequest(`/${testSpaceSlug}/settings`, session2Token);
 
-    // Editors should not access settings (only owner)
     expect(response.status).not.toBe(200);
     expect([403, 404]).toContain(response.status);
   });
@@ -676,7 +629,6 @@ describe("Frontend ACL Tests - Role-Based Access on Frontend", () => {
 
 describe("Frontend ACL Tests - Cross-User Document Isolation", () => {
   it("should not leak document content to unauthorized users", async () => {
-    // Create a new user with no permissions
     const unauthorizedUser = await createTestUser("Unauthorized User");
 
     const response = await pageRequest(
@@ -688,19 +640,16 @@ describe("Frontend ACL Tests - Cross-User Document Isolation", () => {
 
     if (response.status === 200) {
       const html = await response.text();
-      // If somehow it returns 200, it should not contain sensitive content
       expect(html).not.toContain("Private Document");
     }
   });
 
   it("should not allow access via direct document ID in URL", async () => {
-    // Try to access document by ID instead of slug
     const response = await pageRequest(
       `/${testSpaceSlug}/doc/${privateDocumentId}`,
       session2Token,
     );
 
-    // Even if they guess the ID, they shouldn't get access
     expect(response.status).not.toBe(200);
   });
 });
@@ -735,7 +684,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   let nonGroupUser: { id: string; email: string; name: string; token: string };
 
   beforeAll(async () => {
-    // Create a separate owner for the group test space
     const ownerData = await createTestUser("Group Space Owner");
     groupSpaceOwner = {
       id: ownerData.userId,
@@ -744,7 +692,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
       token: ownerData.token,
     };
 
-    // Create a test user who will be granted access via group
     const userData = await createTestUser("Group Test User");
     groupTestUser = {
       id: userData.userId,
@@ -753,10 +700,8 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
       token: userData.token,
     };
 
-    // Assign groupTestUser to the "test-group" immediately after creation
     await assignUserToGroup(groupTestUser.id, ["public", "test-group"]);
 
-    // Create a user who is NOT in the group
     const nonGroupData = await createTestUser("Non-Group User");
     nonGroupUser = {
       id: nonGroupData.userId,
@@ -765,7 +710,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
       token: nonGroupData.token,
     };
 
-    // Create a new space for group testing (owned by groupSpaceOwner)
     groupSpaceSlug = `group-acl-test-${Date.now()}`;
     const spaceResponse = await apiRequest("/api/v1/spaces", groupSpaceOwner.token, {
       method: "POST",
@@ -780,7 +724,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should deny access to user not in any group before adding group permissions", async () => {
-    // groupTestUser should NOT have access initially
     const response = await pageRequest(`/${groupSpaceSlug}`, groupTestUser.token);
 
     expect(response.status).not.toBe(200);
@@ -788,7 +731,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should allow user added by groupId as editor to access space frontend", async () => {
-    // Verify the user has the correct groups
     const authDb = getAuthDb(platform);
     const verifyUser = await authDb
       ?.select()
@@ -797,8 +739,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
       .get();
     console.log(`User ${groupTestUser.id} groups before test: ${verifyUser?.groups}`);
 
-    // Owner adds the "test-group" group as editor to the space
-    // Owner adds test-group as editor
     const addGroupResponse = await apiRequest(
       `/api/v1/spaces/${groupSpaceId}/permissions`,
       groupSpaceOwner.token,
@@ -815,7 +755,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
 
     expect(addGroupResponse.status).toBe(200);
 
-    // Now groupTestUser (who is in the test-group) should be able to access the space frontend
     const response = await pageRequest(`/${groupSpaceSlug}`, groupTestUser.token);
 
     if (response.status !== 200) {
@@ -828,7 +767,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should deny access to user not in the test-group", async () => {
-    // nonGroupUser is NOT in test-group, so they should not have access
     const response = await pageRequest(`/${groupSpaceSlug}`, nonGroupUser.token);
 
     expect(response.status).not.toBe(200);
@@ -836,7 +774,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should allow user in editor group to view documents in space", async () => {
-    // Owner creates a document in the group space
     const docResponse = await apiRequest(
       `/api/v1/spaces/${groupSpaceId}/documents`,
       groupSpaceOwner.token,
@@ -855,7 +792,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
     const docData = await docResponse.json();
     const docSlug = docData.document.slug;
 
-    // groupTestUser with group-based editor access should be able to view the document
     const response = await pageRequest(
       `/${groupSpaceSlug}/doc/${docSlug}`,
       groupTestUser.token,
@@ -873,7 +809,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should deny user in editor group access to settings page", async () => {
-    // Editor role should not have access to settings (owner only)
     const response = await pageRequest(
       `/${groupSpaceSlug}/settings`,
       groupTestUser.token,
@@ -884,7 +819,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should allow user in viewer group to access space but not settings", async () => {
-    // Owner changes the test-group role to viewer
     await apiRequest(
       `/api/v1/spaces/${groupSpaceId}/permissions`,
       groupSpaceOwner.token,
@@ -899,11 +833,9 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
       },
     );
 
-    // groupTestUser should still be able to access the space frontend
     const spaceResponse = await pageRequest(`/${groupSpaceSlug}`, groupTestUser.token);
     expect(spaceResponse.status).toBe(200);
 
-    // But not settings
     const settingsResponse = await pageRequest(
       `/${groupSpaceSlug}/settings`,
       groupTestUser.token,
@@ -913,7 +845,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should deny access when user not in any permitted group", async () => {
-    // Owner removes test-group access
     await apiRequest(
       `/api/v1/spaces/${groupSpaceId}/permissions`,
       groupSpaceOwner.token,
@@ -928,7 +859,6 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
       },
     );
 
-    // groupTestUser should no longer have access
     const response = await pageRequest(`/${groupSpaceSlug}`, groupTestUser.token);
 
     expect(response.status).not.toBe(200);
@@ -936,18 +866,12 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should verify owner still has access after removing group permissions", async () => {
-    // Owner should still have access to their own space
     const response = await pageRequest(`/${groupSpaceSlug}`, groupSpaceOwner.token);
 
     expect(response.status).toBe(200);
   });
 });
 
-/**
- * The space level of the same oracle the document level closes above: a private
- * space's slug must not be readable off the difference between "refused" and
- * "no such space". Slugs are creator-chosen, so existence alone names teams.
- */
 describe("Frontend ACL Tests - Private Space Existence", () => {
   const unresolvableSlug = "no-space-answers-to-this-slug";
   let privateSpaceId: string;
@@ -978,7 +902,6 @@ describe("Frontend ACL Tests - Private Space Existence", () => {
 
     expect(refused.status).toBe(unresolvable.status);
     expect(refused.headers.get("location")).toBe(unresolvable.headers.get("location"));
-    // Pinned, not just equal: both are the login redirect, not a 404.
     expect(refused.status).toBe(302);
     expect(refused.headers.get("location")).toBe("/login");
     expect(await refused.text()).toBe(await unresolvable.text());
@@ -995,7 +918,6 @@ describe("Frontend ACL Tests - Private Space Existence", () => {
   });
 
   it("answers a refused settings url exactly as an unresolvable one", async () => {
-    // The settings gate runs before the space check, so it needs the same answer.
     const refused = await pageRequest(`/${privateSpaceSlug}/settings`, outsiderToken);
     const unresolvable = await pageRequest(
       `/${unresolvableSlug}/settings`,

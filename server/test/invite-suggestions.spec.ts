@@ -37,16 +37,12 @@ interface Suggestion {
 
 let serverProcess: TestServerProcess;
 
-// alice + bob share an engineering group; carol is in sales; dave has no groups.
 let alice: { id: string; email: string; name: string; token: string };
 let bob: { id: string; email: string; name: string };
 let carol: { id: string; email: string; name: string };
 let dave: { id: string; email: string; name: string; token: string };
 
 beforeAll(async () => {
-  // A file-backed auth DB (not VEKTOR_IN_MEMORY_DB) is required: assignUserToGroup
-  // below runs in this test process and must see the same `user` table the server
-  // process migrated on boot. An in-memory DB lives only inside the server child.
   serverProcess = startTestServer(PORT, {
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "invite-suggestions-test-secret",
@@ -62,15 +58,10 @@ beforeAll(async () => {
   const d = await createTestUser("Dave Nogroup");
   dave = { id: d.userId, email: d.email, name: d.name, token: d.token };
 
-  // Group names are unique per run. This spec runs against the file-backed auth
-  // DB (see above), so its users outlive the run — with fixed names, every run
-  // adds another pair to the same group until the group exceeds the endpoint's
-  // 20-suggestion cap and this run's bob falls outside the slice.
   const run = Date.now();
   await assignUserToGroup(alice.id, [`engineering-${run}`]);
   await assignUserToGroup(bob.id, [`engineering-${run}`, `leads-${run}`]);
   await assignUserToGroup(carol.id, [`sales-${run}`]);
-  // dave stays without any groups
 }, 30_000);
 
 afterAll(() => {
@@ -86,9 +77,9 @@ describe("GET /api/v1/users/suggestions", () => {
     const ids = suggestions.map((s) => s.id);
 
     expect(ids).toContain(bob.id);
-    expect(ids).not.toContain(alice.id); // never suggest yourself
-    expect(ids).not.toContain(carol.id); // different group
-    expect(ids).not.toContain(dave.id); // no groups
+    expect(ids).not.toContain(alice.id);
+    expect(ids).not.toContain(carol.id);
+    expect(ids).not.toContain(dave.id);
   });
 
   it("includes name and email so the inviter can recognize the person", async () => {

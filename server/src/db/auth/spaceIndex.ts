@@ -105,8 +105,6 @@ export async function upsertSpaceIndex(
         updatedAt: metadata.updatedAt,
       })
       .where(
-        // The space ID is the claim generation: each creation allocates a fresh
-        // ID, so a stale creator cannot activate a recovered or reassigned row.
         and(
           eq(spaceIndex.id, recordId),
           eq(spaceIndex.status, "claimed"),
@@ -145,9 +143,6 @@ export function getIndexedSpace(
   platform: Platform,
   spaceId: string,
 ): Promise<ActiveSpaceIndexRecord | null> {
-  // A route often resolves the space and then the ACL guard asks about it
-  // again; hold the answer for the request. A miss is forgotten so a creation
-  // racing this request can still be seen, as `isActiveSpace` does.
   const key = indexedSpaceKey(spaceId);
   return requestScope.memoize(key, async () => {
     const record = await one(
@@ -164,11 +159,6 @@ export function getIndexedSpace(
 
 const activeSpaceKey = (spaceId: string) => `activeSpace:${spaceId}`;
 
-/**
- * Whether the space is active, read once per request scope. Only a resolved yes
- * is held, and a space another request deletes meanwhile still counts as active
- * for the rest of this scope.
- */
 export function isActiveSpace(platform: Platform, spaceId: string): Promise<boolean> {
   const key = activeSpaceKey(spaceId);
   return requestScope.memoize(key, async () => {
@@ -206,12 +196,6 @@ export async function listIndexedSpaces(
     .filter((record): record is ActiveSpaceIndexRecord => record !== null);
 }
 
-/**
- * How many spaces this user created that still hold a database. Counted from
- * the index rather than from owner grants: those live one per space database,
- * and this gates creation on a path that must not open every space to answer.
- * A deleted space frees its slot; a disabled one still occupies its storage.
- */
 export async function countSpacesCreatedBy(
   platform: Platform,
   userId: string,
@@ -246,10 +230,6 @@ export async function markSpaceDeleted(
   requestScope.forget(activeSpaceKey(spaceId));
 }
 
-/**
- * Every deleted space still holding its data, oldest deletion first, so a purge
- * reclaims in the order the retention window expires.
- */
 export async function listDeletedSpaceDatabases(
   platform: Platform,
 ): Promise<SpaceIndexRecord[]> {
@@ -259,20 +239,10 @@ export async function listDeletedSpaceDatabases(
   return records.sort((a, b) => deletionTime(a).getTime() - deletionTime(b).getTime());
 }
 
-/**
- * When a deleted space's retention window started. Rows deleted before
- * `deleted_at` existed fall back to `updatedAt`, which for a deleted row is
- * the deletion itself.
- */
 export function deletionTime(record: SpaceIndexRecord): Date {
   return record.deletedAt ?? record.updatedAt;
 }
 
-/**
- * Drop the record itself, for a database that no longer exists — a purged local
- * file. A recycled hosted database keeps its row; there is nothing left here to
- * hand the next space.
- */
 export async function forgetSpaceDatabase(
   platform: Platform,
   recordId: string,
@@ -280,7 +250,6 @@ export async function forgetSpaceDatabase(
   await getAuthDb(platform).delete(spaceIndex).where(eq(spaceIndex.id, recordId));
 }
 
-/** The index row for a space whatever its status, for deletion bookkeeping. */
 export async function getSpaceDatabaseRecord(
   platform: Platform,
   spaceId: string,
@@ -295,13 +264,6 @@ export async function getSpaceDatabaseRecord(
   );
 }
 
-/**
- * A copied local database is still useful even when its original slug is
- * already present. Give the copy the first free URL and persist that choice in
- * the space database, which remains the authority for its metadata. Hosted
- * attachments stay strict because silently changing a remote database would
- * be surprising and may race another Vektor instance.
- */
 export async function resolveLocalSpaceSlugCollision(
   authDb: Database,
   metadata: IndexedSpaceMetadata,

@@ -23,11 +23,6 @@ function trustedOriginsFor(appConfig: AppConfig): string[] {
   ];
 }
 
-/**
- * Google social login is enabled only when both the client id and secret are
- * present. Returns `undefined` (rather than a partial config) so better-auth
- * never registers a half-configured provider.
- */
 function getGoogleConfig(appConfig: AppConfig) {
   const clientId = appConfig.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = appConfig.GOOGLE_CLIENT_SECRET?.trim();
@@ -65,9 +60,6 @@ function getOAuthConfig(appConfig: AppConfig): GenericOAuthConfig[] {
       authorizationUrl: appConfig.OAUTH_AUTHORIZATION_URL,
       tokenUrl: appConfig.OAUTH_TOKEN_URL,
       userInfoUrl: appConfig.OAUTH_USERINFO_URL,
-      // Re-apply the mapped profile on every sign-in. Without it better-auth
-      // writes it at account creation only, so a group revoked in the IdP would
-      // go on granting ACL access here forever.
       overrideUserInfo: true,
       disableSignUp: appConfig.DISABLE_SIGNUP === "1",
       mapProfileToUser: async (profile) => ({
@@ -82,10 +74,6 @@ function getOAuthConfig(appConfig: AppConfig): GenericOAuthConfig[] {
   ];
 }
 
-/**
- * Config and database are arguments so a test can drive the real provider
- * configuration, group claim mapping included, against its own database.
- */
 export function createAuth(appConfig: AppConfig, authDb: Database) {
   const googleConfig = getGoogleConfig(appConfig);
   const federation = federationOf(appConfig);
@@ -101,9 +89,6 @@ export function createAuth(appConfig: AppConfig, authDb: Database) {
       usePlural: false,
     }),
 
-    // The IdP owns credentials and the session row is only a revocation handle,
-    // so serve reads from an encrypted cookie and hit the database at most once
-    // per `maxAge`. A revoked session or changed group stays visible that long.
     session: {
       cookieCache: {
         enabled: true,
@@ -127,12 +112,9 @@ export function createAuth(appConfig: AppConfig, authDb: Database) {
       enabled: !!import.meta.env.DEV || appConfig.EMAIL_AUTH === "1",
       minPasswordLength: 12,
       disableSignUp: appConfig.DISABLE_SIGNUP === "1",
-      // Require verified email before login when an email sender is wired up.
       requireEmailVerification: appConfig.REQUIRE_EMAIL_VERIFICATION === "1",
     },
 
-    // Throttle abuse (credential stuffing, enumeration) with stricter limits on
-    // the sensitive auth endpoints.
     rateLimit: {
       enabled: appConfig.NODE_ENV !== "test",
       window: 60,
@@ -155,16 +137,6 @@ export function createAuth(appConfig: AppConfig, authDb: Database) {
 
     socialProviders: googleConfig,
 
-    // When Google login is enabled, let a Google sign-in attach to a pre-existing
-    // account with the same email (e.g. one created via SSO or email/password)
-    // instead of failing with "account_not_linked". Google is a trusted provider
-    // because it verifies email ownership; `requireLocalEmailVerified: false`
-    // additionally permits linking onto local accounts whose email was never
-    // verified (this app allows unverified email/password sign-up). On a shared
-    // instance this is a mild account-takeover surface — an attacker who
-    // pre-registers an unverified local account under a victim's email could have
-    // the victim's later Google login land on it — so keep email/password sign-up
-    // restricted (VEKTOR_EMAIL_AUTH) if that matters to you.
     ...(googleConfig
       ? {
           account: {
@@ -197,7 +169,6 @@ export function authTrustedOrigins(): string[] {
   return trustedOriginsFor(config());
 }
 
-/** The platform's auth instance, built from its auth database on first use. */
 export function getAuth(platform: Platform): Auth {
   if (isHeadlessAuth()) {
     throw new Error("better-auth is not used under headless auth (VEKTOR_AUTH_ISSUER)");

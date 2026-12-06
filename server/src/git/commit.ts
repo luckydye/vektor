@@ -1,14 +1,3 @@
-/**
- * Writing history from the server: a commit made of files handed over in a
- * request, for callers that have no git of their own — the in-app agent above
- * all, whose filesystem lives in memory.
- *
- * One `git fast-import` per commit: it takes the whole commit on stdin and
- * writes a single packfile, which is the only shape `publishPush` publishes.
- * Binary files go to LFS, as git-lfs would put them. From there the commit is
- * indistinguishable from a push.
- */
-
 import type { BlobStore } from "#files/storage.ts";
 import { ensureCache, invalidateCache, withRepoLock } from "./cache.ts";
 import { lfsPointerText, storeLfsObject } from "./lfs.ts";
@@ -23,11 +12,9 @@ export type CommitFile =
 
 export interface CommitRequest {
   branch: string;
-  /** The commit the caller built on; refused when the branch has moved past it. */
   parent?: string;
   message: string;
   author: { name: string; email: string };
-  /** Start from an empty tree instead of the parent's, so `files` is the whole tree. */
   replace?: boolean;
   files: CommitFile[];
 }
@@ -35,23 +22,18 @@ export interface CommitRequest {
 export interface CommitResult {
   commit: string;
   branch: string;
-  /** The commit it was built on; null for the first commit on the branch. */
   parent: string | null;
 }
 
-/** The branch moved since the caller read it, or another writer won the publish. */
 export class CommitConflictError extends Error {}
 
-/** A commit request that could never be written, whatever the repository holds. */
 export class CommitRequestError extends Error {}
 
-/** A name or email git would read as part of the identity line's syntax. */
 function assertIdentityPart(value: string, label: string): void {
   if (!value || /[<>\n\r\0]/.test(value))
     throw new CommitRequestError(`Invalid author ${label}`);
 }
 
-/** The fast-import stream for one commit. */
 function importStream(
   ref: string,
   parent: string | null,
@@ -85,17 +67,12 @@ function importStream(
 
 const ATTRIBUTES = ".gitattributes";
 
-/** How much of a file git looks through for a NUL byte when deciding it is binary. */
 const BINARY_SNIFF_BYTES = 8000;
 
 function isBinary(content: Uint8Array): boolean {
   return content.subarray(0, BINARY_SNIFF_BYTES).includes(0);
 }
 
-/**
- * The `.gitattributes` pattern tracking `path` in LFS: its extension, as
- * `git lfs track` writes it, else the path itself with whitespace escaped.
- */
 function lfsAttributeLine(path: string): string {
   const name = path.split("/").pop() ?? path;
   const dot = name.lastIndexOf(".");
@@ -104,7 +81,6 @@ function lfsAttributeLine(path: string): string {
   return `${pattern} filter=lfs diff=lfs merge=lfs -text`;
 }
 
-/** The `.gitattributes` this commit would leave in place, before LFS adds to it. */
 async function currentAttributes(
   dir: string,
   parent: string | null,
@@ -119,14 +95,6 @@ async function currentAttributes(
     : "";
 }
 
-/**
- * The files with every binary one stored in LFS and committed as its pointer,
- * plus `.gitattributes` tracking them — so a clone with git-lfs checks out the
- * real bytes, exactly as if the files had been pushed by git-lfs itself.
- *
- * Objects are stored before any commit names them, the same order a push
- * keeps.
- */
 async function moveBinariesToLfs(
   storage: BlobStore,
   spaceId: string,
@@ -160,13 +128,6 @@ async function moveBinariesToLfs(
   ];
 }
 
-/**
- * Commit `request.files` onto `request.branch` and publish it.
- *
- * Runs under the repository lock, so it serialises with pushes on this
- * process; a writer on another process is caught by `publishPush`'s
- * compare-and-swap, which surfaces here as a conflict.
- */
 export async function commitFiles(
   storage: BlobStore,
   spaceId: string,
@@ -184,7 +145,6 @@ export async function commitFiles(
   assertIdentityPart(request.author.name, "name");
   assertIdentityPart(request.author.email, "email");
   for (const file of request.files) {
-    // fast-import reads a leading quote as a C-style quoted path.
     if (!file.path || !isSafePath(file.path) || file.path.startsWith('"')) {
       throw new CommitRequestError(`Invalid path: ${file.path}`);
     }
@@ -222,8 +182,6 @@ export async function commitFiles(
     try {
       await git(
         cache.dir,
-        // Below its unpack limit fast-import writes loose objects, which
-        // nothing publishes: only packs reach storage.
         ["-c", "fastimport.unpackLimit=0", "fast-import", "--quiet"],
         importStream(ref, parent, { ...request, files }),
       );
@@ -237,8 +195,6 @@ export async function commitFiles(
         before,
       ));
     } catch (error) {
-      // The local ref may have moved without being published: the cache is
-      // then the only copy of a commit nobody accepted.
       await invalidateCache(spaceId, repository.id);
       throw error;
     }

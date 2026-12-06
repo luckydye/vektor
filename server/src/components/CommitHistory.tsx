@@ -11,7 +11,6 @@ interface Props {
   documentId: string;
 }
 
-/** Lane pitch and row height, shared by the layout and the drawing. */
 const LANE = 14;
 const ROW = 46;
 
@@ -19,13 +18,6 @@ function laneX(lane: number): number {
   return lane * LANE + LANE / 2;
 }
 
-/**
- * One row of the commit graph.
- *
- * Every edge is drawn as a full-height curve from the lane it enters at to the
- * lane it leaves at, so a straight lane is a straight line and a branch or a
- * merge bends once. The dot marks the commit's own lane.
- */
 function GraphCell(props: { row: GraphRow }) {
   return (
     <svg
@@ -59,12 +51,6 @@ function GraphCell(props: { row: GraphRow }) {
   );
 }
 
-/**
- * The commit log of a repository document, drawn as a graph.
- *
- * Two lines per commit rather than one, because this lives in the activity
- * panel, where a single row has no space for subject, author and date at once.
- */
 export function CommitHistory(props: Props) {
   const locale = useLocale();
 

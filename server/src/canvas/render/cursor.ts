@@ -3,11 +3,6 @@ const CURSOR_PATH =
 
 const cache = new Map<string, string>();
 
-/**
- * A `cursor` value drawing the collaborator pointer in a given colour, as an SVG
- * data URL because CSS cannot tint a cursor image. Cached by colour, since this
- * runs on every pointer colour change.
- */
 export function makeCanvasCursor(color: string): string {
   const cached = cache.get(color);
   if (cached) return cached;

@@ -34,7 +34,6 @@ interface PresenceConnectionHooks {
   holdsYjsRoom: (room: string) => boolean;
 }
 
-/** Tracks presence registrations belonging to one realtime connection. */
 export class PresenceConnection {
   private readonly joinedRooms = new Map<string, Set<string>>();
 
@@ -45,7 +44,6 @@ export class PresenceConnection {
     private readonly hooks: PresenceConnectionHooks,
   ) {}
 
-  /** Handles a presence frame and returns whether the frame was recognized. */
   async handle(type: WsMsgType, payload: Uint8Array): Promise<boolean> {
     if (type === WsMsgType.PresenceJoin) {
       await this.join(wsDecodeJson<PresenceJoinPayload>(payload));
@@ -149,11 +147,6 @@ export class PresenceConnection {
 
   private async update(update: PresenceUpdatePayload): Promise<void> {
     const roomKey = `${this.spaceId}:${update.room}`;
-    // Presence access is verified once in join(); a connection may only update
-    // the presence entries it created. Re-running the document check here would
-    // issue several DB queries per presence frame (pointer-move rate), which is
-    // the dominant server cost under active collaboration. Gating on the joined
-    // set keeps it authorized without the per-frame lookup.
     if (!this.joinedRooms.get(roomKey)?.has(update.clientId)) {
       return;
     }
@@ -175,8 +168,6 @@ export class PresenceConnection {
 
   private leave(leave: PresenceLeavePayload): void {
     const roomKey = `${this.spaceId}:${leave.room}`;
-    // Same rule as update(): only entries this connection created. Otherwise
-    // any client can evict anyone's presence from any room by naming it.
     if (!this.joinedRooms.get(roomKey)?.has(leave.clientId)) {
       return;
     }

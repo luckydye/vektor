@@ -4,11 +4,6 @@ import { access, type MaybeAccessor } from "./query.ts";
 import { useCursorPagedList } from "./useCursorPagedList.ts";
 import { useSpace } from "./useSpace.ts";
 
-/**
- * The id is an accessor for the same reason `useRevisions`' is: a caller that
- * survives navigation would otherwise keep reading the document it was created
- * under.
- */
 export function useAuditLogs(
   documentIdInput: MaybeAccessor<string | undefined>,
   pageSize = 50,
@@ -36,7 +31,6 @@ export function useAuditLogs(
     isFetching: paged.isFetching,
     error: createMemo(() => paged.error()?.message ?? null),
     fetchAuditLogs: paged.refresh,
-    // Pagination controls
     hasPrevPage: paged.hasPrevPage,
     hasNextPage: paged.hasNextPage,
     nextPage: paged.nextPage,

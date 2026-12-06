@@ -1,22 +1,10 @@
-/**
- * A repository's mutable half: refs, the packs they can name, and the log of
- * how they got there — one object, read and written whole.
- *
- * Refs and the log live together so that publishing a push is a single
- * conditional write. Split across two objects there would be a window in which
- * a ref had moved and the log had not, and nothing to close it with.
- */
-
 import type { BlobStore } from "#files/storage.ts";
 
-/** How many log entries a repository keeps. Older ones are dropped. */
 const LOG_ENTRIES = 50;
 
 export interface RefUpdate {
   name: string;
-  /** Null when the ref is being created. */
   from: string | null;
-  /** Null when the ref is being deleted. */
   to: string | null;
 }
 
@@ -29,29 +17,20 @@ export interface LogEntry {
 
 export interface RepoState {
   version: 1;
-  /** The repository document this belongs to. */
   documentId: string;
   defaultBranch: string;
   createdAt: string;
-  /** Ref name to object id. The complete set; absent means deleted. */
   refs: Record<string, string>;
-  /** Base names of the live packs, without extension. */
   packs: string[];
   seq: number;
   log: LogEntry[];
 }
 
-/** A read of the state together with the tag a write back must name. */
 export interface LoadedState {
   state: RepoState;
   etag: string;
 }
 
-/**
- * Keyed on the repository document's id rather than its slug: the id survives a
- * rename, so renaming a repository is a single row update instead of copying
- * every object it owns.
- */
 export function repoPrefix(documentId: string): string {
   return `git/${documentId}`;
 }
@@ -87,15 +66,6 @@ function serialize(state: RepoState): Buffer {
   return Buffer.from(JSON.stringify(state, null, 2));
 }
 
-/**
- * The repository's state, created empty on first sight.
- *
- * The document row already says the repository exists, so this object only ever
- * describes its contents — and creating it lazily means there is nothing to
- * race on, and no prefix left behind by a creation that half-succeeded. Two
- * concurrent first requests both try; create-if-absent settles it and the loser
- * simply reads what the winner wrote.
- */
 export async function ensureState(
   storage: BlobStore,
   spaceId: string,
@@ -126,7 +96,6 @@ export async function ensureState(
   return readState(storage, spaceId, documentId);
 }
 
-/** Publish a new state, but only while the stored one is still `etag`. */
 export async function commitState(
   storage: BlobStore,
   spaceId: string,
@@ -143,7 +112,6 @@ export async function commitState(
   return written.ok ? written.etag : null;
 }
 
-/** The next state after applying `refUpdates`, with the log trimmed. */
 export function applyEntry(
   state: RepoState,
   packs: string[],
@@ -166,14 +134,6 @@ export function applyEntry(
   };
 }
 
-/**
- * Whether `updates` can still be applied to `state`.
- *
- * Asked after a lost compare-and-swap: another push landed first, but it only
- * invalidates this one if it moved a ref this push is also moving. Pushes to
- * different branches do not conflict and must not be rejected as though they
- * did.
- */
 export function conflictsWith(state: RepoState, updates: RefUpdate[]): boolean {
   return updates.some((update) => (state.refs[update.name] ?? null) !== update.from);
 }

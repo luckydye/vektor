@@ -74,13 +74,11 @@ export const TicketLink = Mark.create<TicketLinkOptions>({
             const nodeStart = pos;
             const nodeEnd = pos + node.nodeSize;
 
-            // First, remove all ticket link marks from this text node
             if (node.marks.some((mark) => mark.type === markType)) {
               tr.removeMark(nodeStart, nodeEnd, markType);
               modified = true;
             }
 
-            // Then, apply marks only to matched patterns
             for (const connection of connections) {
               const appType = detectAppType(connection.label);
               if (!appType) continue;

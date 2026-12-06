@@ -3,12 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, setFallbackQueryClient } from "#composeables/query.ts";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * What the search view says while it is working. The interesting case is the
- * *second* search: the pager keeps the previous page on screen, so a naive
- * "loading" flag is false for it and the reader sees an unchanged page with no
- * sign that their query was even taken.
- */
 
 const navigate = vi.fn();
 const [locationSearch, setLocationSearch] = createSignal("");
@@ -35,7 +29,6 @@ vi.mock("#composeables/useSpace.ts", () => ({
   }),
 }));
 
-/** One hit per query, so a page turn and a fresh query both have rows. */
 function hit(id: string) {
   return {
     id,
@@ -83,8 +76,6 @@ async function settle(times = 8) {
 function mount(): HTMLElement {
   const container = document.createElement("div");
   document.body.append(container);
-  // A fresh cache per spec: these share query keys, and a warm entry would
-  // answer a search that this test wants to catch in flight.
   setFallbackQueryClient(new QueryClient());
   disposers.push(renderWithLocale(() => <Search spaceId="space_1" />, container));
   disposers.push(() => container.remove());
@@ -99,7 +90,6 @@ function searchButton(container: HTMLElement): HTMLButtonElement {
   return button as HTMLButtonElement;
 }
 
-/** Types a query into the field and submits it with Enter, as a reader would. */
 function submit(container: HTMLElement, query: string) {
   const input = container.querySelector("input[type=text]") as HTMLInputElement;
   input.value = query;
@@ -148,8 +138,6 @@ describe("Search loading feedback", () => {
     submit(container, "beta");
     await settle();
 
-    // The rows stay put — that is the point of the placeholder — so the busy
-    // state has to be readable from the button and from the rows themselves.
     expect(container.textContent).toContain("doc_a");
     expect(searchButton(container).textContent).toContain("Searching…");
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
@@ -175,8 +163,6 @@ describe("Search loading feedback", () => {
     const container = mount();
     await settle();
 
-    // Five above the panel's slot; the other three belong below it and would be
-    // pushed down by it if they were drawn now.
     expect(container.textContent).toContain("doc_4");
     expect(container.textContent).not.toContain("doc_5");
     expect(container.textContent).toContain("Results in other Spaces");
@@ -202,7 +188,6 @@ describe("Search loading feedback", () => {
     const container = mount();
     await settle();
 
-    // A caption over nothing claims results that do not exist.
     expect(container.textContent).toContain("doc_7");
     expect(container.textContent).not.toContain("Results in other Spaces");
   });
@@ -227,8 +212,6 @@ describe("Search loading feedback", () => {
     next.click();
     await settle();
 
-    // Page two is deeper into this space's own results; a hint the reader has
-    // already scrolled past belongs to page one only.
     expect(container.textContent).not.toContain("Results in other Spaces");
   });
 

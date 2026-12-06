@@ -1,9 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/runners/:runnerId
- *
- * DELETE: remove a job runner
- */
-
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -17,11 +11,6 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { deleteSpaceRunner } from "#db/space/runners.ts";
 
-/**
- * Remove a job runner
- *
- * @tag Jobs
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

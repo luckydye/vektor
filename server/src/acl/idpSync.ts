@@ -1,15 +1,3 @@
-/**
- * Bounds how stale the IdP's group claim may be. Sign-in re-reads the whole
- * profile, but a session renews itself for days, so without this a group revoked
- * upstream would go on granting access until the user next logged in.
- *
- * A failed re-read changes nothing: the stored groups stay in force and the next
- * check tries again, because an unreachable IdP must not read as "this user lost
- * every group". The re-read needs a usable access token, so the IdP has to issue
- * refresh tokens (`offline_access` in `OAUTH_SCOPES`) to keep working past the
- * lifetime of the token minted at sign-in.
- */
-
 import { and, eq } from "drizzle-orm";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { sanitizeOAuthGroups } from "#acl/oauthGroups.ts";
@@ -23,7 +11,6 @@ import type { Platform } from "#platform/platform.ts";
 
 const GROUPS_CLAIM = "wiki_groups";
 
-/** Cap on how long an ACL check waits for the IdP before using what it has. */
 const USERINFO_TIMEOUT_MS = 5_000;
 
 export interface IdpSyncDeps {
@@ -33,10 +20,8 @@ export interface IdpSyncDeps {
 }
 
 type UserSyncState = {
-  /** Last attempt, successful or not, as epoch ms. */
   checkedAt: number;
   inFlight?: Promise<void>;
-  /** No account with this provider — an email/password user. Never retried. */
   notFederated?: boolean;
 };
 
@@ -49,7 +34,6 @@ export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
 
   const enabled = !isNoAuthMode() && !!providerId && !!userInfoUrl && intervalMs > 0;
 
-  // One small entry per user seen since boot, so bounded by the user table.
   const states = new Map<string, UserSyncState>();
 
   function readUserInfo(accessToken: string): Promise<Response> {
@@ -59,10 +43,6 @@ export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
     });
   }
 
-  /**
-   * Retrying on the IdP's rejection rather than on the recorded expiry also
-   * covers a token revoked before its nominal lifetime was up.
-   */
   async function fetchClaims(userId: string): Promise<Record<string, unknown>> {
     const stored = await auth.api.getAccessToken({ body: { providerId, userId } });
     if (!stored.accessToken) throw new Error("no access token stored for account");
@@ -77,7 +57,6 @@ export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
     return (await response.json()) as Record<string, unknown>;
   }
 
-  /** False when the user has no account with the provider, so nothing to sync. */
   async function reread(userId: string): Promise<boolean> {
     try {
       const federated = await one(
@@ -142,8 +121,6 @@ export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
       const known = states.get(userId);
       if (known?.notFederated) return;
       if (known?.inFlight) return known.inFlight;
-      // Stamped on the attempt, not on success, so an IdP that is down costs one
-      // call per interval instead of one per ACL check.
       if (known && Date.now() - known.checkedAt < intervalMs) return;
 
       const state: UserSyncState = { checkedAt: Date.now() };
@@ -166,7 +143,6 @@ export async function ensureFreshGroups(
   platform: Platform,
   userId: string,
 ): Promise<void> {
-  // The issuer's tokens carry the groups, re-read each time a session refreshes.
   if (isHeadlessAuth()) return;
   platform.state.idpSync ??= createIdpGroupSync({
     auth: getAuth(platform),

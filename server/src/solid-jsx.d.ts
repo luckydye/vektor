@@ -1,21 +1,11 @@
 import type { JSX } from "solid-js";
 
-/**
- * The custom elements Solid components render.
- *
- * Solid typechecks intrinsic elements against this table, and an undeclared tag
- * is an error rather than a passthrough — which is the useful behaviour, since
- * a typo in a custom-element name otherwise renders an inert unknown element
- * with no warning anywhere.
- */
 declare module "solid-js" {
   namespace JSX {
     interface CustomElementAttributes extends JSX.HTMLAttributes<HTMLElement> {
       enabled?: boolean;
       placements?: string;
       slot?: string;
-      // `on:` bindings are how Solid attaches a listener for an event name it
-      // does not know, which is every event a custom element dispatches.
       "on:exit"?: (event: Event) => void;
       "on:hide"?: (event: Event) => void;
       "on:show"?: (event: Event) => void;
@@ -32,11 +22,7 @@ declare module "solid-js" {
       "attr:hidden"?: string | undefined;
       "attr:enabled"?: string | undefined;
       "attr:placements"?: string;
-      // `prop:` assigns a DOM property instead of an attribute — the only way
-      // to hand a custom element an object.
       "prop:user"?: unknown;
-      // `html` and `value` on our own elements are property-only setters, not
-      // observed attributes — `attr:` would be silently dropped.
       "prop:html"?: string;
       "prop:payload"?: string;
       "attr:payload"?: string;
@@ -44,10 +30,7 @@ declare module "solid-js" {
       mode?: string;
       "prop:value"?: string;
       "attr:value"?: string | undefined;
-      // Every dynamic attribute on a custom element needs the namespace: Solid
-      // drops an un-namespaced one entirely. See custom-elements.vitest.tsx.
       "attr:user-id"?: string | undefined;
-      // What an id is, when the caller knows: see AvatarElement.declaredKind.
       "attr:kind"?: string | undefined;
       kind?: string;
       "attr:asset-id"?: string | undefined;
@@ -114,7 +97,6 @@ declare module "solid-js" {
       "a-popover-trigger": CustomElementAttributes;
       "a-popover-arrow": CustomElementAttributes;
       "vektor-avatar": CustomElementAttributes;
-      // Fixtures for test/frontend/custom-elements.vitest.tsx.
       "test-prop-only": CustomElementAttributes;
       "test-attr-only": CustomElementAttributes;
     }

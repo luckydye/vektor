@@ -4,10 +4,8 @@ import { redo, undo, ySyncPlugin, yUndoPlugin, yUndoPluginKey } from "y-prosemir
 import type * as Y from "yjs";
 
 export interface CollaborationOptions {
-  /** The room's document; the bound fragment is `field` on it. */
   document: Y.Doc | null;
   field: string;
-  /** Set instead of `document` to bind a fragment the caller already holds. */
   fragment: Y.XmlFragment | null;
 }
 
@@ -20,14 +18,8 @@ declare module "@tiptap/core" {
   }
 }
 
-/** The `restore` closure a destroyed plugin view parks on the UndoManager. */
 type RestorableUndoManager = Y.UndoManager & { restore?: () => void };
 
-/**
- * ProseMirror tears down and rebuilds every plugin view whenever the plugin set
- * changes, but `EditorState.reconfigure` keeps the undo plugin's state — so the
- * teardown destroys the UndoManager that the surviving state still points at.
- */
 function keepUndoManagerAcrossViews(plugin: Plugin): Plugin {
   const createView = plugin.spec.view;
 
@@ -43,8 +35,6 @@ function keepUndoManagerAcrossViews(plugin: Plugin): Plugin {
     return {
       ...pluginView,
       destroy: () => {
-        // `UndoManager.destroy()` drops these three, so capture them before it
-        // runs and hand a later view the means to put the manager back to work.
         if (undoManager) {
           const trackedItself = undoManager.trackedOrigins.has(undoManager);
           const observers = undoManager._observers;
@@ -62,10 +52,6 @@ function keepUndoManagerAcrossViews(plugin: Plugin): Plugin {
   return plugin;
 }
 
-/**
- * Binds the editor to a Yjs fragment and routes history through the shared
- * UndoManager, so undo only ever takes back the local user's own edits.
- */
 export const Collaboration = Extension.create<CollaborationOptions>({
   name: "collaboration",
   priority: 1000,
@@ -79,7 +65,6 @@ export const Collaboration = Extension.create<CollaborationOptions>({
       undo:
         () =>
         ({ tr, state, dispatch }) => {
-          // The UndoManager dispatches its own transaction.
           tr.setMeta("preventDispatch", true);
           if (!yUndoPluginKey.getState(state)?.undoManager.canUndo()) return false;
           return dispatch ? undo(state) : true;

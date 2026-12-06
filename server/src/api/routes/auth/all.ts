@@ -16,17 +16,12 @@ function redirect(location: string, setCookies: string[]): Response {
   return new Response(null, { status: 302, headers });
 }
 
-/** Only a path on this origin survives as where to land after signing in. */
 function sameOriginPath(raw: string | null, base: URL): string {
   if (!raw) return "/";
   const target = new URL(raw, base);
   return target.origin === base.origin ? target.pathname + target.search : "/";
 }
 
-/**
- * The auth endpoints of a headless instance: the sign-in round trip through the
- * issuer, and the two better-auth endpoints the frontend's client calls.
- */
 async function headlessAuth(ctx: ApiContext): Promise<Response> {
   const url = new URL(ctx.req.url);
   const route = `${ctx.req.method} ${url.pathname}`;
@@ -70,29 +65,10 @@ async function headlessAuth(ctx: ApiContext): Promise<Response> {
   throw notFoundResponse("Auth endpoint");
 }
 
-/**
- * Auth endpoint.
- *
- * @method GET
- * @tag Auth
- * @public
- * @param all Auth sub-path.
- * @note The better-auth handler, or with `VEKTOR_AUTH_ISSUER` the headless sign-in through that issuer. Its own endpoints (sign-in, callbacks, session, sign-out) live under this prefix.
- */
-/**
- * Auth endpoint.
- *
- * @method POST
- * @tag Auth
- */
 export const ALL: ApiRouteHandler = async (ctx) => {
   if (isHeadlessAuth()) return withApiErrorHandling(() => headlessAuth(ctx));
 
   const { raw } = ctx.req;
-  // Rebuild the request so better-auth's rate-limit identity stays pinned to the
-  // trusted client IP (carried in requestHeaders) while preserving the original
-  // method and streaming body. `new Request(raw, { headers })` drops the body on
-  // POSTs under Bun's node-http bridge, which hangs better-auth forever.
   return getAuth(ctx.var.platform).handler(
     new Request(raw.url, {
       method: raw.method,

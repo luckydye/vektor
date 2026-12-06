@@ -16,8 +16,6 @@ import { withTransformParams } from "#files/transformUrl.ts";
 
 const mediaMinSize = { width: 80, height: 60 };
 
-// Attempt to transform a pasted URL into a direct image fetch URL.
-// Returns null if no transformer matches.
 function transformImageUrl(raw: string): string | null {
   let url: URL;
   try {
@@ -58,19 +56,14 @@ function transformImageUrl(raw: string): string | null {
   if (url.hostname === "pbs.twimg.com") return url.href;
   if (url.hostname.endsWith("staticflickr.com")) return url.href;
   if (url.hostname.endsWith("cdninstagram.com")) return url.href;
-  // Direct image URL by extension — catch-all, must be last
   if (/\.(jpe?g|png|webp|tiff?|avif|heic|bmp|gif)(\?.*)?$/i.test(url.pathname))
     return url.href;
 
   return null;
 }
 
-// Must be a subset of ALLOWED_DIMENSIONS in files/transforms.ts.
 const IMAGE_RESIZE_TIERS = [320, 1280] as const;
 
-// Returns a URL for the smallest server-side resize tier that covers targetPx.
-// Only affects local upload URLs (/api/v1/spaces/…); everything else is
-// returned unchanged because only local uploads go through the resize pipeline.
 function resizeImageUrl(url: string, targetPx: number): string {
   let tier = 0;
   for (const t of IMAGE_RESIZE_TIERS) {
@@ -79,7 +72,6 @@ function resizeImageUrl(url: string, targetPx: number): string {
       break;
     }
   }
-  // targetPx exceeds the largest preset — serve the full-resolution original.
   if (tier === 0) return url;
   return withTransformParams(url, { w: tier });
 }
@@ -110,11 +102,6 @@ function isGifSrc(src: string): boolean {
   return /\.gif($|\?)/i.test(src);
 }
 
-/**
- * The URL the canvas paints for an image at this width, zoom and pixel ratio.
- * Animated GIFs skip the resize pipeline; everything else snaps to the smallest
- * tier that covers the rendered pixels.
- */
 function renderedImageUrl(
   src: string,
   width: number,
@@ -133,24 +120,15 @@ function cachedImageFallback(src: string): HTMLImageElement | null {
   return cachedImage(src);
 }
 
-/**
- * The URL whose bytes the canvas is actually showing for an image. Mirrors the
- * painter's tier-first load and its cached fallback, so a copied selection names
- * the variant the user sees rather than an original that may be gone.
- */
 export function paintedImageUrl(
   src: string,
   width: number,
   scale: number,
   dpr: number,
 ): string {
-  // Animated GIFs paint from the original, and a zero-size shape has no tier.
   if (width <= 0 || (animatesImages && isGifSrc(src))) return src;
   const tiered = renderedImageUrl(src, width, scale, dpr);
   if (cachedImage(tiered)) return tiered;
-  // The painter falls back to the largest loaded tier, then the original, when
-  // its requested URL is still loading — including when the requested URL is
-  // the original because the render is larger than the biggest tier.
   for (let index = IMAGE_RESIZE_TIERS.length - 1; index >= 0; index--) {
     const tier = resizeImageUrl(src, IMAGE_RESIZE_TIERS[index]);
     if (cachedImage(tier)) return tier;
@@ -162,7 +140,6 @@ function paintImage(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
   const src = mediaSource(shape);
   if (!src || shape.frame.width <= 0 || shape.frame.height <= 0) return;
   const quad = shapeQuad(shape, helpers, 0, 0, shape.frame.width, shape.frame.height);
-  // Without ImageDecoder (Safari) a GIF takes the static path and shows its first frame.
   if (animatesImages && isGifSrc(src)) {
     if (!drawAnimatedImage(gpu, src, quad, helpers.requestFrame)) {
       drawRoundedRect(gpu, quad, { fill: [0.5, 0.5, 0.5, 0.15] });
@@ -207,7 +184,6 @@ export const CanvasImage = CanvasElement.create({
   },
 
   addRender() {
-    // Images keep the canvas's own cursor; a move cursor over a photo is noise.
     return { paint: paintImage, hitTest: hitBody, cursor: () => null };
   },
 
@@ -269,8 +245,6 @@ export const CanvasVideo = CanvasElement.create({
   parseData: parseMediaData,
 });
 
-// Audio renders as a fixed-height native player bar, so it has no natural pixel
-// size and (unlike image/video) is not aspect-locked.
 export const CanvasAudio = CanvasElement.create({
   name: "audio",
 
@@ -306,7 +280,6 @@ export const CanvasAudio = CanvasElement.create({
     return { transform: { move: true, resize: "none" as const, rotate: false } };
   },
 
-  // A click on the button plays or pauses; on the bar it seeks.
   addEvents() {
     return {
       click: (
@@ -331,7 +304,6 @@ export const CanvasAudio = CanvasElement.create({
   parseData: parseMediaData,
 });
 
-// Player geometry: a dotted grip, a play button, the time, then the track.
 const AUDIO_GRIP = 16;
 const AUDIO_BAR_LEFT = 130;
 const PLAY_ICON =
@@ -340,10 +312,8 @@ const PAUSE_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>';
 
 const audioElements = new Map<string, HTMLAudioElement>();
-// The latest painter's repaint, called when the player's state changes.
 const audioRepaints = new WeakMap<HTMLAudioElement, () => void>();
 
-// One detached player per source; WebGL draws its controls.
 function audioFor(src: string): HTMLAudioElement {
   let audio = audioElements.get(src);
   if (!audio) {
@@ -422,7 +392,6 @@ function paintAudio(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
     radius: 2 * helpers.scale,
     fill: parseColor(helpers.color("--canvas-doc-accent")),
   });
-  // Playback moves the bar every frame; other changes repaint through events.
   audioRepaints.set(audio, helpers.invalidate);
   if (!audio.paused) helpers.requestFrame();
 }
@@ -431,9 +400,6 @@ export function mediaFilesFromList(files: FileList | File[]) {
   return Array.from(files).filter(isMediaFile);
 }
 
-// Images on the clipboard (e.g. a screenshot or "copy image") may arrive in
-// `files`, in `items` as a file entry, or both. Prefer `files` when present so
-// the same pasted image is not inserted twice.
 export function mediaFilesFromDataTransfer(
   data: DataTransfer | null | undefined,
 ): File[] {
@@ -457,13 +423,6 @@ export function mediaFilesFromDataTransfer(
   );
 }
 
-/**
- * Uploads through whatever the host supplies.
- *
- * The uploader is a parameter rather than an import so the canvas does not
- * depend on the app's upload composable — it is the same reason the six
- * host-supplied values in `CanvasHost` are properties.
- */
 export type CanvasUploader = (
   file: File,
   target: { spaceId: string; documentId?: string },
@@ -547,7 +506,6 @@ export async function createUploadedMediaShape(
   if (!type) return null;
 
   const src = await uploadMediaFile(file, options);
-  // Audio has no intrinsic pixel size; use the player-bar default size.
   let size = CanvasAudio.defaults.size;
   if (type !== "audio") {
     const natural = await (type === "video" ? videoSize(src) : imageSize(src));

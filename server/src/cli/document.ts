@@ -1,17 +1,3 @@
-/**
- * Document commands — thin fetch wrappers over the wiki REST API.
- *
- * Connection settings come from `vektor login` (see resolve.ts), overridable
- * with VEKTOR_HOST, VEKTOR_SPACE_ID and VEKTOR_ACCESS_TOKEN.
- *
- * Commands:
- *   document cat <docId>                       print document content to stdout
- *   document write <docId>                     write stdin to existing document
- *   document create [--slug <s>] [--type <t>]  create document from stdin, prints new id
- *   document ls [--limit <n>]                  list documents (id, slug, title)
- *   document search <query>                    full-text search, prints matching docs
- */
-
 import { resolveConfig } from "./resolve.ts";
 
 function apiUrl(host: string, path: string): string {
@@ -67,9 +53,6 @@ async function readSource(source?: string): Promise<string> {
   return Bun.file(source).text();
 }
 
-// Map source file extensions to the Content-Type sent to the API. HTML must be
-// sent as text/html so the server stores it verbatim; sending it as markdown
-// runs it through marked, which escapes raw tags (e.g. <tr> → &lt;tr&gt;).
 function inferContentType(source?: string): string {
   if (source && source !== "-") {
     const dot = source.lastIndexOf(".");
@@ -109,7 +92,6 @@ function parseFrontmatter(raw: string): { meta: Frontmatter; content: string } {
   return { meta, content };
 }
 
-// Fields extracted from frontmatter that map to first-class document fields.
 const FIRST_CLASS = new Set(["title", "slug", "type", "guid", "created", "modified"]);
 
 export async function commandWrite(
@@ -156,7 +138,6 @@ export async function commandCreate(flags: {
   const updatedAt = flags.modified ?? meta.modified;
   const createdAt = flags.created ?? meta.created;
 
-  // Build properties: frontmatter base, then explicit CLI flags on top.
   const properties: Record<string, string> = {};
   if (title) properties.title = title;
   for (const [key, value] of Object.entries(meta)) {
@@ -201,13 +182,6 @@ export async function commandLs(flags: { limit?: string }): Promise<void> {
   }
 }
 
-// vektor set <docId> [key=value ...] [-key ...] [--title <t>] [--category <slug>] [--parent <id|->]
-//
-// Positional args after docId are property assignments:
-//   key=value   → set property
-//   -key        → delete property (value null)
-// --title and --category are shorthands for title=value and category=value.
-// --parent <id> sets the parent; --parent - clears it.
 export async function commandSet(
   docId: string,
   assignments: string[],
@@ -216,17 +190,15 @@ export async function commandSet(
   const { host, token, spaceId } = await resolveConfig();
   const base = `/api/v1/spaces/${spaceId}/documents/${docId}`;
 
-  // Merge --title/--category shorthands into property assignments.
   const allAssignments = [...assignments];
   if (opts.title) allAssignments.unshift(`title=${opts.title}`);
   if (opts.category) allAssignments.unshift(`category=${opts.category}`);
 
-  // Send properties patch if any assignments were given.
   if (allAssignments.length > 0) {
     const properties: Record<string, string | null> = {};
     for (const arg of allAssignments) {
       if (arg.startsWith("-") && !arg.includes("=")) {
-        properties[arg.slice(1)] = null; // delete
+        properties[arg.slice(1)] = null;
       } else {
         const eq = arg.indexOf("=");
         if (eq < 1)
@@ -243,7 +215,6 @@ export async function commandSet(
     });
   }
 
-  // Send parent patch separately (API does not allow combining with properties).
   if (opts.parent !== undefined) {
     const parentId = opts.parent === "-" || opts.parent === "none" ? null : opts.parent;
     await apiFetch(host, token, base, {

@@ -1,45 +1,6 @@
 import type { ApiRouteMethod } from "#api/server/types.ts";
 import type { OperationDoc, QueryParameterDoc, RouteDoc } from "./types.ts";
 
-/**
- * Doc-comment convention this module parses: a JSDoc block directly above an
- * exported `export const GET: ApiRouteHandler = …` (etc.) documents that one
- * operation. The comment's first line is the summary; a blank line then
- * starts an optional longer description, ended by the first `@tag`.
- *
- * Recognized tags:
- *   @tag Name             Route-level: the OpenAPI tag operations group under.
- *   @public                Route-level: reachable without credentials.
- *   @jobToken              Route-level: also accepts a running job's token.
- *   @param name Text        Route-level: describes a `[name]` path segment.
- *   @note Text              Route-level: a path-wide note (e.g. "also answers
- *                            git's binary protocol"), kept alongside the operations.
- *   @query name[!][:type] Text   A query parameter. `!` marks it required;
- *                                `:type` is `string` (default), `integer` or
- *                                `boolean`.
- *   @paginated              Shorthand for the `limit`/`cursor` query pair
- *                            every listing route takes.
- *   @body [binary]           Takes a JSON (or, with `binary`, octet-stream)
- *                            request body. Add `?` (`@body?`) if optional.
- *   @status N                Success status, where it isn't 200.
- *   @media type/subtype      Success media type, where it isn't `application/json`.
- *                            `any` stands in for `*\/*`, which would close the
- *                            comment if written literally.
- *   @response ref             `$ref` of the success schema, e.g.
- *                              `#/components/schemas/Space`.
- *   @response array ref       Same, wrapped in `{ type: "array", items }`.
- *
- * A route whose handlers disagree on a route-level tag keeps the first one
- * seen; `@public` and `@jobToken` are on if any handler in the file sets them.
- *
- * A handful of routes (git smart HTTP, better-auth) answer every
- * method through one `export const ALL`, since OpenAPI has no way to describe
- * most of what they actually serve (git's binary protocol).
- * Above `ALL`, stack one comment block per OpenAPI-describable method instead,
- * each starting with `@method NAME` in place of the method the export name
- * would otherwise supply.
- */
-
 const HANDLER_PATTERN =
   /export const (GET|PUT|POST|DELETE|OPTIONS|HEAD|PATCH|ALL):\s*ApiRouteHandler/g;
 
@@ -54,11 +15,6 @@ interface ParsedComment {
   tags: { name: string; value: string }[];
 }
 
-/**
- * Every `/** … *\/` block stacked directly above `beforeIndex` — usually one,
- * but an `ALL`-exporting handler carries one block per method it documents.
- * Returned in source order.
- */
 function commentsBefore(source: string, beforeIndex: number): string[] {
   const comments: string[] = [];
   let cursor = beforeIndex;
@@ -163,8 +119,6 @@ function applyTag(
       operation.responseStatus = Number(tag.value);
       return;
     case "media": {
-      // "*/*" cannot be written literally inside a `/** */` comment — the
-      // `*/` would close it early — so `any` stands in for it.
       const mediaType = tag.value === "any" ? "*/*" : tag.value;
       operation.responseMediaType = mediaType;
       if (mediaType !== "application/json") {
@@ -183,7 +137,6 @@ function applyTag(
   }
 }
 
-/** Builds one `OperationDoc` from a parsed comment, applying its tags to `route`. */
 function toOperation(parsed: ParsedComment, route: Partial<RouteDoc>): OperationDoc {
   const operation: OperationDoc = { summary: parsed.summary };
   if (parsed.description) operation.description = parsed.description;
@@ -191,12 +144,6 @@ function toOperation(parsed: ParsedComment, route: Partial<RouteDoc>): Operation
   return operation;
 }
 
-/**
- * Parse one route file's source into the `RouteDoc` its handler comments
- * describe. Returns `undefined` for a file with no doc-commented handlers —
- * the route file has not opted in, which the generator treats as "undocumented"
- * exactly like a missing `operations.ts` entry once did.
- */
 export function parseRouteDoc(source: string): RouteDoc | undefined {
   const operations: RouteDoc["operations"] = {};
   const route: Partial<RouteDoc> = { operations };
@@ -209,13 +156,10 @@ export function parseRouteDoc(source: string): RouteDoc | undefined {
     found = true;
 
     if (method !== "ALL") {
-      // The export name names the method; the nearest comment documents it.
       operations[method] = toOperation(parseComment(comments.at(-1) as string), route);
       continue;
     }
 
-    // `ALL` answers every method, most of which OpenAPI cannot describe (see
-    // the module doc comment) — each stacked block names the one it documents.
     for (const raw of comments) {
       const parsed = parseComment(raw);
       const methodTag = parsed.tags.find((tag) => tag.name === "method");

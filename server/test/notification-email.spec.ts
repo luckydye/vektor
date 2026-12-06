@@ -39,7 +39,6 @@ function publishedEmail(previous: string | null, published: string) {
 
 describe("htmlToPlainText", () => {
   it("keeps attribute payloads out of the text", () => {
-    // The `>` inside the attribute value is what defeats a `<[^>]*>` strip.
     const html =
       '<p>Before</p><canvas-element data-props=\'{"label":"a > b","n":1}\'>' +
       "<canvas-body><p>Sketch</p></canvas-body></canvas-element><p>After</p>";
@@ -63,7 +62,6 @@ describe("htmlToPlainText", () => {
   });
 
   it("decodes character references exactly once", () => {
-    // `&lt;` is markup the author escaped; `&amp;lt;` is the literal text `&lt;`.
     expect(htmlToPlainText("<p>&lt;b&gt; and &amp;lt;b&amp;gt;</p>")).toBe(
       "<b> and &lt;b&gt;",
     );
@@ -154,10 +152,6 @@ describe("renderNotificationEmail: markup", () => {
   });
 
   it("keeps every inline style inside its attribute", () => {
-    // A `"` in the font stack ends `style="` early, so the declarations after
-    // it — `text-decoration:none` on the button, `text-transform` on the
-    // eyebrow — parse as stray attributes and never reach the renderer. The
-    // raw string still reads correctly, which is why this parses instead.
     const rendered = renderNotificationEmail({
       notification: { ...publishNotification(), kind: "document_mention" },
       actorName: "Ada Lovelace",
@@ -281,7 +275,6 @@ describe("renderNotificationEmail: mentions", () => {
     expect(rendered.subject).toBe(
       "Ada Lovelace mentioned you in a comment on Locale handling",
     );
-    // The mention reads as it was written, not as its markdown link syntax.
     expect(rendered.text).toContain("Can you look at this, @Grace?");
     expect(rendered.html).toContain("Can you look at this, @Grace?");
     expect(rendered.html).toContain("You received this because you were mentioned.");
@@ -305,7 +298,6 @@ describe("renderNotificationEmail: mentions", () => {
     expect(rendered.text).toContain("Owner: @Grace Hopper signs off on the rollout.");
     expect(rendered.html).toContain("Where you were mentioned");
     expect(rendered.html).toContain("Owner: @Grace Hopper signs off on the rollout.");
-    // Only the recipient's own mention is quoted back to them.
     expect(rendered.text).not.toContain("The locale is request-scoped.");
   });
 

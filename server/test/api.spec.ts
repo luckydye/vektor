@@ -60,7 +60,6 @@ describe("API Tests - Spaces", () => {
   });
 
   it("should create a space and then create a document in it", async () => {
-    // Create a new space
     const spaceResponse = await apiRequest("/api/v1/spaces", {
       method: "POST",
       body: JSON.stringify({
@@ -74,7 +73,6 @@ describe("API Tests - Spaces", () => {
     expect(spaceData.space.id).toBeDefined();
     const newSpaceId = spaceData.space.id;
 
-    // Create a document in the new space
     const docResponse = await apiRequest(`/api/v1/spaces/${newSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -95,13 +93,11 @@ describe("API Tests - Spaces", () => {
     expect(docData.document.slug).toBeDefined();
     expect(docData.document.properties.title).toBe("Test Document");
 
-    // Verify we can retrieve the document
     const getDocResponse = await apiRequest(
       `/api/v1/spaces/${newSpaceId}/documents/${docData.document.id}`,
     );
     expect(getDocResponse.status).toBe(200);
 
-    // Clean up - delete the space
     await apiRequest(`/api/v1/spaces/${newSpaceId}`, {
       method: "DELETE",
     });
@@ -159,8 +155,6 @@ describe("API Tests - Spaces", () => {
     const data = await response.json();
     expect(data.name).toBe("Updated Test Space");
     expect(data.slug).toBe("updated-test-space");
-    // The client caches spaces by id, so a response without the role would
-    // overwrite the one the listing set and lock the owner out of settings.
     expect(data.userRole).toBe("owner");
   });
 });
@@ -284,7 +278,6 @@ describe("API Tests - Extensions", () => {
         ),
       },
       { name: "pipeline.wasm", data: Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]) },
-      // Incompressible, so the archive itself is past the old 5MB ceiling.
       { name: "weights.bin", data: randomBytes(6 * 1024 * 1024) },
     ]);
     const form = new FormData();
@@ -462,7 +455,6 @@ describe("API Tests - Documents", () => {
     expect(patchResponse.status).toBe(200);
     expect((await patchResponse.json()).slug).toBe("finally-named");
 
-    // Renaming again keeps the slug — it is no longer a placeholder.
     await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${created.id}`, {
       method: "PATCH",
       body: JSON.stringify({ properties: { title: "Named Once More" } }),
@@ -477,8 +469,6 @@ describe("API Tests - Documents", () => {
   });
 
   it("should create a document whose title has nothing sluggable in it", async () => {
-    // A title the URL cannot represent is ordinary input, not a bad request:
-    // see test/slugs-api.spec.ts for the non-Latin scripts this also covers.
     const response = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -566,8 +556,6 @@ describe("API Tests - Documents", () => {
     const data = await response.json();
     expect(data.document.id).toBe(testDocumentId);
 
-    // The PUT response omits `content` (see the handler); confirm the update
-    // persisted via a subsequent GET instead.
     const fetched = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocumentId}`,
     );
@@ -796,7 +784,6 @@ describe("API Tests - Documents", () => {
 
     expect(response.status).toBe(200);
 
-    // Archived document should still be accessible via GET but marked as archived
     const checkResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${childDocumentId}`,
     );
@@ -804,7 +791,6 @@ describe("API Tests - Documents", () => {
     const checkData = await checkResponse.json();
     expect(checkData.document.archived).toBe(true);
 
-    // Document should be in archived list
     const archivedResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents?archived=true`,
     );
@@ -817,7 +803,6 @@ describe("API Tests - Documents", () => {
   });
 
   it("should restore an archived document", async () => {
-    // First, create a new document to archive and restore
     const createResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -829,7 +814,6 @@ describe("API Tests - Documents", () => {
     const createData = await createResponse.json();
     const docToRestoreId = createData.document.id;
 
-    // Archive the document
     const archiveResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${docToRestoreId}`,
       {
@@ -838,7 +822,6 @@ describe("API Tests - Documents", () => {
     );
     expect(archiveResponse.status).toBe(200);
 
-    // Verify it's archived
     const checkArchivedResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${docToRestoreId}`,
     );
@@ -846,7 +829,6 @@ describe("API Tests - Documents", () => {
     const checkArchivedData = await checkArchivedResponse.json();
     expect(checkArchivedData.document.archived).toBe(true);
 
-    // Restore the document
     const restoreResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${docToRestoreId}`,
       {
@@ -862,7 +844,6 @@ describe("API Tests - Documents", () => {
 
     expect(restoreData.document.archived).toBe(false);
 
-    // Verify it's no longer in archived list
     const archivedListResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents?archived=true`,
     );
@@ -873,7 +854,6 @@ describe("API Tests - Documents", () => {
     );
     expect(restoredDoc).toBeUndefined();
 
-    // Verify document is accessible normally
     const getDocResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${docToRestoreId}`,
     );
@@ -925,7 +905,6 @@ describe("API Tests - Documents", () => {
 
     expect(response.status).toBe(200);
 
-    // Document should not be in archived list after permanent deletion
     const archivedResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents?archived=true`,
     );
@@ -1113,7 +1092,6 @@ describe("API Tests - Document Properties", () => {
   });
 
   it("should track previous value in property_update audit log", async () => {
-    // Update the property again to test previousValue tracking
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${propertyTestDocId}`,
       {
@@ -1136,15 +1114,12 @@ describe("API Tests - Document Properties", () => {
         log.event === "property_update" && log.details?.propertyKey === "testProperty",
     );
 
-    // Should have at least 2 logs now (one for create, one for update)
     expect(propertyUpdateLogs.length).toBeGreaterThanOrEqual(2);
 
-    // Check the most recent one (first in array due to desc order)
     const latestLog = propertyUpdateLogs[0];
     expect(latestLog.details.previousValue).toBe("initial value");
     expect(latestLog.details.newValue).toBe("updated value");
 
-    // Check the first creation log has no previous value
     const firstLog = propertyUpdateLogs[propertyUpdateLogs.length - 1];
     expect(firstLog.details.previousValue).toBeUndefined();
     expect(firstLog.details.newValue).toBe("initial value");
@@ -1394,7 +1369,6 @@ describe("API Tests - Error Handling", () => {
   });
 
   it("should return 400 for invalid property update (missing key)", async () => {
-    // First create a document to test against
     const createResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -1458,7 +1432,6 @@ describe("API Tests - Revisions", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.revision).toBeDefined();
-    // Saves within the 3-hour autosave window overwrite rev in place, so rev stays at 1.
     expect(data.revision.rev).toBeGreaterThanOrEqual(1);
     expect(data.revision.message).toBe("Updated heading and content");
     expect(data.revision.checksum).toBeDefined();
@@ -1481,7 +1454,6 @@ describe("API Tests - Revisions", () => {
 
     expect(response.status).toBe(200);
     const data = await response.json();
-    // Autosave overwrites rev in place within the 3-hour window.
     expect(data.revision.rev).toBeGreaterThanOrEqual(1);
 
     secondRevisionNumber = data.revision.rev;
@@ -1501,7 +1473,6 @@ describe("API Tests - Revisions", () => {
 
     expect(response.status).toBe(200);
     const data = await response.json();
-    // Identical content returns the existing revision unchanged.
     expect(data.revision.rev).toBe(secondRevisionNumber);
   });
 
@@ -1514,7 +1485,6 @@ describe("API Tests - Revisions", () => {
     const data = await response.json();
     expect(data.revisions).toBeDefined();
     expect(Array.isArray(data.revisions)).toBe(true);
-    // Autosave overwrites within 3 hours, so there's at least 1 revision.
     expect(data.revisions.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -1526,7 +1496,6 @@ describe("API Tests - Revisions", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
 
-    // Verify each revision has required fields
     for (const revision of data.revisions) {
       expect(revision.id).toBeDefined();
       expect(revision.documentId).toBe(revisionTestDocId);
@@ -1546,7 +1515,6 @@ describe("API Tests - Revisions", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
 
-    // Verify revisions are in descending order
     for (let i = 0; i < data.revisions.length - 1; i++) {
       expect(data.revisions[i].rev).toBeGreaterThan(data.revisions[i + 1].rev);
     }
@@ -1559,7 +1527,6 @@ describe("API Tests - Revisions", () => {
 
     expect(response.status).toBe(200);
     const data = await response.json();
-    // History endpoint returns an array of revisions with metadata.
     expect(Array.isArray(data.revisions)).toBe(true);
     expect(data.revisions.length).toBeGreaterThanOrEqual(1);
     for (const rev of data.revisions) {
@@ -1578,7 +1545,6 @@ describe("API Tests - Revisions", () => {
   });
 
   it("should return empty history for a newly created document", async () => {
-    // Create a new document
     const createResponse = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
       body: JSON.stringify({
@@ -1588,7 +1554,6 @@ describe("API Tests - Revisions", () => {
     });
     const newDocId = (await createResponse.json()).document.id;
 
-    // New documents do not get a revision until the first save or checkpoint.
     const historyResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${newDocId}/revisions`,
     );
@@ -1609,7 +1574,6 @@ describe("API Tests - Revisions", () => {
     const data = await response.json();
     expect(data.revision).toBeDefined();
     expect(data.revision.rev).toBe(firstRevisionNumber);
-    // Autosave overwrites rev in place — the stored content is the latest save.
     expect(data.revision.content).toBe(
       "<h1>Third Version</h1><p>This is the third version with more changes.</p>",
     );
@@ -1644,7 +1608,6 @@ describe("API Tests - Revisions", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.document.publishedRev).toBe(secondRevisionNumber);
-    // Content matches the latest overwritten revision content.
     expect(data.document.content).toBeDefined();
   });
 
@@ -1774,7 +1737,6 @@ describe("API Tests - Revision Diff", () => {
     diffDocId = (await response.json()).document.id;
 
     firstRev = await saveRevision("<p>Original</p>");
-    // Publishing pins the revision: the next save cannot overwrite it in place.
     await publish(firstRev);
     secondRev = await saveRevision("<p>Revised</p>");
     expect(secondRev).toBeGreaterThan(firstRev);
@@ -2095,7 +2057,6 @@ describe("API Tests - Fuzz Testing / Edge Cases", () => {
         headers: { "Content-Type": "application/json" },
         body: "{invalid json}",
       });
-      // API may return 500 for JSON parse errors - that's acceptable
       expect(response.status).toBeGreaterThanOrEqual(400);
     });
 
@@ -2105,7 +2066,6 @@ describe("API Tests - Fuzz Testing / Edge Cases", () => {
         headers: { "Content-Type": "application/json" },
         body: "",
       });
-      // API may return 500 for empty body - that's acceptable
       expect(response.status).toBeGreaterThanOrEqual(400);
     });
   });
@@ -2257,7 +2217,6 @@ describe("API Tests - Fuzz Testing / Edge Cases", () => {
       expect(response2.status).toBe(200);
 
       const data2 = await response2.json();
-      // Duplicate saves return the same revision
       expect(data2.revision.rev).toBe(data1.revision.rev);
       expect(data2.revision.checksum).toBe(data1.revision.checksum);
     });
@@ -2439,8 +2398,6 @@ describe("API Tests - Audit Logs", () => {
     expect(createLog).toBeDefined();
     expect(createLog.docId).toBe(auditTestDocId);
     expect(createLog.userId).toBe(LOCAL_USER_ID);
-    // A create event has no revision. `createAuditLog` returns the inserted
-    // row, so the unset column comes back as SQL NULL — not `undefined`.
     expect(createLog.revisionId).toBeNull();
   });
 
@@ -2680,7 +2637,6 @@ describe("API Tests - Audit Logs", () => {
     const newDocData = await newDocResponse.json();
     const newDocId = newDocData.document.id;
 
-    // Archive the document
     await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${newDocId}`, {
       method: "DELETE",
     });
@@ -2691,7 +2647,6 @@ describe("API Tests - Audit Logs", () => {
     const dataBeforeRestore = await logsBeforeRestore.json();
     const initialLogCount = dataBeforeRestore.auditLogs.length;
 
-    // Restore the document
     await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${newDocId}`, {
       method: "PUT",
       body: JSON.stringify({ restore: true }),
@@ -2782,19 +2737,6 @@ describe("API Tests - Contributors (noAuth)", () => {
   });
 });
 
-/**
- * The media proxy is the endpoint from issue #50, so the guard is asserted here
- * rather than only on `safeFetch` in `ssrf.spec.ts`.
- *
- * Every refusal has to be the same refusal. Two distinguishable answers — one for
- * a blocked host, one for a wrong content type — are what made this a host and
- * port scanner, so a target that is off-limits, one that cannot be resolved and
- * one with an unusable scheme must all come back identical.
- *
- * The redirect hop itself is covered in `ssrf.spec.ts` against a real upstream: a
- * public first hop cannot be staged here, since the guard refuses loopback, which
- * is the only thing a test can serve.
- */
 describe("API Tests - Media Proxy (SSRF)", () => {
   const REFUSED = "URL cannot be proxied as media";
 
@@ -2815,7 +2757,6 @@ describe("API Tests - Media Proxy (SSRF)", () => {
 
     const body = await response.json();
     expect(body.error).toBe(REFUSED);
-    // Neither which check failed nor whether the target was reachable.
     expect(JSON.stringify(body)).not.toMatch(
       /not allowed|resolve|content|scheme|refused/i,
     );

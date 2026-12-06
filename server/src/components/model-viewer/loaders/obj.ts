@@ -1,8 +1,3 @@
-// Wavefront OBJ → Mesh. Supports v/vn positions+normals and polygon faces
-// (triangulated by a simple fan). Texture coords are parsed for indexing but
-// discarded — the preview is untextured. Faces without normals fall back to
-// computed ones.
-
 import { computeNormals, type Mesh, mergeMeshes } from "#components/model-viewer/mesh.ts";
 
 function parseFaceIndex(token: string, count: number): number {
@@ -19,7 +14,6 @@ export function parseObj(text: string): Mesh {
   const outNormals: number[] = [];
   const outIndices: number[] = [];
   let hasNormals = true;
-  // Dedup identical v//vn vertex tuples so shared vertices are not duplicated.
   const vertexMap = new Map<string, number>();
 
   const addVertex = (posIdx: number, normIdx: number): number => {
@@ -67,7 +61,6 @@ export function parseObj(text: string): Mesh {
         const normIdx = normTok ? parseFaceIndex(normTok, normCount) : -1;
         faceVerts.push(addVertex(posIdx, normIdx));
       }
-      // Fan-triangulate the polygon.
       for (let i = 1; i + 1 < faceVerts.length; i += 1) {
         outIndices.push(faceVerts[0], faceVerts[i], faceVerts[i + 1]);
       }

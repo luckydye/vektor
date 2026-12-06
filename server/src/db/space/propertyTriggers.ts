@@ -23,7 +23,6 @@ function writerOf(key: string, userId: string | undefined): string {
   return userId;
 }
 
-/** Triggers start workflows, so they exist only where workflows are enabled. */
 export async function assertTriggersEnabled(
   platform: Platform,
   spaceId: string,
@@ -33,14 +32,6 @@ export async function assertTriggersEnabled(
   }
 }
 
-/**
- * Refuse a patch that arms a trigger its writer could not run by hand: the
- * space must have workflows enabled, the workflow must exist and the writer
- * must hold EDITOR on it, the role a manual run requires. Runs before the write's transaction, since the ACL lookup reads
- * outside it.
- *
- * @param documentId The patched document, or null for one being created.
- */
 export async function authorizeTriggerWrites(
   s: SpaceStore,
   documentId: string | null,
@@ -53,7 +44,6 @@ export async function authorizeTriggerWrites(
 
   for (const operation of operations) {
     if (operation.kind !== "update") continue;
-    // An update naming no type keeps the stored one, so it rewrites a trigger too.
     const writesTrigger =
       operation.type === TRIGGER_PROPERTY_TYPE ||
       (operation.type === undefined &&

@@ -7,11 +7,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-/**
- * Rewinding a bot chat to one of your messages hides it and everything after
- * it — from the transcript, the bot's context and the thread list — and hands
- * the message back to edit.
- */
 
 process.env.AUTH_SECRET ??= "chat-revert-test-secret-do-not-use-in-production";
 
@@ -28,7 +23,6 @@ type Row = {
   metadata: Record<string, unknown>;
 };
 
-/** What the fake model was asked, in order. */
 let requests: OllamaMessage[][] = [];
 let hung: Promise<void>;
 let markHung: () => void;
@@ -40,7 +34,6 @@ beforeEach(() => {
   });
 });
 
-/** Answers every round with what it was last asked, unless asked to hang. */
 const model = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -102,7 +95,6 @@ async function newChannel(): Promise<string> {
   return (await response.json()).result.sessionId;
 }
 
-/** Posts and reads the round's stream to its end. */
 async function post(sessionId: string, text: string): Promise<void> {
   const response = await acp("session/prompt", { sessionId, prompt: [{ text }] });
   expect(response.status).toBe(200);
@@ -140,13 +132,11 @@ describe("rewinding a bot chat", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ content: "second question", attachments: [] });
 
-    // Only the first exchange is left.
     expect((await rows(channelId)).map((row) => row.content)).toEqual([
       "first question",
       expect.stringContaining("Answer to"),
     ]);
 
-    // The next round reads the first exchange, and nothing of the rewound one.
     await post(channelId, "edited question");
     const asked = (requests.at(-1) ?? []).map((message) => message.content).join("\n");
     expect(asked).toContain("first question");
@@ -170,7 +160,6 @@ describe("rewinding a bot chat", () => {
     const response = await revert(channelId, seqOf(await rows(channelId), "HANG on this"));
     expect(response.status).toBe(200);
 
-    // Nothing is left, not even the "Response stopped." of the cancelled round.
     expect(await rows(channelId)).toEqual([]);
     const listed = await apiRequest(`/api/v1/spaces/${spaceId}/chat/sessions`);
     const channel = (await listed.json()).sessions.find(

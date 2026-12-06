@@ -2,11 +2,8 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { api } from "#api/client.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
 
-/** The places map that new points belong to (see `extensions/places`). */
 const TARGET_KEY = "vektor:places:target";
-/** Movement below this is GPS jitter, not a change worth a point. */
 const MIN_DISTANCE_M = 25;
-/** Fixes vaguer than this (Wi-Fi/cell guesses) are skipped rather than logged. */
 const MAX_ACCURACY_M = 100;
 const RETRY_MS = 30_000;
 const MAX_PENDING = 2000;
@@ -53,16 +50,10 @@ function isMeaningfulMove(last: Fix | null, next: Fix): boolean {
   );
 }
 
-/** A value the series store accepts: finite numbers only. */
 function finite(value: number | null): number | null {
   return value !== null && Number.isFinite(value) ? value : null;
 }
 
-/**
- * Records the device's position into the places series while the mobile app runs, including in
- * the background. The places map only has to have been opened once: it leaves its target here,
- * and the app's own session already authenticates the writes.
- */
 export function MobileLocationRecorder() {
   const user = useUserProfile();
   const location = () =>
@@ -77,7 +68,6 @@ export function MobileLocationRecorder() {
   let pending: Point[] = [];
   let flushing = false;
   let retry: ReturnType<typeof setTimeout> | null = null;
-  /** Timestamps already seen, so a fix delivered again after a resume is not stored twice. */
   const seen = new Set<number>();
 
   const flush = async () => {
@@ -154,29 +144,29 @@ export function MobileLocationRecorder() {
     target = next;
     series = `location:${userId}`;
     try {
-      // Idempotent; a series already declared by the places map is reused.
-      await api.apiPost(
-        api.baseUrl,
-        `/api/v1/spaces/${target.spaceId}/series`,
-        { name: series, kind: "gps", documentId: target.documentId },
-      );
-    } catch {
-      // A conflict or an existing declaration is fine; reading it below decides.
-    }
+      await api.apiPost(api.baseUrl, `/api/v1/spaces/${target.spaceId}/series`, {
+        name: series,
+        kind: "gps",
+        documentId: target.documentId,
+      });
+    } catch {}
     try {
       const { latestPoint } = await api.series.get(target.spaceId, series);
       const fields = latestPoint?.fields;
       const lat = fields?.lat;
       const lon = fields?.lon;
       const accuracy = fields?.accuracy;
-      if (typeof lat === "number" && typeof lon === "number" && typeof accuracy === "number") {
+      if (
+        typeof lat === "number" &&
+        typeof lon === "number" &&
+        typeof accuracy === "number"
+      ) {
         last = { lat, lon, accuracy };
       }
-    } catch {
-      // Without a last point the first fix becomes a point of its own.
-    }
+    } catch {}
     if (current !== generation || !enabled()) return;
-    watchId = location()?.watchPosition(record, undefined, { enableHighAccuracy: true }) ?? null;
+    watchId =
+      location()?.watchPosition(record, undefined, { enableHighAccuracy: true }) ?? null;
   };
 
   onMount(() => {

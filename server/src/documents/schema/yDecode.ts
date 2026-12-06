@@ -1,16 +1,6 @@
 import * as Y from "yjs";
 import { addMark, type DocMark, type DocNode } from "./specs.ts";
 
-/**
- * `Y.XmlFragment` → document tree.
- *
- * The easy direction: a recursive walk, with `Y.XmlText` deltas turned back
- * into text nodes and their formatting attributes back into marks. Nothing is
- * normalized here — this reads live room state, and rewriting it on the way out
- * would make what the server persists disagree with what the clients see.
- */
-
-/** Reads the `default` fragment of a room document. */
 export function yDocToDoc(ydoc: Y.Doc): DocNode {
   return { type: "doc", content: fragmentToNodes(ydoc.getXmlFragment("default")) };
 }
@@ -26,7 +16,6 @@ function yTypeToNodes(
 ): DocNode[] {
   if (type instanceof Y.XmlText) return textToNodes(type);
   if (type instanceof Y.XmlElement) return [elementToNode(type)];
-  // Hooks have no document representation; a bare fragment is flattened.
   if (type instanceof Y.XmlFragment) return fragmentToNodes(type);
   return [];
 }
@@ -42,7 +31,6 @@ function elementToNode(element: Y.XmlElement): DocNode {
   return node;
 }
 
-/** A mark key y-prosemirror hashed because the mark did not exclude itself. */
 const HASHED_MARK_KEY = /^(.*)--[A-Za-z0-9+/=]{8}$/;
 
 function textToNodes(text: Y.XmlText): DocNode[] {

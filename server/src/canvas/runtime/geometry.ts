@@ -1,18 +1,8 @@
-/**
- * Canvas maths: rects, rotation, world<->screen transforms, snapping. Pure — no
- * DOM, no canvas context.
- */
-
 import { maxStrokeWidth, strokePointBounds } from "#canvas/render/freehand.ts";
 import type { CanvasStroke } from "#canvas/runtime/extensionApi.ts";
 
-// ---------------------------------------------------------------------------
-// from geometry/rect.ts
-// ---------------------------------------------------------------------------
-
 export type Rect = { x: number; y: number; width: number; height: number };
 
-/** Text shapes scale by font size rather than box size; these bound that. */
 export const MIN_FONT_SCALE = 0.3;
 const MAX_FONT_SCALE = 10;
 
@@ -20,7 +10,6 @@ export function clampFontScale(value: number): number {
   return Math.min(MAX_FONT_SCALE, Math.max(MIN_FONT_SCALE, value));
 }
 
-/** A finite number, or the fallback. Guards values coming out of Yjs. */
 export function toNumber(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
@@ -43,7 +32,6 @@ export function rectContains(outer: Rect, inner: Rect): boolean {
   );
 }
 
-/** The overlap of two rects, or null when they do not overlap. */
 export function rectIntersection(a: Rect, b: Rect): Rect | null {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
@@ -52,7 +40,6 @@ export function rectIntersection(a: Rect, b: Rect): Rect | null {
   return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
 }
 
-/** The axis-aligned box around a freehand stroke, or null if it has no points. */
 export function strokeBounds(points: readonly CanvasPoint[]): Rect | null {
   if (points.length === 0) return null;
   let minX = Number.POSITIVE_INFINITY;
@@ -68,7 +55,6 @@ export function strokeBounds(points: readonly CanvasPoint[]): Rect | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-/** The union of several boxes, or null when there are none. */
 export function unionBounds(rects: readonly Rect[]): Rect | null {
   if (rects.length === 0) return null;
   const minX = Math.min(...rects.map((rect) => rect.x));
@@ -78,8 +64,6 @@ export function unionBounds(rects: readonly Rect[]): Rect | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-// Whether the boxes already follow one another along an axis without real
-// overlap — an existing column or row, which tidying should keep.
 function isSequence(boxes: readonly Rect[], axis: "x" | "y"): boolean {
   const size = axis === "x" ? "width" : "height";
   const sorted = [...boxes].sort((a, b) => a[axis] - b[axis]);
@@ -91,11 +75,6 @@ function isSequence(boxes: readonly Rect[], axis: "x" | "y"): boolean {
   });
 }
 
-/**
- * New top-left corners that pack boxes into gap-separated rows, in reading order.
- * A column or row stays one; anything else becomes a wide grid of about √(2n)
- * boxes per row, which suits landscape screens.
- */
 export function tidyLayout(boxes: readonly Rect[], gap: number): CanvasPoint[] {
   const origin = unionBounds(boxes);
   if (!origin) return [];
@@ -129,7 +108,6 @@ export function tidyLayout(boxes: readonly Rect[], gap: number): CanvasPoint[] {
   return positions;
 }
 
-/** Whether a point falls inside an axis-aligned box. */
 export function isPointInRect(point: CanvasPoint, rect: Rect): boolean {
   return (
     point.x >= rect.x &&
@@ -138,10 +116,6 @@ export function isPointInRect(point: CanvasPoint, rect: Rect): boolean {
     point.y <= rect.y + rect.height
   );
 }
-
-// ---------------------------------------------------------------------------
-// from geometry/rotation.ts
-// ---------------------------------------------------------------------------
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -234,7 +208,6 @@ export function pointOnRotatedShape(
   return { x: center.x + rotated.x, y: center.y + rotated.y };
 }
 
-/** Inverse of `pointOnRotatedShape`: a world point in the shape's own frame. */
 export function localPointInShape(shape: CanvasRect, point: CanvasPoint): CanvasPoint {
   const center = shapeCenter(shape);
   const local = rotateVector(
@@ -244,7 +217,6 @@ export function localPointInShape(shape: CanvasRect, point: CanvasPoint): Canvas
   return { x: local.x + shape.width / 2, y: local.y + shape.height / 2 };
 }
 
-/** Which edge or corner a resize drags: -1 the start side, 1 the end side, 0 untouched. */
 export type ResizeHandle = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 
 export const CORNER_HANDLES: readonly ResizeHandle[] = [
@@ -254,10 +226,6 @@ export const CORNER_HANDLES: readonly ResizeHandle[] = [
   { x: -1, y: 1 },
 ];
 
-/**
- * Resizes a rotated box by one handle, keeping the opposite edge or corner in
- * place. An aspect lock only applies to corners.
- */
 export function resizeRotatedShape(params: {
   initial: CanvasRect;
   handle: ResizeHandle;
@@ -288,8 +256,6 @@ export function resizeRotatedShape(params: {
     height = Math.max(params.minSize.height, height);
   }
 
-  // The new box in the old one's local space: a start-side handle moves the
-  // start edge, so the box ends where the old one did.
   const left = handle.x === -1 ? initial.width - width : 0;
   const top = handle.y === -1 ? initial.height - height : 0;
   const centerOffset = rotateVector(
@@ -304,27 +270,17 @@ export function resizeRotatedShape(params: {
   };
 }
 
-// ---------------------------------------------------------------------------
-// from geometry/transform.ts
-// ---------------------------------------------------------------------------
-
 export interface ScreenSize {
   width: number;
   height: number;
 }
 
-// Camera: defines what portion of world space is visible in the viewport.
 export interface ViewportCamera {
-  // World-space point shown at the center of the screen
   centerX: number;
   centerY: number;
-  // Zoom multiplier: 1.0 = the fit reference fills the screen
   zoom: number;
 }
 
-// The rect that defines what "zoom = 1" means. The canvas is infinite, so this
-// is a fixed reference frame rather than a document boundary — it only fixes the
-// meaning of zoom and the pan clamp, and never limits where shapes may live.
 export interface FitReference {
   x: number;
   y: number;
@@ -332,24 +288,18 @@ export interface FitReference {
   height: number;
 }
 
-// A 2D affine transform that maps world coordinates to screen coordinates.
 export interface WorldTransform {
-  // Screen pixels per world unit
   scale: number;
-  // Screen X position of the world origin
   dx: number;
-  // Screen Y position of the world origin
   dy: number;
 }
 
-// Compute the scale that makes the fit reference fill the screen at zoom = 1.
 export function computeFitScale(screen: ScreenSize, fit: FitReference): number {
   if (screen.width <= 0 || screen.height <= 0 || fit.width <= 0 || fit.height <= 0)
     return 1;
   return Math.min(screen.width / fit.width, screen.height / fit.height);
 }
 
-// Build the world→screen transform from camera, screen size, and fit reference.
 export function buildTransform(
   camera: ViewportCamera,
   screen: ScreenSize,
@@ -372,13 +322,8 @@ export function screenToWorld(sx: number, sy: number, t: WorldTransform) {
   return { x: (sx - t.dx) / t.scale, y: (sy - t.dy) / t.scale };
 }
 
-// ---------------------------------------------------------------------------
-// from geometry/snapping.ts
-// ---------------------------------------------------------------------------
-
 type SnapGuideAxis = "x" | "y";
 type SnapGuideKind = "edge" | "center" | "custom";
-/** "target" = another shape's bounds; "custom" = a guide a caller injected. */
 type SnapGuideSource = "target" | "custom";
 
 export interface WorldRect {
@@ -590,36 +535,20 @@ function snapRectToGuides(options: SnapRectOptions): SnapRectResult {
 }
 
 interface DragSnapOptions {
-  /** Where the moving group started, before the drag offset is applied. */
   bounds: WorldRect | null;
   dx: number;
   dy: number;
-  /** Snapping is bypassed while the modifier is held. */
   disabled: boolean;
   scale: number;
   camera: ViewportCamera;
   screen: ScreenSize;
   fit: FitReference;
-  /** Every element the drag is *not* moving — filtered by proximity here. */
   candidates: readonly SnapTarget[];
 }
 
-/** How near a candidate must be to take part, and how near a guide must be to catch. */
 const SNAP_PROXIMITY_PX = 320;
 const SNAP_THRESHOLD_PX = 6;
 
-/**
- * Nudges a drag offset so the moving group's edges and centers line up with the
- * elements it is not moving.
- *
- * Both distances are screen-space constants divided by the scale: a snap must
- * feel the same at every zoom level, and a world-space threshold would not.
- *
- * Candidates are pre-filtered to a proximity window around the group. A canvas
- * can hold hundreds of elements and this runs on every pointermove, so building
- * guides for all of them is the difference between a smooth drag and a stuttery
- * one — the cheap rect test pays for itself.
- */
 export function snapDragOffset(options: DragSnapOptions): SnapRectResult {
   const { bounds, dx, dy, scale } = options;
   if (options.disabled || !bounds) return { dx, dy, guides: [] };
@@ -657,10 +586,6 @@ function rectsOverlap(a: WorldRect, b: WorldRect): boolean {
   );
 }
 
-// ---------------------------------------------------------------------------
-// from runtime/strokeGeometry.ts
-// ---------------------------------------------------------------------------
-
 function distanceToSegment(
   point: { x: number; y: number },
   a: { x: number; y: number },
@@ -681,7 +606,6 @@ export function hitTestCanvasStroke(
   worldToScreenScale: number,
 ): string | null {
   const scale = worldToScreenScale || 1;
-  // Search topmost (last drawn) first.
   for (let i = strokes.length - 1; i >= 0; i -= 1) {
     const stroke = strokes[i];
     const points = stroke.points;

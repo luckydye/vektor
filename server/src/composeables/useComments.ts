@@ -6,15 +6,6 @@ import { useMutation, useQuery } from "./query.ts";
 import { useSync } from "./useSync.ts";
 import { useToast } from "./useToast.ts";
 
-/**
- * Comment references come in three shapes:
- * - a JSON envelope `{"selector": "...", "rev": 3}` wrapping a selector
- * - a CSS selector / element id anchoring the comment to an element
- * - a plain number: a y offset in px relative to the top of the
- *   `document-view` content (scroll-independent)
- */
-
-/** Unwrap the `{selector, rev}` JSON envelope if present. */
 export function resolveReferenceSelector(reference: string): string {
   if (reference.startsWith("{")) {
     try {
@@ -25,12 +16,10 @@ export function resolveReferenceSelector(reference: string): string {
   return reference;
 }
 
-/** True if the reference is a y-position (numeric) reference. */
 export function isPositionReference(reference: string): boolean {
   return /^-?\d+(\.\d+)?$/.test(reference);
 }
 
-/** True if the reference targets an inline comment-anchor mark in the editor. */
 export function isInlineAnchorReference(reference: string): boolean {
   return reference.startsWith("[data-comment-id=");
 }
@@ -86,7 +75,6 @@ export function useComments(options: {
       return documentId ? [realtimeTopics.document(documentId)] : [];
     },
     (_, event) => {
-      // A resync names topics but no kinds; anything held may be stale.
       if (event.resync) {
         void refetch();
         return;
@@ -241,8 +229,6 @@ export function useComments(options: {
       const root = docContent?.shadowRoot || document;
 
       if (isPositionReference(ref)) {
-        // Position references are y offsets relative to the document content;
-        // convert to viewport coordinates for the fixed-positioned thread.
         const docTop = docContent ? docContent.getBoundingClientRect().top : 0;
         setThreadPosition(docTop + Number(ref));
       } else {
@@ -290,7 +276,6 @@ export function useComments(options: {
   return {
     comments,
     activeReference,
-    // CommentBubble closes a thread it did not open, so it needs the setter.
     setActiveReference,
     threadPosition,
     isLoading,

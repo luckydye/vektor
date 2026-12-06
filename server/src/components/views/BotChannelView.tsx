@@ -34,25 +34,21 @@ import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 
-/** Where a bot runs, and whether it can answer from there. */
 function runsOn(channel: ChatSession): string {
   if (!channel.node) return "Runs on Vektor";
   const state = channel.nodeOnline === false ? " · offline" : "";
   return `Runs ${channel.nodeAgent} on ${channel.node}${state}`;
 }
 
-/** The docked window a channel's open thread shows in. */
 const THREAD_PANEL = "bot-thread";
 const THREAD_PANEL_DEFAULTS = { side: "right", width: 400 } as const;
 
-/** Closes the menu an item was picked from. */
 function closeMenu(event: Event) {
   (event.currentTarget as Element).dispatchEvent(
     new CustomEvent("exit", { bubbles: true }),
   );
 }
 
-/** A bot's channel: its timeline and composer, and a thread beside it. */
 export function BotChannelView() {
   const params = useParams<{ sessionId: string }>();
   const [searchParams, setSearchParams] = useSearchParams<{ thread?: string }>();
@@ -67,7 +63,6 @@ export function BotChannelView() {
   const channel = createMemo(
     () => channels()?.find((candidate) => candidate.id === params.sessionId) ?? null,
   );
-  /** The bot that spawned this one, when it is managed. */
   const manager = createMemo(() => {
     const current = channel();
     return current?.managedBy
@@ -111,10 +106,7 @@ export function BotChannelView() {
     return channelChat.messages.find((message) => message.seq === seq) ?? null;
   });
 
-  /** The bot's proposals to change its role, applied by editors. */
-  /** The bot's role proposals in `sessionId`, the channel or a thread of it. */
   const roleProposals = (sessionId: string | undefined): RoleProposals => ({
-    // Against the role it was made against, where that is known.
     changes: (proposal) =>
       roleChanges(
         proposal.previous !== undefined
@@ -130,11 +122,7 @@ export function BotChannelView() {
   });
 
   const [showEditor, setShowEditor] = createSignal(false);
-  /** The document a chip opened, shown beside the chat. */
   const [panelDocument, setPanelDocument] = createSignal<ChatDocumentRef | null>(null);
-  // The editor and the document panel belong to the bot and channel they were
-  // opened for. A chat event refills the channel list with equal channels, and
-  // `on` runs on any notification, so only a real id change counts.
   createEffect(
     on(
       () => channel()?.id,
@@ -150,8 +138,6 @@ export function BotChannelView() {
 
   usePageTitle(() => channel()?.title);
 
-  // The `thread` parameter says which thread is open; the docked panel shows it.
-  // Each side reacts only to the other changing, so neither can bounce back.
   const { open: openWindow, close: closeWindow, windows } = useDockedWindows();
   const panelOpen = () => windows().get(THREAD_PANEL)?.open ?? false;
 
@@ -160,11 +146,6 @@ export function BotChannelView() {
     openWindow(DOCUMENT_PANEL, DOCUMENT_PANEL_DEFAULTS);
   }
 
-  /**
-   * While the bot works, each commit it makes opens its repository beside the
-   * chat, where the preview follows the branch as further commits land. A
-   * commit already in the history when the view loads opens nothing.
-   */
   function followCommits(
     messages: () => readonly AIChatMessage[],
     running: () => boolean,
@@ -194,8 +175,6 @@ export function BotChannelView() {
     on(
       () => searchParams.thread,
       (threadId) => {
-        // After the first registration, which restores the remembered state in a
-        // microtask of its own and would otherwise close the panel again.
         if (threadId)
           queueMicrotask(() => openWindow(THREAD_PANEL, THREAD_PANEL_DEFAULTS));
         else if (panelOpen()) closeWindow(THREAD_PANEL);
@@ -206,7 +185,6 @@ export function BotChannelView() {
     on(panelOpen, (isOpen, wasOpen) => {
       if (wasOpen && !isOpen && searchParams.thread)
         setSearchParams({ thread: undefined });
-      // Remembered as open from an earlier visit, but no thread is picked.
       if (isOpen && !searchParams.thread) closeWindow(THREAD_PANEL);
     }),
   );
@@ -251,10 +229,6 @@ export function BotChannelView() {
   return (
     <div
       class="relative flex h-dvh flex-col overflow-hidden max-md:h-(--app-height)"
-      // `--app-height` is the layout viewport, which an on-screen keyboard
-      // covers; on mobile the view fits the visible part so the composer stays
-      // above it. iOS pans the page by `offsetTop` to the focused field, so the
-      // view follows along.
       style={
         isMobile()
           ? {
@@ -373,8 +347,7 @@ export function BotChannelView() {
                     </Show>
                   </div>
                 </Show>
-                {/* Keyed by session: the composer's attachments, undo history and
-                    scroll state must not carry over to the next bot. */}
+                {}
                 <Show when={current().id} keyed>
                   {(channelId) => (
                     <ChatConversation

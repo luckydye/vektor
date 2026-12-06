@@ -11,7 +11,6 @@ import { createZipBuffer, unzipSync } from "#utils/zip.ts";
 
 const MB = 1024 * 1024;
 
-/** Zeros compress ~1000:1, so these archives stay small on disk. */
 function zeros(bytes: number): Buffer {
   return Buffer.alloc(bytes);
 }

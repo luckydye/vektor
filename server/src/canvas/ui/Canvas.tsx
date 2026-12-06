@@ -32,7 +32,6 @@ import type { CanvasHostElement } from "#canvas/ui/CanvasHostElement.ts";
 export interface CanvasChrome {
   view: Accessor<CanvasView | null>;
   frame<T>(read: () => T): Accessor<T>;
-  /** Runs a command on the view and asks for a frame; returns what it returned. */
   run<T>(command: (view: CanvasView) => T): T | undefined;
   onFrame(): void;
 }
@@ -81,7 +80,6 @@ interface Props {
   plugins: CanvasPlugins;
   presenceProfiles?: CollaborationPresenceProfile<CanvasPresenceState>[];
   onPresence?: (states: CanvasPresenceState[]) => void;
-  /** The Y.Doc extensions share on this canvas, and null when it goes. */
   onCollaboration?: (ydoc: Y.Doc | null) => void;
 }
 

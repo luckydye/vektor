@@ -1,8 +1,3 @@
-/**
- * Latin letters NFKD leaves alone, being letters in their own right rather than
- * a base letter plus a combining mark. Without them `Æther` folds to `ther` and
- * `Straße` to `strae`.
- */
 const latinLetterExpansions: Readonly<Record<string, string>> = {
   æ: "ae",
   œ: "oe",
@@ -23,11 +18,6 @@ const latinLetterExpansionPattern = new RegExp(
   "gu",
 );
 
-/**
- * Plain ASCII rather than a per-language transliteration — `Über` becomes
- * `uber`, not `ueber` — so one rule covers every Latin-script language and no
- * slug depends on the writer's locale.
- */
 export function foldToAscii(text: string): string {
   return text
     .normalize("NFKD")
@@ -39,54 +29,29 @@ export function foldToAscii(text: string): string {
     );
 }
 
-/**
- * URL-safe slug for a piece of text.
- *
- * Scripts with no ASCII fold at all (CJK, Cyrillic, Arabic, Hebrew, Greek,
- * Thai, …) legitimately produce `""`, and the caller decides what to use
- * instead, because a title the slug cannot represent must never block a write.
- * Reserved names are the caller's business too: document and space slugs
- * compete with different routes.
- */
 export function slugify(text: string) {
   return foldToAscii(text)
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
 
-/**
- * Suffixed silently rather than rejected: a document slug is derived from a
- * title the user typed, not typed as a slug, so there is nothing to correct.
- */
 export const reservedDocumentSlugs: readonly string[] = ["new"];
 
 export function isReservedDocumentSlug(slug: string): boolean {
   return reservedDocumentSlugs.includes(slug);
 }
 
-/**
- * First path segments the app itself owns, which a space slug must not claim.
- *
- * Each of these wins over the space catch-all in `src/web/routes.ts`, so a
- * space sitting on one is created, listed in the switcher, and unreachable
- * forever. `test/slugs.spec.ts` fails on a new page route, `public/` asset or
- * `src/server.ts` route that is missing here.
- */
 export const reservedSpaceSlugs: readonly string[] = [
-  // src/web/routes.ts
   "404",
   "desktop-login",
   "docs",
   "login",
   "new",
   "spaces",
-  // Answered by Hono before the page routes, so no page route records them.
   "api",
   ".well-known",
   "metrics",
-  // The web build's hashed files
   "assets",
-  // public/
   "onboarding",
   "favicon.ico",
   "robots.txt",
@@ -109,14 +74,6 @@ export function isReservedSpaceSlug(slug: string): boolean {
   return reservedSpaceSlugs.includes(slug.toLowerCase());
 }
 
-/**
- * Why a caller-supplied space slug cannot be used, or `undefined` when it can.
- *
- * Unlike a document slug this is a value somebody typed into a slug field, so
- * anything `slugify` would have rewritten is reported back rather than quietly
- * corrected — named in the message, because the rule alone does not explain
- * every rejection: `my-team-` holds nothing but lowercase letters and hyphens.
- */
 export function spaceSlugRejection(input: string): string | undefined {
   const trimmed = input.trim();
   const slug = slugify(trimmed);
@@ -133,7 +90,6 @@ export function spaceSlugRejection(input: string): string | undefined {
   return undefined;
 }
 
-/** Storage form of a slug that has already passed {@link spaceSlugRejection}. */
 export function canonicalSpaceSlug(input: string): string {
   return input.trim().toLowerCase();
 }

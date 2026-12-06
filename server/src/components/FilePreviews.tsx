@@ -18,7 +18,6 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 export interface FilePreviewItem {
   id: string;
   title: string;
-  /** The upload URL, used both as the thumbnail source and as the link target */
   url: string;
   size?: number;
   documentUrl: string;
@@ -40,11 +39,6 @@ type GroupLightbox = HTMLElement & {
   hide: () => Promise<void>;
 };
 
-/**
- * Tiles shown before the group is expanded. A space's whole upload history can
- * land in one group, and a wall of thumbnails would push its documents off the
- * screen.
- */
 const COLLAPSED_TILES = 11;
 
 function thumbnailUrl(item: FilePreviewItem) {
@@ -55,12 +49,6 @@ function viewUrl(item: FilePreviewItem) {
   return withTransformParams(item.url, { w: 1280, format: "webp" });
 }
 
-/**
- * Trade the lightbox's zoom for the page staying painted: `startViewTransition`
- * is document-wide, and for its duration Chrome stops painting the sidebar's
- * composited scroller. The element reaches the API only through this method, so
- * a stand-in that runs the update and resolves is all it takes.
- */
 function openWithoutViewTransition(element: HTMLElement) {
   (
     element as HTMLElement & { requireStartViewTransition: () => unknown }
@@ -117,8 +105,6 @@ function FilePreviewTile(props: TileProps) {
           title={props.item.title}
           onClick={() => props.onOpen()}
           onKeyDown={(event) => {
-            // Space falls through to the button's own activation, which is what
-            // opens the lightbox; Enter is claimed here for selection instead.
             if (event.key !== "Enter") return;
             event.preventDefault();
             props.onToggleSelect(props.item.id, event);
@@ -152,8 +138,7 @@ function FilePreviewTile(props: TileProps) {
         />
       </div>
 
-      {/* Out of the tab order, along with the checkbox: the whole tile is one
-          stop, and its keys reach both of them. */}
+      {}
       <a
         href={props.item.url}
         target="_blank"
@@ -174,7 +159,6 @@ function FilePreviewTile(props: TileProps) {
   );
 }
 
-/** Image uploads as a grid of thumbnails, one tile per file. */
 export function FilePreviews(props: Props) {
   const t = useTranslation();
 
@@ -189,12 +173,9 @@ export function FilePreviews(props: Props) {
   let lightbox: GroupLightbox | undefined;
   let content: HTMLImageElement | undefined;
   let animation: Animation | undefined;
-  /** Where stepping has got to, which runs ahead of the image being shown. */
   const [cursor, setCursor] = createSignal(0);
-  /** Guards a step that a later one has overtaken mid-animation. */
   let generation = 0;
 
-  /** Resolves once the image is ready to be shown without a blank frame. */
   function preload(index: number) {
     const item = visible()[index];
     if (!item) return Promise.resolve();
@@ -212,10 +193,6 @@ export function FilePreviews(props: Props) {
     void lightbox?.show();
   }
 
-  /**
-   * Slides the outgoing image out in the direction of travel and the incoming
-   * one in behind it, once it has decoded — the swap itself is instant.
-   */
   async function swap(index: number, offset: number) {
     const image = content;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -246,7 +223,6 @@ export function FilePreviews(props: Props) {
     );
   }
 
-  /** The ends of the group are walls: stepping off them is not a wrap-around. */
   function step(offset: number) {
     const next = cursor() + offset;
     if (next < 0 || next >= visible().length) return;
@@ -255,8 +231,6 @@ export function FilePreviews(props: Props) {
     void preload(next + offset);
     void swap(next, offset);
 
-    // Closing hands focus back to the tile being viewed rather than the one the
-    // overlay was opened from.
     const trigger = triggers[next];
     if (lightbox && trigger) lightbox.lastActiveElement = trigger;
   }
@@ -272,8 +246,6 @@ export function FilePreviews(props: Props) {
       step(offset);
     };
 
-    // On the window, where the element listens for Escape too: the overlay is
-    // rendered in a portal, so its keys never reach this component's tree.
     window.addEventListener("keydown", onKeyDown);
     onCleanup(() => window.removeEventListener("keydown", onKeyDown));
   });
@@ -312,9 +284,7 @@ export function FilePreviews(props: Props) {
         </Show>
       </div>
 
-      {/* One overlay for the whole group, so the arrow keys can step it through
-          the tiles. It is taken out of the flow because nothing in it is meant
-          to be seen here — the content moves into a portal when it opens. */}
+      {}
       <Show when={viewed()}>
         {(item) => (
           <a-lightbox
@@ -324,13 +294,10 @@ export function FilePreviews(props: Props) {
             }}
             class="pointer-events-none fixed h-0 w-0 overflow-hidden opacity-0"
           >
-            {/* The element pairs one trigger with one content image and measures
-                its (here disabled) zoom between them. The tiles open the overlay
-                themselves, so this stands in for the one that was clicked. */}
+            {}
             <img slot="trigger" src={thumbnailUrl(item())} alt="" aria-hidden="true" />
 
-            {/* Lazy: an unassigned slot is not rendered, so the variant is only
-                fetched for a group whose overlay is actually opened. */}
+            {}
             <img
               ref={(el) => {
                 content = el;
@@ -342,19 +309,15 @@ export function FilePreviews(props: Props) {
               alt={item().title}
             />
 
-            {/* One `content` element rather than a `close` slot, which would
-                dismiss the lightbox on any click inside it — the download link
-                included. Closing is the element's own `hide()` instead. */}
+            {}
             <div slot="content" class="fixed top-4 right-4 flex items-center gap-4xs">
-              {/* The original, not the variant on screen. */}
+              {}
               <a href={item().url} download={item().title} class="button-primary">
                 <Icon name="download" />
                 <span>{t("Download")}</span>
               </a>
 
-              {/* `on:click` rather than Solid's delegated `onClick`: the element's
-                  stage handler stops the click before it reaches the document,
-                  where a delegated listener would be waiting for it. */}
+              {}
               <button
                 type="button"
                 class="button-primary"
@@ -366,8 +329,7 @@ export function FilePreviews(props: Props) {
               </button>
             </div>
 
-            {/* Transparent to the pointer so that clicking beside the image
-                still closes the overlay; only the buttons take clicks. */}
+            {}
             <div slot="content" class="pointer-events-none fixed inset-0">
               <Show when={cursor() > 0}>
                 <button

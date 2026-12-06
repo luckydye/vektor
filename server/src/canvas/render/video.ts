@@ -1,21 +1,13 @@
-/**
- * Looping, muted videos painted with WebGL. Each src plays in one detached
- * `<video>` shared by every painter, and pauses once nothing has painted it.
- */
-
 import { sameOriginMediaUrl } from "#canvas/render/imageSource.ts";
 import { drawTexture, type ScreenQuad } from "#canvas/render/primitives.ts";
 import type { CanvasGpu } from "#canvas/render/webgl.ts";
 
 interface VideoStream {
   video: HTMLVideoElement;
-  // Counts presented frames; 0 until the first one.
   frame: number;
   paintedAt: number;
   pauseTimer: ReturnType<typeof setTimeout> | null;
-  // Repaints for whoever drew the video since its last frame.
   waiting: Set<() => void>;
-  // The source cannot be played (e.g. it is a page, not a media file).
   failed: boolean;
 }
 
@@ -55,7 +47,6 @@ function streamFor(src: string): VideoStream {
 
 function play(stream: VideoStream) {
   stream.video.play().catch((error: unknown) => {
-    // A pause() interrupting a pending play() is expected.
     if (error instanceof DOMException && error.name === "AbortError") return;
     if (error instanceof DOMException && error.name === "NotSupportedError") {
       stream.failed = true;
@@ -65,7 +56,6 @@ function play(stream: VideoStream) {
   });
 }
 
-/** Whether `src` turned out not to be playable. */
 export function videoFailed(src: string): boolean {
   return streams.get(src)?.failed === true;
 }
@@ -79,10 +69,6 @@ function pauseWhenIdle(stream: VideoStream, delay: number) {
   }, delay);
 }
 
-/**
- * A texture owned by `owner` whose pixels change in place: `source` is
- * re-uploaded (premultiplied, no mipmaps) whenever `revision` changes.
- */
 export function streamTexture(
   gpu: CanvasGpu,
   owner: object,
@@ -114,7 +100,6 @@ export function streamTexture(
   return entry.texture;
 }
 
-/** The centred part of `quad` a `width`×`height` picture fills with object-fit: contain. */
 export function containQuad(quad: ScreenQuad, width: number, height: number): ScreenQuad {
   const boxWidth = Math.hypot(quad.axisX.x, quad.axisX.y);
   const boxHeight = Math.hypot(quad.axisY.x, quad.axisY.y);
@@ -131,10 +116,6 @@ export function containQuad(quad: ScreenQuad, width: number, height: number): Sc
   };
 }
 
-/**
- * Draws the current frame of a muted, looping `src` contained in `quad`, and
- * calls `invalidate` on its next frame. Returns false before the first frame.
- */
 export function drawVideo(
   gpu: CanvasGpu,
   src: string,

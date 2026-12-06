@@ -1,19 +1,6 @@
-/**
- * Laying commits out as a graph.
- *
- * The rules are easy to state and easy to get subtly wrong, so they are pinned
- * here rather than judged by eye in a screenshot: a straight history stays in
- * one lane, a branch takes a second, a merge brings it back, and a line that
- * merely passes a row is still drawn.
- *
- * Run with:
- *   bunx --bun vitest run test/git-graph.spec.ts
- */
-
 import { describe, expect, it } from "vitest";
 import { type GraphCommit, layoutGraph } from "#git/graph.ts";
 
-/** `git log` order: newest first, every parent after its children. */
 function history(...entries: [string, ...string[]][]): GraphCommit[] {
   return entries.map(([oid, ...parents]) => ({ oid, parents }));
 }
@@ -39,7 +26,6 @@ describe("a straight history", () => {
 });
 
 describe("a merge", () => {
-  // m merges side branch `s` back into `b`; both descend from `a`.
   const rows = layoutGraph(history(["m", "b", "s"], ["b", "a"], ["s", "a"], ["a"]));
 
   it("puts the merge commit in the first lane", () => {
@@ -57,8 +43,6 @@ describe("a merge", () => {
   });
 
   it("draws the untouched lane past the row that does not own it", () => {
-    // While `b` is drawn, the lane holding `s` is still waiting and must not
-    // silently disappear for a row.
     expect(rows[1].edges).toContainEqual({ from: 1, to: 1 });
   });
 
@@ -71,7 +55,6 @@ describe("a merge", () => {
 
 describe("a commit with several children", () => {
   it("is one dot, not one per child", () => {
-    // Both `x` and `y` have `a` as their parent, so two lanes wait on it.
     const rows = layoutGraph(history(["x", "a"], ["y", "a"], ["a"]));
     const shared = rows[2];
     expect(shared.lane).toBe(0);
@@ -82,7 +65,6 @@ describe("a commit with several children", () => {
 
 describe("a truncated log", () => {
   it("does not draw an edge to a parent it never received", () => {
-    // The last page of a log ends on commits whose parents were not fetched.
     const rows = layoutGraph(history(["c", "b"]));
     expect(rows[0].edges).toEqual([{ from: 0, to: 0 }]);
     expect(rows[0].width).toBe(1);

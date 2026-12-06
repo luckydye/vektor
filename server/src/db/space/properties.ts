@@ -9,7 +9,6 @@ import { authorizeTriggerWrites } from "./propertyTriggers.ts";
 
 interface PatchDocumentPropertiesResult {
   slug?: string;
-  /** The condition named a sequence the document had already moved past. */
   conflict?: true;
   changeSeq?: number;
 }
@@ -28,14 +27,6 @@ function toPatchResult(result: CorePatchResult): PatchDocumentPropertiesResult {
   };
 }
 
-/**
- * Apply one document property patch as a single persistence operation.
- *
- * The complete patch is normalized before the transaction starts. Property
- * rows, audit entries, and the document timestamp then commit together; the
- * realtime layer receives one change describing the whole batch, and search is
- * refreshed once after commit.
- */
 export async function patchDocumentProperties(
   s: SpaceStore,
   documentId: string,
@@ -56,14 +47,8 @@ export async function patchDocumentProperties(
   return toPatchResult(result);
 }
 
-/** Thrown when a column rename would land on a name the database already uses. */
 export class PropertyRenameConflictError extends Error {}
 
-/**
- * Rename a database column: the key on every row and the column in `_schema`,
- * in one transaction. Archived rows are included, so restoring one brings no old key back.
- * Returns the rewritten `_schema`, or `undefined` when the database declares none.
- */
 export async function renameDatabaseColumn(
   s: SpaceStore,
   databaseId: string,
@@ -88,10 +73,6 @@ export async function renameDatabaseColumn(
   }
 }
 
-/**
- * The property keys used in a space, with their types. A key only archived
- * documents hold is left out; spellings are weighed over every stored row.
- */
 export async function listSpaceProperties(
   s: SpaceStore,
   options: { parentId?: string } = {},
@@ -101,11 +82,6 @@ export async function listSpaceProperties(
   });
 }
 
-/**
- * The distinct values non-archived documents hold for one property key, in
- * every spelling of it, with multi-value rows unpacked, most-used first. `prefix` matches
- * case-insensitively; `minDocuments` drops values too rare to be worth suggesting.
- */
 export async function listPropertyValues(
   s: SpaceStore,
   key: string,

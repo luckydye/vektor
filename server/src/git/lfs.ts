@@ -1,9 +1,3 @@
-/**
- * Git LFS for a repository: the batch API plus basic-transfer object routes.
- * Objects live under the repository's storage prefix, so they share its access
- * rules and go when it is deleted.
- */
-
 import { createHash } from "node:crypto";
 import type { BlobStore } from "#files/storage.ts";
 import { repoPrefix } from "./state.ts";
@@ -24,10 +18,8 @@ export interface LfsBatchRequest {
 
 const POINTER_VERSION = "version https://git-lfs.github.com/spec/v1";
 
-/** A pointer is a few lines of text; anything larger is real content. */
 export const MAX_LFS_POINTER_BYTES = 1024;
 
-/** The object a pointer file names, or null when `content` is not a pointer. */
 export function parseLfsPointer(content: string): LfsPointer | null {
   if (content.length > MAX_LFS_POINTER_BYTES) return null;
   const lines = content.split("\n");
@@ -44,7 +36,6 @@ export function parseLfsPointer(content: string): LfsPointer | null {
   return { oid, size: Number(size) };
 }
 
-/** A stored object's bytes, or null when it was never uploaded. */
 export async function readLfsObject(
   storage: BlobStore,
   spaceId: string,
@@ -57,12 +48,10 @@ export async function readLfsObject(
   return stored && body ? { body, size: stored.size } : null;
 }
 
-/** The pointer file git-lfs commits in place of `pointer`'s object. */
 export function lfsPointerText(pointer: LfsPointer): string {
   return `${POINTER_VERSION}\noid sha256:${pointer.oid}\nsize ${pointer.size}\n`;
 }
 
-/** Store `bytes` as an LFS object of the repository, returning its pointer. */
 export async function storeLfsObject(
   storage: BlobStore,
   spaceId: string,
@@ -89,7 +78,6 @@ export function lfsResponse(status: number, body: unknown): Response {
   });
 }
 
-/** The request body, or null when it is not a batch request this server can serve. */
 export function parseLfsBatch(body: unknown): LfsBatchRequest | null {
   if (typeof body !== "object" || body === null) return null;
   const { operation, objects, transfers, hash_algo } = body as Record<string, unknown>;
@@ -107,10 +95,6 @@ export function parseLfsBatch(body: unknown): LfsBatchRequest | null {
   return { operation, objects: pointers };
 }
 
-/**
- * Answer a batch request with basic-transfer actions under `objectsUrl`.
- * The caller's credentials ride along, so the transfer is authorized like the batch.
- */
 export async function answerLfsBatch(
   storage: BlobStore,
   spaceId: string,
@@ -136,7 +120,6 @@ export async function answerLfsBatch(
   return lfsResponse(200, { transfer: "basic", objects, hash_algo: "sha256" });
 }
 
-/** Store an uploaded object, refusing bytes that do not hash to `oid`. */
 export async function putLfsObject(
   storage: BlobStore,
   spaceId: string,
@@ -146,7 +129,6 @@ export async function putLfsObject(
 ): Promise<Response> {
   const hash = createHash("sha256");
   let mismatch = false;
-  // Erroring the stream at its end aborts the write before anything lands under the oid.
   const verified = body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
@@ -179,7 +161,6 @@ export async function getLfsObject(
   const stored = await storage.stat(spaceId, key);
   const body = stored && (await storage.readStream(spaceId, key));
   if (!stored || !body) return lfsResponse(404, { message: "Object not found" });
-  // An explicit length: without it Bun chunks large bodies and nginx waits for a terminator.
   return new Response(body, {
     headers: {
       "Content-Type": "application/octet-stream",

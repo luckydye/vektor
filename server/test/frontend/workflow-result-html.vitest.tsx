@@ -2,11 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionInfo } from "#api/ApiClient.ts";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * Renders the real `WorkflowView` against a poisoned `result.json` and asserts on
- * the DOM: no handler attribute, no executable element, no scheme-bearing URL,
- * while the prose around the payload survives so the channel still works.
- */
 
 const RESULT_URL = "/uploads/artifacts/workflow/run_1/result.json";
 
@@ -63,12 +58,6 @@ vi.mock("#composeables/useSpace.ts", () => ({
   }),
 }));
 
-/**
- * The result body moved into the workflow-builder extension. This stand-in
- * mirrors the slice of that view the test cares about: sanitized HTML, table
- * rows as text, and the run's links. What remains under test here is the host
- * contract — the data it prepares and hands to the view.
- */
 vi.mock("#components/ExtensionView.tsx", () => ({
   ExtensionView: (props: { data?: Record<string, unknown> | null }) => {
     const wrapper = document.createElement("div");
@@ -182,20 +171,13 @@ async function mount() {
     ),
     host,
   );
-  // List query, run detail and artifact fetch each resolve on their own tick.
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/**
- * The container the result `html` is injected into, or `null` when it sanitized
- * away entirely. Scoped, because the app chrome has `<svg>` icons and links of
- * its own that an assertion over the whole render would trip on.
- */
 function outputContainer(): HTMLElement | null {
   return host?.querySelector<HTMLElement>("div.p-2") ?? null;
 }
 
-/** Every attribute in a subtree, as `[tag, name, value]`. */
 function attributesIn(root: ParentNode): Array<[string, string, string]> {
   return [...root.querySelectorAll("*")].flatMap((element) =>
     [...element.attributes].map((attribute): [string, string, string] => [
@@ -213,7 +195,6 @@ function tagNamesIn(root: ParentNode): string[] {
 const EXECUTABLE_SCHEME = /^\s*(?:javascript|vbscript|data):/i;
 const URL_ATTRIBUTES = ["href", "src", "xlink:href", "srcdoc", "action", "formaction"];
 
-/** No URL anywhere in the panel may name a scheme that executes on click. */
 function expectNoExecutableUrls() {
   if (!host) throw new Error("not mounted");
   for (const [tag, name, value] of attributesIn(host)) {
@@ -224,15 +205,9 @@ function expectNoExecutableUrls() {
     ).toBe(false);
   }
 
-  // happy-dom runs no scripts, so this states intent; the DOM checks are the proof.
   expect((globalThis as Record<string, unknown>).__wfxss).toBeUndefined();
 }
 
-/**
- * The invariants the injected result markup has to satisfy however the payload
- * got in: nothing that runs on an event, nothing that executes or loads a
- * document, and no URL naming a scheme the sanitizer does not underwrite.
- */
 function expectInertResult() {
   expectNoExecutableUrls();
 
@@ -241,8 +216,6 @@ function expectInertResult() {
 
   const attributes = attributesIn(output);
   expect(attributes.filter(([, name]) => name.startsWith("on"))).toEqual([]);
-  // `<img/onerror=…>`: a browser reads this as a handler, the parser as an
-  // attribute literally named `/onerror`.
   expect(attributes.filter(([, name]) => name.includes("/"))).toEqual([]);
 
   for (const tag of ["script", "iframe", "svg", "object", "embed", "style", "form"]) {
@@ -267,8 +240,6 @@ describe("workflow run result html", () => {
     expect(output?.textContent).toContain("Quarterly report");
     expect(tagNamesIn(output as HTMLElement)).toContain("table");
 
-    // The one link with a scheme the sanitizer underwrites keeps its href and
-    // is hardened; the `javascript:` anchors survive as text, without one.
     const links = [...(output?.querySelectorAll("a[href]") ?? [])];
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "https://example.com/report",
@@ -305,8 +276,6 @@ describe("workflow run result html", () => {
     await mount();
 
     expectInertResult();
-    // Only the artifact link is left: the attachment link and its download
-    // button are gone. (The inputs table still shows the value — as text.)
     expect(
       [...(host?.querySelectorAll("a[href]") ?? [])].map((a) => a.getAttribute("href")),
     ).toEqual([RESULT_URL]);

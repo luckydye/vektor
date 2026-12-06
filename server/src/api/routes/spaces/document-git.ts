@@ -1,12 +1,3 @@
-/**
- * Reading a repository document — the tree, a file, the log, a preview — and
- * committing to it from the server.
- *
- * Nested under the document because that is what a repository is — so access is
- * decided by the same guard as any other document, and a per-document grant or
- * a share link reaches the browser exactly as it reaches the clone URL.
- */
-
 import { resolveGranteeName } from "#acl/directory.ts";
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { channelOfBotPrincipal, Permission, ResourceType } from "#acl/permissions.ts";
@@ -47,10 +38,8 @@ import { createPreviewToken } from "#git/preview.ts";
 import type { Platform } from "#platform/platform.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
-/** Commits a single request will return, however many are asked for. */
 const MAX_LOG = 100;
 
-/** The repository document a request names, once the caller holds `role` on it. */
 async function authorizeRepository(context: ApiContext, role: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const documentId = requireParam(context.var.params, "documentId");
@@ -69,10 +58,6 @@ async function authorizeRepository(context: ApiContext, role: Permission) {
   return { auth, store, spaceId, documentId, document };
 }
 
-/**
- * Who a server-side commit is by. A bot is named by its channel; a person
- * committing through a session keeps their own email, anyone else gets none.
- */
 async function commitAuthor(
   store: SpaceStore,
   auth: Awaited<ReturnType<typeof authorizeRepository>>["auth"],
@@ -93,7 +78,6 @@ async function commitAuthor(
   };
 }
 
-/** The files of a commit request, decoded. */
 function parseCommitFiles(value: unknown): CommitFile[] {
   if (!Array.isArray(value)) throw badRequestResponse("files must be an array");
   return value.map((entry): CommitFile => {
@@ -116,16 +100,6 @@ function parseCommitFiles(value: unknown): CommitFile[] {
   });
 }
 
-/**
- * Commit files to a repository document
- *
- * Writes one commit from the files in the body and publishes it exactly as a
- * push would, for callers with no git of their own.
- *
- * @tag Git
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -186,12 +160,6 @@ export const POST: ApiRouteHandler = (context) =>
     },
   );
 
-/**
- * Repository state for a repository document
- *
- * @tag Git
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { store, spaceId, documentId } = await authorizeRepository(
@@ -206,8 +174,6 @@ export const GET: ApiRouteHandler = (context) =>
     if (!isSafePath(path)) throw badRequestResponse("Invalid path");
 
     const storage = store.platform.blobStore;
-    // Every repository starts on `main`; what a client pushed first is what the
-    // stored state records, and `overview` reports which branch that left.
     const branch = "main";
 
     switch (query.get("view") ?? "overview") {
@@ -233,9 +199,6 @@ export const GET: ApiRouteHandler = (context) =>
 
         const name = path.split("/").pop() ?? "";
         const extension = name.includes(".") ? name.split(".").pop() : undefined;
-        // The same hardening uploads get: repository content is written by
-        // whoever can push, so an SVG or HTML file must not be able to run as
-        // a document on this origin.
         return new Response(
           content.body instanceof ReadableStream
             ? content.body

@@ -2,14 +2,6 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { SettingsLayout } from "#components/SettingsLayout.tsx";
 
-/**
- * `a-tabs` selects its first tab in `connectedCallback` and deselects the
- * previous one by querying `a-tabs-tab[selected]` — an attribute, which Lit
- * only reflects on its next update. Selecting a different tab imperatively
- * right after mount therefore hit an element whose attribute was not written
- * yet, left the first tab selected, and rendered two panels at once. Deep-links
- * like `/settings#integrations` showed the first tab's content on reload.
- */
 
 const tabs = [
   { id: "general", label: "General" },
@@ -52,7 +44,6 @@ function selectedPanels(root: HTMLElement) {
   );
 }
 
-/** Past the `whenDefined` await, the render it triggers and Lit's reflection. */
 async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));

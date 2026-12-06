@@ -3,17 +3,6 @@ import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api
 import { setSessionCookie } from "better-auth/cookies";
 import { constantTimeEqual, generateRandomString } from "better-auth/crypto";
 
-/**
- * Hands a browser sign-in over to the desktop app, which cannot run OAuth in
- * its webview (Google refuses embedded browsers).
- *
- * PKCE-shaped: the app keeps a secret verifier and sends only its SHA-256
- * `challenge` to the browser. The browser trades its session for a one-time
- * code delivered through the app's URL scheme, and the app's webview redeems
- * code plus verifier for a session of its own. Whatever else intercepts the
- * scheme URL holds the code but not the verifier.
- */
-
 const CODE_TTL_MS = 2 * 60 * 1000;
 const HEX_64 = /^[0-9a-f]{64}$/;
 const CODE = /^[A-Za-z0-9]{32}$/;
@@ -60,7 +49,6 @@ export const desktopAuth = () =>
           ) {
             throw new APIError("BAD_REQUEST", { message: "Invalid sign-in link" });
           }
-          // Consumed before anything is checked, so a wrong verifier burns the code too.
           const stored = await ctx.context.internalAdapter.consumeVerificationValue(
             `desktop-handoff:${code}`,
           );
@@ -78,7 +66,6 @@ export const desktopAuth = () =>
           if (!user) {
             throw new APIError("UNAUTHORIZED", { message: "User not found" });
           }
-          // A session of the app's own: signing out in the browser leaves it alone.
           const session = await ctx.context.internalAdapter.createSession(userId);
           await setSessionCookie(ctx, { session, user });
           throw ctx.redirect("/");

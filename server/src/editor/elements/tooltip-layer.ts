@@ -1,20 +1,8 @@
-/**
- * Hover tooltips for any `[data-tooltip]` element, drawn in one fixed layer on
- * `document.body`.
- *
- * Not a CSS pseudo-element on the trigger: the sidebar nests three overflow
- * clips (`sidebar-scroll`, `sidebar-panel` and the page wrapper), which cut a
- * pseudo-element off at the rail's edge. A single element outside all of them
- * is the only placement that survives.
- */
-
 export {};
 
 type Placement = "top" | "bottom" | "left" | "right";
 
-/** Gap between the trigger and the bubble, matching the arrow's size. */
 const OFFSET = 9;
-/** Keeps the bubble off the very edge of the window. */
 const MARGIN = 8;
 
 let layer: HTMLDivElement | null = null;
@@ -35,14 +23,7 @@ function placementOf(trigger: HTMLElement): Placement {
   return raw === "bottom" || raw === "left" || raw === "right" ? raw : "top";
 }
 
-/**
- * Whether the label is already legible inside the trigger. A tooltip that only
- * repeats visible text is noise — this is what keeps the sidebar quiet when it
- * is expanded and loud when it is collapsed to icons.
- */
 function labelAlreadyVisible(trigger: HTMLElement, text: string): boolean {
-  // Walks text nodes, not elements: a wrapper's `textContent` also reads as the
-  // label, and the wrapper stays visible when the label inside it is hidden.
   const walker = document.createTreeWalker(trigger, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.textContent?.trim() !== text) continue;
@@ -86,8 +67,6 @@ function position(bubble: HTMLDivElement, trigger: HTMLElement, placement: Place
 
 function show(trigger: HTMLElement) {
   const text = trigger.getAttribute("data-tooltip")?.trim();
-  // Hides rather than returns: moving onto a trigger that wants no tooltip has
-  // to dismiss whatever the last one left open.
   if (!text || labelAlreadyVisible(trigger, text)) {
     hide();
     return;
@@ -96,7 +75,6 @@ function show(trigger: HTMLElement) {
   const bubble = ensureLayer();
   bubble.textContent = text;
   bubble.dataset.placement = placementOf(trigger);
-  // Measured before it is shown, so the first frame is already in place.
   bubble.style.visibility = "hidden";
   bubble.dataset.open = "true";
   position(bubble, trigger, placementOf(trigger));
@@ -117,11 +95,9 @@ function triggerFrom(target: EventTarget | null): HTMLElement | null {
   return target.closest<HTMLElement>("[data-tooltip]");
 }
 
-/** Focus only explains a control when the keyboard moved it; a tap focuses too. */
 let keyboardFocus = false;
 
 document.addEventListener("pointerover", (event) => {
-  // A tap is no hover: the bubble would cover the control and never leave.
   if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
   const trigger = triggerFrom(event.target);
   if (trigger === activeTrigger) return;
@@ -146,7 +122,6 @@ document.addEventListener(
   true,
 );
 document.addEventListener("focusout", hide);
-// A drag never fires `pointerout`, so the bubble would hang around mid-drag.
 document.addEventListener("dragstart", hide);
 window.addEventListener("scroll", hide, true);
 window.addEventListener("blur", hide);

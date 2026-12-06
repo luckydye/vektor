@@ -26,12 +26,6 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { appendQueryParams, normalizeRedirectPath } from "#utils/url.ts";
 
-/**
- * A relative `Location` is valid HTTP, but `Response.redirect` demands an
- * absolute URL and throws on anything else. This helper is also the catch
- * block's recovery path below, where a throw escapes as a 500 instead of the
- * error redirect it is there to produce.
- */
 function redirectToPath(path: string): Response {
   return new Response(null, { status: 302, headers: { location: path } });
 }
@@ -48,20 +42,11 @@ async function resolveFallbackPath(platform: Platform, spaceId: string): Promise
   return defaultSettingsPath(space.slug);
 }
 
-/**
- * OAuth redirect target that completes a connection
- *
- * @tag Integrations
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const providerParam = requireParam(context.var.params, "provider");
 
-    // Authenticate before anything else, and outside the try below. A denial
-    // has to reach the caller as 401/403: the catch turns failures into a
-    // redirect, and that redirect's path is derived from the space slug, which
-    // an unauthorized caller must not learn.
     const user = requireUser(context);
     await verifyAccess(
       context.var.platform,
@@ -139,8 +124,6 @@ export const GET: ApiRouteHandler = (context) =>
         );
       }
 
-      // A registering provider names the client it issued; a reconnect reuses
-      // the one registered before.
       const existing = await getOAuthIntegrationForUser(store, user.id, providerParam);
       const clientId = configured.config.registration
         ? (url.searchParams.get("client_id") ?? existing?.clientId ?? null)
@@ -186,8 +169,6 @@ export const GET: ApiRouteHandler = (context) =>
         statePayload.redirectTo,
       );
     } catch (error) {
-      // ACL failures and HTTP helper responses must reach the HTTP boundary;
-      // turning either into a redirect would hide the real refusal.
       if (isAccessDenied(error) || error instanceof Response) throw error;
 
       appLogger.error("OAuth integration callback error", { error });

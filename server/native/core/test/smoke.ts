@@ -1,11 +1,3 @@
-/**
- * End-to-end check for the addon: open a platform, create a space, write
- * through a transaction, read it back, and verify rollback. Run after
- * `bun run build`:
- *
- *   bun test/smoke.ts
- */
-
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

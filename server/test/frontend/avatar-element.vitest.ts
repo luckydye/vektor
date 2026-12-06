@@ -4,14 +4,6 @@ import "#components/AvatarElement.ts";
 
 const robotFace = `data:image/svg+xml,${encodeURIComponent(avatarRobot)}`;
 
-/**
- * Who gets a robot face, and who gets no face at all.
- *
- * The element used to read this off the id — a `token_` prefix meant machine —
- * which meant an account that had merely been deleted was drawn with invented
- * human features, and nothing but a naming convention stood between the two.
- * The caller says now, and an id that resolves to nobody stays neutral.
- */
 
 function mountAvatar(attributes: Record<string, string>): HTMLElement {
   const element = document.createElement("vektor-avatar");
@@ -22,7 +14,6 @@ function mountAvatar(attributes: Record<string, string>): HTMLElement {
   return element;
 }
 
-/** The neutral face is an empty placeholder circle with no image. */
 function isNeutral(element: HTMLElement): boolean {
   return !!element.shadowRoot?.querySelector(".avatar-placeholder");
 }
@@ -54,16 +45,12 @@ describe("<vektor-avatar> faces", () => {
   });
 
   it('keeps human features on kind="person", lookup or no lookup', () => {
-    // A caller that knows the id is an account is believed, so a profile the
-    // server cannot serve does not downgrade the face to neutral.
     const element = mountAvatar({ "user-id": "u_gone", kind: "person" });
     expect(isNeutral(element)).toBe(false);
     expect(renderedSource(element)).not.toBe(robotFace);
   });
 
   it("asks the server about an id it was given no kind for", () => {
-    // No `kind` means the element resolves the id rather than guessing: the
-    // robot is never chosen without being told.
     const element = mountAvatar({ "user-id": "token_d69fb9f4" });
     expect(renderedSource(element)).not.toBe(robotFace);
   });

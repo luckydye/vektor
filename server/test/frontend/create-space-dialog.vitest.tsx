@@ -4,12 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CreateSpaceDialog } from "#components/CreateSpaceDialog.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * The dialog only learns that a create failed by awaiting `onCreate` — the
- * server rejects a taken slug, and closing on a rejection looks exactly like
- * success from the outside. So the contract under test is: close on resolve,
- * stay open and show the message on reject.
- */
 
 const disposers: Array<() => void> = [];
 
@@ -32,7 +26,6 @@ function mount(props: Props) {
   });
 }
 
-/** Dialog mounts through ClientOnly, which renders on mount rather than immediately. */
 async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -70,7 +63,6 @@ describe("CreateSpaceDialog", () => {
     expect(
       queryByText(document.body, 'Space with slug "trav-space" already exists'),
     ).toBeTruthy();
-    // The typed name survives so the slug can be corrected in place.
     expect(document.body.querySelector<HTMLInputElement>("#space-name")?.value).toBe(
       "Trav Space",
     );
@@ -99,8 +91,6 @@ describe("CreateSpaceDialog", () => {
     await submit();
 
     expect(onCreate).not.toHaveBeenCalled();
-    // The message names the slug that would have been stored, so the user has
-    // something to accept rather than a rule to re-read.
     expect(
       queryByText(
         document.body,

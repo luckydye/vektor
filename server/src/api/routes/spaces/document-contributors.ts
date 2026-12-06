@@ -15,11 +15,6 @@ import { user } from "#db/schema/auth.ts";
 import { listDocumentContributorIds } from "#db/space/auditLogs.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * The accounts that have revised this document
- *
- * @tag Documents
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const currentUser = requireUser(context);
@@ -35,18 +30,14 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = await openSpaceStore(context.var.platform, spaceId);
-    // The audit query selects only the actor columns and distinct rows, rather
-    // than pulling a thousand full entries with their JSON details.
-    const userIdsArray = [...new Set(await listDocumentContributorIds(store, documentId))];
+    const userIdsArray = [
+      ...new Set(await listDocumentContributorIds(store, documentId)),
+    ];
 
-    // If no contributors found, return empty array
     if (userIdsArray.length === 0) {
       return jsonResponse({ contributors: [] });
     }
 
-    // Fetch user information from auth database. Only id/name/image — the
-    // client shows the contributor name and an id-seeded avatar; email is PII
-    // and is never needed here, so it is not selected or returned.
     const authDb = getAuthDb(context.var.platform);
     const contributors = await many(
       authDb

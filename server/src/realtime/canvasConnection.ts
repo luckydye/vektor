@@ -1,8 +1,3 @@
-/**
- * The canvas half of one realtime connection: the canvas rooms it joined,
- * which of those it may write to, and the frames that carry records.
- */
-
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
@@ -95,8 +90,6 @@ export class CanvasConnection {
       return;
     }
     if (this.websocket.readyState !== 1) return;
-    // Joined before the acknowledgement, in one tick: every record ordered
-    // after the `seq` it carries reaches this socket.
     room.clients.add(this.websocket);
     room.idleSince = null;
     this.joined.set(documentId, {
@@ -129,7 +122,6 @@ export class CanvasConnection {
     ) {
       joined = await this.revalidateRoom(documentId);
     }
-    // A viewer never produces records; dropped without an echo.
     if (!joined?.canEdit) return;
     const ops = decodeCanvasOps(payload, true);
     await submitCanvasOps(this.platform, canvasRoom(this.spaceId, documentId), {
@@ -159,7 +151,6 @@ export class CanvasConnection {
     );
     const joined = this.joined.get(documentId);
     if (!joined) return undefined;
-    // A failed ACL read is not a revocation.
     if (access === "unknown") return joined;
     if (access === "none") {
       this.leave(documentId);

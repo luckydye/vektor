@@ -14,9 +14,7 @@ import { Input } from "./Input.tsx";
 
 interface Props {
   lang: string;
-  /** Same-origin path to land on after signing in. */
   callbackURL?: string;
-  /** Email a peer's authorize request suggested, to prefill the form with. */
   loginHint?: string;
 }
 
@@ -32,7 +30,6 @@ export function Login(props: Props) {
   const peersEnabled = conf.PEERS_ENABLED === "1";
 
   const [email, setEmail] = createSignal(props.loginHint ?? "");
-  // With peers, the email is resolved first: the password prompt is only for accounts that live here.
   const [emailResolved, setEmailResolved] = createSignal(!peersEnabled);
   const [peerChoices, setPeerChoices] = createSignal<PeerChoice[]>([]);
   const [password, setPassword] = createSignal("");
@@ -43,10 +40,6 @@ export function Login(props: Props) {
   const [signingInInBrowser, setSigningInInBrowser] = createSignal(false);
   const callbackURL = props.callbackURL ?? "/";
 
-  /**
-   * OAuth cannot run in the desktop app's webview (Google refuses embedded
-   * browsers), so the app signs in through the system browser instead.
-   */
   function signInWithBrowser(): boolean {
     if (!nativeApp()) return false;
     postToNativeApp({ type: "browserSignIn" });
@@ -166,8 +159,6 @@ export function Login(props: Props) {
         if (result.error) {
           throw new Error(result.error.message || translate("Sign in failed"));
         }
-        // A redirecting answer is navigated by the auth client, and may be a
-        // peer's callback when this sign-in resumes its authorize request.
         if (!result.data.redirect) window.location.href = callbackURL;
       }
     } catch (err) {

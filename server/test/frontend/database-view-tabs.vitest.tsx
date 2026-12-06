@@ -6,13 +6,6 @@ import {
 } from "#components/DatabaseDocumentView.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-/**
- * The open tab is client-only state, so it has to survive a reload without the
- * server knowing about it — and the restore has to outlast an empty first render:
- * `props.views` arrives from a query, so a stored extension view is not selectable
- * at mount. Selecting it early hit the "extension disappeared" fallback and
- * bounced straight back to Table, which is what these tests pin down.
- */
 
 vi.mock("#components/DatabaseView.tsx", () => ({
   DatabaseView: () => <p>table panel</p>,
@@ -45,7 +38,6 @@ let host: HTMLElement | undefined;
 
 function mount(views: () => DatabaseExtensionView[]) {
   host = document.createElement("div");
-  // The tabs portal into the page toolbar, which `DocumentPageView` provides in the app.
   const toolbarSlot = document.createElement("div");
   toolbarSlot.id = "document-toolbar-slot";
   const app = document.createElement("div");
@@ -73,7 +65,6 @@ function panel(root: HTMLElement) {
   return root.querySelector('[role="tabpanel"]')?.textContent?.trim();
 }
 
-/** Past `onMount`, the signal writes it makes, and the renders those trigger. */
 async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -125,7 +116,6 @@ describe("database view tab persistence", () => {
 
     const root = mount(views);
     await settle();
-    // The stored view does not exist yet, so Table holds the selection.
     expect(selectedTab(root)).toBe("Table");
 
     setViews([boardView]);

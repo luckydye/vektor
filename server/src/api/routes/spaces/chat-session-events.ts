@@ -15,19 +15,11 @@ import { isChatSessionArchived } from "#db/space/chatSessions.ts";
 const MAX_TEXT_CHARS = 20_000;
 const MAX_DATA_CHARS = 20_000;
 
-/**
- * Post an event from an outside service to a chat session: the bot answers it in its next round
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
-    // Whoever may post may post events: a service holds a space access token.
     const { session, userId, jobToken } = await requireChatSession(
       platform,
       credentials,
@@ -51,7 +43,9 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
     if (data !== undefined && JSON.stringify(data).length > MAX_DATA_CHARS) {
-      throw badRequestResponse(`data must be at most ${MAX_DATA_CHARS} characters as JSON`);
+      throw badRequestResponse(
+        `data must be at most ${MAX_DATA_CHARS} characters as JSON`,
+      );
     }
     if (wake !== undefined && typeof wake !== "boolean") {
       throw badRequestResponse("wake must be a boolean");

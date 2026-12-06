@@ -131,16 +131,8 @@ function parseDocumentPatchBody(value: unknown): DocumentPatchBody {
   return value as DocumentPatchBody;
 }
 
-/**
- * One step of a `PATCH`, and the condition the next step should carry.
- *
- * Each branch writes through the counter, so a body naming two of them has the
- * first write move the sequence out from under the second — `next` is how the
- * caller's condition follows along.
- */
 type PatchStep = { ok: true; next: number[] | undefined } | { ok: false };
 
-/** `undefined` for no condition, so an absent header writes unconditionally. */
 function requestedCondition(context: ApiContext): number[] | undefined {
   const header = context.req.raw.headers.get("if-match");
   if (!header) return undefined;
@@ -159,7 +151,6 @@ function withCors(response: Response): Response {
   headers.set("Access-Control-Allow-Origin", "*");
   headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
   headers.set("Access-Control-Allow-Headers", "Content-Type, If-Match, If-None-Match");
-  // Hidden from a cross-origin caller unless named here.
   headers.set("Access-Control-Expose-Headers", "ETag");
   return new Response(response.body, {
     status: response.status,
@@ -190,7 +181,6 @@ async function handlePublishedRevisionPatch(
   if (revToPublish !== null && revisionContent === null) {
     throw notFoundResponse("Revision");
   }
-  // Publishing a canvas revision loads it into the draft by restoring its base, after the write below.
   const canvasKey =
     revToPublish === null
       ? null
@@ -211,7 +201,6 @@ async function handlePublishedRevisionPatch(
     store,
     { userId },
     async (tx) => {
-      // Publishing changes which body a plain read returns.
       const first = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
         "documents.touch",
         { id: documentId, publishedRev: revToPublish, expected },
@@ -232,9 +221,6 @@ async function handlePublishedRevisionPatch(
       });
 
       if (storedContent !== null) {
-        // Publishing a revision also loads it into the draft, so the editor
-        // reflects the revision that is now published. Conditioned on the write
-        // above, not the caller's condition, which that write already consumed.
         const second = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
           "documents.touch",
           { id: documentId, content: storedContent, expected: [changeSeq] },
@@ -259,9 +245,6 @@ async function handlePublishedRevisionPatch(
     await restoreCanvasRevision(store.platform, spaceId, documentId, canvasKey);
   }
 
-  // An open room outranks the stored content for every reader and persists
-  // itself back over this write, so the draft only really changes once the live
-  // document does.
   replaceLiveDocumentContent(spaceId, documentId, existing?.type, revisionContent);
 
   try {
@@ -287,7 +270,6 @@ async function handlePublishedRevisionPatch(
   return { ok: true, next: [changeSeq] };
 }
 
-/** Blocks or unblocks writes to the document's open rooms; returns whether any was blocked. */
 function setDocumentWriteBlocked(
   spaceId: string,
   documentId: string,
@@ -338,7 +320,6 @@ async function handleReadonlyPatch(
       return result;
     });
 
-    // A refused condition unwinds the write block the same way a throw does.
     if (!written.ok) {
       if (readonly) setDocumentWriteBlocked(spaceId, documentId, previousWriteBlock);
       return { ok: false };
@@ -354,29 +335,16 @@ async function handleReadonlyPatch(
   }
 }
 
-/**
- * Read one document
- *
- * @tag Documents
- * @jobToken
- * @param documentId Document id or slug.
- * @query draft:boolean Read the current draft instead of the published revision. Requires editor permission.
- * @query canvasContent:boolean `false` leaves a canvas's content out: it is the whole canvas, which the canvas itself loads by region.
- * @response #/components/schemas/DocumentResponse
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const rawSpaceId = requireParam(context.var.params, "spaceId");
     const rawId = requireParam(context.var.params, "documentId");
     const revParam = new URL(context.req.url).searchParams.get("rev");
     const draft = new URL(context.req.url).searchParams.get("draft") === "true";
-    // live=true returns the draft content as currently held in the document's
-    // collaboration room (if open), so partial edits reference the same state.
     const live = new URL(context.req.url).searchParams.get("live") === "true";
     const canvasContent =
       new URL(context.req.url).searchParams.get("canvasContent") !== "false";
 
-    // The index carries id, slug and name, all this response needs of the space.
     const space =
       (await getIndexedSpace(context.var.platform, rawSpaceId)) ??
       (await getIndexedSpaceBySlug(context.var.platform, rawSpaceId));
@@ -386,10 +354,6 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = space.spaceId;
     const store = await openSpaceStore(context.var.platform, spaceId);
 
-    // Resolve slug → ID: try by ID first, fall back to slug so client-side
-    // routing and cross-host callers can pass URL slugs directly. The metadata
-    // read here is reused below: auth re-checks existence, so reading it twice
-    // only added a round trip to every document open.
     let id = rawId;
     let meta = await getDocument(store, rawId);
     if (!meta) {
@@ -400,12 +364,8 @@ export const GET: ApiRouteHandler = (context) =>
       }
     }
 
-    // Draft/live content is unpublished, so it requires editor; the published
-    // view only requires viewer.
     const requiredRole = draft || live ? Permission.EDITOR : Permission.VIEWER;
 
-    // `aclUserId` is carried past the gate for the revision guard: `null` is
-    // the trusted system caller, `""` public. See verifyRevisionAccess.
     const { aclUserId } = await authenticateDocumentAccess(
       store.platform,
       context.var.credentials,
@@ -417,7 +377,6 @@ export const GET: ApiRouteHandler = (context) =>
     if (!meta) {
       throw notFoundResponse("Document");
     }
-    // Hidden by any parameter, or `?rev=N` serves the body this refuses.
     if (meta.type === workflowRunDocumentType) {
       throw notFoundResponse("Document");
     }
@@ -425,8 +384,6 @@ export const GET: ApiRouteHandler = (context) =>
     if (revParam) {
       const rev = parseQueryInt(new URL(context.req.url).searchParams, "rev", { min: 1 });
 
-      // History, which the viewer gate above does not cover. Authorized before
-      // the load, so a refusal cannot distinguish a missing revision.
       const access = await verifyRevisionAccess(
         context.var.platform,
         spaceId,
@@ -445,8 +402,6 @@ export const GET: ApiRouteHandler = (context) =>
         throw notFoundResponse("Revision");
       }
 
-      // Tagged from the revision; still revalidating, since the body varies
-      // with history access.
       const revEtag = revisionEtag(rev);
       const revIfNoneMatch = context.req.raw.headers.get("if-none-match");
       if (revIfNoneMatch && matchesWeak(revIfNoneMatch, revEtag)) {
@@ -456,7 +411,6 @@ export const GET: ApiRouteHandler = (context) =>
       return withCors(
         jsonResponse(
           {
-            // Without history access, the snapshot and nothing describing it.
             revision: access.metadata
               ? { ...metadata, content }
               : { rev: metadata.rev, content },
@@ -467,19 +421,14 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    // Only the canonical read is tagged; `?draft` and `?live` are different
-    // representations of one URL, and `?live` is not the stored row.
     const etag = draft || live ? null : documentEtag(meta.changeSeq);
     const ifNoneMatch = context.req.raw.headers.get("if-none-match");
     if (etag && ifNoneMatch && matchesWeak(ifNoneMatch, etag)) {
       return withCors(notModified(etag, "Accept"));
     }
 
-    // getDocument is metadata-only; this route returns the body, so load it
-    // explicitly (from the live room when there is one, else the stored column).
     let document: DocumentMeta & { content: string };
     if (meta.type === "canvas" && !canvasContent) {
-      // Metadata only: reading the content would merge every object of the canvas.
       document = { ...meta, content: "" };
     } else if (live) {
       document = {
@@ -548,14 +497,6 @@ export const GET: ApiRouteHandler = (context) =>
     );
   }, "Failed to get document");
 
-/**
- * Replace a document
- *
- * @tag Documents
- * @jobToken
- * @param documentId Document id or slug.
- * @body
- */
 export const PUT: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -577,8 +518,6 @@ export const PUT: ApiRouteHandler = (context) =>
       if (!parsed) {
         throw unauthorizedResponse();
       }
-      // Scope the token to the initiating user; user-less system tokens stay
-      // trusted. Either way carry the id forward for authorship/restore.
       if (parsed.userId) {
         await verifyAccess(
           store.platform,
@@ -590,7 +529,6 @@ export const PUT: ApiRouteHandler = (context) =>
       }
       userId = parsed.userId ?? undefined;
     } else {
-      // Authenticate with either user session or access token
       const auth = await authenticateRequest(
         store.platform,
         context.var.credentials,
@@ -694,8 +632,6 @@ export const PUT: ApiRouteHandler = (context) =>
 
     replaceLiveDocumentContent(spaceId, id, existingDoc.type, content);
 
-    // Revisions are representation-agnostic snapshots. Collaborative draft
-    // persistence remains revisionless; an explicit replacement does not.
     if (userId) {
       const revision = await createRevision(store, id, content, userId, {
         message: "Document updated",
@@ -704,8 +640,6 @@ export const PUT: ApiRouteHandler = (context) =>
         await handlePublishedRevisionPatch(store, id, userId, revision.rev);
       }
 
-      // updateDocument returned before the revision pointers changed. Return
-      // their final canonical values so clients do not cache stale history.
       const savedDocument = await getDocument(store, id);
       if (!savedDocument) {
         throw notFoundResponse("Document");
@@ -713,26 +647,12 @@ export const PUT: ApiRouteHandler = (context) =>
       document = savedDocument;
     }
 
-    // Omit `content` from the response. Echoing the (potentially tens-of-MB)
-    // document back doubles the serialization cost of every save and blocks the
-    // event loop while `JSON.stringify` runs. The client already holds the
-    // content it just sent, so it only needs the canonical metadata (revs,
-    // timestamps) to reconcile its optimistic state.
     const { content: _omittedContent, ...documentMetadata } = document;
-    // So the next conditional write needs no read back.
     return jsonResponse({ document: documentMetadata }, 200, {
       ETag: documentEtag(document.changeSeq),
     });
   }, "Failed to update document");
 
-/**
- * Update parts of a document
- *
- * @tag Documents
- * @jobToken
- * @param documentId Document id or slug.
- * @body
- */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -793,9 +713,6 @@ export const PATCH: ApiRouteHandler = (context) =>
         );
       }
 
-      // Each branch carries the condition into its own write and hands back the
-      // sequence it produced, so a body naming two of them conditions the
-      // second on the first rather than on what the request arrived with.
       let condition = expected;
 
       if (parentId !== undefined) {
@@ -804,8 +721,6 @@ export const PATCH: ApiRouteHandler = (context) =>
         }
 
         if (parentId) {
-          // EDITOR on the parent, not read access: document ACLs inherit down
-          // the tree, so this splices the document into grants it did not have.
           await verifyAccess(
             store.platform,
             spaceId,
@@ -895,13 +810,6 @@ export const PATCH: ApiRouteHandler = (context) =>
     },
   );
 
-/**
- * Archive or delete a document
- *
- * @tag Documents
- * @jobToken
- * @param documentId Document id or slug.
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -924,7 +832,6 @@ export const DELETE: ApiRouteHandler = (context) =>
 
     const store = await openSpaceStore(context.var.platform, spaceId);
     const expected = requestedCondition(context);
-    // No resource, so no state to have failed a condition.
     if (expected && !(await getDocument(store, id))) {
       throw notFoundResponse("Document");
     }
@@ -955,14 +862,6 @@ export const DELETE: ApiRouteHandler = (context) =>
     return successResponse();
   }, "Failed to delete document");
 
-/**
- * Publish the document's current draft
- *
- * @tag Documents
- * @jobToken
- * @param documentId Document id or slug.
- * @body?
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -997,8 +896,6 @@ export const POST: ApiRouteHandler = (context) =>
         }>(context.req.raw)
       : {};
 
-    // `null` and scalars parse as valid JSON, and reading the payload off them
-    // throws a 500 on what is a malformed request.
     if (typeof body !== "object" || body === null) {
       throw badRequestResponse("JSON body must be an object");
     }

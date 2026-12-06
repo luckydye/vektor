@@ -30,7 +30,6 @@ export function WorkflowRunButton(props: Props) {
   const [latestRunStatus, setLatestRunStatus] = createSignal<string | null>(null);
   const [promptFields, setPromptFields] = createSignal<WorkflowInputField[] | null>(null);
   const [promptError, setPromptError] = createSignal<string | null>(null);
-  /** The runner or node to run on; null is the server. */
   const [node, setNode] = createSignal<string | null>(null);
   const runnerNames = useAvailableRunners("jobs", () => true);
 

@@ -101,9 +101,6 @@ impl CoreSpace {
             .transpose()
     }
 
-    /// Run `callback` inside one transaction. It receives an id to pass to
-    /// `txInvoke`; every call made under that id shares the transaction, which
-    /// commits when the callback's promise resolves and rolls back if it rejects.
     #[napi]
     pub async fn tx(&self, callback: ThreadsafeFunction<u32, ErrorStrategy::Fatal>) -> Result<()> {
         let transactions = self.transactions.clone();
@@ -130,7 +127,6 @@ impl CoreSpace {
             .map_err(napi_err)
     }
 
-    /// A domain call inside the transaction opened by `tx`.
     #[napi]
     pub async fn tx_invoke(
         &self,
@@ -154,8 +150,6 @@ impl CoreSpace {
         serde_json::to_string(&value).map_err(|error| Error::from_reason(error.to_string()))
     }
 
-    /// One batch of domain calls. `method` is `"<facade>.<verb>"`, `args` a JSON
-    /// object. The result is JSON; `null` for methods that return nothing.
     #[napi]
     pub async fn invoke(&self, method: String, args: Option<String>) -> Result<String> {
         let args: serde_json::Value = match args {

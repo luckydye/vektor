@@ -46,7 +46,6 @@ export type RunnerSummary = {
   id: string;
   name: string;
   url: string;
-  /** What it answered `describe` with. */
   description: RunnerDescription;
   createdBy: string;
   createdAt: string;
@@ -60,29 +59,17 @@ export interface User {
   appearance?: PublicUserAppearance;
 }
 
-/**
- * The signed-in caller, as only `users/me` can report them: their profile plus
- * the things they may do that no space's `permissions/me` covers.
- */
 export interface CurrentUser extends User {
   canCreateSpace: boolean;
-  /** The caller's own instance-admin groups; empty unless they administer it. */
   adminGroups: string[];
-  /** Whether the caller administers the instance — see `users/me`. */
   isAdmin: boolean;
 }
 
-/**
- * A register entry: an account as an instance admin sees it, which is more than
- * the {@link User} the scoped forms of `/users` return — the email of someone
- * they share no space with, and the group claim their access is decided by.
- */
 export interface InstanceUser {
   id: string;
   name: string;
   email: string;
   image?: string | null;
-  /** The stored IdP group claim, without the synthetic `public`. */
   groups: string[];
   createdAt: Date | string;
 }
@@ -92,21 +79,12 @@ export interface Space {
   name: string;
   slug: string;
   createdBy: string;
-  /** The space's own preferences, the same for every member. */
   preferences: Record<string, string>;
-  /**
-   * The requester's own preferences for this space — the `user:` namespace, kept
-   * in per-user rows. Written through the same `preferences` body as the space's.
-   */
   userPreferences?: Record<string, string>;
   createdAt: Date | string;
   updatedAt: Date | string;
   userRole?: string;
   memberCount?: number;
-  /**
-   * Listings only: reachable because the caller administers the instance rather
-   * than because a grant in the space names them.
-   */
   adminAccess?: boolean;
 }
 
@@ -125,10 +103,8 @@ export interface Document {
   content: string;
   currentRev: number;
   publishedRev: number | null;
-  /** Send back on a write as `If-Match` to make it conditional. */
   changeSeq?: number;
   readonly?: boolean;
-  /** Archived documents are hidden from listings but still readable. */
   archived?: boolean;
   parentId?: string | null;
   createdAt: Date | string;
@@ -136,16 +112,13 @@ export interface Document {
   createdBy: string;
   updatedBy: string;
   fileUrl?: string;
-  /** Set for file-table entries: the stored size in bytes, where it is known */
   fileSize?: number;
 }
 
 export interface DocumentWithProperties extends Document {
   properties: DocumentProperties;
-  /** Individual property types, populated by document reads. */
   propertyTypes?: Record<string, string | null>;
   mentionCount?: number;
-  /** Natural width/height ratio derived from the stored header image. */
   headerImageAspectRatio?: number | null;
   locked?: boolean;
 }
@@ -177,10 +150,6 @@ export interface Revision {
   createdBy: string;
 }
 
-/**
- * A revision read back with its content. Everything describing the revision is
- * withheld from a caller without VIEW_HISTORY, so only these two are certain.
- */
 export type RevisionWithContent = Partial<Revision> &
   Pick<Revision, "rev"> & { content: string };
 
@@ -203,9 +172,7 @@ export interface Category {
   description?: string;
   color?: string;
   icon?: string;
-  /** Unset is alphanumeric. */
   documentSort?: CategoryDocumentSort;
-  /** How many root documents the sidebar shows before "Show more"; unset shows all. */
   documentLimit?: number;
   createdAt: Date | string;
   updatedAt: Date | string;
@@ -213,8 +180,6 @@ export interface Category {
 
 export interface CategoriesListResponse {
   categories: Category[];
-  // True when the space has categories this user isn't able to see — lets
-  // the UI distinguish "no categories exist" from "you have no access".
   hasHiddenCategories: boolean;
 }
 
@@ -263,7 +228,6 @@ export interface WorkflowRunStatus {
   sourceExtensionId?: string | null;
   runtimeInputs?: Record<string, unknown>;
   error: string | null;
-  /** The script return value, serialized as a JSON artifact. */
   resultArtifact: WorkflowArtifact | null;
 }
 
@@ -287,7 +251,6 @@ export interface ExtensionRouteMenuItem {
   icon?: string;
 }
 
-/** @deprecated Use "standalone". Kept so existing extension manifests continue to work. */
 export type DeprecatedPageExtensionPlacement = "page";
 
 export interface ExtensionRoute {
@@ -295,7 +258,6 @@ export interface ExtensionRoute {
   title?: string;
   description?: string;
   menuItem?: ExtensionRouteMenuItem;
-  /** Where this view should be placed. Can include "standalone" (default), "inline" for Add Content blocks, "document" beside standard documents, "database" as a selectable database view, "workflow" as a workflow run's result renderer, or "panel" as a dockable floating panel. */
   placements?: Array<
     | "standalone"
     | "inline"
@@ -341,7 +303,6 @@ export interface ExtensionInfo {
   createdBy: string;
 }
 
-/** What a store listing says an extension would add to a space. */
 export interface StoreCapabilities {
   views: boolean;
   jobs: boolean;
@@ -380,13 +341,11 @@ export interface StoreExtensionVersion {
 
 export interface StoreExtensionDetail extends StoreExtension {
   latest: string;
-  /** Short curated store copy in markdown, or null when there is none. */
   about: string | null;
   screenshots: string[];
   versions: StoreExtensionVersion[];
 }
 
-/** `enabled: false` means the server has no store configured, not that it failed. */
 export interface StoreCatalogue {
   enabled: boolean;
   registry: string | null;
@@ -414,7 +373,6 @@ export interface AccessToken {
   }>;
 }
 
-/** A token the caller issued for itself, and the space it opens. */
 export interface PersonalAccessToken extends AccessToken {
   spaceId: string;
   spaceName: string;
@@ -438,11 +396,6 @@ export interface ShareLink {
   } | null;
 }
 
-/**
- * One row of the ACL as the permissions endpoint returns it.
- *
- * Note this is the whole `AclEntry`, not the `permission` column alone.
- */
 export interface PermissionEntry {
   type: "role" | "feature";
   permission: {
@@ -453,30 +406,23 @@ export interface PermissionEntry {
     permission: string;
     createdAt?: string | Date;
     updatedAt?: string | Date;
-    /** Set when the grant is a credential's rather than a person's or a group's. */
     kind?: string | null;
   };
 }
 
-/** One grant that reaches a document, and how it gets there. */
 export interface DocumentAccessGrant {
   resourceType: PermissionResourceType;
   resourceId: string;
-  /** The grant is on an ancestor page, a category, or the space — not this page. */
   inherited: boolean;
-  /** Page title or category name of the resource the grant sits on. */
   resourceLabel?: string;
   permission: string;
   createdAt?: string | Date;
 }
 
-/** One grantee's effective access to a document. */
 export interface DocumentAccessEntry {
   userId?: string;
   groupId?: string;
-  /** Effective role on the document, with scoped grants overriding space role. */
   permission: string;
-  /** The grant that decides `permission`. */
   via: DocumentAccessGrant;
   grants: DocumentAccessGrant[];
 }
@@ -501,16 +447,12 @@ export interface SpaceSecret {
 export interface AIUsage {
   weekStart: string;
   used: number;
-  /** `null` when neither the space nor the instance sets a limit. */
   limit: number | null;
-  /** `null` when the instance sets no cap. */
   maxLimit: number | null;
 }
 
-/** Provider ids are declared by installed extensions, not by the app. */
 export type OAuthIntegrationProvider = string;
 
-/** The upstream response, relayed verbatim; `body` is unparsed text. */
 export interface IntegrationProxyResponse {
   ok: boolean;
   status: number;
@@ -530,10 +472,8 @@ export interface OAuthIntegrationConnection {
   externalAccountId: string | null;
   externalUsername: string | null;
   instanceUrl: string | null;
-  /** The browser lands on a dead loopback page whose address the user pastes back. */
   pastesRedirect: boolean;
   manageUrl: string | null;
-  /** Set when the integration can run the user's agent chats: lists their models. */
   aiModelsPath: string | null;
   aiModel: string | null;
   scopes: string[];
@@ -593,7 +533,6 @@ export interface GitCommit {
   subject: string;
   author: string;
   authoredAt: string;
-  /** Parent object ids, first-parent first; empty for a root commit. */
   parents: string[];
 }
 
@@ -604,9 +543,7 @@ export interface AuditLog {
   userId?: string | null;
   event: AuditEvent;
   details?: AuditDetails | null;
-  /** The app that acted, and for whom; null when a person acted directly. */
   attribution?: Attribution | null;
-  /** The access token that acted, and who issued it; null when it was not a token. */
   credential?: { name: string | null; createdBy: string | null } | null;
   createdAt: Date | string;
   userName?: string | null;
@@ -627,7 +564,6 @@ export type DocumentPropertyPatchValue =
 
 export interface PropertyFilter {
   key: string;
-  /** A string matches that exact value; null matches any document that has the property. */
   value: string | null;
 }
 
@@ -643,16 +579,10 @@ export interface SearchResult {
   parentId: string | null;
   rank: number;
   snippet: string;
-  /** Set for file-table entries — use this URL instead of the doc route */
   fileUrl?: string;
-  /** Set for file-table entries: the stored size in bytes, where it is known */
   fileSize?: number;
 }
 
-/**
- * A result from a space other than the one being searched. Carries no branding:
- * the space's logo and color come from the cached space listing.
- */
 export type CrossSpaceSearchResult = SearchResult & {
   spaceId: string;
   spaceName: string;
@@ -661,7 +591,6 @@ export type CrossSpaceSearchResult = SearchResult & {
 
 export interface Comment {
   id: string;
-  /** The resource the comment hangs off — a document id, for every caller here. */
   resourceType: string | null;
   resourceId: string | null;
   content: string;
@@ -678,10 +607,8 @@ export interface Comment {
   } | null;
 }
 
-/** A document a tool call wrote or updated, for the link drawn under its turn. */
 export interface ChatDocumentRef {
   id: string;
-  /** The title as the tool reported it, when it did. */
   title?: string;
   slug?: string;
 }
@@ -696,34 +623,24 @@ export interface AIChatMessage {
     | "thinking"
     | "screen"
     | "proposal";
-  /** On a `proposal`: the role text a bot proposes, and the role it would replace. */
   proposal?: {
-    /** The tool call that made it, which applying it names. */
     callId: string;
     rolePrompt: string;
     previous?: string | null;
-    /** Who applied it and when, from the log. */
     applied?: { by: string | null; at: number };
   };
   content: string;
   timestamp: number;
-  /** The log row it renders; unset while it streams. */
   seq?: number;
-  /** Who posted a user message. */
   authorId?: string | null;
-  /** The payload of an event an outside service posted, as labelled fields. */
   eventFields?: Array<{ label: string; value: string }>;
-  /** An event the bot reads without answering it. */
   quiet?: boolean;
-  /** A remote sub-agent's screen, on a `screen` message; live only during its turn. */
   screen?: { spaceId: string; sessionId: string; runner: string };
-  /** On a document-changing tool result: the documents it wrote or updated. */
   documents?: ChatDocumentRef[];
   toolName?: string;
   toolCallId?: string;
   toolPhase?: "call" | "result";
   isError?: boolean;
-  /** A round the user stopped; rendered quietly rather than as a failure. */
   stopped?: boolean;
   attachments?: Array<{
     key: string;
@@ -735,52 +652,37 @@ export interface AIChatMessage {
   }>;
 }
 
-/** Who opened a session: the chat UI, or a job such as a workflow run. */
 export type ChatSessionSource = "chat" | "job";
 
-/** A bot's channel, a thread in one, or a private session — see `ChatSessionSummary` on the server. */
 export interface ChatSession {
   id: string;
-  /** A channel's bot name, or a thread's root message. */
   title: string;
   spaceId: string;
   source: ChatSessionSource;
   visibility: "space" | "private";
-  /** The space role needed to post. */
   access: "viewer" | "editor";
   rolePrompt: string | null;
   avatar: string | null;
-  /** The node the agent runs on; null runs it on the server. */
   node: string | null;
   nodeAgent: string | null;
-  /** The bot channel that spawned and manages this one; null for a person's bot. */
   managedBy: string | null;
-  /** Retired but kept: hidden from the sidebar, and takes no new messages. */
   archived: boolean;
-  /** The owner, whose provider and nodes the bot uses. */
   createdBy: string;
   parentSessionId: string | null;
   threadRootSeq: number | null;
   createdAt: number;
   updatedAt: number;
-  /** Whether a round is answering right now. */
   running: boolean;
-  /** Messages waiting for the running round, oldest first. */
   queued?: string[];
-  /** On a listed channel. */
   threadCount?: number;
-  /** On a listed channel with a node: whether its owner's node is connected. */
   nodeOnline?: boolean;
-  /** On a listed thread. */
   messageCount?: number;
 }
 
-/** One row of a session's log, in the model's shape. */
 export interface ChatMessageRow {
   seq: number;
   sessionId: string;
   role: "user" | "assistant" | "tool";
-  /** Who posted it; null for the bot. */
   authorId: string | null;
   content: string;
   visible: boolean;
@@ -788,25 +690,19 @@ export interface ChatMessageRow {
     tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }>;
     tool_call_id?: string;
     toolName?: string;
-    /** The model's reasoning before this answer. */
     thinking?: string | null;
     attachments?: AIChatMessage["attachments"];
     isError?: boolean;
     documentId?: string;
     timeZone?: string;
-    /** On an event an outside service posted. */
     event?: { source: string; sentBy: string; data?: unknown };
-    /** The channel of the bot that posted this row, when one bot messaged another. */
     fromBot?: string;
-    /** Read by the next round without starting one. */
     quiet?: boolean;
-    /** On an editor's row applying the role proposal this tool call made. */
     roleApplied?: { callId: string };
   };
   createdAt: number;
 }
 
-/** What creating a session takes; see `session/new`. */
 export type NewChatSession =
   | {
       visibility: "space";
@@ -819,24 +715,11 @@ export type NewChatSession =
     }
   | { visibility: "space"; parentSessionId: string; threadRootSeq: number };
 
-/**
- * How long an unsubscribed realtime connection is kept before it is closed.
- *
- * Long enough to cover an unsubscribe and resubscribe that straddle a task —
- * an effect re-running, a route swapping the only subscriber — and short enough
- * that leaving a space does not hold a socket anyone would notice.
- */
 const REALTIME_IDLE_GRACE_MS = 2_000;
 
-/**
- * How often the client probes its socket, and how long it waits for the answer.
- * A dropped socket stays in `readyState` OPEN with no `close` ever firing, so
- * without this round trip the connection is silently dead until a reload.
- */
 const REALTIME_PING_INTERVAL_MS = 25_000;
 const REALTIME_PONG_TIMEOUT_MS = 10_000;
 
-/** Prevent an accept-then-refuse socket from resetting reconnect backoff. */
 const RECONNECT_SETTLED_MS = 5_000;
 
 interface RealtimeSubscription {
@@ -846,20 +729,15 @@ interface RealtimeSubscription {
 
 interface YjsRoomEntry {
   ydoc: YDoc;
-  /** The transient server room this Y.Doc was last synchronized with. */
   generation?: string;
-  /** Updates made while disconnected wait behind the next join state frame. */
   pendingUpdates: Uint8Array[];
-  /** A retained state vector makes the server request the client's missing side. */
   awaitingSyncRequest: boolean;
   joinedSocket: WebSocket | null;
   onReset?: () => void;
   onSynced?: () => void;
-  /** Both are cleared on the first of the two, so a join settles exactly once. */
   onError?: (error: Error) => void;
 }
 
-/** A joined canvas room's frame handlers; see `joinCanvasRoom`. */
 interface CanvasRoomHandlers {
   joined(payload: CanvasJoined): void;
   ops(opId: string, records: Uint8Array[]): void;
@@ -871,29 +749,18 @@ interface CanvasRoomHandlers {
 interface RealtimeConnection {
   spaceId: string;
   socket: WebSocket;
-  /** Resolves when the current socket reaches the OPEN state. Never rejects. */
   ready: Promise<void>;
   topicRefCounts: Map<RealtimeTopic, number>;
   subscriptions: Set<RealtimeSubscription>;
   presenceSubscriptions: Set<PresenceSubscription<unknown>>;
-  /** Active Yjs rooms keyed by documentId so they can be re-joined after a reconnect. */
   yjsRooms: Map<string, Set<YjsRoomEntry>>;
-  /** Joined canvas rooms keyed by documentId, re-joined after a reconnect. */
   canvasRooms: Map<string, CanvasRoomHandlers>;
-  /** Latest presence join payload per room/client, replayed on reconnect (state kept current via updates). */
   presenceJoinPayloads: Map<string, PresenceJoinPayload<unknown>>;
-  /** True once the connection has been intentionally torn down; suppresses reconnects. */
   closed: boolean;
-  /**
-   * How far through this space's event history the client has read. Outlives
-   * the socket, which is what lets a reconnect ask for only what it missed.
-   */
   syncCursor: SyncCursor | null;
   reconnectAttempts: number;
   reconnectTimer: ReturnType<typeof setTimeout> | null;
-  /** Pending idle teardown; see `REALTIME_IDLE_GRACE_MS`. */
   idleTimer: ReturnType<typeof setTimeout> | null;
-  /** Liveness probe; see `REALTIME_PING_INTERVAL_MS`. */
   pingTimer: ReturnType<typeof setInterval> | null;
   pongTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -907,13 +774,6 @@ interface PresenceSubscription<TState = unknown> {
   callback: (event: PresenceMessage<TState>) => void;
 }
 
-/**
- * The rejection an aborted upload produces.
- *
- * A cancellation is not a failure: callers tell the two apart with
- * `isUploadAborted` so they can drop their placeholder without reporting an
- * error the user caused on purpose.
- */
 function uploadAbortError(): Error {
   const error = new Error("Upload cancelled");
   error.name = "AbortError";
@@ -955,11 +815,6 @@ export class ApiClient {
     }
   }
 
-  /**
-   * Enable the persistent row cache for the current browser identity.
-   * A scope is intentionally required: browser sessions can change users while
-   * IndexedDB survives logout, so unscoped API data is never persisted.
-   */
   setReplicaScope(scope: string | null | undefined): void {
     this.replica.setScope(scope);
   }
@@ -993,14 +848,6 @@ export class ApiClient {
     return [...new Set(categorySlugs)].sort().join(",");
   }
 
-  /**
-   * Apply a mutation to the cache before the request, and undo it if the
-   * request fails.
-   *
-   * `reconcile` runs on success with the server's answer, which is what makes
-   * the local guess disposable: it is replaced by the canonical rows rather
-   * than trusted.
-   */
   private async withOptimisticReplica<TResult>(
     optimistic: () => Promise<(ReplicaOperation | null) | Array<ReplicaOperation | null>>,
     request: () => Promise<TResult>,
@@ -1132,7 +979,6 @@ export class ApiClient {
   }
 
   users = {
-    /** List the members of a space — minimal profiles (id, name, image). */
     get: async (spaceId: string) => {
       return await this.apiGet<User[]>(
         this.baseUrl,
@@ -1148,11 +994,6 @@ export class ApiClient {
     me: async () => {
       return await this.apiGet<CurrentUser>(this.baseUrl, "/api/v1/users/me");
     },
-    /**
-     * The register: one page of the accounts on the instance, newest first, which
-     * is what the same collection answers unscoped. Admins only — everyone else
-     * gets an empty page, which is also why the users tab is not offered to them.
-     */
     all: async (query?: { limit?: number; cursor?: string }) => {
       return await this.apiGet<{
         users: InstanceUser[];
@@ -1160,11 +1001,6 @@ export class ApiClient {
         nextCursor: string | null;
       }>(this.baseUrl, "/api/v1/users", query);
     },
-    /**
-     * People the caller shares an OAuth group with — invite suggestions.
-     * Optionally filtered by a name/email substring. Empty when the caller has
-     * no OAuth groups.
-     */
     inviteSuggestions: async (query?: string) => {
       const suffix = query ? `?q=${encodeURIComponent(query)}` : "";
       return await this.apiGet<User[]>(
@@ -1209,7 +1045,6 @@ export class ApiClient {
       return await this.apiGet<Space>(this.baseUrl, `/api/v1/spaces/${spaceId}`);
     },
 
-    /** The caller's notification preference for the space, or for one document in it. */
     getNotificationPreference: async (spaceId: string, documentId?: string) => {
       const path = documentId
         ? `/api/v1/spaces/${spaceId}/notification-preference?documentId=${encodeURIComponent(documentId)}`
@@ -1217,7 +1052,6 @@ export class ApiClient {
       return await this.apiGet<{ muted: boolean }>(this.baseUrl, path);
     },
 
-    /** Mute/unmute the space, or one document in it. */
     setNotificationMuted: async (
       spaceId: string,
       muted: boolean,
@@ -1246,7 +1080,6 @@ export class ApiClient {
       await this.replica.removeSpace(spaceId);
     },
 
-    /** Leave a space the caller was invited to, revoking their own grants. */
     leave: async (spaceId: string) => {
       await this.apiPost(this.baseUrl, `/api/v1/spaces/${spaceId}/leave`);
       await this.replica.removeSpace(spaceId);
@@ -1263,7 +1096,6 @@ export class ApiClient {
   };
 
   permissions = {
-    /** The current user's role, features and groups in the space. */
     getMe: async (spaceId: string) => {
       return await this.apiGet<{
         role: string | null;
@@ -1297,7 +1129,6 @@ export class ApiClient {
         type: "role" | "feature";
         roleOrFeature: string;
         userId?: string;
-        /** Invite by email: resolved server-side to a user id (404 if none). */
         email?: string;
         groupId?: string;
         resourceType?: PermissionResourceType;
@@ -1310,7 +1141,6 @@ export class ApiClient {
       });
     },
 
-    /** Deny a feature. Features only — roles are revoked, not denied. */
     deny: async (
       spaceId: string,
       body: {
@@ -1392,8 +1222,6 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/categories`,
         { categoryIds },
       );
-      // The reorder endpoint does not return the canonical list, so re-fetch it
-      // rather than treating the local ordering as authoritative.
       if (await this.replica.readCategories(spaceId)) {
         await this.categories.get(spaceId);
       }
@@ -1452,9 +1280,7 @@ export class ApiClient {
         limit?: number;
         cursor?: string;
         type?: string;
-        /** List the direct children of this document instead of the space. */
         parentId?: string;
-        /** Uploaded files, as pseudo-documents, alongside the first page. */
         includeFiles?: boolean;
       } & Record<string, string | number | boolean | undefined>,
     ) => {
@@ -1465,9 +1291,6 @@ export class ApiClient {
         nextCursor: string | null;
       }>(this.baseUrl, `/api/v1/spaces/${spaceId}/documents`, query);
 
-      // Only an unfiltered, exhausted read describes the space's documents.
-      // Anything narrower — a cursor page, a parent, a type — contributes rows
-      // without being the list, and must not be mistaken for it.
       const isSpaceListing =
         Object.keys(query ?? {}).every((key) => key === "limit") &&
         response.nextCursor === null;
@@ -1480,7 +1303,6 @@ export class ApiClient {
       return response;
     },
 
-    /** The space's documents as the last listing left them. */
     getCached: async (spaceId: string) => {
       return await this.replica.readDocuments(spaceId);
     },
@@ -1492,11 +1314,6 @@ export class ApiClient {
       return this.replica.subscribeDocuments(spaceId, callback);
     },
 
-    /**
-     * The space's archived documents. Kept off the replica cache on purpose:
-     * the cached listing is what the sidebar reads, and the archive is exactly
-     * what it must not show.
-     */
     archived: async (spaceId: string, query?: { limit?: number; cursor?: string }) => {
       const response = await this.apiGet<{
         documents: DocumentWithProperties[];
@@ -1509,10 +1326,6 @@ export class ApiClient {
       return response;
     },
 
-    /**
-     * The space's pinned documents. Not written to the replica cache — pin
-     * lists are small, so a plain fetch plus realtime refetch is enough.
-     */
     getPinned: async (spaceId: string) => {
       const response = await this.apiGet<{ documents: DocumentWithProperties[] }>(
         this.baseUrl,
@@ -1522,7 +1335,6 @@ export class ApiClient {
       return response.documents;
     },
 
-    /** Documents grouped by category slug, including descendants of each category. */
     getByCategories: async (spaceId: string, categorySlugs: string[]) => {
       const response = await this.apiGet<{
         documentsByCategory: Record<string, DocumentWithProperties[]>;
@@ -1583,11 +1395,6 @@ export class ApiClient {
     get: async (
       spaceId: string,
       documentId: string,
-      /**
-       * `live` reads the draft as the collaboration room currently holds it.
-       * `canvasContent: false` leaves a canvas's content out, for a reader
-       * that needs its metadata only.
-       */
       query?: { rev?: number; draft?: boolean; live?: boolean; canvasContent?: boolean },
     ) => {
       if (query?.rev) {
@@ -1632,8 +1439,6 @@ export class ApiClient {
           this.replica.patchDocument(spaceId, documentId, {
             document: (current) => ({
               content,
-              // Publishing this edit does not tell us its revision number; keep
-              // the last one we know until the response says otherwise.
               ...(options?.publish ? { publishedRev: current.publishedRev ?? 0 } : {}),
             }),
           }),
@@ -1661,10 +1466,6 @@ export class ApiClient {
           };
         },
         async (response) => {
-          // The PUT response intentionally omits `content` to avoid echoing the
-          // whole (potentially tens-of-MB) document back. We already hold the
-          // canonical content — it's exactly what we just sent — so merge it
-          // onto the server metadata when refreshing the row.
           await this.replica.writeDocument(spaceId, {
             ...response.document,
             content,
@@ -1717,14 +1518,11 @@ export class ApiClient {
             body,
           ),
         async () => {
-          // PATCH returns only acknowledgement metadata. Fetch the server's full
-          // representation so it replaces the optimistic document exactly.
           await this.document.get(spaceId, documentId).catch(() => undefined);
         },
       );
     },
 
-    /** Content as a JSON body, for code and workflow documents. */
     putCode: async (
       spaceId: string,
       documentId: string,
@@ -1744,7 +1542,6 @@ export class ApiClient {
       );
     },
 
-    /** Rename a database column on every row; returns the rewritten `_schema`, if declared. */
     renameColumn: async (
       spaceId: string,
       databaseId: string,
@@ -1770,7 +1567,6 @@ export class ApiClient {
       );
     },
 
-    /** Delete permanently. `archive` is the recoverable version. */
     delete: async (spaceId: string, documentId: string) => {
       await this.withOptimisticReplica(
         () => this.replica.removeDocumentOptimistic(spaceId, documentId),
@@ -1789,8 +1585,6 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/documents/${documentId}`,
         { restore: true },
       );
-      // Restoring puts the document back into every listing it belongs to,
-      // which only the server can work out.
       await this.document.get(spaceId, documentId).catch(() => undefined);
       return response;
     },
@@ -1820,7 +1614,6 @@ export class ApiClient {
   };
 
   documentAccess = {
-    /** Everyone who can reach the document, however they reach it. */
     get: async (spaceId: string, documentId: string) => {
       const response = await this.apiGet<{ access: DocumentAccessEntry[] }>(
         this.baseUrl,
@@ -1865,10 +1658,6 @@ export class ApiClient {
   };
 
   search = {
-    /**
-     * `q` may be empty when `filters` alone narrows the result. `filters` is a
-     * JSON-encoded `PropertyFilter[]`.
-     */
     get: async (
       spaceId: string,
       query: {
@@ -1889,10 +1678,6 @@ export class ApiClient {
       return response;
     },
 
-    /**
-     * The strongest matches in the user's other spaces. `q` is required here —
-     * filters alone give a foreign document nothing to be ranked by.
-     */
     otherSpaces: async (query: {
       q: string;
       excludeSpaceId?: string;
@@ -1911,7 +1696,6 @@ export class ApiClient {
   };
 
   properties = {
-    /** `parentId` lists only the keys that document's children use — a database's columns. */
     get: async (spaceId: string, options: { parentId?: string } = {}) => {
       const response = await this.apiGet<{ properties: PropertyInfo[] }>(
         this.baseUrl,
@@ -1953,11 +1737,9 @@ export class ApiClient {
         from: number;
         to: number;
         where?: SeriesPredicate[];
-        /** `key:value` terms, e.g. `level:error speed:>30`. */
         filter?: string;
         limit?: number;
         cursor?: string;
-        /** `desc` reads newest first. */
         order?: "asc" | "desc";
       },
     ) =>
@@ -1967,7 +1749,6 @@ export class ApiClient {
         { ...query, where: query.where ? JSON.stringify(query.where) : undefined },
       ),
 
-    /** `filter` takes `key:value` terms and is ANDed with `where`. */
     query: (spaceId: string, name: string, query: SeriesQuery & { filter?: string }) =>
       this.apiPost<SeriesQueryResult>(
         this.baseUrl,
@@ -1977,7 +1758,6 @@ export class ApiClient {
   };
 
   auditLogs = {
-    /** Audit logs for a space, or for one document in it. */
     get: async (
       spaceId: string,
       query?: { documentId?: string; limit?: number; cursor?: string },
@@ -1990,7 +1770,6 @@ export class ApiClient {
     },
   };
 
-  /** Reading a repository document: what the browser renders. */
   git = {
     overview: (spaceId: string, documentId: string) =>
       this.apiGet<{
@@ -2020,7 +1799,6 @@ export class ApiClient {
         path,
       }),
 
-    /** A URL serving `rev`'s files as a website, pinned to the commit it resolved to. */
     preview: (spaceId: string, documentId: string, rev: string) =>
       this.apiGet<{ commit: string; url: string }>(
         this.baseUrl,
@@ -2061,8 +1839,6 @@ export class ApiClient {
       }
       const path = `/api/v1/spaces/${spaceId}/uploads?${query}`;
 
-      // Use XMLHttpRequest instead of fetch so we can report upload progress.
-      // fetch has no way to observe how much of the request body has been sent.
       return await new Promise<{ url: string; [key: string]: unknown }>(
         (resolve, reject) => {
           const signal = options?.signal;
@@ -2077,8 +1853,6 @@ export class ApiClient {
           if (signal) {
             const abort = () => xhr.abort();
             signal.addEventListener("abort", abort, { once: true });
-            // Both terminal events fire after `abort()` too, so the listener is
-            // dropped from either — an aborted signal outlives this request.
             xhr.addEventListener("loadend", () =>
               signal.removeEventListener("abort", abort),
             );
@@ -2109,8 +1883,6 @@ export class ApiClient {
             reject(new Error("Upload failed: network error"));
           });
 
-          // The file is the body itself, so the request streams instead of
-          // being assembled as a multipart document in memory first.
           xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
           xhr.send(file);
         },
@@ -2151,8 +1923,6 @@ export class ApiClient {
       spaceId: string,
       body: {
         name: string;
-        // Omitted for the space-wide "extensions" capability (no resource
-        // target); required for viewer/editor resource grants.
         resourceType?: string;
         resourceId?: string;
         permission: string;
@@ -2183,10 +1953,6 @@ export class ApiClient {
     },
   };
 
-  /**
-   * The caller's own tokens, the kind `vektor login` mints. Separate from
-   * `accessTokens`: those are the space's, listed and minted by its owners.
-   */
   personalAccessTokens = {
     get: async () => {
       return await this.apiGet<{ tokens: PersonalAccessToken[] }>(
@@ -2195,7 +1961,6 @@ export class ApiClient {
       );
     },
 
-    /** The token carries the caller's own role on the space; there is nothing to pick. */
     create: async (body: {
       name: string;
       spaceId: string;
@@ -2257,7 +2022,6 @@ export class ApiClient {
   };
 
   secrets = {
-    /** List secrets. Owner only. */
     get: async (spaceId: string) => {
       return await this.apiGet<{ secrets: SpaceSecret[] }>(
         this.baseUrl,
@@ -2272,7 +2036,6 @@ export class ApiClient {
       );
     },
 
-    /** Create a secret, or overwrite one that already has this name. */
     create: async (
       spaceId: string,
       body: { name: string; value: string; description?: string | null },
@@ -2321,7 +2084,6 @@ export class ApiClient {
   };
 
   integrations = {
-    /** OAuth integrations for the current user, not for the space as a whole. */
     get: async (spaceId: string) => {
       return await this.apiGet<{ connections: OAuthIntegrationConnection[] }>(
         this.baseUrl,
@@ -2348,10 +2110,6 @@ export class ApiClient {
       );
     },
 
-    /**
-     * The callback that finishes a connection whose provider redirected to a
-     * loopback address: `landedOn` is the address the browser ended up at.
-     */
     pastedCallbackUrl: (
       spaceId: string,
       provider: OAuthIntegrationProvider,
@@ -2362,7 +2120,6 @@ export class ApiClient {
       return `${this.baseUrl}/api/v1/spaces/${spaceId}/integrations/${provider}/callback${search}`;
     },
 
-    /** Model ids the connected account may run agent chats on. */
     listAIModels: async (
       spaceId: string,
       connection: OAuthIntegrationConnection,
@@ -2376,7 +2133,6 @@ export class ApiClient {
       if (!response.ok) {
         throw new Error(`${connection.label} ${response.status}: ${response.body}`);
       }
-      // Plan-backed model lists name each model by `slug`, in the provider's own order.
       const { models } = JSON.parse(response.body) as {
         models?: Array<{ slug: string }>;
       };
@@ -2388,7 +2144,6 @@ export class ApiClient {
       return models.map((model) => model.slug);
     },
 
-    /** A model runs the user's agent chats on this integration; null returns them to the instance. */
     setAIModel: async (
       spaceId: string,
       provider: OAuthIntegrationProvider,
@@ -2408,11 +2163,6 @@ export class ApiClient {
       );
     },
 
-    /**
-     * Call the provider's API with the current user's stored credentials. The
-     * access token never reaches the browser, so an extension view has no way
-     * to talk to a provider other than through this proxy.
-     */
     request: async (
       spaceId: string,
       provider: OAuthIntegrationProvider,
@@ -2435,8 +2185,6 @@ export class ApiClient {
     get: async (
       spaceId: string,
     ): Promise<{ extensions: ExtensionInfo[]; errors: ExtensionManifestError[] }> => {
-      // The manager and the sidebar both ask for the list on startup. Sharing
-      // the request keeps that to one round trip.
       const inFlight = this.extensionListRequests.get(spaceId);
       if (inFlight) return await inFlight;
 
@@ -2487,7 +2235,6 @@ export class ApiClient {
       );
     },
 
-    /** Enable or disable an extension. */
     update: async (
       spaceId: string,
       extensionId: string,
@@ -2502,7 +2249,6 @@ export class ApiClient {
       return extension;
     },
 
-    /** Upload an extension as a zip. */
     upload: async (spaceId: string, file: File | Blob): Promise<ExtensionInfo> => {
       const formData = new FormData();
       formData.append("file", file);
@@ -2530,10 +2276,6 @@ export class ApiClient {
       await this.replica.removeExtension(spaceId, extensionId);
     },
 
-    /**
-     * Install a store extension into a space. Only an id and an optional version
-     * cross the wire — the server resolves and verifies the package itself.
-     */
     install: async (
       spaceId: string,
       extensionId: string,
@@ -2560,12 +2302,6 @@ export class ApiClient {
     },
   };
 
-  /**
-   * The extension store. The server fronts the registry rather than the browser
-   * calling it directly: the registry may be an internal mirror, its catalogue
-   * is cached once per instance, and the browser then needs no cross-origin
-   * access to install.
-   */
   store = {
     list: async (): Promise<StoreCatalogue> => {
       return await this.apiGet<StoreCatalogue>(
@@ -2678,7 +2414,6 @@ export class ApiClient {
       return response.comment;
     },
 
-    /** Re-anchor one or more comments onto a new document reference. */
     patch: async (
       spaceId: string,
       documentId: string,
@@ -2704,10 +2439,8 @@ export class ApiClient {
       );
     },
 
-    /** Resolve a thread: archives every comment sharing the reference. */
     resolve: async (spaceId: string, documentId: string, commentIds: string[]) => {
       await this.withOptimisticReplica(
-        // A resolved thread is archived, and the endpoint stops listing it.
         () => this.replica.removeCommentsOptimistic(spaceId, documentId, commentIds),
         () =>
           this.apiPatch<{ success: boolean }>(
@@ -2742,7 +2475,6 @@ export class ApiClient {
       spaceId: string,
       documentId: string,
       inputs?: Record<string, unknown>,
-      /** `node` runs it on that node rather than the server. */
       options?: { sourceExtensionId?: string; node?: string },
     ): Promise<{ runId: string }> => {
       return await this.apiPost<{ runId: string }>(
@@ -2757,7 +2489,6 @@ export class ApiClient {
       );
     },
 
-    /** Latest run for a workflow document, or null if it has never run. */
     getLatestRun: async (
       spaceId: string,
       documentId: string,
@@ -2786,11 +2517,6 @@ export class ApiClient {
       );
     },
 
-    /**
-     * Retry a terminal run, resuming from its cached step results. Starts a new
-     * run for the same document + inputs; steps that already succeeded replay
-     * from cache and only failed/changed steps re-execute.
-     */
     retryRun: async (spaceId: string, runId: string): Promise<{ runId: string }> => {
       return await this.apiPost<{ runId: string }>(
         this.baseUrl,
@@ -2868,7 +2594,6 @@ export class ApiClient {
       );
     },
 
-    /** Delete a schedule. Its run history is kept. */
     deleteSchedule: async (spaceId: string, scheduleId: string) => {
       await this.apiDelete(
         this.baseUrl,
@@ -2882,7 +2607,6 @@ export class ApiClient {
       spaceId: string,
       jobId: string,
       inputs: Record<string, unknown> = {},
-      /** Runs it on this node rather than the server. */
       node?: string,
     ): Promise<{ outputs: Record<string, unknown>; logs: string[] }> => {
       return await this.apiPost(this.baseUrl, `/api/v1/spaces/${spaceId}/jobs/run`, {
@@ -2897,7 +2621,6 @@ export class ApiClient {
       jobId: string,
       inputs: Record<string, unknown> = {},
       signal?: AbortSignal,
-      /** Runs it on this node rather than the server. */
       node?: string,
     ): Promise<Response> => {
       return fetch(`${this.baseUrl}/api/v1/spaces/${spaceId}/jobs/run`, {
@@ -2910,9 +2633,7 @@ export class ApiClient {
     },
   };
 
-  /** The space's runners (docs/runners.md). */
   runners = {
-    /** Owner only: the space's runners, and the caller's connected nodes. */
     list: async (
       spaceId: string,
     ): Promise<{ runners: RunnerSummary[]; nodes: NodeSummary[] }> => {
@@ -2922,7 +2643,6 @@ export class ApiClient {
       );
     },
 
-    /** Owner only; the secret is in this answer and nowhere else. */
     create: async (
       spaceId: string,
       body: { name: string; url: string },
@@ -2934,7 +2654,6 @@ export class ApiClient {
       );
     },
 
-    /** The names of the runners and nodes the caller may run jobs or agents on. */
     available: async (spaceId: string, kind: "jobs" | "agents"): Promise<string[]> => {
       const { runners } = await this.apiGet<{ runners: string[] }>(
         this.baseUrl,
@@ -2943,7 +2662,6 @@ export class ApiClient {
       return runners;
     },
 
-    /** The agents each runner or node the user may run agents on offers, by its name. */
     agents: async (spaceId: string): Promise<Record<string, string[]>> => {
       const { agents } = await this.apiGet<{ agents: Record<string, string[]> }>(
         this.baseUrl,
@@ -2952,7 +2670,6 @@ export class ApiClient {
       return agents;
     },
 
-    /** Owner only: asks the runner what it offers, and keeps the answer. */
     describe: async (spaceId: string, runnerId: string): Promise<RunnerSummary> => {
       const { runner } = await this.apiPost<{ runner: RunnerSummary }>(
         this.baseUrl,
@@ -2971,7 +2688,6 @@ export class ApiClient {
   };
 
   chatSessions = {
-    /** The space's bot channels. */
     list: async (spaceId: string): Promise<ChatSession[]> => {
       const { sessions } = await this.apiGet<{ sessions: ChatSession[] }>(
         this.baseUrl,
@@ -2980,7 +2696,6 @@ export class ApiClient {
       return sessions;
     },
 
-    /** A channel's threads, newest first. */
     threads: async (spaceId: string, channelId: string): Promise<ChatSession[]> => {
       const { sessions } = await this.apiGet<{ sessions: ChatSession[] }>(
         this.baseUrl,
@@ -2998,7 +2713,6 @@ export class ApiClient {
       return session;
     },
 
-    /** One page of a session's messages, oldest first, ending before `before`. */
     messages: async (
       spaceId: string,
       sessionId: string,
@@ -3010,7 +2724,6 @@ export class ApiClient {
         page,
       ),
 
-    /** Open a bot's channel or a thread; the server picks the id. */
     create: async (spaceId: string, params: NewChatSession): Promise<string> => {
       const { result } = await this.apiPost<{ result: { sessionId: string } }>(
         this.baseUrl,
@@ -3025,7 +2738,6 @@ export class ApiClient {
       return result.sessionId;
     },
 
-    /** Edit a bot. */
     update: async (
       spaceId: string,
       sessionId: string,
@@ -3051,7 +2763,6 @@ export class ApiClient {
       );
     },
 
-    /** Applies the role change a bot proposed in `sessionId` with tool call `callId`. */
     applyRoleProposal: async (
       spaceId: string,
       sessionId: string,
@@ -3064,10 +2775,6 @@ export class ApiClient {
       );
     },
 
-    /**
-     * Rewinds `sessionId` to the viewer's message `seq`, hiding it and all after
-     * it; returns the message to post again.
-     */
     revert: async (
       spaceId: string,
       sessionId: string,
@@ -3119,9 +2826,6 @@ export class ApiClient {
   private getRealtimeConnection(spaceId: string): RealtimeConnection {
     const existingConnection = this.realtimeConnections.get(spaceId);
     if (existingConnection) {
-      // A subscriber is arriving, so the connection is no longer idle. Every
-      // subscribe path comes through here, which is what makes this the one
-      // place a pending teardown has to be called off.
       if (existingConnection.idleTimer !== null) {
         clearTimeout(existingConnection.idleTimer);
         existingConnection.idleTimer = null;
@@ -3135,7 +2839,6 @@ export class ApiClient {
 
     const connection: RealtimeConnection = {
       spaceId,
-      // socket/ready are assigned synchronously by openRealtimeSocket below.
       socket: undefined as unknown as WebSocket,
       ready: Promise.resolve(),
       topicRefCounts: new Map(),
@@ -3158,11 +2861,6 @@ export class ApiClient {
     return connection;
   }
 
-  /**
-   * Create (or recreate) the underlying WebSocket for a connection and wire up
-   * its lifecycle handlers. Safe to call again after an unexpected close to
-   * reconnect; existing subscription state is replayed in resyncRealtimeConnection.
-   */
   private openRealtimeSocket(connection: RealtimeConnection): void {
     if (!this.socketHost) {
       throw new Error("provide a socketHost in options");
@@ -3179,12 +2877,10 @@ export class ApiClient {
     });
 
     socket.addEventListener("open", () => {
-      if (connection.socket !== socket) return; // stale handler from a prior socket
+      if (connection.socket !== socket) return;
       setTimeout(() => {
         if (connection.socket === socket) connection.reconnectAttempts = 0;
       }, RECONNECT_SETTLED_MS);
-      // No blanket resync on reconnect: the `Subscribe` replayed below carries
-      // the cursor, and the server answers with what actually changed.
       this.resyncRealtimeConnection(connection);
       this.startRealtimeHeartbeat(connection);
     });
@@ -3195,7 +2891,7 @@ export class ApiClient {
     });
 
     const onClose = (event: Event) => {
-      if (connection.socket !== socket) return; // a newer socket already took over
+      if (connection.socket !== socket) return;
       this.handleRealtimeClose(connection, (event as CloseEvent).code);
     };
     socket.addEventListener("close", onClose);
@@ -3214,8 +2910,6 @@ export class ApiClient {
       return;
     }
 
-    // A refused or failed frame is answered with this and nothing else, so
-    // dropping it left the failure — a rejected Yjs join above all — as silence.
     if (type === WsMsgType.Error) {
       const detail = wsDecodeJson<RealtimeErrorPayload>(payload);
       console.error("Realtime error frame", { spaceId: connection.spaceId, detail });
@@ -3261,9 +2955,6 @@ export class ApiClient {
     if (type === WsMsgType.Event) {
       const msg = wsDecodeJson<Omit<RealtimeEventMessage, "type">>(payload);
 
-      // Advanced on a resync too, or every later reconnect would resync again.
-      // Only ever forwards: a catch-up answer computed before a live event can
-      // arrive after it.
       if (msg.epoch !== undefined && msg.seq !== undefined) {
         const held = connection.syncCursor;
         if (!held || held.epoch !== msg.epoch || msg.seq > held.seq) {
@@ -3372,10 +3063,6 @@ export class ApiClient {
     }
   }
 
-  /**
-   * Refetch everything, for when the server cannot say what was missed. Per
-   * subscription, whose topics are narrower than the connection's.
-   */
   private notifyRealtimeResync(connection: RealtimeConnection): void {
     for (const subscription of connection.subscriptions) {
       const topics = [...subscription.topics];
@@ -3397,13 +3084,9 @@ export class ApiClient {
     connection.socket.send(wsEncode(WsMsgType.Ping, {}));
     connection.pongTimer = setTimeout(() => {
       connection.pongTimer = null;
-      // Unanswered: the socket is dead but still reports OPEN, so nothing else
-      // will ever close it. Closing it here runs the reconnect path.
       try {
         connection.socket.close();
-      } catch {
-        // already closing — the close handler still runs
-      }
+      } catch {}
       this.handleRealtimeClose(connection);
     }, REALTIME_PONG_TIMEOUT_MS);
   }
@@ -3430,11 +3113,6 @@ export class ApiClient {
     this.clearRealtimePongTimeout(connection);
   }
 
-  /**
-   * Called when the device comes back: the browser knows the network returned
-   * long before the next backoff attempt is due, and a socket that died while
-   * the tab was hidden is worth probing rather than trusting for another cycle.
-   */
   private reconnectRealtimeNow(): void {
     for (const connection of this.realtimeConnections.values()) {
       if (connection.closed) continue;
@@ -3456,13 +3134,11 @@ export class ApiClient {
     this.stopRealtimeHeartbeat(connection);
     if (connection.closed) return;
 
-    // A later subscription creates a fresh connection and authorization attempt.
     if (code === WS_CLOSE_FORBIDDEN) {
       this.teardownRealtimeConnection(connection);
       return;
     }
 
-    // No active interest left — let it stay closed rather than reconnecting.
     if (
       connection.subscriptions.size === 0 &&
       connection.presenceSubscriptions.size === 0 &&
@@ -3479,7 +3155,6 @@ export class ApiClient {
   private scheduleRealtimeReconnect(connection: RealtimeConnection): void {
     if (connection.closed || connection.reconnectTimer !== null) return;
 
-    // Exponential backoff capped at 30s, with jitter to avoid thundering herds.
     const attempt = connection.reconnectAttempts;
     const delay =
       Math.min(30_000, 1_000 * 2 ** attempt) + Math.floor(Math.random() * 1_000);
@@ -3492,12 +3167,6 @@ export class ApiClient {
     }, delay);
   }
 
-  /**
-   * Replay all active subscription state onto a freshly opened socket. Called on
-   * every open (initial connect and reconnect) so it is the single source of
-   * truth for what the server should know about — no per-call send is needed
-   * while the socket is connecting.
-   */
   private resyncRealtimeConnection(connection: RealtimeConnection): void {
     const socket = connection.socket;
     if (socket.readyState !== WebSocket.OPEN) return;
@@ -3527,7 +3196,6 @@ export class ApiClient {
     }
   }
 
-  /** Permanently close a connection and stop any pending reconnect. */
   private teardownRealtimeConnection(connection: RealtimeConnection): void {
     connection.closed = true;
     this.stopRealtimeHeartbeat(connection);
@@ -3544,9 +3212,7 @@ export class ApiClient {
     }
     try {
       connection.socket.close();
-    } catch {
-      // ignore — socket may already be closing/closed
-    }
+    } catch {}
   }
 
   private isRealtimeConnectionIdle(connection: RealtimeConnection): boolean {
@@ -3558,21 +3224,6 @@ export class ApiClient {
     );
   }
 
-  /**
-   * Tear down the connection once nothing is subscribed to it anymore — after a
-   * grace period, not immediately.
-   *
-   * Subscribers are Solid effects, and an effect that re-runs unsubscribes
-   * before it subscribes again. When the last one does that — `useSync` on a
-   * space-id change, a route swap unmounting the only subscriber a tick before
-   * the next view mounts one — an immediate teardown closed the socket and the
-   * resubscribe opened a fresh one, which then has to replay every
-   * subscription. Booting a space home did exactly this: connect, close,
-   * reconnect, before a single event had arrived.
-   *
-   * Deferring costs an idle socket for the grace period; closing early costs a
-   * reconnect *and* the events that fall in the gap.
-   */
   private maybeCloseRealtimeConnection(connection: RealtimeConnection): void {
     if (!this.isRealtimeConnectionIdle(connection)) return;
     if (connection.idleTimer !== null) return;
@@ -3584,11 +3235,6 @@ export class ApiClient {
     }, REALTIME_IDLE_GRACE_MS);
   }
 
-  /**
-   * Send subscription/state messages (subscribe, join, leave). Only sent when the
-   * socket is open; while connecting or reconnecting the state is replayed by
-   * resyncRealtimeConnection on the next open, so sending here would double up.
-   */
   private sendRealtimeState(
     connection: RealtimeConnection,
     data: Uint8Array<ArrayBuffer>,
@@ -3598,11 +3244,6 @@ export class ApiClient {
     }
   }
 
-  /**
-   * Send ephemeral messages (presence/yjs updates) that are not part of replayed
-   * state. Best-effort: sent immediately when open, otherwise once the socket
-   * opens. Guards against "WebSocket is already in CLOSING or CLOSED state".
-   */
   private sendRealtimeEphemeral(
     connection: RealtimeConnection,
     data: Uint8Array<ArrayBuffer>,
@@ -3618,11 +3259,6 @@ export class ApiClient {
     });
   }
 
-  /**
-   * A `Subscribe` frame carrying the connection's cursor. Every subscribe sends
-   * it, not just the one after a reconnect, so an incremental one cannot
-   * advance the position past envelopes the client has yet to hear about.
-   */
   private subscribeFrame(
     connection: RealtimeConnection,
     topics: RealtimeTopic[],
@@ -3716,11 +3352,6 @@ export class ApiClient {
     };
   }
 
-  /**
-   * Fails the joins still waiting on the room the server refused. Cleared like
-   * `onSynced`, so a frame for a room that already synced reaches nobody: losing
-   * access to a joined room is announced by `AccessChanged`, not by this.
-   */
   private failYjsRoomJoins(
     connection: RealtimeConnection,
     documentId: string,
@@ -3736,11 +3367,6 @@ export class ApiClient {
     }
   }
 
-  /**
-   * Whether the space's realtime socket is up right now. Callers waiting on a
-   * reply time themselves out, and a reconnect backoff runs up to 30s, which
-   * would otherwise be indistinguishable from a server that never answered.
-   */
   isRealtimeConnected(spaceId: string): boolean {
     const connection = this.realtimeConnections.get(spaceId);
     if (!connection || connection.closed) return false;
@@ -3773,7 +3399,6 @@ export class ApiClient {
     return this.subscribeToTopics(spaceId, [realtimeTopics.documentTree], callback);
   }
 
-  /** Fires whenever any workflow run in the space changes (created/progress/terminal). */
   subscribeToWorkflowRuns(
     spaceId: string,
     callback: (event: RealtimeEventMessage) => void,
@@ -3810,7 +3435,6 @@ export class ApiClient {
       ydocs = new Set();
       connection.yjsRooms.set(documentId, ydocs);
       ydocs.add(entry);
-      // First doc for this room — announce the join (replayed on reconnect).
       const payload = this.yjsJoinPayload(documentId, ydocs);
       entry.awaitingSyncRequest = payload.stateVector !== undefined;
       this.sendRealtimeState(connection, wsEncode(WsMsgType.YjsJoin, payload));
@@ -3867,11 +3491,6 @@ export class ApiClient {
     };
   }
 
-  /**
-   * Joins a canvas room. `joined` fires on every (re)join, after which the
-   * caller catches up and resends; frames sent while the socket is down are
-   * dropped, because the caller's resend buffer replays them.
-   */
   joinCanvasRoom(
     spaceId: string,
     documentId: string,
@@ -3909,7 +3528,6 @@ export class ApiClient {
     };
   }
 
-  /** A canvas load query, streamed as `application/vnd.vektor.canvas`. */
   async loadCanvas(
     spaceId: string,
     documentId: string,
@@ -3953,8 +3571,6 @@ export class ApiClient {
       user,
       state: initialState,
     };
-    // Remember the join so it can be replayed after a reconnect; its `state`
-    // is kept current by `update` below.
     connection.presenceJoinPayloads.set(
       presenceKey,
       joinPayload as PresenceJoinPayload<unknown>,

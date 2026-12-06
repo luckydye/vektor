@@ -2,11 +2,6 @@ import type { PromptResult } from "#runners/contract.ts";
 import { answerPermission } from "./policy.ts";
 import type { AdapterSession, SessionInit } from "./types.ts";
 
-/**
- * A client of an ACP agent over a line-delimited JSON-RPC pipe: an agent
- * subprocess's stdio, or the same through a VM's exec.
- */
-
 export type StdioTransport = {
   write(line: string): void;
   lines: AsyncIterable<string>;
@@ -142,7 +137,6 @@ const STOP_REASONS: Record<string, PromptResult> = {
   refusal: { stopReason: "error", error: "The agent refused the task." },
 };
 
-/** Opens a session on an ACP agent that is already running behind `transport`. */
 export async function openAcpSession(
   transport: StdioTransport,
   init: SessionInit,

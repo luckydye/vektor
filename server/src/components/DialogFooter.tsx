@@ -22,7 +22,6 @@ export function DialogFooter(props: Props) {
     { tone: "default" as const, layout: "split" as const },
     props,
   );
-  // Split fills the width of a phone sheet; on desktop both sit right-aligned.
   const fill = () =>
     `min-h-9 justify-center px-4 ${merged.layout === "split" ? "flex-1 md:flex-none md:min-w-24" : ""}`;
 

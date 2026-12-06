@@ -15,7 +15,6 @@ describe("inlineHtmlDiff", () => {
 
     expect(result).toContain('<del class="diff-del">dolor</del>');
     expect(result).toContain('<ins class="diff-ins">consectetur</ins>');
-    // Block structure is preserved and markers stay inside the paragraph.
     expect(result.startsWith("<p>Lorem ipsum ")).toBe(true);
     expect(result.endsWith(" sit amet.</p>")).toBe(true);
   });
@@ -38,7 +37,6 @@ describe("inlineHtmlDiff", () => {
     const result = inlineHtmlDiff(base, revision);
 
     expect(result).toContain('<del class="diff-del">First.</del>');
-    // <del> never wraps a block tag.
     expect(result).not.toContain('<del class="diff-del"><p>');
     expect(result).not.toContain("</p></del>");
     expect(result).toContain("<p>Second.</p>");
@@ -78,7 +76,6 @@ describe("inlineHtmlDiff", () => {
     expect(result).toContain(
       '<ins class="diff-ins-media"><img src="/new.jpg" alt="A"></ins>',
     );
-    // No longer two live, unmarked <img> tags side by side.
     expect(result).not.toContain(
       '<img src="/old.jpg" alt="A"><img src="/new.jpg" alt="A">',
     );
@@ -129,9 +126,6 @@ describe("inlineHtmlDiff", () => {
   });
 
   it("keeps markup balanced when a structural tag's attributes changed", () => {
-    // Task items are stored in two shapes (the editor's node view writes a
-    // `contenteditable` label, markdown import writes a plain one), so a
-    // revision can differ from its base by the label's attributes alone.
     const item = (label: string, extra: string) =>
       '<ul data-type="taskList"><li data-type="taskItem" data-checked="false">' +
       `<label${label}><input type="checkbox">${extra}</label>` +
@@ -141,8 +135,6 @@ describe("inlineHtmlDiff", () => {
 
     const result = inlineHtmlDiff(base, revision);
 
-    // Only one opening <label>: two of them would swallow the content div,
-    // which is a sibling, into the checkbox label.
     expect(result).toBe(revision);
   });
 
@@ -152,7 +144,6 @@ describe("inlineHtmlDiff", () => {
 
     const result = inlineHtmlDiff(base, revision);
 
-    // The joining space sits outside the marker so the highlight hugs the word.
     expect(result).toBe('<p>Lorem <ins class="diff-ins">ipsum</ins></p>');
   });
 });

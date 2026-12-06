@@ -64,11 +64,6 @@ export async function commandSpaceToken(
   process.stdout.write(`${databaseId}\tok\n`);
 }
 
-/**
- * Reclaim deleted spaces. Named, one space is purged whatever its retention
- * window says — the hard delete a data subject request needs; otherwise every
- * space whose window has passed is swept, the same work the server does hourly.
- */
 export async function commandSpacePurge(
   platform: Platform,
   spaceId?: string,
@@ -84,7 +79,6 @@ export async function commandSpacePurge(
   process.stdout.write(`${purged.length} space(s) purged\n`);
 }
 
-/** Migrate space databases up front, rather than on their first open. */
 export async function commandSpaceMigrate(
   platform: Platform,
   spaceId?: string,

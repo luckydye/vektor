@@ -1,9 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/agent-triggers/:triggerId
- *
- * DELETE: delete one of the caller's agent triggers
- */
-
 import {
   jsonResponse,
   notFoundResponse,
@@ -16,12 +10,6 @@ import { openSpaceStore } from "#db/client/store.ts";
 import { deleteAgentTrigger } from "#db/space/agentSchedules.ts";
 import { requireTriggerOwner } from "./agent-triggers.ts";
 
-/**
- * Delete an agent trigger
- *
- * @tag AI
- * @jobToken
- */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

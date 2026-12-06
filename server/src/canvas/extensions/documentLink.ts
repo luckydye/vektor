@@ -217,9 +217,6 @@ type DocumentLinkControllerOptions = {
   afterInsert?: () => void;
 };
 
-// Reactive view model resolved from the document-link preview controller and
-// handed to <canvas-document> via its `data` property.
-
 export const DOCUMENT_CANVAS_SERVICE = Symbol("canvas-document-service");
 
 export type DocumentCanvasService = ReturnType<typeof createDocumentLinkController> & {
@@ -232,13 +229,10 @@ function documentService(host: CanvasExtensionHost) {
   return host.service<DocumentCanvasService>(DOCUMENT_CANVAS_SERVICE);
 }
 
-// Card geometry from `<document-attachment>`: a 1px border, a header with
-// 10/12px padding, an optional 16:9 header image, and a body padded 12/14/16.
 const HEADER = 52;
 const BODY_PADDING = { top: 12, x: 14, bottom: 16 };
 const OPEN_BUTTON = 24;
 
-// Icon markup is parsed from source on every call; paints reuse one copy.
 let documentIcon: string | null = null;
 let openIcon: string | null = null;
 const DOCUMENT_ICON = () => (documentIcon ??= iconMarkup("document"));
@@ -452,8 +446,6 @@ function paintDocument(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintH
   );
 }
 
-// What a card-local point lands on in the body: a task checkbox, whose toggle
-// is replayed in the editor the click mounts, or a link.
 function bodyHit(
   shape: CanvasShape,
   host: CanvasExtensionHost,
@@ -481,8 +473,6 @@ function bodyHit(
 
 const bodyHtml = new Map<string, { status: string; type: string; html: string }>();
 
-// Sanitizing a document's HTML is costly, so it runs once per content, not per
-// paint. Workflow summaries are small and change with their run.
 function cachedBodyHtml(params: Parameters<typeof documentBodyHtml>[0]): string {
   if (params.workflow) return documentBodyHtml(params);
   const type = params.type ?? "";
@@ -497,7 +487,6 @@ function cachedBodyHtml(params: Parameters<typeof documentBodyHtml>[0]): string 
   return html;
 }
 
-// Hit tests only need the card's geometry, which colours do not change.
 const geometryOnly = { color: () => "#000", invalidate: () => {} };
 
 function openEditor(
@@ -513,8 +502,6 @@ function openEditor(
   if (!documents.canEdit() || documents.isRemote(shape)) return;
   if (documents.documentSpaceIdForShape(shape) !== host.spaceId) return;
   if (!documents.inlineEditable(shape)) return;
-  // The editor is a plain custom element, so its session is created here and
-  // torn down in `finish` — there is no unmount hook to do it.
   const collaboration = host.createCollaboration?.({ spaceId: host.spaceId, documentId });
   host.beginEdit({
     shapeId: shape.id,
@@ -593,7 +580,6 @@ export const CanvasDocumentLink = CanvasElement.create({
           if (address) void documentService(host).loadPreview(address);
         },
       },
-      // The open button navigates; a click anywhere else edits in place.
       click: (shape, host, hit) => {
         if (
           hit.event.shiftKey ||
@@ -728,7 +714,6 @@ function documentSpaceIdForShape(
   );
 }
 
-// Swaps the document segment of a document href, keeping origin and space path.
 function siblingDocumentHref(href: string, documentId: string): string {
   try {
     const base = new URL(href, window.location.origin);
@@ -748,8 +733,6 @@ export function documentAddressForShape(shape: CanvasShape): string | undefined 
   return parseVektorDocumentAddress(shapeDocumentAddress(shape))?.address;
 }
 
-// A document address (or bare URL) whose origin differs from this instance —
-// its content lives on another Vektor deployment and is fetched cross-origin.
 export function isRemoteDocumentAddress(
   address: string | undefined,
   currentOrigin: string,
@@ -780,8 +763,6 @@ function isRemoteDocumentUrl(
   }
 }
 
-// Fetches a document that lives on another Vektor origin, shaped like the
-// controller's fetchDocument result (its preview HTML sanitized for embedding).
 export async function fetchRemoteDocumentByAddress(
   ref: ParsedVektorDocumentAddress,
 ): Promise<LoadedDocumentPreviewSource> {
@@ -819,8 +800,6 @@ export async function fetchRemoteDocumentByAddress(
   };
 }
 
-// Parses a Vektor document URL (…/doc/<id> or …/<space-slug>/doc/<id>) into its
-// document id + space locator. Returns null for anything that isn't one.
 export function documentUrlPartsFromUrl(
   rawUrl: string,
   context: { currentOrigin: string; defaultSpaceId: string },
@@ -866,9 +845,6 @@ export function documentUrlPartsFromUrl(
   };
 }
 
-// Only plain rich-text documents can be edited inline on the canvas. Other
-// types render specialized previews, and readonly documents reject writes
-// server-side.
 function previewSupportsInlineEditing(
   preview: DocumentPreviewState | undefined,
 ): boolean {
@@ -999,9 +975,6 @@ export function createDocumentLinkController(options: DocumentLinkControllerOpti
     return cachedPreview(shape)?.content ?? "";
   }
 
-  // Refresh the cached preview after an inline editing session so the
-  // read-only card reflects what the editor last showed instead of the
-  // content fetched before the edit.
   function setPreviewContent(refInput: string | DocumentLinkReference, content: string) {
     const ref = normalizeDocumentReference(refInput);
     if (!ref) return;
@@ -1011,7 +984,6 @@ export function createDocumentLinkController(options: DocumentLinkControllerOpti
     setPreview(key, { ...existing, content });
   }
 
-  // Places a card on the canvas that links to another document by address.
   function insertDocumentLink(
     refInput: string | DocumentLinkReference,
     at: { x: number; y: number },
@@ -1048,7 +1020,6 @@ export function createDocumentLinkController(options: DocumentLinkControllerOpti
     shapeStatus,
     shapeType,
     shapeContent,
-    // Only plain rich-text docs with a loaded preview can be edited inline.
     inlineEditable: (shape: CanvasShape) =>
       previewSupportsInlineEditing(cachedPreview(shape)),
     setPreviewContent,

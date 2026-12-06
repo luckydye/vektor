@@ -9,13 +9,6 @@ import {
 import { config } from "#config";
 import { resolveConfig } from "./resolve.ts";
 
-/**
- * Stateless JSON-RPC 2.0 / MCP protocol layer. `handleMcpRequest` is the
- * transport-agnostic core: the CLI wraps it in a stdio, line-delimited loop
- * below, and `#api/routes/mcp.ts` wraps the same function in one HTTP request
- * per JSON-RPC message. Only the framing differs between the two.
- */
-
 const PROTOCOL_VERSION = "2026-07-28";
 const SUPPORTED_PROTOCOL_VERSIONS = [PROTOCOL_VERSION];
 const TOOL_LIST_CACHE_TTL_MS = 300_000;
@@ -36,8 +29,6 @@ export type JsonRpcRequest = {
 };
 
 type McpRequestState = {
-  // This tracks only work currently executing on the transport. It is not
-  // protocol session state and is discarded when the request completes.
   activeRequestIds: Set<JsonRpcId>;
   cancelledRequestIds: Set<JsonRpcId>;
 };
@@ -298,9 +289,7 @@ function handleCancelledNotification(
     ) {
       requestState.cancelledRequestIds.add(requestId);
     }
-  } catch {
-    // Notifications never receive responses, including malformed cancellations.
-  }
+  } catch {}
 }
 
 async function handleLine(
@@ -360,7 +349,6 @@ export async function commandMcp(): Promise<void> {
     accessToken: token,
     ...(config().CLI_JOB_TOKEN ? { jobToken: config().CLI_JOB_TOKEN } : {}),
     connectedProviders: [],
-    // This process runs beside the agent, on the same machine and files.
     localFiles: true,
   };
 

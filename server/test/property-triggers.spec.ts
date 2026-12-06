@@ -1,8 +1,3 @@
-/**
- * Trigger properties: a document property of type "trigger" starts a workflow
- * once its time has come, fired by the server's scheduler tick (every 30s).
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSessionApiRequest,
@@ -254,7 +249,6 @@ describe("Trigger properties - firing", () => {
       { method: "DELETE" },
     )).ok).toBe(true);
 
-    // Armed against a date far away, then pulled in by editing that date.
     const event = await createDocument({
       properties: {
         eventStart: { value: "2099-01-01T00:00:00Z", type: "date" },
@@ -265,7 +259,6 @@ describe("Trigger properties - firing", () => {
       },
     });
     const eventId = (await event.json()).document.id;
-    // Keep the anchor in the future after firing, with nonzero milliseconds.
     const anchor = new Date(Math.floor(Date.now() / 1000) * 1000 + 602_123).toISOString();
     expect((await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } })).status).toBe(200);
 
@@ -283,7 +276,6 @@ describe("Trigger properties - firing", () => {
     expect(fired).not.toContain(archivedId);
     expect(fired.filter((id) => id === fixedId)).toHaveLength(1);
     expect((await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } })).status).toBe(200);
-    // Give another scheduler tick time to expose an incorrectly re-armed trigger.
     await new Promise((resolve) => setTimeout(resolve, 35_000));
     expect((await triggeredDocumentIds()).filter((id) => id === eventId)).toHaveLength(1);
   }, 100_000);

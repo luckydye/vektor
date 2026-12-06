@@ -1,14 +1,3 @@
-/**
- * Tests for image transform + cache logic.
- *
- * Unit suite:  parseTransformParams, transformCacheKey — no server required.
- * Integration: full route — spins up an isolated server, uploads a real PNG,
- *              exercises resize / format-convert / upscale-guard / cache-hit.
- *
- * Run with:
- *   bun test test/transforms.spec.ts
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getNativeImage } from "#platform/bun/native.ts";
 import {
@@ -31,14 +20,10 @@ if (!native) {
   );
 }
 
-/** Read width/height/format from encoded image bytes. */
 function meta(buf: Buffer) {
   return native.metadata(buf);
 }
 
-// ---------------------------------------------------------------------------
-// Unit — withTransformParams
-// ---------------------------------------------------------------------------
 
 describe("withTransformParams", () => {
   const uploadUrl = "/api/v1/spaces/space_1/uploads/ab/abc123.jpg";
@@ -80,9 +65,6 @@ describe("withTransformParams", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Unit — parseTransformParams
-// ---------------------------------------------------------------------------
 
 describe("parseTransformParams", () => {
   it("returns null for non-image extensions", () => {
@@ -151,9 +133,6 @@ describe("parseTransformParams", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Unit — transformCacheKey
-// ---------------------------------------------------------------------------
 
 describe("transformCacheKey", () => {
   it("produces the expected key format", () => {
@@ -198,9 +177,6 @@ describe("transformCacheKey", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Integration — full route
-// ---------------------------------------------------------------------------
 
 const PORT = 7483;
 const BASE_URL = testBaseUrl(PORT);
@@ -209,7 +185,6 @@ const apiRequest = createApiRequest(BASE_URL);
 let serverProcess: TestServerProcess;
 let spaceId: string;
 
-/** A 100 × 200 solid-red PNG generated at test startup. */
 let testPngBuffer: Buffer;
 
 async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -221,7 +196,6 @@ async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-/** Upload a file and return its key. */
 async function uploadFile(
   sid: string,
   filename: string,
@@ -243,7 +217,6 @@ async function uploadFile(
 }
 
 beforeAll(async () => {
-  // Generate test image: 100 wide × 200 tall, solid red
   testPngBuffer = Buffer.from(native.encodeSolid(100, 200, 200, 50, 50, "png", 80));
 
   serverProcess = startTestServer(PORT, {
@@ -330,7 +303,6 @@ describe("image transforms — integration", () => {
 
     const buf = Buffer.from(await res.arrayBuffer());
     const m = meta(buf);
-    // Must not exceed original 100 × 200
     expect(m.width).toBeLessThanOrEqual(100);
     expect(m.height).toBeLessThanOrEqual(200);
   });
@@ -349,7 +321,6 @@ describe("image transforms — integration", () => {
   });
 
   it("serves a gif with correct Content-Type when no format conversion is requested", async () => {
-    // Generate a minimal 1x1 GIF
     const gifBuffer = Buffer.from(native.encodeSolid(1, 1, 0, 128, 0, "gif", 80));
     const gifKey = await uploadFile(spaceId, "tiny.gif", gifBuffer, "image/gif");
 

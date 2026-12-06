@@ -1,7 +1,3 @@
-// Lightweight timing for individual hot-path operations (yjs update/broadcast,
-// document persist, etc.). Aggregated per label as count + total duration and
-// exposed as labeled metrics in `#observability/metrics.ts`.
-
 interface OpStats {
   count: number;
   totalMs: number;
@@ -19,12 +15,10 @@ function recordOp(label: string, ms: number): void {
   }
 }
 
-/** Snapshot of per-label operation timing, for `/metrics`. */
 export function getOpStats(): Array<{ label: string; count: number; totalMs: number }> {
   return Array.from(opStats.entries(), ([label, stats]) => ({ label, ...stats }));
 }
 
-/** Times an async operation and records it under `label`. */
 export async function traced<T>(label: string, fn: () => Promise<T>): Promise<T> {
   const start = performance.now();
   try {
@@ -34,7 +28,6 @@ export async function traced<T>(label: string, fn: () => Promise<T>): Promise<T>
   }
 }
 
-/** Times a synchronous operation and records it under `label`. */
 export function tracedSync<T>(label: string, fn: () => T): T {
   const start = performance.now();
   try {

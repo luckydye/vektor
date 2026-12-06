@@ -23,11 +23,9 @@ interface Props {
   documentId: string;
   documentSlug: string;
   spaceId: string;
-  /** Draw only the site's rendered page, without the file browser around it. */
   previewOnly?: boolean;
 }
 
-/** What every request in this view needs to name a revision of a repository. */
 interface RepoRef {
   spaceId: string;
   documentId: string;
@@ -41,17 +39,12 @@ function formatSize(bytes: number | null): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/**
- * Prism's name for a file, from its extension — or from the whole name for the
- * files that carry their language there instead (`Dockerfile`, `Makefile`).
- */
 function languageFor(path: string): string | null {
   const name = path.split("/").pop() ?? "";
   const dot = name.lastIndexOf(".");
   return normalizeLanguage(dot > 0 ? name.slice(dot + 1) : name);
 }
 
-/** Extensions a browser can draw; anything else stays a download. */
 const VIEWABLE_IMAGES = new Set([
   "png",
   "jpg",
@@ -77,23 +70,13 @@ function isHtml(path: string): boolean {
   return /\.html?$/i.test(path);
 }
 
-/** The page a repository opens on as a website. */
 const SITE_ENTRY = "index.html";
 
-/**
- * Copy `text`, falling back to a selection-based copy.
- *
- * `navigator.clipboard` rejects in more situations than are worth enumerating —
- * a denied permission, a window that does not have focus — and the older path
- * still works in those, because it runs inside the click that asked for it.
- */
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
-  } catch {
-    // Fall through to the selection-based path rather than failing silently.
-  }
+  } catch {}
 
   const field = document.createElement("textarea");
   field.value = text;
@@ -112,13 +95,6 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/**
- * The shape of a loaded tree, before it is known.
- *
- * Not a spinner in empty space: a listing arrives after a request that may have
- * to materialize a cache, and rendering nothing until then leaves the pane
- * collapsed and then jumps it open.
- */
 function TreeSkeleton() {
   return (
     <div class="flex flex-col gap-2 p-2">
@@ -136,7 +112,6 @@ function TreeSkeleton() {
 
 interface LevelProps {
   repo: RepoRef;
-  /** Directory this level lists; the empty string is the repository root. */
   path: string;
   depth: number;
   filter: string;
@@ -146,13 +121,6 @@ interface LevelProps {
   onSelect: (entry: GitTreeEntry) => void;
 }
 
-/**
- * One directory of the tree, and the directories opened beneath it.
- *
- * Recursive rather than flattened, so a folder's children are only fetched once
- * it is opened — a deep repository costs one request per directory the reader
- * actually looks in.
- */
 function TreeLevel(props: LevelProps) {
   const level = useQuery({
     queryKey: () => [
@@ -172,8 +140,6 @@ function TreeLevel(props: LevelProps) {
     enabled: () => !isServer && props.repo.branch !== "",
   });
 
-  // The filter matches names at every level that is open. A folder survives it
-  // while expanded, so a match found by digging does not vanish underneath.
   const visible = createMemo(() => {
     const entries = level.data() ?? [];
     const needle = props.filter.trim().toLowerCase();
@@ -199,8 +165,7 @@ function TreeLevel(props: LevelProps) {
                 entry.type === "tree" ? props.onToggle(entry.path) : props.onSelect(entry)
               }
             >
-              {/* A file has no chevron, but it keeps the slot so names line up
-                  in one column whatever their kind. */}
+              {}
               <Icon
                 name={
                   entry.type === "tree" && props.expanded().has(entry.path)
@@ -230,13 +195,6 @@ function TreeLevel(props: LevelProps) {
   );
 }
 
-/**
- * A repository document: its files, the commit that last touched them, and the
- * URL to clone it from.
- *
- * Reads go through the same document guard as anything else in the space, so
- * this shows exactly what a clone with the same credentials would.
- */
 export function RepositoryView(props: Props) {
   const { currentSpace } = useSpace();
   const locale = useLocale();
@@ -244,12 +202,8 @@ export function RepositoryView(props: Props) {
   const [expanded, setExpanded] = createSignal(new Set<string>());
   const [selected, setSelected] = createSignal("");
   const [filter, setFilter] = createSignal("");
-  // Open by default, and closed on a narrow window — decided in `onMount`
-  // rather than at first render, so the server and the client agree on what
-  // they drew.
   const [treeOpen, setTreeOpen] = createSignal(true);
   const [copyState, setCopyState] = createSignal<"idle" | "copied" | "failed">("idle");
-  /** An HTML file shows as the page it renders unless its source is asked for. */
   const [showSource, setShowSource] = createSignal(false);
 
   useRepositoryUpdates(
@@ -257,18 +211,6 @@ export function RepositoryView(props: Props) {
     () => props.documentId,
   );
 
-  /**
-   * Everything here goes through the shared query cache.
-   *
-   * The document body is unmounted and remounted while a page loads, which is
-   * invisible for a view whose content came with the document — and very
-   * visible for one that re-runs its requests and shows a skeleton until they
-   * land. Cached by key, a remount paints the previous answer at once.
-   *
-   * None of it runs during server rendering either: reading a repository means
-   * materializing its cache from object storage, which is not work a page load
-   * should wait on.
-   */
   const overview = useQuery({
     queryKey: () => ["git", props.spaceId, props.documentId, "overview"],
     queryFn: () => api.git.overview(props.spaceId, props.documentId),
@@ -281,7 +223,6 @@ export function RepositoryView(props: Props) {
     branch: overview.data()?.branch ?? "",
   }));
 
-  /** The root listing, which also decides whether there is a README to open. */
   const root = useQuery({
     queryKey: () => ["git", props.spaceId, props.documentId, "node", repo().branch, ""],
     queryFn: async () => {
@@ -303,12 +244,10 @@ export function RepositoryView(props: Props) {
     ),
   );
 
-  /** The file being read: whatever is selected, else the site's entry page, else the README. */
   const openPath = createMemo(
     () => selected() || (siteEntry()?.path ?? readmeEntry()?.path ?? ""),
   );
 
-  /** Where the branch's files are served as a website, pinned to its head commit. */
   const preview = useQuery({
     queryKey: () => ["git", props.spaceId, props.documentId, "preview", repo().branch],
     queryFn: () => api.git.preview(props.spaceId, props.documentId, repo().branch),
@@ -351,17 +290,9 @@ export function RepositoryView(props: Props) {
     },
     enabled: () =>
       !isServer && !props.previewOnly && repo().branch !== "" && openPath() !== "",
-    // The file on screen stays while the next one loads, so picking a file never
-    // empties the pane.
     placeholderData: (previous) => previous,
   });
 
-  /**
-   * The file's markup, once Prism has the grammar for it.
-   *
-   * Highlighting cannot be synchronous — grammars are loaded on demand — so the
-   * pane renders plain text first and swaps in tokens when they arrive.
-   */
   const [highlighted, setHighlighted] = createSignal<string | null>(null);
   createEffect(() => {
     const text = content.data()?.text ?? null;
@@ -370,19 +301,11 @@ export function RepositoryView(props: Props) {
     if (!text || !language) return;
 
     void ensureLanguage(language).then(() => {
-      // A larger file may still be loading; only the current one may paint.
       if (content.data()?.text !== text) return;
       setHighlighted(highlightToHtml(text, language));
     });
   });
 
-  /**
-   * The bytes of the open file, straight from the API.
-   *
-   * An image is fetched by the browser rather than carried through JSON: the
-   * endpoint sends it with its real content type and the same hardening
-   * uploads get, so nothing here has to decode or re-encode it.
-   */
   const rawUrl = createMemo(() => {
     const params = new URLSearchParams({
       view: "raw",
@@ -392,8 +315,6 @@ export function RepositoryView(props: Props) {
     return `/api/v1/spaces/${props.spaceId}/documents/${props.documentId}/git?${params}`;
   });
 
-  // The origin is a signal because there is no window during server
-  // rendering, and a memo over a direct read would cache that emptiness.
   const [origin, setOrigin] = createSignal("");
   onMount(() => setOrigin(window.location.origin));
   const cloneUrl = createMemo(
@@ -405,22 +326,12 @@ export function RepositoryView(props: Props) {
     setTimeout(() => setCopyState("idle"), 2000);
   }
 
-  /**
-   * The height that reaches from the panes down to the bottom of the viewport.
-   *
-   * `position: sticky` cannot do this: an ancestor of the document body has
-   * `overflow-x: auto`, which makes that element the scrollport a sticky child
-   * would stick to — while the document is what actually scrolls. Sizing the
-   * panes to the viewport instead lets each of them scroll on its own, so the
-   * tree stays put however long the file beside it is.
-   */
   let panes: HTMLDivElement | undefined;
   const [panesHeight, setPanesHeight] = createSignal("32rem");
   onMount(() => {
     const update = () => {
       if (!panes) return;
       const top = panes.getBoundingClientRect().top;
-      // A small margin below, so the border is not flush with the window edge.
       setPanesHeight(`${Math.max(320, window.innerHeight - top - 8)}px`);
     };
     update();
@@ -437,9 +348,6 @@ export function RepositoryView(props: Props) {
     });
   }
 
-  // A docked preview is the page the bot is building, not a way to browse the
-  // repository that holds it: the file tree and commit chrome would take the
-  // room the page needs.
   if (props.previewOnly) {
     return (
       <Show
@@ -463,16 +371,10 @@ export function RepositoryView(props: Props) {
   }
 
   return (
-    // No card around this and no repository name: the document page already
-    // draws both, and repeating them boxes the view inside a page that is
-    // itself the box.
     <div class="flex w-full min-w-0 flex-col">
-      {/* Clear of the properties above, and clear of the tabs below: this line
-          belongs to neither. */}
+      {}
       <div class="mt-4xs mb-2xs flex flex-col gap-2">
-        {/* Sized against the database view's tab bar: the same 36px row and
-            label type, so a document's header reads at one scale whatever it
-            holds. */}
+        {}
         <div class="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-2 text-label text-neutral-500">
           <span class="flex h-8 items-center rounded-md bg-neutral-500/10 px-2.5">
             {overview.data()?.branch ?? "main"}
@@ -490,8 +392,7 @@ export function RepositoryView(props: Props) {
             )}
           </Show>
 
-          {/* One control rather than a field with a button inside it: nesting
-              two focusable boxes gives two borders and two focus rings. */}
+          {}
           <button
             type="button"
             class="group ml-auto flex h-9 min-w-0 items-center gap-2 rounded-md border border-neutral-500/15 pr-2.5 pl-3 transition-colors hover:bg-neutral-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
@@ -506,8 +407,7 @@ export function RepositoryView(props: Props) {
             <code class="min-w-0 max-w-[22rem] truncate font-mono text-label text-neutral-500">
               {cloneUrl()}
             </code>
-            {/* A fixed box: these icons have different intrinsic sizes, and
-                without it the button resizes as the state changes. */}
+            {}
             <Icon
               name={
                 copyState() === "copied"
@@ -543,9 +443,7 @@ export function RepositoryView(props: Props) {
           style={{ height: panesHeight() }}
         >
           <Show when={treeOpen()}>
-            {/* Ordered rather than reordered: the tree sits to the right of
-                the file, but stays first in the DOM so a reader meets the
-                navigation before the thing it navigates. */}
+            {}
             <div class="order-2 flex w-64 shrink-0 flex-col border-neutral-500/15 border-l">
               <div class="flex h-11 shrink-0 items-center border-neutral-500/15 border-b px-2">
                 <input
@@ -600,8 +498,6 @@ export function RepositoryView(props: Props) {
                 <iframe
                   src={url()}
                   title={openPath()}
-                  // The response is sandboxed by its CSP as well; this keeps a
-                  // page that is somehow served without it off this origin too.
                   sandbox="allow-scripts allow-forms allow-popups"
                   class="min-h-0 w-full flex-1 bg-white"
                 />
@@ -639,8 +535,6 @@ export function RepositoryView(props: Props) {
                           <img
                             src={rawUrl()}
                             alt={openPath()}
-                            // Checkered behind it, so a transparent image reads
-                            // as transparent rather than as white.
                             class="max-h-full max-w-full rounded border border-neutral-500/15 bg-[length:16px_16px] bg-[repeating-conic-gradient(theme(colors.neutral.500/10)_0_25%,transparent_0_50%)] object-contain"
                           />
                         </div>
@@ -655,16 +549,13 @@ export function RepositoryView(props: Props) {
                             when={highlighted()}
                             fallback={<code>{blob().text}</code>}
                           >
-                            {/* Prism's own token spans, over text this view
-                                fetched — not markup from the repository. */}
+                            {}
                             {(html) => <code innerHTML={html()} />}
                           </Show>
                         </pre>
                       }
                     >
                       {(html) => (
-                        // Sanitized by `renderMessageMarkdown`: a README is
-                        // untrusted content from whoever pushed it.
                         <div class="markdown-content readme-content" innerHTML={html()} />
                       )}
                     </Show>

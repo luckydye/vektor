@@ -30,10 +30,8 @@ export function UserProfile() {
     return resolved ? { ...resolved, appearance: appearance() } : undefined;
   });
 
-  /** The open preferences section; null shows the menu. */
   const [openSection, setOpenSection] = createSignal<PreferencesSection | null>(null);
   const isPreferencesOpen = () => openSection() !== null;
-  // Kept once shown, so returning to the menu does not drop loaded state.
   const [shownSection, setShownSection] = createSignal<PreferencesSection | null>(null);
   createComputed(() => {
     const section = openSection();
@@ -46,8 +44,6 @@ export function UserProfile() {
         ? "w-[400px] max-w-[calc(100vw-2rem)]"
         : "w-[620px] max-w-[calc(100vw-2rem)]";
 
-  // The client reports a failed sign-out as a value, not a throw; reloading
-  // regardless would look like signing out silently did nothing.
   async function handleLogout(event: MouseEvent) {
     const { data, error } = await authClient.signOut();
     if (error) {
@@ -57,8 +53,6 @@ export function UserProfile() {
     (event.target as Element | null)?.dispatchEvent(
       new CustomEvent("exit", { bubbles: true }),
     );
-    // Under headless auth the issuer's own session has to end too, or the next
-    // page would sign straight back in through it.
     const issuerLogout = data && "url" in data ? String(data.url) : undefined;
     if (issuerLogout) {
       window.location.assign(issuerLogout);
@@ -67,10 +61,6 @@ export function UserProfile() {
     window.location.reload();
   }
 
-  // The integration callback redirects back here with its result in the query.
-  // The preferences popover is closed after that reload, so the result is
-  // reported as a toast, and dropped from the address so a reload does not
-  // repeat it.
   onMount(() => {
     const url = new URL(window.location.href);
     const integration = url.searchParams.get("integration");
@@ -92,7 +82,7 @@ export function UserProfile() {
 
   return (
     <a-popover-trigger class="group relative z-10 block max-md:w-full">
-      {/* On mobile the avatar heads a full-width row, as a native account cell does. */}
+      {}
       <button
         slot="trigger"
         type="button"
@@ -108,7 +98,7 @@ export function UserProfile() {
         />
       </button>
 
-      {/* A bottom sheet on phones, via `.popover-sheet`; the panel's own frame steps aside there. */}
+      {}
       <a-popover
         class="group popover-sheet"
         placements="top-start"
@@ -141,7 +131,7 @@ export function UserProfile() {
                   <Icon class="h-4 w-4 flex-none" name="source-code" />
                   <span>{t("Source")}</span>
                 </a>
-                {/* No-auth mode signs every request in as the local user, so there is no session to end. */}
+                {}
                 <Show when={!isNoAuthMode()}>
                   <button
                     type="button"

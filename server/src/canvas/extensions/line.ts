@@ -13,7 +13,12 @@ import {
   lineLabelCenter,
   resolveLine,
 } from "#canvas/render/shapeGeometry.ts";
-import { drawTextField, drawTextLayout, lineLayout, middlePlacement } from "#canvas/render/text.ts";
+import {
+  drawTextField,
+  drawTextLayout,
+  lineLayout,
+  middlePlacement,
+} from "#canvas/render/text.ts";
 import type { TextStyle } from "#canvas/render/textLayout.ts";
 import { polygonBounds, strokePath } from "#canvas/render/vector.ts";
 import { type CanvasGpu, parseColor } from "#canvas/render/webgl.ts";
@@ -29,7 +34,6 @@ import { CanvasElement, CanvasTool } from "#canvas/runtime/extensionApi.ts";
 import { iconMarkup } from "#components/Icon.tsx";
 import { STROKE_COLORS } from "#canvas/extensions/geo.ts";
 
-/** Screen pixels around the path, and around each end, that still hit it. */
 const HIT_SLOP = 6;
 const END_SLOP = 9;
 const LABEL_WIDTH = 240;
@@ -53,16 +57,27 @@ function paintLine(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpe
   const color = parseColor(style.color);
   const { points, start, end } = geometry(shape);
   const tolerance = 0.25 / helpers.scale;
-  const heads = [lineHead(style.start, start, style.width), lineHead(style.end, end, style.width)];
-  const stroke = (lines: { points: CanvasPoint[]; closed: boolean }[], pattern: [number, number] | null) =>
-    fillPath(gpu, strokePath(lines, { width: style.width, join: "round", pattern, tolerance }), color);
+  const heads = [
+    lineHead(style.start, start, style.width),
+    lineHead(style.end, end, style.width),
+  ];
+  const stroke = (
+    lines: { points: CanvasPoint[]; closed: boolean }[],
+    pattern: [number, number] | null,
+  ) =>
+    fillPath(
+      gpu,
+      strokePath(lines, { width: style.width, join: "round", pattern, tolerance }),
+      color,
+    );
   stroke(
     [{ points: insetPolyline(points, heads[0].inset, heads[1].inset), closed: false }],
     dashPattern(style.dash, style.width),
   );
-  // Heads stay solid whatever the line's dash.
   stroke(
-    heads.flatMap((head) => (head.stroke ? [{ points: head.stroke, closed: false }] : [])),
+    heads.flatMap((head) =>
+      head.stroke ? [{ points: head.stroke, closed: false }] : [],
+    ),
     null,
   );
   for (const head of heads) {
@@ -73,73 +88,132 @@ function paintLine(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpe
   const edit = helpers.textEdit(shape.id);
   if (!text && !edit) return;
   const textColor = helpers.color("--canvas-text");
-  const measured = lineLayout(text || " ", labelStyle(shape, textColor), helpers.invalidate, LABEL_WIDTH);
-  const mid = lineLabelCenter(points, lineStyle(shape.data).labelAt, measured ?? { width: 0, height: 0 });
-  const at = { x: mid.x * helpers.scale + helpers.dx, y: mid.y * helpers.scale + helpers.dy };
+  const measured = lineLayout(
+    text || " ",
+    labelStyle(shape, textColor),
+    helpers.invalidate,
+    LABEL_WIDTH,
+  );
+  const mid = lineLabelCenter(
+    points,
+    lineStyle(shape.data).labelAt,
+    measured ?? { width: 0, height: 0 },
+  );
+  const at = {
+    x: mid.x * helpers.scale + helpers.dx,
+    y: mid.y * helpers.scale + helpers.dy,
+  };
   if (edit) {
-    const style = { ...labelStyle(shape, textColor), size: lineStyle(shape.data).fontSize * helpers.scale };
+    const style = {
+      ...labelStyle(shape, textColor),
+      size: lineStyle(shape.data).fontSize * helpers.scale,
+    };
     const width = lineLayout(edit.value || " ", style, helpers.invalidate)?.width ?? 0;
     drawTextField(gpu, edit, style, { x: at.x - width / 2, y: at.y }, helpers.invalidate);
     return;
   }
-  const layout = lineLayout(text, labelStyle(shape, textColor), helpers.invalidate, LABEL_WIDTH);
+  const layout = lineLayout(
+    text,
+    labelStyle(shape, textColor),
+    helpers.invalidate,
+    LABEL_WIDTH,
+  );
   if (!layout) return;
   const pad = 4 * helpers.scale;
   const width = layout.width * helpers.scale;
   const height = layout.height * helpers.scale;
-  drawRoundedRect(gpu, rectQuad(at.x - width / 2 - pad, at.y - height / 2 - pad / 2, width + pad * 2, height + pad), {
-    radius: 4 * helpers.scale,
-    fill: parseColor(helpers.color("--canvas-bg")),
-  });
-  drawTextLayout(gpu, layout, middlePlacement(layout, { x: at.x - width / 2, y: at.y }, helpers.scale));
+  drawRoundedRect(
+    gpu,
+    rectQuad(
+      at.x - width / 2 - pad,
+      at.y - height / 2 - pad / 2,
+      width + pad * 2,
+      height + pad,
+    ),
+    {
+      radius: 4 * helpers.scale,
+      fill: parseColor(helpers.color("--canvas-bg")),
+    },
+  );
+  drawTextLayout(
+    gpu,
+    layout,
+    middlePlacement(layout, { x: at.x - width / 2, y: at.y }, helpers.scale),
+  );
 }
 
-function hitTestLine(shape: CanvasShape, world: CanvasPoint, helpers: CanvasHitTestHelpers) {
+function hitTestLine(
+  shape: CanvasShape,
+  world: CanvasPoint,
+  helpers: CanvasHitTestHelpers,
+) {
   const { points } = geometry(shape);
   const screen = helpers.worldToScreen(world);
   const onScreen = points.map(helpers.worldToScreen);
-  const near = (point: CanvasPoint) => Math.hypot(point.x - screen.x, point.y - screen.y) <= END_SLOP;
+  const near = (point: CanvasPoint) =>
+    Math.hypot(point.x - screen.x, point.y - screen.y) <= END_SLOP;
   if (near(onScreen[0])) return "start";
   if (near(onScreen[onScreen.length - 1])) return "end";
-  const scale = helpers.worldToScreen({ x: 1, y: 0 }).x - helpers.worldToScreen({ x: 0, y: 0 }).x;
+  const scale =
+    helpers.worldToScreen({ x: 1, y: 0 }).x - helpers.worldToScreen({ x: 0, y: 0 }).x;
   const slop = HIT_SLOP + (lineStyle(shape.data).width * scale) / 2;
   if (distanceToPolyline(screen, onScreen) <= slop) return "body";
-  const label = lineLayout(labelText(shape), labelStyle(shape, "#000"), () => {}, LABEL_WIDTH);
+  const label = lineLayout(
+    labelText(shape),
+    labelStyle(shape, "#000"),
+    () => {},
+    LABEL_WIDTH,
+  );
   if (label && labelText(shape)) {
-    const mid = helpers.worldToScreen(lineLabelCenter(points, lineStyle(shape.data).labelAt, label));
+    const mid = helpers.worldToScreen(
+      lineLabelCenter(points, lineStyle(shape.data).labelAt, label),
+    );
     const half = { x: (label.width / 2 + 4) * scale, y: (label.height / 2 + 2) * scale };
-    if (Math.abs(mid.x - screen.x) <= half.x && Math.abs(mid.y - screen.y) <= half.y) return "body";
+    if (Math.abs(mid.x - screen.x) <= half.x && Math.abs(mid.y - screen.y) <= half.y)
+      return "body";
   }
   return null;
 }
 
-/**
- * Where an end lands for a pointer at `at`: attached to the shape under it,
- * else free. `other` is the shape the far end holds, which this end may not share.
- */
-function endAt(host: CanvasExtensionHost, id: string, at: CanvasPoint, other?: string): LineEnd {
+function endAt(
+  host: CanvasExtensionHost,
+  id: string,
+  at: CanvasPoint,
+  other?: string,
+): LineEnd {
   const target = host.shapeAt(at, id);
   host.setTargetHighlight(target && target.id !== other ? target.id : null);
   if (!target || target.id === other) return { x: at.x, y: at.y };
   return { x: at.x, y: at.y, shape: target.id };
 }
 
-function dragEnd(shape: CanvasShape, host: CanvasExtensionHost, which: "start" | "end"): CanvasPointerGestureHandlers {
+function dragEnd(
+  shape: CanvasShape,
+  host: CanvasExtensionHost,
+  which: "start" | "end",
+): CanvasPointerGestureHandlers {
   const otherKey = which === "start" ? "end" : "start";
   const other = lineEnd(shape.data[otherKey]).shape;
   const finish = () => host.setTargetHighlight(null);
   return {
-    onMove: ({ world }) => host.updateData(shape.id, { [which]: endAt(host, shape.id, world, other) }),
+    onMove: ({ world }) =>
+      host.updateData(shape.id, { [which]: endAt(host, shape.id, world, other) }),
     onEnd: finish,
     onCancel: finish,
   };
 }
 
-/** The line's ends as stored, but moved to where they are drawn, so a free end never jumps. */
 function settledEnds(shape: CanvasShape) {
   const { points } = geometry(shape);
-  const settle = (value: unknown, at: CanvasPoint): LineEnd => ({ ...lineEnd(value), x: at.x, y: at.y });
-  return { start: settle(shape.data.start, points[0]), end: settle(shape.data.end, points[points.length - 1]) };
+  const settle = (value: unknown, at: CanvasPoint): LineEnd => ({
+    ...lineEnd(value),
+    x: at.x,
+    y: at.y,
+  });
+  return {
+    start: settle(shape.data.start, points[0]),
+    end: settle(shape.data.end, points[points.length - 1]),
+  };
 }
 
 export const CanvasLine = CanvasElement.create({
@@ -175,8 +249,14 @@ export const CanvasLine = CanvasElement.create({
 
   addBehavior() {
     return {
-      transform: { move: true, resize: "box" as const, rotate: false, handles: "none" as const },
-      press: (_shape, region) => (region === "start" || region === "end" ? "grab" : "drag"),
+      transform: {
+        move: true,
+        resize: "box" as const,
+        rotate: false,
+        handles: "none" as const,
+      },
+      press: (_shape, region) =>
+        region === "start" || region === "end" ? "grab" : "drag",
       resolve: (shape, lookup) => {
         const resolved = resolveLine(shape.data, lookup, 0.5);
         const style = lineStyle(shape.data);
@@ -194,7 +274,6 @@ export const CanvasLine = CanvasElement.create({
           derived: { geometry: resolved },
         };
       },
-      // An end attached to something not copied with it lets go where it is drawn.
       rebind: (shape, copies) => {
         const ends = settledEnds(shape);
         const follow = (end: LineEnd) => {
@@ -203,7 +282,6 @@ export const CanvasLine = CanvasElement.create({
         };
         return { start: follow(ends.start), end: follow(ends.end) };
       },
-      // Only free ends move: an attached end follows its shape.
       reshape: (shape, map) => {
         const ends = settledEnds(shape);
         const move = (end: LineEnd) => (end.shape ? end : { ...end, ...map(end) });
@@ -218,7 +296,8 @@ export const CanvasLine = CanvasElement.create({
 
   addEvents() {
     return {
-      grab: (shape, host, region) => dragEnd(shape, host, region === "start" ? "start" : "end"),
+      grab: (shape, host, region) =>
+        dragEnd(shape, host, region === "start" ? "start" : "end"),
       doubleClick: (shape, host) =>
         host.editText({
           shapeId: shape.id,
@@ -300,10 +379,6 @@ export const CanvasLine = CanvasElement.create({
   },
 });
 
-/**
- * Draws a line by dragging from one end to the other; an end let go over a
- * shape attaches to it. A click without a drag places a short arrow.
- */
 export const LineTool = CanvasTool.create({
   name: "line",
   shortcut: "A",

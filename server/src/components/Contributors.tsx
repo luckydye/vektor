@@ -50,10 +50,6 @@ export function Contributors(props: Props) {
   const collaboration = useActiveCollaboration();
   const { contributors } = useContributors(() => props.documentId);
 
-  // Presence is republished on every caret move, carrying a rebuilt profile
-  // for every participant. This list shows who is here, not where their caret
-  // is, so it recomputes only when the roster itself changes — otherwise `For`
-  // sees new objects and recreates every avatar, which reads as a flicker.
   const presentUsers = createMemo<PresentUser[]>(
     () =>
       (collaboration()?.roomPresenceProfiles() ?? []).map((profile) => ({

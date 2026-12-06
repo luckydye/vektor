@@ -1,7 +1,3 @@
-/**
- * Strokes as snapshot items: the plain shape objects flatten to and from (see
- * `#canvas/document/format/object.ts`), where their points pack into bytes.
- */
 import {
   FREEHAND_STYLE,
   type FreehandPoint,
@@ -40,7 +36,6 @@ export function strokeToItem(stroke: CanvasStrokeSnapshot): Record<string, unkno
     ...(stroke.authorId ? { authorId: stroke.authorId } : {}),
     ...(stroke.locked ? { locked: true } : {}),
     updatedAt: stroke.updatedAt,
-    // Strokes stack by their last edit.
     z: stroke.updatedAt,
   };
 }
@@ -57,7 +52,6 @@ export function toCanvasStroke(
     ? pointsValue.filter(isStoredPoint).map((point) => ({
         x: point.x,
         y: point.y,
-        // @deprecated Stamped shapes used to store points without a width.
         width: point.width ?? style.width,
       }))
     : [];

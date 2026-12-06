@@ -2,10 +2,6 @@ import { getOpenCodeSessionHeaders } from "./openaiCompatible.ts";
 import type { ChatMessage } from "./types.ts";
 import { type PartialToolCall, parseSSE } from "./utils.ts";
 
-/**
- * Zen exposes Claude models through an Anthropic-compatible endpoint. Keeping
- * those requests on this wire format is especially important for image blocks.
- */
 export type AnthropicCompatibleProvider = {
   provider: "anthropic" | "opencode-zen" | "opencode-go";
   apiKey: string;
@@ -22,13 +18,6 @@ function getAnthropicMessagesUrl(provider: AnthropicCompatibleProvider): string 
   return "https://api.anthropic.com/v1/messages";
 }
 
-/**
- * Anthropic automatically advances this breakpoint as a conversation grows.
- * That lets consecutive agent/tool calls reuse the stable instructions, tool
- * definitions, and prior turns without coupling our message conversion to a
- * particular conversation shape. OpenCode Zen is Anthropic-compatible, but
- * does not document support for this Anthropic API feature.
- */
 function withAnthropicPromptCaching(
   body: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -121,14 +110,6 @@ type OpenAIMessage = {
   tool_calls?: unknown[];
 };
 
-/**
- * Anthropic requires an explicit output cap, and it bounds thinking plus the
- * visible answer together — on models that think by default, a tight cap is
- * spent reasoning and the answer arrives clipped mid-sentence. Callers that
- * know their own ceiling may raise or lower it; this default is generous
- * enough for long single-shot answers. Current models allow 128k (64k on
- * Haiku 4.5), so it stays well inside every model this proxy can reach.
- */
 const DEFAULT_MAX_TOKENS = 32_000;
 
 function resolveMaxTokens(body: Record<string, unknown>): number {
@@ -138,11 +119,6 @@ function resolveMaxTokens(body: Record<string, unknown>): number {
     : DEFAULT_MAX_TOKENS;
 }
 
-/**
- * OpenAI callers detect a clipped answer via `finish_reason: "length"`. Mapping
- * every non-tool stop reason to "stop" makes hitting `max_tokens` look like a
- * complete response, which is indistinguishable from success downstream.
- */
 export function toOpenAIFinishReason(stopReason: string | undefined): string {
   if (stopReason === "tool_use") return "tool_calls";
   if (stopReason === "max_tokens") return "length";
@@ -220,11 +196,6 @@ export function toAnthropicRequestBody(
     messages: anthropicMessages,
     stream: body.stream ?? false,
   };
-  // This builds a fresh body, so anything not copied across is silently dropped.
-  // `output_config.effort` is the lever for how much of max_tokens goes to
-  // reasoning rather than the answer, and `thinking` turns it off outright.
-  // Forwarded only when asked for: models reject these at different tiers, so a
-  // default here would break spaces on models that predate them.
   if (body.output_config) result.output_config = body.output_config;
   if (body.thinking) result.thinking = body.thinking;
   if (systemParts.length) result.system = systemParts.join("\n\n");
@@ -239,7 +210,6 @@ export function toAnthropicRequestBody(
 
 export async function callAnthropic(options: {
   provider: AnthropicCompatibleProvider;
-  /** Identifies the conversation to providers that route by it. */
   sessionId?: string;
   messages: ChatMessage[];
   tools: unknown[];
@@ -377,9 +347,6 @@ export async function proxyToAnthropic(
       stop_reason: string;
       usage?: { input_tokens?: number; output_tokens?: number };
     };
-    // Thinking blocks are dropped here, but their tokens still counted against
-    // max_tokens — so `output_tokens` is the only way a caller can tell a short
-    // answer apart from a long one whose budget went to reasoning.
     const textContent = data.content
       .filter((b) => b.type === "text")
       .map((b) => b.text ?? "")
@@ -420,7 +387,6 @@ export async function proxyToAnthropic(
     });
   }
 
-  // Streaming: convert Anthropic SSE → OpenAI SSE
   const encoder = new TextEncoder();
   const id = `chatcmpl_${crypto.randomUUID()}`;
   const created = Math.floor(Date.now() / 1000);

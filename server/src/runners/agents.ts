@@ -5,23 +5,11 @@ import type { Platform } from "#platform/platform.ts";
 import type { PromptResult } from "./contract.ts";
 import { agentRunners, callbackOrigin, type Runner, startRun } from "./runners.ts";
 
-/**
- * Agent sessions on runners: chats whose agent runs on a node or an HTTP
- * runner that offers agents. Each prompt is an `agent` run; its `updates`
- * calls stream the agent's ACP session updates, and its `result` call ends the
- * turn. The session lives here, between turns, until it is closed
- * (`agent.close`).
- */
-
-/** How long a finished session stays readable. */
 const FINISHED_RETENTION_MS = 10 * 60_000;
 const MAX_OUTPUT_CHARS = 200_000;
-/** How long a chat's session may sit between prompts before it is closed. */
 const CHAT_IDLE_MS = 30 * 60_000;
-/** A turn's inactivity deadline, renewed by every call its runner makes. */
 const TURN_TIMEOUT_MS = 15 * 60_000;
 
-/** `idle` is a chat's session between prompts. */
 export type AgentSessionStatus = "running" | "idle" | "done" | "failed" | "cancelled";
 
 type Turn = {
@@ -32,28 +20,22 @@ type Turn = {
 type AgentSession = {
   id: string;
   spaceId: string;
-  /** Whose runners it runs on, and who may open its screen. */
   userId: string;
   runner: Runner;
   agent: string;
-  /** What the agent's Vektor tools act with. */
   jobToken: string;
   status: AgentSessionStatus;
   output: string;
   error?: string;
   screen: boolean;
-  /** The chat's key in {@link chats}; null for a session not tied to one. */
   chat: string | null;
-  /** The bot this session speaks for: its channel id, shared by its threads. */
   environmentId: string | null;
-  /** A chat's prompt in flight. */
   turn?: Turn;
   cancelTurn?: () => void;
   idleTimer?: ReturnType<typeof setTimeout>;
 };
 
 const sessions = new Map<string, AgentSession>();
-/** A chat's session, by chat key. */
 const chats = new Map<string, string>();
 
 type ChatScope = { spaceId: string; chatId: string };
@@ -81,7 +63,6 @@ nodeRegistry.watchScreens((sessionId, runnerKey) => {
   session.turn?.onScreen(session.id);
 });
 
-/** Opens a session on one of the user's runners; it is idle until prompted. */
 async function open(
   platform: Platform,
   request: {
@@ -152,7 +133,6 @@ function onUpdate(session: AgentSession, update: Record<string, unknown>) {
   }
 }
 
-/** Runs one prompt as an `agent` run; resolves with how the turn ended. */
 async function prompt(session: AgentSession, text: string): Promise<PromptResult> {
   session.status = "running";
   clearTimeout(session.idleTimer);
@@ -210,7 +190,6 @@ function settle(session: AgentSession, status: AgentSessionStatus, output: strin
   else session.error = output;
   clearTimeout(session.idleTimer);
   if (session.chat && chats.get(session.chat) === session.id) chats.delete(session.chat);
-  // Its prompt then resolves as cancelled.
   session.cancelTurn?.();
   session.turn = undefined;
   void session.runner
@@ -220,7 +199,6 @@ function settle(session: AgentSession, status: AgentSessionStatus, output: strin
   setTimeout(() => sessions.delete(session.id), FINISHED_RETENTION_MS).unref?.();
 }
 
-/** A chat's prompt ended; its session waits for the next unless the agent failed. */
 function endTurn(session: AgentSession, result: PromptResult) {
   if (!isOpen(session)) return;
   if (result.stopReason === "error") {
@@ -240,18 +218,10 @@ function chatSession(scope: ChatScope) {
   return sessions.get(chats.get(chatKey(scope)) ?? "");
 }
 
-/**
- * Starts one prompt of a chat on its session at `runner`, opening one with the
- * chat's pinned `agent` when it has none: on its first prompt, after an idle
- * timeout, or after the agent failed. A fresh session remembers nothing, so it
- * is sent `preamble` ahead of the prompt.
- */
 export async function promptChat(
   platform: Platform,
   request: ChatScope & {
-    /** The owner, whose runners the chat may use. */
     userId: string;
-    /** The bot's channel id, shared by the channel and all its threads; managed bots leave it unset. */
     environmentId?: string;
     runner: string;
     agent: string;
@@ -280,19 +250,16 @@ export async function promptChat(
   return { fresh: !existing, result };
 }
 
-/** Stops a chat's prompt in flight; its session stays open. */
 export function cancelChat(scope: ChatScope) {
   const session = chatSession(scope);
   if (session?.status === "running") session.cancelTurn?.();
 }
 
-/** Ends a chat's session, if it has one. */
 export function closeChat(scope: ChatScope) {
   const session = chatSession(scope);
   if (session) settle(session, "cancelled", "The chat was closed.");
 }
 
-/** Opens an open session's screen for its own user; only nodes have screens. */
 export function openAgentScreen(
   scope: { spaceId: string; userId: string; sessionId: string },
   viewer: ScreenViewer,

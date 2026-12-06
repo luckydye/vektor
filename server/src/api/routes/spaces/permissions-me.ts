@@ -10,11 +10,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-/**
- * What the caller may do in this space
- *
- * @tag Permissions
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -31,7 +26,6 @@ export const GET: ApiRouteHandler = (context) =>
     const identity = await resolveIdentity(context.var.platform, user.id);
     const userGroups = identity.groups;
 
-    // Get user's space role
     const spacePermission = await getPermission(
       context.var.platform,
       spaceId,
@@ -42,7 +36,6 @@ export const GET: ApiRouteHandler = (context) =>
     );
     const role = spacePermission?.permission || null;
 
-    // Check each feature
     const features: Record<string, boolean> = {};
     for (const feature of Object.values(Feature)) {
       features[feature] = await hasFeature(

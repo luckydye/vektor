@@ -1,7 +1,3 @@
-/**
- * A bounded memo that evicts the least recently used entry, so a canvas with
- * more shapes than the bound still hits for everything on screen.
- */
 export function remembered<K, V>(
   cache: Map<K, V>,
   key: K,

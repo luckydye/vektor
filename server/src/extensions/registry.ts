@@ -10,24 +10,13 @@ import {
   type ValidatedUrl,
 } from "#utils/ssrf.ts";
 
-/**
- * Client for an extension store registry.
- *
- * The registry is a read-only HTTP contract — see `docs/extension-registry.md`
- * — so everything here is a GET against the operator-configured base URL, and
- * nothing a caller sends decides which host is contacted.
- */
-
-/** Bumped by the registry when the wire format breaks; also part of the path. */
 const REGISTRY_BASE_PATH = "/api/extensions/v1";
 
 const PACKAGE_TOO_LARGE = `Extension package exceeds the maximum size of ${MAX_PACKAGE_ARCHIVE_BYTES / 1024 / 1024}MB`;
 
-/** Metadata is small; a registry that stalls must not hold a request open. */
 const METADATA_TIMEOUT_MS = 10_000;
 const PACKAGE_TIMEOUT_MS = 60_000;
 
-/** The catalogue changes on a publish, not per request. */
 const CATALOGUE_TTL_MS = 5 * 60 * 1000;
 
 export class RegistryError extends Error {
@@ -81,7 +70,6 @@ export interface RegistryExtensionVersion {
 
 export interface RegistryExtensionDetail extends RegistryExtensionSummary {
   latest: string;
-  /** Short curated store copy in markdown, or null when there is none. */
   about: string | null;
   screenshots: string[];
   versions: RegistryExtensionVersion[];
@@ -93,11 +81,6 @@ export interface RegistryIndex {
   extensions: RegistryExtensionSummary[];
 }
 
-/**
- * The configured registry origin, or null when the operator turned the store
- * off by setting `VEKTOR_MARKETPLACE_URL` empty. Everything else in this module
- * treats null as "no store", not as "fall back to the default".
- */
 export function registryBaseUrl(): string | null {
   return marketplaceOrigin();
 }
@@ -110,14 +93,6 @@ function requireRegistry(): string {
   return base;
 }
 
-/**
- * Resolve a URL the registry handed us against the registry itself.
- *
- * Registry documents carry paths, not absolute URLs, so a mirror serving the
- * official build works unchanged. Resolving here is also what makes the origin
- * check meaningful for the absolute case: an injected `https://evil.test/x`
- * survives `new URL` untouched and is then rejected by the caller's pin.
- */
 function resolveRegistryUrl(url: string, origin: string): string {
   try {
     return new URL(url, origin).toString();
@@ -126,17 +101,6 @@ function resolveRegistryUrl(url: string, origin: string): string {
   }
 }
 
-/**
- * Whether `candidate` is the same host as `origin` under the two rewrites a site
- * is allowed to perform on itself: dropping or adding a leading `www.`, and
- * upgrading http to https.
- *
- * Both are ordinary canonical-host redirects — `vektorapp.org` answers with a
- * 308 to `www.vektorapp.org` — and an operator who configures one of the pair
- * plainly means the other too. Neither lets the *content* of a registry choose
- * a host: an attacker's redirect to another domain is still refused, because
- * the comparison is against the configured origin, not against the last hop.
- */
 function isCanonicalVariant(candidate: URL, origin: URL): boolean {
   if (candidate.protocol === "http:" && origin.protocol === "https:") return false;
   if (candidate.port !== origin.port) return false;
@@ -145,16 +109,6 @@ function isCanonicalVariant(candidate: URL, origin: URL): boolean {
   return bare(candidate.hostname) === bare(origin.hostname);
 }
 
-/**
- * Restrict every hop to the registry's own origin.
- *
- * The registry URL is operator-configured, so it is allowed to be an internal
- * host — a mirror on the LAN is a legitimate setup, and the public/private
- * check that guards user-supplied URLs would forbid it. What must not happen is
- * the registry's *content* steering the server elsewhere: `downloadUrl` comes
- * out of a JSON document, and a redirect comes out of a response header. Both
- * are pinned here instead.
- */
 function sameOriginValidator(origin: string) {
   const pinned = new URL(origin);
   return async (url: string): Promise<ValidatedUrl> => {
@@ -168,11 +122,6 @@ function sameOriginValidator(origin: string) {
   };
 }
 
-/**
- * Fetch from the registry. The allowed origin is always the *configured* one —
- * never the origin of the URL being fetched, which for a `downloadUrl` is a
- * value the registry's own JSON chose.
- */
 async function registryFetch(
   fetch: SafeFetch,
   url: string,
@@ -226,11 +175,6 @@ async function registryJson<T>(fetch: SafeFetch, path: string): Promise<T> {
 let catalogueCache: { value: RegistryIndex; expiresAt: number; origin: string } | null =
   null;
 
-/**
- * The store catalogue. Cached per origin for a few minutes: the in-app store
- * fetches it on open, and every member of every space would otherwise hit the
- * registry directly.
- */
 export async function fetchRegistryIndex(
   fetch: SafeFetch,
   options: { force?: boolean } = {},
@@ -259,10 +203,6 @@ export async function fetchRegistryIndex(
   return index;
 }
 
-/**
- * Turn the registry's relative display URLs into ones a browser can load. The
- * server knows where the registry is; the browser only sees what this returns.
- */
 export function absolutizeListing<T extends { icon?: string; screenshots?: string[] }>(
   listing: T,
 ): T {
@@ -284,7 +224,6 @@ export function absolutizeListing<T extends { icon?: string; screenshots?: strin
   };
 }
 
-/** Ids are path segments; anything else must not reach the registry URL. */
 export async function fetchRegistryExtension(
   fetch: SafeFetch,
   extensionId: string,
@@ -309,15 +248,6 @@ export interface ResolvedRegistryPackage {
   buffer: Buffer;
 }
 
-/**
- * Resolve an extension to a verified package.
- *
- * The version is looked up in the registry's own document rather than taken
- * from the caller, so the only thing a caller chooses is *which* published
- * version — never where the bytes come from. The download is capped and its
- * checksum checked before the buffer is handed back, so nothing unverified
- * reaches the unzipper.
- */
 export async function downloadRegistryPackage(
   fetch: SafeFetch,
   extensionId: string,
@@ -366,10 +296,6 @@ export async function downloadRegistryPackage(
   return { detail, version, buffer };
 }
 
-/**
- * Read a body, aborting once it exceeds `limit`. `Content-Length` is a claim,
- * not a guarantee, so the cap is enforced against the bytes as they arrive.
- */
 async function readCapped(response: Response, limit: number): Promise<Buffer> {
   const declared = Number(response.headers.get("content-length") ?? "0");
   if (declared > limit) {

@@ -1,19 +1,3 @@
-/**
- * /api/v1/spaces/:spaceId/workflows/schedules
- *
- * GET:  list workflow schedules for the space (editor)
- * POST: create a schedule that runs a workflow document (editor — same role
- *       as starting a workflow run)
- *
- * Body: {
- *   documentId: string,       // a document of type "workflow"
- *   cronExpression: string,   // standard 5-field cron, e.g. "0 6 * * 1"
- *   timezone?: string,        // IANA timezone
- *   inputs?: Record<string, unknown>,
- *   enabled?: boolean
- * }
- */
-
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -35,11 +19,6 @@ import {
 } from "#db/space/workflowSchedules.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * List workflow schedules
- *
- * @tag Workflows
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -59,12 +38,6 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ schedules: schedules.map(toWorkflowScheduleDto) });
   }, "Failed to list workflow schedules");
 
-/**
- * Create a workflow schedule
- *
- * @tag Workflows
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -110,7 +83,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`Invalid cron expression: ${validation.message}`);
     }
 
-    // The schedule must target an existing workflow document.
     const store = await openSpaceStore(context.var.platform, spaceId);
     const doc = await getDocument(store, documentId);
     if (!doc) {

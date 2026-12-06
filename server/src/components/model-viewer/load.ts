@@ -1,7 +1,3 @@
-// Fetches a model URL and dispatches to the right loader by extension, falling
-// back to content sniffing (GLB magic bytes, or a leading "{" for glTF JSON)
-// when the URL carries no useful extension.
-
 import { parseGltf } from "./loaders/gltf.ts";
 import { parseObj } from "./loaders/obj.ts";
 import type { Mesh } from "./mesh.ts";
@@ -14,9 +10,7 @@ export function formatFromUrl(src: string): ModelFormat | null {
   let pathname = src;
   try {
     pathname = new URL(src, "http://x").pathname;
-  } catch {
-    // Keep the raw string for relative paths that URL() rejects.
-  }
+  } catch {}
   const ext = pathname.split(".").pop()?.toLowerCase() ?? "";
   if (ext === "obj") return "obj";
   if (ext === "gltf") return "gltf";
@@ -41,7 +35,6 @@ function sniffFormat(buffer: ArrayBuffer): ModelFormat | null {
   if (buffer.byteLength >= 4 && new DataView(buffer).getUint32(0, true) === GLB_MAGIC) {
     return "glb";
   }
-  // Skip leading whitespace, then look for a JSON object (glTF) or OBJ tokens.
   const head = new TextDecoder().decode(
     new Uint8Array(buffer, 0, Math.min(512, buffer.byteLength)),
   );

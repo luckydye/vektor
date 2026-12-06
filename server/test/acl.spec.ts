@@ -35,7 +35,6 @@ beforeAll(async () => {
   await waitForServer(BASE_URL);
 
   try {
-    // Create three test users
     const user1Data = await createAclTestUser("Test User 1");
     testUser1 = {
       id: user1Data.userId,
@@ -60,7 +59,6 @@ beforeAll(async () => {
     };
     session3Token = user3Data.token;
 
-    // Create a test space as user1
     const uniqueSlug = `acl-test-space-${Date.now()}`;
     const spaceResponse = await apiRequest("/api/v1/spaces", session1Token, {
       method: "POST",
@@ -78,7 +76,6 @@ beforeAll(async () => {
     const spaceData = await spaceResponse.json();
     testSpaceId = spaceData.space.id;
 
-    // Create a test document
     const docResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -182,7 +179,6 @@ describe("ACL API Tests - Space Members", () => {
     expect(Array.isArray(members)).toBe(true);
     expect(members.length).toBeGreaterThan(0);
 
-    // Owner should be in the list
     const owner = members.find((m: any) => m.permission.userId === testUser1.id);
     expect(owner).toBeDefined();
     expect(owner.permission.permission).toBe("owner");
@@ -210,22 +206,18 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should allow newly added member to see the space in their spaces list", async () => {
-    // User2 was just added to the space as editor
-    // Now check if they can see it in their spaces list
     const response = await apiRequest("/api/v1/spaces", session2Token);
 
     expect(response.status).toBe(200);
     const spaces = await response.json();
     expect(Array.isArray(spaces)).toBe(true);
 
-    // User2 should see the space they were added to
     const memberSpace = spaces.find((s: any) => s.id === testSpaceId);
     expect(memberSpace).toBeDefined();
     expect(memberSpace.name).toBe("ACL Test Space");
   });
 
   it("should allow newly added member to access the space directly", async () => {
-    // User2 should be able to access space details
     const response = await apiRequest(`/api/v1/spaces/${testSpaceId}`, session2Token);
 
     expect(response.status).toBe(200);
@@ -235,7 +227,6 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should allow newly added member to list documents in the space", async () => {
-    // User2 should be able to list documents in the space
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session2Token,
@@ -247,20 +238,17 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should not show space to user who is not a member", async () => {
-    // User3 is not a member of the space yet
     const response = await apiRequest("/api/v1/spaces", session3Token);
 
     expect(response.status).toBe(200);
     const spaces = await response.json();
     expect(Array.isArray(spaces)).toBe(true);
 
-    // User3 should not see the space
     const memberSpace = spaces.find((s: any) => s.id === testSpaceId);
     expect(memberSpace).toBeUndefined();
   });
 
   it("should show space to user after being added as member", async () => {
-    // Add user3 as a member
     const addResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/permissions`,
       session1Token,
@@ -277,7 +265,6 @@ describe("ACL API Tests - Space Members", () => {
 
     expect(addResponse.status).toBe(200);
 
-    // Now user3 should see the space
     const listResponse = await apiRequest("/api/v1/spaces", session3Token);
 
     expect(listResponse.status).toBe(200);
@@ -290,13 +277,10 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should allow user with view permission to see previously created documents", async () => {
-    // Create a new standalone user for this test
     const newUserData = await createAclTestUser("Standalone Viewer");
     const newUserId = newUserData.userId;
     const newUserToken = newUserData.token;
 
-    // Add the new user as a viewer to the space
-    // The document was already created in beforeAll, before this user existed
     const addMemberResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/permissions`,
       session1Token,
@@ -313,7 +297,6 @@ describe("ACL API Tests - Space Members", () => {
 
     expect(addMemberResponse.status).toBe(200);
 
-    // The new user should be able to list documents and see the previously created document
     const listResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       newUserToken,
@@ -324,12 +307,10 @@ describe("ACL API Tests - Space Members", () => {
     expect(Array.isArray(data.documents)).toBe(true);
     expect(data.documents.length).toBeGreaterThan(0);
 
-    // Verify the new user can see the document that was created before they were added
     const previousDocument = data.documents.find((doc: any) => doc.id === testDocumentId);
     expect(previousDocument).toBeDefined();
     expect(previousDocument.properties?.title).toBe("ACL Test Document");
 
-    // Verify the new user can access the document directly
     const docResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocumentId}`,
       newUserToken,
@@ -377,7 +358,6 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should not allow non-owner to add members", async () => {
-    // Add user3 as viewer
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -388,7 +368,6 @@ describe("ACL API Tests - Space Members", () => {
       }),
     });
 
-    // Try to add another member as user3 (viewer)
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/permissions`,
       session3Token,
@@ -423,7 +402,6 @@ describe("ACL API Tests - Space Members", () => {
 
     expect(response.status).toBe(200);
 
-    // Verify member is gone
     const checkResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/permissions?type=role`,
       session1Token,
@@ -437,8 +415,6 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should not show space to removed member", async () => {
-    // User3 was just removed from the space
-    // They should no longer see it in their spaces list
     const response = await apiRequest("/api/v1/spaces", session3Token);
 
     expect(response.status).toBe(200);
@@ -450,14 +426,12 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should deny removed member access to space details", async () => {
-    // User3 should no longer be able to access the space
     const response = await apiRequest(`/api/v1/spaces/${testSpaceId}`, session3Token);
 
     expect(response.status).toBe(403);
   });
 
   it("should allow editor to create documents", async () => {
-    // User2 is an editor in the space
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session2Token,
@@ -479,7 +453,6 @@ describe("ACL API Tests - Space Members", () => {
   });
 
   it("should not allow viewer to create documents", async () => {
-    // User3 is a viewer in the space
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session3Token,
@@ -499,9 +472,6 @@ describe("ACL API Tests - Space Members", () => {
 });
 
 describe("ACL API Tests - Document Members", () => {
-  // These tests were reimplemented to use the unified /permissions API.
-  // Document-level membership is managed via POST /api/v1/spaces/:spaceId/permissions
-  // with resourceType: "document" and resourceId equal to the document id.
 
   async function listDocumentMembers(spaceId: string, documentId: string, token: string) {
     const resp = await apiRequest(
@@ -509,7 +479,6 @@ describe("ACL API Tests - Document Members", () => {
       token,
     );
     expect(resp.status === 200 || resp.status === 403).toBe(true);
-    // If caller lacks permissions to list, return empty array for further checks
     if (resp.status !== 200) return [];
     const body = await resp.json();
     const perms = Array.isArray(body.permissions)
@@ -522,14 +491,10 @@ describe("ACL API Tests - Document Members", () => {
     const members = await listDocumentMembers(testSpaceId, testDocumentId, session1Token);
     expect(Array.isArray(members)).toBe(true);
 
-    // Owner should be present among document-level owners (or implied)
     const owner = members.find((m: any) => m.userId === testUser1.id);
-    // The permissions API may not list explicit document owners if only space-level owner exists,
-    // so accept either explicit membership or space ownership inferred via a check.
     if (owner) {
       expect(owner.permission || owner.role).toBeDefined();
     } else {
-      // Fallback: ensure space owner exists by listing space-level members
       const spacePermsResp = await apiRequest(
         `/api/v1/spaces/${testSpaceId}/permissions?type=role`,
         session1Token,
@@ -569,14 +534,12 @@ describe("ACL API Tests - Document Members", () => {
     expect(entry.userId).toBe(testUser2.id);
     expect(entry.permission || entry.role).toBe("editor");
 
-    // verify via listing
     const members = await listDocumentMembers(testSpaceId, testDocumentId, session1Token);
     const found = members.find((m: any) => m.userId === testUser2.id);
     expect(found).toBeDefined();
   });
 
   it("should get a specific document member", async () => {
-    // We emulate getting a specific document member by listing and filtering.
     const members = await listDocumentMembers(testSpaceId, testDocumentId, session1Token);
     const member = members.find((m: any) => m.userId === testUser2.id);
     expect(member).toBeDefined();
@@ -604,10 +567,8 @@ describe("ACL API Tests - Document Members", () => {
     expect(resp.status === 200 || resp.status === 201).toBe(true);
     const data = await resp.json();
     const entry = data.permission || data;
-    // role name might be present under `permission` property
     expect(entry.permission || entry.role).toBe("viewer");
 
-    // verify via listing
     const members = await listDocumentMembers(testSpaceId, testDocumentId, session1Token);
     const found = members.find((m: any) => m.userId === testUser2.id);
     expect(found).toBeDefined();
@@ -615,7 +576,6 @@ describe("ACL API Tests - Document Members", () => {
   });
 
   it("should allow a space editor to add document members", async () => {
-    // Ensure user2 is a viewer at document level while retaining space editor access.
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -686,7 +646,6 @@ describe("ACL API Tests - Document Members", () => {
 
 describe("ACL API Tests - Permission Inheritance", () => {
   beforeAll(async () => {
-    // Grant user2 editor access to space
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -699,7 +658,6 @@ describe("ACL API Tests - Permission Inheritance", () => {
   });
 
   it("should allow space editor to access documents", async () => {
-    // User2 has editor access to space, should be able to view document
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocumentId}`,
       session2Token,
@@ -709,7 +667,6 @@ describe("ACL API Tests - Permission Inheritance", () => {
   });
 
   it("should allow space editor to edit documents", async () => {
-    // User2 has editor access to space, should be able to update document
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocumentId}`,
       session2Token,
@@ -725,7 +682,6 @@ describe("ACL API Tests - Permission Inheritance", () => {
   });
 
   it("should not allow space viewer to edit documents", async () => {
-    // Add user3 as viewer to space
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -736,7 +692,6 @@ describe("ACL API Tests - Permission Inheritance", () => {
       }),
     });
 
-    // User3 has viewer access, should not be able to update document
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocumentId}`,
       session3Token,
@@ -752,7 +707,6 @@ describe("ACL API Tests - Permission Inheritance", () => {
   });
 
   it("should allow space viewer to view documents", async () => {
-    // User3 has viewer access to space
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocumentId}`,
       session3Token,
@@ -764,7 +718,6 @@ describe("ACL API Tests - Permission Inheritance", () => {
 
 describe("ACL API Tests - Access Control", () => {
   it("should deny access to non-member", async () => {
-    // Create a new user not in the space
     const nonMemberData = await createAclTestUser("Non Member");
     const nonMemberToken = nonMemberData.token;
 
@@ -777,7 +730,6 @@ describe("ACL API Tests - Access Control", () => {
   });
 
   it("should deny document access without permission", async () => {
-    // Create another document as owner
     const doc2Response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -796,8 +748,6 @@ describe("ACL API Tests - Access Control", () => {
     const doc2Data = await doc2Response.json();
     const doc2Id = doc2Data.document.id;
 
-    // Revoke any space-level access for user2 (owner must perform)
-    // Remove user2 from space so they have no access
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -808,7 +758,6 @@ describe("ACL API Tests - Access Control", () => {
       }),
     });
 
-    // Also revoke viewer just in case
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -819,7 +768,6 @@ describe("ACL API Tests - Access Control", () => {
       }),
     });
 
-    // Ensure no document-level permission exists for user2
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -832,7 +780,6 @@ describe("ACL API Tests - Access Control", () => {
       }),
     });
 
-    // User2 should not be able to access the new document
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${doc2Id}`,
       session2Token,
@@ -842,7 +789,6 @@ describe("ACL API Tests - Access Control", () => {
   });
 
   it("should allow document-specific access", async () => {
-    // Create a document
     const docResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -860,7 +806,6 @@ describe("ACL API Tests - Access Control", () => {
     const docData = await docResponse.json();
     const docId = docData.document.id;
 
-    // Grant user2 direct access to this specific document
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -873,7 +818,6 @@ describe("ACL API Tests - Access Control", () => {
       }),
     });
 
-    // User2 should be able to access this document even without space membership
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${docId}`,
       session2Token,
@@ -887,7 +831,6 @@ describe("ACL API Tests - Access Control", () => {
     const docOnlyUserId = docOnlyUserData.userId;
     const docOnlyUserToken = docOnlyUserData.token;
 
-    // Create a document with no space-level membership for this user
     const docResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -903,7 +846,6 @@ describe("ACL API Tests - Access Control", () => {
     );
     const docOnlyDocument = (await docResponse.json()).document;
 
-    // Grant document-only access, no space-level role
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -916,14 +858,12 @@ describe("ACL API Tests - Access Control", () => {
       }),
     });
 
-    // The user can access the granted document directly
     const documentAccess = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${docOnlyDocument.id}`,
       docOnlyUserToken,
     );
     expect(documentAccess.status).toBe(200);
 
-    // The user should also be able to see the containing space in their spaces list
     const spacesListResponse = await apiRequest("/api/v1/spaces", docOnlyUserToken);
     expect(spacesListResponse.status).toBe(200);
     const spaces = await spacesListResponse.json();
@@ -931,7 +871,6 @@ describe("ACL API Tests - Access Control", () => {
     const containingSpace = spaces.find((s: any) => s.id === testSpaceId);
     expect(containingSpace).toBeDefined();
 
-    // And access the space directly
     const spaceAccess = await apiRequest(
       `/api/v1/spaces/${testSpaceId}`,
       docOnlyUserToken,
@@ -1308,7 +1247,6 @@ describe("ACL API Tests - Access Control", () => {
     const categoryOnlyUserToken = categoryOnlyUserData.token;
     const unique = Date.now();
 
-    // Create a category with no space-level membership for this user
     const categoryResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories`,
       session1Token,
@@ -1322,7 +1260,6 @@ describe("ACL API Tests - Access Control", () => {
     );
     const categoryOnlyCategory = (await categoryResponse.json()).category;
 
-    // Create a document within the category to confirm resource access
     const documentResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -1339,7 +1276,6 @@ describe("ACL API Tests - Access Control", () => {
     );
     const categoryOnlyDocument = (await documentResponse.json()).document;
 
-    // Grant category-only access, no space-level role
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -1352,7 +1288,6 @@ describe("ACL API Tests - Access Control", () => {
       }),
     });
 
-    // The user can access the granted category and its document directly
     const categoryAccess = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories/${categoryOnlyCategory.id}`,
       categoryOnlyUserToken,
@@ -1365,7 +1300,6 @@ describe("ACL API Tests - Access Control", () => {
     );
     expect(documentAccess.status).toBe(200);
 
-    // The user should also be able to see the containing space in their spaces list
     const spacesListResponse = await apiRequest("/api/v1/spaces", categoryOnlyUserToken);
     expect(spacesListResponse.status).toBe(200);
     const spaces = await spacesListResponse.json();
@@ -1373,7 +1307,6 @@ describe("ACL API Tests - Access Control", () => {
     const containingSpace = spaces.find((s: any) => s.id === testSpaceId);
     expect(containingSpace).toBeDefined();
 
-    // And access the space directly
     const spaceAccess = await apiRequest(
       `/api/v1/spaces/${testSpaceId}`,
       categoryOnlyUserToken,
@@ -1384,7 +1317,6 @@ describe("ACL API Tests - Access Control", () => {
 
 describe("ACL API Tests - Search Access Control", () => {
   beforeAll(async () => {
-    // Ensure user2 has space access for search
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -1397,7 +1329,6 @@ describe("ACL API Tests - Search Access Control", () => {
   });
 
   it("should only return accessible documents in search", async () => {
-    // User2 should be able to search (has space access)
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/search?q=test`,
       session2Token,
@@ -1410,7 +1341,6 @@ describe("ACL API Tests - Search Access Control", () => {
   });
 
   it("should deny search to non-members", async () => {
-    // Create a user not in the space
     const nonMemberData = await createAclTestUser("Search Non Member");
     const nonMemberToken = nonMemberData.token;
 
@@ -1427,7 +1357,6 @@ describe("ACL API Tests - Categories Access Control", () => {
   let testCategoryId: string;
 
   beforeAll(async () => {
-    // Ensure user2 is editor and user3 is viewer
     await apiRequest(`/api/v1/spaces/${testSpaceId}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -1452,7 +1381,7 @@ describe("ACL API Tests - Categories Access Control", () => {
   it("should allow member to list categories", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories`,
-      session3Token, // viewer
+      session3Token,
     );
 
     expect(response.status).toBe(200);
@@ -1464,7 +1393,7 @@ describe("ACL API Tests - Categories Access Control", () => {
   it("should allow editor to create category", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories`,
-      session2Token, // editor
+      session2Token,
       {
         method: "POST",
         body: JSON.stringify({
@@ -1487,7 +1416,7 @@ describe("ACL API Tests - Categories Access Control", () => {
   it("should not allow viewer to create category", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories`,
-      session3Token, // viewer
+      session3Token,
       {
         method: "POST",
         body: JSON.stringify({
@@ -1503,7 +1432,7 @@ describe("ACL API Tests - Categories Access Control", () => {
   it("should allow member to view specific category", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories/${testCategoryId}`,
-      session3Token, // viewer
+      session3Token,
     );
 
     expect(response.status).toBe(200);
@@ -1515,7 +1444,7 @@ describe("ACL API Tests - Categories Access Control", () => {
   it("should allow editor to update category", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories/${testCategoryId}`,
-      session2Token, // editor
+      session2Token,
       {
         method: "PUT",
         body: JSON.stringify({
@@ -1534,7 +1463,7 @@ describe("ACL API Tests - Categories Access Control", () => {
   it("should not allow viewer to update category", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories/${testCategoryId}`,
-      session3Token, // viewer
+      session3Token,
       {
         method: "PUT",
         body: JSON.stringify({
@@ -1547,10 +1476,6 @@ describe("ACL API Tests - Categories Access Control", () => {
     expect(response.status).toBe(403);
   });
 
-  // A token scoped to the space holds no `category:<id>` grant, so it reaches a
-  // category only through hasPermission's category->space fallback. The viewer
-  // token proves that fallback carries the token's own level rather than
-  // admitting it outright.
   it("should let a space-scoped token reach a category at its own level", async () => {
     const tokenFor = async (permission: string) => {
       const response = await apiRequest(
@@ -1606,7 +1531,7 @@ describe("ACL API Tests - Categories Access Control", () => {
   it("should allow editor to delete category", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories/${testCategoryId}`,
-      session2Token, // editor
+      session2Token,
       {
         method: "DELETE",
       },
@@ -1616,7 +1541,6 @@ describe("ACL API Tests - Categories Access Control", () => {
   });
 
   it("should not allow viewer to delete category", async () => {
-    // Create another category to delete
     const createResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories`,
       session1Token,
@@ -1632,7 +1556,7 @@ describe("ACL API Tests - Categories Access Control", () => {
 
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/categories/${categoryId}`,
-      session3Token, // viewer
+      session3Token,
       {
         method: "DELETE",
       },
@@ -1646,7 +1570,6 @@ describe("ACL API Tests - Properties Access Control", () => {
   let testDocForProps: string;
 
   beforeAll(async () => {
-    // Create a document for property tests
     const docResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -1666,7 +1589,7 @@ describe("ACL API Tests - Properties Access Control", () => {
   it("should allow member to list space properties", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/properties`,
-      session3Token, // viewer
+      session3Token,
     );
 
     expect(response.status).toBe(200);
@@ -1678,7 +1601,7 @@ describe("ACL API Tests - Properties Access Control", () => {
   it("should allow editor to update document property", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocForProps}`,
-      session2Token, // editor
+      session2Token,
       {
         method: "PATCH",
         body: JSON.stringify({
@@ -1695,7 +1618,7 @@ describe("ACL API Tests - Properties Access Control", () => {
   it("should not allow viewer to update document property", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocForProps}`,
-      session3Token, // viewer
+      session3Token,
       {
         method: "PATCH",
         body: JSON.stringify({
@@ -1712,7 +1635,7 @@ describe("ACL API Tests - Properties Access Control", () => {
   it("should allow editor to delete document property", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocForProps}`,
-      session2Token, // editor
+      session2Token,
       {
         method: "PATCH",
         body: JSON.stringify({
@@ -1729,7 +1652,7 @@ describe("ACL API Tests - Properties Access Control", () => {
   it("should not allow viewer to delete document property", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${testDocForProps}`,
-      session3Token, // viewer
+      session3Token,
       {
         method: "PATCH",
         body: JSON.stringify({
@@ -1748,7 +1671,6 @@ describe("ACL API Tests - Document Children Access Control", () => {
   let parentDocId: string;
 
   beforeAll(async () => {
-    // Create a parent document
     const parentResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -1764,7 +1686,6 @@ describe("ACL API Tests - Document Children Access Control", () => {
     );
     parentDocId = (await parentResponse.json()).document.id;
 
-    // Create a child document
     const childResponse = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents`,
       session1Token,
@@ -1785,7 +1706,7 @@ describe("ACL API Tests - Document Children Access Control", () => {
   it("should allow member to view document children", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents?parentId=${parentDocId}`,
-      session3Token, // viewer
+      session3Token,
     );
 
     expect(response.status).toBe(200);
@@ -1798,7 +1719,7 @@ describe("ACL API Tests - Document Children Access Control", () => {
   it("should allow editor to view document children", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents?parentId=${parentDocId}`,
-      session2Token, // editor
+      session2Token,
     );
 
     expect(response.status).toBe(200);
@@ -1829,7 +1750,6 @@ describe("ACL API Tests - Permission Level Access", () => {
   let adminToken: string;
 
   beforeAll(async () => {
-    // Create test space
     const spaceResponse = await apiRequest("/api/v1/spaces", session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -1840,7 +1760,6 @@ describe("ACL API Tests - Permission Level Access", () => {
     const spaceData = await spaceResponse.json();
     testSpaceForLevels = spaceData.space.id;
 
-    // Create viewer user
     const viewerData = await createAclTestUser("Viewer User");
     viewerUser = {
       id: viewerData.userId,
@@ -1849,7 +1768,6 @@ describe("ACL API Tests - Permission Level Access", () => {
     };
     viewerToken = viewerData.token;
 
-    // Create editor user
     const editorData = await createAclTestUser("Editor User");
     editorUser = {
       id: editorData.userId,
@@ -1858,7 +1776,6 @@ describe("ACL API Tests - Permission Level Access", () => {
     };
     editorToken = editorData.token;
 
-    // Create editor user with owner-level access for testing
     const adminData = await createAclTestUser("Editor User");
     adminUser = {
       id: adminData.userId,
@@ -1867,7 +1784,6 @@ describe("ACL API Tests - Permission Level Access", () => {
     };
     adminToken = adminData.token;
 
-    // Grant viewer permission
     await apiRequest(`/api/v1/spaces/${testSpaceForLevels}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -1878,7 +1794,6 @@ describe("ACL API Tests - Permission Level Access", () => {
       }),
     });
 
-    // Grant editor permission
     await apiRequest(`/api/v1/spaces/${testSpaceForLevels}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -1889,7 +1804,6 @@ describe("ACL API Tests - Permission Level Access", () => {
       }),
     });
 
-    // Grant editor permission
     await apiRequest(`/api/v1/spaces/${testSpaceForLevels}/permissions`, session1Token, {
       method: "POST",
       body: JSON.stringify({
@@ -2105,7 +2019,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   let publicTestDocSlug: string;
 
   beforeAll(async () => {
-    // Create test space with owner
     const ownerData = await createAclTestUser("Public Test Owner");
     ownerUser = {
       id: ownerData.userId,
@@ -2124,7 +2037,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
     publicTestSpaceId = spaceData.space.id;
     publicTestSpaceSlug = spaceSlug;
 
-    // Create a test document
     const docResponse = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/documents`,
       ownerUser.token,
@@ -2143,7 +2055,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
     publicTestDocId = docData.document.id;
     publicTestDocSlug = docData.document.slug;
 
-    // Make the space publicly accessible (viewer permission)
     await apiRequest(`/api/v1/spaces/${publicTestSpaceId}/permissions`, ownerUser.token, {
       method: "POST",
       body: JSON.stringify({
@@ -2156,7 +2067,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   });
 
   it("should allow owner to access space settings despite public viewer access", async () => {
-    // Owner should still have owner permissions, not be limited to public viewer
     const response = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}`,
       ownerUser.token,
@@ -2169,7 +2079,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   });
 
   it("should allow owner to list members despite public access", async () => {
-    // Owner should be able to list members (requires owner permission)
     const response = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/permissions?type=role`,
       ownerUser.token,
@@ -2181,10 +2090,8 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   });
 
   it("should allow owner to add members despite public access", async () => {
-    // Create a new user to add
     const newUser = await createAclTestUser("New Member");
 
-    // Owner should be able to add members (requires owner permission)
     const response = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/permissions`,
       ownerUser.token,
@@ -2207,7 +2114,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   });
 
   it("should allow owner to create documents despite public viewer access", async () => {
-    // Owner should be able to create documents (requires editor/owner permission)
     const response = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/documents`,
       ownerUser.token,
@@ -2229,7 +2135,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   });
 
   it("should allow owner to edit documents despite public viewer access", async () => {
-    // Owner should be able to edit documents (requires editor/owner permission)
     const response = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/documents/${publicTestDocId}`,
       ownerUser.token,
@@ -2247,7 +2152,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   });
 
   it("should allow owner to delete documents despite public viewer access", async () => {
-    // Create a document to delete
     const createResponse = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/documents`,
       ownerUser.token,
@@ -2264,7 +2168,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
     const createData = await createResponse.json();
     const docToDelete = createData.document.id;
 
-    // Owner should be able to delete documents (requires owner permission)
     const response = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/documents/${docToDelete}`,
       ownerUser.token,
@@ -2277,7 +2180,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
   });
 
   it("should allow unauthenticated users to access public documents via frontend route", async () => {
-    // Unauthenticated users should be able to access documents in spaces with public access
     const response = await fetch(
       `${BASE_URL}/${publicTestSpaceSlug}/doc/${publicTestDocSlug}`,
       {
@@ -2335,10 +2237,6 @@ describe("ACL API Tests - Public Access with Owner Override", () => {
     expect(Array.isArray(data.categories)).toBe(true);
   });
 
-  // The `public` group holds viewer on the space and nothing on the category
-  // itself, so this passes only through hasPermission's category->space
-  // fallback. Listing categories cannot prove it: that route checks the space
-  // role directly.
   it("should allow unauthenticated users to read one category in a public space", async () => {
     const created = await apiRequest(
       `/api/v1/spaces/${publicTestSpaceId}/categories`,
@@ -3021,7 +2919,6 @@ describe("Permissions API - Membership Audit Logs", () => {
     );
 
     expect(entry).toBeDefined();
-    // The invite is attributed to the owner who performed it.
     expect(entry?.userId).toBe(testUser1.id);
     expect(entry?.details?.targetName).toBe(testUser3.name);
   });
@@ -3552,7 +3449,6 @@ describe("ACL API Tests - Document Access List", () => {
       resourceType: "document",
       resourceId: childId,
     });
-    // A space role plus a stronger grant on an ancestor: the stronger one wins.
     await grant({ roleOrFeature: "viewer", userId: treeUser.userId });
     await grant({
       roleOrFeature: "editor",
@@ -3561,7 +3457,6 @@ describe("ACL API Tests - Document Access List", () => {
       resourceId: parentId,
     });
     await grant({ roleOrFeature: "editor", userId: spaceUser.userId });
-    // The reverse: a narrower grant below the space role must not subtract.
     await grant({ roleOrFeature: "editor", userId: downgradeUser.userId });
     await grant({
       roleOrFeature: "viewer",
@@ -3592,7 +3487,6 @@ describe("ACL API Tests - Document Access List", () => {
     expect(inherited.via.resourceLabel).toBe("Parent Page");
     expect(inherited.permission).toBe("editor");
 
-    // A document grant below the space role leaves the space role in charge.
     const notDowngraded = byUser.get(downgradeUser.userId);
     expect(notDowngraded.permission).toBe("editor");
     expect(notDowngraded.via.resourceType).toBe("space");
@@ -3602,7 +3496,6 @@ describe("ACL API Tests - Document Access List", () => {
     expect(viaSpace.via.resourceType).toBe("space");
     expect(viaSpace.via.inherited).toBe(true);
 
-    // The space owner reaches the document through their space role.
     expect(byUser.get(testUser1.id).via.resourceType).toBe("space");
   });
 
@@ -3700,9 +3593,6 @@ describe("ACL API Tests - Document Access List", () => {
     ).not.toContain("comment");
   });
 
-  // Sharing a document as viewer with someone who already outranks that — the
-  // space owner most of all — used to lock them out of their own document,
-  // including out of the sharing screen needed to take the grant back.
   it("keeps the space owner in control after a viewer grant on their document", async () => {
     const response = await grant({
       roleOrFeature: "viewer",
@@ -3863,7 +3753,6 @@ describe("ACL API Tests - Resource-Scoped Browsing", () => {
     const listed = await apiRequest(`/api/v1/spaces/${spaceId}/documents`, user.token);
     expect(await listedTitles(listed)).toEqual(["Child Page"]);
 
-    // The ancestor the document is nested under stays out of reach.
     const parent = await apiRequest(
       `/api/v1/spaces/${spaceId}/documents/${parentId}`,
       user.token,

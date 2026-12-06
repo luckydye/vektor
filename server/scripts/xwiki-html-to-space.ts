@@ -1,26 +1,3 @@
-/**
- * XWiki HTML export -> Vektor space database.
- *
- *   bun run scripts/xwiki-html-to-space.ts <export-dir> [options]
- *
- * The input is what XWiki's "Export > HTML" produces: `pages/<reference>/
- * WebHome.html` holding the rendered page inside the full wiki skin, and
- * `attachment/<reference>/<filename>` beside it. That is a different export than
- * `xar-to-space.ts` reads — a XAR carries the wiki source and every attachment
- * as data, and should be preferred when it can be obtained. An HTML export has
- * only the current rendering, so this importer creates one revision per document.
- *
- * The page tree comes from the directory layout, which *is* the XWiki reference,
- * and the two dates come from the footer the skin prints. Everything else is the
- * same job as any other import: resolve the attachments, repoint the links, and
- * strip the skin down to what the document schema can hold.
- *
- * `docs/importer.md` governs imports over the CLI, which cannot create a space
- * and so does not apply directly here. Its substance does: every attachment is
- * uploaded and every body rewritten to its upload URL before a single document
- * row is inserted, and nothing is dropped quietly.
- */
-
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative, resolve, sep } from "node:path";
 import { htmlToDoc } from "#documents/schema/parse.ts";
@@ -53,10 +30,6 @@ import {
 } from "./lib/space-writer.ts";
 import { UploadStore } from "./lib/uploads.ts";
 
-// ---------------------------------------------------------------------------
-// Options
-// ---------------------------------------------------------------------------
-
 interface Options {
   exportDir: string;
   out: string;
@@ -66,7 +39,6 @@ interface Options {
   uploads: string;
   maxAttachmentBytes: number;
   limit: number;
-  /** Drop the export's wrapper page even when it carries text of its own. */
   dropRoot: boolean;
 }
 
@@ -102,12 +74,7 @@ function parseOptions(argv: string[]): Options {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Reading the export
-// ---------------------------------------------------------------------------
-
 interface Page extends SourcePage {
-  /** Export-relative file path, which is how other pages link to it. */
   file: string;
   body: HtmlNode[];
 }
@@ -145,11 +112,6 @@ function textOf(nodes: HtmlNode[]): string {
     .join("");
 }
 
-/**
- * `20.11.2015 12:31`, or `2015/11/20 12:31` on an English skin. The footer is
- * the only place an HTML export prints a date, so a page with neither stamp
- * cannot be dated and stops the run.
- */
 function parseStamp(value: string): Date | null {
   const dotted = /(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(value);
   if (dotted) {
@@ -178,7 +140,6 @@ function parseStamp(value: string): Date | null {
   return null;
 }
 
-/** Every `WebHome.html` under `pages/`, export-relative and slash-separated. */
 function pageFiles(dir: string): string[] {
   const root = join(dir, "pages");
   const found: string[] = [];
@@ -186,7 +147,6 @@ function pageFiles(dir: string): string[] {
     for (const entry of readdirSync(current)) {
       const path = join(current, entry);
       if (statSync(path).isDirectory()) walk(path);
-      // `WebPreferences.html` is the space's rights and settings sheet, not a page.
       else if (entry === "WebHome.html")
         found.push(relative(dir, path).split(sep).join("/"));
     }
@@ -210,8 +170,6 @@ function readPage(dir: string, file: string): Page {
   if (!createdAt && !updatedAt)
     throw new Error(`${file}: no readable date in the footer`);
 
-  // The reference is the directory path; the trailing `WebHome` is the page
-  // itself rather than a child of it.
   const path = file.split("/").slice(1, -1);
   return {
     key: file,
@@ -224,7 +182,6 @@ function readPage(dir: string, file: string): Page {
   };
 }
 
-/** Serializes a parsed node back to source, for a subtree cleaned separately. */
 function reserialize(node: HtmlNode): string {
   if (node.type === SyntaxKind.Text) return node.value;
   const tag = node as HtmlTagNode;
@@ -240,28 +197,12 @@ function reserialize(node: HtmlNode): string {
   return `${open}${tag.body.map(reserialize).join("")}</${tag.name}>`;
 }
 
-// ---------------------------------------------------------------------------
-// Conversion
-// ---------------------------------------------------------------------------
-
 interface Links {
-  /** Candidate `attachment/...` paths -> upload URL. */
   attachment(paths: string[]): string | null;
-  /** Candidate `pages/...` paths -> document path. */
   page(paths: string[]): string | null;
-  /** Base64 image data -> upload URL. */
   inlineImage(data: string): string | null;
 }
 
-/**
- * The export-relative paths an href could mean, most-encoded first.
- *
- * A page name is stored URL-encoded in the export's directory names, and the
- * hrefs are inconsistent about it: a page link carries the encoding of that
- * already-encoded name (`S%2526V`), while an attachment link from some macros
- * carries only one layer (`S%26V`). Rather than guess, every decoding depth is
- * offered and the lookup takes the one that exists.
- */
 function hrefPaths(file: string, href: string): string[] {
   const path = href.split(/[?#]/)[0] ?? "";
   if (!path || /^[a-zA-Z][\w+.-]*:/.test(path) || path.startsWith("//")) return [];
@@ -282,7 +223,6 @@ function hrefPaths(file: string, href: string): string[] {
   return candidates;
 }
 
-/** Live-query and skin furniture: no static equivalent, nothing to keep. */
 const FURNITURE = [
   "xtree",
   "breadcrumb-tree",
@@ -309,8 +249,6 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
       const src = el.attr("src") ?? "";
       const glyph = emoticon(src, el.attr("alt") ?? "");
       if (glyph) return { inline: glyph };
-      // An inlined image is refused by the schema — it would be copied into every
-      // revision — so it is uploaded like any other attachment instead.
       const inline = /^data:(?:data:)?image\/[\w.+-]+;base64,(.+)$/s.exec(src);
       if (inline) {
         const uploaded = links.inlineImage(inline[1] as string);
@@ -324,7 +262,6 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
       }
       const paths = hrefPaths(file, src);
       const first = paths[0] ?? "";
-      // Skin assets: icons and avatars the export ships for its own rendering.
       if (/^(resources|skins|webjars|ssx|jsx)\//.test(first)) return "drop";
       const uploaded = links.attachment(paths);
       if (uploaded) return { tag: "img", attrs: { src: uploaded } };
@@ -335,17 +272,11 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
 
     if (tag === "a") {
       const href = el.attr("href") ?? "";
-      // A profile link is the one place the export names a user. XWiki cannot
-      // hold a dot in a page name, so `p.reichard@s-v.de` is written
-      // `p_reichard@s-v_de` and the underscores turn back into dots.
       const profile = /\/XWiki\/([^/?#]+)$/.exec(href);
       if (profile) {
-        // A short account name has no address to key a mention on, so it becomes
-        // the plain `@name` the wiki showed rather than a link into the old wiki.
         const name = decodeURIComponent(profile[1] as string).replace(/_/g, ".");
         return { inline: mention(name) };
       }
-      // Links into the live wiki that only exist as an action there.
       if (/xwiki\.[^/]+\/wiki\/[^/]+\/(create|edit|view)\//.test(href)) {
         report.drop("wiki action link");
         return "unwrap";
@@ -375,7 +306,6 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
       if (classes.has("statusBox") || classes.has("status-macro")) {
         return { inline: lozenge(classes, el.text()) };
       }
-      // Font-awesome glyphs are the skin's icons; the label beside them stays.
       if ([...classes].some((name) => name === "fa" || name.startsWith("fa-")))
         return "drop";
       if (classes.has("wikilink") || classes.has("wikiexternallink")) return "unwrap";
@@ -384,8 +314,6 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
 
     if (tag === "iframe") {
       const src = el.attr("src");
-      // An iframe's whole content is its URL, so dropping the element dropped
-      // all of it.
       return src
         ? { block: `<p><a href="${escapeAttr(src)}">${escapeText(src)}</a></p>` }
         : "drop";
@@ -399,7 +327,6 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
     }
 
     if (tag === "div") {
-      // A task macro is a checkbox, an id link and a body — a checklist item.
       if (classes.has("task-macro")) {
         const box = el.find((child) => child.classes.has("task-status"));
         const checked = box.some((child) => child.attr("checked") !== null);
@@ -417,8 +344,6 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
             `<p>${label || " "}</p></li></ul>`,
         };
       }
-      // An application form is a field/value sheet, which is a two-column table
-      // once the bootstrap grid around it is gone.
       if (classes.has("xform")) {
         const rows = el
           .find((child) => child.tag === "dl")
@@ -447,7 +372,6 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
           .join("");
         return { block: `<table>${body}</table>` };
       }
-      // A progress bar's only content is the percentage it shows.
       if (classes.has("progress")) {
         const value = el.text().trim();
         return value ? { block: `<p>${escapeText(value)}</p>` } : "drop";
@@ -460,13 +384,10 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
         const inner = el.inner();
         return inner ? { block: `<blockquote>${inner}</blockquote>` } : "drop";
       }
-      // Everything else is bootstrap grid or skin padding.
       return "unwrap";
     }
 
     if (tag === "dl" || tag === "dt" || tag === "dd") {
-      // A definition list outside a form has no node; its parts read as
-      // paragraphs, with the term in bold.
       report.flatten(`<${tag}>`);
       if (tag === "dt") {
         const label = el.innerInline().trim();
@@ -479,12 +400,7 @@ function xwikiRule(links: Links, report: Report, file: string): Rule {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
 async function main(): Promise<void> {
-  // Opens databases in-process, so it runs on a platform of its own.
   const platform = createBunPlatform();
   const options = parseOptions(process.argv.slice(2));
   const report = new Report();
@@ -494,8 +410,6 @@ async function main(): Promise<void> {
   const wanted = options.limit ? files.slice(0, options.limit) : files;
 
   const pages = wanted.map((file) => readPage(options.exportDir, file));
-  // The export root is whichever page every other one hangs off; its title names
-  // the space unless the caller says otherwise.
   const shallowest = pages.reduce((a, b) => (b.path.length < a.path.length ? b : a));
   const name = options.name || shallowest.title || shallowest.path.at(-1) || "Wiki";
   const slug = slugify(options.slug || transliterate(name));
@@ -510,12 +424,6 @@ async function main(): Promise<void> {
   const uploadsRoot = join(options.uploads, plan.spaceId);
   const uploads = new UploadStore(uploadsRoot, plan.spaceId, options.maxAttachmentBytes);
 
-  /**
-   * Attachments first: no document exists yet, so this half is safe to retry.
-   * They sit under the page's *full* reference, trailing `WebHome` included, and
-   * only under an imported page — `attachment/*​/XWiki/*` is the skin's own
-   * material, which no page refers to.
-   */
   const uploaded = new Map<string, string>();
   const attachmentsRoot = join(options.exportDir, "attachment");
   const upload = (path: string): string | null => {
@@ -541,8 +449,6 @@ async function main(): Promise<void> {
     attachment: (paths) => {
       for (const path of paths) {
         if (!path.startsWith("attachment/")) continue;
-        // An attachment the walk above did not reach: one on a page outside the
-        // export, or written at a different encoding depth than the directory.
         const url = uploaded.get(path) ?? upload(path);
         if (url) return url;
       }
@@ -571,9 +477,6 @@ async function main(): Promise<void> {
     for (const [name, count] of cleaned.unwrapped) {
       unwrapped.set(name, (unwrapped.get(name) ?? 0) + count);
     }
-    // The editor's Yjs sync plugin deletes schema-invalid nodes rather than
-    // failing, so content that is not already normalized would silently lose
-    // data the first time the document is opened.
     const body = docToHtml(htmlToDoc(cleaned.html || "<p></p>"));
     if (docToHtml(htmlToDoc(body)) !== body) {
       throw new Error(`${entry.page.file}: content is not stable under normalization`);
@@ -607,7 +510,6 @@ async function main(): Promise<void> {
   }
 }
 
-/** Nothing may reach the database still pointing into the export directory. */
 function validate(file: string, html: string, report: Report): void {
   for (const [pattern, what] of [
     [

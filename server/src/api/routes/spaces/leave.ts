@@ -10,14 +10,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-/**
- * Leave a space
- *
- * Revokes every grant that names the caller, so a space they were invited to
- * stops appearing in their listing and stops authorizing their requests.
- *
- * @tag Spaces
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

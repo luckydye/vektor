@@ -21,7 +21,6 @@ import { Icon } from "./Icon.tsx";
 import { MenuLink } from "./MenuLink.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";
 
-/** Reserved `data-category-id` for the pinned-documents drop target — never a real category id. */
 export const PINNED_CATEGORY_ID = "__pinned__";
 
 type Placement = "before" | "after";
@@ -32,12 +31,6 @@ function pinnedOrder(doc: DocumentWithProperties): number {
   return Number.isFinite(order) ? order : Number.POSITIVE_INFINITY;
 }
 
-/**
- * Pinned documents, listed above the categories as nav rows rather than tree
- * rows: they line up with Activity/Settings by construction and collapse to
- * icon-plus-tooltip with the rest of the nav. Dragging a document onto the
- * list pins it; the list outlines itself while a drag is under way.
- */
 export function PinnedDocuments() {
   const t = useTranslation();
   const lang = useLocale();
@@ -46,9 +39,6 @@ export function PinnedDocuments() {
   const { pinnedDocuments } = usePinnedDocuments();
   const { draggedDocument } = useDocumentDrag();
 
-  // With nothing pinned there is no list to drop on, so a slim row stands in for
-  // it. It appears just after the drag starts: Chrome cancels a drag whose
-  // source moves during `dragstart`.
   const [showEmptyTarget, setShowEmptyTarget] = createSignal(false);
   createEffect(() => {
     if (!draggedDocument() || pinnedDocuments().length > 0) {
@@ -69,7 +59,6 @@ export function PinnedDocuments() {
     ),
   );
 
-  /** Writes `orderedIds` as the new order, pinning any document not yet pinned. */
   async function savePinnedOrder(orderedIds: string[]) {
     const space = currentSpace();
     if (!space) return;

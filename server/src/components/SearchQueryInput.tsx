@@ -7,7 +7,6 @@ import {
   termAtCaret,
 } from "#search/query.ts";
 
-/** A property in the space, as the filter completions read it. */
 export interface QueryProperty {
   name: string;
 }
@@ -16,16 +15,12 @@ interface Props {
   value: string;
   segments: QuerySegment[];
   properties: QueryProperty[];
-  /** The values of `key` starting with `prefix`, at most `limit` of them. */
   loadValues: (key: string, prefix: string, limit: number) => Promise<string[]>;
   placeholder?: string;
   onInput: (value: string) => void;
   onEnter?: () => void;
 }
 
-/* The input's own text is invisible and the painted copy sits under it, so the
- * two have to lay out identically: every metric-affecting class belongs here,
- * and the highlight spans may only add colour. */
 const FIELD =
   "w-full rounded-lg border border-transparent py-3 pr-12 pl-12 text-base leading-normal";
 
@@ -37,39 +32,23 @@ const SEGMENT_CLASS: Record<QuerySegment["kind"], string> = {
   unsupported: "text-neutral-400 line-through",
 };
 
-/** How many completions are offered at once; the rest are typed towards. */
 const MAX_COMPLETIONS = 6;
 
 interface Completion {
-  /** What the term becomes. */
   term: string;
   key: string;
   value?: string;
 }
 
-/**
- * The search box, with the `key:value` filter terms in the query tinted apart
- * from the words being searched for, and the space's own properties offered as
- * completions while one is being typed.
- *
- * A real `<input>` keeps the caret, selection and IME behaviour; the colours
- * come from a copy of the text rendered behind it and scrolled in step. Renders
- * both without a wrapper: the parent positions the field, and has to be
- * `relative` for the painted copy to land on the input.
- */
 export function SearchQueryInput(props: Props) {
   let mirror: HTMLDivElement | undefined;
   let input: HTMLInputElement | undefined;
 
   const [caret, setCaret] = createSignal(0);
   const [focused, setFocused] = createSignal(false);
-  // Nothing is preselected: Enter runs the search until the reader has stepped
-  // into the list, so the key that submits never changes meaning under them.
   const [highlighted, setHighlighted] = createSignal(-1);
   const [dismissed, setDismissed] = createSignal(false);
 
-  // The caret can also be moved past the edge by the keyboard, and Safari does
-  // not always report that as a scroll, so the offset is taken on every event.
   const sync = (target: HTMLInputElement) => {
     if (mirror) mirror.scrollLeft = target.scrollLeft;
     setCaret(target.selectionStart ?? target.value.length);
@@ -85,14 +64,14 @@ export function SearchQueryInput(props: Props) {
       if (dismissed() || !current || current.key === null) return undefined;
       const property = props.properties.find(
         (candidate) =>
-          canonicalPropertyKey(candidate.name) === canonicalPropertyKey(current.key ?? ""),
+          canonicalPropertyKey(candidate.name) ===
+          canonicalPropertyKey(current.key ?? ""),
       );
       return property ? { key: property.name, prefix: current.typed } : undefined;
     },
     undefined,
     { equals: (a, b) => a?.key === b?.key && a?.prefix === b?.prefix },
   );
-  // A plain signal rather than a resource: a resource would suspend the field mid-keystroke.
   const [values, setValues] = createSignal<{ key: string; values: string[] }>();
   createEffect(
     on(valueQuery, (query) => {
@@ -108,8 +87,6 @@ export function SearchQueryInput(props: Props) {
     if (dismissed() || !current) return [];
     const typed = current.typed.toLowerCase();
 
-    // A plain word could be either half of a search, so the keys stay quiet
-    // until what is typed actually names one.
     if (current.key === null) {
       if (typed.length === 0) return [];
       return props.properties
@@ -140,8 +117,6 @@ export function SearchQueryInput(props: Props) {
     props.onInput(next);
     setHighlighted(-1);
 
-    // The caret lands after what was inserted, so a key completion leaves the
-    // reader typing its value and a value completion leaves them at the end.
     const position = current.start + completion.term.length;
     input.value = next;
     input.setSelectionRange(position, position);
@@ -171,8 +146,6 @@ export function SearchQueryInput(props: Props) {
       return;
     }
 
-    // Tab completes the first match without a trip through the list, the way a
-    // shell does; Enter only completes what the reader has stepped onto.
     if (event.key === "Tab" && list.length > 0 && !event.shiftKey) {
       event.preventDefault();
       apply(list[Math.max(highlighted(), 0)]);
@@ -218,7 +191,6 @@ export function SearchQueryInput(props: Props) {
           setFocused(true);
           sync(event.currentTarget);
         }}
-        /* Late enough for a click on a completion to land first. */
         onBlur={() => setTimeout(() => setFocused(false), 120)}
         type="text"
         placeholder={props.placeholder}
@@ -229,15 +201,12 @@ export function SearchQueryInput(props: Props) {
         role="combobox"
         aria-expanded={completions().length > 0}
         aria-autocomplete="list"
-        /* Transparent text over the painted copy; the selection keeps a
-           background so a drag is still visible through it. */
         class={`${FIELD} relative border-neutral-100 bg-transparent text-transparent caret-neutral-900 selection:bg-primary-100 placeholder:text-neutral-400 focus:border-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-100`}
         onKeyDown={onKeyDown}
       />
 
       <Show when={completions().length > 0}>
-        {/* Left-aligned with the text rather than the field, so a completion
-            sits under the term it would replace. */}
+        {}
         <div class="absolute top-full left-11 z-20 mt-1 w-64 overflow-hidden rounded-lg border border-neutral-100 bg-background py-1 shadow-large">
           <For each={completions()}>
             {(completion, index) => (

@@ -1,6 +1,3 @@
-// Figma Embed Kit 2.0: the file URL with `www` swapped for `embed`, plus the
-// required `embed-host`. `page-selector` and `footer` off strip Figma's own top
-// bar and bottom bar so the embed shows only the canvas.
 function createFigmaEmbedUrl(figmaUrl: string): string | null {
   let url: URL;
   try {
@@ -8,9 +5,6 @@ function createFigmaEmbedUrl(figmaUrl: string): string | null {
   } catch {
     return null;
   }
-  // Rewriting the hostname is not a filter: on a non-special scheme the
-  // assignment is ignored, so `javascript:…` would survive it and reach the
-  // iframe as-is. The scheme and the host are checked instead.
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.hostname !== "figma.com" && !url.hostname.endsWith(".figma.com")) return null;
   url.protocol = "https:";
@@ -32,8 +26,6 @@ if (typeof customElements !== "undefined" && !customElements.get("figma-embed"))
         const src = createFigmaEmbedUrl(figmaUrl);
         if (!src) return;
 
-        // Read mode renders the height as an attribute; edit mode sets it as an
-        // inline style on the host, which wins over this `:host` rule.
         const height = Number(this.getAttribute("height")) || 450;
 
         const shadow = this.attachShadow({ mode: "open" });
@@ -63,6 +55,4 @@ iframe {
   );
 }
 
-// Side-effect module: the empty export is what makes it a module rather than a
-// script, which `import "…"` requires.
 export {};

@@ -1,14 +1,3 @@
-/**
- * Films the onboarding tour's clips against the real application.
- *
- * Drawn mockups would be a second implementation of the sidebar that drifts as the
- * real one changes; recording it makes a re-record after a redesign one command.
- * Reuses the e2e rig, so nothing here touches a developer's own database.
- *
- *   bun ./scripts/record-onboarding.ts              # build, boot, record, encode
- *   VEKTOR_SKIP_BUILD=1 bun ./scripts/record-onboarding.ts
- *   bun ./scripts/record-onboarding.ts --keep-frames  # keep the captured frames
- */
 import { chromium, type Page } from "@playwright/test";
 import { startTestServer, testBaseUrl, waitForServer } from "#test/helpers/server.ts";
 import { ORGANIZATION_TOUR_KEY } from "#utils/onboarding.ts";
@@ -20,28 +9,12 @@ const OUT_DIR = `${APP_DIR}public/onboarding`;
 
 const VIEWPORT = { width: 1280, height: 860 };
 
-/**
- * Why the frames are screenshots rather than a recording.
- *
- * A clipped `page.screenshot` is the only capture that honours
- * `deviceScaleFactor`: `recordVideo` and the CDP screencast both hand back 1×
- * frames, and `zoom: 2` misplaces the category menu, which is positioned from
- * `event.clientX`. The cost is one frame per round trip — see `film`.
- */
 const SCALE = 2;
 
-/**
- * The framed region, in CSS pixels.
- *
- * Wider than the sidebar because the category menu opens past its edge. Filmed on
- * a document page, whose editor leaves that extra strip quiet.
- */
 const CROP = { width: 470, height: 280 };
 
-/** Distance from the first category row to the crop's top-left, in CSS pixels. */
 const CROP_INSET = { x: 12, y: 36 };
 
-/** Slow enough to read, short enough that a loop does not feel like a wait. */
 const STEP_MS = 34;
 const DRAG_STEPS = 26;
 
@@ -49,15 +22,12 @@ const OUTPUT_FPS = 30;
 
 interface Clip {
   name: string;
-  /** Categories to expand before filming, by name. */
   expand: string[];
   run: (ui: Ui) => Promise<void>;
 }
 
 const CLIPS: Clip[] = [
   {
-    // Filing: a document belongs to one category, and moving it there is a drag
-    // onto the category row.
     name: "categories",
     expand: ["Guides", "Reference"],
     run: async (ui) => {
@@ -66,15 +36,11 @@ const CLIPS: Clip[] = [
     },
   },
   {
-    // Nesting: dropping a document on another document makes it a child, which is
-    // how a page grows sub-pages.
     name: "nesting",
     expand: ["Guides"],
     run: async (ui) => {
       await ui.dragTo(ui.document("Installation"), ui.document("Getting started"));
       await ui.settle();
-      // The new parent collapses its children, so without this the clip ends on a
-      // row that simply disappeared.
       await ui.click(
         ui.document("Getting started").getByRole("button", { name: "Expand" }),
       );
@@ -82,8 +48,6 @@ const CLIPS: Clip[] = [
     },
   },
   {
-    // Ordering: the categories themselves are draggable, but only in the mode the
-    // options menu turns on — worth showing, because nothing else reveals it.
     name: "rearrange",
     expand: [],
     run: async (ui) => {
@@ -93,19 +57,12 @@ const CLIPS: Clip[] = [
       await ui.pause(500);
       await ui.dragTo(ui.category("Reference"), ui.category("Guides"));
       await ui.pause(500);
-      // Reads "Done"; the accessible name comes from the button's own aria-label.
       await ui.click(ui.button("Done rearranging"));
       await ui.settle();
     },
   },
 ];
 
-/**
- * A pointer the recording can actually show, since captures contain no cursor.
- *
- * Tracks the native drag events as well as the pointer ones, because `mousemove`
- * stops firing the moment a drag begins.
- */
 function installStandInCursor(): void {
   const cursor = document.createElement("div");
   cursor.style.cssText = [
@@ -173,7 +130,6 @@ interface Ui {
   glide: (to: Point, steps: number) => Promise<void>;
   click: (target: Target) => Promise<void>;
   dragTo: (from: Target, to: Target) => Promise<void>;
-  /** Holds still, but keeps filming — a plain wait would be a gap in the clip. */
   pause: (ms: number) => Promise<void>;
   settle: () => Promise<void>;
   park: (at: Point) => void;
@@ -192,8 +148,6 @@ function makeUi(page: Page, camera: { film: (ms: number) => Promise<void> }): Ui
   const category = (name: string) =>
     tree.locator("category-target").filter({ hasText: name }).first();
 
-  // Playwright does not report where the mouse is, so the stand-in cursor's path
-  // has to be interpolated from a position tracked here.
   let pointer: Point = { x: 0, y: 0 };
 
   const ui: Ui = {
@@ -202,14 +156,10 @@ function makeUi(page: Page, camera: { film: (ms: number) => Promise<void> }): Ui
     button: (name: string) => page.getByRole("button", { name, exact: true }).first(),
     categoryMenuButton: (name: string) =>
       category(name).getByRole("button", { name: "Category options" }),
-    // The row is the drag source, not the link inside it, so the whole row is
-    // what the gesture grabs.
     document: (title: string) =>
       tree.locator("page-target").filter({ hasText: title }).first(),
 
     async glide(to, steps) {
-      // `mouse.move`'s own `steps` dispatches the path as fast as the protocol
-      // allows, which films as a jump.
       const from = { ...pointer };
       for (let step = 1; step <= steps; step++) {
         const progress = step / steps;
@@ -235,15 +185,12 @@ function makeUi(page: Page, camera: { film: (ms: number) => Promise<void> }): Ui
       await ui.pause(320);
       await page.mouse.down();
       await ui.pause(160);
-      // Measured after the grab, because the source row changes on `dragstart`.
       await ui.glide(await centre(to), DRAG_STEPS);
       await ui.pause(260);
       await page.mouse.up();
     },
 
     pause: (ms) => camera.film(ms),
-    // Long enough for the optimistic update, the API round trip and the tree's
-    // expand animation to finish, so the clip ends on the result.
     settle: () => camera.film(1400),
     park: (at) => {
       pointer = at;
@@ -255,16 +202,9 @@ function makeUi(page: Page, camera: { film: (ms: number) => Promise<void> }): Ui
 
 interface Frame {
   data: Buffer;
-  /** How long this frame should be held, in seconds. */
   duration: number;
 }
 
-/**
- * Films a region of the page, one screenshot at a time.
- *
- * `film(ms)` shoots for `ms` and then divides `ms` between the frames it got:
- * charging each frame what it cost to take would play the clip in slow motion.
- */
 function makeCamera(page: Page, clip: Point) {
   const frames: Frame[] = [];
   const region = { ...clip, width: CROP.width, height: CROP.height };
@@ -278,8 +218,6 @@ function makeCamera(page: Page, clip: Point) {
         const data = await page.screenshot({
           clip: region,
           scale: "device",
-          // Playwright would otherwise pause CSS animations and hide the caret to
-          // make screenshots comparable, which is the opposite of the intent here.
           animations: "allow",
           caret: "initial",
         });
@@ -292,12 +230,6 @@ function makeCamera(page: Page, clip: Point) {
   };
 }
 
-/**
- * Encodes the filmed frames, which are already cropped and scaled.
- *
- * The concat demuxer carries each frame's own duration, so the pauses that make a
- * gesture readable survive the fixed output frame rate.
- */
 async function encode(frames: Frame[], out: string): Promise<void> {
   if (frames.length < 2) throw new Error(`only ${frames.length} frames captured`);
 
@@ -310,11 +242,9 @@ async function encode(frames: Frame[], out: string): Promise<void> {
   for (const [index, frame] of frames.entries()) {
     const path = `${dir}/${String(index).padStart(5, "0")}.png`;
     await Bun.write(path, frame.data);
-    // A beat on the closing frame, so a loop reads as finished rather than cut.
     const duration = index === frames.length - 1 ? 0.8 : frame.duration;
     lines.push(`file '${path}'`, `duration ${duration.toFixed(4)}`);
   }
-  // The concat demuxer drops the final entry unless the file is repeated.
   lines.push(`file '${dir}/${String(frames.length - 1).padStart(5, "0")}.png'`);
   await Bun.write(`${dir}/frames.txt`, `${lines.join("\n")}\n`);
 
@@ -350,12 +280,6 @@ async function encode(frames: Frame[], out: string): Promise<void> {
   if ((await ffmpeg.exited) !== 0) throw new Error(`ffmpeg failed for ${out}`);
 }
 
-/**
- * Rebuilds what the server serves, since a stale embedded manifest fails to boot.
- *
- * `#build` is imported dynamically because its module body *is* the build, so a
- * static import would compile even when `VEKTOR_SKIP_BUILD` asked not to.
- */
 async function buildClient(): Promise<void> {
   const build = Bun.spawn(["bun", "./scripts/build-web.ts"], {
     cwd: APP_DIR,
@@ -366,12 +290,6 @@ async function buildClient(): Promise<void> {
   await import("#build");
 }
 
-/**
- * One space per clip.
- *
- * Every filmed gesture persists, so a shared space would make each clip start from
- * the previous one's result.
- */
 async function seedSpace(
   baseUrl: string,
   slug: string,
@@ -389,8 +307,6 @@ async function seedSpace(
 
   const { space } = await post("/spaces", { name: "Handbook", slug });
 
-  // Created in this order because the tree lists categories by position, and the
-  // rearrange clip drags the second one above the first.
   for (const category of [
     { name: "Guides", slug: "guides", color: "#2563eb" },
     { name: "Reference", slug: "reference", color: "#7c3aed" },
@@ -435,9 +351,7 @@ const server = startTestServer(PORT, {
 const stop = () => {
   try {
     server.kill();
-  } catch {
-    // already gone
-  }
+  } catch {}
 };
 process.on("exit", stop);
 process.on("SIGINT", () => {
@@ -464,13 +378,10 @@ for (const clip of CLIPS) {
     timezoneId: "UTC",
   });
 
-  // The tour is what is being filmed; it must not film itself.
   await context.addInitScript((key) => {
     try {
       localStorage.setItem(key, "true");
-    } catch {
-      // Storage blocked — the dialog would appear, and the clip would show it.
-    }
+    } catch {}
   }, ORGANIZATION_TOUR_KEY);
   await context.addInitScript(installStandInCursor);
 
@@ -495,7 +406,6 @@ for (const clip of CLIPS) {
       .click();
     await page.waitForTimeout(500);
   }
-  // Documents arrive per category, and filming early would open on skeletons.
   await page.waitForTimeout(900);
 
   const treeBox = await guides.boundingBox();
@@ -508,7 +418,6 @@ for (const clip of CLIPS) {
   const camera = makeCamera(page, region);
   const ui = makeUi(page, camera);
 
-  // Started in the corner so no row opens the clip in a hover state.
   const start = {
     x: region.x + CROP.width - 24,
     y: region.y + CROP.height - 16,

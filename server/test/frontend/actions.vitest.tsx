@@ -3,14 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Actions } from "#utils/actions.ts";
 import { registerScopedAction } from "#utils/scopedAction.ts";
 
-/**
- * Context-based actions must not outlive their context.
- *
- * The action registry is a module-level map, so an action registered while a
- * document is open stays in the command palette and context menu of every page
- * that follows unless something removes it — and then "Unpublish" or "Duplicate
- * Document" is offered on the home page, where there is no document to act on.
- */
 
 const disposers: Array<() => void> = [];
 
@@ -66,8 +58,6 @@ describe("registerScopedAction", () => {
   });
 
   it("keeps the live registration when a second owner replaced it first", () => {
-    // Several DocumentActions instances (one per header layout) share these ids;
-    // the one leaving must not delete the registration of the one arriving.
     let disposeFirst!: () => void;
     createRoot((d) => {
       disposeFirst = d;
@@ -87,8 +77,6 @@ describe("registerScopedAction", () => {
       dispose = d;
       registerScopedAction("document:archive", noop);
     });
-    // A plain modifier, not "mod-": the platform-aware one resolves to meta or
-    // ctrl depending on the host running the suite.
     Actions.mapShortcut("shift-a", "document:archive");
 
     const event = new KeyboardEvent("keydown", { key: "a", shiftKey: true });
@@ -96,29 +84,12 @@ describe("registerScopedAction", () => {
 
     dispose();
 
-    // The mapping survives (shortcuts.json owns it), but it resolves to nothing
-    // while no document is open, so the key press cannot run the action.
     expect(Actions.getActionForShortcut(event)).toBeUndefined();
     Actions.unmapShortcut("shift-a", "document:archive");
   });
 });
 
 describe("document-scoped actions in components", () => {
-  /**
-   * A source scan, because the failure is an omission: `Actions.register` in a
-   * component without a matching cleanup looks perfectly fine and only shows up
-   * as a stale menu entry two navigations later. `registerScopedAction` cannot
-   * be forgotten the same way.
-   *
-   * Keyed on the group rather than the id, because the group is what makes an
-   * action document-scoped: `document`, `document:danger` and `document:dev` are
-   * exactly what DocumentActions renders into the document context menu. An id
-   * like `document:create` is space-scoped and belongs to the shell.
-   *
-   * Components only. `useEditor` registers the save actions around an explicit
-   * editor session (register on start, unregister on stop) rather than around an
-   * owner lifetime, which this rule would wrongly flag.
-   */
   it("register through the owner-scoped helper", async () => {
     const { readdirSync, readFileSync, statSync } = await import("node:fs");
     const { join, relative, resolve } = await import("node:path");
@@ -138,7 +109,6 @@ describe("document-scoped actions in components", () => {
       const lines = readFileSync(file, "utf8").split("\n");
       return lines.flatMap((line, index) => {
         if (!/Actions\.register\(/.test(line)) return [];
-        // The group sits in the options object opened on this line.
         const options = lines.slice(index, index + 12).join("\n");
         if (!/group:\s*"document(?::danger|:dev)?"/.test(options)) return [];
         return [`${relative(root, file)}:${index + 1}`];

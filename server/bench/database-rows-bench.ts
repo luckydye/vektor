@@ -1,35 +1,4 @@
 #!/usr/bin/env bun
-/**
- * Benchmarks the document functions a "database" (a parent document holding
- * `record`-type rows) drives: row creation, listing, content edits and
- * property patches — at the row count where `generateUniqueSlug`'s
- * space-wide, unindexed slug search used to turn every write in the space
- * into an O(n) scan (see `#db/space/documents.ts`).
- *
- * Two "database" documents are seeded in one space. Database A is filled with
- * `--rows` untitled records — the case that collides on the shared
- * "untitled" slug — while database B stays empty. Creating one row in B after
- * A is full is the exact regression report: a write to an unrelated database
- * in the same space hanging behind A's slug collisions. Row-creation latency
- * into A is sampled every `--sample-every` rows so a reintroduced O(n) scan
- * shows up as a rising trend, not just a slow final number.
- *
- * Run from `server/` (writes straight through the DB layer, like seed-space.ts):
- *   bun bench/database-rows-bench.ts                  # 5000 rows → bench/data
- *   bun bench/database-rows-bench.ts --rows 20000
- *   bun bench/database-rows-bench.ts --memory          # RAM-only, nothing persists
- *
- * To see the pre-fix O(n²) curve for comparison, check out the commit before
- * the `generateUniqueSlug` rewrite and rerun the same command.
- *
- * Flags:
- *   --rows <n>          untitled records to create in database A (default 5000)
- *   --sample-every <n>  print a progress line every n rows (default 500)
- *   --dir <path>        working directory holding ./data (default bench)
- *   --memory            keep the database in RAM (implies no persistence)
- *   --reset             delete the auth db and spaces under <dir>/data first
- *   --seed <n>          PRNG seed for content (default 1)
- */
 
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -53,7 +22,6 @@ function parseOptions(args: string[]) {
   };
 }
 
-/** mulberry32 — small, fast, and identical across runs for a given seed. */
 function createRng(seed: number): () => number {
   let state = seed >>> 0 || 1;
   return () => {
@@ -112,8 +80,6 @@ async function main(): Promise<void> {
   }
   process.env.VEKTOR_NO_AUTH = "1";
 
-  // The DB layer resolves its data directory and environment on first import,
-  // so nothing under #db/ can be imported until chdir/env above have run.
   const { LOCAL_USER, LOCAL_USER_ID } = await import("#config");
   const { initializeDatabases, getAuthDb } = await import("#db/client/db.ts");
   const { openSpaceStore } = await import("#db/client/store.ts");
@@ -163,11 +129,6 @@ async function main(): Promise<void> {
   );
   console.log(`Database A: ${databaseA.id}   Database B: ${databaseB.id}\n`);
 
-  // --- row creation, database A --------------------------------------------
-  // Every row is untitled, exactly the case that collides on the shared
-  // "untitled" slug: no title/slug is passed, matching what the create-
-  // document API does when the client sends no title (see routes/spaces/
-  // documents.ts, `slugBase = slugHint || ... || "untitled"`).
   console.log(`── Creating ${options.rows} untitled records in database A ──`);
   const rowIds: string[] = [];
   const createBatch: number[] = [];
@@ -205,7 +166,6 @@ async function main(): Promise<void> {
     `Done: ${options.rows} rows in database A in ${((Date.now() - startedAt) / 1000).toFixed(1)}s\n`,
   );
 
-  // --- the regression case: create a row in the OTHER database -------------
   console.log("── Creating one row in database B (the regression case) ──");
   const crossTimes: number[] = [];
   for (let i = 0; i < 20; i++) {
@@ -219,7 +179,6 @@ async function main(): Promise<void> {
   printStats("Create row in B (A has these rows)", crossTimes);
   console.log();
 
-  // --- listing ---------------------------------------------------------------
   console.log("── Listing database A's rows ──");
   const firstPageTimes: number[] = [];
   for (let i = 0; i < 30; i++) {
@@ -229,8 +188,6 @@ async function main(): Promise<void> {
   }
   printStats("GET children (first page, 50)", firstPageTimes);
 
-  // Walk to a deep cursor so the second measurement is a keyset seek at
-  // depth, not just the first page every time.
   let deepCursor: string | undefined;
   let cursor: string | undefined;
   for (let i = 0; i < 50 && (i === 0 || cursor); i++) {
@@ -254,7 +211,6 @@ async function main(): Promise<void> {
   printStats("GET children (cursor, depth ~2500, 50)", deepPageTimes);
   console.log();
 
-  // --- modification (content) -------------------------------------------------
   console.log("── Modifying rows (content + properties) ──");
   const pick = (items: readonly string[]) => items[Math.floor(rng() * items.length)];
   const contentTimes: number[] = [];

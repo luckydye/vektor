@@ -5,17 +5,12 @@ import { IconButton } from "./IconButton.tsx";
 
 interface Props {
   title: string;
-  /** Trailing header control, e.g. a delete button. */
   action?: JSX.Element;
   children?: JSX.Element;
   ref?: (element: HTMLDivElement) => void;
   onBack: () => void;
 }
 
-/**
- * A drill-down page sliding over its Dialog sheet. It renders into the panel rather than
- * in place, so the sheet's own content can slide aside beneath it (see `.sheet-page`).
- */
 export function SheetPage(props: Props) {
   const t = useTranslation();
   const [panel, setPanel] = createSignal<HTMLElement>();

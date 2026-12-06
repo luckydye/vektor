@@ -25,7 +25,6 @@ import { DialogHost } from "./DialogHost.tsx";
 import { UserProfile } from "./UserProfile.tsx";
 import { UsersOverview } from "./UsersOverview.tsx";
 
-/** The pages `/spaces` holds, in the order the rail lists them. */
 export type SpacesTab = "spaces" | "users";
 
 interface RailTab {
@@ -37,16 +36,9 @@ interface RailTab {
 interface Props {
   replicaScope?: string;
   lang: string;
-  /** The tab `?tab=` named, so a linked page renders itself on the server. */
   initialTab?: SpacesTab;
 }
 
-/**
- * The sidebar in its collapsed width, holding the things that are not a
- * space's own: the app itself at the top, where a space would show its logo,
- * this page's own tabs below it, and the profile popout at the bottom. Nothing
- * else, because everything the real sidebar lists belongs to one space.
- */
 function SpacesRail(props: {
   tabs: RailTab[];
   activeTab: SpacesTab;
@@ -74,7 +66,7 @@ function SpacesRail(props: {
           />
         </div>
 
-        {/* A single tab is no choice to make, so the rail stays as it was. */}
+        {}
         <Show when={props.tabs.length > 1}>
           <nav class="mt-4xs flex flex-none flex-col items-center gap-5xs">
             <For each={props.tabs}>
@@ -147,8 +139,6 @@ function SpacesOverviewContainer() {
         show={showCreateDialog()}
         onUpdateShow={setShowCreateDialog}
         onCreate={async (data) => {
-          // Failures propagate on purpose: the dialog shows them in its form
-          // error and stays open so the slug can be corrected.
           const newSpace = await createSpace(data.name, data.slug, {
             brandColor: data.brandColor,
             logoSvg: data.logoSvg,
@@ -161,8 +151,6 @@ function SpacesOverviewContainer() {
         space={pendingDelete()}
         onCancel={() => setPendingDelete(null)}
         onConfirm={async (spaceId) => {
-          // Failures propagate on purpose: the dialog reports them and stays
-          // open, since the space is still there.
           await deleteSpace(spaceId);
           setPendingDelete(null);
         }}
@@ -249,11 +237,6 @@ function UsersOverviewContainer(props: {
   );
 }
 
-/**
- * The rail and the page it selects. Its own component rather than part of
- * `SpacesApp` because the tab the rail offers depends on who is asking, and only
- * a component under the query provider may ask.
- */
 function SpacesShell(props: { initialTab?: SpacesTab }) {
   const t = useTranslation();
 
@@ -273,15 +256,11 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
 
   const tabs = createMemo<RailTab[]>(() => [
     { id: "spaces", label: t("Spaces"), icon: "grid-grid" },
-    // The server answers the register to an admin and an empty list to everyone
-    // else, so offering the tab to anyone else would only ever open a page that
-    // reports the instance has nobody in it.
     ...(isInstanceAdmin() === true
       ? [{ id: "users", label: t("Users"), icon: "users" } as const]
       : []),
   ]);
 
-  /** Keeps `?tab=` on the address so a page stays linkable and survives reload. */
   function selectTab(tab: SpacesTab) {
     setActiveTab(tab);
     const url = new URL(window.location.href);
@@ -290,8 +269,6 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
     window.history.replaceState(null, "", url);
   }
 
-  // Anyone who typed `?tab=users` without administering the instance. Only once
-  // that is known, so a linked register does not flash the space overview first.
   const resolvedTab = createMemo<SpacesTab>(() =>
     activeTab() === "users" && isInstanceAdmin() === false ? "spaces" : activeTab(),
   );
@@ -303,8 +280,6 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
         <UsersOverviewContainer
           users={users()}
           loading={isLoading()}
-          // A page already on screen stays there while the next one loads, so
-          // only the pager reports the wait — see `useCursorPagedList`.
           paging={isFetching() && !isLoading()}
           error={error()}
           hasPrevPage={hasPrevPage()}
@@ -319,11 +294,6 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
   );
 }
 
-/**
- * The island behind `/spaces`. Its own root rather than a route inside
- * `SpaceApp`: that router is based at `/{spaceSlug}/` and everything it mounts
- * assumes a space, which is the one thing this page does not have.
- */
 export function SpacesApp(props: Props) {
   if (!isServer) {
     api.setReplicaScope(props.replicaScope);

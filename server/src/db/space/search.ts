@@ -1,30 +1,18 @@
-/**
- * The database side of search: the rows, the index columns behind them, and
- * filtering and paging the results. What matches and how it ranks is decided in
- * `#search/ranking.ts`, what goes into the index in `#search/indexing.ts`.
- *
- * The rows, filtering, ranking and paging all live in the Rust core; this module
- * keeps the shapes its consumers expect and the pure helpers they share.
- */
-
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { file as fileTable, property } from "#db/schema/space.ts";
 import type { DocumentMeta } from "./documents.ts";
 
-// ---------------------------------------------------------------------------
 export type SearchResult = DocumentMeta & {
   rank: number;
   snippet: string;
 };
 
-/** A string matches that exact value; null matches any document that has the property. */
 interface PropertyValueFilter {
   key: string;
   value: string | null;
 }
 
-/** Matches a property whose value, read as a date, is at or after `from` and before `before`. */
 interface PropertyRangeFilter {
   key: string;
   from?: string;
@@ -36,7 +24,6 @@ export type PropertyFilter = PropertyValueFilter | PropertyRangeFilter;
 const FILTER_DATE_PATTERN =
   /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-/** Epoch milliseconds of a date value, or null when it is not a date. */
 export function parseFilterDate(value: string): number | null {
   if (!FILTER_DATE_PATTERN.test(value)) return null;
   const time = Date.parse(value.replace(" ", "T"));
@@ -45,16 +32,11 @@ export function parseFilterDate(value: string): number | null {
 
 type FileRow = typeof fileTable.$inferSelect;
 
-// ---------------------------------------------------------------------------
-// Search index rows
-// ---------------------------------------------------------------------------
-
 interface DocumentIndexSource {
   content: string;
   properties: (typeof property.$inferSelect)[];
   files: FileRow[];
 }
-
 
 type CorePropertyRow = Omit<typeof property.$inferSelect, "createdAt" | "updatedAt"> & {
   createdAt: number;
@@ -84,10 +66,6 @@ function toDocumentIndexSource(source: CoreDocumentIndexSource): DocumentIndexSo
   };
 }
 
-/**
- * The type on its own, so the indexer can decide whether to load the document's
- * stored body before `readDocumentIndexSource` reads its content column.
- */
 export async function readDocumentType(
   s: SpaceStore,
   documentId: string,
@@ -97,7 +75,6 @@ export async function readDocumentType(
   });
 }
 
-/** Everything a document is indexed from: its content, properties and files. */
 export async function readDocumentIndexSource(
   s: SpaceStore,
   documentId: string,
@@ -111,12 +88,10 @@ export async function readDocumentIndexSource(
   return source ? toDocumentIndexSource(source) : null;
 }
 
-/** Every document can carry an index of its title, properties, and attached files. */
 export async function readIndexableDocumentIds(s: SpaceStore): Promise<string[]> {
   return invoke<string[]>(s, "search.readIndexableDocumentIds");
 }
 
-/** Documents whose index is missing, from another model, or out of date. */
 export async function readStaleIndexDocumentIds(
   s: SpaceStore,
   embeddingModel: string,
@@ -130,14 +105,8 @@ interface SearchDocumentsOptions {
   limit?: number;
   cursor?: string;
   filters?: PropertyFilter[];
-  /** Only direct children of this document. */
   parentId?: string;
-  /** Passed to `#search/ranking.ts`: the bar a match has to clear. */
   strict?: boolean;
-  /**
-   * The query vector, for a caller searching several spaces off one embedding.
-   * Undefined embeds the query here; null searches by keyword alone.
-   */
   queryEmbedding?: number[] | null;
 }
 
@@ -159,11 +128,6 @@ function toSearchResult(row: CoreSearchResult): SearchResult {
   };
 }
 
-/**
- * Documents matching `query` and `filters`, ranked and paged. `docIds` is the
- * caller's readable set, or null for an unrestricted view. Reads the index as
- * it stands; callers refresh it first through `#search/indexing.ts`.
- */
 export async function searchDocuments(
   s: SpaceStore,
   docIds: string[] | null,

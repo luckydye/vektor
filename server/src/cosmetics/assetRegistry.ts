@@ -9,11 +9,6 @@ function svgDataUri(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-/**
- * Stand-ins, drawn inline so the panel and the renderer can be exercised
- * before Vektor Cloud serves a manifest. Development only: a production build
- * starts with an empty registry that `registerCosmeticAssets` fills.
- */
 const placeholderAssets = [
   {
     id: "frame-orbit",
@@ -188,11 +183,6 @@ export function getCosmeticAsset(id: string | null | undefined): CosmeticAsset |
   return assetsById.get(id) ?? null;
 }
 
-/**
- * Adds already-verified manifest assets to the frontend registry. This is the
- * adapter seam for Vektor Cloud: signature verification and fetching stay
- * outside the renderer, while malformed or executable descriptors are dropped.
- */
 export function registerCosmeticAssets(
   assets: readonly unknown[],
 ): readonly CosmeticAsset[] {

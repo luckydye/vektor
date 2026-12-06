@@ -73,13 +73,11 @@ function sanitizeRemoteSpaceDatabaseUrl(databaseUrl: string): string {
   return sanitizedUrl;
 }
 
-/** The `space_index` columns holding an encrypted per-database token. */
 type EncryptedSpaceDatabaseToken = Pick<
   SpaceIndexRecord,
   "authTokenCiphertext" | "authTokenIv" | "authTokenAuthTag"
 >;
 
-/** Column values holding `token`, encrypted. */
 export function encryptSpaceDatabaseToken(token: string): EncryptedSpaceDatabaseToken {
   const encrypted = encryptSecret(token);
   return {
@@ -89,10 +87,6 @@ export function encryptSpaceDatabaseToken(token: string): EncryptedSpaceDatabase
   };
 }
 
-/**
- * The stored token, or undefined when the row has none. A row written under a
- * different secrets key throws rather than decrypting to the wrong token.
- */
 function decryptSpaceDatabaseToken(row: EncryptedSpaceDatabaseToken): string | undefined {
   if (!row.authTokenCiphertext || !row.authTokenIv || !row.authTokenAuthTag) {
     return undefined;
@@ -104,13 +98,6 @@ function decryptSpaceDatabaseToken(row: EncryptedSpaceDatabaseToken): string | u
   });
 }
 
-/**
- * What to authenticate a space's connection with.
- *
- * Every hosted database carries its own token, so a leaked credential reads one
- * tenant rather than all of them. A hosted record without one is refused rather
- * than falling back to the auth database's credential, which would read every space.
- */
 export function spaceDatabaseCredentials(
   record: Pick<
     SpaceIndexRecord,
@@ -168,11 +155,6 @@ async function inspectSpaceDatabase(
   };
 }
 
-/**
- * The token a registration stores: the explicit one, else the credential
- * embedded in the URL the operator supplied. The URL itself is stored stripped,
- * so this is the only chance to capture it.
- */
 function registrationAuthToken(
   databaseUrl: string,
   authToken: string | undefined,
@@ -381,9 +363,6 @@ export async function enableSpaceDatabase(
   }
 
   if (existing.status === "claimed") {
-    // Without a lease, an empty claim is indistinguishable from a creator that
-    // has not initialized its database yet. Only failed (disabled) claims are
-    // safe to return to the available pool.
     throw new Error(
       `Database claim may still be in use; only an empty disabled database can be enabled: ${recordId}`,
     );
@@ -469,12 +448,6 @@ export async function allocateSpaceDatabase(
   }
 }
 
-/**
- * Store `authToken` as this database's own credential.
- *
- * Verified against the database before it is persisted, so a typo fails here
- * rather than at the next space open.
- */
 export async function setSpaceDatabaseAuthToken(
   platform: Platform,
   recordId: string,
@@ -515,14 +488,6 @@ export async function setSpaceDatabaseAuthToken(
   return updated;
 }
 
-/**
- * Drop every object in a space database, releasing its storage.
- *
- * A hosted database belongs to the pool rather than to the space that borrowed
- * it, and libSQL has no API to destroy one from a client connection — so a
- * purge empties it instead and {@link recycleSpaceDatabase} returns it to the
- * pool for the next space.
- */
 export async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void> {
   const location = resolveSpaceLocation(record.location);
   const credentials = spaceDatabaseCredentials(record);
@@ -533,10 +498,6 @@ export async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void>
   await core.wipeSpace(JSON.stringify(target));
 }
 
-/**
- * Return a purged database to the pool, forgetting which space held it. The
- * token stays: it authenticates the database, not the space.
- */
 export async function recycleSpaceDatabase(
   platform: Platform,
   recordId: string,
@@ -620,16 +581,10 @@ export async function reconcileLocalSpaceIndex(platform: Platform): Promise<void
           },
         );
       }
-    } catch {
-      // Ignore files that are not initialized space databases. They remain on
-      // disk for an operator to inspect and are never added to the live index.
-    }
+    } catch {}
     if (!metadata) continue;
     const space = metadata;
 
-    // `initializeDatabases` caches its promise, so a throw here would reject
-    // every later database call for the life of the process. Two space files
-    // claiming one slug is how that happens: the index refuses the second.
     await indexLocalSpace(platform, location, space).catch((error: unknown) =>
       appLogger.error("Failed to index a local space", {
         spaceId: space.id,
@@ -655,25 +610,16 @@ export async function reconcileLocalSpaceIndex(platform: Platform): Promise<void
   }
 }
 
-/**
- * Where a deleted local space database waits out its retention window.
- *
- * Outside `data/spaces`, because that directory is the local index:
- * `reconcileLocalSpaceIndex` indexes every database file it finds there, so a
- * deleted one left in place comes back as an active space on the next start.
- */
 function archivedSpaceDatabasePath(spaceId: string): string {
   return path.join(dataDirectory(), "deleted", "spaces", `${spaceId}.db`);
 }
 
-/** Delete a database file and its journal. */
 function removeDatabaseFile(filePath: string): void {
   for (const suffix of ["", "-wal", "-shm"]) {
     rmSync(`${filePath}${suffix}`, { force: true });
   }
 }
 
-/** libSQL, either a local file or a hosted database over HTTP, located through `space_index`. */
 export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDatabase {
   return {
     reconcile: () => reconcileLocalSpaceIndex(platform()),
@@ -706,8 +652,6 @@ export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDataba
       const archivePath = archivedSpaceDatabasePath(spaceId);
       mkdirSync(path.dirname(archivePath), { recursive: true });
       renameSync(filePath, archivePath);
-      // The journal files belong to the database that just moved; left behind
-      // they are a stale WAL against whatever takes that name next.
       for (const suffix of ["-wal", "-shm"]) {
         rmSync(`${filePath}${suffix}`, { force: true });
       }
@@ -722,12 +666,9 @@ export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDataba
 
       const location = resolveSpaceLocation(record.location);
       if (location.filePath) {
-        // A local database is its file: the archive above was it, and the record
-        // has nothing left to point at.
         removeDatabaseFile(location.filePath);
         await forgetSpaceDatabase(platform(), record.id);
       } else if (location.url.startsWith("file::memory:")) {
-        // The connection was the database, and closing it dropped it.
         await forgetSpaceDatabase(platform(), record.id);
       } else {
         await wipeSpaceDatabase(record);

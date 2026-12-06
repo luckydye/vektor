@@ -47,8 +47,6 @@ export const CanvasLink = CanvasElement.create({
     return {
       transform: { move: true, resize: "none" as const, rotate: false },
       measurement: {
-        // The card sizes itself to whatever the preview turns out to be, so the
-        // measured height is accepted only once the preview has resolved.
         normalize: (shape: CanvasShape, size: { height?: number }) => {
           if (
             size.height === undefined ||
@@ -66,7 +64,6 @@ export const CanvasLink = CanvasElement.create({
     };
   },
 
-  // A click that did not drag opens the link.
   addEvents() {
     return {
       click: (shape: CanvasShape, host: { openUrl: (url: string) => void }) => {
@@ -119,18 +116,14 @@ type LinkPreviewState = {
   metadata: LinkMetadata | null;
 };
 
-// Card geometry from `.canvas-link-*` in canvas.css.
 const PADDING_X = 12;
 const PADDING_Y = 10;
 const GAP = 4;
 
-// Stored links predate URL validation, so a malformed one shows as typed.
 function domainFromUrl(url: string): string {
   return URL.canParse(url) ? new URL(url).hostname : url;
 }
 
-// The tweet text and its "— Name (@handle) date" byline, from the oEmbed
-// blockquote; the card draws them natively instead of loading widgets.js.
 const tweets = new Map<string, { html: string; byline: string }>();
 
 function tweetParts(html: string) {
@@ -256,7 +249,6 @@ function paintLink(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpe
       radius: [7 * helpers.scale, 7 * helpers.scale, 0, 0],
       fill: parseColor(helpers.color("--canvas-handle-bg")),
     });
-    // A preview's "video" is sometimes an embed page; then its image stands in.
     if (metadata?.video && !videoFailed(metadata.video)) {
       drawVideo(gpu, metadata.video, frame, helpers.requestFrame);
     } else if (metadata?.image) {
@@ -301,7 +293,6 @@ function paintLink(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpe
   place(site, x, y, 14);
   y += Math.max(site.height, favicon ? 14 : 0) + GAP;
 
-  // Title and description clamp to two lines, like `-webkit-line-clamp: 2`.
   const titleHeight = embed ? body.height : Math.min(body.height, 2 * 13 * 1.3);
   place(body, 1 + PADDING_X, y, titleHeight);
   y += titleHeight;
@@ -320,10 +311,6 @@ function paintLink(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpe
   helpers.reportSize(shape.id, { height: Math.ceil(y) });
 }
 
-// Link preview cache. This is extension-owned module state (link previews are
-// content-addressed by URL, and the only dependency is the api client), so the
-// canvas host neither creates nor owns it — the link element loads its own
-// preview and resolveData reads from here.
 const previews = shared(new Map<string, LinkPreviewState>());
 
 function setPreview(url: string, state: LinkPreviewState) {
@@ -334,8 +321,6 @@ function setPreview(url: string, state: LinkPreviewState) {
 
 async function loadLinkPreview(url: string) {
   const existing = previews.get().get(url);
-  // Error states are cached too. Retrying from every reactive canvas update
-  // creates an unbounded request loop for URLs the endpoint cannot resolve.
   if (existing) return;
   setPreview(url, { status: "loading", metadata: null });
   try {
@@ -350,8 +335,6 @@ function linkPreviewForShape(shape: CanvasShape): LinkPreviewState | undefined {
   return src ? previews.get().get(src) : undefined;
 }
 
-// Preview state used by this extension's painter and measurement hook. Writing
-// a resolved preview repaints the canvases, so a card fills in when it lands.
 const linkPreviews = {
   previews,
   loadPreview: loadLinkPreview,

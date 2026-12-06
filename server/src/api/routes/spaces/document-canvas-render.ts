@@ -10,16 +10,6 @@ import { serverFonts } from "#canvas/raster/text.ts";
 
 const MAX_SIDE = 2000;
 
-/**
- * Render a canvas region as PNG
- *
- * Draws a frame (`frame=<id>`), a world region (`x, y, w, h`), or everything,
- * at `scale` (fitted to 1600×1200 when omitted). `ids=true` tags each element
- * with its id.
- *
- * @tag Documents
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const snapshot = await (await canvasRequest(context, Permission.VIEWER)).snapshot();
@@ -58,7 +48,6 @@ export const GET: ApiRouteHandler = (context) =>
         w: 800,
         h: 600,
       };
-      // Room above for frame titles, which sit outside their frame.
       region = {
         x: bounds.x - 40,
         y: bounds.y - 60,
@@ -85,7 +74,6 @@ export const GET: ApiRouteHandler = (context) =>
       headers: {
         "Content-Type": "image/png",
         "Content-Length": String(png.byteLength),
-        // A rendered canvas is embedded cross-origin, like any other image.
         "Access-Control-Allow-Origin": "*",
         "X-Canvas-Scale": String(Math.round(scale * 1000) / 1000),
         "X-Canvas-Region": `${Math.round(region.x)},${Math.round(region.y)},${Math.round(region.width)},${Math.round(region.height)}`,

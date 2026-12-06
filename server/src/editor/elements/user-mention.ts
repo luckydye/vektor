@@ -1,7 +1,5 @@
 import { getSession } from "#composeables/auth-client.ts";
 
-// Custom element for user mentions in the editor.
-// Renders @mentions with click handling and tooltip support.
 if (typeof customElements !== "undefined" && !customElements.get("user-mention")) {
   customElements.define(
     "user-mention",
@@ -25,9 +23,7 @@ if (typeof customElements !== "undefined" && !customElements.get("user-mention")
           if (session?.user?.email === mentionEmail) {
             this.setAttribute("data-self-mention", "true");
           }
-        } catch {
-          // Silently fail if we can't check.
-        }
+        } catch {}
       }
 
       disconnectedCallback() {

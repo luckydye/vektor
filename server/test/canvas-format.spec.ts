@@ -1,9 +1,3 @@
-/**
- * The canvas object store end to end (docs/canvas-format.md, Testing): real
- * clients — the app's object store and sync engine — over the realtime socket
- * and the load endpoint of a spawned server.
- */
-
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,7 +44,6 @@ async function until(condition: () => boolean, what: string, timeoutMs = 8000) {
   await eventually(async () => condition(), what, timeoutMs);
 }
 
-/** Polls `check` until it holds; bounded, so a regression fails instead of hanging. */
 async function eventually(check: () => Promise<boolean>, what: string, timeoutMs = 8000) {
   const started = Date.now();
   while (!(await check())) {
@@ -111,7 +104,6 @@ async function readCanvas(server: Server, documentId: string) {
   };
 }
 
-/** Ids a load with `query` returns, decoded from the binary response. */
 async function loadIds(server: Server, documentId: string, query: object): Promise<string[]> {
   const response = await server.api(
     `/api/v1/spaces/${server.spaceId}/documents/${documentId}/canvas`,
@@ -129,7 +121,6 @@ async function loadIds(server: Server, documentId: string, query: object): Promi
   return [...ids].sort();
 }
 
-/** Saves a revision of the current state, which rewrites the base. */
 async function saveRevision(server: Server, documentId: string) {
   const content = JSON.stringify(await readCanvas(server, documentId));
   const response = await server.api(`/api/v1/spaces/${server.spaceId}/documents/${documentId}`, {
@@ -146,15 +137,12 @@ interface Client {
   joined: () => boolean;
   reloads: () => number;
   errors: Error[];
-  /** Closes the socket as a network failure would; it reconnects on its own. */
   drop(): void;
-  /** Closes the socket and keeps it closed until `resume`. */
   pause(): void;
   resume(): void;
   close(): void;
 }
 
-/** A client: the app's store and sync over a socket of its own, reconnecting until closed. */
 function openClient(server: Server, documentId: string, viewport: BBox): Client {
   let socket: WebSocket | null = null;
   let closed = false;
@@ -232,8 +220,6 @@ function openClient(server: Server, documentId: string, viewport: BBox): Client 
     const object = document.store.view(id);
     return object ? objectBounds(object, (ref) => document.store.view(ref)) : null;
   };
-  // The app's document over the store and sync; these specs never write shapes
-  // through extension serialization, so no extension manager is needed.
   const document: CanvasDocument = createCanvasDocument({
     transport,
     extensions: {} as CanvasExtensionManager,
@@ -274,7 +260,6 @@ function openClient(server: Server, documentId: string, viewport: BBox): Client 
   };
 }
 
-/** Sends one record on a socket of its own, once joined. */
 async function sendRaw(server: Server, documentId: string, record: ObjectRecord) {
   const ws = new WebSocket(`${server.baseUrl.replace("http", "ws")}/events/${server.spaceId}`);
   ws.binaryType = "arraybuffer";
@@ -317,7 +302,6 @@ function bodyText(client: Client, id: string): string {
   return client.store.textOf(id) ?? "";
 }
 
-/** Types `text` at the start of the body's first paragraph, as the editor would. */
 function typeInto(client: Client, id: string, text: string) {
   const doc = client.store.editBody(id);
   const paragraph = doc.getXmlFragment(BODY_FIELD).get(0) as Y.XmlElement;
@@ -404,7 +388,6 @@ describe("canvas object store", () => {
       expect(document.type).toBe("canvas");
       expect(document.properties.title).toBe("Canvas");
       expect(document.content).toBe("");
-      // Any other read still gets the whole canvas.
       expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual(["a"]);
     });
   });
@@ -421,7 +404,6 @@ describe("canvas object store", () => {
         () => q.document.extensionState().getMap("game.test").get("score") === 3,
         "the shared state",
       );
-      // Not a shape: no snapshot reader sees it, and creating it was no user action.
       expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual(["a"]);
       expect(p.store.canUndo()).toBe(false);
 
@@ -494,7 +476,6 @@ describe("canvas object store", () => {
         () => property(p, "a", "frame.width") === 400 && property(q, "a", "frame.x") === 2000,
         "both writes",
       );
-      // The merged shape spans 2000..2400; only a corrected summary covers its right end.
       await eventually(
         async () => (await loadIds(server, id, { view: [2300, 10, 2350, 50] })).includes("a"),
         "the corrected summary",
@@ -588,7 +569,6 @@ describe("canvas object store", () => {
       await until(() => property(q, "a", "style.color") === "#111111", "p's colour");
       q.store.write("a", [["style.color", "#222222"]]);
       await until(() => property(p, "a", "style.color") === "#222222", "q's colour");
-      // The winning colour is no longer p's write, so the undo writes nothing.
       p.store.undo();
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(property(p, "a", "style.color")).toBe("#222222");
@@ -614,7 +594,6 @@ describe("canvas object store", () => {
 
     it("keeps a shape whose last summary says deleted while its properties do not", async () => {
       const id = await createCanvas(server, [note("a", 0, 0)]);
-      // Sent past any client, which would correct the summary on its echo.
       await sendRaw(server, id, {
         id: "a",
         seq: 0,
@@ -625,7 +604,6 @@ describe("canvas object store", () => {
         groups: [],
         body: new Uint8Array(0),
       });
-      // The flag alone hides it from view loads; the rewrite must not drop it for that.
       await eventually(
         async () => !(await loadIds(server, id, { view: [-10, -10, 10, 10] })).includes("a"),
         "the stale summary",
@@ -721,12 +699,10 @@ describe("canvas durability across a server crash", () => {
     typeInto(p, "a", "P");
     await until(() => property(p, "a", "style.color") === "#ff0000", "p's colour");
 
-    // Inside the flush delay: nothing since the last flush is durable.
     (process as unknown as { kill(signal?: number): void }).kill(9);
     process = startTestServer(PORT, env);
     await waitForServer(server.baseUrl);
 
-    // P reconnects, catches up and resends; P held Q's typing, so its whole body brings both back.
     await eventually(async () => {
       const shape = (await readCanvas(server, id)).shapes[0];
       return shape.style.color === "#ff0000" && shape.data.text === "PQhello";
@@ -751,7 +727,6 @@ describe("canvas durability across a server crash", () => {
     process.kill();
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    // The row and the revision as the previous version stored them: JSON, and brotli JSON.
     const json = JSON.stringify({ version: 1, shapes, strokes });
     const database = new Database(path.join(dataDir, "spaces", `${server.spaceId}.db`));
     database.run("UPDATE document SET content = ?, content_key = NULL WHERE id = ?", [json, id]);

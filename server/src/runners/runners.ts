@@ -14,30 +14,12 @@ import {
   type RunnerRequest,
 } from "./contract.ts";
 
-/**
- * Runners: anything outside this server that runs jobs, and optionally
- * agents, by one contract (docs/runners.md). The server hands a runner a
- * request; while the run goes, the runner POSTs `{ name, args }` calls to
- * `host.url` with `host.token`, and its `result` call ends the run. Every hop
- * is a short request, so no connection has to last as long as the run.
- *
- * Runners are the space's HTTP endpoints (space settings) and nodes
- * (`vektor agent serve`), which get the same requests over their socket.
- */
-
 export type Runner = {
-  /** Identifies the runner across runs, for spreading them. */
   key: string;
   name: string;
   description: RunnerDescription;
-  /** Agent sessions it holds at once; unbounded when absent. */
   maxSessions?: number;
-  /**
-   * Hands a request over; resolves once the runner has accepted it. `signal`
-   * aborts when the run is cancelled or times out.
-   */
   send(request: RunnerRequest, signal?: AbortSignal): Promise<void>;
-  /** A node's extension: viewers can open a session's display. */
   screens?: NodeScreens;
 };
 
@@ -51,29 +33,20 @@ type LiveRun = {
 
 const runs = new Map<string, LiveRun>();
 
-/** Where runners call back: the public URL when set, else this process. */
 export function callbackOrigin(): string {
   return config().SITE_URL?.trim() || getLocalOrigin();
 }
 
-/** Runs `runner` has out. */
 export function runsOn(runner: Runner): number {
   let count = 0;
   for (const run of runs.values()) if (run.runner === runner.key) count++;
   return count;
 }
 
-/**
- * Hands a run to `runner`; `result` resolves with what its `result` call
- * carried. The deadline is the job VM's kind, an inactivity deadline: every
- * call renews it, so a runner that goes away fails the run once it has been
- * quiet that long.
- */
 export function startRun(
   runner: Runner,
   options: {
     request(runId: string, host: RunnerHost): RunnerRequest;
-    /** Calls other than `result` and `touch`. */
     handle(name: string, args: unknown[]): unknown;
     timeoutMs: number;
   },
@@ -106,21 +79,15 @@ export function startRun(
   touch();
 
   const host = { url: `${callbackOrigin()}/api/v1/runs/${runId}/call`, token };
-  // Not awaited: the result may come back before the runner's answer does.
   runner.send(options.request(runId, host), controller.signal).catch(finished.reject);
 
   const result = finished.promise.finally(() => {
-    // The token dies with the run: a runner that keeps going is refused.
     runs.delete(runId);
     clearTimeout(timer);
   });
   return { result, touch, cancel: () => controller.abort(new Error("cancelled")) };
 }
 
-/**
- * Answers a runner's call for a live run. Null when the run is over or the
- * token is not its own.
- */
 export async function answerRunnerCall(
   runId: string,
   token: string,
@@ -134,14 +101,12 @@ export async function answerRunnerCall(
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
 
   run.touch();
-  // Keeps a run that works quietly from passing its deadline.
   if (name === "touch") return { value: null };
   if (name === "result") {
     const result = args[0];
     if (typeof result !== "object" || result === null) {
       return { error: "result takes an object" };
     }
-    // Only the first counts, so a runner may retry it.
     run.finish(result);
     return { value: null };
   }
@@ -175,10 +140,6 @@ function post(
   );
 }
 
-/**
- * The agents an HTTP runner offers. One that refuses `describe` offers none;
- * one that cannot be reached throws.
- */
 export async function describeRunner(
   platform: Platform,
   runner: { name: string; url: string; secret: string },
@@ -193,7 +154,6 @@ export async function describeRunner(
   };
 }
 
-/** The space's HTTP runners; requests carry the runner's secret. */
 async function httpRunners(platform: Platform, spaceId: string): Promise<Runner[]> {
   const runners = await listSpaceRunnersWithSecrets(
     await openSpaceStore(platform, spaceId),
@@ -212,7 +172,6 @@ async function httpRunners(platform: Platform, spaceId: string): Promise<Runner[
   }));
 }
 
-/** Where a run of `userId` may run jobs: the space's runners, its own nodes and shared ones. */
 export async function jobRunners(
   platform: Platform,
   scope: { spaceId: string; userId: string | null },
@@ -223,10 +182,6 @@ export async function jobRunners(
   ];
 }
 
-/**
- * Where `userId` may run agents: its own nodes, and the space's runners that
- * offer agents when it owns the space.
- */
 export async function agentRunners(
   platform: Platform,
   scope: { spaceId: string; userId: string },

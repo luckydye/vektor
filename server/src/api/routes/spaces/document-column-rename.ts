@@ -23,13 +23,6 @@ import {
 } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/**
- * Rename a database column, on every row and in the database's `_schema`
- *
- * @tag Documents
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

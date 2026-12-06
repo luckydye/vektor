@@ -1,9 +1,3 @@
-/**
- * Rich text layout for painted text: blocks of styled runs are shaped with the
- * bundled fonts (advance plus GPOS kerning) and broken into lines the way CSS
- * does it, so painted text wraps where its live editor will.
- */
-
 import type { Font } from "#canvas/render/font.ts";
 import type { FontFace } from "#canvas/render/fonts.ts";
 import { parseColor, type Rgba } from "#canvas/render/webgl.ts";
@@ -14,12 +8,10 @@ export interface TextStyle {
   color: string;
   underline?: boolean;
   strike?: boolean;
-  /** Inline background, e.g. `code` or `mark`. */
   highlight?: string;
   href?: string;
 }
 
-/** `\n` is a hard line break; other whitespace is already normalised. */
 export interface TextRun {
   text: string;
   style: TextStyle;
@@ -28,9 +20,7 @@ export interface TextRun {
 export interface BlockSpacing {
   marginTop: number;
   marginBottom: number;
-  /** Left inset of the block's content. */
   indent: number;
-  /** Multiplier of each run's font size. */
   lineHeight: number;
 }
 
@@ -44,11 +34,8 @@ export type TextBlock =
       runs: TextRun[];
       spacing: BlockSpacing;
       marker?: TextMarker;
-      /** A padded box behind the block, e.g. a code block. */
       box?: { color: string; padding: number; radius: number };
-      /** A bar 12px left of the block, e.g. a blockquote. */
       bar?: { color: string; width: number };
-      /** `pre-wrap`: spaces are kept and only `\n` and the width break lines. */
       preserve?: boolean;
     }
   | { kind: "rule"; color: string; spacing: BlockSpacing }
@@ -59,7 +46,6 @@ export interface LaidGlyph {
   face: FontFace;
   index: number;
   x: number;
-  /** Baseline. */
   y: number;
   size: number;
   color: Rgba;
@@ -87,11 +73,8 @@ export interface TextLayout {
 }
 
 export interface LayoutOptions {
-  /** Available width; `Infinity` lays every line out at its natural width. */
   width: number;
-  /** Width over height of a loaded image, or null while it loads. */
   imageAspect: (src: string) => number | null;
-  /** Where lines sit within a finite `width`; "start" when omitted. */
   align?: "start" | "center" | "end";
 }
 
@@ -136,8 +119,6 @@ interface Line {
   width: number;
 }
 
-// Greedy breaking after spaces and hyphens; a word wider than the line breaks
-// anywhere, like `overflow-wrap: break-word`.
 function breakLines(chars: ShapedChar[], width: number, preserve: boolean): Line[] {
   const lines: Line[] = [];
   let line: ShapedChar[] = [];
@@ -196,7 +177,6 @@ function lineMetrics(
   for (const style of styles) {
     const font = fonts.get(style.face);
     if (!font) throw new Error(`Font ${style.face} is not loaded`);
-    // CSS half-leading: the line box is lineHeight × size, centred on the glyphs.
     const content = (font.ascender - font.descender) * style.size;
     const leading = (spacing.lineHeight * style.size - content) / 2;
     ascent = Math.max(ascent, font.ascender * style.size + leading);
@@ -222,7 +202,6 @@ export function layoutText(
   let y = 0;
   let previousMargin = 0;
 
-  // Lays runs out at (x, top) within `width`, returning the height used.
   const flow = (
     runs: readonly TextRun[],
     x: number,
@@ -322,7 +301,6 @@ export function layoutText(
 
   for (const block of blocks) {
     const { spacing } = block;
-    // The first block's top margin collapses away, like `:first-child { margin-top: 0 }`.
     if (block !== blocks[0]) y += Math.max(previousMargin, spacing.marginTop);
     const x = spacing.indent;
     const width = options.width - x;
@@ -401,7 +379,6 @@ export function layoutText(
         });
       }
       if (block.marker?.kind === "text") {
-        // An outside list marker: right-aligned just before the first line.
         const { text, style } = block.marker;
         const chars = shape([{ text, style }], fonts);
         let pen =

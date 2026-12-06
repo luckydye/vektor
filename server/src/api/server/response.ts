@@ -1,6 +1,5 @@
 import type { ServerResponse } from "node:http";
 
-/** Write a Web Response produced by a Hono route to the Node response. */
 export async function sendWebResponse(
   res: ServerResponse,
   response: Response,

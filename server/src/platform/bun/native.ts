@@ -1,9 +1,3 @@
-/**
- * The Rust addons, loaded on first use. Bun embeds an N-API addon only when the
- * generated shim requires the `.node` file directly, so each shim is imported
- * by a literal path and wrapped with the diagnostics below.
- */
-
 import type * as NativeEmbedding from "#native/embedding/index.d.ts";
 import type * as NativeExec from "#native/exec/index.d.ts";
 import type * as NativeImage from "#native/image/generated/index.d.ts";
@@ -71,7 +65,6 @@ function checkedAddon<T>(
   return nativeModule as T;
 }
 
-/** One load shared by concurrent callers; a failed load is retried on the next call. */
 function lazyAddon<T>(
   load: () => Promise<unknown>,
   addonName: string,
@@ -112,7 +105,6 @@ const loadNativeImage = lazyAddon<NativeImageAddon>(
 
 let nativeImage: Promise<NativeImageAddon | null> | undefined;
 
-/** Null, once and for good, when the addon cannot load: images then go untransformed. */
 export function getNativeImage(): Promise<NativeImageAddon | null> {
   nativeImage ??= loadNativeImage().catch((error: unknown) => {
     appLogger.warn("[native] image addon unavailable — image transforms disabled", {

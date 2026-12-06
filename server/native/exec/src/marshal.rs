@@ -1,17 +1,3 @@
-//! JSON ⇄ Boa value marshalling for the host-call bridge.
-//!
-//! Two things make this more than a plain serde bridge:
-//!
-//! 1. **Binary envelope.** Job code deals in `Uint8Array` (file contents, zip
-//!    archives, spreadsheets) but the host bridge carries JSON. A byte array
-//!    crosses as `{ "__bytes": "<base64>" }` and is rehydrated to a real
-//!    `Uint8Array` on the way in. Encoding happens here in Rust because doing it
-//!    in interpreted JS is orders of magnitude slower on multi-megabyte payloads.
-//!
-//! 2. **Caps.** Job code is untrusted. `js_to_json` walks an arbitrary object
-//!    graph, so it enforces depth/node/byte budgets and breaks reference cycles
-//!    instead of recursing until the thread's stack dies.
-
 use boa_engine::{
     js_string,
     object::builtins::{JsArray, JsArrayBuffer, JsTypedArray, JsUint8Array},
@@ -22,15 +8,10 @@ use boa_engine::{
 };
 use serde_json::Value as Json;
 
-/// Property name marking a base64 binary envelope.
 pub const BYTES_KEY: &str = "__bytes";
 
-/// Nesting depth ceiling. Deep enough for any realistic job payload, shallow
-/// enough that the recursive walk cannot overflow the VM thread's stack.
 const MAX_DEPTH: usize = 128;
-/// Total values visited in one conversion.
 const MAX_NODES: usize = 2_000_000;
-/// Total string bytes accumulated in one conversion (64 MiB).
 const MAX_STRING_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -52,9 +33,6 @@ impl std::fmt::Display for MarshalError {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// base64
-// ─────────────────────────────────────────────────────────────────────────────
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -99,7 +77,6 @@ pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
         .collect();
     let mut out = Vec::with_capacity(src.len() / 4 * 3 + 3);
     for chunk in src.chunks(4) {
-        // A trailing 1-byte group carries no whole byte and is malformed base64.
         if chunk.len() < 2 {
             return None;
         }
@@ -118,9 +95,6 @@ pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// JSON → JS
-// ─────────────────────────────────────────────────────────────────────────────
 
 pub fn json_to_js(value: &Json, context: &mut Context) -> JsResult<JsValue> {
     match value {
@@ -137,7 +111,6 @@ pub fn json_to_js(value: &Json, context: &mut Context) -> JsResult<JsValue> {
             Ok(js_arr.into())
         }
         Json::Object(obj) => {
-            // A one-key { __bytes } object is a binary envelope, not a plain object.
             if obj.len() == 1 {
                 if let Some(Json::String(b64)) = obj.get(BYTES_KEY) {
                     let bytes = base64_decode(b64).unwrap_or_default();
@@ -146,7 +119,6 @@ pub fn json_to_js(value: &Json, context: &mut Context) -> JsResult<JsValue> {
                 }
             }
 
-            // Values are collected first: ObjectInitializer borrows the context.
             let pairs: Vec<(String, JsValue)> = obj
                 .iter()
                 .map(|(k, v)| json_to_js(v, context).map(|jv| (k.clone(), jv)))
@@ -160,11 +132,7 @@ pub fn json_to_js(value: &Json, context: &mut Context) -> JsResult<JsValue> {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// JS → JSON
-// ─────────────────────────────────────────────────────────────────────────────
 
-/// Budget shared across one whole conversion.
 struct Budget {
     nodes: usize,
     string_bytes: usize,
@@ -188,10 +156,6 @@ impl Budget {
     }
 }
 
-/// Convert a JS value to JSON, enforcing depth/size caps and breaking cycles.
-///
-/// Cycles are replaced with `null` rather than erroring: a self-referential
-/// object in a log payload should not fail the whole job.
 pub fn js_to_json(value: &JsValue, context: &mut Context) -> Result<Json, MarshalError> {
     let mut budget = Budget {
         nodes: 0,
@@ -234,7 +198,6 @@ fn convert(
         JsVariant::Object(obj) => {
             let obj = obj.clone();
 
-            // Byte views leave as a base64 envelope instead of an index map.
             if let Some(bytes) = read_bytes(&obj, context) {
                 budget.strings(bytes.len())?;
                 let mut map = serde_json::Map::new();
@@ -291,18 +254,12 @@ fn convert_object(
     Ok(Json::Object(map))
 }
 
-/// Extract the bytes behind a `Uint8Array`-style view or a raw `ArrayBuffer`.
-///
-/// Returns `None` for anything that is not a byte container, including detached
-/// buffers and multi-byte element types (an `Int32Array` is data, not bytes, and
-/// round-trips more usefully as a plain array).
 pub fn read_bytes(obj: &JsObject, context: &mut Context) -> Option<Vec<u8>> {
     if let Ok(buffer) = JsArrayBuffer::from_object(obj.clone()) {
         return buffer.data().map(|data| data.to_vec());
     }
 
     let view = JsTypedArray::from_object(obj.clone()).ok()?;
-    // Only 1-byte element kinds are treated as opaque bytes.
     match view.kind() {
         Some(
             boa_engine::builtins::typed_array::TypedArrayKind::Uint8
@@ -340,7 +297,6 @@ mod tests {
         let value = json_to_js(&json!({ BYTES_KEY: base64_encode(&[1u8, 2, 255]) }), &mut context)
             .unwrap();
 
-        // Arrived as a real Uint8Array, not a plain object.
         let length = value
             .as_object()
             .unwrap()

@@ -1,11 +1,3 @@
-/**
- * Tests for OTLP/HTTP log export.
- *
- * A local HTTP server stands in for the collector and captures what the
- * exporter POSTs. The logger reads its endpoint config lazily and caches it, so
- * every case resets the module registry and re-imports after setting env.
- */
-
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 interface CapturedRequest {
@@ -55,7 +47,6 @@ interface Collector {
   stop: () => void;
 }
 
-/** Collector stub that records every OTLP request it receives. */
 function startCollector(status = 200): Collector {
   const requests: CapturedRequest[] = [];
   const server = Bun.serve({
@@ -78,7 +69,6 @@ function startCollector(status = 200): Collector {
   };
 }
 
-/** Fresh logger instance that picks up the current OTEL_* environment. */
 async function loadLogger() {
   vi.resetModules();
   return (await import("#observability/logger.ts")).appLogger;
@@ -125,7 +115,6 @@ describe("OTLP log export", () => {
 
       expect(collector.requests).toHaveLength(1);
       const [request] = collector.requests;
-      // The endpoint is a base URL; the signal path is appended.
       expect(request.path).toBe("/v1/logs");
       expect(request.headers["content-type"]).toBe("application/json");
       expect(request.headers["x-api-key"]).toBe("secret token");
@@ -186,7 +175,6 @@ describe("OTLP log export", () => {
       expect(attribute(attributes, "nested")).toEqual({
         kvlistValue: { values: [{ key: "inner", value: { stringValue: "value" } }] },
       });
-      // Values OTLP cannot represent are dropped rather than sent as empty.
       expect(attribute(attributes, "missing")).toBeUndefined();
     } finally {
       collector.stop();
@@ -213,7 +201,6 @@ describe("OTLP log export", () => {
         "bad input",
       );
 
-      // The original attribute is kept too, so its key stays greppable.
       const serialized = attribute(record.attributes, "error")?.kvlistValue?.values ?? [];
       expect(attribute(serialized, "message")).toEqual({ stringValue: "bad input" });
     } finally {
@@ -250,7 +237,6 @@ describe("OTLP log export", () => {
       logger.info("dropped on the floor");
       await expect(logger.flush()).resolves.toBeUndefined();
 
-      // Rejected batches are dropped, not retried.
       expect(collector.requests).toHaveLength(1);
     } finally {
       collector.stop();

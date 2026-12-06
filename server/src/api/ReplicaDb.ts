@@ -1,17 +1,5 @@
 import { IndexedDBDatabase } from "#utils/storage.ts";
 
-/**
- * Object stores mirroring the space schema in `#db/schema/space.ts`.
- *
- * The client cache holds rows, not API responses. A row written once is the
- * single copy every view reads, so a mutation updates one record instead of
- * every cached response shape that happened to contain the entity.
- *
- * `collection` is the one store with no server counterpart: it records which
- * rows a list endpoint returned, in the order it returned them. Lists are read
- * *through* it, which is what makes a row the server no longer returns
- * disappear from a list without having to be found and deleted.
- */
 export const replicaStores = {
   space: "space",
   document: "document",
@@ -23,7 +11,6 @@ export const replicaStores = {
 
 export type ReplicaStore = (typeof replicaStores)[keyof typeof replicaStores];
 
-/** Primary keys, and the indexes the client reads by. */
 const REPLICA_SCHEMA: Array<{
   name: ReplicaStore;
   keyPath: string[];
@@ -39,8 +26,6 @@ const REPLICA_SCHEMA: Array<{
   {
     name: replicaStores.comment,
     keyPath: ["spaceId", "id"],
-    // Keyed by the resource column the server sends, not by a `documentId` the
-    // wire never carries — an index key a record lacks silently excludes it.
     indexes: [{ name: "by_resource", keyPath: ["spaceId", "resourceId"] }],
   },
   { name: replicaStores.extension, keyPath: ["spaceId", "id"] },
@@ -52,14 +37,8 @@ const SCHEMA_BY_STORE = new Map(REPLICA_SCHEMA.map((store) => [store.name, store
 const DATABASE_PREFIX = "vektor-replica-";
 
 export interface ReplicaRecord {
-  /** Rows are table rows: which columns follow is the store's business. */
   [column: string]: unknown;
   spaceId: string;
-  /**
-   * Set while an unconfirmed local write owns this row, and cleared when a
-   * server response replaces it. A rollback that finds a different value here
-   * has been superseded and does nothing.
-   */
   operationId?: string;
 }
 
@@ -67,16 +46,10 @@ export type ReplicaWrite<T extends ReplicaRecord = ReplicaRecord> =
   | { store: ReplicaStore; put: T }
   | { store: ReplicaStore; remove: IDBValidKey[] };
 
-/**
- * A write set, or a builder for one. Pass a builder when the writes depend on
- * rows already in the cache: it runs inside the mutation's exclusive section,
- * so what it reads cannot change before what it returns is written.
- */
 export type ReplicaWrites = ReplicaWrite[] | (() => Promise<ReplicaWrite[]>);
 
 export interface ReplicaOperation {
   id: string;
-  /** Rows as they were before the optimistic write, for an exact restore. */
   previous: Array<{
     store: ReplicaStore;
     key: IDBValidKey[];
@@ -92,7 +65,6 @@ interface Subscription {
   listener: ReplicaListener;
 }
 
-/** Backends differ only in where rows live; the semantics above are shared. */
 interface ReplicaBackend {
   get(store: ReplicaStore, key: IDBValidKey[]): Promise<ReplicaRecord | null>;
   getSpace(store: ReplicaStore, spaceId: string): Promise<ReplicaRecord[]>;
@@ -101,12 +73,10 @@ interface ReplicaBackend {
     index: string,
     key: IDBValidKey[],
   ): Promise<ReplicaRecord[]>;
-  /** `get`, batched: one row per key, in order, `null` where a key is unmatched. */
   getMany(
     store: ReplicaStore,
     keys: IDBValidKey[][],
   ): Promise<Array<ReplicaRecord | null>>;
-  /** `getByIndex`, batched: one row array per key, in the same order. */
   getManyByIndex(
     store: ReplicaStore,
     index: string,
@@ -122,10 +92,6 @@ function keyOf(store: ReplicaStore, record: ReplicaRecord): IDBValidKey[] {
   return schema.keyPath.map((part) => record[part] as IDBValidKey);
 }
 
-/**
- * Every key in a space. An array sorts above every string in IndexedDB's key
- * ordering, so `[spaceId, []]` is an exclusive upper bound for the space.
- */
 function spaceRange(spaceId: string): IDBKeyRange {
   return IDBKeyRange.bound([spaceId], [spaceId, []]);
 }
@@ -193,7 +159,6 @@ class IndexedDBReplicaBackend implements ReplicaBackend {
   }
 }
 
-/** Used by server rendering and tests, where IndexedDB does not exist. */
 class MemoryReplicaBackend implements ReplicaBackend {
   private readonly rows = new Map<ReplicaStore, Map<string, ReplicaRecord>>();
 
@@ -266,27 +231,14 @@ class MemoryReplicaBackend implements ReplicaBackend {
   }
 }
 
-/**
- * The row store behind every cached read.
- *
- * Callers address rows by primary key; `ReplicaCache` turns them back into the
- * shapes the UI wants. Persistence is best-effort throughout — a private-mode
- * quota error must never turn into a failed API call — so every operation
- * swallows storage errors and degrades to "nothing cached".
- */
 export class ReplicaDb {
   private backend: ReplicaBackend | null = null;
   private scope: string | null = null;
   private readonly subscriptions = new Set<Subscription>();
-  /** Subscriptions a write has touched, awaiting the coalesced notification. */
   private readonly pending = new Set<Subscription>();
   private notificationScheduled = false;
   private writeChain: Promise<unknown> = Promise.resolve();
 
-  /**
-   * Bind the cache to a browser identity. A scope is required: sessions change
-   * users while IndexedDB survives logout, so unscoped data is never persisted.
-   */
   setScope(scope: string | null | undefined): void {
     const next = scope?.trim() || null;
     if (next === this.scope) return;
@@ -341,8 +293,6 @@ export class ReplicaDb {
     }
   }
 
-  /** `get`, batched. Prefer this over a `Promise.all` of `get` calls: one
-   *  transaction for every key beats a transaction each. */
   async getMany<T extends ReplicaRecord>(
     store: ReplicaStore,
     keys: IDBValidKey[][],
@@ -355,7 +305,6 @@ export class ReplicaDb {
     }
   }
 
-  /** `getByIndex`, batched — see `getMany`. */
   async getManyByIndex<T extends ReplicaRecord>(
     store: ReplicaStore,
     index: string,
@@ -369,7 +318,6 @@ export class ReplicaDb {
     }
   }
 
-  /** Write rows the server has confirmed, clearing any optimistic ownership. */
   async writeRemote(writes: ReplicaWrites): Promise<void> {
     if (!this.backend) return;
 
@@ -385,10 +333,6 @@ export class ReplicaDb {
     });
   }
 
-  /**
-   * Write rows that a request has not confirmed yet, returning the handle that
-   * `rollback` needs to undo exactly these rows and nothing newer.
-   */
   async writeOptimistic(writes: ReplicaWrites): Promise<ReplicaOperation | null> {
     if (!this.backend) return null;
 
@@ -419,10 +363,6 @@ export class ReplicaDb {
     });
   }
 
-  /**
-   * Restore the rows an optimistic write replaced — but only those it still
-   * owns. A server response that landed in the meantime is canonical and stays.
-   */
   async rollback(operation: ReplicaOperation | null): Promise<void> {
     if (!operation || !this.backend) return;
 
@@ -437,16 +377,6 @@ export class ReplicaDb {
     });
   }
 
-  /**
-   * Re-run `read` whenever any of `stores` changes in `spaceId` (or in any
-   * space when it is null). The callback does not fire on subscription;
-   * callers hydrate with a direct read first.
-   *
-   * One read runs at a time. `read` answers a whole query — a space's document
-   * list, say — so writes landing while one is in flight would otherwise each
-   * start their own pass over the same rows, and deliver the same answer
-   * several times over. They collapse into a single re-read instead.
-   */
   subscribe<T>(
     stores: ReplicaStore[],
     spaceId: string | null,
@@ -490,11 +420,6 @@ export class ReplicaDb {
     };
   }
 
-  /**
-   * Mutations run one at a time because they read-modify-write rows — merging
-   * a partial document into a stored one, appending an id to a collection —
-   * and two interleaved mutations would otherwise lose one of the updates.
-   */
   private async runExclusive<T>(operation: () => Promise<T>): Promise<T> {
     const run = this.writeChain.catch(() => undefined).then(operation);
     this.writeChain = run;
@@ -507,7 +432,6 @@ export class ReplicaDb {
     try {
       await this.backend.write(writes);
     } catch {
-      // Storage is best-effort; a failed write must not fail the API call.
       return;
     }
 
@@ -532,10 +456,6 @@ export class ReplicaDb {
       }
     }
 
-    // A single flush can touch several stores one subscription watches, and a
-    // response can produce several flushes. Each notification re-reads the
-    // subscribed query in full and re-renders whatever draws it, so matched
-    // subscriptions are collected and fired once, after the writes settle.
     if (this.pending.size > 0 && !this.notificationScheduled) {
       this.notificationScheduled = true;
       queueMicrotask(() => this.drainNotifications());
@@ -556,11 +476,6 @@ async function resolveWrites(writes: ReplicaWrites): Promise<ReplicaWrite[]> {
   return typeof writes === "function" ? await writes() : writes;
 }
 
-/**
- * Drop databases belonging to other identities. IndexedDB outlives a session,
- * so without this every user who ever signed in on this browser keeps a full
- * copy of their space.
- */
 async function purgeForeignDatabases(scope: string): Promise<void> {
   if (typeof indexedDB === "undefined" || !("databases" in indexedDB)) return;
 
@@ -570,7 +485,5 @@ async function purgeForeignDatabases(scope: string): Promise<void> {
       if (!name?.startsWith(DATABASE_PREFIX) || name === current) continue;
       indexedDB.deleteDatabase(name);
     }
-  } catch {
-    // Nothing here is required for correctness.
-  }
+  } catch {}
 }

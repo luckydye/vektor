@@ -1,13 +1,5 @@
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-/**
- * The schema never changes within a process, so it is computed once and every
- * request after the first is a string copy — never a per-request rebuild.
- *
- * `generated/openapi.ts` is always expected to exist by the time a request
- * lands here: `scripts/generate-openapi.ts` produces it, ahead of time for a
- * compiled binary and at startup from source — never from a request handler.
- */
 let cachedBody: Promise<string> | undefined;
 
 function openApiJson(): Promise<string> {
@@ -23,17 +15,6 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
 };
 
-/**
- * This OpenAPI document.
- *
- * Generated from the route registry and the doc comment above each handler.
- * Public, like `/.well-known/vektor`: a client reads it to learn what this
- * server speaks before it has credentials to speak with, and it describes
- * routes rather than data.
- *
- * @tag Discovery
- * @public
- */
 export const GET: ApiRouteHandler = async () => {
   const body = await openApiJson();
   return new Response(body, {
@@ -46,11 +27,6 @@ export const GET: ApiRouteHandler = async () => {
   });
 };
 
-/**
- * CORS preflight for the OpenAPI document.
- *
- * @tag Discovery
- */
 export const OPTIONS: ApiRouteHandler = () =>
   new Response(null, {
     status: 204,

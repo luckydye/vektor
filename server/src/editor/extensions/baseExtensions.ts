@@ -31,15 +31,6 @@ import { HEADING_LEVELS, nodesWithAttr } from "#documents/schema/specs.ts";
 import { isSafeUrlValue } from "#utils/html.ts";
 import { markFromSpec, nodeFromSpec } from "./specSchema.ts";
 
-/**
- * The editor's base nodes and marks.
- *
- * Each one is its behaviour — commands, keymaps, input rules — plus the schema
- * half spread in from `#documents/schema/specs.ts`. Nothing here declares a tag
- * name, an attribute or a parse rule of its own: the server serializes the same
- * documents from that table without loading any of this.
- */
-
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
     paragraph: {
@@ -134,8 +125,6 @@ declare module "@tiptap/core" {
 
 const htmlAttributeOptions = () => ({ HTMLAttributes: {} });
 
-// ---- Nodes ----
-
 export const Document = Node.create({ name: "doc", ...nodeFromSpec("doc") });
 
 export const Text = Node.create({ name: "text", ...nodeFromSpec("text") });
@@ -184,8 +173,6 @@ export const HardBreak = Node.create({
     };
   },
   addKeyboardShortcuts() {
-    // ProseMirror preventDefaults every Enter keydown, so the global shortcut
-    // handler never sees these — they only work from the editor's own keymap.
     return {
       "Shift-Enter": () => this.editor.commands.setHardBreak(),
       "Mod-Enter": () => this.editor.commands.setHardBreak(),
@@ -194,13 +181,6 @@ export const HardBreak = Node.create({
   },
 });
 
-// ---- Marks ----
-
-/**
- * A markdown emphasis rule: on the closing delimiter, drop both delimiters and
- * mark the text between them. Every type in `types` is applied, so one rule can
- * set more than one mark — `***text***` is bold and italic at once.
- */
 function emphasisInputRule(find: RegExp, types: MarkType[]) {
   return new InputRule({
     find,
@@ -212,7 +192,6 @@ function emphasisInputRule(find: RegExp, types: MarkType[]) {
       const textStart = range.from + fullMatch.indexOf(text);
       const textEnd = textStart + text.length;
 
-      // Inline code excludes every other mark, so leave its text alone.
       const excluded = getMarksBetween(range.from, range.to, state.doc).some(
         (item) =>
           item.to > textStart &&
@@ -232,11 +211,6 @@ function emphasisInputRule(find: RegExp, types: MarkType[]) {
   });
 }
 
-/**
- * One emphasis rule per spelling of the same emphasis — `**` and `__` both mean
- * bold. The delimiter has to be preceded by the start of the block or a space,
- * or `snake_case_names` would turn italic halfway through being typed.
- */
 function emphasisRules(schema: Schema, delimiters: string[], markNames: string[]) {
   const types = markNames.map((name) => schema.marks[name]);
   return delimiters.map((delimiter) => {
@@ -273,16 +247,11 @@ export const Bold = Mark.create({
   },
   addKeyboardShortcuts() {
     return {
-      // Browsers apply their own native bold formatting to contenteditable on
-      // Mod-b, ahead of the window-level shortcuts.json handler. Binding it
-      // here lets ProseMirror's keymap preventDefault it and run our command.
       "Mod-b": () => this.editor.commands.toggleBold(),
     };
   },
   addInputRules() {
     return [
-      // The triple form lives here so it is tried before the `**` and `*`
-      // rules, neither of which matches a delimiter longer than its own.
       ...emphasisRules(this.type.schema, ["***", "___"], ["bold", "italic"]),
       ...emphasisRules(this.type.schema, ["**", "__"], ["bold"]),
     ];
@@ -463,8 +432,6 @@ export const TextStyle = Mark.create({
   },
 });
 
-// `color` and `backgroundColor` are attributes of the `textStyle` mark in the
-// spec table; these extensions only carry the commands that set them.
 export const Color = Extension.create({
   name: "color",
   addCommands() {
@@ -499,8 +466,6 @@ export const BackgroundColor = Extension.create({
     };
   },
 });
-
-// ---- Heading ----
 
 export const Heading = Node.create({
   name: "heading",
@@ -539,10 +504,6 @@ export const Heading = Node.create({
   },
 });
 
-// ---- TextAlign ----
-
-// The `textAlign` attribute lives on the nodes that carry it in the spec table;
-// this extension is the commands that set it.
 export const TextAlign = Extension.create({
   name: "textAlign",
   addOptions() {
@@ -571,8 +532,6 @@ export const TextAlign = Extension.create({
   },
 });
 
-// ---- CodeBlock ----
-
 export const CodeBlock = Node.create({
   name: "codeBlock",
   addOptions: htmlAttributeOptions,
@@ -599,8 +558,6 @@ export const CodeBlock = Node.create({
     ];
   },
 });
-
-// ---- Blockquote ----
 
 export const Blockquote = Node.create({
   name: "blockquote",
@@ -631,8 +588,6 @@ export const Blockquote = Node.create({
     ];
   },
 });
-
-// ---- HorizontalRule ----
 
 export const HorizontalRule = Node.create({
   name: "horizontalRule",
@@ -666,8 +621,6 @@ export const HorizontalRule = Node.create({
     };
   },
 });
-
-// ---- Link ----
 
 const URL_RE =
   /https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_+.~#?&/=]*)/gi;
@@ -713,9 +666,6 @@ export const Link = Mark.create({
         key: new PluginKey("linkClick"),
         props: {
           handleDOMEvents: {
-            // contenteditable follows no link, so an editable document opens
-            // one itself. A plain click still places the caret, which is what
-            // the toolbar's link button needs to edit or unset the mark.
             click(view, event) {
               if (!view.editable || event.button !== 0) return false;
               if (!event.metaKey && !event.ctrlKey) return false;
@@ -732,8 +682,6 @@ export const Link = Mark.create({
               }
 
               event.preventDefault();
-              // Links render with `target="_blank"`, and a new tab keeps the
-              // document being edited open either way.
               window.open(target.href, anchor?.target || "_blank", "noopener");
               return true;
             },
@@ -744,22 +692,14 @@ export const Link = Mark.create({
   },
 });
 
-// ---- Lists ----
-
 const LIST_ITEM_TYPES: Record<string, string> = {
   bulletList: "listItem",
   orderedList: "listItem",
   taskList: "taskItem",
 };
 
-/** A list, and the span of its items a toggle applies to. */
 type ItemSpan = { pos: number; node: PMNode; first: number; last: number };
 
-/**
- * The innermost list around the selection, and which of its items the
- * selection covers. A caret is one item; a selection dragged over the whole
- * list is all of them.
- */
 function selectedItems(state: EditorState): ItemSpan | null {
   const { $from, $to } = state.selection;
   for (let d = $from.depth; d > 0; d--) {
@@ -770,18 +710,12 @@ function selectedItems(state: EditorState): ItemSpan | null {
       pos: $from.before(d),
       node,
       first: $from.index(d),
-      // A selection running past the end of this list takes the rest of it.
       last: inSameList ? $to.index(d) : node.childCount - 1,
     };
   }
   return null;
 }
 
-/**
- * Whole lists the selection encloses, for a selection that starts outside any
- * of them — select-all above all, which resolves at the top of the document
- * and so has no list to walk up to.
- */
 function enclosedLists(state: EditorState): ItemSpan[] {
   const { $from, $to } = state.selection;
   const depth = $from.sharedDepth($to.pos);
@@ -801,12 +735,6 @@ function totalSize(items: PMNode[]) {
   return items.reduce((size, item) => size + item.nodeSize, 0);
 }
 
-/**
- * Whether `pos` sits between two lists of `listType`, the only join worth
- * making. `canJoin` alone is not enough: it answers yes for any *empty*
- * neighbour, including the trailing paragraph the document editor keeps after
- * the last block, and the join then throws.
- */
 function joinsTwoLists(tr: Transaction, pos: number, listType: NodeType) {
   const $pos = tr.doc.resolve(pos);
   return (
@@ -816,14 +744,6 @@ function joinsTwoLists(tr: Transaction, pos: number, listType: NodeType) {
   );
 }
 
-/**
- * Rewrite `span`'s items as `itemType` under a `listType` list, splitting the
- * list around them, and join the result onto an adjacent list of the same type.
- *
- * It goes in one step because the intermediate states are invalid content (task
- * items under a bullet list and vice versa), which `setNodeMarkup` refuses.
- * Returns how far the items moved, or null when they cannot hold the item type.
- */
 function convertItems(
   tr: Transaction,
   span: ItemSpan,
@@ -844,7 +764,6 @@ function convertItems(
   const lists = [listType.create(null, converted, span.node.marks)];
   if (before.length) lists.unshift(span.node.copy(Fragment.from(before)));
   if (after.length) {
-    // The items that stay behind keep counting where the split left off.
     const attrs =
       typeof span.node.attrs.start === "number"
         ? { ...span.node.attrs, start: span.node.attrs.start + before.length }
@@ -856,20 +775,12 @@ function convertItems(
   const end = start + totalSize(converted) + 2;
   tr.replaceWith(span.pos, span.pos + span.node.nodeSize, lists);
 
-  // Meeting a list of the same type — a sibling, or one made by an earlier
-  // toggle — makes one list rather than two. The joins map the selection.
   if (joinsTwoLists(tr, end, listType)) tr.join(end);
   if (joinsTwoLists(tr, start, listType)) tr.join(start);
 
-  // Item nodes keep their content, so the only shift is the wrapper opened for
-  // the items left in front.
   return before.length ? 2 : 0;
 }
 
-/**
- * Toggle the selected list items to `listTypeName`: unwrap them when they are
- * already that type, otherwise convert them.
- */
 function toggleListType(
   listTypeName: string,
   state: EditorState,
@@ -893,7 +804,6 @@ function toggleListType(
     return true;
   }
 
-  // Back to front, so each span's positions still hold when it is its turn.
   const spans = enclosedLists(state).reverse();
   if (!spans.length) return pmWrapInList(listType)(state, dispatch);
 

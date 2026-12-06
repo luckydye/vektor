@@ -30,7 +30,6 @@ async function newSession(params: Record<string, unknown>): Promise<string> {
   return (await response.json()).result.sessionId;
 }
 
-/** Posts and reads the round's stream to its end. */
 async function post(sessionId: string, text: string): Promise<string> {
   const response = await acp("session/prompt", { sessionId, prompt: [{ text }] });
   expect(response.status).toBe(200);
@@ -104,7 +103,6 @@ describe("bot channels", () => {
     const rows = await messages(channelId);
     expect(rows[0]).toMatchObject({ role: "user", content: "Hello bot" });
     expect(rows[0].authorId).toBeTruthy();
-    // The round wrote its answer, or the error that stopped it, after the post.
     expect(rows.length).toBeGreaterThan(1);
     expect(rows.at(-1)?.role).toBe("assistant");
   });
@@ -131,7 +129,6 @@ describe("bot channels", () => {
     });
     expect(write.status).toBe(403);
 
-    // Raising its access raises what it may do.
     const patched = await apiRequest(`/api/v1/spaces/${spaceId}/chat/sessions/${channelId}`, {
       method: "PATCH",
       body: JSON.stringify({ access: "editor" }),
@@ -161,7 +158,6 @@ describe("bot channels", () => {
       wake: false,
     });
     expect(quiet.status).toBe(200);
-    // Nothing answers a quiet event.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(await messages(channelId)).toMatchObject([
       { role: "user", authorId: "event:github", content: "PR #12 opened" },
@@ -175,7 +171,6 @@ describe("bot channels", () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
       rows = await messages(channelId);
     }
-    // The round answered both, the quiet one with it.
     expect(rows.find((row) => row.seq > seq)?.role).toBe("assistant");
   });
 
@@ -189,11 +184,9 @@ describe("bot channels", () => {
       parentSessionId: channelId,
       threadRootSeq: root.seq,
     });
-    // Replying again continues the same thread.
     expect(
       await newSession({ visibility: "space", parentSessionId: channelId, threadRootSeq: root.seq }),
     ).toBe(threadId);
-    // One level deep.
     const nested = await acp("session/new", {
       visibility: "space",
       parentSessionId: threadId,

@@ -6,23 +6,17 @@ import {
 } from "#canvas/render/webgl.ts";
 
 interface WorldGridLevel {
-  // Distance between grid lines in world units.
   size: number;
   color: string;
   lineWidth: number;
-  // Hide this level while its cell spacing is too dense on screen.
   minScreenSpacing: number;
 }
 
-// Opacity for a level from its on-screen cell spacing, fading over one threshold
-// width as it approaches the cutoff instead of popping.
 function levelFadeAlpha(screenSpacing: number, minScreenSpacing: number): number {
   if (screenSpacing <= minScreenSpacing) return 0;
   return Math.min(1, (screenSpacing - minScreenSpacing) / minScreenSpacing);
 }
 
-// One small quad per dot or line, so only the grid's own pixels are shaded
-// rather than every pixel on screen. Instances count columns, then rows.
 const GRID_VERTEX = `
 uniform int u_dots;
 uniform int u_columns;
@@ -76,7 +70,6 @@ function drawLevels(gpu: CanvasGpu, levels: readonly WorldGridLevel[], dots: boo
     const spacing = level.size * transform.scale;
     const alpha = levelFadeAlpha(spacing, level.minScreenSpacing);
     if (alpha <= 0) continue;
-    // The first line or dot at or before the screen's top-left corner.
     const first = {
       x: Math.floor(-transform.dx / spacing) * spacing + transform.dx,
       y: Math.floor(-transform.dy / spacing) * spacing + transform.dy,
@@ -101,7 +94,6 @@ export function drawWorldGrid(gpu: CanvasGpu, levels: readonly WorldGridLevel[])
   drawLevels(gpu, levels, false);
 }
 
-/** A dot at each grid intersection; `radius` is in screen pixels at every zoom. */
 export function drawWorldDots(
   gpu: CanvasGpu,
   options: { size: number; color: string; radius: number; minScreenSpacing: number },

@@ -9,18 +9,14 @@ interface Props {
   channels: ChatSession[];
   activeId: string | null;
   hrefOf: (channelId: string) => string;
-  /** Editors may create bots. */
   canCreate: boolean;
   onCreate: () => void;
 }
 
-/** The row shape `MenuLink` draws, so bots line up with the rest of the nav. */
 const rowClass =
   "button-with-icon flex min-h-[32px] w-full cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-md px-3xs font-normal text-neutral-800 text-size-normal max-md:min-h-11";
 
-/** The sidebar's bot channels, and the way to create one. */
 export function BotChannelList(props: Props) {
-  // Archived bots keep their history but are out of the way; settings lists them.
   const channels = () => props.channels.filter((channel) => !channel.archived);
   return (
     <Show when={channels().length > 0 || props.canCreate}>
@@ -42,7 +38,7 @@ export function BotChannelList(props: Props) {
                     : "hover:bg-primary-50 active:bg-primary-100",
                 )}
               >
-                {/* The size sits in here: twMerge reads it as clashing with the active text colour. */}
+                {}
                 <div class="flex min-w-0 flex-1 items-center text-size-normal">
                   <BotAvatar
                     avatar={channel.avatar}
@@ -70,7 +66,7 @@ export function BotChannelList(props: Props) {
             );
           }}
         </For>
-        {/* Once there are bots, the "Create bot" action makes more. */}
+        {}
         <Show when={props.canCreate && channels().length === 0}>
           <button
             type="button"

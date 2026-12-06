@@ -6,7 +6,6 @@ import { CustomBlock } from "./CustomBlock.ts";
 
 const t = createTranslator(browserLang());
 
-/** The built-in "html" type: a sanitized preview that toggles to its raw source. */
 export const htmlBlockType: BlockType = {
   title: t("HTML Block"),
   description: t("Insert raw HTML markup"),
@@ -128,24 +127,12 @@ function blockTypeOf(id: string): BlockType | undefined {
   return id === "html" ? htmlBlockType : extensions.blockTypes.get(id);
 }
 
-/**
- * `CustomBlock` plus the node view that mounts its block type's UI.
- *
- * CLIENT ONLY. Importing this module pulls lit-html and the extension manager
- * into whatever bundle references it; `documentExtensions` injects it at editor
- * construction, like `MentionSuggestions`.
- *
- * Extensions load after the editor may have been created, so a block whose type
- * is not registered yet shows a placeholder and mounts once the type appears,
- * and mounts again when its extension is reloaded.
- */
 export const CustomBlockNodeView = CustomBlock.extend({
   addNodeView() {
     return ({ editor, node, getPos }) => {
       const { view } = editor;
       const dom = document.createElement("div");
       dom.className = "custom-block";
-      // Typing and pasting in the block's inputs must not reach the editor's or the app's shortcuts.
       for (const name of ["keydown", "paste"]) {
         dom.addEventListener(name, (event) => {
           if (event.target !== dom) event.stopPropagation();
@@ -158,7 +145,9 @@ export const CustomBlockNodeView = CustomBlock.extend({
       const update = (props: unknown) => {
         const pos = typeof getPos === "function" ? getPos() : undefined;
         if (typeof pos !== "number") return;
-        view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, props }));
+        view.dispatch(
+          view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, props }),
+        );
       };
 
       const unmount = () => {
@@ -199,7 +188,6 @@ export const CustomBlockNodeView = CustomBlock.extend({
           else mount();
           return true;
         },
-        // The block's own UI handles its events; only the frame selects and drags the node.
         stopEvent: (event) => event.target !== dom && dom.contains(event.target as Node),
         ignoreMutation: () => true,
         destroy() {

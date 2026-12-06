@@ -1,12 +1,3 @@
-// Inline collaborative editor for a document embedded on the canvas. Mounted
-// only for the embed the user activated, it joins the embedded document's own
-// Yjs room and joins its presence room lazily — on the first editor focus — so
-// idle embeds never hold an editor or appear as present.
-//
-// The collaboration session arrives as a property from the app shell, so
-// nothing here imports a framework. Light DOM so the global .canvas-doc-editor
-// styles apply and the --canvas-* variables inherit, as with every other canvas
-// element.
 import type { Editor } from "@tiptap/core";
 import { html, render } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
@@ -30,39 +21,16 @@ type DocumentViewElement = HTMLElement & {
 };
 
 class CanvasDocumentEditorElement extends HostElement {
-  /**
-   * Single-word property names, set by the host as `session.props`. Assigning
-   * any of them schedules a render; the element starts once it has both a
-   * collaboration session and has been connected.
-   */
   spaceId = "";
   documentId = "";
-  /**
-   * Not `title`: that is an `HTMLElement` accessor, and writing it would set the
-   * attribute and give the whole editor a native browser tooltip.
-   */
   documentTitle = "";
   headerImage = "";
-  /**
-   * When the edit session was started by clicking a checkbox on the read-only
-   * card, this is that checkbox's ordinal so the toggle is replayed in the
-   * editor (the read-only preview cannot persist it).
-   */
   toggleTaskIndex: number | null = null;
 
   #collaboration: CanvasDocumentCollaboration | null = null;
 
-  /**
-   * Also the start signal.
-   *
-   * The host assigns properties from a lit `ref` callback, which runs after the
-   * element is already connected — so `connectedCallback` alone is always too
-   * early. Whichever of the two happens last starts the editor.
-   */
   set collaboration(value: CanvasDocumentCollaboration | null) {
     this.#collaboration = value;
-    // On a microtask so the rest of the property batch lands first, whatever
-    // order the host assigns it in.
     queueMicrotask(() => this.start());
   }
   get collaboration(): CanvasDocumentCollaboration | null {
@@ -84,7 +52,6 @@ class CanvasDocumentEditorElement extends HostElement {
     this.start();
   }
 
-  /** See `CanvasElementBase`: a reorder disconnects and reconnects the node. */
   disconnectedCallback(): void {}
 
   private start(): void {
@@ -102,16 +69,12 @@ class CanvasDocumentEditorElement extends HostElement {
 
   private async join(): Promise<void> {
     try {
-      // document-view is loaded lazily so the canvas chunk stays lean; the
-      // canvas prefetches it on mount, making this await effectively instant.
       await import("#editor/document.ts");
       await customElements.whenDefined("document-view");
       await this.collaboration?.joinUntilReady();
       if (this.disposed) return;
       this.status = "ready";
     } catch (error) {
-      // Abandonment means the session left the room, not that the embed
-      // failed; painting an error for it would outlive whatever moved on.
       if (this.disposed || error instanceof CollaborationJoinAbandoned) return;
       this.status = "error";
       this.errorMessage = error instanceof Error ? error.message : String(error);
@@ -132,7 +95,6 @@ class CanvasDocumentEditorElement extends HostElement {
     render(this.template(), this);
   }
 
-  /** Attaches to the `<document-view>` once lit has created it. */
   private adoptView(view: DocumentViewElement | undefined): void {
     if (this.view === view) return;
 
@@ -157,7 +119,6 @@ class CanvasDocumentEditorElement extends HostElement {
   private broadcastEditorPresence = (): void => {
     const state = currentEditorPresenceState(this.editor);
     this.collaboration?.setPresenceState(state);
-    // Join the presence room only once the editor actually holds focus.
     if (state.focused) void this.collaboration?.setupPresence();
     this.collaboration?.updatePresence();
   };
@@ -181,11 +142,6 @@ class CanvasDocumentEditorElement extends HostElement {
     };
   }
 
-  /**
-   * Toggles the Nth task item, matching the checkbox the user clicked on the
-   * read-only card. Task items render one checkbox each in document order, so
-   * the ordinal maps directly onto the editor.
-   */
   private applyPendingTaskToggle(editor: Editor): void {
     const index = this.pendingTaskToggle;
     this.pendingTaskToggle = null;
@@ -210,10 +166,8 @@ class CanvasDocumentEditorElement extends HostElement {
   }
 
   private onKeydown = (event: KeyboardEvent): void => {
-    // Keep typing from triggering canvas shortcuts (tool switches, Delete).
     event.stopPropagation();
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-      // Collaborative edits persist automatically; swallow the save dialog.
       event.preventDefault();
       return;
     }
@@ -224,12 +178,10 @@ class CanvasDocumentEditorElement extends HostElement {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
   }
 
-  /** Read by the host's `finish` callback to persist the edited preview. */
   getHtml(): string | null {
     return this.editor?.getHTML() ?? null;
   }
 
-  /** Explicit teardown — see `disconnectedCallback`. */
   destroy(): void {
     this.disposed = true;
     this.setEditor(undefined);

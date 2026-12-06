@@ -1,17 +1,3 @@
-/**
- * The OpenAPI document is generated from the route registry and the doc
- * comment above each handler (see `scripts/lib/openapi/comments.ts`), so the
- * thing worth testing is that the two cannot drift: a route with no doc
- * comment, a handler documented for a method it doesn't serve, or a served
- * method with no doc comment, fails here rather than shipping a schema that
- * describes a server nobody is running.
- *
- * The generator itself lives under `scripts/`, not `src/`: reading doc
- * comments off route files on disk is build tooling, not something the
- * running server does. `task compile` runs it ahead of time, and `server.ts`
- * at startup from source. This spec imports the tooling directly.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { apiRoutes as sharedRoutes } from "#api/routes.ts";
@@ -35,11 +21,8 @@ const apiRequest = createApiRequest(BASE_URL);
 
 const HTTP_METHODS = ["GET", "PUT", "POST", "DELETE", "OPTIONS", "HEAD", "PATCH"] as const;
 
-// Every route the Bun target serves, which is what the document describes.
 const apiRoutes = [...sharedRoutes, ...gitRoutes];
 
-// Read live from each route file's own doc comments — the same thing
-// `scripts/generate-openapi.ts` reads. There is no static table to import.
 const routeDocs = await loadRouteDocs();
 const document = buildOpenApiDocument(apiRoutes, routeDocs);
 
@@ -67,9 +50,6 @@ describe("OpenAPI document", () => {
   });
 
   it("documents every method a route module answers, unless it exports ALL", () => {
-    // An `ALL`-exporting handler (git smart HTTP, better-auth) answers
-    // methods OpenAPI cannot describe by design — see `comments.ts` — so it
-    // only has to document a subset, not all of them.
     const undocumented: string[] = [];
     for (const { pattern, module } of apiRoutes) {
       if ("ALL" in module) continue;
@@ -145,8 +125,6 @@ describe("GET /api/v1/openapi.json", () => {
   let serverProcess: TestServerProcess;
 
   beforeAll(async () => {
-    // Real auth, deliberately: the point of the assertion below is that a
-    // caller with no credentials at all is served the schema.
     serverProcess = startTestServer(PORT, {
       VEKTOR_IN_MEMORY_DB: "1",
       VEKTOR_EMAIL_AUTH: "1",

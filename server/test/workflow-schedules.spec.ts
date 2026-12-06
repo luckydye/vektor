@@ -1,9 +1,3 @@
-/**
- * Role-based access tests for /api/v1/spaces/:spaceId/workflows/schedules.
- * Read (GET) and write (POST/PATCH/DELETE) both require the "editor" space
- * role or higher; "viewer" and non-members are denied.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSessionApiRequest,
@@ -264,10 +258,6 @@ describe("Workflow schedules - single-schedule access (GET/PATCH/DELETE)", () =>
 });
 
 describe("Workflow schedules - require a space-level role, not a narrower grant", () => {
-  // These users have "editor" on a single document / category, but no
-  // space-level role at all. The space check must reject them — schedule
-  // access is a space-wide capability, not something a doc/category grant
-  // can substitute for.
   let docEditorToken: string;
   let categoryEditorToken: string;
   let categoryScopedDocumentId: string;

@@ -1,7 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 
-/** Provider ids come from installed extension manifests, so any slug is valid. */
 export type OAuthIntegrationProvider = string;
 
 export interface OAuthIntegrationConnection {
@@ -11,7 +10,6 @@ export interface OAuthIntegrationConnection {
   externalAccountId: string;
   externalUsername: string | null;
   instanceUrl: string | null;
-  /** Set when the provider registered a client for this user. */
   clientId: string | null;
   aiModel: string | null;
   scope: string | null;
@@ -112,7 +110,6 @@ export async function getOAuthIntegrationByExternalAccount(
     return row ? toConnection(row) : null;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // Nothing stops two users linking one external account; picking either would credit the wrong person.
     if (message.startsWith("conflict: ")) {
       throw new Error(message.slice("conflict: ".length));
     }

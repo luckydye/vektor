@@ -70,8 +70,6 @@ describe("native JavaScript runtime", () => {
   it("keeps the main thread responsive while a script burns CPU", async () => {
     const native = await getNativeExec();
 
-    // A tick counter can only advance if the event loop is not blocked, which is
-    // the whole point of running the VM on its own thread.
     let ticks = 0;
     const timer = setInterval(() => {
       ticks += 1;
@@ -119,11 +117,7 @@ describe("native JavaScript runtime", () => {
   it("exposes the whole documented global surface to guest code", async () => {
     const native = await getNativeExec();
 
-    // Every global a job is documented to have. A capability accidentally
-    // dropped from the prelude, or a platform primitive missing from the engine,
-    // fails here rather than at the first job that happens to use it.
     const expected = [
-      // Platform primitives, provided by the engine (platform.rs).
       "URL",
       "URLSearchParams",
       "crypto",
@@ -132,7 +126,6 @@ describe("native JavaScript runtime", () => {
       "TextDecoder",
       "btoa",
       "atob",
-      // Capabilities, provided by the prelude over __hostCall.
       "log",
       "console",
       "output",

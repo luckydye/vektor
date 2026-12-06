@@ -1,18 +1,3 @@
-/**
- * Integration test for a real workflow script that:
- *   1. Downloads pages from a sitemap URL (https://greentrails.de/de/)
- *   2. Converts each downloaded HTML page to markdown via the workflow-builder extension
- *   3. Asserts the output does not contain HTML tags
- *
- * The test spins up its own isolated server (noAuth + in-memory, API only)
- * so it can be run standalone without any pre-existing server or data directory.
- *
- * Requires outbound network access.
- *
- * Run standalone:
- *   bun test test/workflow-script.spec.ts
- */
-
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
@@ -55,21 +40,14 @@ return {
 };
 `;
 
-// ---------------------------------------------------------------------------
-// State shared across the describe block
-// ---------------------------------------------------------------------------
 
 let serverProcess: ReturnType<typeof Bun.spawn>;
 let serverLogs = "";
 let spaceId: string;
 let workflowDocId: string;
-// Set by the first run so the resume test can retry it.
 let completedRunId: string | null = null;
 let completedRunResult: unknown;
 
-// ---------------------------------------------------------------------------
-// Server lifecycle + helpers
-// ---------------------------------------------------------------------------
 
 async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await apiRequest(path, options);
@@ -139,9 +117,6 @@ async function readRunResult(run: RunState): Promise<Record<string, unknown>> {
   return await apiJson<Record<string, unknown>>(run.resultArtifact.url);
 }
 
-// ---------------------------------------------------------------------------
-// Setup / teardown
-// ---------------------------------------------------------------------------
 
 beforeAll(async () => {
   serverProcess = Bun.spawn(testServerCommand(PORT), {
@@ -150,20 +125,15 @@ beforeAll(async () => {
       VEKTOR_NO_AUTH: "1",
       VEKTOR_IN_MEMORY_DB: "1",
       VEKTOR_API_ONLY: "1",
-      // Jobs reach this instance's own API over loopback, which job `fetch` is
-      // not allowed to do; the capabilities they actually use go through
-      // apiFetch, but the test server itself is local.
       VEKTOR_JOB_FETCH_ALLOW_PRIVATE: "1",
       HOST: "127.0.0.1",
       NODE_ENV: "test",
-      // Required to sign job tokens used for sub-job API calls
       AUTH_SECRET: "test-secret-for-workflow-integration-testing",
     },
     stdout: "pipe",
     stderr: "pipe",
     cwd: `${import.meta.dirname}/..`,
   });
-  // Collect server output so we can surface it on failure
   (async () => {
     for await (const chunk of serverProcess.stdout) {
       serverLogs += new TextDecoder().decode(chunk);
@@ -177,7 +147,6 @@ beforeAll(async () => {
 
   await waitForServer(BASE_URL);
 
-  // Create the test space
   const spaceRes = await apiJson<{ space: { id: string } }>("/api/v1/spaces", {
     method: "POST",
     body: JSON.stringify({
@@ -188,7 +157,6 @@ beforeAll(async () => {
   });
   spaceId = spaceRes.space.id;
 
-  // Upload the workflow-builder extension
   const zipBytes = await Bun.file(EXTENSION_ZIP).arrayBuffer();
   const form = new FormData();
   form.append(
@@ -203,7 +171,6 @@ beforeAll(async () => {
     throw new Error(`Extension upload failed ${extRes.status}: ${await extRes.text()}`);
   }
 
-  // Create the workflow document
   const docRes = await apiJson<{ document: { id: string } }>(
     `/api/v1/spaces/${spaceId}/documents`,
     {
@@ -222,9 +189,6 @@ afterAll(() => {
   serverProcess?.kill();
 });
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe("workflow: sitemap download + HTML-to-markdown conversion", () => {
   it("workflow-builder extension is installed in the space", async () => {
@@ -248,7 +212,6 @@ describe("workflow: sitemap download + HTML-to-markdown conversion", () => {
   });
 
   it("runs the workflow, completes successfully, and output contains no HTML tags", async () => {
-    // ── 1. Start the run ────────────────────────────────────────────────
     const { runId } = await apiJson<{ runId: string }>(
       `/api/v1/spaces/${spaceId}/workflows/runs`,
       {
@@ -259,7 +222,6 @@ describe("workflow: sitemap download + HTML-to-markdown conversion", () => {
     expect(typeof runId).toBe("string");
     expect(runId.length).toBeGreaterThan(0);
 
-    // ── 2. Poll until the run settles ───────────────────────────────────
     const run = await pollRunUntilDone(spaceId, runId);
 
     if (run.status !== "completed") {
@@ -267,9 +229,6 @@ describe("workflow: sitemap download + HTML-to-markdown conversion", () => {
     }
     expect(run.status).toBe("completed");
 
-    // ── 3. Validate the output structure ────────────────────────────────
-    // The script returns { result: mdFiles.result } where result is the
-    // JSON table produced by for-each-file after running convert on each page.
     const result = (await readRunResult(run)).result;
     completedRunId = runId;
     completedRunResult = result;
@@ -279,15 +238,11 @@ describe("workflow: sitemap download + HTML-to-markdown conversion", () => {
     const resultStr = result as string;
     expect(resultStr.length).toBeGreaterThan(0);
 
-    // ── 4. Assert: no HTML tags in the output ───────────────────────────
-    // After HTML → markdown conversion the output must be free of HTML
-    // markup. The pattern matches opening and closing tags for every common
-    // block/inline element.
     const HTML_TAG =
       /<\/?(?:html|head|body|div|span|p|a|h[1-6]|ul|ol|li|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|section|article|header|footer|nav|main|aside|figure|figcaption|iframe|form|input|button|select|option|textarea|label|script|style|link|meta|noscript|canvas|svg|video|audio|source|picture|img|br|hr|em|strong|i|b|u|s|del|ins|sub|sup|small|mark|abbr|cite|q|code|pre|blockquote|details|summary)[^>]*>/gi;
 
     expect(resultStr).not.toMatch(HTML_TAG);
-  }, 90_000); // generous timeout for external network fetches + conversion
+  }, 90_000);
 
   it("resumes a prior run from its cached steps instead of re-executing them", async () => {
     if (!completedRunId) throw new Error("The run test must succeed before this one");
@@ -306,8 +261,6 @@ describe("workflow: sitemap download + HTML-to-markdown conversion", () => {
       throw new Error(`Resumed run ended unexpectedly:\n${summariseFailure(run)}`);
     }
 
-    // Both steps must come back from the cache — no sitemap fetch, no reconvert —
-    // and the replayed result must be identical to the original run's.
     const replayed = run.logs.filter((line) => line.includes("resume: replayed cached"));
     expect(replayed.length).toBe(2);
     expect((await readRunResult(run)).result).toEqual(completedRunResult);

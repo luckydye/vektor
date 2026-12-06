@@ -3,7 +3,6 @@ import "@atrium-ui/elements/list";
 
 interface Props {
   onClick: (event: Event) => void;
-  /** Marks the row that is currently in effect, e.g. the open view. */
   selected?: boolean;
   class?: string;
   children?: JSX.Element;

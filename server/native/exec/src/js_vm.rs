@@ -1,28 +1,3 @@
-//! The JS VM used for both extension jobs and workflow scripts.
-//!
-//! ## Threading
-//!
-//! Boa's `Gc` types are `!Send`, so a `Context` can never leave the thread that
-//! created it. Each VM therefore owns a dedicated OS thread: the context is
-//! built *on* that thread and never crosses back. What crosses are plain values —
-//! commands in over an mpsc channel, events out through a napi threadsafe
-//! function. Nothing about a VM's execution touches the JS main thread, which is
-//! the point: a CPU-bound job must never stall the server event loop.
-//!
-//! ## Host calls
-//!
-//! The VM exposes exactly one primitive to guest code:
-//!
-//! ```js
-//! __hostCall(name, ...args) -> Promise<result>
-//! ```
-//!
-//! Everything a job can do — `fetch`, `log`, `uploadArtifact`, `runJob`, even
-//! `setTimeout` — is built on it in the JS prelude. Adding a capability is a TS
-//! change; this file does not care what the names mean. That keeps the trusted
-//! Rust surface tiny and makes the capability set deny-by-default: a name the
-//! host does not implement simply rejects.
-
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -42,19 +17,10 @@ use serde_json::Value as Json;
 
 use crate::marshal::{base64_decode, base64_encode, js_to_json, json_to_js, read_bytes};
 
-/// Default inactivity ceiling for one VM (15 minutes). Host-side log activity
-/// renews this deadline, so a job that is still reporting progress may continue.
 const DEFAULT_TIMEOUT_MS: u64 = 15 * 60 * 1000;
-/// Loop iterations allowed per call frame. Boa counts back-edges per frame, so
-/// this is a per-function budget, not a whole-program one. Well above anything
-/// real job code reaches (that would already be minutes of interpreter time),
-/// low enough that `while (true) {}` aborts in a few seconds instead of running
-/// to the wall-clock deadline.
 const DEFAULT_LOOP_ITERATION_LIMIT: u64 = 50_000_000;
 
-// Cross-thread protocol
 
-/// Host → VM. Sent from the JS thread, applied on the VM thread.
 pub enum VmCommand {
     Resolve { call_id: String, value: Json },
     ResolveBytes { call_id: String, bytes: Vec<u8> },
@@ -63,14 +29,12 @@ pub enum VmCommand {
     Abort,
 }
 
-/// VM → host. Delivered to JS through the threadsafe function.
 pub enum VmEventKind {
     Log { message: String },
     Call {
         call_id: String,
         name: String,
         args: Json,
-        /// Raw bytes from `__hostCallBytes`; never base64-encoded.
         bytes: Option<Vec<u8>>,
     },
     Done { output: Json },
@@ -91,10 +55,7 @@ impl Default for VmConfig {
     }
 }
 
-// Session registry
 
-/// Only the command sender is shared, so the registry stays `Send` even though
-/// the VM state behind it is not.
 struct Session {
     cmd_tx: Sender<VmCommand>,
 }
@@ -109,7 +70,6 @@ fn next_id() -> u32 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// Register a VM and hand back its id plus the receiving end for its thread.
 pub fn register_session() -> (u32, Receiver<VmCommand>) {
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let id = next_id();
@@ -127,9 +87,6 @@ pub fn unregister_session(id: u32) {
         .remove(&id);
 }
 
-/// Send a command to a VM. A missing session is not an error: commands race
-/// against normal completion (a job resolving just after the script threw), and
-/// the VM thread is authoritative about its own lifetime.
 pub fn send_command(id: u32, command: VmCommand) {
     let registry = sessions().lock().expect("session registry poisoned");
     if let Some(session) = registry.get(&id) {
@@ -137,30 +94,22 @@ pub fn send_command(id: u32, command: VmCommand) {
     }
 }
 
-// Pending host call
 
-/// A `__hostCall` that guest code is awaiting. Lives in a `Gc` cell because the
-/// native closure that creates it is GC-traced.
 #[derive(Trace, Finalize)]
 struct PendingCall {
     call_id: String,
     name: String,
-    /// Serialized so `serde_json::Value` need not implement `Trace`.
     args_json: String,
-    /// Raw bytes passed through `__hostCallBytes`, if any.
     bytes: Option<Vec<u8>>,
-    /// `Option` so it can be `take()`n without moving out of a `Drop` type.
     resolvers: Option<ResolvingFunctions>,
 }
 
-// VM
 
 struct Vm {
     context: Context,
     top_promise: Option<JsPromise>,
     logs: Gc<GcRefCell<VecDeque<String>>>,
     pending: Gc<GcRefCell<VecDeque<PendingCall>>>,
-    /// Calls handed to the host, awaiting a resolve/reject command.
     in_flight: HashMap<String, ResolvingFunctions>,
 }
 
@@ -173,17 +122,12 @@ impl Vm {
 
         let mut context = Context::default();
 
-        // Platform primitives Boa lacks (URL, crypto, structuredClone) come from
-        // the engine, not from the JS prelude — they are runtime, not capability.
         crate::platform::register(&mut context)?;
 
         let mut limits = RuntimeLimits::default();
         limits.set_loop_iteration_limit(config.loop_iteration_limit);
         context.set_runtime_limits(limits);
 
-        // __hostCall(name, ...args) → Promise
-        // Safety: the closure body captures nothing from this scope; every GC
-        // value it touches is passed as an explicit traced capture.
         let pending_cap = pending.clone();
         let counter_cap = counter.clone();
         let host_call = unsafe {
@@ -229,10 +173,6 @@ impl Vm {
             .register_global_callable(js_string!("__hostCall"), 1, host_call)
             .map_err(|e| e.to_string())?;
 
-        // __hostCallBytes(name, bytes, ...args) → Promise
-        // The second argument is a Uint8Array that crosses to JS as a raw
-        // Buffer. `readBytes`/`writeBytes` use this so file contents are never
-        // base64-encoded on the bridge.
         let pending_bytes_cap = pending.clone();
         let counter_bytes_cap = counter.clone();
         let host_call_bytes = unsafe {
@@ -291,11 +231,6 @@ impl Vm {
             .register_global_callable(js_string!("__hostCallBytes"), 2, host_call_bytes)
             .map_err(|e| e.to_string())?;
 
-        // __log(message)
-        // Logging is a fire-and-forget event rather than a host call: guest code
-        // should never await a log line, and a log must survive a VM that dies
-        // before its next await point.
-        // Safety: as above — no implicit captures.
         let logs_cap = logs.clone();
         let log_fn = unsafe {
             NativeFunction::from_closure_with_captures(
@@ -318,12 +253,6 @@ impl Vm {
             .register_global_callable(js_string!("__log"), 1, log_fn)
             .map_err(|e| e.to_string())?;
 
-        // __utf8Decode / __utf8Encode
-        // Boa implements the language, not the web platform, so TextDecoder and
-        // TextEncoder do not exist. They are pure computation, so they are plain
-        // synchronous natives rather than host calls — and they have to be
-        // native: the same conversion written in guest JS costs seconds per
-        // megabyte, and jobs decode every entry of a downloaded archive.
         context
             .register_global_callable(
                 js_string!("__utf8Decode"),
@@ -333,8 +262,6 @@ impl Vm {
                         return Ok(JsValue::new(js_string!("")));
                     };
                     let bytes = read_bytes(&object, context).unwrap_or_default();
-                    // Lossy: a job decoding a truncated or mislabelled file
-                    // should see replacement characters, not fail.
                     let text = String::from_utf8_lossy(&bytes);
                     Ok(JsValue::new(js_string!(text.as_ref())))
                 }),
@@ -356,11 +283,6 @@ impl Vm {
             )
             .map_err(|e| e.to_string())?;
 
-        // __b64Encode / __b64Decode
-        // Backing for btoa/atob. Like the text codecs these are native because a
-        // job may base64 a whole file, and unlike the JS version they enforce the
-        // actual semantics: these operate on binary strings (one byte per code
-        // unit), not on text.
         context
             .register_global_callable(
                 js_string!("__b64Encode"),
@@ -372,9 +294,6 @@ impl Vm {
                     };
                     let mut bytes = Vec::with_capacity(text.len());
                     for unit in text.iter() {
-                        // btoa is defined over Latin-1; anything wider is a
-                        // caller error, and silently truncating it would corrupt
-                        // data instead of reporting the mistake.
                         if unit > 0xFF {
                             return Err(JsNativeError::typ()
                                 .with_message(
@@ -403,26 +322,21 @@ impl Vm {
                             .with_message("atob: the string is not correctly base64 encoded")
                             .into());
                     };
-                    // Each byte becomes one code unit, which is what atob returns.
                     let units: Vec<u16> = bytes.into_iter().map(u16::from).collect();
                     Ok(JsValue::new(boa_engine::JsString::from(units.as_slice())))
                 }),
             )
             .map_err(|e| e.to_string())?;
 
-        // input
         let input = json_to_js(inputs, &mut context).map_err(|e| e.to_string())?;
         context
             .register_global_property(js_string!("input"), input, Attribute::all())
             .map_err(|e| e.to_string())?;
 
-        // The prelude runs at global scope so it can install globals; a failure
-        // here is a bug in our own code, so it is reported distinctly.
         context
             .eval(Source::from_bytes(prelude.as_bytes()))
             .map_err(|e| format!("prelude failed: {e}"))?;
 
-        // Guest code is wrapped so `await` and a top-level `return` both work.
         let wrapped = format!("(async () => {{\n{code}\n}})()");
         let top_promise = match context.eval(Source::from_bytes(wrapped.as_bytes())) {
             Err(e) => return Err(e.to_string()),
@@ -444,7 +358,6 @@ impl Vm {
         self.logs.borrow_mut().pop_front()
     }
 
-    /// Move one queued host call into flight and describe it for the host.
     fn take_call(&mut self) -> Option<(String, String, Json, Option<Vec<u8>>)> {
         let mut call = self.pending.borrow_mut().pop_front()?;
         let args = serde_json::from_str(&call.args_json).unwrap_or(Json::Array(Vec::new()));
@@ -484,7 +397,6 @@ impl Vm {
     }
 
     fn reject(&mut self, call_id: &str, message: &str) {
-        // The call may already have been taken by a resolve on the same id.
         let resolvers = match self.in_flight.remove(call_id) {
             Some(resolvers) => resolvers,
             None => return,
@@ -496,8 +408,6 @@ impl Vm {
             .call(&JsValue::undefined(), &[error], &mut self.context);
     }
 
-    /// Reject every in-flight call, used when the host tears the VM down so the
-    /// script unwinds through its own `catch`/`finally` blocks.
     fn reject_all(&mut self, message: &str) {
         for call_id in self.in_flight.keys().cloned().collect::<Vec<_>>() {
             self.reject(&call_id, message);
@@ -505,12 +415,7 @@ impl Vm {
     }
 }
 
-// VM thread
 
-/// Run a VM to completion on the calling thread, emitting events through `emit`.
-///
-/// Exactly one terminal event (`Done` or `Error`) is emitted. `emit` returning
-/// `false` means the host is gone, which ends the run.
 pub fn run_vm(
     prelude: String,
     code: String,
@@ -530,7 +435,6 @@ pub fn run_vm(
     };
 
     loop {
-        // Commands are applied before stepping so an abort takes effect promptly.
         match drain_commands(&mut vm, &cmd_rx) {
             Drain::Ok { touched } => {
                 if touched {
@@ -546,7 +450,6 @@ pub fn run_vm(
 
         let _ = vm.context.run_jobs();
 
-        // Logs first: they describe work that led to whatever comes next.
         let mut progressed = false;
         while let Some(message) = vm.take_log() {
             if !emit(VmEventKind::Log { message }) {
@@ -568,7 +471,6 @@ pub fn run_vm(
         }
 
         let Some(promise) = vm.top_promise.clone() else {
-            // Non-promise completion: code with no await and no return value.
             emit(VmEventKind::Done { output: Json::Null });
             return;
         };
@@ -598,9 +500,6 @@ pub fn run_vm(
             return;
         }
 
-        // Nothing in flight and nothing new queued means the script is awaiting
-        // something that can never settle — no timers exist outside host calls,
-        // so no future event can arrive. Report it rather than hang to deadline.
         if vm.in_flight.is_empty() && !progressed {
             emit(VmEventKind::Error {
                 message: "script awaited a value that never resolves".to_string(),
@@ -608,8 +507,6 @@ pub fn run_vm(
             return;
         }
 
-        // Block until the host answers a call. This is what makes the loop
-        // event-driven instead of a poll: an idle VM consumes nothing.
         let remaining = deadline.saturating_duration_since(Instant::now());
         match cmd_rx.recv_timeout(remaining) {
             Ok(command) => match apply(&mut vm, command) {
@@ -627,17 +524,11 @@ pub fn run_vm(
                 unwind_and_fail(&mut vm, &emit, message);
                 return;
             }
-            // Sender dropped: the host will never answer.
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
 }
 
-/// End a run by failing every in-flight call, then letting the script unwind.
-///
-/// Rejecting is not enough on its own: the rejection only reaches the guest's
-/// `catch`/`finally` blocks when microtasks run, so this pumps the job queue once
-/// more and forwards any logs those blocks produce before the terminal error.
 fn unwind_and_fail(vm: &mut Vm, emit: &impl Fn(VmEventKind) -> bool, message: String) {
     vm.reject_all(&message);
     let _ = vm.context.run_jobs();
@@ -670,14 +561,12 @@ fn drain_commands(vm: &mut Vm, cmd_rx: &Receiver<VmCommand>) -> Drain {
     }
 }
 
-/// The effect a host command has on the VM driver.
 enum CommandEffect {
     Continue,
     Touched,
     Aborted,
 }
 
-/// Apply one command.
 fn apply(vm: &mut Vm, command: VmCommand) -> CommandEffect {
     match command {
         VmCommand::Resolve { call_id, value } => {
@@ -697,7 +586,6 @@ fn apply(vm: &mut Vm, command: VmCommand) -> CommandEffect {
     }
 }
 
-/// Turn a rejection value into a message, preferring a real stack-bearing error.
 fn describe_rejection(reason: &JsValue, context: &mut Context) -> String {
     if let Some(object) = reason.as_object() {
         if let Ok(stack) = object.get(js_string!("stack"), context) {
@@ -719,8 +607,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// Drive a VM with a canned host that answers calls from `answers`,
-    /// collecting the event stream as `(kind, detail)` pairs.
     fn drive(
         code: &str,
         inputs: Json,
@@ -736,7 +622,6 @@ mod tests {
             inputs,
             VmConfig {
                 timeout_ms: 5_000,
-                // Small enough to keep the runaway-loop test fast.
                 loop_iteration_limit: 100_000,
             },
             cmd_rx,
@@ -906,7 +791,6 @@ mod tests {
 
     #[test]
     fn text_codecs_round_trip_every_utf8_width() {
-        // 1-, 2-, 3- and 4-byte sequences, the last one a surrogate pair in JS.
         for text in ["hello", "Grüße ß", "日本語", "family 👨"] {
             let bytes = crate::marshal::base64_encode(text.as_bytes());
             let answers = HashMap::from([(
@@ -923,7 +807,6 @@ mod tests {
 
             let output = output.expect("script produced no output");
             assert_eq!(output["decoded"], json!(text));
-            // Re-encoding must reproduce the original bytes exactly.
             assert_eq!(
                 output["reEncoded"][crate::marshal::BYTES_KEY],
                 json!(crate::marshal::base64_encode(text.as_bytes())),
@@ -934,7 +817,6 @@ mod tests {
 
     #[test]
     fn decoding_invalid_utf8_substitutes_instead_of_failing() {
-        // A truncated or mislabelled download should still decode to something.
         let bytes = crate::marshal::base64_encode(&[b'a', 0xff, 0xfe, b'b']);
         let answers = HashMap::from([(
             "get".to_string(),
@@ -980,8 +862,6 @@ mod tests {
 
     #[test]
     fn base64_preserves_high_bytes_as_single_code_units() {
-        // A byte above 0x7F must survive as one code unit, not become two bytes
-        // of UTF-8: atob returns a binary string, not text.
         let (_, output) = drive(
             "const decoded = __b64Decode('/w==');
              return { length: decoded.length, code: decoded.charCodeAt(0) };",

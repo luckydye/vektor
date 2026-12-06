@@ -15,11 +15,6 @@ fn resource_type(value: Option<&str>) -> Result<ResourceType> {
         .ok_or_else(|| Error::invalid("unknown resource type"))
 }
 
-/**
- * An ACL row as the credential endpoints see it. `AclRow` skips the secret on
- * serialisation, but a validated token or link hands its verifier to the caller
- * so it can check proofs in TS.
- */
 fn acl_row_value(row: &AclRow) -> Result<Value> {
     let mut value = to_value(row.clone())?;
     if let (Value::Object(map), Some(secret)) = (&mut value, &row.secret) {

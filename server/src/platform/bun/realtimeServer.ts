@@ -16,12 +16,6 @@ export interface RealtimeWebSocketServer {
   close(): void;
 }
 
-/**
- * How long a connection may go without a frame before it is dropped, and how
- * often the sweep looks. Clients ping every 25s, so silence this long is three
- * missed rounds — a connection that died without a close frame, holding its
- * Yjs rooms and presence entries.
- */
 const CONNECTION_IDLE_TIMEOUT_MS = 90_000;
 const IDLE_SWEEP_INTERVAL_MS = 30_000;
 
@@ -30,7 +24,6 @@ function toBuffer(rawMessage: Buffer | ArrayBuffer | Buffer[]): Buffer {
   return Buffer.isBuffer(rawMessage) ? rawMessage : Buffer.from(rawMessage);
 }
 
-/** Attaches the realtime collaboration endpoint to the HTTP server. */
 export function attachRealtimeWebSocketServer(
   platform: Platform,
   server: Server,
@@ -51,7 +44,6 @@ export function attachRealtimeWebSocketServer(
     const url = new URL(request.url ?? "/", "http://localhost");
     const match = url.pathname.match(/^\/events\/([^/]+)$/);
     if (!match) {
-      // The node endpoint listens on the same event and handles its own path.
       if (!isNodeUpgradePath(url.pathname)) socket.destroy();
       return;
     }
@@ -61,8 +53,6 @@ export function attachRealtimeWebSocketServer(
       websocket.once("close", decrementWebSocketConnections);
       lastSeenAt.set(websocket, Date.now());
       websocket.on("message", () => lastSeenAt.set(websocket, Date.now()));
-      // Listening before authentication, so a socket that closes meanwhile
-      // still releases what the accepted connection subscribed to.
       let connection: RealtimeConnection | null = null;
       let closed = false;
       websocket.on("close", () => {

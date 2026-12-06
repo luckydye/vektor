@@ -1,16 +1,3 @@
-/**
- * The S3 adapter against a real S3-compatible server, so the parts that only
- * exist over the wire — ranged GETs, paginated listings, a HEAD that 404s —
- * are exercised rather than mocked.
- *
- * Needs a server; `task s3:up` starts RustFS and creates the bucket. Without
- * VEKTOR_TEST_S3_ENDPOINT the suite skips rather than failing, so the default
- * `task test` run does not depend on a container.
- *
- * Run with:
- *   task s3:up && task test -- test/s3-storage.spec.ts
- */
-
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,8 +11,6 @@ const endpoint = process.env.VEKTOR_TEST_S3_ENDPOINT;
 
 let storage: BlobStore;
 let stagingDir: string;
-// Every run gets its own prefix: the bucket outlives the suite, and a listing
-// assertion that saw a previous run's objects would fail for the wrong reason.
 const prefix = `test-${randomUUID()}`;
 const SPACE = "space_1";
 
@@ -55,8 +40,6 @@ describe.skipIf(!endpoint)("s3 adapter", () => {
 
   describe("object storage specifics", () => {
     it("keeps the serving URL identical to the local adapter", () => {
-      // The `file` table stores these, so a deployment that switches backends
-      // must not invalidate every URL it has already handed out.
       expect(storage.url(SPACE, "ab/file.bin")).toBe(
         "/api/v1/spaces/space_1/uploads/ab/file.bin",
       );

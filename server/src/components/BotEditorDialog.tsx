@@ -8,19 +8,15 @@ import { DialogFooter } from "./DialogFooter.tsx";
 interface Props {
   show: boolean;
   onUpdateShow: (value: boolean) => void;
-  /** The bot to edit; unset creates one. */
   bot?: ChatSession;
-  /** Nodes and runners the viewer may run agents on, with the agents each offers. */
   agentsByRunner: Record<string, string[]>;
   onSave: (draft: BotDraft) => Promise<void>;
 }
 
-/** A run target as one select value: the server, or an agent on a node. */
 const SERVER = "";
 const targetValue = (node: string | null, agent: string | null) =>
   node ? `${node}\u0000${agent ?? ""}` : SERVER;
 
-/** Creates or edits a bot, laid out like the category dialog. */
 export function BotEditorDialog(props: Props) {
   const [title, setTitle] = createSignal("");
   const [avatar, setAvatar] = createSignal("");
@@ -33,7 +29,6 @@ export function BotEditorDialog(props: Props) {
   const isNew = () => !props.bot;
   const node = () => (target() === SERVER ? null : target().split("\u0000")[0]);
   const nodeAgent = () => (target() === SERVER ? null : target().split("\u0000")[1]);
-  /** Every place the bot could run; an existing bot only shows where it does. */
   const targets = createMemo(() => {
     if (props.bot) {
       return [
@@ -74,7 +69,6 @@ export function BotEditorDialog(props: Props) {
 
   function chooseTarget(value: string) {
     setTarget(value);
-    // Whoever may post runs commands on the node.
     if (value !== SERVER) setAccess("editor");
   }
 
@@ -125,7 +119,7 @@ export function BotEditorDialog(props: Props) {
             Name
           </label>
           <div class="flex gap-2">
-            {/* The icon, shown as the bot's avatar until one is typed. */}
+            {}
             <label class="relative flex-none" title="Icon (emoji or text)">
               <Show when={!avatar()}>
                 <BotAvatar

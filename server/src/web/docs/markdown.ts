@@ -23,13 +23,9 @@ export interface RenderedMarkdown {
   headings: DocsHeading[];
 }
 
-// Code samples are dark panels in both site themes, so one dark syntax theme is
-// what the panel chrome in `styles/docs.css` is built around. Only the
-// languages the docs use are bundled: the full set is several megabytes.
 const THEME = "github-dark";
 let highlighterInstance: ReturnType<typeof createHighlighterCoreSync> | undefined;
 
-/** Built on first use: a server that never renders docs should not pay for the grammars. */
 function getHighlighter() {
   highlighterInstance ??= createHighlighterCoreSync({
     themes: [githubDark],
@@ -56,8 +52,6 @@ function highlight(code: string, declared: string): string {
   return highlighter.codeToHtml(code, {
     lang: language,
     theme: THEME,
-    // The page script labels each panel from this, so it names the language as
-    // written rather than the grammar that happened to colour it.
     transformers: [
       {
         pre(node) {
@@ -68,7 +62,6 @@ function highlight(code: string, declared: string): string {
   });
 }
 
-/** GitHub's heading slugger: lowercase, punctuation dropped, spaces to hyphens, repeats numbered. */
 function createSlugger() {
   const seen = new Map<string, number>();
   return (text: string): string => {
@@ -83,7 +76,6 @@ function createSlugger() {
   };
 }
 
-/** Plain text of a heading, without the markup its inline tokens carry. */
 function headingText(token: Tokens.Heading): string {
   return token.tokens
     .map((child) => ("text" in child ? child.text : child.raw))
@@ -91,10 +83,6 @@ function headingText(token: Tokens.Heading): string {
     .trim();
 }
 
-/**
- * Renders a docs page's markdown: highlighted code blocks, heading ids for
- * anchors, and the heading list the sidebar outline is built from.
- */
 export function renderMarkdown(source: string): RenderedMarkdown {
   const slug = createSlugger();
   const headings: DocsHeading[] = [];

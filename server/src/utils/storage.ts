@@ -23,7 +23,6 @@ export interface DatabaseConfig {
   stores: DatabaseStoreConfig[];
 }
 
-/** `a` is the live key path, which is null on a store with no in-line key. */
 function sameKeyPath(a: string | string[] | null, b: string | string[]): boolean {
   if (a === null) return false;
   if (Array.isArray(a) && Array.isArray(b)) {
@@ -32,7 +31,6 @@ function sameKeyPath(a: string | string[] | null, b: string | string[]): boolean
   return a === b;
 }
 
-/** Whether a live index still is what the schema asks for. */
 function matchesDeclaration(live: IDBIndex, declared: IndexConfig): boolean {
   return (
     sameKeyPath(live.keyPath, declared.keyPath) &&
@@ -40,13 +38,6 @@ function matchesDeclaration(live: IDBIndex, declared: IndexConfig): boolean {
   );
 }
 
-/**
- * Whether the database already looks the way the stores declare.
- *
- * Read-only, and deliberately the same comparison the upgrade acts on: this
- * decides whether an upgrade is needed at all, so anything it calls equal is
- * something the upgrade would have left alone.
- */
 function schemaIsCurrent(db: IDBDatabase, stores: DatabaseStoreConfig[]): boolean {
   const declaredStores = new Set(stores.map((store) => store.name));
   if (Array.from(db.objectStoreNames).some((name) => !declaredStores.has(name))) {
@@ -77,35 +68,16 @@ function schemaIsCurrent(db: IDBDatabase, stores: DatabaseStoreConfig[]): boolea
 
 export interface DatabaseWrite {
   store: string;
-  /** Record to insert or replace. Mutually exclusive with `delete`. */
   put?: object;
-  /** Key of the record to remove. Mutually exclusive with `put`. */
   delete?: IDBValidKey;
 }
 
-/**
- * A database whose stores are declared up front.
- *
- * `IndexedDBStore` owns a single store and discovers it at runtime, which is
- * what a feature storing one kind of blob needs. This one exists for the
- * opposite case: a fixed set of related stores that has to be written in one
- * transaction, so a multi-record update cannot land half-applied.
- */
 export class IndexedDBDatabase {
   private db: IDBDatabase | null = null;
   private openPromise: Promise<IDBDatabase> | null = null;
 
   constructor(private readonly config: DatabaseConfig) {}
 
-  /**
-   * Bring one store in line with its declaration.
-   *
-   * Neither a store's key path nor an index can be altered in place, so both
-   * are rebuilt. Rebuilding a store drops its rows, which is the trade this
-   * cache accepts: a wrongly keyed row is unreachable anyway, and the next read
-   * refetches. Indexes cost nothing to rebuild — they repopulate from the rows
-   * already there.
-   */
   private syncStore(
     db: IDBDatabase,
     transaction: IDBTransaction,
@@ -142,8 +114,6 @@ export class IndexedDBDatabase {
 
       request.onupgradeneeded = () => {
         const transaction = request.transaction;
-        // Cannot happen during an upgrade; throwing beats migrating nothing and
-        // reporting success, which is the failure this whole path exists to stop.
         if (!transaction) throw new Error("Upgrade started without a transaction");
         const db = request.result;
         for (const name of Array.from(db.objectStoreNames)) {
@@ -158,8 +128,6 @@ export class IndexedDBDatabase {
 
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
-      // Another tab is holding the old version open. It closes on
-      // `onversionchange` below, so this resolves on its own.
       request.onblocked = () => {};
     });
   }
@@ -169,10 +137,6 @@ export class IndexedDBDatabase {
     if (this.openPromise) return this.openPromise;
 
     this.openPromise = (async () => {
-      // The declaration is the version. Opening without one reveals what is
-      // actually stored; a bump only happens when that has drifted, so editing
-      // the schema is all it takes for the change to land — there is no number
-      // to remember, and nothing to forget.
       let db = await this.openAt();
       if (!schemaIsCurrent(db, this.config.stores)) {
         const next = db.version + 1;
@@ -181,8 +145,6 @@ export class IndexedDBDatabase {
       }
 
       this.db = db;
-      // Another tab upgrading or deleting this database closes our handle;
-      // drop it so the next call reopens instead of throwing.
       db.onclose = () => {
         this.db = null;
       };
@@ -239,13 +201,6 @@ export class IndexedDBDatabase {
     );
   }
 
-  /**
-   * Point-get many keys in one transaction, in the order given (`null` for a
-   * missing key). One transaction for N keys is what makes this cheaper than
-   * `getAll` over the whole store for a caller that only wants a subset —
-   * IndexedDB parallelizes requests within a transaction, but a transaction
-   * per key would pay that overhead once per row instead of once per call.
-   */
   async getMany<T>(storeName: string, keys: IDBValidKey[]): Promise<Array<T | null>> {
     if (keys.length === 0) return [];
     const db = await this.open();
@@ -268,10 +223,6 @@ export class IndexedDBDatabase {
     });
   }
 
-  /**
-   * `getAllByIndex`, batched the same way as `getMany`: one transaction runs
-   * every key's index scan, returning each key's rows in its own sub-array.
-   */
   async getManyByIndex<T>(
     storeName: string,
     indexName: string,
@@ -298,7 +249,6 @@ export class IndexedDBDatabase {
     });
   }
 
-  /** Apply every write in a single transaction, or none of them. */
   async write(writes: DatabaseWrite[]): Promise<void> {
     if (writes.length === 0) return;
     const db = await this.open();
@@ -333,9 +283,6 @@ export class IndexedDBStore<T extends object> {
     this.config = config;
   }
 
-  /**
-   * Initialize the database connection
-   */
   async init(): Promise<void> {
     if (this.db) {
       if (this.db.objectStoreNames.contains(this.config.storeName)) {
@@ -368,11 +315,9 @@ export class IndexedDBStore<T extends object> {
 
   private async doInit(): Promise<void> {
     return new Promise((resolve, reject) => {
-      // Open without a version first to detect current state
       const detectRequest = indexedDB.open(this.config.dbName);
 
       detectRequest.onupgradeneeded = (event) => {
-        // DB is brand new — create the store in this upgrade transaction
         this.createStore((event.target as IDBOpenDBRequest).result);
       };
 
@@ -380,15 +325,12 @@ export class IndexedDBStore<T extends object> {
         const db = detectRequest.result;
 
         if (db.objectStoreNames.contains(this.config.storeName)) {
-          // Store exists — use this connection directly
           this.db = db;
           this.initPromise = null;
           resolve();
           return;
         }
 
-        // DB exists but store is missing (e.g. from a failed previous init)
-        // Bump the version to trigger onupgradeneeded
         const bumpVersion = db.version + 1;
         db.close();
 
@@ -411,9 +353,6 @@ export class IndexedDBStore<T extends object> {
     });
   }
 
-  /**
-   * Open a transaction and return its object store
-   */
   private async openStore(mode: IDBTransactionMode): Promise<IDBObjectStore> {
     await this.init();
 
@@ -423,9 +362,6 @@ export class IndexedDBStore<T extends object> {
     return transaction.objectStore(this.config.storeName);
   }
 
-  /**
-   * Run a single request against the store and resolve with its result
-   */
   private async request<R>(
     mode: IDBTransactionMode,
     op: (store: IDBObjectStore) => IDBRequest<R>,
@@ -440,44 +376,26 @@ export class IndexedDBStore<T extends object> {
     });
   }
 
-  /**
-   * Get a single item by key
-   */
   async get(key: IDBValidKey): Promise<T | null> {
     return (await this.request("readonly", (store) => store.get(key))) || null;
   }
 
-  /**
-   * Put (insert or update) an item
-   */
   async put(value: T): Promise<void> {
     await this.request("readwrite", (store) => store.put(value));
   }
 
-  /**
-   * Delete an item by key
-   */
   async delete(key: IDBValidKey): Promise<void> {
     await this.request("readwrite", (store) => store.delete(key));
   }
 
-  /**
-   * Get all items
-   */
   async getAll(): Promise<T[]> {
     return (await this.request("readonly", (store) => store.getAll())) || [];
   }
 
-  /**
-   * Clear all items
-   */
   async clear(): Promise<void> {
     await this.request("readwrite", (store) => store.clear());
   }
 
-  /**
-   * Get items by index range
-   */
   async getByIndex(
     indexName: string,
     query?: IDBValidKey | IDBKeyRange,
@@ -508,9 +426,6 @@ export class IndexedDBStore<T extends object> {
     });
   }
 
-  /**
-   * Close the database connection
-   */
   close(): void {
     if (this.db) {
       this.db.close();

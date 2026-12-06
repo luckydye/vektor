@@ -89,17 +89,9 @@ function getProviderBaseUrl(providerConfig: OAuthProviderConfiguration): URL {
       `${providerConfig.id} declares neither an instance URL nor a userinfo URL to send requests to`,
     );
   }
-  // Never another scheme: `file:` URLs share the opaque origin "null", so the
-  // origin check below would hold and the server would read its own files.
   return parseHttpUrl(providerConfig.userInfoUrl);
 }
 
-/**
- * Resolve the caller's `path` against the configured provider origin. Every
- * request built here carries the caller's OAuth access token, so the result is
- * checked against `base.origin` unconditionally, for every provider, and is
- * confined to the manifest's `apiBasePath` when it declares one.
- */
 export function buildIntegrationApiUrl(
   providerConfig: OAuthProviderConfiguration,
   rawPath: string,
@@ -116,8 +108,6 @@ export function buildIntegrationApiUrl(
   if (/^https?:\/\//i.test(trimmed)) {
     resolved = new URL(trimmed);
   } else {
-    // `URL` strips tab/CR/LF itself, so `/\t/evil.example` would slip past the
-    // protocol-relative check below.
     const stripped = trimmed.replace(/[\t\n\r]/g, "");
     const path = stripped.startsWith("/") ? stripped : `/${stripped}`;
     if (path[1] === "/" || path[1] === "\\") {
@@ -137,9 +127,6 @@ export function buildIntegrationApiUrl(
     );
   }
 
-  // Checked after resolution, not on the caller's string: `URL` collapses `..`
-  // segments, so a prefixed `/calendar/v3/../drive/v3/files` would otherwise
-  // leave the base path while still passing the origin check above.
   if (
     apiBasePath &&
     resolved.pathname !== apiBasePath &&
@@ -153,13 +140,6 @@ export function buildIntegrationApiUrl(
   return resolved;
 }
 
-/**
- * Call the provider's API with the space's stored credentials
- *
- * @tag Integrations
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -221,16 +201,12 @@ export const POST: ApiRouteHandler = (context) =>
     const headers = normalizeProxyHeaders(body.headers);
     headers.set("Authorization", `Bearer ${accessToken}`);
 
-    // The base URL comes from a space-installed manifest, so the target has to
-    // pass the provider egress policy like any other space-chosen URL.
     const response = await context.var.platform.fetch(
       buildIntegrationApiUrl(providerConfig.config, body.path).href,
       {
         method,
         headers,
         body: method === "GET" || method === "DELETE" ? undefined : body.body,
-        // Following a redirect would re-send the access token above to wherever
-        // the upstream points, so the 3xx is relayed to the caller instead.
         redirect: "manual",
       },
       resolveProviderUrl,
@@ -242,7 +218,6 @@ export const POST: ApiRouteHandler = (context) =>
       if (
         [
           "content-type",
-          // Without this, a relayed 3xx is a dead end the caller cannot act on.
           "location",
           "link",
           "x-next-page",

@@ -30,8 +30,6 @@ describe("custom block parsing", () => {
 
     expect(json.content).toHaveLength(1);
     expect(json.content?.[0]?.type).toBe("taskList");
-    // The <div><p>buy milk</p></div> wrapper must stay inside the task item as a
-    // paragraph, not be hoisted into a sibling html block.
     expect(JSON.stringify(json)).not.toContain("customBlock");
     expect(JSON.stringify(json)).toContain("buy milk");
   });

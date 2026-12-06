@@ -4,13 +4,9 @@ import type { RunnerSummary } from "#api/client.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 
 interface Props {
-  /** The user's connected nodes; undefined while loading. */
   nodes: NodeSummary[] | undefined;
-  /** The space's HTTP runners; undefined while loading. */
   runners: RunnerSummary[] | undefined;
-  /** Resolves with the new runner's secret. */
   onAdd(name: string, url: string): Promise<string>;
-  /** Asks the runner what it offers. */
   onDescribe(runnerId: string): Promise<void>;
   onRemove(runnerId: string): Promise<void>;
 }
@@ -23,10 +19,6 @@ function offers(runner: RunnerSummary): string {
 const inputClass =
   "focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium";
 
-/**
- * Where the space's jobs and workflows, and agents, can run besides the
- * server: the user's nodes and the space's HTTP runners (docs/runners.md).
- */
 export function SpaceRunners(props: Props) {
   const [name, setName] = createSignal("");
   const [url, setUrl] = createSignal("");

@@ -18,18 +18,6 @@ import { documentIsReadonly } from "#documents/types.ts";
 import type { Platform } from "#platform/platform.ts";
 import { transformDocumentContent } from "#realtime/yjsRooms.ts";
 
-/**
- * Apply an edit to the document's draft
- *
- * Applies partial edit operations to a document through the collaboration
- * channel. When the document is open in an editor, the edit is applied to the
- * live Yjs doc and broadcast to connected clients, so it merges with
- * concurrent changes instead of overwriting them.
- *
- * @tag Documents
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -51,8 +39,6 @@ export const POST: ApiRouteHandler = (context) =>
         id,
       },
     );
-    // Parity with PATCH/DELETE on the sibling route: a user session must also
-    // hold editor on the document itself, not just on the space.
     if (auth.type === "user") {
       await verifyAccess(
         store.platform,
@@ -92,7 +78,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw notFoundResponse("Document");
     }
 
-    // A revision, as for PUT, so the edit shows in history under whoever made it.
     const userId = auth.type === "user" ? auth.user.id : auth.userId;
     if (!userId) return jsonResponse({ document: written.document, live: result.live });
     await createRevision(store, id, result.content, userId, {

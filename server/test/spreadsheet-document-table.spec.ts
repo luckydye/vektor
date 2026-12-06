@@ -106,8 +106,6 @@ describe("publishing a spreadsheet edit", () => {
     expect(tr.steps).toHaveLength(1);
     expect(tr.doc.child(0).eq(next)).toBe(true);
 
-    // The untouched cells keep their node identity, which is what lets
-    // y-prosemirror map a one-cell edit instead of replacing the table.
     const before = table.child(1).child(0);
     const after = tr.doc.child(0).child(1).child(0);
     expect(after).toBe(before);

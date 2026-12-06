@@ -7,22 +7,9 @@ import {
   usePersistedState,
 } from "#composeables/usePersistedState.ts";
 
-/**
- * The two behaviours callers depend on and would otherwise reimplement per
- * component: the read happens after mount (islands are server-rendered, so a read
- * during the first render desyncs hydration), and a stored value that names
- * async data waits for `canApply` instead of being discarded before the data
- * lands.
- */
 
 let dispose: (() => void) | undefined;
 let host: HTMLElement | undefined;
-/**
- * What the value was during the initial render pass — the one thing a stored
- * value must not reach, since that pass is what has to match the server's markup.
- * Effects have already flushed by the time `render()` returns, so it cannot be
- * observed afterwards.
- */
 let firstRenderValue: unknown;
 
 function mount<T>(options: PersistedStateOptions<T>): () => PersistedState<T> {
@@ -41,7 +28,6 @@ function mount<T>(options: PersistedStateOptions<T>): () => PersistedState<T> {
   };
 }
 
-/** Past `onMount`, the signal writes it makes, and the renders those trigger. */
 async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -74,8 +60,6 @@ describe("usePersistedState", () => {
     await settle();
 
     expect(state().value()).toBe("stored");
-    // Never during the first render: that pass has to reproduce the server's
-    // markup, which cannot have known what this browser stored.
     expect(firstRenderValue).toBe("fallback");
   });
 
@@ -89,7 +73,6 @@ describe("usePersistedState", () => {
 
     state().set("corrected");
     expect(state().value()).toBe("corrected");
-    // The stored choice survives a correction, so it returns on the next load.
     expect(localStorage.getItem("k")).toBe(JSON.stringify("chosen"));
   });
 
@@ -160,7 +143,6 @@ describe("usePersistedState", () => {
     await settle();
 
     state().commit("remembered");
-    // A temporary override the user did not ask to keep.
     state().set("temporary");
     expect(state().value()).toBe("temporary");
 
@@ -187,7 +169,6 @@ describe("usePersistedState", () => {
     expect(state().value()).toBe("chosen");
     expect(localStorage.length).toBe(0);
 
-    // Once it has a key, it starts remembering — and resets off the unkeyed value.
     setKey("k");
     await settle();
     expect(state().value()).toBe("fallback");
@@ -221,12 +202,10 @@ describe("usePersistedState", () => {
     state().commit("chosen");
     state().set("corrected");
     await settle();
-    // Neither is an adoption: the user drove one and the caller drove the other.
     expect(adopted).toEqual(["a"]);
 
     setKey("second");
     await settle();
-    // The reset that clears the previous entity's value is.
     expect(adopted).toEqual(["a", "fallback"]);
   });
 

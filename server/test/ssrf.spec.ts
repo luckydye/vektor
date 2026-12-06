@@ -11,12 +11,8 @@ import {
 } from "#utils/ssrf.ts";
 import { platform } from "./helpers/platform.ts";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The denylist
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe("isPrivateOrBlockedIp", () => {
-  // The ranges the job runtime's own copy of this list let through.
   it.each([
     "fd00::1",
     "fd12:3456:789a::1",
@@ -38,7 +34,6 @@ describe("isPrivateOrBlockedIp", () => {
     "192.168.1.1",
     "169.254.169.254",
     "0.0.0.0",
-    // The rest of 0.0.0.0/8, which the consolidation dropped.
     "0.0.0.1",
     "0.1.2.3",
     "::1",
@@ -46,16 +41,14 @@ describe("isPrivateOrBlockedIp", () => {
     "0:0:0:0:0:0:0:1",
     "fe80::1",
     "ff02::1",
-    // Judged by the v4 rules, not the v6 CIDRs.
-    "::ffff:127.0.0.1", // IPv4-mapped
+    "::ffff:127.0.0.1",
     "::ffff:169.254.169.254",
     "::ffff:7f00:1",
-    "::127.0.0.1", // IPv4-compatible
-    "::ffff:0:127.0.0.1", // IPv4-translated
+    "::127.0.0.1",
+    "::ffff:0:127.0.0.1",
     "::ffff:0:7f00:1",
-    "64:ff9b::127.0.0.1", // NAT64
+    "64:ff9b::127.0.0.1",
     "64:ff9b::7f00:1",
-    // Tunnels that do not say where they land.
     "2002:7f00:1::1",
     "64:ff9b:1::1",
   ])("blocks %s", (ip) => {
@@ -99,8 +92,6 @@ describe("resolvePublicUrl", () => {
     await expect(resolvePublicUrl(url)).rejects.toBeInstanceOf(SsrfError);
   });
 
-  // Brackets used to carry into `isIP`, which scores them 0, so these skipped the
-  // denylist and failed the DNS lookup instead — refused, but for the wrong reason.
   it.each([
     "http://[fd00::1]/secret",
     "http://[::1]/secret",
@@ -116,13 +107,9 @@ describe("resolvePublicUrl", () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Redirect hops
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe("platform fetch redirects", () => {
   it("refuses a redirect into loopback instead of following it", async () => {
-    // The bypass that made the media proxy usable as an SSRF relay.
     const calls: string[] = [];
     const stub = vi.spyOn(globalThis, "fetch").mockImplementation(((
       input: string | URL | Request,
@@ -144,7 +131,6 @@ describe("platform fetch redirects", () => {
       stub.mockRestore();
     }
 
-    // The first hop happened; the internal one never did.
     expect(calls).toEqual(["http://93.184.216.34/preview"]);
   });
 
@@ -167,7 +153,6 @@ describe("platform fetch redirects", () => {
   });
 });
 
-/** What the request looked like by the time it arrived. */
 async function echoRequest(request: Request): Promise<Response> {
   return Response.json({
     method: request.method,
@@ -178,8 +163,6 @@ async function echoRequest(request: Request): Promise<Response> {
   });
 }
 
-// A real upstream, for real 3xx responses rather than a stub. The second origin is
-// the third party a chain ends up at, where credentials must not follow.
 function serveTestOrigin(
   routes: (request: Request, pathname: string) => Response | null,
 ) {
@@ -217,7 +200,6 @@ const upstream = serveTestOrigin((_request, pathname) => {
     });
   }
   if (pathname === "/end") return new Response("arrived", { status: 200 });
-  // Stands in for a self-hosted Ollama on the private network.
   if (pathname === "/api/chat") {
     return Response.json({ message: { content: "from ollama" }, done_reason: "stop" });
   }
@@ -225,14 +207,10 @@ const upstream = serveTestOrigin((_request, pathname) => {
 });
 const upstreamOrigin = `http://127.0.0.1:${upstream.port}`;
 
-// A port nobody listens on: claimed, then released. Refused at once everywhere,
-// unlike alias 127.0.0.2, which Linux refuses but macOS silently drops.
 const vacant = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() });
 const vacantPort = vacant.port;
 vacant.stop(true);
 
-// Loopback is what `resolvePublicUrl` exists to refuse, so the two test origins
-// are allowed by name and everything else defers to the real policy.
 const allowUpstream: UrlValidator = async (raw) => {
   const url = new URL(raw);
   if (url.origin === upstreamOrigin || url.origin === partnerOrigin) {
@@ -285,8 +263,6 @@ describe("platform fetch against a real upstream", () => {
     ).rejects.toBeInstanceOf(SsrfError);
   });
 
-  // `pinned.test` resolves nowhere, so the request can only arrive if the pin
-  // chose the peer — and `Host` has to survive it, or virtual hosting breaks.
   it("connects to the validated address and keeps the original Host", async () => {
     const pinToUpstream: UrlValidator = async (raw) => ({
       url: new URL(raw),
@@ -303,8 +279,6 @@ describe("platform fetch against a real upstream", () => {
     expect(response.url).toBe(`http://pinned.test:${upstream.port}/host`);
   });
 
-  // The unreachable record refuses on Linux and silently drops on macOS, so this
-  // must not depend on getting an error back from it.
   it("uses the validated address that connects, not just the first", async () => {
     const pinToTwo: UrlValidator = async (raw) => ({
       url: new URL(raw),
@@ -323,7 +297,6 @@ describe("platform fetch against a real upstream", () => {
   it("reports the transport error when no validated address connects", async () => {
     const pinToNothing: UrlValidator = async (raw) => ({
       url: new URL(raw),
-      // The same refusing address twice: the exhausted race is what is under test.
       addresses: ["127.0.0.1", "127.0.0.1"],
     });
 
@@ -333,7 +306,6 @@ describe("platform fetch against a real upstream", () => {
   });
 });
 
-// Both of these match native `fetch`, verified against it.
 describe("platform fetch redirect semantics", () => {
   it("keeps credentials on a same-origin redirect", async () => {
     const response = await platform.fetch(
@@ -350,7 +322,6 @@ describe("platform fetch redirect semantics", () => {
     });
   });
 
-  // Otherwise a 302 to a CDN or pre-signed URL is handed the bearer token.
   it("drops credentials when the redirect leaves the origin", async () => {
     const response = await platform.fetch(
       `${upstreamOrigin}/to-partner`,
@@ -380,7 +351,6 @@ describe("platform fetch redirect semantics", () => {
       },
       allowUpstream,
     );
-    // Re-POSTing would repeat whatever side effect the first hop already had.
     expect(await response.json()).toMatchObject({
       method: "GET",
       body: "",
@@ -406,12 +376,7 @@ describe("platform fetch redirect semantics", () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The job runtime's egress policy
-// ─────────────────────────────────────────────────────────────────────────────
 
-// `jobs.spec.ts` covers this end to end, but only with the workflow-builder
-// artifact present. These exercise the policy itself.
 describe("job egress policy", () => {
   it.each([
     ["http://127.0.0.1:8080/api/v1/spaces", "127.0.0.1"],
@@ -419,10 +384,8 @@ describe("job egress policy", () => {
     ["http://[fd00::1]/", "fd00::1"],
     ["http://100.64.0.1/", "100.64.0.1"],
     ["http://198.18.0.1/", "198.18.0.1"],
-    // `URL` normalises the mapped form to hex; either spelling must be refused.
     ["http://[::ffff:127.0.0.1]/", "::ffff:7f00:1"],
   ])("refuses %s", async (url, address) => {
-    // The wording matters: jobs.spec.ts asserts on "private address".
     await expect(assertEgressAllowed(url)).rejects.toThrow(
       `resolves to the private address ${address}`,
     );
@@ -447,7 +410,6 @@ describe("job egress policy", () => {
     });
   });
 
-  // Audit 012: the guard passed the public first hop, then `fetch` followed the 302.
   it("refuses a redirect from a public host into a private address", async () => {
     const stub = vi.spyOn(globalThis, "fetch").mockImplementation((() =>
       Promise.resolve(
@@ -467,11 +429,7 @@ describe("job egress policy", () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The AI provider base URL
-// ─────────────────────────────────────────────────────────────────────────────
 
-/** Runs `body` with the private-egress opt-in on, restoring the env afterwards. */
 async function withPrivateEgress<T>(body: () => Promise<T>): Promise<T> {
   const previous = process.env.VEKTOR_JOB_FETCH_ALLOW_PRIVATE;
   process.env.VEKTOR_JOB_FETCH_ALLOW_PRIVATE = "1";
@@ -486,8 +444,6 @@ async function withPrivateEgress<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-// Concatenating gave `//api/chat` after a trailing slash, and sent a base ending
-// in `?` or `#` to `/` with the endpoint path in the query or fragment.
 describe("ollamaChatUrl", () => {
   it.each([
     ["http://93.184.216.34:11434", "http://93.184.216.34:11434/api/chat"],
@@ -518,7 +474,6 @@ describe("ollamaChatUrl", () => {
   });
 });
 
-// An operator-supplied name may resolve somewhere else by request time.
 describe("AI provider base URL at fetch time", () => {
   const signal = () => new AbortController().signal;
 
@@ -588,8 +543,6 @@ describe("AI provider base URL at fetch time", () => {
     expect(calls).toEqual(["http://93.184.216.34:11434/api/chat"]);
   });
 
-  // Self-hosted Ollama is a real deployment, so the opt-in has to work end to end:
-  // policy, URL construction and the request, against a real loopback listener.
   it("reaches a private baseUrl under the private-egress opt-in", async () => {
     const response = await withPrivateEgress(() =>
       proxyToOllama(platform.fetch, upstreamOrigin, "llama", { messages: [] }, signal()),
@@ -602,9 +555,6 @@ describe("AI provider base URL at fetch time", () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The integration proxy's path resolution
-// ─────────────────────────────────────────────────────────────────────────────
 
 function providerConfig(instanceUrl: string): OAuthProviderConfiguration {
   return {
@@ -648,8 +598,6 @@ describe("buildIntegrationApiUrl", () => {
     );
   });
 
-  // `new URL("//evil.example/x", base)` is protocol-relative: `base` is discarded
-  // and the request goes off-origin carrying the caller's OAuth token.
   it.each([
     "//evil.example/x",
     "/\\evil.example/x",
@@ -682,8 +630,6 @@ describe("buildIntegrationApiUrl", () => {
     ).toBe("https://youtrack.example.com/api/issues");
   });
 
-  // `apiBasePath` is a confinement, not a convenience prefix: the token a
-  // provider issues for one API must not reach a sibling API on the same origin.
   it.each([
     "/../oauth/token",
     "/./../../admin",
@@ -706,8 +652,6 @@ describe("buildIntegrationApiUrl", () => {
     );
   });
 
-  // A provider without an instance URL is based on its userinfo origin, which is
-  // how a fixed-endpoint provider such as Google reaches its API.
   it("bases a provider with no instance URL on its userinfo origin", () => {
     const google: OAuthProviderConfiguration = {
       ...providerConfig("https://accounts.google.com"),

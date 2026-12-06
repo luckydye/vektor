@@ -10,8 +10,6 @@ const DEFAULT_BRAND_COLOR = "#42516d";
 interface Props {
   show?: boolean;
   onUpdateShow?: (value: boolean) => void;
-  // Awaited: a rejection (a taken slug, most often) has to keep the dialog
-  // open and land in `formError`, so the handler must report back here.
   onCreate?: (data: {
     name: string;
     slug: string;
@@ -47,8 +45,6 @@ export function CreateSpaceDialog(props: Props) {
 
     if (!name().trim()) return setFormError("Please enter a space name");
     if (!slug().trim()) return setFormError("Please enter a slug");
-    // The endpoint's own rule set, so "docs" is refused with the reason here
-    // rather than after a round trip.
     const slugRejection = spaceSlugRejection(slug());
     if (slugRejection) return setFormError(slugRejection);
     if (!isHexColor(brandColor())) {

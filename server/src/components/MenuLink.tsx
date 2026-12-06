@@ -18,15 +18,10 @@ export function MenuLink(props: Props) {
     // biome-ignore lint/a11y/useValidAnchor: href is supplied by the caller.
     <a
       href={props.href}
-      // Only the icon survives the collapsed sidebar, so the label moves into a
-      // tooltip there. The layer suppresses it by itself while the label is on
-      // screen, so this needs no width condition.
       data-tooltip={props.text}
       data-tooltip-pos="right"
       class={twMerge(
         props.class,
-        // The left padding matches the quick search button's px-3xs plus its 1px
-        // border, so every nav icon lines up on the same edge.
         "button-with-icon inline-flex cursor-pointer items-center rounded-md px-3xs font-normal text-neutral-800 w-full",
         "@max-xs:justify-start",
         props.isActive

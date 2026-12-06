@@ -1,9 +1,3 @@
-/**
- * Writing a whole snapshot JSON over a canvas, for the agent's canvas API and
- * document content writes: diffed into records and submitted like any
- * client's, by the server as a writer with its own clock.
- */
-
 import * as Y from "yjs";
 import { objectBounds } from "#canvas/agent/objectBounds.ts";
 import { bodyMarkdown, writeBodyMarkdown } from "#canvas/document/bodyText.ts";
@@ -40,18 +34,12 @@ import {
 import type { Platform } from "#platform/platform.ts";
 import { canvasRoom, submitCanvasOps, waitForCanvasFlush } from "./canvasRooms.ts";
 
-/** The server's writes: its own writer, one counter for every canvas it edits. */
 const serverClock = createClock();
 
 function flatten(item: Record<string, unknown>, kind: "shape" | "stroke"): FlattenedItem {
   return kind === "shape" ? flattenShape(item) : flattenStroke(item);
 }
 
-/**
- * Writes `next` over the canvas: changed keys, removed keys as `null`, new
- * objects whole, missing ones deleted, changed text as body updates. Returns
- * the ids it changed, once a flush covers them.
- */
 export async function writeCanvasSnapshot(
   platform: Platform,
   spaceId: string,
@@ -60,7 +48,6 @@ export async function writeCanvasSnapshot(
 ): Promise<string[]> {
   const store = await openSpaceStore(platform, spaceId);
   const ws = await canvasWorkingSet(store, documentId);
-  // The extensions' state is not in the snapshot, so a snapshot never deletes it.
   const current = new Map(
     (await readAllCanvasObjects(ws))
       .filter((object) => objectType(object) !== EXTENSION_STATE_TYPE)
@@ -76,7 +63,6 @@ export async function writeCanvasSnapshot(
       )
       .map((item) => flatten(item, kind));
   const wanted = [...items(next.shapes, "shape"), ...items(next.strokes, "stroke")];
-  // Ids that exist only as deleted objects come back with a write that beats their delete.
   const revived = await readCanvasObjects(
     ws,
     wanted.filter((flat) => !current.has(flat.id)).map((flat) => flat.id),
@@ -140,7 +126,6 @@ export async function writeCanvasSnapshot(
     const object = merged.get(id);
     return object && !objectDeleted(object) ? object : undefined;
   };
-  // Connectors attached to a changed object get a summary for their new route.
   for (const [id, object] of merged) {
     if (writes.has(id) || objectDeleted(object)) continue;
     if (objectRefs(object).some((ref) => writes.has(ref))) {
@@ -169,8 +154,9 @@ export async function writeCanvasSnapshot(
   });
   if (!submitted) throw new Error("The canvas was replaced while it was being edited");
   if (submitted.dropped > 0)
-    throw new Error(`The canvas rejected ${submitted.dropped} of ${records.length} records`);
-  // An edit the caller is told succeeded must survive a crash.
+    throw new Error(
+      `The canvas rejected ${submitted.dropped} of ${records.length} records`,
+    );
   await waitForCanvasFlush(platform, room, submitted.seq);
   return [...writes.keys()];
 }

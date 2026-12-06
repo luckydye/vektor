@@ -1,15 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 
-// Per-member preferences, so they live in the `user:` namespace of the space
-// preference store and are stored against the member's own `userId`. The keys
-// name the mute rather than the channel carrying it: email is what delivers a
-// notification today, not what the member asked to stop hearing about.
-
-/**
- * A document-level preference overrides the space-wide default when set;
- * otherwise the space-wide default applies. Neither set means "not muted".
- */
 export async function isEmailMuted(
   s: SpaceStore,
   userId: string,

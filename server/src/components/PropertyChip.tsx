@@ -28,7 +28,6 @@ interface Props {
   iconSvg?: string;
   badge?: CategoryBadgeData;
   variant?: "default" | "special" | "quiet";
-  /** Fills its row and edits on a page covering the enclosing sheet, which would clip a popover. */
   sheet?: boolean;
   readonly?: boolean;
   property?: Property | null;
@@ -36,7 +35,6 @@ interface Props {
   showTooltip?: boolean;
   tooltipPos?: "bottom";
   propertyValues?: (property: Property) => Promise<SelectMenuItem[]>;
-  /** What a trigger property's editor offers; set for trigger properties only. */
   trigger?: {
     spec: TriggerSpec | null;
     workflows: SelectMenuItem[];
@@ -51,7 +49,6 @@ export function PropertyChip(props: Props) {
 
   let inputElement: HTMLInputElement | undefined;
   let rootElement: HTMLDivElement | undefined;
-  // The sheet page renders into its Dialog's panel, outside the root.
   let pageElement: HTMLDivElement | undefined;
 
   const [valueOptions, setValueOptions] = createSignal<SelectMenuItem[]>([]);
@@ -62,7 +59,6 @@ export function PropertyChip(props: Props) {
   );
   const [searchInput, setSearchInput] = createSignal("");
   const [dateValue, setDateValue] = createSignal("");
-  // Fixed to this anchor, so a scrolling row of chips can't clip the popover.
   const anchorName = `--property-${createUniqueId()}`;
 
   const selectedValues = createMemo(() => {
@@ -76,7 +72,6 @@ export function PropertyChip(props: Props) {
   const handleClick = async () => {
     if (props.readonly || !props.property) return;
 
-    // A sheet page slides in whole; options arriving mid-slide would reflow it.
     if (props.sheet && props.property.type !== "date") {
       setValueOptions((await props.propertyValues?.(props.property)) ?? []);
     }
@@ -85,7 +80,6 @@ export function PropertyChip(props: Props) {
     setPropertyName(props.property.name);
     setSelectedValue(props.property.value);
 
-    // Free text is edited in place, so the field opens holding the current value.
     if (props.property.type === "text" && typeof props.property.value === "string") {
       setSearchInput(props.property.value);
     }
@@ -115,7 +109,6 @@ export function PropertyChip(props: Props) {
     const items = valueOptions().filter((item) =>
       item.label?.toLowerCase().includes(searchTerm),
     );
-    // A user or document reference can only name an existing one.
     const type = props.property?.type;
     if (items.length === 0 && type !== "document" && type !== "user") {
       return [
@@ -157,8 +150,6 @@ export function PropertyChip(props: Props) {
       return;
     }
 
-    // Picking the value the props.property already has is a no-op, not an edit: it
-    // would patch the document and bump its revision for nothing.
     if (itemValue !== selectedValue()) {
       setSelectedValue(itemValue);
       props.onUpdate?.({
@@ -395,7 +386,7 @@ export function PropertyChip(props: Props) {
                   style={`position-anchor: ${anchorName}`}
                   class="popover-enter fixed top-[anchor(top)] left-[anchor(left)] z-50 -mt-[5px] -ml-[5px] flex w-max max-w-[min(22rem,calc(100vw-2rem))] flex-col rounded-lg border border-neutral-100 bg-neutral-10 p-5xs shadow-large"
                 >
-                  {/* Border and padding match the chip, so the header sits exactly over it. */}
+                  {}
                   <div class="flex h-7 w-full items-center gap-4xs border border-transparent pr-4xs pl-5xs">
                     <Show when={props.badge}>
                       {(badge) => <CategoryBadge category={badge()} />}

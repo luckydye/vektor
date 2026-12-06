@@ -1,28 +1,8 @@
 #!/usr/bin/env bun
-/**
- * Performance benchmark harness for Vektor.
- *
- * Launches the release binary against a persistent on-disk SQLite database,
- * seeds ~10 000 documents with revisions / comments / properties, then runs
- * a comprehensive latency benchmark and compares the result with a saved
- * baseline.
- *
- * Usage:
- *   bun bench/perf.ts                # seed (if needed) + bench
- *   bun bench/perf.ts --seed-only    # only create data, skip benchmarks
- *   bun bench/perf.ts --bench-only   # skip seeding, assume DB already exists
- *   bun bench/perf.ts --reset        # delete existing DB, reseed, then bench
- *   bun bench/perf.ts --docs 5000    # override document count
- *   bun bench/perf.ts --port 7490    # override port (default 7490)
- *   bun bench/perf.ts --update-baseline  # save this run as the new baseline
- */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-// ---------------------------------------------------------------------------
-// CLI flags
-// ---------------------------------------------------------------------------
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
 const opt = (name: string, fallback: string): string => {
@@ -38,13 +18,8 @@ const DOC_COUNT = Number.parseInt(opt("--docs", "10000"), 10);
 const PORT = Number.parseInt(opt("--port", "7490"), 10);
 const CONCURRENCY = Number.parseInt(opt("--concurrency", "50"), 10);
 
-// ---------------------------------------------------------------------------
-// Paths
-// ---------------------------------------------------------------------------
 const APP_DIR = resolve(import.meta.dir, "..");
 const BINARY = join(APP_DIR, "vektor");
-// The binary stores data in ./data relative to its CWD.
-// We use bench/ as the CWD so the DB lands in bench/data/.
 const BENCH_DIR = import.meta.dir;
 const DATA_DIR = join(BENCH_DIR, "data");
 const SEED_STATE_FILE = join(DATA_DIR, "seed-state.json");
@@ -53,9 +28,6 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 mkdirSync(DATA_DIR, { recursive: true });
 
-// ---------------------------------------------------------------------------
-// Realistic content generators
-// ---------------------------------------------------------------------------
 const DEPARTMENTS = [
   "Engineering",
   "Product",
@@ -164,9 +136,6 @@ function generateProperties(
   };
 }
 
-// ---------------------------------------------------------------------------
-// HTTP helpers
-// ---------------------------------------------------------------------------
 async function api(path: string, opts: RequestInit = {}): Promise<Response> {
   const headers = new Headers(opts.headers);
   headers.set("Content-Type", "application/json");
@@ -182,9 +151,6 @@ async function apiJson<T = unknown>(path: string, opts: RequestInit = {}): Promi
   return res.json() as Promise<T>;
 }
 
-// ---------------------------------------------------------------------------
-// Concurrency pool
-// ---------------------------------------------------------------------------
 async function pool<T>(
   items: (() => Promise<T>)[],
   concurrency: number,
@@ -207,9 +173,6 @@ async function pool<T>(
   return results;
 }
 
-// ---------------------------------------------------------------------------
-// Latency stats
-// ---------------------------------------------------------------------------
 function percentile(sorted: number[], p: number): number {
   const i = Math.ceil((p / 100) * sorted.length) - 1;
   return sorted[Math.max(0, i)];
@@ -229,27 +192,19 @@ function stats(times: number[]) {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Server lifecycle
-// ---------------------------------------------------------------------------
 async function waitForServer(timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(`${BASE_URL}/api/v1/spaces`);
       if (res.status < 500) return;
-    } catch {
-      // not ready
-    }
+    } catch {}
     await Bun.sleep(200);
   }
   throw new Error("Server did not become ready within timeout");
 }
 
 function killPortIfBusy(port: number): void {
-  // Best-effort: kill any process already bound to the port so the new server
-  // can bind. This prevents a lingering process from a prior crashed run from
-  // silently hijacking `waitForServer` and serving requests against stale data.
   try {
     const result = Bun.spawnSync(["lsof", "-ti", `:${port}`]);
     const pids = new TextDecoder()
@@ -261,9 +216,7 @@ function killPortIfBusy(port: number): void {
       process.kill(Number(pid), "SIGKILL");
       console.log(`  Killed stale process PID ${pid} on port ${port}`);
     }
-  } catch {
-    // lsof unavailable or no process — ignore
-  }
+  } catch {}
 }
 
 function startServer(): ReturnType<typeof Bun.spawn> {
@@ -279,16 +232,12 @@ function startServer(): ReturnType<typeof Bun.spawn> {
       ...process.env,
       HOST: "127.0.0.1",
     },
-    // CWD determines where ./data/ is created; keep bench data isolated from app data
     cwd: BENCH_DIR,
     stdout: "ignore",
     stderr: "pipe",
   });
 }
 
-// ---------------------------------------------------------------------------
-// Seed state — skip seeding if already done and --reset not set
-// ---------------------------------------------------------------------------
 interface SeedState {
   spaceId: string;
   documentIds: string[];
@@ -309,13 +258,9 @@ function saveSeedState(state: SeedState) {
   writeFileSync(SEED_STATE_FILE, JSON.stringify(state, null, 2));
 }
 
-// ---------------------------------------------------------------------------
-// Seeding
-// ---------------------------------------------------------------------------
 async function seed(): Promise<SeedState> {
   console.log("\n=== SEED PHASE ===");
 
-  // Create space
   const { space } = await apiJson<{ space: { id: string } }>("/api/v1/spaces", {
     method: "POST",
     body: JSON.stringify({
@@ -326,13 +271,9 @@ async function seed(): Promise<SeedState> {
   const spaceId = space.id;
   console.log(`Space: ${spaceId}`);
 
-  // Build hierarchy: DEPARTMENTS × SECTION_TYPES → leaf docs
-  // Each dept gets a parent doc, each section gets a child of dept,
-  // leaf docs fill the requested total count.
   const deptDocIds: Record<string, string> = {};
   const sectionDocIds: Record<string, string> = {};
 
-  // 1. Department-level docs (10)
   for (const dept of DEPARTMENTS) {
     const { document } = await apiJson<{ document: { id: string } }>(
       `/api/v1/spaces/${spaceId}/documents`,
@@ -352,7 +293,6 @@ async function seed(): Promise<SeedState> {
   }
   console.log(`  Created ${DEPARTMENTS.length} department documents`);
 
-  // 2. Section-level docs (10 depts × 10 sections = 100)
   for (const dept of DEPARTMENTS) {
     for (const section of SECTION_TYPES) {
       const { document } = await apiJson<{ document: { id: string } }>(
@@ -376,7 +316,6 @@ async function seed(): Promise<SeedState> {
   }
   console.log(`  Created ${DEPARTMENTS.length * SECTION_TYPES.length} section documents`);
 
-  // 3. Leaf documents filling the remainder of DOC_COUNT
   const leafCount =
     DOC_COUNT - DEPARTMENTS.length - DEPARTMENTS.length * SECTION_TYPES.length;
   const docsPerSection = Math.ceil(
@@ -430,14 +369,8 @@ async function seed(): Promise<SeedState> {
     ...leafIds,
   ];
 
-  // 4. Revisions: give each leaf document 3–15 revisions.
-  // IMPORTANT: revisions for a single document must be written sequentially
-  // (the server increments currentRev and a concurrent write causes a gap that
-  // breaks subsequent GETs). Parallelism is across documents, not within one.
   console.log("\n  Creating revisions...");
 
-  // "hot" docs (top 5%) get 15-30 revisions, the rest get 2-8
-  // Keeping counts realistic but bounded so seeding stays under ~15 minutes.
   const docRevCounts = leafIds.map((docId) => ({
     docId,
     count: Math.random() < 0.05 ? randomInt(8, 15) : randomInt(1, 4),
@@ -446,7 +379,6 @@ async function seed(): Promise<SeedState> {
   let revsCreated = 0;
   lastPct = 0;
 
-  // SQLite serialises writes; concurrency of 2 minimises lock-wait overhead.
   const REV_CONCURRENCY = Math.min(CONCURRENCY, 2);
 
   const revDocTasks: (() => Promise<void>)[] = docRevCounts.map(
@@ -460,7 +392,6 @@ async function seed(): Promise<SeedState> {
             }),
           });
           if (!res.ok) {
-            // Drain body to avoid socket hang; ignore the error
             await res.text().catch(() => {});
           }
           revsCreated++;
@@ -478,8 +409,6 @@ async function seed(): Promise<SeedState> {
   await pool(revDocTasks, REV_CONCURRENCY);
   console.log(`\n  Created ~${revsCreated} revisions across ${leafIds.length} documents`);
 
-  // 5. Comments: ~60% of leaf docs get 1–5 top-level comments; replies are
-  //    chained sequentially so the parent ID is known before the reply is sent.
   console.log("\n  Creating comments...");
   let commentsCreated = 0;
 
@@ -489,7 +418,6 @@ async function seed(): Promise<SeedState> {
       const topCount = randomInt(1, 5);
       const topIds: string[] = [];
 
-      // Top-level comments (need reference)
       for (let c = 0; c < topCount; c++) {
         const res = await api(`/api/v1/spaces/${spaceId}/comments`, {
           method: "POST",
@@ -509,7 +437,6 @@ async function seed(): Promise<SeedState> {
         }
       }
 
-      // Replies (sequentially after parents exist)
       for (const parentId of topIds) {
         if (Math.random() > 0.3) continue;
         for (let r = 0; r < randomInt(1, 3); r++) {
@@ -549,9 +476,6 @@ async function seed(): Promise<SeedState> {
   return state;
 }
 
-// ---------------------------------------------------------------------------
-// Benchmark
-// ---------------------------------------------------------------------------
 interface BenchStats {
   count: number;
   avg: number;
@@ -583,7 +507,6 @@ interface ColdStartResult {
 interface BenchResult {
   timestamp: string;
   docCount: number;
-  // --- latency ---
   documentFetch: BenchStats;
   documentList: BenchStats;
   documentListPaginated: BenchStats;
@@ -595,15 +518,11 @@ interface BenchResult {
   childrenList: BenchStats;
   propertyPatch: BenchStats;
   documentWrite: BenchStats;
-  // --- payload sizes ---
   payloads: Record<string, PayloadStats>;
-  // --- search quality ---
   searchQuality: SearchQuality;
-  // --- cold start ---
   coldStart: ColdStartResult;
 }
 
-// measureN — collects timing + optional body bytes
 async function measureN(
   label: string,
   n: number,
@@ -643,7 +562,6 @@ async function measureN(
   return s;
 }
 
-// measurePayload — runs n requests and collects body byte sizes
 async function measurePayload(
   label: string,
   n: number,
@@ -653,9 +571,7 @@ async function measurePayload(
   for (let i = 0; i < n; i++) {
     try {
       sizes.push(await taskFn(i));
-    } catch {
-      // skip failures
-    }
+    } catch {}
   }
   if (sizes.length === 0) return { avgBytes: 0, minBytes: 0, maxBytes: 0, totalBytes: 0 };
   const total = sizes.reduce((a, b) => a + b, 0);
@@ -696,7 +612,6 @@ async function measureColdStart(): Promise<ColdStartResult> {
   let spawnToReadyMs = 0;
 
   try {
-    // Time to first non-error response (TTFB from process spawn)
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
       try {
@@ -707,13 +622,10 @@ async function measureColdStart(): Promise<ColdStartResult> {
           break;
         }
         await res.text();
-      } catch {
-        // not ready
-      }
+      } catch {}
       await Bun.sleep(50);
     }
 
-    // Time until it can handle a real document-list request
     const deadline2 = Date.now() + 10_000;
     while (Date.now() < deadline2) {
       try {
@@ -748,11 +660,9 @@ async function bench(state: SeedState): Promise<BenchResult> {
   console.log("\n=== BENCHMARK PHASE ===");
   console.log(`  ${documentIds.length} documents in DB\n`);
 
-  // ── Cold start timing ─────────────────────────────────────────────────────
   console.log("── Cold start ──");
   const coldStart = await measureColdStart();
 
-  // ── Read latency ──────────────────────────────────────────────────────────
   console.log("\n── Read latency ──");
 
   const documentFetch = await measureN("GET document", 500, async () => {
@@ -764,8 +674,6 @@ async function bench(state: SeedState): Promise<BenchResult> {
     await apiJson(`/api/v1/spaces/${spaceId}/documents?limit=500`);
   });
 
-  // Pre-walk to a deep cursor position (page 100 = offset ~5000) so the benchmark
-  // measures keyset seeks at depth, where offset pagination would scan ~5000 rows.
   let deepCursor = "";
   {
     let cur = "";
@@ -814,7 +722,6 @@ async function bench(state: SeedState): Promise<BenchResult> {
     await apiJson(`/api/v1/spaces/${spaceId}/documents?parentId=${id}`);
   });
 
-  // ── Write latency ─────────────────────────────────────────────────────────
   console.log("\n── Write latency ──");
 
   const propertyPatch = await measureN(
@@ -852,7 +759,6 @@ async function bench(state: SeedState): Promise<BenchResult> {
     Math.min(CONCURRENCY, 10),
   );
 
-  // ── Search ────────────────────────────────────────────────────────────────
   console.log("\n── Search ──");
 
   const SEARCH_TERMS = [
@@ -871,7 +777,7 @@ async function bench(state: SeedState): Promise<BenchResult> {
   ];
   let totalResults = 0;
   let zeroResultQueries = 0;
-  const searchQueries = SEARCH_TERMS.length * 5; // 5 passes per term
+  const searchQueries = SEARCH_TERMS.length * 5;
 
   const search = await measureN(
     "GET search",
@@ -897,7 +803,6 @@ async function bench(state: SeedState): Promise<BenchResult> {
     `  ${"Search quality".padEnd(32)} avg results=${searchQuality.avgResultCount.toFixed(1)}  zero-result=${zeroResultQueries}/${searchQueries}`,
   );
 
-  // ── Payload sizes ─────────────────────────────────────────────────────────
   console.log("\n── Payload sizes ──");
 
   const getBytes = async (path: string) => {
@@ -955,9 +860,6 @@ async function bench(state: SeedState): Promise<BenchResult> {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Baseline comparison
-// ---------------------------------------------------------------------------
 interface Baseline {
   result: BenchResult;
 }
@@ -976,9 +878,8 @@ function saveBaseline(result: BenchResult) {
   console.log(`\nBaseline saved to ${SNAPSHOT_FILE}`);
 }
 
-// Threshold: p99 must not exceed this multiplier over baseline p99
-const REGRESSION_THRESHOLD = 1.5; // 50% slower
-const WARNING_THRESHOLD = 1.25; // 25% slower
+const REGRESSION_THRESHOLD = 1.5;
+const WARNING_THRESHOLD = 1.25;
 
 type LatencyKey = keyof Pick<
   BenchResult,
@@ -1002,7 +903,6 @@ function report(current: BenchResult, baseline: Baseline | null) {
   let hasRegression = false;
   let hasWarning = false;
 
-  // ── Latency table ──────────────────────────────────────────────────────────
   const metrics: Array<{ key: LatencyKey; label: string }> = [
     { key: "documentFetch", label: "GET document" },
     { key: "documentList", label: "GET documents (page 1, 500)" },
@@ -1038,8 +938,6 @@ function report(current: BenchResult, baseline: Baseline | null) {
       const absDeltaMs = cur.p99 - bas.p99;
       const pct = ((ratio - 1) * 100).toFixed(1);
       const sign = ratio > 1 ? "+" : "";
-      // Require both a relative and absolute increase to avoid noise on fast endpoints.
-      // Absolute floors: regressions need >50ms delta, warnings need >25ms delta.
       const isRegression = ratio >= REGRESSION_THRESHOLD && absDeltaMs > 50;
       const isWarning = ratio >= WARNING_THRESHOLD && absDeltaMs > 25;
       if (isRegression) {
@@ -1060,7 +958,6 @@ function report(current: BenchResult, baseline: Baseline | null) {
   }
   console.log(sep);
 
-  // ── Cold start ─────────────────────────────────────────────────────────────
   console.log(
     `\nCold start  spawn→first-byte: ${current.coldStart.spawnToFirstByteMs.toFixed(0)}ms   spawn→ready: ${current.coldStart.spawnToReadyMs.toFixed(0)}ms`,
   );
@@ -1074,13 +971,11 @@ function report(current: BenchResult, baseline: Baseline | null) {
     console.log(`  vs baseline: first-byte ${sign}${fbDelta}%`);
   }
 
-  // ── Search quality ─────────────────────────────────────────────────────────
   const sq = current.searchQuality;
   console.log(
     `\nSearch quality  avg results=${sq.avgResultCount.toFixed(1)}  zero-result queries=${sq.zeroResultQueries}/${sq.totalQueries}`,
   );
 
-  // ── Payload sizes ──────────────────────────────────────────────────────────
   console.log("\nPayload sizes:");
   const pW = 30;
   for (const [key, ps] of Object.entries(current.payloads)) {
@@ -1105,7 +1000,6 @@ function report(current: BenchResult, baseline: Baseline | null) {
     );
   }
 
-  // ── Summary ────────────────────────────────────────────────────────────────
   console.log(`\n${"─".repeat(sep.length)}`);
   if (hasRegression) {
     console.log("PERFORMANCE REGRESSION DETECTED — p99 latency ≥1.5× baseline (exits 1)");
@@ -1118,9 +1012,6 @@ function report(current: BenchResult, baseline: Baseline | null) {
   return { hasRegression, hasWarning };
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
 async function main() {
   console.log(`Vektor performance benchmark`);
   console.log(`  Binary:      ${BINARY}`);
@@ -1161,7 +1052,6 @@ async function main() {
       );
       seedState = existingSeed;
     } else {
-      // Check if we can skip seeding (DB + seed state both exist)
       const cachedSeed = loadSeedState();
       if (cachedSeed && existsSync(join(DATA_DIR, "auth.db")) && !SEED_ONLY) {
         console.log(

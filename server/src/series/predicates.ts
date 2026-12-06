@@ -1,8 +1,3 @@
-/**
- * Point filters, shared by stored reads, queries and the live event bus so a
- * subscription and a query with the same `where` select the same points.
- */
-
 import {
   bloomMayContain,
   type ColumnStats,
@@ -23,7 +18,6 @@ export type SeriesPredicate =
   | { column: string; op: "contains"; value: string }
   | { column: string; op: "exists" };
 
-/** Why an object could be skipped without reading its body. */
 export type PruneReason = "range" | "missing" | "stats" | "values" | "bloom";
 
 const COMPARISONS = new Set(["eq", "ne", "lt", "lte", "gt", "gte"]);
@@ -102,7 +96,6 @@ export function matchesAll(point: SeriesPoint, predicates: SeriesPredicate[]): b
   return predicates.every((predicate) => matchesPredicate(point, predicate));
 }
 
-/** Whether some non-null value summarised by `stats` could satisfy `predicate`. */
 function statsMayMatch(
   stats: ColumnStats,
   predicate: SeriesPredicate,
@@ -160,7 +153,6 @@ function statsMayMatch(
   return null;
 }
 
-/** Why no point in the object can match, or null when some might. */
 export function pruneReason(
   header: ObjectHeader,
   from: number,

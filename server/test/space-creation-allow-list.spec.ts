@@ -13,8 +13,6 @@ function setAllowList(value: string | undefined) {
   process.env.VEKTOR_SPACE_CREATION_GROUPS = value;
 }
 
-// Every decision below resolves an identity, which reads the auth database the
-// whole run shares; whichever spec runs first has to create it.
 beforeAll(() => initializeDatabases(platform));
 
 afterEach(() => {
@@ -41,8 +39,6 @@ describe("spaceCreationGroups", () => {
     expect(spaceCreationGroups()).toEqual(["good-group", "fine_1"]);
   });
 
-  // Every caller carries `public`, so honouring it would turn a list that reads
-  // as configured into one that admits the whole instance.
   it("never honours the synthetic public group", () => {
     setAllowList("public");
     expect(spaceCreationGroups()).toEqual([]);
@@ -51,7 +47,6 @@ describe("spaceCreationGroups", () => {
     expect(spaceCreationGroups()).toEqual(["admins"]);
   });
 
-  // A typo must not silently reopen creation to everyone.
   it("denies everyone when configured with only unusable entries", () => {
     setAllowList("bad group,another bad one");
     expect(spaceCreationGroups()).toEqual([]);

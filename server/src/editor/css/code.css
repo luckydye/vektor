@@ -1,18 +1,3 @@
-/* Syntax highlighting for code.
- *
- * Two surfaces feed these classes: Prism's token spans in read mode and in the
- * workflow code editor, and ProseMirror inline decorations in the document
- * editor (see editor/prism.ts and extensions/CodeBlockHighlight.ts). All of them
- * emit `token <type>`, so one rule set covers everything.
- *
- * Colors come from the `--code-*` palette in styles/theme.css — the single
- * source of truth, themed there for OS and forced `data-theme` preferences. The
- * light values are repeated here only as fallbacks, for contexts that inject
- * this file without the global stylesheet. Do not add a dark variant here: it
- * would shadow the inherited palette and break the forced-theme preference.
- *
- * `pre` covers documents; add `code-highlight` to any other container (the
- * workflow editor's `.cj-code` does this) to opt into the same rules. */
 :where(pre, .code-highlight) .token.comment,
 :where(pre, .code-highlight) .token.prolog,
 :where(pre, .code-highlight) .token.cdata,
@@ -21,8 +6,6 @@
   font-style: italic;
 }
 
-/* Ordered least to most specific meaning: later rules win for tokens carrying
-   several classes, e.g. a nested `token property` inside a template string. */
 :where(pre, .code-highlight) .token.punctuation,
 :where(pre, .code-highlight) .token.interpolation-punctuation {
   color: var(--code-punctuation, #57606a);

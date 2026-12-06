@@ -3,12 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, setFallbackQueryClient } from "#composeables/query.ts";
 import { useCursorPagedList } from "#composeables/useCursorPagedList.ts";
 
-/**
- * The two pagination shapes. They are not duplicates: a **pager** replaces the
- * visible page and can go back; an **infinite query** accumulates and only
- * moves forward. They are composables rather than components, so they run
- * inside a throwaway host.
- */
 
 const hosts: Array<() => void> = [];
 afterEach(() => {
@@ -21,7 +15,6 @@ async function settle(times = 8) {
   }
 }
 
-/** Three pages of two items, cursor-based. */
 function pagedFetcher() {
   const pages: Record<string, { items: string[]; nextCursor: string | null }> = {
     start: { items: ["a", "b"], nextCursor: "c2" },
@@ -36,8 +29,6 @@ function pagedFetcher() {
 function runInRoot<T>(setup: () => T): T {
   let result!: T;
   const dispose = solidCreateRoot((disposeRoot) => {
-    // A fresh client per spec: these share query keys, and a warm cache from a
-    // previous test would make "did it refetch?" assertions meaningless.
     setFallbackQueryClient(new QueryClient());
     result = setup();
     return disposeRoot;
@@ -60,7 +51,6 @@ describe("useCursorPagedList (pager)", () => {
 
     pager.nextPage();
     await settle();
-    // Replaced, not accumulated — the whole difference from an infinite query.
     expect(pager.items()).toEqual(["c", "d"]);
     expect(pager.hasPrevPage()).toBe(true);
 
@@ -122,8 +112,6 @@ describe("useCursorPagedList (pager)", () => {
     await settle();
     expect(pager.hasPrevPage()).toBe(true);
 
-    // A different list entirely; keeping the cursor would page into it at an
-    // offset that means nothing there.
     setListId("two");
     await settle();
     expect(pager.hasPrevPage()).toBe(false);

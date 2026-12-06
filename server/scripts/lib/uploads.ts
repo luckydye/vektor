@@ -1,11 +1,3 @@
-/**
- * Content-addressed upload store, writing exactly what `vektor upload` writes:
- * `sha256(bytes)` as the identity and `<hash[0:2]>/<hash>.<ext>` as the key.
- *
- * Wiki exports repeat the same logo on fifty pages, so identical payloads
- * collapsing to one key and one `file` row is the point rather than a bonus.
- */
-
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,7 +11,6 @@ export interface UploadRow {
 
 export class UploadStore {
   private readonly rowsByKey = new Map<string, UploadRow>();
-  /** Attachments refused for size, reported so a missing image is never silent. */
   readonly skipped: string[] = [];
 
   constructor(
@@ -28,7 +19,6 @@ export class UploadStore {
     private readonly maxBytes: number,
   ) {}
 
-  /** Writes the payload and returns its upload URL, or null if it is too large. */
   add(bytes: Uint8Array, filename: string): string | null {
     if (bytes.byteLength > this.maxBytes) {
       this.skipped.push(`${filename} (${(bytes.byteLength / 1e6).toFixed(1)} MB)`);
@@ -50,8 +40,6 @@ export class UploadStore {
       key,
       url,
       name: filename,
-      // Exports rarely record a mimetype; Bun derives one from the extension,
-      // as the upload route does from the browser's.
       mimeType: Bun.file(filename).type || null,
     });
     return url;

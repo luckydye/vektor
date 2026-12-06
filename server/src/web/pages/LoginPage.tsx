@@ -4,7 +4,6 @@ import { t } from "#utils/lang.ts";
 
 export interface LoginPageProps {
   lang: string;
-  /** Same-origin path to land on after signing in. */
   callbackURL: string;
   loginHint?: string;
 }
@@ -33,12 +32,12 @@ function features(lang: string) {
 export function LoginPage(props: LoginPageProps) {
   return (
     <div class="min-h-screen flex">
-      {/* Left: branded marketing panel */}
+      {}
       <aside
         class="hidden lg:flex w-[54%] xl:w-[52%] flex-col justify-between p-12 relative overflow-hidden"
         style="background: linear-gradient(150deg, #2a1035 0%, #0e0415 100%)"
       >
-        {/* ambient glows */}
+        {}
         <div class="absolute inset-0 pointer-events-none overflow-hidden">
           <div
             class="absolute -top-40 -right-40 w-[560px] h-[560px] rounded-full"
@@ -50,7 +49,7 @@ export function LoginPage(props: LoginPageProps) {
           />
         </div>
 
-        {/* Logo */}
+        {}
         <div class="relative z-10 flex items-center gap-2.5">
           <div
             class="rounded-lg flex items-center justify-center p-1.5"
@@ -66,7 +65,7 @@ export function LoginPage(props: LoginPageProps) {
           </span>
         </div>
 
-        {/* Hero copy + feature list */}
+        {}
         <div class="relative z-10">
           <h1
             class="font-bold text-white mb-4"
@@ -80,7 +79,10 @@ export function LoginPage(props: LoginPageProps) {
             class="mb-10 leading-relaxed"
             style="font-size: 14px; color: #c2b6d4; line-height: 1.75"
           >
-            {t("A self-hosted documentation platform with real-time collaboration,", props.lang)}
+            {t(
+              "A self-hosted documentation platform with real-time collaboration,",
+              props.lang,
+            )}
             <br />
             {t("rich editing, and zero external dependencies.", props.lang)}
           </p>
@@ -114,7 +116,7 @@ export function LoginPage(props: LoginPageProps) {
           </ul>
         </div>
 
-        {/* Footer */}
+        {}
         <div class="relative z-10">
           <p style="font-size: 11.5px; color: #56295f; letter-spacing: 0.02em">
             {t("Open source · Self-hosted · Privacy-first", props.lang)}
@@ -122,13 +124,19 @@ export function LoginPage(props: LoginPageProps) {
         </div>
       </aside>
 
-      {/* Right: login panel */}
+      {}
       <div class="flex-1 flex flex-col justify-center items-center px-8 py-16">
         <div class="w-full max-w-[360px]">
-          {/* Mobile-only logo */}
+          {}
           <div class="flex items-center gap-2.5 mb-10 lg:hidden">
             <div class="w-7 h-7 rounded-lg flex items-center justify-center bg-primary-500">
-              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none">
+              <svg
+                aria-hidden="true"
+                width="13"
+                height="13"
+                viewBox="0 0 16 16"
+                fill="none"
+              >
                 <path
                   d="M2 2.5L8 13.5L14 2.5"
                   stroke="white"

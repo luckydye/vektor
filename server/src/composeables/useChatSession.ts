@@ -56,9 +56,7 @@ function buildAttachmentContext(attachments: UploadedAttachment[]): string {
   return `Attached files:\n${fileLines.join("\n")}\nUse these files when relevant.`;
 }
 
-/** `buildUrl` → "Build url", `failed_tests` → "Failed tests", `pr` → "PR". */
 function fieldLabel(key: string): string {
-  // A key of two letters is an abbreviation: `pr`, `id`.
   if (/^[a-z]{1,2}$/i.test(key)) return key.toUpperCase();
   const words = key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -81,7 +79,6 @@ function fieldValue(value: unknown): string {
   return text.length > MAX_FIELD_CHARS ? `${text.slice(0, MAX_FIELD_CHARS - 1)}…` : text;
 }
 
-/** An event's payload as labelled fields, the way properties read. */
 export function eventFields(data: unknown): Array<{ label: string; value: string }> {
   if (data === undefined) return [];
   if (data === null || typeof data !== "object" || Array.isArray(data)) {
@@ -93,7 +90,6 @@ export function eventFields(data: unknown): Array<{ label: string; value: string
   }));
 }
 
-/** The role text a well-formed `propose_role_update` call proposes, or null. */
 function proposedRole(args: string): { rolePrompt: string } | null {
   try {
     const parsed = JSON.parse(args) as { rolePrompt?: unknown };
@@ -104,10 +100,6 @@ function proposedRole(args: string): { rolePrompt: string } | null {
   }
 }
 
-/**
- * The role as it read when a proposal was made, from the proposal's tool
- * result; undefined for one made before results carried it.
- */
 function previousRole(result: string): string | null | undefined {
   try {
     const parsed = JSON.parse(result) as { previous?: unknown };
@@ -121,7 +113,6 @@ function previousRole(result: string): string | null | undefined {
 
 export type RoleChange = { text: string; kind: "same" | "add" | "remove" };
 
-/** What a proposal changes in the role it was made against, word by word. */
 export function roleChanges(previous: string | null, proposed: string): RoleChange[] {
   return diffWords(previous ?? "", proposed).map((part) => ({
     text: part.value,
@@ -131,12 +122,6 @@ export function roleChanges(previous: string | null, proposed: string): RoleChan
 
 export type RoleProposalStatus = "applied" | "outdated" | "pending";
 
-/**
- * Where a proposal stands, from the log and the role as it reads now: applied
- * once an editor's row says so; outdated when the role moved on since, or it is
- * not known what it was made against; pending otherwise. The server applies the
- * same rule.
- */
 export function roleProposalStatus(
   proposal: NonNullable<AIChatMessage["proposal"]>,
   currentRole: string | null,
@@ -148,7 +133,6 @@ export function roleProposalStatus(
     : "outdated";
 }
 
-/** Tools whose turn gets a link to the document they wrote or updated. */
 const DOCUMENT_CHANGING_TOOLS = new Set([
   "write_document",
   "edit_document",
@@ -157,7 +141,6 @@ const DOCUMENT_CHANGING_TOOLS = new Set([
   "commit_files",
 ]);
 
-/** Tools whose results name documents, so a later change can show its title. */
 const DOCUMENT_REFERENCE_TOOLS = new Set([
   ...DOCUMENT_CHANGING_TOOLS,
   "read_document",
@@ -177,7 +160,6 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
-/** A property value as text: a string, a list of them, or `{ value }`. */
 function propertyText(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined;
   if (Array.isArray(value) && value.every((item) => typeof item === "string"))
@@ -187,11 +169,6 @@ function propertyText(value: unknown): string | undefined {
   return undefined;
 }
 
-/**
- * Every document a tool result mentions, by id, with the title and slug it
- * reported. Results carry a document as `{ document }` or a list of them, and
- * reading one title is what lets a later properties update link to it.
- */
 function collectDocumentRefs(value: unknown, found: Map<string, ChatDocumentRef>): void {
   if (Array.isArray(value)) {
     for (const item of value) collectDocumentRefs(item, found);
@@ -214,14 +191,9 @@ function collectDocumentRefs(value: unknown, found: Map<string, ChatDocumentRef>
   for (const child of Object.values(record)) collectDocumentRefs(child, found);
 }
 
-/**
- * The documents each row's tool call wrote or updated, resolved against what
- * the transcript knows about them. Only a successful call counts.
- */
 function changedDocumentsIn(
   rows: ChatMessageRow[],
 ): Map<ChatMessageRow, ChatDocumentRef[]> {
-  /** The calls that change a document, whose arguments name the document. */
   const calls = new Map<
     string,
     { name: string; arguments: Record<string, unknown> | null }
@@ -236,8 +208,6 @@ function changedDocumentsIn(
     }
   }
 
-  // A title reported anywhere in the loaded transcript names the document, even
-  // in a turn that only updated its properties.
   const known = new Map<string, ChatDocumentRef>();
   for (const row of rows) {
     if (row.role !== "tool" || row.metadata.isError) continue;
@@ -290,23 +260,13 @@ function changedDocumentsIn(
   return changed;
 }
 
-/**
- * A session's log rows as the transcript draws them: an assistant row's tool
- * calls become tool messages of their own, paired with their results by id.
- * A bot's role proposal becomes a proposal of its own instead.
- */
 export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
-  /**
-   * Proposals by the call that made them. Their results are not drawn: they
-   * only carry the role as it read when proposed, which completes the proposal.
-   */
   const proposals = new Map<string, NonNullable<AIChatMessage["proposal"]>>();
   const changed = changedDocumentsIn(rows);
   return rows.flatMap((row): AIChatMessage[] => {
     const timestamp = row.createdAt;
     const { metadata } = row;
     if (row.role === "user") {
-      // An editor applying a proposal: drawn on the proposal, not as a message.
       const applied = metadata.roleApplied
         ? proposals.get(metadata.roleApplied.callId)
         : undefined;
@@ -351,7 +311,6 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
       ];
     }
     return [
-      // The model's reasoning, logged with the answer it led to.
       ...(metadata.thinking?.trim()
         ? [
             {
@@ -406,28 +365,18 @@ export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
 
 export type ChatSessionHandle = ReturnType<typeof useChatSession>;
 
-/** What a message with attachments and no text says. */
 function attachmentsOnlyText(count: number): string {
   return `Uploaded ${count} attachment${count > 1 ? "s" : ""}`;
 }
 
-/** Where a chat's unfinished message lives: in this browser, per space and session. */
 function chatDraftKey(spaceId: string | null, sessionId: string | null): string | null {
   return spaceId && sessionId ? `chat-draft:${spaceId}:${sessionId}` : null;
 }
 
-/**
- * One chat session's transcript and composer: its rows, the round streaming
- * into it, and posting. Another viewer's round is followed when the session
- * starts running.
- */
 export function useChatSession(options: {
   sessionId: Accessor<string | null>;
-  /** Whether a round is running, as the session list last said. */
   running: Accessor<boolean>;
-  /** Messages waiting for the running round, as the session list last said. */
   queued: Accessor<string[] | undefined>;
-  /** The viewer, whose posts show at once. */
   currentUserId: Accessor<string | null>;
 }) {
   const { currentSpaceId } = useSpace();
@@ -436,7 +385,6 @@ export function useChatSession(options: {
   const [hasMore, setHasMore] = createSignal(false);
   const [isGenerating, setIsGenerating] = createSignal(false);
   const [messageInput, setMessageInputValue] = createSignal("");
-  /** Sets the draft and remembers it, so leaving a chat and coming back keeps it. */
   function setMessageInput(value: string) {
     setMessageInputValue(value);
     const key = chatDraftKey(currentSpaceId(), options.sessionId());
@@ -448,18 +396,12 @@ export function useChatSession(options: {
   const [messageInputEl, setMessageInputEl] = createSignal<MessageInputHandle | null>(
     null,
   );
-  /** The session whose attachments are uploading; other sessions can still post. */
   const [uploadingIn, setUploadingIn] = createSignal<string | null>(null);
   const isUploadingFiles = () => uploadingIn() === options.sessionId();
   const [uploadError, setUploadError] = createSignal("");
 
-  /** Messages the server has queued behind the running round. */
   const queued = () => options.queued() ?? [];
 
-  /**
-   * Replaces the transcript with the newest page of the log. `unlessStreaming`
-   * drops the page if a round began streaming in meanwhile, which it would wipe.
-   */
   async function load(unlessStreaming = false) {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
@@ -467,11 +409,8 @@ export function useChatSession(options: {
     const page = await api.chatSessions.messages(spaceId, sessionId, {
       limit: PAGE_SIZE,
     });
-    // Switched to another session meanwhile.
     if (options.sessionId() !== sessionId) return;
     if (unlessStreaming && isGenerating()) return;
-    // Screen shares are streamed, never stored; a refresh must not drop a tile
-    // that is still on screen. Keep only the latest announcement per session.
     const screens = [
       ...new Map(
         messages.flatMap((message) =>
@@ -482,13 +421,9 @@ export function useChatSession(options: {
       ).values(),
     ];
     const loaded = rowsToMessages(page.messages);
-    // `reconcile` keys rows by log id; screen messages have none, so keep them
-    // outside it or the refresh drops the tile.
     if (screens.length) setMessages([...loaded, ...screens]);
     else setMessages(reconcile(loaded));
     setHasMore(page.hasMore);
-    // Replacing the rows briefly changes the height; keep a reader who was
-    // following at the bottom rather than wherever the scroll lands.
     messagesRef()?.scrollToBottomIfFollowing();
   }
 
@@ -526,28 +461,22 @@ export function useChatSession(options: {
     scrollThinkingToBottom: () => messagesRef()?.scrollThinkingToBottom(),
   });
 
-  /** Shows what was posted, then streams the round answering it. */
   async function follow() {
     if (isGenerating()) return;
-    // A stream that starts while the history loads would be wiped by its page.
     await load(true);
     await reconnectSession();
   }
 
-  /** The session whose transcript is loaded; a null blip from a refreshing list must not clear it. */
   let loadedSession: string | null = null;
 
   createEffect(
     on(options.sessionId, (sessionId) => {
       if (sessionId === loadedSession) return;
       loadedSession = sessionId;
-      // The round streamed for the session we left keeps running server-side,
-      // but its transcript and its answering state are not this session's.
       detachStream();
       discardQueued();
       setMessages([]);
       setHasMore(false);
-      // The draft belongs to the chat it was typed in.
       const draftKey = chatDraftKey(currentSpaceId(), sessionId);
       setMessageInputValue(draftKey ? (readStored(draftKey, storedText) ?? "") : "");
       setUploadError("");
@@ -557,7 +486,6 @@ export function useChatSession(options: {
     }),
   );
 
-  // Someone else's round; the viewer's own is streaming already.
   createEffect(
     on(
       options.running,
@@ -569,13 +497,10 @@ export function useChatSession(options: {
     ),
   );
 
-  // Rows that start no round, like quiet events. Any chat event reloads: they
-  // coalesce per topic, so which session one names cannot be relied on.
   useSync(currentSpaceId, [realtimeTopics.chat], () => {
     if (!isGenerating() && options.sessionId()) void load(true);
   });
 
-  // Sending while a round runs queues the message for the next one.
   const canSend = createMemo(() => !isUploadingFiles());
 
   async function sendMessage() {
@@ -596,7 +521,6 @@ export function useChatSession(options: {
           attachmentsToUpload.map((attachment) => attachment.file),
           { spaceId, errorToast: false },
         );
-        // Uploads take a while; the viewer may have opened another chat since.
         if (options.sessionId() !== sessionId) return;
         uploadedAttachments = results.map((result, index) => {
           const attachment = attachmentsToUpload[index];
@@ -642,8 +566,6 @@ export function useChatSession(options: {
           : [],
     );
 
-    // While a round streams the message is queued and shown above the composer
-    // instead; the transcript gets it once that round ends.
     if (!isGenerating()) {
       setMessages(messages.length, {
         role: "user",
@@ -671,7 +593,6 @@ export function useChatSession(options: {
     );
   }
 
-  /** Whether the viewer may rewind to `message`: one of their own logged posts. */
   function canRevert(message: AIChatMessage): boolean {
     const userId = options.currentUserId();
     return (
@@ -683,20 +604,14 @@ export function useChatSession(options: {
     );
   }
 
-  /**
-   * Rewinds the session to the viewer's message `seq` and puts that message
-   * back in the composer, its attachments included, to edit and post again.
-   */
   async function revertTo(seq: number) {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
     if (!spaceId || !sessionId) return;
     const reverted = await api.chatSessions.revert(spaceId, sessionId, seq);
     if (options.sessionId() !== sessionId) return;
-    // The server stopped any round; what this page streams of it is rewound too.
     detachStream();
     discardQueued();
-    // Uploads are files again, as if just picked: posting uploads them anew.
     const files = await Promise.all(
       reverted.attachments.map(async (attachment) => {
         const response = await fetch(attachment.url, { credentials: "same-origin" });
@@ -736,16 +651,13 @@ export function useChatSession(options: {
     cancelGeneration,
     canRevert,
     revertTo,
-    /** Messages the server holds behind the round it is answering. */
     queued,
   };
 }
 
-/** A commit result `{commit, document}` as the commit tool or `vektor commit` print it. */
 function commitResultIn(
   content: string,
 ): { commit: string; document: ChatDocumentRef } | null {
-  // The tool's result is the object itself; a shell prints it on a line of its own.
   for (const candidate of [content, ...content.split("\n")]) {
     if (!candidate.trimStart().startsWith("{")) continue;
     const result = parseJsonObject(candidate);
@@ -761,12 +673,6 @@ function commitResultIn(
   return null;
 }
 
-/**
- * The repository the bot's latest commit in `messages` went to, whether through
- * `commit_files` or `vektor commit` in its shell. Read from the tool results
- * themselves rather than the transcript's document links, which a streaming
- * round does not have yet.
- */
 export function lastCommittedRepository(
   messages: readonly AIChatMessage[],
 ): { commit: string; document: ChatDocumentRef } | null {

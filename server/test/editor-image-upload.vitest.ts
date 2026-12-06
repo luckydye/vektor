@@ -4,12 +4,6 @@ import { useToast } from "#composeables/useToast.ts";
 import { Document, Paragraph, Text } from "#editor/extensions/baseExtensions.ts";
 import { ImageUpload, insertImageFilesAt } from "#editor/extensions/ImageUpload.ts";
 
-/**
- * The upload half of the image node: dropping or pasting a file has to reach
- * the upload manager and land an image node. The manager is a Solid composable
- * called from a ProseMirror plugin, where no owner is active — so anything it
- * reads from context breaks paste and drop silently.
- */
 
 const uploadPost = vi.fn(async () => ({ url: "/api/v1/spaces/s/uploads/a.png" }));
 

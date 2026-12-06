@@ -20,14 +20,11 @@ interface Category {
 
 interface Props {
   category?: Category | null;
-  /** Replaces the category link, e.g. with an editable category chip. */
   categorySlot?: JSX.Element;
   parents?: BreadcrumbItem[];
   currentTitle: string;
   documentId?: string;
-  /** With `documentUrl`, makes the current page draggable, as the page title is. */
   documentType?: string | null;
-  /** Unset for a draft, which has nowhere to link to yet. */
   documentUrl?: string;
   spaceId?: string;
   canEdit?: boolean;
@@ -37,10 +34,8 @@ interface Props {
 export function Breadcrumbs(props: Props) {
   const { currentSpace } = useSpace();
   const parents = () => props.parents ?? [];
-  // Resolved once: every read of a JSX prop would create the slot anew.
   const categorySlot = children(() => props.categorySlot);
-  const showBreadcrumbs = () =>
-    categorySlot() || props.category || parents().length > 0;
+  const showBreadcrumbs = () => categorySlot() || props.category || parents().length > 0;
 
   let olRef: HTMLOListElement | undefined;
 
@@ -67,7 +62,7 @@ export function Breadcrumbs(props: Props) {
         aria-label="Breadcrumb"
         class={`breadcrumbs flex min-w-0 items-center text-neutral-700 text-size-medium ${props.class ?? ""}`}
       >
-        {/* Outside the scrolling list, which would clip the slot's popovers. */}
+        {}
         <Show when={categorySlot()}>
           <div class="pointer-events-auto flex shrink-0 items-center gap-1">
             {categorySlot()}
@@ -122,8 +117,6 @@ export function Breadcrumbs(props: Props) {
               fallback={currentTitle()}
             >
               {(url) => (
-                // Dragged like the page title: onto a document to nest under it, or
-                // into the editor as a link. Other documents dropped here nest under it.
                 <page-target
                   class="block rounded-sm [&[data-drag-over]]:bg-primary-100 [&[data-dragging]]:opacity-50"
                   attr:data-document-id={props.documentId}

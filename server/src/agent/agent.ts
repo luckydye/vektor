@@ -19,18 +19,10 @@ import type {
 
 export type { AgentEvent, AgentResult, AgentTurnSetup, ChatMessage };
 
-/** A turn's messages after a completed step, and its shell when one was captured. */
 export type AgentStepHandler = (step: {
   messages: ChatMessage[];
   shellSnapshot?: string;
 }) => void;
-
-/**
- * The main thread's side of the agent worker (`worker.ts`). Turns run there,
- * one worker for all of them so a session's shell stays where its turns run;
- * this side forwards their events and answers what they need from the
- * databases and the job scheduler.
- */
 
 type PendingTurn = {
   resolve: (result: AgentResult) => void;
@@ -38,25 +30,19 @@ type PendingTurn = {
   onEvent?: (event: AgentEvent) => void | Promise<void>;
   onSetup?: (setup: AgentTurnSetup) => void;
   onStep?: AgentStepHandler;
-  /** Answers the worker's token requests for an integration provider. */
   provider?: AIProvider;
 };
 
-/** One worker per platform, answered by a host on that platform. */
 const workers = new WeakMap<Platform, Worker>();
 let nextTurnId = 1;
 let nextReservationId = 1;
 const turns = new Map<number, PendingTurn>();
-/** Token reservations a worker made and has yet to settle. */
 const reservations = new Map<number, SettleAITokens>();
 
 function getWorker(platform: Platform): Worker {
   const existing = workers.get(platform);
   if (existing) return existing;
   const host = createAgentHost(platform);
-  // In the compiled binary every module's import.meta.url is the binary's own
-  // (`$bunfs/root/vektor`), and build.ts embeds the worker entrypoint under its
-  // path from the build root, with its extension rewritten to `.js`.
   const workerUrl = import.meta.url.includes("$bunfs")
     ? new URL("./src/agent/worker.js", import.meta.url)
     : new URL("./worker.ts", import.meta.url);
@@ -64,8 +50,6 @@ function getWorker(platform: Platform): Worker {
   spawned.addEventListener("message", (event: MessageEvent<AgentWorkerResponse>) =>
     handleWorkerMessage(host, spawned, event.data),
   );
-  // The sessions' shells die with the worker; each session's next turn
-  // restores its shell from the snapshot saved with the session.
   const fail = (reason: string) => {
     if (workers.get(platform) !== spawned) return;
     workers.delete(platform);
@@ -80,9 +64,7 @@ function getWorker(platform: Platform): Worker {
     appLogger.error("Agent worker crashed", { message: event.message });
     fail(`Agent worker crashed: ${event.message}`);
   });
-  // A worker can also end without an error; its turns would otherwise never settle.
   spawned.addEventListener("close", () => fail("Agent worker exited"));
-  // An idle worker must not keep a CLI or test process alive.
   spawned.unref();
   workers.set(platform, spawned);
   return spawned;
@@ -174,14 +156,12 @@ async function callHost(host: AgentHost, call: AgentHostCall): Promise<unknown> 
   }
 }
 
-/** An integration provider's token stays here; the worker asks for it per call. */
 function toWorkerProvider(provider?: AIProvider): AgentWorkerProvider | undefined {
   if (provider?.provider !== "integration") return provider;
   const { accessToken: _accessToken, ...data } = provider;
   return data;
 }
 
-/** Runs one agent turn in the agent worker. */
 export async function runAgentInWorker(
   platform: Platform,
   options: {
@@ -193,12 +173,10 @@ export async function runAgentInWorker(
     connectedProviders: string[];
     userProfile?: string;
     timeZone?: string;
-    /** The session's bot role and memory, after the core prompt. */
     sessionSections?: string;
     userId?: string | null;
     provider?: AIProvider;
     jobToken: string;
-    /** Every space the turn works in, `spaceId` included, when there are several. */
     spaces?: AgentSpace[];
     shellSnapshot?: string | null;
     signal?: AbortSignal;
@@ -210,9 +188,13 @@ export async function runAgentInWorker(
   const { signal, onEvent, onSetup, onStep, provider, ...request } = options;
   const [integrationSurface, spaceSystemPrompt] = await Promise.all([
     getIntegrationAgentSurface(platform, options.spaceId, options.connectedProviders),
-    invoke<string | null>(await openSpaceStore(platform, options.spaceId), "preferences.get", {
-      key: spacePreferenceKeys.aiSystemPrompt,
-    }).then((value) => value?.trim() || undefined),
+    invoke<string | null>(
+      await openSpaceStore(platform, options.spaceId),
+      "preferences.get",
+      {
+        key: spacePreferenceKeys.aiSystemPrompt,
+      },
+    ).then((value) => value?.trim() || undefined),
   ]);
   signal?.throwIfAborted();
 

@@ -9,15 +9,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-/**
- * What a credential resolves against, which is `public` and its own grants.
- *
- * An empty group set is read as `[public]` by every ACL query that takes one, so
- * a token reaches world-readable pages exactly like an anonymous caller does —
- * strictly less than the person who issued it. Pinned because it is easy to
- * mistake for a leak and "fix", and because the `token_` test that used to sit in
- * `aclGroups` claimed the opposite while changing nothing.
- */
 
 const PORT = 7530;
 const BASE_URL = testBaseUrl(PORT);

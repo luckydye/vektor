@@ -4,14 +4,11 @@ import type { Platform } from "#platform/platform.ts";
 
 export type ApiBindings = {
   Bindings: {
-    /** The connection's peer address, which the entry point reads from its transport. */
     clientAddress: string | null;
   };
   Variables: {
-    /** What a guard may authenticate this request with; see `hydrateRequestContext`. */
     credentials: CallerCredentials;
     params: Record<string, string | undefined>;
-    /** The target this server runs on, set once by the app factory. */
     platform: Platform;
     publicEnv: App.Locals["publicEnv"];
     requestHeaders: Headers;
@@ -20,13 +17,10 @@ export type ApiBindings = {
   };
 };
 
-/** A Hono context enriched with the authenticated request state. */
 export type ApiContext = Context<ApiBindings>;
 
-/** A Hono-native handler for one API route method. */
 export type ApiRouteHandler = (context: ApiContext) => Response | Promise<Response>;
 
-/** HTTP methods (plus the catch-all `ALL`) a route module may export. */
 export type ApiRouteMethod =
   | "GET"
   | "POST"
@@ -37,5 +31,4 @@ export type ApiRouteMethod =
   | "OPTIONS"
   | "ALL";
 
-/** A migrated route module: a map of uppercase method names to handlers. */
 export type ApiRouteModule = Partial<Record<ApiRouteMethod, ApiRouteHandler>>;

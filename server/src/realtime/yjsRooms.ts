@@ -33,17 +33,13 @@ import {
 } from "./protocol.ts";
 
 export interface YRoom {
-  /** Changes whenever persisted content is rebuilt into a new transient Y.Doc. */
   generation: string;
   doc?: Y.Doc;
-  /** In-flight `loadYDoc` for a room that has no doc yet; see `ensureRoomDoc`. */
   loading?: Promise<Y.Doc>;
   clients: Set<RealtimeSocket>;
   presences: Map<string, PresenceEnvelope>;
   writeBlocked?: boolean;
-  /** Timestamp (ms) of the last persist attempt, used to throttle serialize frequency. */
   lastPersistAt?: number;
-  /** User who made the most recently received collaborative update. */
   lastEditorId?: string;
   idleSince?: number;
 }
@@ -83,26 +79,17 @@ export async function loadYDoc(
 ): Promise<Y.Doc> {
   const meta = await getDocument(await openSpaceStore(platform, spaceId), documentId);
   if (!meta) return new Y.Doc();
-  // A canvas lives in the object store and its own rooms (`canvasRooms.ts`).
   if (meta.type === "canvas") throw new Error("A canvas has no Yjs room");
   const content = await getDocumentContent(
     await openSpaceStore(platform, spaceId),
     documentId,
   );
   if (!content) return new Y.Doc();
-  // Off-thread: parsing a large document (HTML → ProseMirror → Yjs) blocks the
-  // event loop and spikes memory.
   return traced("loadYDoc", () =>
     platform.docSerializer.deserialize(collaborationContentFormat(meta.type), content),
   );
 }
 
-/**
- * The room's document, deserializing it once for however many joins arrive
- * while that is in flight. Switching documents sends two joins in the same
- * tick, and each would otherwise pay the full off-thread deserialize and then
- * overwrite the doc the other had already handed out and applied updates to.
- */
 export async function ensureRoomDoc(
   platform: Platform,
   spaceId: string,
@@ -115,8 +102,6 @@ export async function ensureRoomDoc(
     room.loading = undefined;
   });
   const doc = await room.loading;
-  // Re-read: the room can be dropped while the load runs, and the doc has to
-  // land on the one that is registered now or its updates go nowhere.
   const current = getRoom(spaceId, documentId);
   current.doc ??= doc;
   return current.doc;
@@ -159,12 +144,6 @@ function isJsonContent(content: string): boolean {
   }
 }
 
-/**
- * Re-serializes persisted HTML to one top-level block per line (documents are
- * often stored as a single compact line), so line-based edits and reads use
- * the same deterministic line structure as the live-room path. Returns the
- * input unchanged if it cannot be parsed.
- */
 function normalizeHtmlContent(content: string): string {
   if (!content.trim()) return content;
   try {
@@ -174,12 +153,6 @@ function normalizeHtmlContent(content: string): string {
   }
 }
 
-/**
- * Returns the document content as edit operations see it: the live Yjs room
- * state when one is open, otherwise the persisted content. HTML is normalized
- * to one top-level block per line; app source, canvas snapshots, and workflow
- * source stay in their native serialized formats.
- */
 export function getLiveDocumentContent(
   spaceId: string,
   documentId: string,
@@ -187,7 +160,6 @@ export function getLiveDocumentContent(
   persisted: string,
 ): string {
   const format = collaborationContentFormat(type);
-  // A canvas's stored content is already read from its live working set.
   if (type === "canvas") return persisted;
   const room = yRooms.get(roomKey(spaceId, documentId));
   if (room?.doc) {
@@ -198,17 +170,6 @@ export function getLiveDocumentContent(
   return normalizeHtmlContent(persisted);
 }
 
-/**
- * The write counterpart of `getLiveDocumentContent`: overwrites an open room
- * with `content` and broadcasts the change, so connected editors converge on it
- * instead of keeping — and later persisting — the state it replaced.
- *
- * Unlike the agent edit path this replaces wholesale rather than splicing the
- * changed blocks: the callers are deliberate resets (publishing an older
- * revision), where concurrent edits to the content being reset are what should
- * lose. Returns false when no room is open, leaving the stored content as the
- * only state.
- */
 export function replaceLiveDocumentContent(
   spaceId: string,
   documentId: string,
@@ -216,7 +177,6 @@ export function replaceLiveDocumentContent(
   content: string,
 ): boolean {
   const room = yRooms.get(roomKey(spaceId, documentId));
-  // A canvas write already went through the object store as records.
   if (!room?.doc || type === "canvas") return false;
 
   const doc = room.doc;
@@ -253,9 +213,6 @@ function broadcastToRoom(room: YRoom, frame: Uint8Array): void {
 const persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const PERSIST_DEBOUNCE_MS = 1000;
 const COLLABORATION_REVISION_INTERVAL_MS = 3 * 60 * 60 * 1000;
-// Serializing a large canvas (tens of MB JSON.stringify) blocks the event loop
-// for ~100ms+, so cap how often it runs during sustained editing. Clean
-// disconnects still flush via persistYRoomDraftBestEffort in the close handler.
 const MIN_PERSIST_INTERVAL_MS = 5000;
 
 export async function persistYRoomDraft(platform: Platform, key: string): Promise<void> {
@@ -273,11 +230,6 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
 
   room.lastPersistAt = Date.now();
 
-  // Metadata only — serializing the live room already yields the content to
-  // save, so we never load the stored content here (previously getDocument
-  // pulled the whole content column, tens of MB, on every debounce tick).
-  // Persist only ever schedules after a real Yjs update and is throttled, so we
-  // just write; no dedup read/hash needed.
   const meta = await getDocument(
     await openSpaceStore(platform, ids.spaceId),
     ids.documentId,
@@ -299,14 +251,10 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   );
 
   const store = await openSpaceStore(platform, ids.spaceId);
-  // Unconditional: the room owns this content. It still moves `change_seq`, so a
-  // document with an open editor invalidates held tags every debounce.
   await traced("persist.write", () =>
     updateDocument(store, ids.documentId, content, meta.type),
   );
 
-  // Rich-text collaboration owns periodic checkpoint history. Serialized
-  // collaboration persists drafts without creating a revision per Yjs update.
   if (format !== "html" || !room.lastEditorId) return;
 
   const latestRevisionCreatedAt = await getLatestRevisionCreatedAt(
@@ -330,7 +278,6 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   );
 }
 
-/** Persists a room from a fire-and-forget lifecycle hook without leaking a rejection. */
 export function persistYRoomDraftBestEffort(platform: Platform, key: string): void {
   void settledPersist(platform, key);
 }
@@ -389,7 +336,6 @@ export function sweepIdleYRooms(now = Date.now()): number {
   return dropped;
 }
 
-/** Sweep idle rooms on a background timer; returns what stops it. */
 export function startYRoomSweep(): () => void {
   return every(ROOM_SWEEP_INTERVAL_MS, () => sweepIdleYRooms());
 }
@@ -411,8 +357,6 @@ export function scheduleYRoomDraftPersist(
   const existing = persistTimers.get(key);
   if (existing) clearTimeout(existing);
 
-  // Debounce quick bursts, but never persist more than once per
-  // MIN_PERSIST_INTERVAL_MS — the serialize is the event-loop-blocking cost.
   const room = yRooms.get(key);
   if (editorId && room) {
     room.lastEditorId = editorId;
@@ -459,11 +403,6 @@ function clearAgentPresence(platform: Platform, key: string, documentId: string)
   }
 }
 
-/**
- * Registers a presence for "Agent" in the room, broadcasts it, and arms a TTL
- * that removes it (refreshed by subsequent edits). Shared by the HTML and
- * canvas edit paths. Best-effort: failures are swallowed.
- */
 function setAgentPresence(
   platform: Platform,
   key: string,
@@ -491,16 +430,9 @@ function setAgentPresence(
     );
     timer.unref?.();
     agentPresenceTimers.set(key, timer);
-  } catch {
-    // Presence is cosmetic — never fail the edit over it.
-  }
+  } catch {}
 }
 
-/**
- * Shows the "Agent" presence cursor spanning an explicit top-level block range
- * [anchorIndex, headIndex). Used by the incremental edit path, which knows the
- * changed range directly and so avoids serializing the whole doc to diff it.
- */
 function broadcastAgentPresenceRange(
   platform: Platform,
   key: string,
@@ -523,18 +455,11 @@ function broadcastAgentPresenceRange(
       focused: true,
       selection: { anchor: toJson(anchorIndex), head: toJson(headIndex) },
     });
-  } catch {
-    // Presence is cosmetic — never fail the edit over it.
-  }
+  } catch {}
 }
 
 type CanvasShapePosition = { id: string; x: number; y: number };
 
-/**
- * Shows a presence cursor for "Agent" on a canvas, pointing at the shapes it
- * just added or changed (cursor parked at the last one, all of them selected),
- * mirroring the canvas client's own presence shape.
- */
 function broadcastCanvasAgentPresence(
   platform: Platform,
   key: string,
@@ -555,7 +480,6 @@ function broadcastCanvasAgentPresence(
   });
 }
 
-/** Shows the agent's cursor over the shapes it just wrote. */
 export function showAgentOnCanvas(
   platform: Platform,
   spaceId: string,
@@ -582,27 +506,6 @@ export function showAgentOnCanvas(
   );
 }
 
-/**
- * Applies a content transform to a document through the collaboration channel.
- *
- * When the document has a live Yjs room, the current content is derived from
- * the room's Y.Doc, transformed, and applied back as an incremental Yjs update
- * that is broadcast to all connected clients — so the edit merges with
- * concurrent changes instead of overwriting them. Without a live room the
- * transform runs against the persisted content.
- *
- * Returns the resulting content (to be persisted by the caller), or null if
- * the document does not exist. Errors thrown by the transform propagate.
- */
-/**
- * Detects edits that map to a positional splice of whole top-level blocks
- * without re-parsing the rest of the document. Only append (`insert` at `$`)
- * and prepend (`insert` at line `1`) qualify: they resolve to fragment index
- * `length`/`0` regardless of whether any existing block serializes to multiple
- * HTML lines (e.g. a code block with embedded newlines), which is the case
- * that makes arbitrary line→block mapping ambiguous. Everything else returns
- * null and takes the full round-trip, so behaviour is never worse than before.
- */
 function asBlockSpliceInsert(
   operations: EditOperation[] | undefined,
 ): { position: "start" | "end"; content: string } | null {
@@ -614,12 +517,6 @@ function asBlockSpliceInsert(
   return null;
 }
 
-/**
- * Splices whole top-level blocks into the live fragment, replacing
- * `[from, from + remove)`, and shows the agent's presence over what it wrote.
- * Blocks outside the range keep their Yjs identity, so a human editing
- * elsewhere in the document keeps their concurrent changes.
- */
 function spliceBlocks(
   platform: Platform,
   spaceId: string,
@@ -655,12 +552,6 @@ function spliceBlocks(
   );
 }
 
-/**
- * Applies an append/prepend by parsing only the inserted content and splicing
- * the resulting blocks into the live fragment, so the cost is O(inserted
- * content) rather than O(document). Returns false if the insert produced no
- * blocks, so the caller can fall back to the full path.
- */
 function applyBlockSpliceInsert(
   platform: Platform,
   spaceId: string,
@@ -689,12 +580,6 @@ function applyBlockSpliceInsert(
   return true;
 }
 
-/**
- * The range of top-level blocks that differ between the room's current content
- * and the transformed content, as `[from, remove, insert]`. Blocks are compared
- * by their serialized HTML, so an untouched block is recognised as untouched
- * however it was built.
- */
 function changedBlockRange(
   before: string[],
   next: DocNode[],
@@ -770,11 +655,6 @@ export async function transformDocumentContent(
     const persisted =
       (await getDocumentContent(await openSpaceStore(platform, spaceId), documentId)) ??
       "";
-    // Append/prepend splice at the very end/start, so they don't need the
-    // content re-flowed to one-block-per-line — skip the normalize pass, which
-    // is O(doc) and is what OOMs the process on large append-only logs edited
-    // without a live room (e.g. the metrics-logger job). Other ops still
-    // normalize so mid-document line references stay accurate.
     const skipNormalize =
       format !== "html" ||
       isJsonContent(persisted) ||
@@ -817,9 +697,6 @@ export async function transformDocumentContent(
     return { content: contentFromDoc(format, doc), live: true };
   }
 
-  // Fast path: append/prepend splices only the new blocks into the fragment,
-  // so cost is O(inserted content) rather than O(document). Broadcast is the
-  // same incremental Yjs update; only the return serialization stays O(n).
   const splice = asBlockSpliceInsert(operations);
   if (
     splice &&
@@ -845,16 +722,6 @@ export async function transformDocumentContent(
     };
   }
 
-  // General path: transform the whole document, then splice only the top-level
-  // blocks that actually changed. Granularity is a block rather than a
-  // character — an agent editing one word replaces that paragraph, so a human
-  // typing in the same paragraph at the same instant loses that edit — but
-  // everything outside the changed range keeps its Yjs identity, and concurrent
-  // edits to it survive.
-  //
-  // The current content is serialized here rather than through the pool: the
-  // diff needs the per-block strings, and serializing is now a string walk with
-  // no DOM behind it, which is what made the off-thread hop worth its cost.
   const currentBlocks = fragmentToNodes(doc.getXmlFragment("default")).map(nodeToHtml);
   const transformed = transform(currentBlocks.join("\n"));
   const nextHtml = format === "html" ? sanitizeDocumentHtml(transformed) : transformed;

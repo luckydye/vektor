@@ -1,22 +1,7 @@
-/**
- * Boots a disposable server, seeds it, and runs the browser suite.
- *
- * Mirrors the boot-then-test pattern `task test` already uses, but with
- * `--in-memory` so the database starts empty every time.
- */
 import { generateClientAssetsModule } from "#build";
 import { startTestServer, testBaseUrl, waitForServer } from "#test/helpers/server.ts";
 import { seed } from "./seed.ts";
 
-/**
- * The suite must exercise the working tree, not whatever was last compiled.
- *
- * The server runs in production mode here (one port, no dev proxy), which
- * serves the *embedded* client manifest — and that manifest names hashed files
- * from the previous build, so a stale one fails to boot at all. Rebuilding the
- * client and regenerating the manifest is a couple of seconds and removes a
- * whole class of "why did my change not take".
- */
 async function buildClient(): Promise<void> {
   const appDir = new URL("../..", import.meta.url).pathname;
   const build = Bun.spawn(["bun", "./scripts/build-web.ts"], {
@@ -44,7 +29,6 @@ const stop = () => {
   try {
     server.kill();
   } catch {
-    // already gone
   }
 };
 process.on("exit", stop);

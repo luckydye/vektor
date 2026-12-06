@@ -20,9 +20,6 @@ async function uploadVideo(
   spaceId: string,
   documentId?: string,
 ): Promise<string> {
-  // The editor owns the inline placeholder; the manager owns all toasts,
-  // including the error one — a failed upload must never leave text behind
-  // in the document, since that would sync to every collaborator.
   const result = await useUploads().uploadFile(file, {
     spaceId,
     documentId,
@@ -69,8 +66,6 @@ function replacePlaceholderWithVideo(editor: Editor, url: string): void {
   }
 }
 
-// Cleanup only: the caller reports the failure, so a failed upload leaves the
-// document exactly as it was.
 function removePlaceholder(editor: Editor): void {
   const range = findPlaceholder(editor);
   if (range) {

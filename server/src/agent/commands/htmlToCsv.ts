@@ -49,18 +49,10 @@ async function runHtmlToCsv(
   return writeOutput(csv, outputFile, ctx);
 }
 
-/**
- * html-to-csv [input-file] [-o output-file]
- * Extracts the first <table> from an HTML document and converts it to CSV.
- */
 export const htmlToCsvCommand = defineCommand("html-to-csv", (args, ctx) =>
   runHtmlToCsv("html-to-csv", args, ctx),
 );
 
-/**
- * html-table-to-csv [input-file] [-o output-file]
- * Converts an HTML fragment that is itself a <table> to CSV.
- */
 export const htmlTableToCsvCommand = defineCommand("html-table-to-csv", (args, ctx) =>
   runHtmlToCsv("html-table-to-csv", args, ctx),
 );

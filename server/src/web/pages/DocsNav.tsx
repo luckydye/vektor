@@ -12,11 +12,6 @@ export interface DocsNavProps {
   outline?: OutlineEntry[];
 }
 
-/**
- * The docs sidebar: page links, and under the current page its section outline.
- * Rendered twice by the docs layout — once for the sticky sidebar, once inside
- * the mobile disclosure.
- */
 export function DocsNav(props: DocsNavProps) {
   return (
     <>

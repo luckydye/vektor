@@ -6,7 +6,6 @@ import {
   SYNC_HISTORY_LIMIT,
 } from "#realtime/changeLog.ts";
 
-/** Module state is keyed by space, so each test invents its own space id. */
 let counter = 0;
 function aSpace(): string {
   counter += 1;

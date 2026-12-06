@@ -5,11 +5,6 @@ import { useSpace } from "./useSpace.ts";
 
 export type RevisionStatus = "idle" | "saving" | "saved" | "error";
 
-/**
- * The id is an accessor for the same reason `useDocument`'s is: a caller that
- * survives navigation would otherwise keep writing revisions to the document it
- * was created under.
- */
 export function useRevisions(documentIdInput: MaybeAccessor<string | undefined>) {
   const documentId = () => access(documentIdInput);
   const { currentSpaceId } = useSpace();

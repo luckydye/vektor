@@ -99,7 +99,6 @@ function createEditor(
   ydoc: Y.Doc,
   context: EditorContext = {},
 ) {
-  // const _persitance = new IndexeddbPersistence(roomName, ydoc);
   let lastPointerX = 0;
   let lastPointerY = 0;
   let hasPointerPosition = false;
@@ -136,8 +135,6 @@ function createEditor(
       return;
     }
 
-    // Keep the handle alive while the pointer is in the left gutter zone (where
-    // the handle lives) so it can be reached without the drag handle vanishing.
     const dom = editor?.view?.dom;
     if (event && dom) {
       const rect = dom.getBoundingClientRect();
@@ -173,7 +170,6 @@ function createEditor(
       return;
     }
 
-    // Force drag-handle plugin to forget current node so same-node scroll updates reposition.
     editor.commands.setMeta("hideDragHandle", true);
 
     editor.view.dom.dispatchEvent(
@@ -382,7 +378,6 @@ function createEditor(
               detail: { editor, active: false },
             }),
           );
-          // Reset plugin state after a drag so handle can reappear on the same block.
           editor.commands.setMeta("hideDragHandle", true);
         },
       }),
@@ -511,8 +506,6 @@ export class DocumentView extends HTMLElement {
     content.setAttribute("part", "content");
 
     const inner = document.createElement("div");
-    // Read mode renders stored HTML. It is sanitized on write, and again here:
-    // content stored before that boundary existed still has to render safely.
     inner.innerHTML = renderDocumentReadHtml(html, { readonly: this.isReadOnly() });
     content.appendChild(inner);
 
@@ -520,8 +513,6 @@ export class DocumentView extends HTMLElement {
       shadow.appendChild(content);
     this.syncReadOnlyControls(shadow);
 
-    // Read mode renders stored HTML, so code blocks are highlighted in place.
-    // Grammars load lazily; the call bails out if this tree is replaced first.
     void highlightStaticCodeBlocks(content);
   }
 
@@ -649,11 +640,8 @@ export class DocumentView extends HTMLElement {
   private ensureShadowRoot() {
     let shadow = this.root;
     if (!shadow) {
-      // no template for declarative shadow DOM
       shadow = this.attachShadow({ mode: "open" });
 
-      // on client navigation, declarative shadow DOM does not work
-      //  if its a server navigation, template is null here.
       const template = this.querySelector("template");
       if (template) {
         const clone = template.content.cloneNode(true);
@@ -756,10 +744,6 @@ export class DocumentView extends HTMLElement {
     const overlay = this.ensurePresenceOverlay(shadow);
     overlay.replaceChildren();
 
-    // Viewport rects from the editor view are mapped into the overlay's own
-    // coordinate space. Dividing by the effective scale keeps positions
-    // correct when an ancestor is CSS-transformed (e.g. the zoomed canvas
-    // world around an embedded document editor).
     const overlayRect = overlay.getBoundingClientRect();
     const overlayScale =
       overlay.offsetWidth > 0 ? overlayRect.width / overlay.offsetWidth : 1;
@@ -860,20 +844,6 @@ export class DocumentView extends HTMLElement {
     this.queueMaybeStartEditor();
   }
 
-  /**
-   * Hand a property that was assigned before this definition loaded to its
-   * accessor.
-   *
-   * Assigning to an element that has not been upgraded yet defines an own data
-   * property, and that own property shadows the prototype's accessor for the
-   * rest of the element's life — every later write lands on it too, so the
-   * setter never runs. For `html` that means `_html` stays empty and read mode
-   * paints a blank document as soon as the editor is torn down (publish,
-   * cancel, navigation).
-   *
-   * Read through the descriptor rather than the property: `html` is set-only,
-   * so there is nothing to read once the own property is gone.
-   */
   private upgradeProperty(name: "collaborationDocument" | "html") {
     const own = Object.getOwnPropertyDescriptor(this, name);
     if (!own || !("value" in own)) return;
@@ -1100,7 +1070,6 @@ export class DocumentView extends HTMLElement {
       { capture: true },
     );
 
-    // make link previews work
     this.root?.addEventListener(
       "pointerover",
       (e) => {

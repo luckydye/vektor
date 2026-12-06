@@ -1,13 +1,3 @@
-// Custom element for file attachments in the editor
-// Renders file previews with unique UI based on file type:
-// - Text files (md, txt): Show text content preview
-// - 3D models (obj, gltf, glb): Show a live WebGPU preview via <model-viewer-3d>
-// - Documents (docx, doc, pdf): Show document icon
-// - Presentations (pptx, ppt): Show presentation icon
-//
-// Usage in HTML:
-//   <file-attachment src="/api/v1/spaces/xxx/uploads/file.md" filename="readme.md"></file-attachment>
-
 import { iconMarkup } from "#components/Icon.tsx";
 import { MODEL_VIEWER_TAG } from "#components/model-viewer/ModelViewerElement.ts";
 import { escapeHtml, isSafeUrlValue } from "#utils/html.ts";
@@ -100,9 +90,6 @@ if (
 
       render() {
         const run = ++this.previewRun;
-        // The attribute comes from stored document HTML, where a custom element
-        // keeps its attributes verbatim: a `javascript:` src would run on the
-        // card's own click, which opens it in a new window.
         const src = this.safeSrc();
         const filename = this.getAttribute("filename") || "file";
         const safeFilename = escapeHtml(filename);
@@ -222,7 +209,6 @@ if (
         }
       }
 
-      /** The `src` attribute if it is a URL worth handing a browser, else "". */
       safeSrc(): string {
         const src = this.getAttribute("src") || "";
         return isSafeUrlValue(src) ? src : "";
@@ -233,15 +219,12 @@ if (
           return `<pre class="text-content">Loading preview...</pre>`;
         }
         if (fileType === "model") {
-          // The 3D preview owns its own drag/orbit interaction; stop clicks on
-          // it from bubbling to the card's open-in-new-tab handler.
           return `<${MODEL_VIEWER_TAG} src="${escapeHtml(src)}"></${MODEL_VIEWER_TAG}>`;
         }
         return `<div class="icon-wrapper" style="color: ${FILE_COLORS[fileType]}">${FILE_ICONS[fileType]}</div>`;
       }
 
       handleClick = (e: Event) => {
-        // Interacting with the live 3D preview should orbit it, not open the file.
         if ((e.target as Element | null)?.closest?.(MODEL_VIEWER_TAG)) return;
         e.preventDefault();
         const src = this.safeSrc();

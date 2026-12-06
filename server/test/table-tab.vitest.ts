@@ -2,12 +2,6 @@ import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentExtensions } from "#editor/extensions.ts";
 
-/**
- * Tab inside a table means "next cell", everywhere else it means indent. Both
- * bindings exist — the table package's and `BlockIndent`'s — and which one wins
- * comes down to keymap precedence plus each handler declining outside its own
- * context, so it is worth a test rather than a reading of the code.
- */
 
 let editor: Editor | null = null;
 

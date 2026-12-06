@@ -1,9 +1,3 @@
-/**
- * World bounds of stored objects, as the server computes them: the rotated
- * frame, connector routes through their endpoints, stroke point bounds. Text
- * is not laid out, so a text overflowing its frame keeps the client's bbox.
- */
-
 import { shapeBounds } from "#canvas/agent/model.ts";
 import {
   type CanvasObject,
@@ -44,11 +38,6 @@ export function sceneShapeOf(object: CanvasObject): SceneShape {
   };
 }
 
-/**
- * The object's bounds, or null for a stroke without points and for the
- * extensions' state, which has no place on the canvas. `lookup` resolves
- * the objects its `refs` name, as rendering does.
- */
 export function objectBounds(
   object: CanvasObject,
   lookup: (id: string) => CanvasObject | undefined,
@@ -75,7 +64,6 @@ export function objectBounds(
     return [box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach];
   }
   const route = drawnBounds(object, lookup);
-  // A connector's box spans its endpoints too, so moving one never leaves it outside.
   return objectRefs(object).reduce<BBox>((box, id) => {
     const target = lookup(id);
     return target && objectType(target) !== STROKE_TYPE

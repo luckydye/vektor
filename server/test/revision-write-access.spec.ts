@@ -1,10 +1,3 @@
-/**
- * Who may *write* a document's revision history — the write-side companion to
- * `revision-access.spec.ts`. `POST /documents/:id` authorized at viewer level,
- * so `readonly` was all that stopped a viewer writing revisions (audit 014).
- * Writing a revision is a document write, so it takes EDITOR.
- */
-
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSessionApiRequest,
@@ -25,23 +18,15 @@ const VIEWER_XSS_PAYLOAD = "<p>x</p><img src=x onerror=alert(1)>";
 
 let serverProcess: TestServerProcess;
 let ownerToken: string;
-/** Space-wide VIEWER — the audit 014 repro identity. */
 let spaceViewer: { userId: string; token: string };
-/** No space role at all; a document-level VIEWER grant only. */
 let docViewer: { userId: string; token: string };
-/** No grant of any kind, so the public-group share is its entire access. */
 let outsider: { userId: string; token: string };
-/** Space VIEWER plus an explicit `comment` feature grant. */
 let commentViewer: { userId: string; token: string };
-/** Space EDITOR. */
 let editor: { userId: string; token: string };
-/** EDITOR on the document alone, holding no space role. */
 let docEditor: { userId: string; token: string };
 
 let spaceId: string;
-/** Published, shared with `public` as viewer. The main fixture. */
 let documentId: string;
-/** `readonly: true`. */
 let readonlyDocumentId: string;
 let publishedRev: number;
 
@@ -72,7 +57,6 @@ async function createDocument(title: string): Promise<string> {
   return (await response.json()).document.id;
 }
 
-/** A save as the owner, used only to build fixtures. */
 async function ownerSave(id: string, html: string): Promise<number> {
   const response = await apiRequest(documentPath(id), ownerToken, {
     method: "POST",
@@ -94,7 +78,6 @@ async function publish(id: string, rev: number): Promise<void> {
   }
 }
 
-/** The history as the owner sees it — the audit's "is the revision real?" check. */
 async function ownerRevisions(
   id: string,
 ): Promise<Array<{ rev: number; createdBy: string }>> {
@@ -116,7 +99,6 @@ function save(
   });
 }
 
-/** A refusal — and never a 500, which would be a different bug looking alike. */
 async function expectRefused(response: Response): Promise<void> {
   const body = await response.text();
   expect(response.status, `unexpected status with body ${body}`).not.toBe(500);
@@ -157,7 +139,6 @@ beforeAll(async () => {
   documentId = await createDocument("Revision Write Document");
   readonlyDocumentId = await createDocument("Readonly Document");
 
-  // Publishing pins rev 1, so a later save cannot overwrite it in place.
   publishedRev = await ownerSave(documentId, PUBLISHED_CONTENT);
   await publish(documentId, publishedRev);
   expect(publishedRev).toBe(1);
@@ -175,7 +156,6 @@ beforeAll(async () => {
     throw new Error(`Failed to mark document readonly (${readonlyResponse.status})`);
   }
 
-  // Space-wide roles.
   await grant({ type: "role", roleOrFeature: "viewer", userId: spaceViewer.userId });
   await grant({ type: "role", roleOrFeature: "viewer", userId: commentViewer.userId });
   await grant({ type: "role", roleOrFeature: "editor", userId: editor.userId });
@@ -184,7 +164,6 @@ beforeAll(async () => {
     roleOrFeature: "comment",
     userId: commentViewer.userId,
   });
-  // Document-scoped viewer, with no space-wide grant to fall back on.
   await grant({
     type: "role",
     roleOrFeature: "viewer",
@@ -201,7 +180,6 @@ beforeAll(async () => {
     resourceId: documentId,
   });
 
-  // The public share that makes `outsider` a reader of this one document.
   await grant({
     type: "role",
     roleOrFeature: "viewer",
@@ -242,7 +220,6 @@ describe("full revision save requires editor", () => {
   });
 
   it("refuses a viewer who holds the comment feature", async () => {
-    // Being allowed to comment is not being allowed to save.
     await expectRefused(
       await save(documentId, commentViewer.token, { html: VIEWER_PAYLOAD }),
     );
@@ -262,7 +239,6 @@ describe("full revision save requires editor", () => {
   });
 
   it("refuses a viewer before critiquing their payload", async () => {
-    // Gated before validation, so it is no body-validation oracle.
     const response = await save(documentId, spaceViewer.token, {});
 
     expect(response.status).toBe(403);

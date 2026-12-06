@@ -1,17 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-/**
- * Turning a list into a task list from the formatting toolbar.
- *
- * The happy-dom specs drive the commands against `contentExtensions()`, and the
- * bug this covers lived in the gap between that and the real page: the document
- * editor keeps an empty paragraph after the last block, and the toggle's join
- * threw on it. Nothing surfaced — no error dialog, no console noise in the
- * editor, just a button that did nothing to a selected list.
- *
- * So the selection here is a real drag and the click is a real click on the
- * bubble toolbar, which only exists once something is selected.
- */
 
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
 
@@ -35,7 +23,6 @@ test("the toolbar turns a selected bullet list into a task list", async ({
     })
   ).json();
 
-  // An unpublished document opens straight into edit mode.
   await page.goto(`/${SPACE}/doc/${created.document.slug}`);
   const items = page.locator(".ProseMirror li");
   await expect(items).toHaveCount(3, { timeout: 30_000 });
@@ -61,7 +48,6 @@ test("the toolbar turns a selected bullet list into a task list", async ({
   await expect(taskItems.first()).toContainText("alpha");
   await expect(taskItems.last()).toContainText("gamma");
 
-  // Toggling again puts the same items back, rather than piling up lists.
   await taskList.click();
   await expect(page.locator('.ProseMirror li[data-type="taskItem"]')).toHaveCount(0);
   await expect(page.locator(".ProseMirror ul li")).toHaveCount(0);

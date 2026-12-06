@@ -1,38 +1,34 @@
 @import "@fontsource-variable/inter";
 
 @theme {
-  /* text */
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --font-serif: Georgia, "Times New Roman", serif;
 
-  --text-size-extra-small: 0.6875rem; /* 11px */
-  --text-size-small: 0.75rem; /* 12px */
-  --text-size-normal: 0.8125rem; /* 13px */
-  --text-size-medium: 0.875rem; /* 14px */
-  --text-size-large: 1.0625rem; /* 17px */
-  --text-size-title: 1.5rem; /* 24px */
-  --text-size-display: 1.625rem; /* 26px */
-  --text-size-hero: 3.1875rem; /* 51px */
+  --text-size-extra-small: 0.6875rem;
+  --text-size-small: 0.75rem;
+  --text-size-normal: 0.8125rem;
+  --text-size-medium: 0.875rem;
+  --text-size-large: 1.0625rem;
+  --text-size-title: 1.5rem;
+  --text-size-display: 1.625rem;
+  --text-size-hero: 3.1875rem;
 
-  /* other */
-  --line-height-small: 0.875rem; /* 14px */
-  --line-height-medium: 1.125rem; /* 18px */
-  --line-height-large: 1.5625rem; /* 24px */
-  --line-height-title: 2rem; /* 32px */
-  --line-height-display: 2.125rem; /* 34px */
-  --line-height-hero: 3.75rem; /* 60px */
+  --line-height-small: 0.875rem;
+  --line-height-medium: 1.125rem;
+  --line-height-large: 1.5625rem;
+  --line-height-title: 2rem;
+  --line-height-display: 2.125rem;
+  --line-height-hero: 3.75rem;
 
   --container-xs: 120px;
   --container-sm: 180px;
 
-  /* Alpha over neutral-500 so loading placeholders stay faint on any surface, in both themes. */
   --color-skeleton: color-mix(in oklab, var(--color-neutral-500) 7%, transparent);
   --color-skeleton-strong: color-mix(in oklab, var(--color-neutral-500) 11%, transparent);
 
-  --animate-workflow-progress:workflow-progress 1.8s ease-in-out infinite;
+  --animate-workflow-progress: workflow-progress 1.8s ease-in-out infinite;
   --animate-push-in: push-in 220ms cubic-bezier(0.25, 0.75, 0.5, 1);
 
-  /* A list pushed onto the mobile drawer, as a native navigation stack does. */
   @keyframes push-in {
     from {
       transform: translateX(30%);
@@ -50,32 +46,29 @@
     }
   }
 
-  /* spacing */
-  --spacing-6xs: 0.125rem; /* 2px */
-  --spacing-5xs: 0.25rem; /* 4px */
-  --spacing-4xs: 0.5rem; /* 8px */
-  --spacing-3xs: 0.75rem; /* 12px */
-  --spacing-2xs: 1rem; /* 16px */
-  --spacing-xs: 1.25rem; /* 20px */
-  --spacing-s: 1.5rem; /* 24px */
-  --spacing-m: 2rem; /* 32px */
-  --spacing-l: 2.5rem; /* 40px */
-  --spacing-xl: 3rem; /* 48px */
-  --spacing-2xl: 4rem; /* 64px */
-  --spacing-3xl: 5rem; /* 80px */
-  --spacing-4xl: 7.5rem; /* 120px */
-  --spacing-5xl: 10rem; /* 160px */
+  --spacing-6xs: 0.125rem;
+  --spacing-5xs: 0.25rem;
+  --spacing-4xs: 0.5rem;
+  --spacing-3xs: 0.75rem;
+  --spacing-2xs: 1rem;
+  --spacing-xs: 1.25rem;
+  --spacing-s: 1.5rem;
+  --spacing-m: 2rem;
+  --spacing-l: 2.5rem;
+  --spacing-xl: 3rem;
+  --spacing-2xl: 4rem;
+  --spacing-3xl: 5rem;
+  --spacing-4xl: 7.5rem;
+  --spacing-5xl: 10rem;
 
-  /* radius: controls md, small surfaces lg, panels and dialogs xl. */
-  --radius-xs: 0.125rem; /* 2px */
-  --radius-sm: 0.25rem; /* 4px */
-  --radius-md: 0.375rem; /* 6px */
-  --radius-lg: 0.5rem; /* 8px */
-  --radius-xl: 0.75rem; /* 12px */
-  --radius-2xl: 1rem; /* 16px */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
   --radius-full: 9999px;
 
-  /* colors */
   --color-primary-10: #e0d1e6;
   --color-primary-50: #d6bfde;
   --color-primary-100: #cbacd6;
@@ -118,8 +111,6 @@
   --color-gray-950: #0b0c10;
 }
 
-/* Dark palette values are declared once. System mode and an explicit preference
- * select the same tokens below. */
 :root {
   --theme-dark-primary-10: #0a060f;
   --theme-dark-primary-50: #1c122a;
@@ -163,7 +154,6 @@
   --theme-dark-gray-950: #fbfbfb;
 }
 
-/* Dark mode overrides */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --color-primary-10: var(--theme-dark-primary-10);
@@ -257,17 +247,6 @@
   color-scheme: dark;
 }
 
-/* Syntax highlighting palette.
- *
- * The single source of truth for code token colors, shared by the workflow code
- * editor and by code blocks in documents (see editor/css/code.css). It lives
- * here, on `:root`, because document styles are injected into `document-view`
- * shadow roots — custom properties inherit across that boundary, so one global
- * declaration reaches both light-DOM and shadow-DOM code.
- *
- * Unlike the color scales above, these follow the `data-theme` convention used
- * by tooltip.css and BaseLayout, so an explicit light/dark preference wins over
- * the OS setting. */
 :root {
   --code-comment: #6e7781;
   --code-punctuation: #57606a;
@@ -283,7 +262,6 @@
   --shadow-large-ambient: rgb(0 0 0 / 0.18);
   --shadow-large-rim: transparent;
 
-  /* The height a full-height view has below the status bar. */
   --app-height: calc(100dvh - env(safe-area-inset-top));
 }
 
@@ -321,7 +299,6 @@
   --shadow-large-rim: rgb(255 255 255 / 0.14);
 }
 
-/* Text Style Utilities */
 @utility text-label {
   font-size: var(--text-size-medium);
   font-weight: 400;
@@ -347,9 +324,7 @@
   letter-spacing: 0em;
 }
 
-/* Drop Shadow Utilities */
 @utility shadow-large {
-  /* The rim outlines panels in dark mode, where a shadow on a dark page barely shows. */
   filter: drop-shadow(0 0 0.5px var(--shadow-large-rim))
     drop-shadow(0 1px 2px var(--shadow-large-contact))
     drop-shadow(0 8px 24px var(--shadow-large-ambient));
@@ -394,7 +369,6 @@
   @apply transition-shadow duration-200 shadow-2xs hover:shadow-xs;
   @apply button-with-icon;
 }
-/* A quiet action beside a primary one, like a dialog's cancel. */
 @utility button-neutral {
   @apply flex-none cursor-pointer whitespace-nowrap inline-flex items-center bg-(--control-fill) border border-(--control-border) rounded-md font-medium text-interactive min-h-[2rem] text-neutral-800 transition-colors px-3xs;
   @apply enabled:hover:border-(--control-border-hover) enabled:active:bg-(--control-border);
@@ -408,15 +382,11 @@
   @apply button-with-icon;
 }
 
-/* Icon-only buttons. Only the properties no caller overrides live here; the box
- * and the colours are Tailwind classes in IconButton, where twMerge can resolve
- * them against a caller's own. */
 @utility button-icon {
   @apply inline-flex flex-none cursor-pointer items-center justify-center rounded-md transition-colors;
   @apply disabled:button-disabled;
 }
 
-/* Tone and size modifiers. Declared after the variants so they win on source order. */
 @utility button-danger {
   @apply !border-red-600 !bg-red-600 enabled:hover:!bg-red-700 enabled:active:!bg-red-800;
 }
@@ -425,17 +395,6 @@
   @apply [&_svg]:w-[18px] [&_svg]:h-[18px];
 }
 
-/* Mount/unmount transitions without a framework.
- *
- * The element stays in the DOM and toggles the `hidden` attribute. `display` is
- * in the transition list with `allow-discrete` so it flips at the end of the
- * leave instead of the start, and `@starting-style` supplies the enter's
- * from-state. Only `display: none` is set here — the visible `display` stays
- * with the element's own classes, which are variously flex or block.
- *
- * Where a browser supports neither, the element simply appears and disappears.
- * That is the accepted outcome: no fallback, no polyfill.
- */
 @utility overlay-fade {
   opacity: 1;
   transition:
@@ -454,8 +413,6 @@
   }
 }
 
-/** Slides up on mobile, in from the right on desktop. Pairs with `overlay-fade`
- * on a sibling backdrop. */
 @utility overlay-slide {
   transform: translateY(0);
   transition:
@@ -488,8 +445,6 @@
   }
 }
 
-/** The dialog's backdrop and panel move on their own curves, so the layer only
- * carries `display` — the timeline has to outlast the slower of the two. */
 @utility dialog-layer {
   transition: display 280ms allow-discrete;
 
@@ -537,21 +492,6 @@
   }
 }
 
-/* View Transitions.
- *
- * The API snapshots the whole document by default, so without this a list
- * reorder takes the entire page with it. Named items opt in individually.
- *
- * Dropping the root's name — rather than only its animation — is what keeps the
- * page usable. A captured root paints a full-viewport snapshot into the
- * transition overlay, and that overlay is hit-tested: for as long as the
- * transition runs, the page is a picture that swallows every click, while
- * `animation: none` makes it look like nothing is happening at all. Presence
- * arriving after a document switch fires several of these back to back.
- *
- * `pointer-events` covers what is left: named items still put snapshots in the
- * overlay, and those must not intercept clicks meant for the live DOM either,
- * which by then has already moved on to the new state. */
 :root {
   view-transition-name: none;
 }
@@ -560,13 +500,6 @@
   pointer-events: none;
 }
 
-/**
- * A comment thread growing out of the bubble that opened it.
- *
- * Enter only: the panel is unmounted rather than hidden, so there is no leaving
- * state to transition. The origin sits on the right edge because the panel is
- * anchored there, beside its bubble.
- */
 @utility comment-thread-enter {
   opacity: 1;
   transform: scale(1) translateX(0);
@@ -581,7 +514,6 @@
   }
 }
 
-/** A popover unfolding from its trigger in the top-left corner; enter only. */
 @utility popover-enter {
   opacity: 1;
   transform: scale(1);
@@ -596,7 +528,6 @@
   }
 }
 
-/** The user preferences panel inside the profile popover. */
 @utility preferences-panel {
   position: static;
   opacity: 1;
@@ -606,10 +537,6 @@
     transform 160ms var(--emphasized-curve, ease-out),
     display 160ms allow-discrete;
 
-  /* Out of flow while leaving. `allow-discrete` holds `display` at its old
-     value until the fade ends, so an in-flow panel would keep its full height
-     underneath the menu that has already come back — the popover visibly grows
-     to the sum of both for the length of the animation. */
   &[hidden] {
     position: absolute;
     inset-block-start: 0;
@@ -628,8 +555,6 @@
   }
 }
 
-/* A SheetPage pushes in over its Dialog while the sheet's own content drifts the
-   other way, so the change reads as movement rather than a cover sliding over. */
 .sheet-page,
 .dialog-panel > :not(:has(.sheet-page)) {
   transition:
@@ -674,9 +599,6 @@
   backdrop-filter: blur(28px);
 }
 
-/** Grain that sits in front of `backdrop-surface-blur`, so a blurred surface
- * reads as paper rather than glass. Layered above the blur means it must also
- * stay below the surface's content — see `.sidebar`'s z-index on its children. */
 @utility surface-noise {
   content: "";
   position: absolute;
@@ -691,18 +613,13 @@
   }
 }
 
-/* The menu surface follows an explicit theme preference as well as the OS one,
-   so a dark app on a light desktop still gets the dark surface. */
 :root {
   --menu-surface-background: rgb(255 255 255 / 0.6);
   --menu-surface-border: rgb(0 0 0 / 0.08);
-  /* Form controls tint whatever they sit on, so they fit opaque and translucent surfaces alike. */
   --control-fill: rgb(0 0 0 / 0.02);
   --control-border: rgb(0 0 0 / 0.14);
   --control-border-hover: rgb(0 0 0 / 0.24);
-  --menu-surface-shadow:
-    0 4px 16px rgb(15 23 42 / 0.08),
-    0 1px 3px rgb(15 23 42 / 0.08);
+  --menu-surface-shadow: 0 4px 16px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -712,9 +629,7 @@
     --control-fill: rgb(255 255 255 / 0.04);
     --control-border: rgb(255 255 255 / 0.12);
     --control-border-hover: rgb(255 255 255 / 0.2);
-    --menu-surface-shadow:
-      0 4px 16px rgb(0 0 0 / 0.3),
-      0 1px 3px rgb(0 0 0 / 0.3);
+    --menu-surface-shadow: 0 4px 16px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.3);
   }
 }
 
@@ -724,12 +639,9 @@
   --control-fill: rgb(255 255 255 / 0.04);
   --control-border: rgb(255 255 255 / 0.12);
   --control-border-hover: rgb(255 255 255 / 0.2);
-  --menu-surface-shadow:
-    0 4px 16px rgb(0 0 0 / 0.3),
-    0 1px 3px rgb(0 0 0 / 0.3);
+  --menu-surface-shadow: 0 4px 16px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.3);
 }
 
-/* Translucent, blurred panel shared by menus and popovers. */
 @utility surface-menu {
   border: 1px solid var(--menu-surface-border);
   background: var(--menu-surface-background);
@@ -741,7 +653,6 @@
   @apply focus:outline-none focus:ring-2 focus:ring-blue-500;
 }
 
-/* Text inputs, textareas and selects in forms and dialogs. */
 @utility form-control {
   @apply w-full rounded-md border border-(--control-border) bg-(--control-fill) px-3 py-2 text-neutral-900 text-size-medium outline-none transition-[border-color,box-shadow] duration-150;
   @apply placeholder:text-neutral-400 enabled:hover:border-(--control-border-hover);
@@ -763,43 +674,28 @@
 @utility form-hint {
   @apply mt-1.5 text-neutral-500 text-size-small;
 }
-/* An error line inside a form; translucent so it sits well on light and dark. */
 @utility form-error {
   @apply rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-red-600 text-size-small;
 }
 
 @utility clip-right {
-    clip-path: polygon(0 0, calc(100% - 3.75rem) 0, calc(100% - 3.75rem) 100%, 0% 100%);
+  clip-path: polygon(0 0, calc(100% - 3.75rem) 0, calc(100% - 3.75rem) 100%, 0% 100%);
 }
 
 @utility page-spacing {
-    @apply px-3xs print:px-0;
+  @apply px-3xs print:px-0;
 }
 
-/* Responsive type scale.
- *
- * The desktop scale is tuned for a dense, mouse-driven layout read at ~60cm.
- * On a phone held at ~30cm that same scale reads as 2-3px too small across the
- * board, so the lower half of the scale is bumped and its line heights are
- * loosened to keep the ratio. Only the tokens move — every `text-size-*`
- * utility resolves through `var()`, so all consumers scale without a single
- * responsive class.
- *
- * The display sizes (title/display/hero) are deliberately unchanged: they are
- * already large enough on a phone, and growing them costs lines of content.
- *
- * `--text-size-medium` lands on exactly 16px because it is what inputs use;
- * anything smaller makes iOS Safari zoom the viewport on focus. */
 @media (width <= 40rem) {
   :root {
-    --text-size-extra-small: 0.75rem; /* 11px -> 12px */
-    --text-size-small: 0.875rem; /* 12px -> 14px */
-    --text-size-normal: 0.9375rem; /* 13px -> 15px */
-    --text-size-medium: 1rem; /* 14px -> 16px */
-    --text-size-large: 1.125rem; /* 17px -> 18px */
+    --text-size-extra-small: 0.75rem;
+    --text-size-small: 0.875rem;
+    --text-size-normal: 0.9375rem;
+    --text-size-medium: 1rem;
+    --text-size-large: 1.125rem;
 
-    --line-height-small: 1.0625rem; /* 14px -> 17px */
-    --line-height-medium: 1.3125rem; /* 18px -> 21px */
-    --line-height-large: 1.6875rem; /* 25px -> 27px */
+    --line-height-small: 1.0625rem;
+    --line-height-medium: 1.3125rem;
+    --line-height-large: 1.6875rem;
   }
 }

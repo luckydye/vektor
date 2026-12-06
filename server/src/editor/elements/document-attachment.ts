@@ -1,7 +1,3 @@
-// Custom element for internal document attachments.
-// Renders document previews by document type and emits `open-document` from the
-// explicit open button.
-
 import type { WorkflowRunStatus } from "#api/ApiClient.ts";
 import { iconMarkup } from "#components/Icon.tsx";
 import { escapeHtml, sanitizeVektorDocumentPreviewHtml } from "#utils/html.ts";
@@ -48,13 +44,6 @@ function fallbackText(params: {
   return "No document content";
 }
 
-/**
- * A card that is not a document renders a label, never its content: the
- * `content` attribute arrives from stored document HTML, where a custom
- * element keeps its attributes verbatim, so writing it into the shadow root as
- * markup is a stored-XSS sink. Document content goes through `document-view`,
- * which sanitizes.
- */
 function previewHtml(params: {
   status: DocumentPreviewStatus;
   type: DocumentPreviewType | null;
@@ -79,10 +68,6 @@ function shouldRenderDocumentView(params: {
   return true;
 }
 
-/**
- * The card body as sanitized HTML: the document's own content, or the label
- * or workflow summary that stands in for it.
- */
 export function documentBodyHtml(params: {
   status: DocumentPreviewStatus;
   type: DocumentPreviewType | null;
@@ -94,7 +79,6 @@ export function documentBodyHtml(params: {
     : previewHtml(params);
 }
 
-/** The latest run of a workflow document and its output, for its card. */
 export async function fetchWorkflowPreview(
   spaceId: string,
   documentId: string,
@@ -139,7 +123,6 @@ function setDocumentViewHtml(
     });
 }
 
-// Job values may use { type: "text", value } or { type: "file" | "blob", url } envelopes.
 function unwrapOutputValue(value: unknown): string | null {
   if (typeof value === "string") return value;
   if (value && typeof value === "object") {
@@ -256,8 +239,6 @@ function workflowPreviewHtml(state: WorkflowPreviewState | null): string {
   if (status !== "completed") {
     output = `<p class="empty">Latest run is ${escapeHtml(status)}.</p>`;
   } else if (outputHtml) {
-    // A run's `html` output is whatever the workflow produced, so it is
-    // sanitized here the same way `WorkflowView` sanitizes it.
     output = `<div class="content workflow-output-html">${sanitizeVektorDocumentPreviewHtml(outputHtml)}</div>`;
   } else if (tableData) {
     output = renderTablePreview(tableData);

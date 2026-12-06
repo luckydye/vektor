@@ -1,11 +1,5 @@
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
-/**
- * Every timestamp shape the API and DB hand out, as a valid `Date`: epoch
- * seconds and milliseconds are told apart by magnitude, numeric strings
- * included. This module has no localization or frontend dependencies, so it is
- * safe to use from server validation paths.
- */
 export function normalizeTimestamp(value: string | number | Date): Date {
   let parsed: Date;
 
@@ -35,7 +29,6 @@ export function normalizeTimestamp(value: string | number | Date): Date {
   return parsed;
 }
 
-/** Whether a value is a finite, positive duration no longer than `maxDays`. */
 export function isValidPositiveDayDuration(
   value: unknown,
   maxDays = Number.POSITIVE_INFINITY,
@@ -45,7 +38,6 @@ export function isValidPositiveDayDuration(
   );
 }
 
-/** Add a validated positive day duration without mutating the source date. */
 export function addPositiveDays(date: Date, days: number): Date {
   if (!isValidPositiveDayDuration(days)) {
     throw new Error("Days must be a finite positive number");

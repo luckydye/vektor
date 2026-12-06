@@ -3,12 +3,6 @@ import { type DocumentProperties, propertyValueToText } from "#documents/propert
 import { t } from "#utils/lang.ts";
 import { documentTypeIcon } from "./icons.ts";
 
-/**
- * What a document is called in a list.
- *
- * Its own module rather than `properties.ts`, which the server imports and
- * which therefore stays free of the client's i18n.
- */
 export function documentTitle(
   document: {
     properties?: DocumentProperties | null;
@@ -19,7 +13,6 @@ export function documentTitle(
   return title ? propertyValueToText(title) : t("Untitled", lang);
 }
 
-/** A document as a pick of a "document" property, which stores the referenced document's id. */
 export function documentOption(
   document: { id: string; type?: string | null; properties?: DocumentProperties | null },
   lang: string,

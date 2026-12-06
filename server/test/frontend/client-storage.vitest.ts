@@ -6,26 +6,12 @@ import {
   writeStored,
 } from "#utils/clientStorage.ts";
 
-/**
- * The point of this module is that nothing it does can throw. `localStorage` is
- * not merely absent on the server: Safari throws on the property itself when the
- * user blocks storage, and `setItem` throws on a full or read-only store. A
- * remembered preference is never worth a crash, so every failure reads as "not
- * stored".
- */
 
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
 });
 
-/**
- * Break one storage method for the duration of `run`.
- *
- * Restored in a `finally` rather than through `vi.spyOn` + `restoreMocks`, which
- * did not survive across `describe` blocks here and leaked a throwing `getItem`
- * into later tests.
- */
 function withBrokenStorage<T>(
   method: "getItem" | "setItem" | "removeItem",
   run: () => T,
@@ -96,7 +82,6 @@ describe("writeStored", () => {
     };
     writeStored("k", "#3b82f6", text);
 
-    // Unquoted: a key whose format predates JSON must not start being quoted.
     expect(localStorage.getItem("k")).toBe("#3b82f6");
     expect(readStored("k", text)).toBe("#3b82f6");
   });
@@ -135,7 +120,6 @@ describe("storage area", () => {
     expect(sessionStorage.getItem("k")).toBe('"tab-only"');
     expect(localStorage.getItem("k")).toBeNull();
     expect(readStored("k", { area: "session" })).toBe("tab-only");
-    // Same key, different store: the local read must not see it.
     expect(readStored("k")).toBeNull();
   });
 

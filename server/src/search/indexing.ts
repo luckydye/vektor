@@ -1,8 +1,3 @@
-/**
- * What goes into a document's search index — the flattened text and its
- * embedding. The rows are read and written by `#db/space/search.ts`.
- */
-
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import {
@@ -75,17 +70,11 @@ export async function rebuildSearchIndex(s: SpaceStore): Promise<void> {
   }
 }
 
-/**
- * Catch up documents that are unindexed or indexed by an older model. Silent
- * when the embedding runtime is unavailable: search falls back to keywords.
- */
 export async function refreshStaleDocumentIndexes(s: SpaceStore): Promise<void> {
   try {
     const staleIds = await readStaleIndexDocumentIds(s, s.platform.embedder.model);
     for (const documentId of staleIds) {
       await updateDocumentEmbedding(s, documentId);
     }
-  } catch {
-    // Embedding runtime unavailable — skip catch-up indexing.
-  }
+  } catch {}
 }

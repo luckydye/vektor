@@ -184,9 +184,6 @@ export async function deleteExtension(
   return invoke<boolean>(s, "extensions.delete", { id: extensionId });
 }
 
-/**
- * Find an extension that handles a given route path
- */
 export async function findExtensionForRoute(
   s: SpaceStore,
   routePath: string,
@@ -198,17 +195,8 @@ export async function findExtensionForRoute(
   return found ? { ...found, extension: toExtension(found.extension) } : null;
 }
 
-const ALL_EXTENSION_SOURCES: ExtensionSource[] = [
-  "upload",
-  "marketplace",
-  "system",
-];
+const ALL_EXTENSION_SOURCES: ExtensionSource[] = ["upload", "marketplace", "system"];
 
-/**
- * Returns the set of extension sources the server will accept, as configured
- * by the VEKTOR_EXTENSION_ALLOWED_SOURCES environment variable.
- * Defaults to all sources when the variable is unset.
- */
 export function getExtensionSourcePolicy(): ExtensionSource[] {
   const raw = config().EXTENSION_ALLOWED_SOURCES;
   if (!raw) return [...ALL_EXTENSION_SOURCES];

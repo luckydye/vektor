@@ -1,9 +1,3 @@
-/**
- * Sanitized HTML (rendered Markdown, a document preview, a tweet) as layout
- * blocks. The theme carries the stylesheet the same markup gets in the DOM, so
- * painted text matches the live editor that replaces it while editing.
- */
-
 import { type FontFace, fontFaces } from "#canvas/render/fonts.ts";
 import { loadedImage } from "#canvas/render/images.ts";
 import { remembered } from "#canvas/render/lru.ts";
@@ -21,12 +15,10 @@ export interface RichTextTheme {
   size: number;
   lineHeight: number;
   color: string;
-  /** Heading font sizes for h1…h6, in px. */
   headings: readonly number[];
   headingLineHeight: number;
   headingColor: string;
   headingFace: FontFace;
-  /** Vertical margins, in em of the element's own size. */
   blockMargin: number;
   headingMargin: { top: number; bottom: number };
   listIndent: number;
@@ -36,12 +28,9 @@ export interface RichTextTheme {
   codeBackground: string;
   divider: string;
   accent: string;
-  /** `pre-wrap` text: spaces are kept, as in a text shape's editor. */
   preserveWhitespace?: boolean;
-  /** Style overrides for elements carrying a class, e.g. a status pill. */
   classes?: Record<string, Partial<TextStyle>>;
   align?: "start" | "center" | "end";
-  /** Space above a paragraph that follows another block, in em; a blank line in markdown. */
   paragraphGap?: number;
 }
 
@@ -56,9 +45,7 @@ interface BlockContext {
   indent: number;
   quote: boolean;
   preserve: boolean;
-  /** Inside a list item, whose blocks take `itemMargin`. */
   item: boolean;
-  /** Claimed by the first block an `li` produces. */
   marker: TextMarker | null;
 }
 
@@ -160,7 +147,6 @@ export function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] 
     if (tag === "S" || tag === "DEL" || tag === "STRIKE") {
       next.style = { ...next.style, strike: true };
     }
-    // A workflow card's "open output document" button links to that document.
     const documentId = node.getAttribute("data-document-id");
     if (documentId) {
       next.style = { ...next.style, color: theme.link, href: `document:${documentId}` };
@@ -270,7 +256,10 @@ export function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] 
       });
       const pushed = blocks[blocks.length - 1];
       if (theme.paragraphGap && !context.item) {
-        pushed.spacing = { ...pushed.spacing, marginTop: theme.paragraphGap * state.style.size };
+        pushed.spacing = {
+          ...pushed.spacing,
+          marginTop: theme.paragraphGap * state.style.size,
+        };
       }
       return;
     }
@@ -343,7 +332,6 @@ export function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] 
           marker,
         };
         walk(item, itemContext, state);
-        // An item with no text still shows its marker, on an empty line.
         if (itemContext.marker) {
           pushText([], itemContext, {
             size: state.style.size,
@@ -416,14 +404,8 @@ export function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] 
   return blocks;
 }
 
-// Keyed by the HTML string itself, which is the same instance frame to frame,
-// so a hit never rebuilds a key from a long document.
 const layouts = new Map<string, Map<string, TextLayout | null>>();
 
-/**
- * `html` laid out at `width` with the given theme, cached; null until its fonts
- * have loaded, and `invalidate` repaints once they have.
- */
 export function richTextLayout(
   html: string,
   theme: RichTextTheme,
@@ -459,7 +441,6 @@ export function richTextLayout(
       return image ? image.naturalWidth / image.naturalHeight : null;
     },
   });
-  // A few themes and widths per text: painted, measured, resized.
   if (variants.size > 8) variants.clear();
   variants.set(key, layout);
   return layout;

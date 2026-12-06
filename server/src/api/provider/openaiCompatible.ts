@@ -3,27 +3,12 @@ import { resolveProviderUrl } from "./ollama.ts";
 import type { ChatMessage } from "./types.ts";
 import { type PartialToolCall, parseSSE } from "./utils.ts";
 
-/**
- * Providers that speak the OpenAI `/chat/completions` wire format. They share
- * a single streaming implementation and only differ by base URL.
- *
- * - `openai`: https://api.openai.com — OpenAI's first-party API
- * - `openrouter`: https://openrouter.ai
- * - `opencode-zen`: https://opencode.ai/zen — the opencode Zen model gateway
- * - `opencode-go`: https://opencode.ai/docs/go — the opencode Go subscription
- */
 export type OpenAICompatibleProvider = {
   provider: "openai" | "openrouter" | "opencode-zen" | "opencode-go";
   apiKey: string;
   model: string;
 };
 
-/**
- * This table *is* the allow-list for the configured API key, which rides along as
- * a bearer token: the provider is a closed union and nothing user-supplied enters
- * the URL, so there is no SSRF surface to guard. Adding a configurable base URL
- * means routing these through an egress policy and keeping the key off it.
- */
 const CHAT_COMPLETIONS_URLS: Record<OpenAICompatibleProvider["provider"], string> = {
   openai: "https://api.openai.com/v1/chat/completions",
   openrouter: "https://openrouter.ai/api/v1/chat/completions",
@@ -37,10 +22,6 @@ export function getOpenAICompatibleChatCompletionsUrl(
   return CHAT_COMPLETIONS_URLS[provider.provider];
 }
 
-/**
- * OpenCode Go routes and caches by conversation, and rejects requests without
- * a stable session ID. Other providers never see the header.
- */
 export function getOpenCodeSessionHeaders(
   provider: string,
   sessionId: string | undefined,
@@ -63,7 +44,6 @@ export function getOpenAICompatibleHeaders(
   };
 }
 
-/** Converts stored chat history to the OpenAI Responses API input shape. */
 export function toOpenAIResponsesInput(messages: ChatMessage[]): unknown[] {
   const input: unknown[] = [];
 
@@ -127,13 +107,11 @@ function toOpenAIResponsesTools(tools: unknown[]): unknown[] {
       name: functionTool.function.name,
       description: functionTool.function.description,
       parameters: functionTool.function.parameters,
-      // The Responses API defaults to strict, which treats every property as required.
       strict: false,
     };
   });
 }
 
-/** Removes Vektor-only fields and emits OpenAI's multimodal message format. */
 export function toOpenAICompatibleMessages(
   messages: ChatMessage[],
 ): Array<Record<string, unknown>> {
@@ -154,7 +132,6 @@ export function toOpenAICompatibleMessages(
 
 export async function callOpenAICompatible(options: {
   provider: OpenAICompatibleProvider;
-  /** Identifies the conversation to providers that route by it. */
   sessionId?: string;
   messages: ChatMessage[];
   tools: unknown[];
@@ -243,21 +220,13 @@ export async function callOpenAICompatible(options: {
   };
 }
 
-/**
- * Calls a model through the OpenAI Responses API: Zen's GPT models, and the
- * model APIs extension integrations provide.
- */
 export async function callOpenAIResponses(options: {
-  /** Integration URLs come from space-installed manifests, so never a bare `fetch`. */
   fetch: SafeFetch;
-  /** Names the provider in errors. */
   label: string;
   url: string;
   apiKey: string;
   model: string;
-  /** Identifies the conversation to providers that route by it. */
   sessionId?: string;
-  /** False keeps the provider from retaining the conversation. */
   store?: false;
   messages: ChatMessage[];
   tools: unknown[];
@@ -281,7 +250,6 @@ export async function callOpenAIResponses(options: {
         ...(options.store === false ? { store: false } : {}),
       }),
       signal: options.signal,
-      // Following a redirect would re-send the bearer token wherever it points.
       redirect: "manual",
     },
     resolveProviderUrl,
@@ -292,8 +260,6 @@ export async function callOpenAIResponses(options: {
   }
 
   let content = "";
-  // Collected per item: with `store: false` the ChatGPT backend sends an empty
-  // `output` on `response.completed`.
   const output: Array<Record<string, unknown>> = [];
   for await (const chunk of parseSSE(response.body)) {
     if (chunk.type === "response.output_text.delta" && typeof chunk.delta === "string") {

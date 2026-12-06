@@ -1,12 +1,3 @@
-/**
- * The one JS side of the vektor-core addon.
- *
- * Data-layer modules call `invoke`; the addon owns every space query and write.
- * Results are JSON, so timestamps are revived here once instead of at each call
- * site. `Date` arguments are sent as Unix seconds, matching the core's stored
- * timestamps.
- */
-
 import { config } from "#config";
 import { CorePlatform } from "#core/native/addon.ts";
 import type {
@@ -44,7 +35,6 @@ export interface CoreChangeEvent {
 
 let changeHandler: ((event: CoreChangeEvent) => void) | undefined;
 
-/** The consumer maps core changes onto realtime topics and after-commit work. */
 export function setCoreChangeHandler(handler: (event: CoreChangeEvent) => void): void {
   changeHandler = handler;
 }
@@ -67,9 +57,7 @@ export function corePlatform(): Promise<CorePlatformHandle> {
       try {
         const embedding = await getNativeEmbedding();
         onEmbed = (texts) => embedding.embed(texts) as Promise<number[][]>;
-      } catch {
-        // Search ranks by keywords without an embedding runtime.
-      }
+      } catch {}
       return CorePlatform.open(onChanges, platformOptions(), onEmbed);
     })().catch((error: unknown) => {
       platformLoading = undefined;
@@ -79,15 +67,12 @@ export function corePlatform(): Promise<CorePlatformHandle> {
   return loading;
 }
 
-/** Release the addon's JS callbacks while the JS environment is still alive. */
 export async function shutdownCore(): Promise<void> {
   if (!platformLoading) return;
   try {
     const platform = await platformLoading;
     platform.shutdown();
-  } catch {
-    // A platform that failed to open has nothing to release.
-  }
+  } catch {}
 }
 
 function encodeValue(value: unknown): unknown {
@@ -119,7 +104,6 @@ export function reviveTimestamps(value: unknown): unknown {
   return out;
 }
 
-/** The core handle for one space, bound to the acting user when there is one. */
 export interface CoreCreatedSpace {
   id: string;
   name: string;
@@ -130,7 +114,6 @@ export interface CoreCreatedSpace {
   updatedAt: number;
 }
 
-/** Create a space through the core, including its metadata, preferences and owner grant. */
 export async function createCoreSpace(input: {
   spaceId: string;
   name: string;
@@ -155,7 +138,6 @@ export async function createCoreSpace(input: {
 
 export type CoreSpaceTarget = string | SpaceStore;
 
-/** The core handle for one space, using the platform's indexed location when given a store. */
 export async function coreSpace(
   target: CoreSpaceTarget,
   actor?: CoreActor,
@@ -164,8 +146,6 @@ export async function coreSpace(
   const actorJson = actor ? JSON.stringify(actor) : undefined;
   if (typeof target === "string") return platform.space(target, actorJson);
 
-  // The indexed location lives in the auth database, which a TS transaction
-  // must not await. Local spaces resolve through the core's own locator.
   if (isInTransaction()) return platform.space(target.spaceId, actorJson);
 
   const location = await target.platform.spaceDatabase.coreLocation?.(target.spaceId);
@@ -174,10 +154,6 @@ export async function coreSpace(
     : platform.space(target.spaceId, actorJson);
 }
 
-/**
- * Run one domain call. `method` is `"<facade>.<verb>"`; `args` matches the core
- * handle method's parameters, camelCase.
- */
 function encode(args: Record<string, unknown>): string {
   return JSON.stringify(encodeValue(args));
 }
@@ -193,11 +169,6 @@ export async function invoke<T = unknown>(
   return JSON.parse(raw) as T;
 }
 
-/**
- * One core transaction around several calls. Use this where a data-layer
- * function used to compose several statements under `s.tx`; a lone call already
- * opens its own transaction inside the core.
- */
 export async function coreTx<T>(
   target: CoreSpaceTarget,
   actor: CoreActor | undefined,

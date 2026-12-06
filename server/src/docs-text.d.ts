@@ -1,5 +1,3 @@
-// `with { type: "text" }` imports of the docs files type as plain strings,
-// matching what Bun actually loads at runtime.
 declare module "#docs/api.md" {
   const content: string;
   // biome-ignore lint/style/noDefaultExport: matches the runtime module shape

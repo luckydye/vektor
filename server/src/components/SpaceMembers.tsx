@@ -38,7 +38,6 @@ import { useToast } from "#composeables/useToast.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { Icon } from "./Icon.tsx";
 
-/** Scope select values that carry the id of the resource a grant lands on. */
 const CATEGORY_SCOPE_PREFIX = "category:";
 const DOCUMENT_SCOPE_PREFIX = "document:";
 
@@ -79,7 +78,6 @@ function isScopedGrant(grant: PermissionEntry): boolean {
   return ["document", "document_tree"].includes(grant.permission.resourceType ?? "");
 }
 
-/** Owner is only grantable on the space, so only a space grant may offer it. */
 function isSpaceGrant(grant: PermissionEntry): boolean {
   const { resourceType } = grant.permission;
   return !resourceType || resourceType === "space";
@@ -129,12 +127,6 @@ export function SpaceMembers() {
   const [tokenCopied, setTokenCopied] = createSignal(false);
   let nextInviteRowId = 0;
 
-  /**
-   * Titles for the documents that have a scoped grant, and only those. A space
-   * can hold tens of thousands of documents; paging through all of them to
-   * label a handful of grants (and to fill a scope picker) costs megabytes per
-   * refresh. Sharing one document is done from that document's share popover.
-   */
   async function fetchGrantedDocuments(
     spaceId: string,
     grants: PermissionEntry[],
@@ -179,11 +171,6 @@ export function SpaceMembers() {
     }
   }
 
-  /**
-   * Tokens are ACL rows, but they are read from their own endpoint rather than
-   * the permission listing: that is where a token's name, expiry and last use
-   * live, and a feature-scoped token has no role grant to list.
-   */
   async function fetchAccessTokens() {
     const spaceId = currentSpace()?.id;
     if (!spaceId) return;
@@ -293,7 +280,6 @@ export function SpaceMembers() {
       ),
   );
 
-  /** Members already granted access, and people picked in another row, are out. */
   function personOptions(row: InviteRow): FilterSelectOption[] {
     const members = existingMemberIds();
     const takenEmails = new Set(
@@ -314,7 +300,6 @@ export function SpaceMembers() {
       }));
   }
 
-  /** Apps whose extension is enabled and that hold no grant yet. */
   const appOptions = createMemo<FilterSelectOption[]>(() => {
     const enabled = new Set(
       extensions()
@@ -352,15 +337,10 @@ export function SpaceMembers() {
     return appOfPrincipal(perm.permission.userId) ? "App" : "User";
   }
 
-  /** The role a user holds today, for comparing a token against its issuer. */
   function roleOfUser(userId: string): string | undefined {
     return memberAccess().find((member) => member.key === `user:${userId}`)?.highestRole;
   }
 
-  /**
-   * Who delegated this token — and, when their role has since dropped below what
-   * the token was granted, what it is actually limited to now.
-   */
   function tokenIssuerLabel(token: AccessToken): string {
     const issuerId = token.createdBy;
     if (!issuerId) return "Issuer unknown";
@@ -376,11 +356,8 @@ export function SpaceMembers() {
     return `Issued by ${name}`;
   }
 
-  // Space-wide membership and group grants are owner-only on the API, so a
-  // non-owner is offered neither.
   const userIsOwner = createMemo(() => isOwner(currentSpace()?.userRole));
 
-  /** Space-wide is the only scope that needs no id, so it is the only default. */
   function defaultScope() {
     return userIsOwner() ? "space" : "";
   }
@@ -414,7 +391,6 @@ export function SpaceMembers() {
     });
   }
 
-  /** Turns an invite row's scope into the resource its grant is written to. */
   function grantTarget(row: InviteRow) {
     const value = row.scope;
     if (value.startsWith(CATEGORY_SCOPE_PREFIX)) {
@@ -434,7 +410,6 @@ export function SpaceMembers() {
     return {};
   }
 
-  /** Access tokens use the same space/category/document scope picker as members. */
   function tokenTarget(row: InviteRow, spaceId: string) {
     const target = grantTarget(row);
     return {
@@ -455,8 +430,6 @@ export function SpaceMembers() {
     for (const perm of rolePermissions()) {
       const memberId = perm.permission.userId || perm.permission.groupId;
       if (!memberId) continue;
-      // Tokens are grants too, but they are listed from the token endpoint
-      // below, which knows their name and whether they still work.
       if (perm.permission.kind) continue;
 
       const key = `${perm.permission.userId ? "user" : "group"}:${memberId}`;
@@ -672,7 +645,6 @@ export function SpaceMembers() {
 
     setRevokingScopedGrants(member.key);
     try {
-      // Sequential, so each revoke runs its own ownership checks without contending.
       for (const grant of grants) await revokeGrant(spaceId, grant);
     } catch (err) {
       useToast().error(err instanceof Error ? err.message : "Failed to revoke grants");
@@ -733,7 +705,6 @@ export function SpaceMembers() {
     const currentUserPerm = currentUserSpacePermission();
     if (!currentUserPerm) return false;
 
-    // Owners may edit anyone else's membership.
     return isOwner(currentUserPerm.permission.permission);
   }
 
@@ -755,7 +726,6 @@ export function SpaceMembers() {
     const currentUserPerm = currentUserSpacePermission();
     if (!currentUserPerm) return false;
 
-    // Owners may remove anyone ranked strictly below them — never another owner.
     const currentUserRole = currentUserPerm.permission.permission;
     return (
       isOwner(currentUserRole) &&
@@ -856,141 +826,7 @@ export function SpaceMembers() {
   return (
     <>
       <div class="flex flex-col gap-6">
-        {/*
-          <div class="rounded-lg border border-neutral-200 bg-background p-3">
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleCreateToken();
-              }}
-              class="space-y-3"
-            >
-              <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <label
-                    for="token-name"
-                    class="mb-1 block font-medium text-neutral-700 text-size-small"
-                  >
-                    Name
-                  </label>
-                  <input
-                    id="token-name"
-                    value={newTokenName()}
-                    onInput={(e) => setNewTokenName(e.currentTarget.value)}
-                    type="text"
-                    required
-                    placeholder="e.g. CI Deploy Token"
-                    class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium"
-                  />
-                </div>
-                <div>
-                  <label
-                    for="token-permission"
-                    class="mb-1 block font-medium text-neutral-700 text-size-small"
-                  >
-                    Permission
-                  </label>
-                  <select
-                    id="token-permission"
-                    value={newTokenPermission()}
-                    onChange={(e) => setNewTokenPermission(e.currentTarget.value)}
-                    class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium"
-                  >
-                    <option value={Permission.VIEWER}>Viewer</option>
-                    <option value={Permission.EDITOR}>Editor</option>
-                    <option value="extensions">Extensions (install/update)</option>
-                  </select>
-                </div>
-                <Show
-                  when={newTokenPermission() !== "extensions"}
-                  fallback={
-                    <div class="self-center text-neutral-500 text-size-small md:col-span-2">
-                      Grants space-wide permission to install and update extensions. No
-                      resource needed.
-                    </div>
-                  }
-                >
-                  <div>
-                    <label
-                      for="token-resource-type"
-                      class="mb-1 block font-medium text-neutral-700 text-size-small"
-                    >
-                      Resource Type
-                    </label>
-                    <select
-                      id="token-resource-type"
-                      value={newTokenResourceType()}
-                      onChange={(e) => setNewTokenResourceType(e.currentTarget.value)}
-                      class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium"
-                    >
-                      <option value="space">Space</option>
-                      <option value="document">Document</option>
-                      <option value="extension">Extension</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      for="token-resource-id"
-                      class="mb-1 block font-medium text-neutral-700 text-size-small"
-                    >
-                      Resource ID
-                      <Show when={newTokenResourceType() === "space"}>
-                        <span class="font-normal text-neutral-400">
-                          (space ID auto-filled)
-                        </span>
-                      </Show>
-                    </label>
-                    <input
-                      id="token-resource-id"
-                      value={newTokenResourceId()}
-                      onInput={(e) => setNewTokenResourceId(e.currentTarget.value)}
-                      type="text"
-                      required
-                      disabled={newTokenResourceType() === "space"}
-                      class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium disabled:bg-neutral-100 disabled:text-neutral-400"
-                    />
-                  </div>
-                </Show>
-                <div>
-                  <label
-                    for="token-expires"
-                    class="mb-1 block font-medium text-neutral-700 text-size-small"
-                  >
-                    Expires in days{" "}
-                    <span class="font-normal text-neutral-400">(optional)</span>
-                  </label>
-                  <input
-                    id="token-expires"
-                    value={newTokenExpiresInDays() ?? ""}
-                    onInput={(e) =>
-                      setNewTokenExpiresInDays(
-                        e.currentTarget.value ? Number(e.currentTarget.value) : null,
-                      )
-                    }
-                    type="number"
-                    min="1"
-                    placeholder="Never"
-                    class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium"
-                  />
-                </div>
-              </div>
-              <div class="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCreatingToken(false)}
-                  class="px-3 py-1.5 text-neutral-600 text-size-medium hover:text-neutral-800"
-                >
-                  Cancel
-                </button>
-                <Button
-                  type="submit"
-                  disabled={isSubmittingToken()}
-                  text={isSubmittingToken() ? "Creating..." : "Create Token"}
-                />
-              </div>
-            </form>
-          </div>
-        */}
+        {}
 
         <Show when={createdToken()}>
           {(created) => (
@@ -1510,7 +1346,7 @@ export function SpaceMembers() {
                               <span class="font-medium text-neutral-900">
                                 {token.name}
                               </span>
-                              {/* Active is the default, so only say what is wrong. */}
+                              {}
                               <Show when={tokenStatus(token) !== "Active"}>
                                 <span
                                   class={`rounded-sm px-1.5 py-0.5 text-size-small ${tokenStatusClass(tokenStatus(token))}`}

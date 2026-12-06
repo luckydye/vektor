@@ -23,7 +23,6 @@ export function SpaceSettings() {
   const { currentSpace } = useSpace();
   const isOwner = createMemo(() => currentSpace()?.userRole === Permission.OWNER);
   const runners = useRunners(isOwner);
-  // From the router, so a jump into settings while already here switches tabs.
   const location = useLocation();
   const navigate = useNavigate();
   const target = createMemo(() => resolveSpaceSettingsHash(location.hash));
@@ -33,8 +32,6 @@ export function SpaceSettings() {
       tabs={SPACE_SETTINGS_TABS}
       activeTab={target().tab}
       activeSection={target().section}
-      // `location.pathname` already carries the router base, so it is not resolved
-      // against it again.
       onTabChange={(id) =>
         navigate(`${location.pathname}${location.search}#${id}`, { resolve: false })
       }

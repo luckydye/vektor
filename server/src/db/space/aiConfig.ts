@@ -1,6 +1,5 @@
 import type { InstanceAIProvider } from "#api/provider/types.ts";
 
-/** Provider credentials are supplied once by the instance operator. */
 export function getAIProvider(): InstanceAIProvider {
   const provider = process.env.VEKTOR_AI_PROVIDER?.trim();
   const model = process.env.VEKTOR_AI_MODEL?.trim();
@@ -26,7 +25,6 @@ export function getAIProvider(): InstanceAIProvider {
   throw new Error(`Unknown VEKTOR_AI_PROVIDER: ${provider}`);
 }
 
-/** A missing cap means unlimited (`null`): estimated tokens per space per week. */
 export function maxWeeklyAITokens(): number | null {
   const raw = process.env.VEKTOR_AI_WEEKLY_MAX_TOKENS;
   if (raw === undefined || raw === "") return null;

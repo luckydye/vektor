@@ -6,19 +6,11 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 const FORM_ID = "delete-space-form";
 
 interface Props {
-  /** The space awaiting deletion, or null while the dialog is closed. */
   space?: { id: string; name: string; slug: string } | null;
   onCancel?: () => void;
-  // Awaited: a rejection has to keep the dialog open and land in the error line,
-  // since the card behind it is already gone from the caller's point of view.
   onConfirm?: (spaceId: string) => void | Promise<void>;
 }
 
-/**
- * Shared by the space's own settings and the spaces overview, where an instance
- * admin can delete a space they never opened. The slug has to be typed out
- * either way: nothing in the app brings the space back.
- */
 export function DeleteSpaceDialog(props: Props) {
   const t = useTranslation();
 
@@ -26,8 +18,6 @@ export function DeleteSpaceDialog(props: Props) {
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal("");
 
-  // A different space in the same dialog starts over, so what was typed for the
-  // last one can never confirm this one.
   createEffect(
     on(
       () => props.space?.id,

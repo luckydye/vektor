@@ -11,7 +11,6 @@ export type EditOperation =
 
 export type JsonPathSegment = string | number;
 
-/** Parses a simplified jq path like `.a.b[0]["weird key"]` into segments. */
 export function parseJsonPath(path: string): JsonPathSegment[] | null {
   if (!path.startsWith(".") && !path.startsWith("[")) return null;
   const segments: JsonPathSegment[] = [];
@@ -29,7 +28,6 @@ export function parseJsonPath(path: string): JsonPathSegment[] | null {
   return segments.length > 0 ? segments : null;
 }
 
-/** Walks to the parent of the final segment. Returns null if the path doesn't resolve. */
 function resolveJsonParent(
   root: unknown,
   segments: JsonPathSegment[],
@@ -40,8 +38,6 @@ function resolveJsonParent(
     if (Array.isArray(current) && typeof segment === "number") {
       current = current[segment];
     } else if (current && typeof current === "object" && !Array.isArray(current)) {
-      // Own properties only: an inherited key is not part of this document, and
-      // following one leads onto the shared prototype chain.
       if (!Object.hasOwn(current, String(segment))) return null;
       current = (current as Record<string, unknown>)[String(segment)];
     } else {
@@ -58,7 +54,6 @@ function resolveJsonParent(
   return null;
 }
 
-/** Parses a 1-based line reference (`5`, `$` for the line after the last). */
 function parseLineRef(ref: string, lineCount: number): number | null {
   if (ref === "$") return lineCount;
   if (!/^\d+$/.test(ref)) return null;
@@ -66,7 +61,6 @@ function parseLineRef(ref: string, lineCount: number): number | null {
   return line >= 1 && line <= lineCount ? line : null;
 }
 
-/** Parses `<start>[:<end>]` into a 1-based inclusive range. */
 function parseLineRange(
   ref: string,
   lineCount: number,
@@ -116,8 +110,6 @@ function applyJsonOperation(
         throw new Error(`index out of bounds at '${operation.path}'`);
       }
       parent.splice(key, 1);
-      // `in` would also see inherited keys, so a polluted prototype could make
-      // an absent key look present (and deleting it would be a no-op).
     } else if (Object.hasOwn(parent, String(key))) {
       delete parent[String(key)];
     } else {
@@ -137,11 +129,6 @@ function applyJsonOperation(
   target.push(operation.value);
 }
 
-/**
- * Applies edit operations to document content. Line operations treat the
- * content as plain text/HTML; json operations require the content to be valid
- * JSON. Throws an Error with a user-facing message on invalid operations.
- */
 export function applyEditOperations(
   content: string,
   operations: EditOperation[],
@@ -208,7 +195,6 @@ export function applyEditOperations(
   return current;
 }
 
-/** Validates a request payload into edit operations. Throws on malformed input. */
 export function parseEditOperations(raw: unknown): EditOperation[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new Error("operations must be a non-empty array");

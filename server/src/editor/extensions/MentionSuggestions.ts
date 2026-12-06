@@ -24,11 +24,9 @@ type MentionItem = {
 type MentionProps = SuggestionProps<MentionItem>;
 
 export interface MentionOptions extends MentionNodeOptions {
-  /** Narrows the node's config to the items this popup produces. */
   suggestion: SuggestionConfig<MentionItem>;
   spaceId: string;
   documentId: string | undefined;
-  /** Emit `@[title](doc:id)` instead of a navigable document URL. */
   inlineDocumentReferences: boolean;
 }
 
@@ -40,8 +38,6 @@ type EditorMentionState = {
   cachedDocs: DocumentWithProperties[] | null;
 };
 
-// Keyed by editor instance so each editor has its own config + cache.
-// Using `object` because the Editor type isn't importable without a side-effectful import.
 const editorState = new WeakMap<object, EditorMentionState>();
 const openSuggestionEditors = new WeakSet<object>();
 
@@ -366,10 +362,6 @@ export const MentionSuggestions = Mentions.extend<MentionOptions>({
   },
 
   addProseMirrorPlugins() {
-    // Register config for this editor so the items function can read it reliably.
-    // We do this here because `this.options` in addProseMirrorPlugins reflects the
-    // actual configured values (spaceId, documentId), whereas accessing options from
-    // inside the items closure via extensionManager is unreliable in TipTap 3.x.
     if (this.editor) {
       editorState.set(this.editor, {
         spaceId: this.options.spaceId,

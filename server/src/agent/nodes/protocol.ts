@@ -1,16 +1,5 @@
-/**
- * Frames between the server and a node (`vektor agent serve`): one JSON object
- * per WebSocket message. The node dials in, so it needs no inbound port.
- *
- * A node is a runner (docs/runners.md): `run` carries the same requests
- * an HTTP runner gets, and a run's calls, its result included, go to the
- * server over HTTP as any runner's do. `cancel` is a node's shortcut for a run
- * the server gave up on. Screens, a session's live display, are a node's own.
- */
-
 import type { RunnerRequest } from "#runners/contract.ts";
 
-/** How often each side pings, and how long silence may last before the node is offline. */
 export const NODE_PING_INTERVAL_MS = 15_000;
 export const NODE_OFFLINE_AFTER_MS = 45_000;
 
@@ -19,17 +8,14 @@ export type NodeHelloFrame = {
   name: string;
   os: string;
   workdir: string;
-  /** Its agents, in order of preference; the first runs a session that names none. */
   adapters: string[];
   maxSessions: number;
-  /** Runs jobs for anyone in the space, not only for its own user. */
   shared: boolean;
 };
 
 export type ServerToNodeFrame =
   | { type: "run"; request: RunnerRequest }
   | { type: "cancel"; runId: string }
-  /** A viewer opened the session's screen; its media comes back as binary messages tagged with `screenId`. */
   | { type: "screen.open"; sessionId: string; screenId: string }
   | { type: "screen.input"; screenId: string; events: ScreenInputEvent[] }
   | { type: "screen.close"; screenId: string }
@@ -37,15 +23,10 @@ export type ServerToNodeFrame =
 
 export type NodeToServerFrame =
   | NodeHelloFrame
-  /** The session's environment has a screen that viewers can open. */
   | { type: "screen"; sessionId: string }
   | { type: "screen.end"; screenId: string; error?: string }
   | { type: "ping" };
 
-/**
- * Input for a screen, one JSON line each on the manager's `input`: pixel
- * coordinates, Linux evdev key and button codes.
- */
 export type ScreenInputEvent =
   | { move: { x: number; y: number } }
   | { button: { button: number; down: boolean } }
@@ -67,7 +48,6 @@ export function isScreenInputEvent(value: unknown): value is ScreenInputEvent {
   return false;
 }
 
-/** A binary message carries one screen's media: `[id length:u8][screenId][bytes]`. */
 export function encodeScreenMedia(
   screenId: string,
   bytes: Uint8Array,
@@ -98,13 +78,10 @@ export function parseFrame<T extends { type: string }>(raw: string): T | null {
     ) {
       return frame as T;
     }
-  } catch {
-    // A malformed frame is dropped like any other noise on the socket.
-  }
+  } catch {}
   return null;
 }
 
-/** A node as the settings show it. */
 export type NodeSummary = {
   name: string;
   os: string;

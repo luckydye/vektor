@@ -48,12 +48,6 @@ export async function listComments(
   return rows.map(toComment);
 }
 
-/**
- * @param resource Confine the lookup to one resource. A comment id alone says
- *   nothing about which document the comment hangs off, so a caller that
- *   authorized against a document must scope the read to it — otherwise the
- *   authorized resource and the acted-on one are free to differ.
- */
 export async function getComment(
   s: SpaceStore,
   commentId: string,

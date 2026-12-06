@@ -1,13 +1,3 @@
-/**
- * Access tokens. A token is an `acl` row that carries a credential: same table,
- * same resolution, plus the columns needed to authenticate it. So a token is
- * scoped to exactly one resource — two scopes means two tokens — and deleting it
- * takes its grant with it rather than leaving one behind.
- *
- * What the row grants is a ceiling, not authority: resolution caps it at what
- * `createdBy` can still do (see `capRowsToIssuer`).
- */
-
 import { resolveIdentity } from "#acl/identity.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { hasPermission } from "#acl/store.ts";
@@ -17,7 +7,6 @@ import type { AccessToken } from "#db/schema/space.ts";
 import type { Platform } from "#platform/platform.ts";
 import { listUserSpaces } from "./spaces.ts";
 
-/** Ten years: long enough for any standing credential, short enough to expire. */
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
 
 interface CreateAccessTokenOptions {
@@ -29,7 +18,6 @@ interface CreateAccessTokenOptions {
   createdBy: string;
 }
 
-/** What a token is scoped to, as the API reports it. */
 interface TokenResource {
   resourceType: string;
   resourceId: string;
@@ -39,7 +27,6 @@ interface TokenResource {
   updatedAt: Date;
 }
 
-/** Token metadata as the API reports it, without the secret. */
 interface AccessTokenSummary {
   id: string;
   name: string | null;
@@ -50,7 +37,6 @@ interface AccessTokenSummary {
   revokedAt: Date | null;
 }
 
-/** A token as its issuer sees it: which space it opens, and what it grants there. */
 export interface PersonalAccessToken extends AccessTokenSummary {
   spaceId: string;
   spaceName: string;
@@ -62,7 +48,6 @@ export interface ValidateTokenResult {
   tokenId: string;
 }
 
-/** A core `acl` row: Unix seconds, and the credential verifier included. */
 type CoreAclRow = {
   resourceType: string;
   resourceId: string;
@@ -137,21 +122,6 @@ function toAccessToken(row: CoreAclRow): AccessToken {
   };
 }
 
-/**
- * Mint a token scoped to one resource. The secret is returned once and only its
- * hash is stored.
- *
- * @example
- * ```ts
- * const { token, id } = await createAccessToken(store, {
- *   name: "CI/CD Pipeline",
- *   resourceType: ResourceType.DOCUMENT,
- *   resourceId: "doc456",
- *   permission: "editor",
- *   createdBy: "user789",
- * });
- * ```
- */
 export async function createAccessToken(
   s: SpaceStore,
   options: CreateAccessTokenOptions,
@@ -170,10 +140,6 @@ export async function createAccessToken(
   );
 }
 
-/**
- * The resource a token is scoped to, at the level it was granted. That level is
- * a ceiling, so this can read higher than the token's effective authority.
- */
 export async function listTokenResources(
   s: SpaceStore,
   tokenId: string,
@@ -186,15 +152,6 @@ export async function listTokenResources(
   return rows.map(toTokenResource);
 }
 
-/**
- * Validate an access token and return its details
- * Returns null if token is invalid, revoked, or expired
- *
- * @example
- * ```ts
- * const result = await validateAccessToken(store, "at_abc123...");
- * ```
- */
 export async function validateAccessToken(
   s: SpaceStore,
   token: string,
@@ -209,10 +166,6 @@ export async function validateAccessToken(
     throw new Error("Validated access token has no issuer");
   }
 
-  // Access tokens are delegations made by a space member, not independent
-  // service accounts. If the creator no longer belongs to the space, revoke
-  // the credential permanently so re-adding the user cannot revive a secret
-  // that remained on an offboarded user's machine.
   const creatorStillBelongsToSpace = await hasPermission(
     s.platform,
     s.spaceId,
@@ -232,15 +185,6 @@ export async function validateAccessToken(
   return { token: toAccessToken(result.token), tokenId: result.tokenId };
 }
 
-/**
- * Revoke an access token (soft delete)
- * The row and its grant stay; the secret stops authenticating.
- *
- * @example
- * ```ts
- * await revokeAccessToken(store, "token_abc123");
- * ```
- */
 export async function revokeAccessToken(
   s: SpaceStore,
   tokenId: string,
@@ -254,19 +198,11 @@ export async function revokeAccessToken(
   );
 }
 
-/**
- * List all access tokens for a space
- * Returns tokens without the actual token value (only metadata)
- */
 export async function listAccessTokens(s: SpaceStore): Promise<AccessTokenSummary[]> {
   const rows = await invoke<CoreAccessTokenSummary[]>(s, "access.tokens");
   return rows.map(toSummary);
 }
 
-/**
- * Get a single access token by ID
- * Returns token metadata without the actual token value
- */
 export async function getAccessToken(
   s: SpaceStore,
   tokenId: string,
@@ -277,11 +213,6 @@ export async function getAccessToken(
   return row ? toSummary(row) : null;
 }
 
-/**
- * Whether a credential holds a grant under this id. Any kind of credential, and
- * revoked ones included: the question is what the principal is, not what it may
- * currently do — asked to tell a caller apart, never to decide access.
- */
 export async function hasCredentialGrant(
   s: SpaceStore,
   principalId: string,
@@ -289,10 +220,6 @@ export async function hasCredentialGrant(
   return invoke<boolean>(s, "access.hasCredentialGrant", { principalId });
 }
 
-/**
- * The tokens this user minted in this space. Tokens issued by anyone else stay
- * out: this is the issuer's own listing, not the space's.
- */
 async function listAccessTokensCreatedBy(
   s: SpaceStore,
   userId: string,
@@ -303,11 +230,6 @@ async function listAccessTokensCreatedBy(
   return rows.map(toSummary);
 }
 
-/**
- * Every token this user issued, across the spaces they still belong to. A token
- * in a space they have left is left out — it no longer authenticates anyway,
- * since resolution caps it at what its issuer can still do.
- */
 export async function listPersonalAccessTokens(
   platform: Platform,
   userId: string,
@@ -329,10 +251,6 @@ export async function listPersonalAccessTokens(
   return tokens.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
-/**
- * Whether this space holds a token this user issued. False for someone else's
- * token too: the caller may only reach its own.
- */
 export async function isPersonalToken(
   s: SpaceStore,
   userId: string,
@@ -341,15 +259,6 @@ export async function isPersonalToken(
   return (await getAccessToken(s, tokenId))?.createdBy === userId;
 }
 
-/**
- * Delete an access token permanently. The row is the token, so its grant goes
- * with it — there is nothing left to reference it.
- *
- * @example
- * ```ts
- * await deleteAccessToken(store, "token_abc123");
- * ```
- */
 export async function deleteAccessToken(
   s: SpaceStore,
   tokenId: string,

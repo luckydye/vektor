@@ -22,14 +22,12 @@ export const generateImageTool = {
   },
 };
 
-/** Where the model API lives and who pays: the ChatGPT integration's provider. */
 export type ImageGenerationProvider = {
   url: string;
   model: string;
   accessToken: () => Promise<string>;
 };
 
-/** Runs the Responses API's built-in `image_generation` tool and returns the PNG as base64. */
 export async function generateImage(
   provider: ImageGenerationProvider,
   args: Record<string, unknown>,
@@ -58,7 +56,6 @@ export async function generateImage(
       store: false,
     }),
     signal,
-    // Following a redirect would re-send the bearer token wherever it points.
     redirect: "manual",
   });
   if (!response.ok || !response.body) {

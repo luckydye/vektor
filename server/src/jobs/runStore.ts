@@ -10,7 +10,6 @@ export type RunStatus = "pending" | "running" | "completed" | "failed" | "cancel
 export type RunState = {
   status: RunStatus;
   spaceId: string;
-  /** Parent workflow document id. */
   documentId: string;
   initiatedByUserId: string | null;
   sourceExtensionId: string | null;
@@ -39,15 +38,10 @@ function toRunState(run: CoreRunState, spaceId: string): RunState {
   };
 }
 
-/**
- * Active executions only. Persisted workflow runs are hidden, readonly child
- * documents of their workflow document, not rows in a dedicated run table.
- */
 export const activeRuns = new Map<string, RunState>();
 
 const settledRuns = new EventTarget();
 
-/** Resolves once the run is no longer active, or after `timeoutMs`. */
 export function waitForRunSettled(runId: string, timeoutMs: number): Promise<void> {
   if (!activeRuns.has(runId)) return Promise.resolve();
   return new Promise((resolve) => {
@@ -191,7 +185,6 @@ export async function createRun(
   return runId;
 }
 
-/** Synchronous read of an active run, used exclusively by the executor. */
 export function getRun(runId: string): RunState | undefined {
   return activeRuns.get(runId);
 }
@@ -225,7 +218,6 @@ export function setRunError(platform: Platform, runId: string, error: string): v
   emitRunChanged(runId, run);
 }
 
-/** Buffer a log line; the core flushes them by count, by interval, and on finish. */
 export function appendRunLog(
   platform: Platform,
   runId: string,
@@ -261,7 +253,6 @@ export async function writeRunResult(
   }
 }
 
-/** Wait until every buffered log line is in the run's series. */
 export async function drainRunLogs(platform: Platform, runId: string): Promise<void> {
   const run = activeRuns.get(runId);
   if (!run) return;
@@ -293,9 +284,6 @@ export async function cancelRun(platform: Platform, runId: string): Promise<void
   await invoke(store, "runs.cancel", { runId });
   emitRunChanged(runId, run);
 
-  // With an executor attached, cancelling is a request, not a teardown: the
-  // script still has to unwind, and the logs its `finally` blocks produce are
-  // often the most interesting part of a cancelled run.
   if (run.abort) {
     run.abort();
     return;
@@ -319,7 +307,6 @@ export async function getRunForRead(
   return run ? toRunState(run, store.spaceId) : undefined;
 }
 
-/** Cursor-paginated run history for a space, newest first. */
 export async function listRuns(
   store: SpaceStore,
   options?: {
@@ -354,7 +341,6 @@ export async function listRuns(
   return { runs: filtered, nextCursor: page.nextCursor };
 }
 
-/** Newest run for a document — a bounded lookup, not a full history scan. */
 export async function getLatestRunIdForDoc(
   store: SpaceStore,
   documentId: string,
@@ -377,18 +363,15 @@ export async function getLatestRunIdForDoc(
   return latestId;
 }
 
-/** Drain writes so tests can observe the document store deterministically. */
 export async function flushRunStoreForTests(): Promise<void> {
   await Promise.all([...pendingWrites]);
 }
 
-/** Drop in-memory state, simulating a fresh process (documents are untouched). */
 export function resetRunStoreMemoryForTests(): void {
   activeRuns.clear();
   pendingWrites.clear();
 }
 
-/** Reset memory and delete all hidden workflow-run documents for a space. */
 export async function clearRunStoreForTests(
   platform: Platform,
   spaceId: string,

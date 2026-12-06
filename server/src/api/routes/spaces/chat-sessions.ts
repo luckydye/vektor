@@ -37,12 +37,6 @@ const MAX_MANAGED_BOTS = 12;
 const MAX_NAME_CHARS = 60;
 const MAX_TEXT_CHARS = 20_000;
 
-/**
- * List the space's bot channels with their thread counts, or with `?parent=` a channel's threads
- *
- * @tag AI
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -63,7 +57,6 @@ export const GET: ApiRouteHandler = (context) =>
 
     await authenticateChatCaller(platform, credentials, spaceId);
     const channels = await listChannels(store);
-    // A bot on a node runs on its owner's runners, so whether it can answer is theirs to say.
     const runnersOf = new Map<string, Promise<string[]>>();
     const nodesOf = (owner: string) => {
       let names = runnersOf.get(owner);
@@ -88,22 +81,15 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list chat sessions");
 
-/**
- * Who a spawned bot belongs to: a bot's channel, or a server app such as the
- * Discord bot, which has no channel of its own. Either must be an editor of
- * the space.
- */
 async function requireBotManager(
   platform: Platform,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<{
   store: SpaceStore;
-  /** The spawning bot's channel; null when a server app spawns. */
   parent: StoredChatSession | null;
   principal: string;
   jobToken: string;
-  /** How many bots this manager already spawned on its own. */
   spawned: number;
 }> {
   const auth = await authenticateJobTokenOrSpaceRole(
@@ -121,7 +107,6 @@ async function requireBotManager(
 
   const parentId = channelOfBotPrincipal(principal);
   if (!parentId) {
-    // An app has no channel to manage bots under; its own count caps it.
     if (!appOfPrincipal(principal)) {
       throw badRequestResponse("Only a bot can manage bots");
     }
@@ -162,13 +147,6 @@ function optionalText(body: Record<string, unknown>, name: string): string | und
   return text;
 }
 
-/**
- * Spawn a bot managed by the calling bot, or by the calling server app
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -201,7 +179,6 @@ export const POST: ApiRouteHandler = (context) =>
       createdBy: parent?.createdBy ?? principal,
       source: parent?.source ?? "chat",
       visibility: "space",
-      // A node bot takes posts from editors only, and so does one an app owns.
       access: !parent || parent.node ? "editor" : parent.access,
       rolePrompt: rolePrompt ?? null,
       avatar: null,

@@ -24,7 +24,6 @@ type GetPos = () => number | undefined;
 const SPREADSHEET_VIEWPORT_GAP = 32;
 const t = createTranslator(browserLang());
 
-/** Interactive editor-only view for a table marked as a spreadsheet. */
 export class SpreadsheetTableView implements NodeView {
   readonly dom: HTMLDivElement;
   private readonly mount: HTMLDivElement;
@@ -81,11 +80,6 @@ export class SpreadsheetTableView implements NodeView {
     void this.rebuild();
   }
 
-  /**
-   * Fills the part of the initial viewport left below the document chrome.
-   * The bottom margin is included so the table and its spacing, together, end
-   * at the viewport edge instead of making the page one margin taller.
-   */
   private syncViewportHeight(): void {
     this.layoutFrame = null;
     if (this.destroyed || !this.dom.isConnected) return;
@@ -162,9 +156,6 @@ export class SpreadsheetTableView implements NodeView {
         await Promise.all([
           import("@vektorapp/spreadsheet/model"),
           import("#editor/spreadsheet/SpreadsheetHost.tsx"),
-          // Vite owns the wasm asset URL, which is correct in both dev and
-          // production; the package takes it rather than guessing, because
-          // wasm-bindgen's own guess breaks once it has been pre-bundled.
           import("@ironcalc/wasm/wasm_bg.wasm?url"),
         ]);
       await initEngine(wasmUrl);
@@ -173,9 +164,6 @@ export class SpreadsheetTableView implements NodeView {
       const model = createModel(spreadsheetTableHtml(this.node), "Table");
       if (this.lastSelection) {
         const { row, column, rowEnd, columnEnd } = this.lastSelection;
-        // IronCalc requires its active cell to be one of the range's corners.
-        // A freshly rebuilt model starts at A1, so restoring a range elsewhere
-        // must move the active cell before restoring the range itself.
         model.setSelectedCell(row, column);
         model.setSelectedRange(row, column, rowEnd, columnEnd);
       }
@@ -221,8 +209,6 @@ export class SpreadsheetTableView implements NodeView {
         readSheet(model),
       );
       const tr = this.editor.state.tr;
-      // Rows or columns added or removed change the shape, which only a whole
-      // node replace can express.
       if (!applySpreadsheetTableDiff(tr, pos, current, next)) {
         tr.replaceWith(pos, pos + current.nodeSize, next);
       }
@@ -245,11 +231,6 @@ export class SpreadsheetTableView implements NodeView {
     return true;
   }
 
-  /**
-   * Lands a peer's edit on the running model. Rebuilding would free the model
-   * and dispose the Solid tree, discarding whatever the local user was typing,
-   * so that is only the fallback for a grid the engine cannot be talked into.
-   */
   private applyRemote(node: ProseMirrorNode): void {
     const model = this.model;
     if (!model) {

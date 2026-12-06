@@ -1,18 +1,3 @@
-/**
- * POST /api/v1/auth/cli/token
- *
- * Exchanges the one-time code produced by POST /api/v1/auth/cli for a real
- * access token. No session cookie required — the code itself is the proof of
- * authentication. Single-use; expires 60 seconds after issuance.
- *
- * The token delegates the approving user's own access: it carries the role that
- * user holds on the space, resolved here rather than at approval so a role
- * revoked in between is honoured.
- *
- * Body:  { code: string }
- * Returns: { token: string, spaceId: string, permission: string, expiresAt: string }
- */
-
 import { isPermission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
@@ -27,17 +12,10 @@ import { createAccessToken } from "#db/space/accessTokens.ts";
 import { getSpace, getUserSpaceRole } from "#db/space/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
 
-/** Bounded so a role revoked later cannot leave standing access forever. */
 const CLI_TOKEN_TTL_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Exchange a paired CLI code for an access token
- *
- * @tag Auth
- * @public
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const body = await parseJsonBody(context.req.raw);
@@ -56,7 +34,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Code has expired");
     }
 
-    // Single-use — delete immediately.
     pendingCliCodes.delete(code);
 
     const { userId, spaceId } = entry;
@@ -66,8 +43,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Selected space is no longer available");
     }
 
-    // A resource-scoped grantee holds no space-wide role, so they get nothing —
-    // the approval step refuses those spaces already, this is the second line.
     const permission = await getUserSpaceRole(context.var.platform, space, userId);
     if (!isPermission(permission)) {
       throw forbiddenResponse("You do not hold a role on this space");

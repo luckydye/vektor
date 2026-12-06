@@ -34,10 +34,8 @@ export function SpaceGeneralSettings(props: Props) {
   const [localRepositoryCreationEnabled, setLocalRepositoryCreationEnabled] =
     createSignal(false);
   const [isSaving, setIsSaving] = createSignal(false);
-  /** The preference key being written, so its own toggle is the one disabled. */
   const [savingFeature, setSavingFeature] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
-  /** A feature toggle saves on its own, rather than waiting for Save Changes. */
   async function saveFeature(
     key: string,
     enabled: boolean,
@@ -261,8 +259,6 @@ export function SpaceGeneralSettings(props: Props) {
         space={showDeleteConfirm() ? currentSpace() : null}
         onCancel={() => setShowDeleteConfirm(false)}
         onConfirm={async (spaceId) => {
-          // Rejections stay in the dialog; a space that is gone has nothing
-          // left to show, so the redirect only happens on success.
           await api.space.delete(spaceId);
           window.location.href = "/";
         }}

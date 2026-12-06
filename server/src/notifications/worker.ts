@@ -110,9 +110,6 @@ async function deliver(
 
   const titleValue = doc.properties.title;
   const title = titleValue ? propertyValueToText(titleValue).trim() : doc.slug;
-  // A comment email quotes the comment; a publication email quotes the revision
-  // it announced — and diffs it against its predecessor unless it is a mention,
-  // which quotes the passage the recipient's name is in instead.
   const aboutComment =
     notification.kind === "comment_created" || notification.kind === "comment_mention";
   const aboutPublication =
@@ -160,7 +157,6 @@ async function deliver(
   await invoke(store, "email.markSent", { id: notification.id });
 }
 
-/** Deliver the space's due outbox rows; idle while delivery is not configured. */
 export const emailNotificationWork: SpaceWork = {
   name: "email notifications",
   async run(store) {

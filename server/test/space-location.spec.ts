@@ -1,12 +1,3 @@
-/**
- * `space_index.location` and the migration that produced it.
- *
- * The column was `database_url` and held a file URL. It is a locator now, read
- * per dialect by `resolveSpaceLocation` — so the rename has to carry existing
- * rows across, and the reading has to keep matching what `openSpaceDb` did when
- * it interpreted the URL inline.
- */
-
 import { createClient } from "@libsql/client";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
@@ -16,7 +7,6 @@ import { prepareAuthDb } from "#db/client/init.ts";
 import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/auth.ts";
 
-/** The `space_index` shape shipped when the column was still `database_url`. */
 const LEGACY_SPACE_INDEX = `CREATE TABLE space_index (
   "id" TEXT PRIMARY KEY NOT NULL,
   "database_url" TEXT NOT NULL UNIQUE,
@@ -104,7 +94,6 @@ describe("resolveSpaceLocation", () => {
     const resolved = resolveSpaceLocation("memory:space_1");
     expect(resolved.url.startsWith("file:")).toBe(true);
     expect(resolved.filePath?.endsWith("/space_1.db")).toBe(true);
-    // A file the process owns, so it gets the file pragmas.
     expect(resolved.localFile).toBe(true);
   });
 

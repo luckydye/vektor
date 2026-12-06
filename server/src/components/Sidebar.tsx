@@ -51,7 +51,6 @@ export function Sidebar(props: Props) {
 
   const drawer = useSwipeDrawer({
     side: "left",
-    // Full screen on mobile, as a page of its own.
     size: () => window.innerWidth,
     openFromScreen: true,
     isOpen: isMobileOpen,

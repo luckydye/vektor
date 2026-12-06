@@ -33,12 +33,6 @@ function intParam(url: URL, name: string): number | undefined {
   return value;
 }
 
-/**
- * Page through a chat session's messages, newest page first: `?before=<seq>&limit=<n>`
- *
- * @tag AI
- * @jobToken
- */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -54,7 +48,6 @@ export const GET: ApiRouteHandler = (context) =>
       { beforeSeq: intParam(url, "before"), limit },
     );
     return jsonResponse({
-      // Inline images are the model's; the UI shows the uploads they came from.
       messages: messages.map(
         ({ metadata: { images: _images, ...metadata }, ...row }) => ({
           ...row,
@@ -65,14 +58,6 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list chat messages");
 
-/**
- * Post a message to a chat session without streaming its round. A bot uses
- * this to message another bot; a person's tool could too.
- *
- * @tag AI
- * @jobToken
- * @body
- */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -99,7 +84,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("This bot is archived; restore it before posting");
     }
 
-    // A bot posts as its channel; a server app, such as the Discord bot, as itself.
     const fromBot =
       channelOfBotPrincipal(userId) ?? (appOfPrincipal(userId) ? userId : null);
     if (fromBot) {
@@ -117,8 +101,6 @@ export const POST: ApiRouteHandler = (context) =>
       }
     }
 
-    // Not awaited: during a round the post waits for that round's reply, and
-    // the round answering it announces itself when it starts.
     postChatMessage(
       platform,
       session,

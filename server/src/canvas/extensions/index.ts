@@ -1,12 +1,3 @@
-/**
- * Everything the canvas ships with, in its three roles: elements (a thing on the
- * canvas), tools (a pointer mode), inputs (paste/drop handlers). Adding a
- * built-in means touching only this file — `runtime/registry.ts` reads these
- * lists and knows nothing else about the folder.
- *
- * `documentEditor` and `shapePaint` are not extensions; they are supporting
- * pieces.
- */
 import { CanvasDocumentLink } from "#canvas/extensions/documentLink.ts";
 import { DrawTool } from "#canvas/extensions/drawTool.ts";
 import { figmaPasteInput } from "#canvas/extensions/figma.ts";
@@ -26,12 +17,6 @@ import type {
   CanvasToolExtension,
 } from "#canvas/runtime/extensionApi.ts";
 
-/**
- * Element types, in registration order.
- *
- * Order here does not decide paint order — that is `behavior.zOrder`, which is
- * why sections can be registered late and still draw behind everything.
- */
 export const builtInElements = [
   CanvasText,
   CanvasImage,
@@ -46,18 +31,8 @@ export const builtInElements = [
   CanvasLine,
 ] satisfies readonly CanvasElementExtension[];
 
-/**
- * Tools that are not tied to creating one element.
- *
- * The text/section tools are absent on purpose: an element that declares
- * `creation.tool` gets one synthesised by the registry.
- */
-export const builtInTools = [
-  DrawTool,
-  LineTool,
-] satisfies readonly CanvasToolExtension[];
+export const builtInTools = [DrawTool, LineTool] satisfies readonly CanvasToolExtension[];
 
-/** Paste and drop handlers. Highest priority wins; see `CanvasInputHandler`. */
 export const builtInInputs = {
   paste: [canvasClipboardInput, figmaPasteInput],
 } satisfies Partial<Record<CanvasInputKind, readonly CanvasInputHandler[]>>;
