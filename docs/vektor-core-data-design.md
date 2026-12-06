@@ -6,8 +6,9 @@ durable format, and make reads and writes batches of plain data. Hot reads
 fewer, larger transactions.
 
 Proposal for review, branch `vektor-core` at 06763889: the space handle and
-`SpaceState` (phase 3) and foreign-write detection are committed. Nothing here
-changes the on-disk format.
+`SpaceState` and foreign-write detection are committed, and phase 1 is measured
+(see [Measured](#measured-the-largest-costs-are-query-plans-then-connections)).
+Nothing here changes the on-disk format.
 
 ```
  Consumers ──read──▶ Readers ──────────▶ Snapshot (Arc)  ◀──swap── ChangeSet
@@ -23,8 +24,8 @@ changes the on-disk format.
 
 ## Today every call pays for SQL, allocation and an index rebuild
 
-The core is a faithful port of the TS data layer and inherits its costs. These
-are read from the code, not yet measured:
+The core is a faithful port of the TS data layer and inherits its costs. Read
+from the code (the next section measures them):
 
 | Where | What happens on every call | Cost class |
 | --- | --- | --- |
@@ -33,7 +34,60 @@ are read from the code, not yet measured:
 | Row mapping | Every text column becomes an owned `String`; properties become a `serde_json::Map` per document | allocations per field |
 | Tree walks | Cached `Vec` of string nodes; each walk rebuilds a `HashMap<&str, …>` parent index | O(n) hashing per listing |
 | Filters, breadcrumbs, grants | SQL per request even though the data is small and hot | round trips |
-| Caches | ~~16 process-wide `static Mutex<HashMap<space_id, …>>`~~ Now per space in `SpaceState` (phase 3). Each access still locks a type-keyed slot map | a lock and a hash lookup per cache access |
+| Caches | ~~16 process-wide `static Mutex<HashMap<space_id, …>>`~~ Now per space in `SpaceState` (phase 4). Each access still locks a type-keyed slot map | a lock and a hash lookup per cache access |
+
+## Measured: the largest costs are query plans, then connections
+
+Phase 1, 2026-12-06. A generated space of 100k documents (a tree of fan-out 10
+plus a 64-deep chain), 10 properties each (1M property rows), 10 categories and
+~1k grants. Core: `cargo bench --bench space` (criterion, release + LTO, through
+`SpaceHandle`). TS: `core/benches/ts_baseline.ts`, the same operations through
+the TS data-layer functions under Bun, on a copy of the same file. The floor is
+the statement alone on `bun:sqlite`, prepared, with one reused connection.
+Windows 11, local disk; medians.
+
+| Operation | core | TS | SQLite floor | Where the time goes |
+| --- | ---: | ---: | ---: | --- |
+| open a document (meta + content) | 106 µs | 634 µs | 19 µs | libsql's async per-row API, statements prepared again on every call, owned rows |
+| children of a document | 333 µs | 1.37 ms | | as above |
+| first page of all documents | 1.18 ms | 4.84 ms | | as above, plus the count |
+| breadcrumbs, 64 deep | 306 µs | 824 µs | 90 µs | the recursive CTE is cheap; the rest is per-row overhead |
+| **category page** (1 filter, 50 rows) | **124 ms** | **192 ms** | 10 ms by `(key, value)` | see 1 below |
+| **two filters, sorted page** | **299 ms** | **484 ms** | | see 1 below |
+| property keys (cache hit) | 8.4 µs | 0.3 µs | | the hit clones the cached `Vec`; TS hands out the cached array |
+| **grant chain, 64 deep** | **107 ms** | same SQL | <0.1 ms per read | see 2 below |
+| **patch properties** | **5.6 ms** | 12.6 ms | 96 µs | see 3 below |
+| **append a chat message** | **4.9 ms** | 10.1 ms | 96 µs; 5 µs per row when 50 share a transaction | see 3 below |
+| ingest 10k points, 1k per call | 34 ms | 128 ms | | 3.4 µs per point; not a priority |
+
+The core is 1.5 to 6 times faster than TS on every operation but the cached key
+list, so the port itself costs nothing. But the same few causes dominate both:
+
+1. **Filtered pages scan every row that has the key, twice.**
+   `property_key_canonical_idx` indexes the canonical key but not the value. So
+   `category = cat-3` reads all 100k `category` rows, evaluates the
+   array-or-text `CASE` on each, then sorts the 10k matches in a temp B-tree.
+   The page query cannot stop early, so it costs as much as the `count(*)` that
+   runs before it for `total`. Each takes about 55 ms; two filters take 130 ms
+   each. The comment that the cost "follows the page" does not hold.
+2. **The grant chain's category join picks a bad plan.** It drives from
+   `category` through `property_key_value_idx (key, value)`. That reads all 10k
+   documents of each category, when it should look up the 65 documents of the
+   chain by `property_document_id_key_unique`. That is 95 of the 107 ms. TS runs
+   the same join in `readDocumentPermission`, so every document permission check
+   in a large categorized space pays it today.
+3. **Every transaction opens a connection.** A reused connection commits a small
+   transaction in 96 µs, and a batch of 50 rows costs 5 µs per row. The core
+   spends 5 ms on the same write: 50 times as much, with batching worth another
+   20 times on top.
+4. **libsql costs about 5 times the floor on reads** (106 vs 19 µs for a point
+   read). Reads are not slow, but this is the overhead every in-memory miss
+   pays.
+
+Caveats: the write benches add rows to the bench space, so delete
+`core/target/bench-space` to compare runs exactly. TS's property patch also logs
+a failed embedding refresh (no native runtime in the script), which inflates it
+slightly.
 
 ## Each open space owns one in-memory model, read through immutable snapshots
 
@@ -53,8 +107,8 @@ state, canvas bases, blobs) stays out of the model and is loaded on demand.
 - **Slots become fields.** Today a slot is found by type (`state.cache::<T>()`:
   a mutex and a `TypeId` lookup per access). That suits ported caches. The
   model, the writer handle and the statement caches become typed fields of
-  `SpaceState` instead, read without a lock. The cache slots shrink as phases 5
-  and 6 replace what they hold.
+  `SpaceState` instead, read without a lock. The cache slots shrink as phases 6
+  and 7 replace what they hold.
 - **Snapshots.** Readers take an `Arc<Snapshot>` (an atomic swap, no lock held
   while reading). The writer builds the next snapshot by applying the committed
   change set and swaps it in. A read sees one consistent version.
@@ -182,7 +236,7 @@ does not know about.
   opens its own connection, so `data_version` moves for the core's own commits
   too. The watch therefore counts its own writes in flight and accepts a blind
   spot: a foreign commit that lands during one of its own writes goes unnoticed
-  until the next check. Phase 2 removes this. With one write connection per
+  until the next check. Phase 3 removes this. With one write connection per
   space, `data_version` on that connection never moves for the core's own
   commits, so the check becomes a single pragma per batch, with no in-flight
   counter, no extra connection and no blind spot.
@@ -248,8 +302,9 @@ becoming a plain `Query` or `Write` value.
 | Two public layers, same operations | Facade methods next to the module functions they call | Each module function goes `pub(crate)` once a facade method covers it. When that is done, the interface map is the facade list and the source of the `Query`/`Write` variants. |
 | Name clashes | The facade `Preferences` vs `user_preferences::Preferences`; `DocumentProperties` in documents and in search | Move the facades into `space::handle::facades` (or suffix them), and give the search type its own name. |
 
-None of this needs the in-memory model. It can go in before phase 5 and makes
-phase 7 mostly mechanical.
+None of this needs the in-memory model. It can go in before phase 6 and makes
+phase 8 mostly mechanical. The cached key list (8.4 µs per hit against TS's
+0.3 µs) belongs here as well: caches hand out `Arc<[T]>`, not clones.
 
 ## Crossing into JS once per batch, as bytes
 
@@ -267,38 +322,58 @@ of a call. So:
 
 ## Plan: measure first, then remove costs in order of size
 
-1. **Benchmark harness.** A generated space (100k documents, 1M properties, deep
-   tree, grants) with criterion benches for: open a document, list a category,
-   filter + sort, breadcrumbs, patch properties, ingest 10k points, append chat.
-   Run against today's core and the TS server for a baseline.
-2. **Connections and statements.** One write connection and a read pool per
-   space, opened once; a prepared-statement cache; `json_each` for id lists. No
-   API change; likely the cheapest large win. It also reduces the foreign-write
-   watch to one pragma on the write connection.
-3. **Space handle owns state. Done (8b6de40e, 06763889), ahead of phases 1 and
-   2.** The space-keyed statics are in `SpaceState`, shared by every store of
+1. **Benchmark harness. Done.** `core/benches/space.rs` and
+   `core/benches/ts_baseline.ts`; results in the Measured section. Rerun them
+   after every phase below and record the numbers there.
+2. **Query plans (new, from phase 1).** The two largest costs are SQL plans, not
+   the architecture, and both exist in TS today.
+   - The grant chain's category join drives from the chain's document ids
+     (`property_document_id_key_unique`): 107 ms → <1 ms expected.
+   - Filters match plain-text values by an index on (canonical key, value);
+     only stored arrays need the `json_each` path.
+   - `total` is counted only when the caller asks for it, or in the same pass
+     as the page: one scan instead of two.
+
+   Expected: filtered pages from 124–300 ms to about 10 ms, still proportional
+   to the matches until phase 7. The same fixes in the TS server are a separate
+   change and worth doing before cutover.
+3. **Connections and statements.** One write connection and a read pool per
+   space, opened once; a prepared-statement cache; `json_each` for id lists.
+   Measured: a small write drops from 5 ms to ~0.1 ms. It also reduces the
+   foreign-write watch to one pragma on the write connection. Do the libsql or
+   rusqlite decision here (see Open questions).
+4. **Space handle owns state. Done (8b6de40e, 06763889), ahead of phases 1 and
+   3.** The space-keyed statics are in `SpaceState`, shared by every store of
    the space and freed with the last one. `platform.space(id)` returns the
    `SpaceHandle` facades, and foreign commits are detected and announced with
    `SpaceChange::Reloaded`.
-4. **Interface cleanup.** The adjustments above: bound dependencies, one clock,
+5. **Interface cleanup.** The adjustments above: bound dependencies, one clock,
    `Result` everywhere, internals `pub(crate)`, module functions behind the
-   facades.
-5. **Documents and tree in memory.** Interner, document columns, children CSR,
+   facades, caches that hand out `Arc`s.
+6. **Documents and tree in memory.** Interner, document columns, children CSR,
    snapshots, loaded once on open. Tree, breadcrumbs and listings stop querying.
-6. **Properties in memory.** Columns, per-document view, bitset filters and
-   sorts; search keeps SQL only for full text and embeddings.
-7. **Writer and batches.** Command queue, group commit, change sets applied to
-   snapshots; `read`/`write` batch API over the domain functions.
-8. **napi binding and cutover.** Batch calls, buffer results, change-set
+   Measured gain on its own is moderate (300 µs → ~µs per tree read, and
+   breadcrumbs are already 90 µs in SQL). Its value is as the index that phase 7
+   needs.
+7. **Properties in memory.** Columns, per-document view, bitset filters and
+   sorts; search keeps SQL only for full text and embeddings. This is what makes
+   filters independent of the match count: one column scan and a 12 KB bitset
+   for 100k documents, instead of 10 ms after phase 2.
+8. **Writer and batches.** Command queue, group commit, change sets applied to
+   snapshots; `read`/`write` batch API over the domain functions. Measured: 5 µs
+   per row inside a shared transaction, against 96 µs for a transaction each.
+9. **napi binding and cutover.** Batch calls, buffer results, change-set
    callback. The TS server switches its whole data layer to the core in one
    step; the TS-data checks gate that the core reads every TS-written space.
 
 ## Open questions
 
 - **libsql or rusqlite locally.** libsql's async API awaits per row over a
-  synchronous engine. A dedicated thread per space with rusqlite (sync,
-  `prepare_cached`) is likely faster for local files; libsql stays for remote
-  databases. Decide with the phase 1 numbers.
+  synchronous engine. Phase 1 puts the overhead at about 5 times the floor on a
+  point read (106 vs 19 µs), so rusqlite with `prepare_cached` on a dedicated
+  thread per space is the likely choice for local files, with libsql kept for
+  remote databases. To confirm in phase 3: port `Db` for one read and one write
+  path, then rerun the benches.
 - **Memory ceiling.** The model is resident while a space is open. Is a
   per-space budget (with spill to SQL-only mode for huge spaces) needed, or does
   eviction of idle spaces suffice?
@@ -313,5 +388,4 @@ of a call. So:
 Sources: `core/src/db/conn.rs`, `core/src/db/store.rs`, `core/src/db/state.rs`,
 `core/src/db/watch.rs`, `core/src/space/handle.rs`, `core/src/platform/state.rs`,
 `core/src/documents/store.rs`, `core/src/space/change_seq.rs` and the interface
-map. Costs in the first table are read from the code and not yet measured; phase
-1 measures them.
+map. Measured costs: `core/benches/space.rs`, `core/benches/ts_baseline.ts`.
