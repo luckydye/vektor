@@ -1,21 +1,16 @@
 /**
- * The `series` and `series_dirty_window` tables: what a series is, its
- * compaction claim, and which windows need maintenance. Never what it contains.
+ * The series catalog: declaration, mutation and the append accounting the
+ * object store reports back. The rows and compaction claims live in the core.
  */
 
-import { randomUUID } from "node:crypto";
-import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
-import { many, one } from "#db/client/query.ts";
-import { type SpaceStore, wakeSpaceAfterCommit } from "#db/client/store.ts";
-import { type SeriesRow, series, seriesDirtyWindow } from "#db/schema/space.ts";
-import { deletePrefix } from "#files/storage.ts";
-import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
-import { SERIES_CLAIM_TTL_MS, SeriesInputError, seriesLimits } from "./limits.ts";
+import { invoke } from "#core/client.ts";
+import type { SpaceStore } from "#db/client/store.ts";
+import type { SeriesRow } from "#db/schema/space.ts";
+import { SeriesInputError, seriesLimits } from "./limits.ts";
 
 export type { SeriesRow };
 
-export const seriesKinds =["gps", "log", "metric"] as const;
+export const seriesKinds = ["gps", "log", "metric"] as const;
 export type SeriesKind = (typeof seriesKinds)[number];
 
 export interface SeriesDeclaration {
@@ -39,6 +34,19 @@ export function seriesPrefix(id: string): string {
   return `series/${id}/`;
 }
 
+type CoreSeriesRow = Omit<SeriesRow, "createdAt" | "updatedAt"> & {
+  createdAt: number;
+  updatedAt: number;
+};
+
+function toSeriesRow(row: CoreSeriesRow): SeriesRow {
+  return {
+    ...row,
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+  };
+}
+
 function assertPositiveInt(value: unknown, what: string): asserts value is number {
   if (!Number.isSafeInteger(value) || (value as number) <= 0) {
     throw new SeriesInputError(`${what} must be a positive integer`);
@@ -58,18 +66,23 @@ export async function getSeries(
   store: SpaceStore,
   name: string,
 ): Promise<SeriesRow | undefined> {
-  return one(store.db.select().from(series).where(eq(series.name, name)));
+  const row = await invoke<CoreSeriesRow | null>(store, "series.get", { name });
+  return row ? toSeriesRow(row) : undefined;
 }
 
 /** The series named `name`; a name with no row is refused. */
 export async function requireSeries(store: SpaceStore, name: string): Promise<SeriesRow> {
-  const row = await getSeries(store, name);
-  if (!row) throw new SeriesInputError(`Series "${name}" is not declared`, 404);
-  return row;
+  try {
+    const row = await invoke<CoreSeriesRow>(store, "series.require", { name });
+    return toSeriesRow(row);
+  } catch {
+    throw new SeriesInputError(`Series "${name}" is not declared`, 404);
+  }
 }
 
 export async function listSeries(store: SpaceStore): Promise<SeriesRow[]> {
-  return many(store.db.select().from(series).orderBy(series.name));
+  const rows = await invoke<CoreSeriesRow[]>(store, "series.list");
+  return rows.map(toSeriesRow);
 }
 
 /**
@@ -93,39 +106,28 @@ export async function declareSeries(
   assertPositiveInt(windowSeconds, "windowSeconds");
   assertPatch(declaration);
 
-  const now = new Date();
-  const inserted = await store.db
-    .insert(series)
-    .values({
-      id: randomUUID(),
-      name: declaration.name,
-      kind: declaration.kind,
-      documentId: declaration.documentId,
-      windowSeconds,
-      retentionDays: declaration.retentionDays ?? null,
-      compactAfterSegments:
-        declaration.compactAfterSegments ?? limits.compactAfterSegments,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: declaration.createdBy,
-    })
-    .onConflictDoNothing()
-    .returning();
-  if (inserted[0]) return { series: inserted[0], created: true };
-
-  const existing = await requireSeries(store, declaration.name);
-  const same =
-    existing.kind === declaration.kind &&
-    existing.documentId === declaration.documentId &&
-    (declaration.windowSeconds === undefined ||
-      existing.windowSeconds === declaration.windowSeconds);
-  if (!same) {
+  try {
+    const result = await invoke<{ series: CoreSeriesRow; created: boolean }>(
+      store,
+      "series.declare",
+      {
+        name: declaration.name,
+        kind: declaration.kind,
+        documentId: declaration.documentId,
+        windowSeconds: declaration.windowSeconds,
+        retentionDays: declaration.retentionDays,
+        compactAfterSegments: declaration.compactAfterSegments,
+      },
+      { userId: declaration.createdBy },
+    );
+    return { series: toSeriesRow(result.series), created: result.created };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     throw new SeriesInputError(
-      `Series "${declaration.name}" exists with a different kind, document or window`,
-      409,
+      message.replace(/^conflict: /, "").replace(/^invalid: /, ""),
+      message.startsWith("conflict") ? 409 : 400,
     );
   }
-  return { series: existing, created: false };
 }
 
 export async function patchSeries(
@@ -134,69 +136,20 @@ export async function patchSeries(
   patch: SeriesPatch,
 ): Promise<SeriesRow> {
   assertPatch(patch);
-  const [row] = await store.db
-    .update(series)
-    .set({
-      ...(patch.retentionDays !== undefined && { retentionDays: patch.retentionDays }),
-      ...(patch.compactAfterSegments !== undefined && {
-        compactAfterSegments: patch.compactAfterSegments,
-      }),
-      updatedAt: new Date(),
-    })
-    .where(eq(series.name, name))
-    .returning();
-  if (!row) throw new SeriesInputError(`Series "${name}" is not declared`, 404);
-  return row;
-}
-
-/** Delete every object under each series' prefix. Their rows must already be gone. */
-export async function deleteSeriesObjects(
-  platform: Platform,
-  spaceId: string,
-  ids: string[],
-): Promise<void> {
-  for (const id of ids) await deletePrefix(platform.blobStore, spaceId, seriesPrefix(id));
-}
-
-/** Remove the row, then its objects: nothing deletes objects because a row is missing. */
-export async function deleteSeries(store: SpaceStore, name: string): Promise<boolean> {
-  const [row] = await store.db
-    .delete(series)
-    .where(eq(series.name, name))
-    .returning({ id: series.id });
-  if (!row) return false;
-  await deleteSeriesObjects(store.platform, store.spaceId, [row.id]);
-  return true;
-}
-
-export async function seriesIdsForDocument(
-  store: SpaceStore,
-  documentId: string,
-): Promise<string[]> {
-  const rows = await many(
-    store.db
-      .select({ id: series.id })
-      .from(series)
-      .where(eq(series.documentId, documentId)),
-  );
-  return rows.map((row) => row.id);
-}
-
-/** After a document's row is gone: its cascaded series' objects. */
-export async function deleteDocumentSeriesObjects(
-  platform: Platform,
-  spaceId: string,
-  ids: string[],
-): Promise<void> {
-  await deleteSeriesObjects(platform, spaceId, ids).catch((error) => {
-    appLogger.warn("Failed to delete series objects", { spaceId, ids, error });
+  const row = await invoke<CoreSeriesRow | null>(store, "series.patch", {
+    name,
+    retentionDays: patch.retentionDays,
+    compactAfterSegments: patch.compactAfterSegments,
   });
+  if (!row) throw new SeriesInputError(`Series "${name}" is not declared`, 404);
+  return toSeriesRow(row);
 }
 
-/**
- * Account for segments that landed: they mark their windows dirty and move the
- * cosmetic totals. Called only after the objects are durable.
- */
+export async function deleteSeries(store: SpaceStore, name: string): Promise<boolean> {
+  return invoke<boolean>(store, "series.delete", { name });
+}
+
+/** Account for segments the object store just accepted. */
 export async function recordAppend(
   store: SpaceStore,
   seriesId: string,
@@ -204,154 +157,5 @@ export async function recordAppend(
   points: number,
   bytes: number,
 ): Promise<void> {
-  for (const window of windows) {
-    await store.db
-      .insert(seriesDirtyWindow)
-      .values({ seriesId, window, segments: 1 })
-      .onConflictDoUpdate({
-        target: [seriesDirtyWindow.seriesId, seriesDirtyWindow.window],
-        set: { segments: sql`${seriesDirtyWindow.segments} + 1` },
-      });
-  }
-  const oldest = Math.min(...windows);
-  await store.db
-    .update(series)
-    .set({
-      pointCount: sql`${series.pointCount} + ${points}`,
-      byteCount: sql`${series.byteCount} + ${bytes}`,
-      oldestWindow: sql`MIN(COALESCE(${series.oldestWindow}, ${oldest}), ${oldest})`,
-    })
-    .where(eq(series.id, seriesId));
-  wakeSpaceAfterCommit(store);
-}
-
-/** Take the single-writer compaction claim, returning its stamp, or null when held. */
-export async function claimCompaction(
-  store: SpaceStore,
-  seriesId: string,
-): Promise<number | null> {
-  const now = Date.now();
-  const claimed = await store.db
-    .update(series)
-    .set({ compactingAt: now })
-    .where(
-      and(
-        eq(series.id, seriesId),
-        or(
-          isNull(series.compactingAt),
-          lte(series.compactingAt, now - SERIES_CLAIM_TTL_MS),
-        ),
-      ),
-    )
-    .returning({ id: series.id });
-  return claimed.length > 0 ? now : null;
-}
-
-export async function releaseCompaction(
-  store: SpaceStore,
-  seriesId: string,
-  claimedAt: number,
-): Promise<void> {
-  await store.db
-    .update(series)
-    .set({ compactingAt: null })
-    .where(and(eq(series.id, seriesId), eq(series.compactingAt, claimedAt)));
-}
-
-export interface DirtyWindow {
-  series: SeriesRow;
-  window: number;
-  segments: number;
-  collectAt: number | null;
-}
-
-export async function listDirtyWindows(store: SpaceStore): Promise<DirtyWindow[]> {
-  const rows = await many(
-    store.db
-      .select({ series, dirty: seriesDirtyWindow })
-      .from(seriesDirtyWindow)
-      .innerJoin(series, eq(series.id, seriesDirtyWindow.seriesId))
-      .orderBy(seriesDirtyWindow.seriesId, seriesDirtyWindow.window),
-  );
-  return rows.map(({ series, dirty }) => ({
-    series,
-    window: dirty.window,
-    segments: dirty.segments,
-    collectAt: dirty.collectAt,
-  }));
-}
-
-export async function dirtySegmentCount(
-  store: SpaceStore,
-  seriesId: string,
-  window: number,
-): Promise<number> {
-  const row = await one(
-    store.db
-      .select({ segments: seriesDirtyWindow.segments })
-      .from(seriesDirtyWindow)
-      .where(
-        and(
-          eq(seriesDirtyWindow.seriesId, seriesId),
-          eq(seriesDirtyWindow.window, window),
-        ),
-      ),
-  );
-  return row?.segments ?? 0;
-}
-
-/**
- * Subtract the segments a compaction read before listing, set when collection
- * is due (`undefined` keeps it), and drop the row once neither is pending.
- */
-export async function settleDirtyWindow(
-  store: SpaceStore,
-  seriesId: string,
-  window: number,
-  absorbed: number,
-  collectAt: number | null | undefined,
-): Promise<void> {
-  const where = and(
-    eq(seriesDirtyWindow.seriesId, seriesId),
-    eq(seriesDirtyWindow.window, window),
-  );
-  await store.db
-    .update(seriesDirtyWindow)
-    .set({
-      segments: sql`${seriesDirtyWindow.segments} - ${absorbed}`,
-      ...(collectAt !== undefined && { collectAt }),
-    })
-    .where(where);
-  await store.db
-    .delete(seriesDirtyWindow)
-    .where(
-      and(where, lte(seriesDirtyWindow.segments, 0), isNull(seriesDirtyWindow.collectAt)),
-    );
-}
-
-export async function forgetDirtyWindows(
-  store: SpaceStore,
-  seriesId: string,
-  beforeWindow: number,
-): Promise<void> {
-  await store.db
-    .delete(seriesDirtyWindow)
-    .where(
-      and(
-        eq(seriesDirtyWindow.seriesId, seriesId),
-        sql`${seriesDirtyWindow.window} < ${beforeWindow}`,
-      ),
-    );
-}
-
-/** Move where pruning starts, never backwards. */
-export async function advanceOldestWindow(
-  store: SpaceStore,
-  seriesId: string,
-  window: number,
-): Promise<void> {
-  await store.db
-    .update(series)
-    .set({ oldestWindow: window })
-    .where(and(eq(series.id, seriesId), sql`${series.oldestWindow} < ${window}`));
+  await invoke(store, "series.recordAppend", { seriesId, windows, points, bytes });
 }
