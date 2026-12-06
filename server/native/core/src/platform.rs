@@ -242,6 +242,17 @@ impl CorePlatform {
         ))
     }
 
+    /// Drop every object in a space database, releasing its storage.
+    #[napi]
+    pub async fn wipe_space(&self, location: String) -> Result<()> {
+        let location: LocationInput = serde_json::from_str(&location)
+            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        self.inner
+            .wipe_space_at(&location.into_location())
+            .await
+            .map_err(napi_err)
+    }
+
     /// Inspect a database's metadata without creating or migrating it.
     /// Returns `{ status: "empty" | "space" | "foreign", space?: Space }`.
     #[napi]

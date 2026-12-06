@@ -177,6 +177,31 @@ impl Platform {
         self.open_at(space_id, &location).await
     }
 
+    /// Drop every object in a space database, releasing its storage.
+    pub async fn wipe_space_at(&self, location: &SpaceLocation) -> Result<()> {
+        let source = location.open().await?;
+        let db = Db::pool(source);
+        db.execute("PRAGMA foreign_keys = OFF", params![]).await?;
+        let objects: Vec<(String, String)> = db
+            .query_all(
+                "SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND type IN ('table', 'view')",
+                params![],
+                |r| Ok((r.string(0)?, r.string(1)?)),
+            )
+            .await?;
+        for (kind, name) in objects {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let sql = if kind == "view" {
+                format!("DROP VIEW IF EXISTS {quoted}")
+            } else {
+                format!("DROP TABLE IF EXISTS {quoted}")
+            };
+            db.execute(&sql, params![]).await?;
+        }
+        let _ = db.execute("VACUUM", params![]).await;
+        Ok(())
+    }
+
     /// Read a space's metadata without creating or migrating the database.
     pub async fn inspect_space_at(&self, location: &SpaceLocation) -> Result<SpaceInspection> {
         let source = location.open().await?;

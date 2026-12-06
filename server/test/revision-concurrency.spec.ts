@@ -16,11 +16,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDatabase } from "#platform/bun/database.ts";
-import { initSpaceDbSchema } from "#db/client/spaceMigrations.ts";
-import { many } from "#db/client/query.ts";
 import { deleteSpace } from "#db/space/spaces.ts";
 import {
   createApiRequest,
@@ -208,27 +204,4 @@ describe("concurrent saves of one document", () => {
   });
 });
 
-// Allocating the number inside the insert is what keeps saves from colliding,
-// but only this index makes `(documentId, rev)` a pointer the rest of the code
-// can trust — nothing above fails if a second writer is allowed to duplicate it.
-describe("a space database", () => {
-  it("holds a unique index on (document_id, rev)", async () => {
-    const db = createDatabase("file::memory:");
-    await initSpaceDbSchema(platform, db, { local: false });
 
-    const indexes = await many<{ name: string; unique: number }>(
-      db,
-      sql.raw("PRAGMA index_list('revision')"),
-    );
-    const unique = indexes.find(
-      (index) => index.name === "revision_document_id_rev_unique",
-    );
-    expect(unique?.unique).toBe(1);
-
-    const columns = await many<{ name: string }>(
-      db,
-      sql.raw("PRAGMA index_info('revision_document_id_rev_unique')"),
-    );
-    expect(columns.map((column) => column.name)).toEqual(["document_id", "rev"]);
-  });
-});

@@ -26,14 +26,12 @@ import {
   closeDatabase,
   createDatabase,
   type DatabaseCredentials,
-  databaseIsIdle,
   dataDirectory,
   getAuthDatabaseUrl,
   getLocalSpaceDatabaseUrl,
   getLocalSpacesDirectory,
   isLocalDatabaseMode,
   resolveSpaceLocation,
-  runTransaction,
   withoutDatabaseCredentials,
 } from "./database.ts";
 
@@ -527,40 +525,12 @@ export async function setSpaceDatabaseAuthToken(
  */
 export async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void> {
   const location = resolveSpaceLocation(record.location);
-  const database = createDatabase(location.url, spaceDatabaseCredentials(record));
-  try {
-    // Dropping in an arbitrary order otherwise trips a reference from a table
-    // that has not been dropped yet.
-    await exec(database, sql.raw("PRAGMA foreign_keys = OFF"));
-    const objects = await many<{ type: string; name: string }>(
-      database,
-      sql.raw(
-        "SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND type IN ('table', 'view')",
-      ),
-    );
-    for (const object of objects) {
-      const quoted = `"${object.name.replaceAll('"', '""')}"`;
-      await exec(
-        database,
-        sql.raw(
-          object.type === "view"
-            ? `DROP VIEW IF EXISTS ${quoted}`
-            : `DROP TABLE IF EXISTS ${quoted}`,
-        ),
-      );
-    }
-    // The dropped pages stay in the file until it is rebuilt. A host that
-    // refuses VACUUM keeps them as free space rather than as data, which is
-    // reclaimed by the next space to be allocated this database.
-    await exec(database, sql.raw("VACUUM")).catch((error: unknown) =>
-      appLogger.warn("Could not vacuum a purged space database", {
-        record: record.id,
-        error,
-      }),
-    );
-  } finally {
-    closeDatabase(database);
-  }
+  const credentials = spaceDatabaseCredentials(record);
+  const target = location.filePath
+    ? { kind: "file", path: location.filePath }
+    : { kind: "remote", url: location.url, authToken: credentials.authToken ?? "" };
+  const core = await corePlatform();
+  await core.wipeSpace(JSON.stringify(target));
 }
 
 /**
@@ -725,29 +695,6 @@ export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDataba
         authToken: decryptSpaceDatabaseToken(record) ?? "",
       });
     },
-
-    async open(spaceId, { create }) {
-      const record = await getAssignedSpaceDatabase(platform(), spaceId);
-      if (!record) throw new Error(`Space database not found: ${spaceId}`);
-
-      const location = resolveSpaceLocation(record.location);
-      if (location.filePath && !create && !existsSync(location.filePath)) {
-        throw new Error(`Space database file not found: ${spaceId}`);
-      }
-      return {
-        database: createDatabase(location.url, spaceDatabaseCredentials(record)),
-        kind: location.filePath
-          ? "file"
-          : location.url.startsWith("file::memory:")
-            ? "memory"
-            : "remote",
-        location: record.location,
-      };
-    },
-
-    close: closeDatabase,
-    transaction: runTransaction,
-    idle: databaseIsIdle,
 
     async archive(spaceId) {
       const record = await getAssignedSpaceDatabase(platform(), spaceId);

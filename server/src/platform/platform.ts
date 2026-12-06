@@ -20,15 +20,6 @@ export interface GlobalDatabase {
   open(): Database;
 }
 
-/** A space's database as just opened, with what the cache needs to know about it. */
-export interface OpenedSpaceDatabase {
-  database: Database;
-  /** What keeping it open costs: a file descriptor, a network client, or the data itself. */
-  kind: "file" | "remote" | "memory";
-  /** Where the data lives; a database migrated at one location needs no check there again. */
-  location: string;
-}
-
 /** Each space's own database, addressed by space ID; where it is stored is the platform's business. */
 export interface SpaceDatabase {
   /** Bring the space index in line with what storage holds, once before any space opens. */
@@ -40,13 +31,6 @@ export interface SpaceDatabase {
   coreLocation?(spaceId: string): Promise<string | null>;
   /** Claim storage for a new space and record the claim in the index. */
   allocate(spaceId: string): Promise<SpaceIndexRecord>;
-  /** `create` admits a space whose storage does not exist yet. */
-  open(spaceId: string, options: { create: boolean }): Promise<OpenedSpaceDatabase>;
-  close(database: Database): void;
-  /** Run `fn` as one transaction, as atomic as this storage allows. */
-  transaction<T>(database: Database, fn: (tx: Database) => Promise<T>): Promise<T>;
-  /** Whether nothing is in flight on the connection, so closing it now cannot cut off a query. */
-  idle(database: Database): boolean;
   /** Take a deleted space's data out of reach until it is purged; false when there was none. */
   archive(spaceId: string): Promise<boolean>;
   /** Reclaim whatever a deleted space's database still occupies, index record included. */
