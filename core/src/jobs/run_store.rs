@@ -11,6 +11,7 @@ use crate::db::cursor::{
     decode_seek_cursor, encode_seek_cursor, seek_before, split_page, CursorId, SeekCursor,
     DEFAULT_PAGE_LIMIT,
 };
+use crate::acl::actor::Actor;
 use crate::db::{and_conditions, create_id, IdType, SpaceStore};
 
 use crate::space::change_seq::{property_keys_changed, touch_document, DocumentWriteValues};
@@ -128,9 +129,9 @@ impl Default for RunStoreConfig {
     }
 }
 
-async fn declare_log_series(s: &SpaceStore, name: &str, document_id: &str, created_by: &str) -> Result<()> {
+async fn declare_log_series(s: &SpaceStore, name: &str, document_id: &str, owner: &str) -> Result<()> {
     crate::series::catalog::declare_series(
-        s,
+        &s.with_actor(Actor::user(owner)),
         &crate::series::catalog::SeriesDeclaration {
             name: name.to_owned(),
             kind: "log".to_owned(),
@@ -138,7 +139,6 @@ async fn declare_log_series(s: &SpaceStore, name: &str, document_id: &str, creat
             window_seconds: None,
             retention_days: Some(s.deps().run_logs.log_retention_days),
             compact_after_segments: None,
-            created_by: created_by.to_owned(),
         },
     )
     .await?;
@@ -567,8 +567,7 @@ pub async fn ensure_space_recovered(s: &SpaceStore) -> Result<()> {
 pub(crate) async fn create_run(
     s: &SpaceStore,
     document_id: &str,
-    created_by: &str,
-    initiated_by_user_id: Option<&str>,
+    owner: &str,
     source_extension_id: Option<&str>,
     runtime_inputs: &Map<String, Value>,
 ) -> Result<String> {
@@ -578,7 +577,7 @@ pub(crate) async fn create_run(
         status: RunStatus::Pending,
         space_id: s.space_id.clone(),
         document_id: document_id.to_owned(),
-        initiated_by_user_id: initiated_by_user_id.map(str::to_owned),
+        initiated_by_user_id: s.actor().user_id().map(str::to_owned),
         source_extension_id: source_extension_id.map(str::to_owned),
         runtime_inputs: summarize_record(runtime_inputs),
         result_artifact_path: None,
@@ -600,11 +599,11 @@ pub(crate) async fn create_run(
                 .execute(
                     "INSERT INTO document (id, slug, type, archived, readonly, content, current_rev, published_rev, parent_id, created_at, updated_at, created_by) \
                      VALUES (?, ?, ?, 1, 1, '', 0, NULL, ?, ?, ?, ?)",
-                    params![run_id.clone(), slug, WORKFLOW_RUN_DOCUMENT_TYPE, document_id, secs, secs, created_by],
+                    params![run_id.clone(), slug, WORKFLOW_RUN_DOCUMENT_TYPE, document_id, secs, secs, owner],
                 )
                 .await?;
             write_run_to_document(&tx, &run_id, &run).await?;
-            declare_log_series(&tx, &workflow_run_series_name(&run_id), &run_id, created_by).await?;
+            declare_log_series(&tx, &workflow_run_series_name(&run_id), &run_id, owner).await?;
             Ok(())
         }
     })

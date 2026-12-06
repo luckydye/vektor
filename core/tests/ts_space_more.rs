@@ -1,6 +1,7 @@
 use serde_json::{json, Map, Value};
 use vektor_core::acl::access_tokens::{lookup_access_token, CreateAccessTokenOptions};
 use vektor_core::acl::permissions::ResourceType;
+use vektor_core::acl::actor::Actor;
 use vektor_core::ai::chat_sessions::{
     ChatAccess, ChatRole, ChatSessionSource, ChatVisibility, NewChatMessage, NewChatSession,
 };
@@ -45,7 +46,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         .expect("deps")
         .with_manifests(Arc::new(|_: &[u8]| -> std::result::Result<Value, String> { Ok(json!({})) }));
     let platform = Platform::open(deps, config).await.expect("platform");
-    let h = platform.space(&space_id).await.expect("open space");
+    let h = platform.space(&space_id).await.expect("open space").with_actor(Actor::user(user_id.clone()));
     let s = h.store();
     let mut read = Map::new();
 
@@ -192,7 +193,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     let mut props = Map::new();
     props.insert("title".into(), json!("Core canvas"));
     let created = h.documents().create(
-        &user_id,
         "core-canvas",
         stored,
         CreateDocumentOptions { document_type: Some("canvas".into()), properties: Some(props), ..Default::default() },
@@ -203,7 +203,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     record(&mut wrote, "canvasReadBack", h.canvas().snapshot(&created.meta.id).await);
     record(&mut wrote, "canvasMeta", h.documents().get(&created.meta.id).await);
 
-    record(&mut wrote, "secret", h.secrets().set("CORE_SECRET", "from core ✓", &user_id, Some("core")).await);
+    record(&mut wrote, "secret", h.secrets().set("CORE_SECRET", "from core ✓", Some("core")).await);
     record(
         &mut wrote,
         "schedule",
@@ -214,7 +214,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
                 timezone: Some("UTC".into()),
                 inputs: Some(Map::from_iter([("from".to_owned(), json!("core"))])),
                 enabled: Some(false),
-                created_by: user_id.clone(),
             },
         )
         .await,
@@ -226,7 +225,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
             resource_id: space_id.clone(),
             permission: "viewer".into(),
             expires_at: None,
-            created_by: user_id.clone(),
         },
     )
     .await;
@@ -253,7 +251,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
                 window_seconds: Some(3600),
                 retention_days: Some(30),
                 compact_after_segments: None,
-                created_by: user_id.clone(),
             },
         )
         .await
@@ -266,7 +263,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     let session = h.chat().create(
         NewChatSession {
             title: "Core chat".into(),
-            created_by: user_id.clone(),
             source: ChatSessionSource::Chat,
             visibility: ChatVisibility::Private,
             access: ChatAccess::Editor,

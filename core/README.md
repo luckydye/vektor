@@ -56,10 +56,10 @@ matched except `data-style` key order (risk 2 below).
 let config = Config::from_env();
 let deps = SpaceDeps::from_config(&config)?.with_embedder(embedder);
 let platform = Platform::open(deps, config).await?;        // locator from config
-let space = platform.space("space_…").await?;               // SpaceHandle
+let space = platform.space("space_…").await?.with_actor(Actor::user("user_…"));
 let doc = space.documents().get("doc_…").await?;
 let messages = space.chat().messages(&session_id, None, 50).await?;
-let created = platform.create_space(&location, new_space).await?;
+let created = platform.create_space(Actor::user("user_…"), &location, new_space).await?;
 ```
 
 `SpaceHandle` groups the common operations by domain (`documents`,
@@ -76,6 +76,13 @@ What the facades do not cover stays a public module function taking
 run-log settings, manifest reader) are a `platform::deps::SpaceDeps` handed to
 `Platform::open`; store code reads them as `s.deps()`, so operations take
 only data. Without an embedder, search ranks by keywords.
+
+**Writes carry an actor.** `space.with_actor(Actor { user_id, attribution })`
+binds the acting user, and the app acting for them, to the handle. Every write
+records it (`created_by` columns, audit log user and attribution), so no
+operation takes a user argument for that. A handle without an actor writes as
+the system, and a write that stores a creator then fails. Job tokens parse into
+an `Actor`.
 
 **One clock.** Store code reads the time from the store (`s.now_ms()`,
 `s.now_secs()`), which reads the platform's `time::Clock` (`SystemClock` by
@@ -125,7 +132,7 @@ roundtrip <file.html> | blob put|get|stat|ls|rm …`
 | `files` | file rows, uploads, image transforms, text extraction |
 | `jobs` | runs and logs, workflow/agent schedules, runners, job tokens, step caches, artifacts |
 | `series` | time series storage, queries, maintenance |
-| `acl` | grants, roles, access tokens, share links, apps, attribution |
+| `acl` | grants, roles, access tokens, share links, apps, actor |
 | `ai` | chat sessions, AI config, system prompt, usage |
 | `wire`, `time`, `digest`, `secrets` | value formatting/parsing, canonical JSON, UTF-16 offsets, URI components, base64; clock, calendar and ISO dates; SHA-256/HMAC; AES-GCM secrets |
 

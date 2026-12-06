@@ -30,7 +30,6 @@ pub async fn validate_trigger_writes(
     s: &SpaceStore,
     document_id: Option<&str>,
     operations: &[DocumentPropertyPatchOperation],
-    user_id: Option<&str>,
 ) -> Result<Vec<TriggerWrite>> {
     let existing_trigger_keys: HashSet<String> = match document_id {
         Some(id) => s
@@ -64,7 +63,7 @@ pub async fn validate_trigger_writes(
             continue;
         }
 
-        let writer = writer_of(key, user_id)?;
+        let writer = writer_of(key, s.actor().user_id())?;
         let spec = parse_trigger_spec(key, value)?;
         let target_type: Option<Option<String>> = s
             .db
@@ -129,7 +128,6 @@ pub async fn sync_property_triggers(
     s: &SpaceStore,
     document_id: &str,
     written_keys: &HashSet<String>,
-    user_id: Option<&str>,
 ) -> Result<()> {
     let rows: Vec<(String, String, Option<String>)> = s
         .db
@@ -168,7 +166,7 @@ pub async fn sync_property_triggers(
         });
     }
 
-    sync_property_workflow_schedules(s, document_id, &triggers, user_id).await
+    sync_property_workflow_schedules(s, document_id, &triggers).await
 }
 
 #[cfg(test)]

@@ -234,7 +234,6 @@ pub(crate) async fn create_extension(
     s: &SpaceStore,
     extension_id: &str,
     package: &[u8],
-    user_id: &str,
     options: &CreateExtensionOptions,
 ) -> Result<Extension> {
     let now = s.now_secs();
@@ -251,7 +250,7 @@ pub(crate) async fn create_extension(
             options.source_publisher.clone(),
             now,
             now,
-            user_id
+            s.actor().creator()?
         ],
     )
     .await?;
@@ -267,7 +266,7 @@ pub(crate) async fn create_extension(
         source_publisher: options.source_publisher.clone(),
         created_at: now,
         updated_at: now,
-        created_by: user_id.to_owned(),
+        created_by: s.actor().creator()?.to_owned(),
     })
 }
 

@@ -1,17 +1,18 @@
 use serde_json::{Map, Value};
 
 use super::run_store::{get_latest_run_id_for_doc, get_run_for_read, RunStatus};
+use crate::acl::actor::Actor;
 use crate::db::SpaceStore;
 use crate::jobs::workflow_schedules::{parse_workflow_schedule_inputs, WorkflowSchedule};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScheduledRun {
-    AgentPrompt { prompt: String, user_id: String, session_id: Option<String> },
+    AgentPrompt { prompt: String, actor: Actor, session_id: Option<String> },
     SkippedOverlap { document_id: String, run_id: String },
     StartWorkflow {
         document_id: String,
-        initiated_by_user_id: String,
+        actor: Actor,
         runtime_inputs: Map<String, Value>,
         source_document_id: Option<String>,
     },
@@ -21,7 +22,7 @@ pub async fn plan_scheduled_run(s: &SpaceStore, schedule: &WorkflowSchedule) -> 
     if let Some(prompt) = &schedule.prompt {
         return Ok(ScheduledRun::AgentPrompt {
             prompt: prompt.clone(),
-            user_id: schedule.created_by.clone(),
+            actor: Actor::user(schedule.created_by.clone()),
             session_id: schedule.session_id.clone(),
         });
     }
@@ -45,7 +46,7 @@ pub async fn plan_scheduled_run(s: &SpaceStore, schedule: &WorkflowSchedule) -> 
 
     Ok(ScheduledRun::StartWorkflow {
         document_id,
-        initiated_by_user_id: schedule.created_by.clone(),
+        actor: Actor::user(schedule.created_by.clone()),
         runtime_inputs: parse_workflow_schedule_inputs(schedule),
         source_document_id: schedule.source_document_id.clone(),
     })

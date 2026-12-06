@@ -30,7 +30,6 @@ pub struct SpaceRunnerWithSecret {
 pub struct NewSpaceRunner {
     pub name: String,
     pub url: String,
-    pub created_by: String,
 }
 
 fn no_agents() -> Value {
@@ -86,7 +85,7 @@ pub(crate) async fn create_space_runner(s: &SpaceStore, input: NewSpaceRunner) -
         name: input.name,
         url: input.url,
         description: no_agents(),
-        created_by: input.created_by,
+        created_by: s.actor().creator()?.to_owned(),
         created_at: s.now_secs(),
     };
     let enc = encrypt_secret(key, &secret)?;

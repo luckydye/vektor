@@ -167,7 +167,6 @@ pub struct ThreadListing {
 #[derive(Debug, Clone)]
 pub struct NewChatSession {
     pub title: String,
-    pub created_by: String,
     pub source: ChatSessionSource,
     pub visibility: ChatVisibility,
     pub access: ChatAccess,
@@ -510,7 +509,7 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
                 params![
                     id.clone(),
                     session.title.clone(),
-                    session.created_by.clone(),
+                    tx.actor().creator()?,
                     now,
                     now,
                     session.source.as_str(),
@@ -554,7 +553,6 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
                     resource_id: space_id,
                     user_id: Some(principal),
                     permission: Some(session.access.as_str().to_owned()),
-                    actor_user_id: Some(session.created_by.clone()),
                     kind: Some(BOT_ACL_KIND.to_owned()),
                     ..Default::default()
                 },
@@ -570,10 +568,8 @@ pub async fn update_channel(
     s: &SpaceStore,
     channel_id: &str,
     patch: ChannelPatch,
-    actor_user_id: &str,
 ) -> Result<()> {
     let channel_id = channel_id.to_owned();
-    let actor_user_id = actor_user_id.to_owned();
     s.tx(|tx| async move {
         let now = s.now_secs();
         let mut sets = vec!["updated_at = ?"];
@@ -639,7 +635,6 @@ pub async fn update_channel(
                     user_id: Some(principal),
                     permission: Some(access.as_str().to_owned()),
                     previous_permission: Some(previous.permission),
-                    actor_user_id: Some(actor_user_id),
                     kind: Some(BOT_ACL_KIND.to_owned()),
                     ..Default::default()
                 },
@@ -654,10 +649,8 @@ pub async fn update_channel(
 pub(crate) async fn delete_chat_session(
     s: &SpaceStore,
     session_id: &str,
-    actor_user_id: &str,
 ) -> Result<Vec<String>> {
     let session_id = session_id.to_owned();
-    let actor_user_id = actor_user_id.to_owned();
     s.tx(|tx| async move {
         let mut all: Vec<String> = Vec::new();
         let mut stack = vec![session_id];
@@ -727,7 +720,6 @@ pub(crate) async fn delete_chat_session(
                     resource_id: tx.space_id.clone(),
                     user_id: grant.user_id,
                     previous_permission: Some(grant.permission),
-                    actor_user_id: Some(actor_user_id.clone()),
                     kind: Some(BOT_ACL_KIND.to_owned()),
                     ..Default::default()
                 },

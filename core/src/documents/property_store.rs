@@ -127,7 +127,6 @@ pub(crate) async fn patch_document_properties(
     s: &SpaceStore,
     document_id: &str,
     patch: &DocumentPropertyPatch,
-    user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<PatchDocumentPropertiesResult> {
     let operations = normalize_document_property_patch(patch)?;
@@ -137,7 +136,6 @@ pub(crate) async fn patch_document_properties(
 
     let refreshed_id = document_id.to_owned();
     let document_id = document_id.to_owned();
-    let user_id: Option<String> = user_id.map(str::to_owned);
     let expected: Option<Vec<i64>> = expected.map(|list| list.to_vec());
     let result = s
         .tx(move |tx| async move {
@@ -145,7 +143,6 @@ pub(crate) async fn patch_document_properties(
                 &tx,
                 &document_id,
                 &operations,
-                user_id.as_deref(),
                 expected.as_deref(),
             )
             .await?;
@@ -156,7 +153,7 @@ pub(crate) async fn patch_document_properties(
                 .iter()
                 .map(|operation| canonical_property_key(operation.key()))
                 .collect();
-            sync_property_triggers(&tx, &document_id, &written, user_id.as_deref()).await?;
+            sync_property_triggers(&tx, &document_id, &written).await?;
             Ok(applied)
         })
         .await?;
@@ -194,7 +191,6 @@ pub async fn apply_document_property_operations(
     tx: &SpaceStore,
     document_id: &str,
     operations: &[DocumentPropertyPatchOperation],
-    user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<PatchDocumentPropertiesResult> {
     let now = tx.now_secs();
@@ -245,14 +241,14 @@ pub async fn apply_document_property_operations(
 
         for row in &group {
             if Some(&row.id) != current.as_ref().map(|c| &c.id) {
-                remove_row(tx, document_id, row, user_id, &mut changes).await?;
+                remove_row(tx, document_id, row, &mut changes).await?;
             }
         }
 
         match operation {
             DocumentPropertyPatchOperation::Delete { key } => {
                 match &current {
-                    Some(row) => remove_row(tx, document_id, row, user_id, &mut changes).await?,
+                    Some(row) => remove_row(tx, document_id, row, &mut changes).await?,
                     None => changes.push(change_json("document_property_deleted", key, None, None, None)),
                 }
             }
@@ -300,7 +296,6 @@ pub async fn apply_document_property_operations(
                 }
 
                 let mut params_for_log = CreateAuditLogParams::new(document_id, AuditEvent::PropertyUpdate);
-                params_for_log.user_id = user_id.map(str::to_owned);
                 params_for_log.details = Some(AuditDetails {
                     property_key: Some(key.clone()),
                     property_type: next_type.clone().filter(|t| !t.is_empty()),
@@ -349,14 +344,12 @@ async fn remove_row(
     tx: &SpaceStore,
     document_id: &str,
     row: &PropertyRow,
-    user_id: Option<&str>,
     changes: &mut Vec<Value>,
 ) -> Result<()> {
     let value = parse_stored_property_value(&row.value);
     tx.db.execute("DELETE FROM property WHERE id = ?", params![&row.id]).await?;
 
     let mut log = CreateAuditLogParams::new(document_id, AuditEvent::PropertyDelete);
-    log.user_id = user_id.map(str::to_owned);
     log.details = Some(AuditDetails {
         property_key: Some(row.key.clone()),
         property_type: row.property_type.clone().filter(|t| !t.is_empty()),
@@ -386,14 +379,12 @@ pub async fn rename_database_column(
     database_id: &str,
     from: &str,
     to: &str,
-    user_id: Option<&str>,
 ) -> Result<RenamedColumn> {
     let from_key = canonical_property_key(from);
     let to_key = canonical_property_key(to);
     let stored = stored_property_key(to);
     let database_id = database_id.to_owned();
     let to = to.to_owned();
-    let user_id: Option<String> = user_id.map(str::to_owned);
 
     let renamed = s
         .tx(move |tx| async move {
@@ -475,7 +466,6 @@ pub async fn rename_database_column(
                     &tx,
                     &database_id,
                     &normalize_document_property_patch(&patch)?,
-                    user_id.as_deref(),
                     None,
                 )
                 .await?;
@@ -531,7 +521,6 @@ pub async fn rename_database_column(
                     &tx,
                     document_id,
                     &normalize_document_property_patch(patch)?,
-                    user_id.as_deref(),
                     None,
                 )
                 .await?;

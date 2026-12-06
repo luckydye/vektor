@@ -71,7 +71,6 @@ pub struct SeriesDeclaration {
     pub window_seconds: Option<i64>,
     pub retention_days: Option<i64>,
     pub compact_after_segments: Option<i64>,
-    pub created_by: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -173,7 +172,7 @@ pub(crate) async fn declare_series(store: &SpaceStore, declaration: &SeriesDecla
                 declaration.compact_after_segments.unwrap_or(limits.compact_after_segments),
                 now,
                 now,
-                declaration.created_by.as_str()
+                store.actor().creator()?
             ],
             SeriesRow::from_row,
         )

@@ -85,7 +85,6 @@ pub struct CreateAgentSchedule {
     pub run_at: Option<i64>,
     pub cron_expression: Option<String>,
     pub timezone: Option<String>,
-    pub created_by: String,
 }
 
 pub async fn create_agent_schedule(
@@ -115,7 +114,7 @@ pub async fn create_agent_schedule(
             next_run_at,
             now,
             now,
-            input.created_by.clone()
+            s.actor().creator()?
         ],
     )
     .await?;
@@ -157,7 +156,6 @@ pub struct CreateEventTrigger {
     pub prompt: String,
     pub match_: Option<Value>,
     pub quiet: bool,
-    pub created_by: String,
 }
 
 pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> Result<EventTrigger> {
@@ -191,7 +189,7 @@ pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> 
             input.quiet,
             now,
             now,
-            input.created_by.clone()
+            s.actor().creator()?
         ],
     )
     .await?;
@@ -202,12 +200,12 @@ pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> 
     }
 }
 
-pub async fn delete_agent_trigger(s: &SpaceStore, id: &str, created_by: &str) -> Result<bool> {
+pub async fn delete_agent_trigger(s: &SpaceStore, id: &str) -> Result<bool> {
     let deleted = s
         .db
         .execute(
             "DELETE FROM workflow_schedule WHERE id = ? AND prompt IS NOT NULL AND created_by = ?",
-            params![id, created_by],
+            params![id, s.actor().creator()?],
         )
         .await?;
     Ok(deleted > 0)

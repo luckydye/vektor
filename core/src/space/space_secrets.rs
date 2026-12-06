@@ -80,7 +80,6 @@ pub(crate) async fn upsert_space_secret(
     s: &SpaceStore,
     name: &str,
     value: &str,
-    created_by: &str,
     description: Option<&str>,
 ) -> Result<SpaceSecretMetadata> {
     let key = s.deps().secrets_key()?;
@@ -125,7 +124,7 @@ pub(crate) async fn upsert_space_secret(
             ciphertext,
             iv,
             auth_tag,
-            created_by,
+            s.actor().creator()?,
             now,
             now
         ],
@@ -135,7 +134,7 @@ pub(crate) async fn upsert_space_secret(
     Ok(SpaceSecretMetadata {
         name: name.to_owned(),
         description: description.map(str::to_owned),
-        created_by: created_by.to_owned(),
+        created_by: s.actor().creator()?.to_owned(),
         created_at: now,
         updated_at: now,
         last_used_at: None,

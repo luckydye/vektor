@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::acl::actor::Actor;
 use crate::acl::apps::Attribution;
 use crate::digest::hmac_sha256;
 use crate::{time, wire};
@@ -28,12 +29,6 @@ pub struct JobTokenClaims {
     pub jti: String,
     pub space_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_id: Option<String>,
-    pub attribution: Attribution,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct ParsedJobToken {
     pub user_id: Option<String>,
     pub attribution: Attribution,
 }
@@ -170,7 +165,7 @@ pub fn verify_job_token(key: &JobTokenKey, token: &str, space_id: &str) -> bool 
     verified_claims(key, token, space_id, time::now_secs()).is_some()
 }
 
-pub fn parse_job_token(key: &JobTokenKey, token: &str, space_id: &str) -> Option<ParsedJobToken> {
+pub fn parse_job_token(key: &JobTokenKey, token: &str, space_id: &str) -> Option<Actor> {
     parse_job_token_at(key, token, space_id, time::now_secs())
 }
 
@@ -179,9 +174,9 @@ pub fn parse_job_token_at(
     token: &str,
     space_id: &str,
     now_secs: i64,
-) -> Option<ParsedJobToken> {
+) -> Option<Actor> {
     let claims = verified_claims(key, token, space_id, now_secs)?;
-    Some(ParsedJobToken { user_id: claims.user_id, attribution: claims.attribution })
+    Some(Actor { user_id: claims.user_id, attribution: Some(claims.attribution) })
 }
 
 #[cfg(test)]
@@ -253,9 +248,9 @@ mod tests {
         let k = key();
         let now = TS_IAT + 10;
         let user = parse_job_token_at(&k, TS_USER_TOKEN, "space_1", now).unwrap();
-        assert_eq!(user, ParsedJobToken { user_id: Some("user_1".into()), attribution: agent() });
+        assert_eq!(user, Actor { user_id: Some("user_1".into()), attribution: Some(agent()) });
         let space = parse_job_token_at(&k, TS_SPACE_TOKEN, "space_1", now).unwrap();
-        assert_eq!(space, ParsedJobToken { user_id: None, attribution: ext() });
+        assert_eq!(space, Actor { user_id: None, attribution: Some(ext()) });
         let claims = read_job_token_claims(TS_SPACE_TOKEN).unwrap();
         assert_eq!(claims.sub, "space:space_1");
         assert_eq!(claims.exp, TS_IAT + JOB_TOKEN_TTL_SECONDS);

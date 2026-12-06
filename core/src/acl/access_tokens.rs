@@ -20,7 +20,6 @@ pub struct CreateAccessTokenOptions {
     pub resource_id: String,
     pub permission: String,
     pub expires_at: Option<i64>,
-    pub created_by: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -105,7 +104,6 @@ pub(crate) async fn create_access_token(
             name: &options.name,
             secret: Some(&hash),
             expires_at: options.expires_at,
-            created_by: &options.created_by,
             created_at: s.now_secs(),
         },
     )
@@ -119,7 +117,6 @@ pub async fn grant_token_access(
     resource_type: ResourceType,
     resource_id: &str,
     permission: &str,
-    actor_user_id: Option<&str>,
 ) -> Result<bool> {
     let previous = match find_credential(s, AclKind::Token, token_id).await? {
         Some(p) => p,
@@ -137,7 +134,6 @@ pub async fn grant_token_access(
 
     let rescoped =
         previous.resource_type != resource_type.as_str() || previous.resource_id != resource_id;
-    let actor = actor_user_id.map(str::to_owned);
 
     if rescoped {
         log_acl_change(
@@ -148,7 +144,6 @@ pub async fn grant_token_access(
                 resource_id: previous.resource_id.clone(),
                 user_id: Some(token_id.to_owned()),
                 previous_permission: Some(previous.permission.clone()),
-                actor_user_id: actor.clone(),
                 kind: Some(AclKind::Token.as_str().to_owned()),
                 ..Default::default()
             },
@@ -166,7 +161,6 @@ pub async fn grant_token_access(
                 user_id: Some(token_id.to_owned()),
                 permission: Some(permission.to_owned()),
                 previous_permission: if rescoped { None } else { Some(previous.permission.clone()) },
-                actor_user_id: actor,
                 kind: Some(AclKind::Token.as_str().to_owned()),
                 ..Default::default()
             },
@@ -249,14 +243,13 @@ pub async fn touch_access_token(s: &SpaceStore, token_id: &str) -> Result<()> {
 pub(crate) async fn revoke_access_token(
     s: &SpaceStore,
     token_id: &str,
-    actor_user_id: Option<&str>,
 ) -> Result<bool> {
     let previous = match find_credential(s, AclKind::Token, token_id).await? {
         Some(p) => p,
         None => return Ok(false),
     };
 
-    revoke_credential(s, AclKind::Token, &previous, actor_user_id).await?;
+    revoke_credential(s, AclKind::Token, &previous).await?;
     Ok(true)
 }
 
@@ -339,7 +332,6 @@ pub async fn is_token_issued_by(s: &SpaceStore, user_id: &str, token_id: &str) -
 pub async fn delete_access_token(
     s: &SpaceStore,
     token_id: &str,
-    actor_user_id: Option<&str>,
 ) -> Result<bool> {
     let deleted: Vec<AclRow> = s
         .db
@@ -363,7 +355,6 @@ pub async fn delete_access_token(
                 resource_id: deleted.resource_id.clone(),
                 user_id: Some(token_id.to_owned()),
                 previous_permission: Some(deleted.permission.clone()),
-                actor_user_id: actor_user_id.map(str::to_owned),
                 kind: Some(AclKind::Token.as_str().to_owned()),
                 ..Default::default()
             },

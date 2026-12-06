@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use vektor_core::blob::LocalBlobStore;
 use vektor_core::db::{ChangeSink, SpaceChange};
 use vektor_core::jobs::run_store::{workflow_run_series_name, RunLogFields, RunLogPoint};
+use vektor_core::acl::actor::Actor;
 use vektor_core::platform::config::Config;
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::space_work::{SeriesMaintenanceWork, SpaceWork};
@@ -51,19 +52,19 @@ async fn space_lifecycle_hooks_and_run_logs() {
     );
 
     let id = vektor_core::db::create_id(vektor_core::db::IdType::Space);
-    let new = |slug| NewSpace { id: &id, name: "Team", slug, created_by: "user_1", ..Default::default() };
+    let new = |slug| NewSpace { id: &id, name: "Team", slug, ..Default::default() };
     assert!(matches!(
-        platform.create_space(&SpaceLocation::Memory, new("api")).await,
+        platform.create_space(Actor::user("user_1"), &SpaceLocation::Memory, new("api")).await,
         Err(Error::Invalid(_))
     ));
-    let space = platform.create_space(&SpaceLocation::Memory, new("my-team")).await.unwrap();
+    let space = platform.create_space(Actor::user("user_1"), &SpaceLocation::Memory, new("my-team")).await.unwrap();
     assert_eq!(space.slug, "my-team");
     assert_eq!(space.preferences["brandColor"], "#1e293b");
     let read = platform.get_space(&space.id).await.unwrap().expect("space exists");
     assert_eq!(read.name, "Team");
     assert!(platform.get_space("space_unknown").await.unwrap().is_none());
 
-    let team = platform.space(&space.id).await.unwrap();
+    let team = platform.space(&space.id).await.unwrap().with_actor(Actor::user("user_1"));
     let store = team.store();
     let updated = team
         .update("Renamed", "renamed", Some(&[("brandColor".to_owned(), "#fff".to_owned())]))
@@ -75,7 +76,7 @@ async fn space_lifecycle_hooks_and_run_logs() {
     sink.take();
 
     let stored = store_document_content(store, "doc_1", "<p>hello</p>").await.unwrap();
-    let document = team.documents().create("user_1", "hello", stored, CreateDocumentOptions::default()).await.unwrap();
+    let document = team.documents().create("hello", stored, CreateDocumentOptions::default()).await.unwrap();
     let changes = sink.take();
     assert!(
         changes.iter().any(|change| matches!(
@@ -95,7 +96,6 @@ async fn space_lifecycle_hooks_and_run_logs() {
             window_seconds: None,
             retention_days: Some(30),
             compact_after_segments: None,
-            created_by: "user_1".into(),
         })
         .await
         .unwrap();
@@ -116,10 +116,10 @@ async fn space_lifecycle_hooks_and_run_logs() {
     let next = team.run_work(&work).await.unwrap();
     assert!(next.is_some(), "a dirty window is pending maintenance");
 
-    let handle = platform.space(&space.id).await.unwrap();
+    let handle = platform.space(&space.id).await.unwrap().with_actor(Actor::user("user_1"));
     let doc_id = document.meta.id.clone();
     handle
-        .tx(|tx| async move { tx.documents().archive(&doc_id, Some("user_1"), None).await.map(|_| ()) })
+        .tx(|tx| async move { tx.documents().archive(&doc_id, None).await.map(|_| ()) })
         .await
         .unwrap();
     assert!(handle.documents().get(&document.meta.id).await.unwrap().unwrap().archived);

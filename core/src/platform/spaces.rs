@@ -1,3 +1,4 @@
+use crate::acl::actor::Actor;
 use crate::acl::permissions::{Permission, ResourceType};
 use crate::acl::store::{grant_permission, AclGrantee};
 use crate::db::SpaceStore;
@@ -71,29 +72,28 @@ pub struct NewSpace<'a> {
     pub id: &'a str,
     pub name: &'a str,
     pub slug: &'a str,
-    pub created_by: &'a str,
     pub creator_name: Option<String>,
     pub preferences: &'a [(String, String)],
 }
 
 impl Platform {
-    pub async fn create_space(&self, location: &SpaceLocation, new: NewSpace<'_>) -> Result<Space> {
+    pub async fn create_space(&self, actor: Actor, location: &SpaceLocation, new: NewSpace<'_>) -> Result<Space> {
+        let created_by = actor.creator()?.to_owned();
         let platform = self;
         let slug = resolve_space_slug(new.slug)?;
-        let store = platform.create_space_store(new.id, location).await?;
+        let store = platform.create_space_store(new.id, location).await?.with_actor(actor);
         let now = store.now_secs();
         let created = async {
             let preferences =
-                create_space_metadata(&store, new.id, new.name, &slug, new.created_by, new.preferences)
+                create_space_metadata(&store, new.id, new.name, &slug, new.preferences)
                     .await?;
-            let grantee = AclGrantee { target_name: new.creator_name.clone(), ..AclGrantee::user(new.created_by) };
+            let grantee = AclGrantee { target_name: new.creator_name.clone(), ..AclGrantee::user(&created_by) };
             grant_permission(
                 &store,
                 ResourceType::Space,
                 new.id,
                 &grantee,
                 Permission::Owner.as_str(),
-                Some(new.created_by),
             )
             .await?;
             Ok::<_, Error>(preferences)
@@ -111,7 +111,7 @@ impl Platform {
             id: new.id.to_owned(),
             name: new.name.to_owned(),
             slug,
-            created_by: new.created_by.to_owned(),
+            created_by,
             preferences,
             created_at: now,
             updated_at: now,

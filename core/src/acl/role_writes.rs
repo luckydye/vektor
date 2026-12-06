@@ -21,7 +21,6 @@ pub struct RoleWrite {
     pub resource_id: String,
     pub grantee: RoleGrantee,
     pub role: Option<Permission>,
-    pub actor_user_id: String,
     pub target_name: Option<String>,
 }
 
@@ -182,7 +181,6 @@ where
                 &write.resource_id,
                 &grantee,
                 role.as_str(),
-                Some(write.actor_user_id.as_str()),
             )
             .await?;
             return Ok(RoleWriteResult::Granted(entry));
@@ -193,7 +191,6 @@ where
             write.resource_type,
             &write.resource_id,
             &grantee,
-            Some(write.actor_user_id.as_str()),
         )
         .await?;
         Ok(RoleWriteResult::Revoked)
@@ -249,7 +246,7 @@ pub async fn leave_space(
     }
 
     s.tx(|tx| async move {
-        revoke_all_user_grants(&tx, user_id, Some(user_id), target_name).await?;
+        revoke_all_user_grants(&tx, user_id, target_name).await?;
         Ok(())
     })
     .await?;

@@ -62,7 +62,6 @@ pub async fn create_space_metadata(
     id: &str,
     name: &str,
     slug: &str,
-    created_by: &str,
     preferences: &[(String, String)],
 ) -> Result<Preferences> {
     let now = s.now_secs();
@@ -70,7 +69,7 @@ pub async fn create_space_metadata(
     let id = id.to_owned();
     let name = name.to_owned();
     let slug = slug.to_owned();
-    let created_by = created_by.to_owned();
+    let created_by = s.actor().creator()?.to_owned();
     let entries: Vec<(String, String)> = defaults
         .iter()
         .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_owned()))

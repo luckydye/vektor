@@ -261,9 +261,9 @@ pub(crate) async fn create_revision(
     s: &SpaceStore,
     document_id: &str,
     document_content: &str,
-    user_id: &str,
     options: CreateRevisionOptions,
 ) -> Result<Revision> {
+    let created_by = s.actor().creator()?.to_owned();
     let canvas_key = canvas_revision_key(s, document_id).await?;
     let content: String = canvas_key.clone().unwrap_or_else(|| document_content.to_owned());
     let checksum = sha256_hex(&content);
@@ -371,7 +371,6 @@ pub(crate) async fn create_revision(
             let mut log = CreateAuditLogParams::new(document_id, AuditEvent::Save);
             log.space_id = Some(s.space_id.clone());
             log.revision_id = Some(last.rev);
-            log.user_id = Some(user_id.to_owned());
             log.details = Some(AuditDetails::message(
                 message.clone().unwrap_or_else(|| "Revision updated".to_owned()),
             ));
@@ -401,7 +400,7 @@ pub(crate) async fn create_revision(
         parent_rev,
         message.as_deref(),
         now,
-        user_id,
+        &created_by,
     )
     .await;
     let (rev, created_parent_rev) = match inserted {
@@ -424,7 +423,6 @@ pub(crate) async fn create_revision(
     let mut log = CreateAuditLogParams::new(document_id, AuditEvent::Save);
     log.space_id = Some(s.space_id.clone());
     log.revision_id = Some(rev);
-    log.user_id = Some(user_id.to_owned());
     log.details = Some(AuditDetails {
         message: Some(message.clone().unwrap_or_else(|| "Revision created".to_owned())),
         parent_rev: Some(created_parent_rev),
@@ -442,7 +440,7 @@ pub(crate) async fn create_revision(
         parent_rev: created_parent_rev,
         message,
         created_at: now,
-        created_by: user_id.to_owned(),
+        created_by,
     })
 }
 
@@ -508,7 +506,6 @@ pub(crate) async fn restore_revision(
     s: &SpaceStore,
     document_id: &str,
     rev: i64,
-    user_id: &str,
     message: Option<&str>,
 ) -> Result<Option<RestoredRevision>> {
     let Some(content) = get_revision_content(s, document_id, rev).await? else {
@@ -527,7 +524,6 @@ pub(crate) async fn restore_revision(
     let mut log = CreateAuditLogParams::new(document_id, AuditEvent::Restore);
     log.space_id = Some(s.space_id.clone());
     log.revision_id = Some(rev);
-    log.user_id = Some(user_id.to_owned());
     log.details = Some(AuditDetails::message(restored_message.clone()));
     create_audit_log(s, log).await?;
 
@@ -535,7 +531,6 @@ pub(crate) async fn restore_revision(
         s,
         document_id,
         &content,
-        user_id,
         CreateRevisionOptions {
             message: Some(restored_message),
             parent_rev: None,

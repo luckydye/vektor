@@ -147,7 +147,6 @@ pub struct AclChangeLog {
     pub group_id: Option<String>,
     pub permission: Option<String>,
     pub previous_permission: Option<String>,
-    pub actor_user_id: Option<String>,
     pub kind: Option<String>,
     pub target_name: Option<String>,
 }
@@ -222,7 +221,6 @@ pub async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()>
     };
     let params = CreateAuditLogParams {
         space_id: Some(s.space_id.clone()),
-        user_id: change.actor_user_id.clone(),
         ..CreateAuditLogParams::new(doc_id, event)
     };
     let details = serde_json::to_string(&Value::Object(change.details()))?;
@@ -236,7 +234,6 @@ pub(crate) async fn grant_permission(
     resource_id: &str,
     grantee: &AclGrantee,
     permission: &str,
-    actor_user_id: Option<&str>,
 ) -> Result<AclEntry> {
     let user_id = grantee.user_str();
     let group_id = grantee.group_str();
@@ -295,7 +292,6 @@ pub(crate) async fn grant_permission(
                 group_id: group_id.map(str::to_owned),
                 permission: Some(permission.to_owned()),
                 previous_permission: previous.map(str::to_owned),
-                actor_user_id: actor_user_id.map(str::to_owned),
                 kind: existing.as_ref().and_then(|(_, k)| k.clone()),
                 target_name: grantee.target_name.clone(),
             },
@@ -318,7 +314,6 @@ pub(crate) async fn grant_permission(
 pub async fn revoke_all_user_grants(
     s: &SpaceStore,
     user_id: &str,
-    actor_user_id: Option<&str>,
     target_name: Option<&str>,
 ) -> Result<Vec<AclEntry>> {
     let cond = "user_id = ? AND group_id IS NULL AND kind IS NULL";
@@ -345,7 +340,6 @@ pub async fn revoke_all_user_grants(
                 resource_id: entry.resource_id.clone(),
                 user_id: entry.user_id.clone(),
                 previous_permission: Some(entry.permission.clone()),
-                actor_user_id: actor_user_id.map(str::to_owned),
                 kind: entry.kind.clone(),
                 target_name: target_name.map(str::to_owned),
                 ..Default::default()
@@ -362,7 +356,6 @@ pub(crate) async fn revoke_permission(
     resource_type: ResourceType,
     resource_id: &str,
     grantee: &AclGrantee,
-    actor_user_id: Option<&str>,
 ) -> Result<bool> {
     let mut cond = String::from("resource_type = ? AND resource_id = ?");
     let mut p: Params = crate::params![resource_type.as_str(), resource_id];
@@ -396,7 +389,6 @@ pub(crate) async fn revoke_permission(
                 user_id: entry.user_id.clone(),
                 group_id: entry.group_id.clone(),
                 previous_permission: Some(entry.permission.clone()),
-                actor_user_id: actor_user_id.map(str::to_owned),
                 kind: entry.kind.clone(),
                 target_name: grantee.target_name.clone(),
                 ..Default::default()
@@ -412,7 +404,6 @@ pub async fn grant_feature(
     s: &SpaceStore,
     feature: Feature,
     grantee: &AclGrantee,
-    actor_user_id: Option<&str>,
 ) -> Result<AclEntry> {
     grant_permission(
         s,
@@ -420,7 +411,6 @@ pub async fn grant_feature(
         feature.as_str(),
         grantee,
         Permission::Viewer.as_str(),
-        actor_user_id,
     )
     .await
 }
@@ -429,9 +419,8 @@ pub async fn deny_feature(
     s: &SpaceStore,
     feature: Feature,
     grantee: &AclGrantee,
-    actor_user_id: Option<&str>,
 ) -> Result<AclEntry> {
-    grant_permission(s, ResourceType::Feature, feature.as_str(), grantee, DENIED, actor_user_id)
+    grant_permission(s, ResourceType::Feature, feature.as_str(), grantee, DENIED)
         .await
 }
 
@@ -439,9 +428,8 @@ pub async fn revoke_feature(
     s: &SpaceStore,
     feature: Feature,
     grantee: &AclGrantee,
-    actor_user_id: Option<&str>,
 ) -> Result<bool> {
-    revoke_permission(s, ResourceType::Feature, feature.as_str(), grantee, actor_user_id).await
+    revoke_permission(s, ResourceType::Feature, feature.as_str(), grantee).await
 }
 
 pub async fn list_live_grants(

@@ -292,7 +292,6 @@ pub async fn sync_property_workflow_schedules(
     s: &SpaceStore,
     source_document_id: &str,
     desired: &[PropertyWorkflowSchedule],
-    user_id: Option<&str>,
 ) -> Result<()> {
     let now = s.now_secs();
     let existing = s
@@ -348,7 +347,7 @@ pub async fn sync_property_workflow_schedules(
         }
         let created_by: Option<String> = match current {
             Some(c) if !entry.trigger_written => Some(c.created_by.clone()),
-            _ => user_id.map(str::to_owned),
+            _ => s.actor().user_id().map(str::to_owned),
         };
         let created_by = created_by.ok_or_else(|| {
             Error::invalid(format!(
@@ -459,7 +458,6 @@ pub struct CreateWorkflowSchedule {
     pub timezone: Option<String>,
     pub inputs: Option<Map<String, Value>>,
     pub enabled: Option<bool>,
-    pub created_by: String,
 }
 
 pub(crate) async fn create_workflow_schedule(
@@ -491,7 +489,7 @@ pub(crate) async fn create_workflow_schedule(
             next_run_at,
             now,
             now,
-            params.created_by.clone()
+            s.actor().creator()?
         ],
     )
     .await?;

@@ -336,11 +336,11 @@ pub async fn assert_document_can_parent(
 
 pub(crate) async fn create_document(
     s: &SpaceStore,
-    created_by: &str,
     slug: &str,
     stored: StoredDocumentContent,
     options: CreateDocumentOptions,
 ) -> Result<DocumentWithProperties> {
+    let created_by = s.actor().creator()?.to_owned();
     let document_type: Option<String> = options.document_type.clone().filter(|t| !t.is_empty());
     let parent_id: Option<String> = options.parent_id.clone().filter(|p| !p.is_empty());
     if let Some(parent_id) = &parent_id {
@@ -443,12 +443,11 @@ pub(crate) async fn create_document(
     }
     let written_keys: HashSet<String> =
         initial_entries.iter().map(|(canonical, _, _)| canonical.clone()).collect();
-    sync_property_triggers(s, &id, &written_keys, Some(created_by)).await?;
+    sync_property_triggers(s, &id, &written_keys).await?;
     s.schedule_search_refresh(&id);
 
     let mut log = CreateAuditLogParams::new(id.clone(), AuditEvent::Create);
     log.space_id = Some(s.space_id.clone());
-    log.user_id = Some(created_by.to_owned());
     log.details = Some(AuditDetails::message("Document created"));
     create_audit_log(s, log).await?;
 
@@ -665,11 +664,9 @@ async fn set_archived(
     s: &SpaceStore,
     id: &str,
     archived: bool,
-    user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<DocumentWriteResult> {
     let id = id.to_owned();
-    let user_id: Option<String> = user_id.map(str::to_owned);
     let expected: Option<Vec<i64>> = expected.map(|list| list.to_vec());
     s.tx(move |tx| async move {
         let written = touch_document(
@@ -684,7 +681,7 @@ async fn set_archived(
             None,
         )
         .await?;
-        if let (true, Some(user)) = (written.is_ok(), &user_id) {
+        if written.is_ok() && tx.actor().user_id().is_some() {
             let (event, message) = if archived {
                 (AuditEvent::Archive, "Document archived")
             } else {
@@ -692,7 +689,6 @@ async fn set_archived(
             };
             let mut log = CreateAuditLogParams::new(id.clone(), event);
             log.space_id = Some(tx.space_id.clone());
-            log.user_id = Some(user.clone());
             log.details = Some(AuditDetails::message(message));
             create_audit_log(&tx, log).await?;
         }
@@ -704,25 +700,22 @@ async fn set_archived(
 pub(crate) async fn archive_document(
     s: &SpaceStore,
     id: &str,
-    user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<DocumentWriteResult> {
-    set_archived(s, id, true, user_id, expected).await
+    set_archived(s, id, true, expected).await
 }
 
 pub(crate) async fn restore_document(
     s: &SpaceStore,
     id: &str,
-    user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<DocumentWriteResult> {
-    set_archived(s, id, false, user_id, expected).await
+    set_archived(s, id, false, expected).await
 }
 
 pub(crate) async fn delete_document(
     s: &SpaceStore,
     id: &str,
-    user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<bool> {
     let existing_type: Option<Option<String>> = s
@@ -734,7 +727,6 @@ pub(crate) async fn delete_document(
 
     let stored_files: Option<Vec<String>> = {
         let id = id.to_owned();
-        let user_id: Option<String> = user_id.map(str::to_owned);
         let expected: Option<Vec<i64>> = expected.map(|list| list.to_vec());
         s.tx(move |tx| async move {
             let files: Vec<String> = tx
@@ -757,10 +749,9 @@ pub(crate) async fn delete_document(
             )
             .await?;
 
-            if let Some(user) = &user_id {
+            if tx.actor().user_id().is_some() {
                 let mut log = CreateAuditLogParams::new(id.clone(), AuditEvent::Delete);
                 log.space_id = Some(tx.space_id.clone());
-                log.user_id = Some(user.clone());
                 log.details = Some(AuditDetails::message("Document deleted"));
                 create_audit_log(&tx, log).await?;
             }

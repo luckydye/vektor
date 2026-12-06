@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use super::changes::SpaceChange;
 use super::conn::{Db, Source};
 use super::state::SpaceState;
+use crate::acl::actor::Actor;
 use crate::blob::BlobStore;
 use crate::platform::deps::SpaceDeps;
 use crate::Result;
@@ -33,6 +34,7 @@ pub struct SpaceStore {
     source: Arc<Source>,
     sink: Arc<dyn ChangeSink>,
     state: Arc<SpaceState>,
+    actor: Arc<Actor>,
     pending: Option<Arc<Mutex<Pending>>>,
 }
 
@@ -56,11 +58,19 @@ impl SpaceStore {
             }));
         }
         let db = Db::pool(source.clone());
-        Ok(Self { space_id, db, blobs, source, sink, state, pending: None })
+        Ok(Self { space_id, db, blobs, source, sink, state, actor: Arc::default(), pending: None })
     }
 
     pub fn state(&self) -> &Arc<SpaceState> {
         &self.state
+    }
+
+    pub fn actor(&self) -> &Actor {
+        &self.actor
+    }
+
+    pub fn with_actor(&self, actor: Actor) -> SpaceStore {
+        SpaceStore { actor: Arc::new(actor), ..self.clone() }
     }
 
     pub fn deps(&self) -> &SpaceDeps {

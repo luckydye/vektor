@@ -1,4 +1,5 @@
 use serde_json::{json, Map, Value};
+use vektor_core::acl::actor::Actor;
 use vektor_core::db::{create_id, IdType};
 use vektor_core::documents::revisions::get_revision_content;
 use vektor_core::documents::store::{CreateDocumentOptions, ListDocumentsOptions};
@@ -118,6 +119,7 @@ async fn reads_and_writes_a_ts_written_space() {
     .unwrap();
 
     let author = listing.documents[0].created_by.clone();
+    let handle = handle.with_actor(Actor::user(author.clone()));
     let parent = listing.documents.iter().find(|d| d.slug == "parent").expect("parent doc");
     let id = create_id(IdType::Document);
     let stored = store_document_content(s, &id, "# Written by core\n\nHello **TS**. 🦀")
@@ -131,7 +133,6 @@ async fn reads_and_writes_a_ts_written_space() {
     let created = handle
         .documents()
         .create(
-        &author,
         "written-by-core",
         stored,
         CreateDocumentOptions {
@@ -148,10 +149,10 @@ async fn reads_and_writes_a_ts_written_space() {
     let mut patch = Map::new();
     patch.insert("count".into(), json!(8));
     patch.insert("labels".into(), Value::Null);
-    handle.documents().patch_properties(&created.meta.id, &patch, Some(&author), None)
+    handle.documents().patch_properties(&created.meta.id, &patch, None)
         .await
         .expect("patch properties");
-    handle.comments().create("document", &created.meta.id, "Core comment", &author, None, "text", Some("3"))
+    handle.comments().create("document", &created.meta.id, "Core comment", None, "text", Some("3"))
         .await
         .expect("create_comment");
     println!("written {}", created.meta.id);

@@ -26,7 +26,6 @@ pub struct CreateShareLinkOptions {
     pub resource_id: String,
     pub expires_at: i64,
     pub password: Option<String>,
-    pub created_by: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -134,7 +133,6 @@ pub(crate) async fn create_share_link(
             name: &options.name,
             secret: secret.as_deref(),
             expires_at: Some(options.expires_at),
-            created_by: &options.created_by,
             created_at: now,
         },
     )
@@ -233,11 +231,11 @@ pub async fn get_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<Shar
     Ok(find_credential(s, AclKind::Link, link_id).await?.as_ref().map(to_summary))
 }
 
-pub(crate) async fn revoke_share_link(s: &SpaceStore, link_id: &str, actor_user_id: &str) -> Result<bool> {
+pub(crate) async fn revoke_share_link(s: &SpaceStore, link_id: &str) -> Result<bool> {
     let Some(row) = find_credential(s, AclKind::Link, link_id).await? else {
         return Ok(false);
     };
-    revoke_credential(s, AclKind::Link, &row, Some(actor_user_id)).await?;
+    revoke_credential(s, AclKind::Link, &row).await?;
     Ok(true)
 }
 

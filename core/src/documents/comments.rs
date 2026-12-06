@@ -47,17 +47,17 @@ pub(crate) async fn create_comment(
     resource_type: &str,
     resource_id: &str,
     content: &str,
-    created_by: &str,
     parent_id: Option<&str>,
     comment_type: &str,
     reference: Option<&str>,
 ) -> Result<Comment> {
+    let created_by = s.actor().creator()?.to_owned();
     let id = create_id(IdType::Comment);
     let now = s.now_secs();
     s.db.execute(
         "INSERT INTO comment (id, parent_id, type, content, created_at, updated_at, created_by, \
          resource_type, resource_id, archived, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
-        params![&id, parent_id, comment_type, content, now, now, created_by, resource_type, resource_id, reference],
+        params![&id, parent_id, comment_type, content, now, now, &created_by, resource_type, resource_id, reference],
     )
     .await?;
     Ok(Comment {
@@ -68,7 +68,7 @@ pub(crate) async fn create_comment(
         content: Some(content.to_owned()),
         created_at: now,
         updated_at: now,
-        created_by: created_by.to_owned(),
+        created_by,
         resource_type: Some(resource_type.to_owned()),
         resource_id: Some(resource_id.to_owned()),
         reference: reference.map(str::to_owned),

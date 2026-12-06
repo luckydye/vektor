@@ -261,7 +261,7 @@ let out = space.read(&[
 ])?;                                     // Vec<View>, borrowing the snapshot
 
 // writes: a batch of commands, one transaction
-let outcomes = space.write(actor, vec![
+let outcomes = space.with_actor(actor).write(vec![
     Write::PatchProperties { id, patch, expect: Some(seq) },
     Write::AppendChat { session, messages },
 ]).await?;                               // Vec<Result<Outcome, WriteError>>
@@ -269,8 +269,8 @@ let outcomes = space.write(actor, vec![
 
 - A single read or write is a batch of one; the domain modules each contribute
   `Query`/`Write` variants and their views.
-- `Actor { user_id, attribution }` is part of every write, replacing the
-  task-local attribution scope.
+- The handle carries the `Actor { user_id, attribution }`, so every write
+  records who made it without a user argument.
 - `Ms(i64)` is the one time type in memory and on the wire; seconds exist only
   in the column codec.
 - Views borrow the snapshot (`&str` into the arena, slices into columns): no
@@ -286,7 +286,6 @@ method from becoming a plain `Query` or `Write` value.
 
 | Finding | Where | Adjustment |
 | --- | --- | --- |
-| The acting user has no single shape | `created_by: &str`, `user_id: Option<&str>`, `actor_user_id: Option<&str>` or `&str`; absent from `categories().create`, `files().set`, `schedules()`, `secrets().delete`, `extensions().delete` | One `Actor` on every write. |
 | Live process state among data operations | `canvas().open/close/working_set` (hands out an `Arc<CanvasWorkingSet>`), `runs().active/set_abort` | A facade of its own, outside the batch catalogue. |
 
 None of this needs the in-memory model. It can go in before phase 3 and makes
@@ -331,8 +330,8 @@ both.
   2.5 times the floor per point read, and it crashed natively (access
   violation) after a few thousand transactions while each opened its own
   connection, which one write connection now avoids rather than fixes.
-- **Phase 2: Interface cleanup.** The adjustments above: one actor shape, live
-  state apart, caches that hand out `Arc`s instead of clones.
+- **Phase 2: Interface cleanup.** The adjustments above: live state apart, caches
+  that hand out `Arc`s instead of clones.
 - **Phase 3: Documents and tree in memory.** Interner, document columns,
   children CSR, snapshots, loaded once on open. Tree, breadcrumbs and listings
   stop querying. The measured gain on its own is moderate (200 µs → ~µs per tree

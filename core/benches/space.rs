@@ -6,6 +6,7 @@ use tokio::runtime::Runtime;
 
 use vektor_core::acl::store::list_document_grant_chain;
 use vektor_core::ai::chat_sessions::{ChatRole, NewChatMessage};
+use vektor_core::acl::actor::Actor;
 use vektor_core::platform::config::Config;
 use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::platform::spaces::NewSpace;
@@ -79,9 +80,9 @@ async fn open_space() -> (Platform, SpaceHandle) {
         std::fs::create_dir_all(bench_dir()).unwrap();
         let platform = Platform::open(SpaceDeps::default(), config()).await.expect("platform");
         let file = config().local_spaces_directory().join(format!("{SPACE_ID}.db"));
-        let new = NewSpace { id: SPACE_ID, name: "Bench", slug: "bench", created_by: USER, ..Default::default() };
-        platform.create_space(&SpaceLocation::File(file), new).await.expect("create space");
-        let space = platform.space(SPACE_ID).await.expect("space");
+        let new = NewSpace { id: SPACE_ID, name: "Bench", slug: "bench", ..Default::default() };
+        platform.create_space(Actor::user(USER), &SpaceLocation::File(file), new).await.expect("create space");
+        let space = platform.space(SPACE_ID).await.expect("space").with_actor(Actor::user(USER));
         let started = std::time::Instant::now();
         for sql in GENERATE {
             space.store().db.execute(sql, vektor_core::params![]).await.expect(sql);
@@ -91,7 +92,7 @@ async fn open_space() -> (Platform, SpaceHandle) {
         drop(space);
         platform.close_space(SPACE_ID);
     }
-    let space = platform.space(SPACE_ID).await.expect("space");
+    let space = platform.space(SPACE_ID).await.expect("space").with_actor(Actor::user(USER));
     (platform, space)
 }
 
@@ -161,7 +162,7 @@ fn writes(c: &mut Criterion) {
             n += 1;
             let mut patch = Map::new();
             patch.insert("k0".into(), Value::from(format!("patched {n}")));
-            async move { space.documents().patch_properties(MID_DOC, &patch, Some(USER), None).await.unwrap() }
+            async move { space.documents().patch_properties(MID_DOC, &patch, None).await.unwrap() }
         })
     });
     g.bench_function("append_chat_message", |b| {
@@ -190,7 +191,6 @@ fn writes(c: &mut Criterion) {
                     window_seconds: None,
                     retention_days: None,
                     compact_after_segments: None,
-                    created_by: USER.into(),
                 };
                 space.series().declare(&declaration).await.unwrap();
                 for batch in points.chunks(1000) {

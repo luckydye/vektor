@@ -108,7 +108,6 @@ pub struct CreateAuditLogParams {
     pub space_id: Option<String>,
     pub doc_id: String,
     pub revision_id: Option<i64>,
-    pub user_id: Option<String>,
     pub event: AuditEvent,
     pub details: Option<AuditDetails>,
 }
@@ -119,7 +118,6 @@ impl CreateAuditLogParams {
             space_id: None,
             doc_id: doc_id.into(),
             revision_id: None,
-            user_id: None,
             event,
             details: None,
         }
@@ -170,10 +168,7 @@ pub async fn create_audit_log_raw(
     params: CreateAuditLogParams,
     details: Option<String>,
 ) -> Result<AuditLog> {
-    let attribution: Option<String> = match crate::acl::attribution::current_attribution() {
-        Some(attribution) => Some(serde_json::to_string(&attribution)?),
-        None => None,
-    };
+    let attribution = s.actor().attribution_json()?;
     let sql = format!(
         "INSERT INTO audit_log (doc_id, revision_id, user_id, event, details, attribution, created_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING {}",
@@ -186,7 +181,7 @@ pub async fn create_audit_log_raw(
             params![
                 &params.doc_id,
                 params.revision_id,
-                params.user_id.clone(),
+                s.actor().user_id(),
                 params.event.as_str(),
                 details,
                 attribution,

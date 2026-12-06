@@ -9,7 +9,6 @@ use crate::{Error, Result};
 
 #[derive(Debug, Clone, Default)]
 pub struct StartWorkflowRunOptions {
-    pub initiated_by_user_id: Option<String>,
     pub source_extension_id: Option<String>,
     pub runtime_inputs: Option<Map<String, Value>>,
     pub seed_cache: Option<WorkflowStepCache>,
@@ -57,7 +56,6 @@ pub(crate) async fn start_workflow_run(
         s,
         document_id,
         &created_by,
-        options.initiated_by_user_id.as_deref(),
         options.source_extension_id.as_deref(),
         options.runtime_inputs.as_ref().unwrap_or(&empty),
     )

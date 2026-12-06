@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
+use crate::acl::actor::Actor;
 use crate::acl::{access_tokens, permissions::ResourceType, share_links, store as acl};
 use crate::ai::{chat_sessions as chat, usage};
 use crate::canvas::{snapshot as canvas_snapshot, store as canvas};
@@ -41,6 +42,14 @@ impl SpaceHandle {
 
     pub fn store(&self) -> &SpaceStore {
         &self.store
+    }
+
+    pub fn actor(&self) -> &Actor {
+        self.store.actor()
+    }
+
+    pub fn with_actor(&self, actor: Actor) -> SpaceHandle {
+        SpaceHandle { store: self.store.with_actor(actor) }
     }
 
     pub async fn tx<T, F, Fut>(&self, f: F) -> Result<T>
@@ -158,12 +167,11 @@ impl Documents<'_> {
     }
     pub async fn create(
         &self,
-        created_by: &str,
         slug: &str,
         stored: StoredDocumentContent,
         options: documents::CreateDocumentOptions,
     ) -> Result<documents::DocumentWithProperties> {
-        documents::create_document(self.s, created_by, slug, stored, options).await
+        documents::create_document(self.s, slug, stored, options).await
     }
     pub async fn update(
         &self,
@@ -186,10 +194,9 @@ impl Documents<'_> {
         &self,
         id: &str,
         patch: &DocumentPropertyPatch,
-        user_id: Option<&str>,
         expected: Option<&[i64]>,
     ) -> Result<property_store::PatchDocumentPropertiesResult> {
-        property_store::patch_document_properties(self.s, id, patch, user_id, expected).await
+        property_store::patch_document_properties(self.s, id, patch, expected).await
     }
     pub async fn properties(&self, parent_id: Option<&str>) -> Result<Vec<SpaceProperty>> {
         property_store::list_space_properties(self.s, parent_id).await
@@ -197,21 +204,19 @@ impl Documents<'_> {
     pub async fn archive(
         &self,
         id: &str,
-        user_id: Option<&str>,
         expected: Option<&[i64]>,
     ) -> Result<DocumentWriteResult> {
-        documents::archive_document(self.s, id, user_id, expected).await
+        documents::archive_document(self.s, id, expected).await
     }
     pub async fn restore(
         &self,
         id: &str,
-        user_id: Option<&str>,
         expected: Option<&[i64]>,
     ) -> Result<DocumentWriteResult> {
-        documents::restore_document(self.s, id, user_id, expected).await
+        documents::restore_document(self.s, id, expected).await
     }
-    pub async fn delete(&self, id: &str, user_id: Option<&str>, expected: Option<&[i64]>) -> Result<bool> {
-        documents::delete_document(self.s, id, user_id, expected).await
+    pub async fn delete(&self, id: &str, expected: Option<&[i64]>) -> Result<bool> {
+        documents::delete_document(self.s, id, expected).await
     }
 }
 
@@ -230,19 +235,17 @@ impl Revisions<'_> {
         &self,
         document_id: &str,
         content: &str,
-        user_id: &str,
         options: revisions::CreateRevisionOptions,
     ) -> Result<revisions::Revision> {
-        revisions::create_revision(self.s, document_id, content, user_id, options).await
+        revisions::create_revision(self.s, document_id, content, options).await
     }
     pub async fn restore(
         &self,
         document_id: &str,
         rev: i64,
-        user_id: &str,
         message: Option<&str>,
     ) -> Result<Option<revisions::RestoredRevision>> {
-        revisions::restore_revision(self.s, document_id, rev, user_id, message).await
+        revisions::restore_revision(self.s, document_id, rev, message).await
     }
 }
 
@@ -263,7 +266,6 @@ impl Comments<'_> {
         resource_type: &str,
         resource_id: &str,
         content: &str,
-        created_by: &str,
         parent_id: Option<&str>,
         comment_type: &str,
         reference: Option<&str>,
@@ -273,7 +275,6 @@ impl Comments<'_> {
             resource_type,
             resource_id,
             content,
-            created_by,
             parent_id,
             comment_type,
             reference,
@@ -380,12 +381,11 @@ impl Runs<'_> {
     pub async fn create(
         &self,
         document_id: &str,
-        created_by: &str,
-        initiated_by_user_id: Option<&str>,
+        owner: &str,
         source_extension_id: Option<&str>,
         runtime_inputs: &Map<String, Value>,
     ) -> Result<String> {
-        runs::create_run(self.s, document_id, created_by, initiated_by_user_id, source_extension_id, runtime_inputs)
+        runs::create_run(self.s, document_id, owner, source_extension_id, runtime_inputs)
             .await
     }
     pub async fn start(
@@ -505,18 +505,16 @@ impl Access<'_> {
         resource_id: &str,
         grantee: &acl::AclGrantee,
         permission: &str,
-        actor_user_id: Option<&str>,
     ) -> Result<acl::AclEntry> {
-        acl::grant_permission(self.s, resource_type, resource_id, grantee, permission, actor_user_id).await
+        acl::grant_permission(self.s, resource_type, resource_id, grantee, permission).await
     }
     pub async fn revoke(
         &self,
         resource_type: ResourceType,
         resource_id: &str,
         grantee: &acl::AclGrantee,
-        actor_user_id: Option<&str>,
     ) -> Result<bool> {
-        acl::revoke_permission(self.s, resource_type, resource_id, grantee, actor_user_id).await
+        acl::revoke_permission(self.s, resource_type, resource_id, grantee).await
     }
     pub async fn share_links(
         &self,
@@ -531,8 +529,8 @@ impl Access<'_> {
     ) -> Result<share_links::CreatedShareLink> {
         share_links::create_share_link(self.s, options, space_slug).await
     }
-    pub async fn revoke_share_link(&self, link_id: &str, actor_user_id: &str) -> Result<bool> {
-        share_links::revoke_share_link(self.s, link_id, actor_user_id).await
+    pub async fn revoke_share_link(&self, link_id: &str) -> Result<bool> {
+        share_links::revoke_share_link(self.s, link_id).await
     }
     pub async fn tokens(&self) -> Result<Vec<access_tokens::AccessTokenSummary>> {
         access_tokens::list_access_tokens(self.s).await
@@ -543,8 +541,8 @@ impl Access<'_> {
     ) -> Result<access_tokens::CreatedAccessToken> {
         access_tokens::create_access_token(self.s, options).await
     }
-    pub async fn revoke_token(&self, token_id: &str, actor_user_id: Option<&str>) -> Result<bool> {
-        access_tokens::revoke_access_token(self.s, token_id, actor_user_id).await
+    pub async fn revoke_token(&self, token_id: &str) -> Result<bool> {
+        access_tokens::revoke_access_token(self.s, token_id).await
     }
 }
 
@@ -565,8 +563,8 @@ impl Chat<'_> {
     pub async fn create(&self, session: chat::NewChatSession) -> Result<chat::StoredChatSession> {
         chat::create_chat_session(self.s, session).await
     }
-    pub async fn delete(&self, session_id: &str, actor_user_id: &str) -> Result<Vec<String>> {
-        chat::delete_chat_session(self.s, session_id, actor_user_id).await
+    pub async fn delete(&self, session_id: &str) -> Result<Vec<String>> {
+        chat::delete_chat_session(self.s, session_id).await
     }
     pub async fn append(&self, session_id: &str, messages: Vec<chat::NewChatMessage>) -> Result<Vec<i64>> {
         chat::append_chat_messages(self.s, session_id, messages).await
@@ -602,10 +600,9 @@ impl Secrets<'_> {
         &self,
         name: &str,
         value: &str,
-        created_by: &str,
         description: Option<&str>,
     ) -> Result<secrets::SpaceSecretMetadata> {
-        secrets::upsert_space_secret(self.s, name, value, created_by, description).await
+        secrets::upsert_space_secret(self.s, name, value, description).await
     }
     pub async fn delete(&self, name: &str) -> Result<bool> {
         secrets::delete_space_secret(self.s, name).await
@@ -634,10 +631,9 @@ impl Extensions<'_> {
         &self,
         id: &str,
         package: &[u8],
-        user_id: &str,
         options: &extensions::CreateExtensionOptions,
     ) -> Result<extensions::Extension> {
-        extensions::create_extension(self.s, id, package, user_id, options).await
+        extensions::create_extension(self.s, id, package, options).await
     }
     pub async fn update(
         &self,
