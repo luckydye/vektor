@@ -57,6 +57,12 @@ jobs:
           bun i
           bun run build
 
+      - name: Build native core data layer
+        working-directory: server/native/core
+        run: |
+          bun i
+          bun run build
+
       - name: Compile binary
         working-directory: server
         run: |
