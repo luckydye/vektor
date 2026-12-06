@@ -178,7 +178,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const credential = await getOAuthIntegrationCredentialForUser(
       store,
       userId,

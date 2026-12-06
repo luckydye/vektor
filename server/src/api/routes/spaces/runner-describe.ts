@@ -27,7 +27,7 @@ export const POST: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const runnerId = requireParam(context.var.params, "runnerId");
     const runner = (await listSpaceRunnersWithSecrets(store)).find(
       (r) => r.id === runnerId,

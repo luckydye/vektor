@@ -39,15 +39,6 @@ const DEFAULT_SIZES: Record<string, { width: number; height: number }> = {
   geo: { width: 200, height: 120 },
 };
 
-export function parseSnapshot(content: string): StoredSnapshot {
-  const parsed = content.trim() ? (JSON.parse(content) as Partial<StoredSnapshot>) : {};
-  return {
-    version: 1,
-    shapes: Array.isArray(parsed.shapes) ? parsed.shapes : [],
-    strokes: Array.isArray(parsed.strokes) ? parsed.strokes : [],
-  };
-}
-
 export function sceneShapes(
   snapshot: StoredSnapshot,
   faces: ReadonlyMap<FontFace, Font>,

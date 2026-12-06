@@ -30,7 +30,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const secrets = await listSpaceSecrets(store);
     return jsonResponse({ secrets });
   }, "Failed to list secrets");
@@ -73,7 +73,7 @@ export const POST: ApiRouteHandler = (context) =>
         ? null
         : String(body.description).trim();
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const secret = await upsertSpaceSecret(store, name, body.value, user.id, description);
     return createdResponse({ secret });
   }, "Failed to save secret");

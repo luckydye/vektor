@@ -135,45 +135,6 @@ const assetsById = new Map<string, CosmeticAsset>(
 );
 const registryListeners = new Set<() => void>();
 
-function isCosmeticSlot(value: unknown): value is CosmeticSlot {
-  return value === "avatarFrame" || value === "cursorCompanion" || value === "caret";
-}
-
-function isRenderableSource(src: string): boolean {
-  return (
-    (src.startsWith("/") && !src.startsWith("//")) ||
-    src.startsWith("https://") ||
-    /^data:image\/(?:png|webp|gif|svg\+xml)[;,]/.test(src)
-  );
-}
-
-function isValidCosmeticAsset(asset: unknown): asset is CosmeticAsset {
-  if (!asset || typeof asset !== "object" || Array.isArray(asset)) return false;
-  const candidate = asset as Partial<CosmeticAsset>;
-  return (
-    typeof candidate.id === "string" &&
-    /^[a-z0-9][a-z0-9._-]{0,95}$/i.test(candidate.id) &&
-    isCosmeticSlot(candidate.slot) &&
-    candidate.kind === "image" &&
-    typeof candidate.name === "string" &&
-    candidate.name.length > 0 &&
-    candidate.name.length <= 120 &&
-    typeof candidate.description === "string" &&
-    candidate.description.length <= 300 &&
-    typeof candidate.src === "string" &&
-    isRenderableSource(candidate.src) &&
-    typeof candidate.width === "number" &&
-    Number.isFinite(candidate.width) &&
-    candidate.width > 0 &&
-    candidate.width <= 512 &&
-    typeof candidate.height === "number" &&
-    Number.isFinite(candidate.height) &&
-    candidate.height > 0 &&
-    candidate.height <= 512 &&
-    (candidate.animated === undefined || typeof candidate.animated === "boolean")
-  );
-}
-
 export function listCosmeticAssets(): readonly CosmeticAsset[] {
   return cosmeticAssets;
 }
@@ -181,17 +142,6 @@ export function listCosmeticAssets(): readonly CosmeticAsset[] {
 export function getCosmeticAsset(id: string | null | undefined): CosmeticAsset | null {
   if (!id) return null;
   return assetsById.get(id) ?? null;
-}
-
-export function registerCosmeticAssets(
-  assets: readonly unknown[],
-): readonly CosmeticAsset[] {
-  const accepted = assets.filter(isValidCosmeticAsset);
-  for (const asset of accepted) assetsById.set(asset.id, asset);
-  if (accepted.length > 0) {
-    for (const listener of registryListeners) listener();
-  }
-  return accepted;
 }
 
 export function subscribeCosmeticRegistry(listener: () => void): () => void {

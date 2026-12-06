@@ -22,7 +22,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const deleted = await deleteSpaceRunner(
       store,
       requireParam(context.var.params, "runnerId"),

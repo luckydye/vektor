@@ -372,7 +372,7 @@ async function newSession(
   params: Record<string, unknown>,
 ): Promise<string> {
   const { userId, source } = await authenticateChatCaller(platform, credentials, spaceId);
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   const visibility = oneOf<ChatVisibility>(
     params,
     "visibility",
@@ -564,9 +564,7 @@ export const POST: ApiRouteHandler = (context) =>
         if (session.node && imageAttachments.length) {
           return badRequestResponse("Chats on a node take no image attachments");
         }
-        if (
-          await isChatSessionArchived({ platform: platform, spaceId: spaceId }, session)
-        ) {
+        if (await isChatSessionArchived({ platform, spaceId }, session)) {
           return badRequestResponse("This bot is archived; restore it before posting");
         }
 

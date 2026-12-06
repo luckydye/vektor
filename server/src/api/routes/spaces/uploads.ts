@@ -157,7 +157,7 @@ export const POST: ApiRouteHandler = (context) =>
         ? readImageDimensions(stored)
         : await readStoredImageDimensions(storage, spaceId, key);
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       await upsertFileIndexEntry(store, {
         path: key,
         documentId: documentId ?? null,

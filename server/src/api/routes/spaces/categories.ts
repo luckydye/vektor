@@ -51,7 +51,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     const visibleIds = await visibleCategoryIds(context.var.platform, context, spaceId);
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const categories = await listCategories(store);
     const visibleCategories = visibleIds
       ? categories.filter((category) => visibleIds.has(category.id))
@@ -95,7 +95,7 @@ export const POST: ApiRouteHandler = (context) =>
       const listing = parseCategoryDocumentListing(body);
       if ("error" in listing) throw badRequestResponse(listing.error);
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const categoryData = await createCategory(store, {
         name,
         slug,
@@ -132,7 +132,7 @@ export const PUT: ApiRouteHandler = (context) =>
       throw badRequestResponse("categoryIds array is required");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     await reorderCategories(store, categoryIds);
     return jsonResponse({ success: true });
   }, "Failed to reorder categories");

@@ -50,7 +50,7 @@ async function authorizeRepository(context: ApiContext, role: Permission) {
     role,
     { type: ResourceType.DOCUMENT, id: documentId },
   );
-  const store = { platform: context.var.platform, spaceId: spaceId };
+  const store = { platform: context.var.platform, spaceId };
   const document = await getDocument(store, documentId);
   if (!document || document.type !== repositoryDocumentType) {
     throw notFoundResponse("Repository");

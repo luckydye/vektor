@@ -26,7 +26,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
     return jsonResponse(
-      await invoke({ platform: context.var.platform, spaceId: spaceId }, "ai.usage"),
+      await invoke({ platform: context.var.platform, spaceId }, "ai.usage"),
     );
   }, "Failed to read AI usage");
 
@@ -56,7 +56,7 @@ export const PUT: ApiRouteHandler = (context) =>
           : `limit must be a positive integer at most ${maxLimit}`,
       );
     }
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     await invoke(store, "ai.setWeeklyTokenLimit", { limit });
     return jsonResponse(await invoke(store, "ai.usage"));
   }, "Failed to update AI limit");

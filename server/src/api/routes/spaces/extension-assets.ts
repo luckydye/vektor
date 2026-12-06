@@ -37,7 +37,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const extension = await getExtension(store, extensionId);
     if (!extension) {
       return notFoundResponse("Extension");

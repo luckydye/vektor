@@ -161,10 +161,7 @@ export async function startServer(platform: Platform): Promise<void> {
   for (const spaceId of await listActiveSpaceIds(platform)) {
     interruptedTurns.set(
       spaceId,
-      await restoreInterruptedChatTurns(
-        { platform: platform, spaceId: spaceId },
-        RESUME_NOTE,
-      ),
+      await restoreInterruptedChatTurns({ platform, spaceId }, RESUME_NOTE),
     );
   }
 

@@ -79,7 +79,7 @@ export const GET: ApiRouteHandler = (context) =>
     const id = requireParam(context.var.params, "id");
     await verifyCategoryRead(context.var.platform, context, spaceId, id);
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const categoryData = await getCategory(store, id);
     if (!categoryData) {
       throw notFoundResponse("Category");
@@ -125,7 +125,7 @@ export const PUT: ApiRouteHandler = (context) =>
       const listing = parseCategoryDocumentListing(body);
       if ("error" in listing) throw badRequestResponse(listing.error);
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const categoryData = await updateCategory(store, id, {
         name,
         slug,
@@ -165,7 +165,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       },
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     await deleteCategory(store, id);
     return successResponse();
   }, "Failed to delete category");

@@ -42,7 +42,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("callId is required");
     }
 
-    const store = { platform: platform, spaceId: spaceId };
+    const store = { platform, spaceId };
     const rows = await listChatMessagesForToolCall(store, sessionId, callId);
     const call = rows
       .flatMap((row) => row.metadata.tool_calls ?? [])

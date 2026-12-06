@@ -169,7 +169,7 @@ async function appendPost(
   jobToken: string,
   waiting?: { loop: ChatLoop; id: string },
 ): Promise<ChatRound> {
-  const store = { platform: platform, spaceId: session.spaceId };
+  const store = { platform, spaceId: session.spaceId };
   if (await isChatSessionArchived(store, session)) {
     throw new Error("This bot is archived; restore it before posting");
   }
@@ -223,7 +223,7 @@ async function appendChatEvents(
   events: ChatEvent[],
   jobToken: string | null,
 ): Promise<number> {
-  const store = { platform: platform, spaceId: session.spaceId };
+  const store = { platform, spaceId: session.spaceId };
   if (await isChatSessionArchived(store, session)) {
     throw new Error("This bot is archived; restore it before posting events");
   }
@@ -345,7 +345,7 @@ async function runLoop(
   let rechecked = 0;
   try {
     for (;;) {
-      const store = { platform: platform, spaceId: spaceId };
+      const store = { platform, spaceId };
       const session = await getChatSession(store, sessionId);
       if (!session) throw new Error(`Chat session ${sessionId} was deleted`);
       const target = await lastUserSeq(store, sessionId);
@@ -730,7 +730,7 @@ export async function resumeChatTurns(
   spaceId: string,
   sessionIds: string[],
 ): Promise<void> {
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   for (const sessionId of sessionIds) {
     const session = await getChatSession(store, sessionId);
     if (!session) continue;

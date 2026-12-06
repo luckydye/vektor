@@ -40,7 +40,7 @@ async function authorizePresenceRoom(
   if (extensionId !== null) {
     if (!extensionId) return "denied";
     try {
-      const store = { platform: platform, spaceId: spaceId };
+      const store = { platform, spaceId };
       if (!(await getExtension(store, extensionId))) return "denied";
       if (isNoAuthMode()) return "allowed";
       await verifyAccess(

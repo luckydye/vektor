@@ -352,7 +352,7 @@ export const GET: ApiRouteHandler = (context) =>
       throw notFoundResponse("Space");
     }
     const spaceId = space.spaceId;
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
 
     let id = rawId;
     let meta = await getDocument(store, rawId);
@@ -502,7 +502,7 @@ export const PUT: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const id = requireParam(context.var.params, "documentId");
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const existingDoc = await getDocument(store, id);
     if (!existingDoc) {
       throw notFoundResponse("Document");
@@ -658,7 +658,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
       const id = requireParam(context.var.params, "documentId");
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const existingDoc = await getDocument(store, id);
       if (!existingDoc) {
         throw notFoundResponse("Document");
@@ -830,7 +830,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw forbiddenResponse("Job token is missing user context");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const expected = requestedCondition(context);
     if (expected && !(await getDocument(store, id))) {
       throw notFoundResponse("Document");
@@ -876,7 +876,7 @@ export const POST: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const document = await getDocument(store, documentId);
     if (!document) {
       throw badRequestResponse("Document not found");

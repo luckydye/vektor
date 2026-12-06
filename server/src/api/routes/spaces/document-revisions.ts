@@ -35,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     await verifyRevisionAccess(context.var.platform, spaceId, documentId, user.id);
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const revisions = await listRevisionMetadata(store, documentId);
 
     return jsonResponse({ revisions });
@@ -63,7 +63,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     const body = await parseJsonBodyOrEmpty<{ message?: string }>(context.req.raw);
     const message = typeof body.message === "string" ? body.message : undefined;
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const restored = await restoreRevision(store, documentId, rev, user.id, message);
     if (!restored) {
       throw notFoundResponse("Revision");

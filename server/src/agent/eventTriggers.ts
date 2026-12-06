@@ -52,7 +52,7 @@ function matchesTriggerPattern(value: unknown, pattern: unknown): boolean {
 async function triggersOf(platform: Platform, spaceId: string): Promise<EventTrigger[]> {
   const cached = triggersBySpace.get(spaceId);
   if (cached) return cached;
-  const triggers = await listEventTriggers({ platform: platform, spaceId: spaceId });
+  const triggers = await listEventTriggers({ platform, spaceId });
   triggersBySpace.set(spaceId, triggers);
   return triggers;
 }
@@ -120,10 +120,7 @@ async function flush(platform: Platform, spaceId: string, key: string): Promise<
   if (pendingBatches.get(key) !== batch) return;
   pendingBatches.delete(key);
 
-  const session = await getChatSession(
-    { platform: platform, spaceId: spaceId },
-    batch.sessionId,
-  );
+  const session = await getChatSession({ platform, spaceId }, batch.sessionId);
   if (!session || session.visibility !== "space" || session.archived) {
     appLogger.warn("An event trigger batch has no bot session to post into", {
       spaceId,

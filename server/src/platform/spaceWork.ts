@@ -22,7 +22,7 @@ export async function runSpaceWork(
   spaceId: string,
   now: Date,
 ): Promise<Date | null> {
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   for (const entry of work) {
     try {
       await entry.run(store, now);

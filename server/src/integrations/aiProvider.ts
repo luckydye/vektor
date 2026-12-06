@@ -17,7 +17,7 @@ export async function resolveUserAIProvider(
   spaceId: string,
   userId: string,
 ): Promise<AIProvider> {
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   const connections = await listOAuthIntegrationsForUser(store, userId);
   const selected = connections.find((connection) => connection.aiModel);
   if (!selected?.aiModel) return getAIProvider();

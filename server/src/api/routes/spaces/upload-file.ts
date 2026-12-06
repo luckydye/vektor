@@ -201,7 +201,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       );
 
       await context.var.platform.blobStore.delete(spaceId, path);
-      await invoke({ platform: context.var.platform, spaceId: spaceId }, "files.delete", {
+      await invoke({ platform: context.var.platform, spaceId }, "files.delete", {
         path,
       });
       queueTransformPurge(context.var.platform, spaceId, path);

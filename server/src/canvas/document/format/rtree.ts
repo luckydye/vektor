@@ -152,13 +152,3 @@ export function queryRTree(tree: PackedRTree, rect: BBox): number[] {
   }
   return found.sort((a, b) => a - b);
 }
-
-export function leafBBox(tree: PackedRTree, index: number): BBox {
-  const boxes = tree.levels[0];
-  return [
-    boxes[index * 4],
-    boxes[index * 4 + 1],
-    boxes[index * 4 + 2],
-    boxes[index * 4 + 3],
-  ];
-}

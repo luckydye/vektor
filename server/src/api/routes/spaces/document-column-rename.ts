@@ -36,7 +36,7 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const database = await getDocument(store, id);
       if (database?.type !== "database") throw notFoundResponse("Database");
 

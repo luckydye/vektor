@@ -3,10 +3,8 @@ import {
   applyGroups,
   type PropertyState,
   readProperty,
-  stateToGroups,
 } from "#canvas/document/format/properties.ts";
 import {
-  type BBox,
   decodePoints,
   encodePoints,
   type JsonValue,
@@ -61,23 +59,6 @@ export function objectRefs(object: CanvasObject): string[] {
     if (typeof value === "string" && !refs.includes(value)) refs.push(value);
   }
   return refs;
-}
-
-export function objectToRecord(
-  object: CanvasObject,
-  bbox: BBox,
-  seq: number,
-): ObjectRecord {
-  return {
-    id: object.id,
-    seq,
-    bbox,
-    refs: objectRefs(object),
-    deleted: objectDeleted(object),
-    full: true,
-    groups: stateToGroups(object.properties),
-    body: object.body ?? new Uint8Array(0),
-  };
 }
 
 export function bodyDoc(state: Uint8Array | null): Y.Doc {

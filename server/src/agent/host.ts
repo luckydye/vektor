@@ -17,12 +17,12 @@ function textOutput(outputs: Record<string, unknown>, key: string): string {
 export function createAgentHost(platform: Platform): AgentHost {
   return {
     async reserveAITokens(spaceId, inputTokens) {
-      return reserveAITokens({ platform: platform, spaceId: spaceId }, inputTokens);
+      return reserveAITokens({ platform, spaceId }, inputTokens);
     },
 
     async runIntegrationCommand({ command, spaceId, userId, args }) {
       const zipBuffer = await getExtensionPackage(
-        { platform: platform, spaceId: spaceId },
+        { platform, spaceId },
         command.extensionId,
       );
       if (!zipBuffer) {

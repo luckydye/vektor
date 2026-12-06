@@ -63,10 +63,7 @@ export async function verifyBasicAuth(
   const foundUser = await one(authDb.select().from(user).where(eq(user.email, email)));
   if (!foundUser) return null;
 
-  const result = await validateAccessToken(
-    { platform: platform, spaceId: spaceId },
-    token,
-  );
+  const result = await validateAccessToken({ platform, spaceId }, token);
   if (!result || result.token.createdBy !== foundUser.id) return null;
 
   return {

@@ -38,7 +38,7 @@ export const GET: ApiRouteHandler = (context) =>
     if (rawToken) {
       const spaceId = requireSpaceQuery(context);
       if (!(await isActiveSpace(context.var.platform, spaceId))) return jsonResponse([]);
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       if (!(await validateAccessToken(store, rawToken))) return jsonResponse([]);
       const space = await getSpace(context.var.platform, spaceId);
       return jsonResponse(space ? [space] : []);

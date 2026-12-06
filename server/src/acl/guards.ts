@@ -145,9 +145,7 @@ async function denialFailure(
         : `${target.type.charAt(0).toUpperCase()}${target.type.slice(1)}`;
     return new ResourceUnavailableError(resource);
   }
-  if (
-    await hasCredentialGrant({ platform: platform, spaceId: spaceId }, identity.userId)
-  ) {
+  if (await hasCredentialGrant({ platform, spaceId }, identity.userId)) {
     return new PermissionDeniedError(
       `This credential does not have ${decided.requiredRole} permission for this ${target.type}`,
     );
@@ -275,7 +273,7 @@ export async function requireChatSession(
   jobToken: string;
 }> {
   const caller = await authenticateChatCaller(platform, credentials, spaceId);
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   const session = await getChatSession(store, sessionId);
   if (!session) throw new ResourceUnavailableError("Chat session");
   if (session.visibility === "private") {
@@ -532,10 +530,7 @@ async function requiredRoleForDocument(
   documentId: string,
   requiredRole: Permission,
 ): Promise<{ exists: boolean; requiredRole: Permission }> {
-  const state = await getDocumentAuthState(
-    { platform: platform, spaceId: spaceId },
-    documentId,
-  );
+  const state = await getDocumentAuthState({ platform, spaceId }, documentId);
   if (!state?.archived) {
     return { exists: state != null, requiredRole };
   }
@@ -585,10 +580,7 @@ export async function verifyRevisionAccess(
 
   let publishedRev: number | null = null;
   if (requested.length > 0) {
-    const document = await getDocument(
-      { platform: platform, spaceId: spaceId },
-      documentId,
-    );
+    const document = await getDocument({ platform, spaceId }, documentId);
     if (!document) {
       throw new ResourceUnavailableError("Document");
     }
@@ -672,10 +664,7 @@ export async function authenticateWithToken(
     throw new CredentialRejectedError();
   }
 
-  const result = await validateAccessToken(
-    { platform: platform, spaceId: spaceId },
-    token,
-  );
+  const result = await validateAccessToken({ platform, spaceId }, token);
   if (!result) {
     throw new CredentialRejectedError();
   }
@@ -736,7 +725,7 @@ async function shareLinkPrincipals(
   const carried = shareLinksFromCookie(credentials.cookie);
   if (carried.length === 0) return [];
 
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   const principals: string[] = [];
   for (const { id, proof } of carried) {
     const link = await validateShareLink(store, id);
@@ -771,13 +760,9 @@ export async function authenticateShareLink(
     }
   }
 
-  await invoke(
-    { platform: platform, spaceId: found.spaceId },
-    "access.markShareLinkUsed",
-    {
-      linkId: found.link.userId,
-    },
-  );
+  await invoke({ platform, spaceId: found.spaceId }, "access.markShareLinkUsed", {
+    linkId: found.link.userId,
+  });
 
   return {
     spaceId: found.spaceId,

@@ -90,8 +90,3 @@ export function cacheExtensionArchive(key: string, data: Buffer): void {
     cachedArchiveBytes -= entry.bytes;
   }
 }
-
-export function clearExtensionArchiveCache(): void {
-  archiveCache.clear();
-  cachedArchiveBytes = 0;
-}

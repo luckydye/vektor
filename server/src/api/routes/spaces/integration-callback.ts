@@ -88,7 +88,7 @@ export const GET: ApiRouteHandler = (context) =>
           message: "Missing OAuth callback parameters",
         });
       }
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
 
       const statePayload = await consumeOAuthIntegrationState(
         store,

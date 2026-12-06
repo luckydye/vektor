@@ -66,7 +66,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const links = await listShareLinks(
       store,
       documentId
@@ -137,7 +137,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const link = await createShareLink(
-      { platform: context.var.platform, spaceId: spaceId },
+      { platform: context.var.platform, spaceId },
       {
         ...resource,
         name: name.trim(),

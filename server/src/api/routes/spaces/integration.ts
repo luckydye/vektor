@@ -46,7 +46,7 @@ export const GET: ApiRouteHandler = (context) =>
       throw badRequestResponse("Unsupported integration provider");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const connection = await getOAuthIntegrationForUser(store, user.id, providerParam);
 
     return jsonResponse({ connection: buildIntegrationView(definition, connection) });
@@ -81,7 +81,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse(`${providerParam} does not provide AI models`);
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const connection = await getOAuthIntegrationForUser(store, user.id, providerParam);
     if (!connection) {
       throw badRequestResponse(`${providerParam} is not connected for this user`);
@@ -110,7 +110,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     await deleteOAuthIntegrationForUser(store, user.id, providerParam);
     return successResponse();
   }, "Failed to disconnect integration");

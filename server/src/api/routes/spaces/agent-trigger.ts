@@ -15,7 +15,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const triggerId = requireParam(context.var.params, "triggerId");
     const userId = await requireTriggerOwner(context, spaceId);
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     if (!(await deleteAgentTrigger(store, triggerId, userId))) {
       throw notFoundResponse("Agent trigger");
     }

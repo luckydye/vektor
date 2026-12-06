@@ -39,7 +39,7 @@ export const GET: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const permissions = await listPermissions(store, ResourceType.SPACE, spaceId);
       const { directUserIds, groupMembers } = await getSpaceMembersWithGroups(
         context.var.platform,

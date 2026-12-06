@@ -50,7 +50,7 @@ async function deliver(
   spaceId: string,
   notification: EmailNotificationOutbox,
 ): Promise<void> {
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   if (await isEmailMuted(store, notification.recipientUserId, notification.documentId)) {
     await invoke(store, "email.markSkipped", {
       id: notification.id,
@@ -89,7 +89,7 @@ async function deliver(
         .from(user)
         .where(eq(user.id, notification.actorId)),
     ),
-    getDocument({ platform: platform, spaceId: spaceId }, notification.documentId),
+    getDocument({ platform, spaceId }, notification.documentId),
     getSpace(platform, spaceId),
   ]);
 

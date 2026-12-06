@@ -36,7 +36,7 @@ import { showAgentOnCanvas } from "#realtime/yjsRooms.ts";
 export async function canvasRequest(context: ApiContext, permission: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const id = requireParam(context.var.params, "documentId");
-  const store = { platform: context.var.platform, spaceId: spaceId };
+  const store = { platform: context.var.platform, spaceId };
   const document = await getDocument(store, id);
   if (!document) throw notFoundResponse("Document");
   if (document.type !== "canvas") throw badRequestResponse("Not a canvas document");

@@ -37,10 +37,6 @@ export function slugify(text: string) {
 
 export const reservedDocumentSlugs: readonly string[] = ["new"];
 
-export function isReservedDocumentSlug(slug: string): boolean {
-  return reservedDocumentSlugs.includes(slug);
-}
-
 export const reservedSpaceSlugs: readonly string[] = [
   "404",
   "desktop-login",

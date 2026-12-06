@@ -27,7 +27,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const link = await getShareLink(store, linkId);
     if (!link || !isResourceType(link.resourceType)) {
       throw notFoundResponse("Share link");

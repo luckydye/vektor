@@ -48,7 +48,7 @@ export const GET: ApiRouteHandler = (context) =>
         return jsonResponse({ results: [], nextCursor: null, query: "", filters: [] });
       }
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const docIds =
         access.resourceScope ??
         (userId?.startsWith("token_")

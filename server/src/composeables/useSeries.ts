@@ -3,7 +3,6 @@ import { api } from "#api/client.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesPredicate } from "#series/predicates.ts";
-import type { SeriesQuery } from "#series/query.ts";
 import { useQuery } from "./query.ts";
 import { useSync } from "./useSync.ts";
 
@@ -59,37 +58,4 @@ export function useSeriesPoints(options: SeriesPointsOptions) {
   );
 
   return { points: createMemo(() => data() ?? []), isLoading: isPending, error, refetch };
-}
-
-export function useSeriesQuery(options: {
-  spaceId: Accessor<string | null | undefined>;
-  name: Accessor<string | null | undefined>;
-  query: Accessor<SeriesQuery>;
-}) {
-  const { data, isPending, error, refetch } = useQuery({
-    queryKey: createMemo(() => [
-      "series_query",
-      options.spaceId(),
-      options.name(),
-      JSON.stringify(options.query()),
-    ]),
-    queryFn: () =>
-      api.series.query(
-        options.spaceId() as string,
-        options.name() as string,
-        options.query(),
-      ),
-    enabled: createMemo(() => !!options.spaceId() && !!options.name()),
-  });
-
-  useSync(
-    () => options.spaceId() ?? null,
-    () => {
-      const name = options.name();
-      return name ? [realtimeTopics.series(name)] : [];
-    },
-    () => void refetch(),
-  );
-
-  return { result: data, isLoading: isPending, error, refetch };
 }

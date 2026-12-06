@@ -425,15 +425,15 @@ export function documentExtensions(
     Color,
     Heading,
     ImageUpload.configure({
-      spaceId: spaceId,
+      spaceId,
       documentId: documentId,
     }),
     FileAttachment.configure({
-      spaceId: spaceId,
+      spaceId,
       documentId: documentId,
     }),
     VideoUpload.configure({
-      spaceId: spaceId,
+      spaceId,
       documentId: documentId,
     }),
     CanvasClipboardPaste,

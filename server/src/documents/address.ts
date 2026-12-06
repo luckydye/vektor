@@ -79,7 +79,3 @@ function parseAddress(address: string): ParsedVektorDocumentAddress | null {
     ...(href ? { href } : {}),
   };
 }
-
-export function vektorDocumentAddressOrigin(address: string | undefined): string | null {
-  return parseVektorDocumentAddress(address)?.origin ?? null;
-}

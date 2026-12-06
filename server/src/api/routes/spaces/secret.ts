@@ -39,7 +39,7 @@ export const GET: ApiRouteHandler = (context) =>
       throw forbiddenResponse("Job is not associated with a user");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const value = await getSpaceSecretValueForUser(store, name, userId);
     if (value === null) {
       if (await hasSpaceSecret(store, name)) {
@@ -86,7 +86,7 @@ export const PUT: ApiRouteHandler = (context) =>
         ? null
         : String(body.description).trim();
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const secret = await upsertSpaceSecret(
       store,
       normalized,
@@ -111,7 +111,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const deleted = await deleteSpaceSecret(store, name);
     if (!deleted) {
       throw notFoundResponse("Secret");
@@ -133,7 +133,7 @@ export const HEAD: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const secret = await getSpaceSecretMetadata(store, name);
     if (!secret) {
       throw notFoundResponse("Secret");

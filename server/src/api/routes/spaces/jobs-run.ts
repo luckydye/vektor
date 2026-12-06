@@ -40,7 +40,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!jobId) return badRequestResponse("jobId is required");
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const extensions = await listExtensions(store);
       let extensionId: string | undefined;
       let entry: string | undefined;

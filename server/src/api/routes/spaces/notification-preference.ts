@@ -39,7 +39,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     return jsonResponse({
       muted: await isEmailMuted(store, user.id, documentId),
     });
@@ -75,7 +75,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("muted must be a boolean");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     await invoke(store, "email.setMuted", {
       userId: user.id,
       muted: body.muted,

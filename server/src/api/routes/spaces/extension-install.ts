@@ -60,7 +60,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     const { detail, version, buffer } = resolved;
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const existing = await getExtension(store, detail.id, { includeDisabled: true });
 
     const source = {

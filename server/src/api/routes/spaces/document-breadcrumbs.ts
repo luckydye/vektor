@@ -20,7 +20,7 @@ export const GET: ApiRouteHandler = (context) =>
       { anyGrantInSpace: true },
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const breadcrumbs = await getDocumentBreadcrumbs(store, id);
     return jsonResponse({ breadcrumbs });
   }, "Failed to get document breadcrumbs");

@@ -29,7 +29,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const userIdsArray = [
       ...new Set(await listDocumentContributorIds(store, documentId)),
     ];

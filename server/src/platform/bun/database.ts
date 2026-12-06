@@ -125,13 +125,3 @@ export function createDatabase(
 export function closeDatabase(database: Database): void {
   connectionOf(database).client.close();
 }
-
-export async function runTransaction<T>(
-  database: Database,
-  fn: (tx: Database) => Promise<T>,
-): Promise<T> {
-  const { client, memory } = connectionOf(database);
-  if (memory) return fn(database);
-  if (!(client instanceof WorkerClient)) return database.transaction(fn);
-  return database.transaction((tx) => client.runInTransactionBody(() => fn(tx)));
-}

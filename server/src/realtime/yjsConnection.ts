@@ -80,10 +80,7 @@ async function documentRoomAccess(
   if (asEditor === "unknown") return "unknown";
   if (asEditor === "held") {
     try {
-      return (await documentIsReadonlyById(
-        { platform: platform, spaceId: spaceId },
-        documentId,
-      ))
+      return (await documentIsReadonlyById({ platform, spaceId }, documentId))
         ? "view"
         : "edit";
     } catch {

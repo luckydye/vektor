@@ -89,10 +89,7 @@ export async function executeWorkflowScript(
       return cached;
     }
 
-    const extension = await getExtension(
-      { platform: platform, spaceId: spaceId },
-      extensionId,
-    );
+    const extension = await getExtension({ platform, spaceId }, extensionId);
     if (!extension) throw new Error(`Extension not found: ${extensionId}`);
 
     const jobDef = extension.manifest.jobs?.find((j) => j.id === workflowJobId);
@@ -103,10 +100,7 @@ export async function executeWorkflowScript(
       );
     }
 
-    const zipBuffer = await getExtensionPackage(
-      { platform: platform, spaceId: spaceId },
-      extensionId,
-    );
+    const zipBuffer = await getExtensionPackage({ platform, spaceId }, extensionId);
     if (!zipBuffer) throw new Error(`Extension package not found: ${extensionId}`);
 
     if (controller.signal.aborted) throw new Error("Workflow cancelled");

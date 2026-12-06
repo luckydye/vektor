@@ -63,7 +63,7 @@ export const POST: ApiRouteHandler = (context) =>
       expiresAt = addPositiveDays(new Date(), expiresInDays);
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const result = await createAccessToken(store, {
       name: name.trim(),
       resourceType: ResourceType.SPACE,

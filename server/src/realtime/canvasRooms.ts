@@ -64,7 +64,7 @@ export async function roomWorkingSet(
   platform: Platform,
   room: CanvasRoom,
 ): Promise<CanvasWorkingSet> {
-  return canvasWorkingSet({ platform: platform, spaceId: room.spaceId }, room.documentId);
+  return canvasWorkingSet({ platform, spaceId: room.spaceId }, room.documentId);
 }
 
 function frame(room: CanvasRoom, type: WsMsgType, payload: Uint8Array): Uint8Array {

@@ -47,7 +47,7 @@ export const GET: ApiRouteHandler = (context) =>
       (searchParams.get("resourceType") as ResourceType) || ResourceType.SPACE;
     const resourceId = searchParams.get("resourceId") || spaceId;
     const allResources = searchParams.get("allResources") === "true";
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
 
     await verifyAccess(
       store.platform,

@@ -28,7 +28,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const existing = await listOAuthIntegrationsForUser(store, user.id);
     const definitions = await listOAuthProviderDefinitions(context.var.platform, spaceId);
 

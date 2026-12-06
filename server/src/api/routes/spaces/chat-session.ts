@@ -90,7 +90,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
     if (archived !== undefined) assertMayManage(userId, session);
 
-    const store = { platform: platform, spaceId: spaceId };
+    const store = { platform, spaceId };
     await updateChannel(
       store,
       sessionId,
@@ -131,11 +131,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
     assertMayManage(userId, session);
 
-    const deleted = await deleteChatSession(
-      { platform: platform, spaceId: spaceId },
-      sessionId,
-      userId,
-    );
+    const deleted = await deleteChatSession({ platform, spaceId }, sessionId, userId);
     invalidateEventTriggers(spaceId);
     for (const id of deleted) {
       cancelChatRound(spaceId, id);

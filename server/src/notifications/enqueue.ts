@@ -37,7 +37,7 @@ async function enqueueRecipients(
   const candidates = [...new Set(recipientUserIds)].filter(
     (userId) => userId !== notification.actorId,
   );
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   const muted = await getEmailMutedUserIds(store, candidates, notification.documentId);
 
   return insertEmailNotifications(
@@ -60,7 +60,7 @@ export async function enqueueDocumentPublishedEmails(
     actorId: string;
   },
 ): Promise<number> {
-  const store = { platform: platform, spaceId: params.spaceId };
+  const store = { platform, spaceId: params.spaceId };
   const contentIsHtml = !isSerializedDocumentType(params.documentType);
   const [contributors, mentioned, previousContent] = await Promise.all([
     listDocumentContributorIds(store, params.documentId),
@@ -112,7 +112,7 @@ export async function enqueueCommentCreatedEmails(
     actorId: string;
   },
 ): Promise<number> {
-  const store = { platform: platform, spaceId: params.spaceId };
+  const store = { platform, spaceId: params.spaceId };
   const [contributors, threadParticipants, mentioned] = await Promise.all([
     listDocumentContributorIds(store, params.documentId),
     listThreadParticipantIds(
@@ -166,7 +166,7 @@ export async function enqueueJobNotificationEmail(
   const developmentDelivery = import.meta.env.DEV || appConfig.NODE_ENV === "test";
   if (!deliveryConfigured && !developmentDelivery) return 0;
 
-  const store = { platform: platform, spaceId: params.spaceId };
+  const store = { platform, spaceId: params.spaceId };
   const muted = await getEmailMutedUserIds(store, [params.actorId], params.documentId);
   if (muted.has(params.actorId)) return 0;
 

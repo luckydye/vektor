@@ -33,7 +33,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const token = await getAccessToken(
-      { platform: context.var.platform, spaceId: spaceId },
+      { platform: context.var.platform, spaceId },
       tokenId,
     );
     if (!token) {
@@ -41,7 +41,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const resources = await listTokenResources(
-      { platform: context.var.platform, spaceId: spaceId },
+      { platform: context.var.platform, spaceId },
       tokenId,
     );
 
@@ -63,7 +63,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     );
 
     const success = await revokeAccessToken(
-      { platform: context.var.platform, spaceId: spaceId },
+      { platform: context.var.platform, spaceId },
       tokenId,
       user.id,
     );
@@ -89,7 +89,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const success = await deleteAccessToken(
-      { platform: context.var.platform, spaceId: spaceId },
+      { platform: context.var.platform, spaceId },
       tokenId,
       user.id,
     );

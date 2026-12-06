@@ -43,7 +43,7 @@ export const POST: ApiRouteHandler = (context) =>
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
       const settle = await reserveAITokens(
-        { platform: context.var.platform, spaceId: spaceId },
+        { platform: context.var.platform, spaceId },
         inputTokens,
       );
 

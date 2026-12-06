@@ -56,7 +56,7 @@ export const GET: ApiRouteHandler = (context) =>
       ...space,
       userRole: await getUserSpaceRole(context.var.platform, space, user.id),
       userPreferences: await getUserPreferences(
-        { platform: context.var.platform, spaceId: spaceId },
+        { platform: context.var.platform, spaceId },
         user.id,
       ),
     });
@@ -116,7 +116,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       if (!space) {
         throw badRequestResponse("Space not found");
       }
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
 
       const writesSpace = updatesMetadata || Object.keys(spacePreferences).length > 0;
       const updated = writesSpace

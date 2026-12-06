@@ -27,7 +27,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     await requireSpace(context.var.platform, spaceId);
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const document = documentId ? await getDocument(store, documentId) : null;
 
     if (documentId && document) {

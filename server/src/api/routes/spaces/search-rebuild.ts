@@ -25,7 +25,7 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.OWNER,
       );
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       await rebuildSearchIndex(store);
 
       return successResponse("Search embeddings rebuilt successfully");

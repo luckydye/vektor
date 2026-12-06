@@ -36,7 +36,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const { extensions: allExtensions, errors: manifestErrors } =
       await listExtensionsWithErrors(store, { includeDisabled: true });
 
@@ -112,7 +112,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       const extensionId = manifest.id;
 
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
       const existing = await getExtension(store, extensionId, {
         includeDisabled: true,
       });

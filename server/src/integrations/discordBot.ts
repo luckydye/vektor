@@ -323,7 +323,7 @@ export function connectDiscordBot(
         const space = await getSpace(platform, spaceId);
         if (!space) throw new Error(`Space ${spaceId} not found`);
         const linked = await getOAuthIntegrationByExternalAccount(
-          { platform: platform, spaceId: spaceId },
+          { platform, spaceId },
           DISCORD_EXTENSION_ID,
           message.author.id,
         );
@@ -541,7 +541,7 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
     const wanted = new Map<string, number>();
     for (const spaceId of await listActiveSpaceIds(platform)) {
       try {
-        const store = { platform: platform, spaceId: spaceId };
+        const store = { platform, spaceId };
         if (!(await getExtension(store, DISCORD_EXTENSION_ID))) continue;
         const secret = await getSpaceSecretMetadata(store, DISCORD_BOT_TOKEN_SECRET);
         if (secret) wanted.set(spaceId, secret.updatedAt.getTime());
@@ -556,7 +556,7 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
     for (const [spaceId, secretUpdatedAt] of wanted) {
       if (spaceTokens.has(spaceId)) continue;
       const botToken = await getSpaceSecretValue(
-        { platform: platform, spaceId: spaceId },
+        { platform, spaceId },
         DISCORD_BOT_TOKEN_SECRET,
       );
       if (botToken) spaceTokens.set(spaceId, { secretUpdatedAt, botToken });

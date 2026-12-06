@@ -38,7 +38,7 @@ export const GET: ApiRouteHandler = (context) =>
       return errorResponse("wait must be between 0 and 50 seconds", 400);
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     await ensureSpaceRecovered(store);
     const found = await getRunForRead(store, runId);
     if (!found || found.spaceId !== spaceId) return notFoundResponse("Run");
@@ -91,7 +91,7 @@ function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandl
         user.id,
         Permission.EDITOR,
       );
-      const store = { platform: platform, spaceId: spaceId };
+      const store = { platform, spaceId };
       await ensureSpaceRecovered(store);
       const run = await getRunForRead(store, runId);
       if (!run || run.spaceId !== spaceId) return notFoundResponse("Run");

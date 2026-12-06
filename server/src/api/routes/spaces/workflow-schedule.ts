@@ -34,7 +34,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const schedule = await getWorkflowSchedule(store, scheduleId);
 
     if (!schedule) {
@@ -58,7 +58,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const existing = await getWorkflowSchedule(store, scheduleId);
 
     if (!existing) {
@@ -122,7 +122,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const schedule = await getWorkflowSchedule(store, scheduleId);
 
     if (!schedule) {

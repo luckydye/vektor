@@ -56,14 +56,6 @@ export function objectName(key: string): string {
   return key.slice(key.lastIndexOf("/") + 1, -OBJECT_SUFFIX.length);
 }
 
-export function chunkKey(seriesId: string, window: number, watermark: number): string {
-  return `${windowPrefix(seriesId, window)}c-${pad(watermark)}${OBJECT_SUFFIX}`;
-}
-
-export function objectStamp(name: string): number {
-  return Number(name.slice(2, 17));
-}
-
 export function isChunk(key: string): boolean {
   return objectName(key).startsWith("c-");
 }

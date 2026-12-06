@@ -44,24 +44,6 @@ async function deliver(subscriber: Subscriber): Promise<void> {
   }
 }
 
-export function subscribeToEvents(
-  spaceId: string,
-  filter: SeriesPredicate[],
-  onEvents: (events: readonly SpaceEvent[]) => void | Promise<void>,
-): () => void {
-  const subscriber: Subscriber = {
-    spaceId,
-    filter,
-    onEvents,
-    queue: [],
-    delivering: false,
-  };
-  subscribers.add(subscriber);
-  return () => {
-    subscribers.delete(subscriber);
-  };
-}
-
 function publish(spaceId: string, events: SpaceEvent[]): void {
   const limit = queueLimit();
   for (const subscriber of subscribers) {

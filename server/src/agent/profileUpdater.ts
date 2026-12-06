@@ -48,7 +48,7 @@ async function runProfileUpdate(
     session: { id: string; title: string; messages: unknown[] };
   },
 ): Promise<void> {
-  const store = { platform: platform, spaceId: options.spaceId };
+  const store = { platform, spaceId: options.spaceId };
   const provider = await resolveUserAIProvider(platform, options.spaceId, options.userId);
   const currentProfile = await invoke<string | null>(store, "preferences.profile", {
     userId: options.userId,

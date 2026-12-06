@@ -137,10 +137,6 @@ export function provideCollaboration<TPresenceState>(
   });
 }
 
-export function injectCollaboration(): CollaborationSession | null {
-  return useContext(CollaborationContext);
-}
-
 export function useActiveCollaboration(): Accessor<CollaborationSession | null> {
   const injected = useContext(CollaborationContext);
   return injected ? () => injected : activeCollaboration;

@@ -51,7 +51,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("wake must be a boolean");
     }
 
-    if (await isChatSessionArchived({ platform: platform, spaceId: spaceId }, session)) {
+    if (await isChatSessionArchived({ platform, spaceId }, session)) {
       throw badRequestResponse("This bot is archived; restore it before posting events");
     }
 

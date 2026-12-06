@@ -308,7 +308,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       throw error;
     }
 
-    const store = { platform: platform, spaceId: link.spaceId };
+    const store = { platform, spaceId: link.spaceId };
     const documentId = requestedDocumentId || link.resourceId;
 
     if (link.resourceType === ResourceType.DOCUMENT && documentId !== link.resourceId) {
@@ -399,7 +399,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const space = await getSpaceBySlug(platform, spaceSlug);
     if (!space) return spaceUnavailableResponse();
 
-    const store = { platform: platform, spaceId: space.id };
+    const store = { platform, spaceId: space.id };
 
     const docSlugMatch = url.pathname.match(/\/doc\/(.+)$/);
     const settingsPath =

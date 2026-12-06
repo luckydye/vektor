@@ -31,7 +31,7 @@ export const GET: ApiRouteHandler = (context) =>
       max: 500,
     });
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const result = await listPropertyValues(store, key, {
       prefix: searchParams.get("prefix") ?? "",
       limit,

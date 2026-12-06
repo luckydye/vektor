@@ -133,10 +133,7 @@ export async function findShareLink(
   const space = await getIndexedSpaceBySlug(platform, spaceSlug);
   if (!space) return null;
 
-  const result = await validateShareLink(
-    { platform: platform, spaceId: space.spaceId },
-    linkId,
-  );
+  const result = await validateShareLink({ platform, spaceId: space.spaceId }, linkId);
   return result ? { link: result, spaceId: space.spaceId } : null;
 }
 

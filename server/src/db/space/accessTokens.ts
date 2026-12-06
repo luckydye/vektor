@@ -237,7 +237,7 @@ export async function listPersonalAccessTokens(
   const tokens: PersonalAccessToken[] = [];
 
   for (const space of await listUserSpaces(platform, userId)) {
-    const store = { platform: platform, spaceId: space.id };
+    const store = { platform, spaceId: space.id };
     for (const token of await listAccessTokensCreatedBy(store, userId)) {
       tokens.push({
         ...token,

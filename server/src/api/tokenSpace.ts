@@ -23,7 +23,7 @@ export async function openPersonalTokenStore(
   if (!(await isActiveSpace(context.var.platform, spaceId))) {
     throw notFoundResponse("Access token");
   }
-  const store = { platform: context.var.platform, spaceId: spaceId };
+  const store = { platform: context.var.platform, spaceId };
   if (!(await isPersonalToken(store, userId, tokenId))) {
     throw notFoundResponse("Access token");
   }

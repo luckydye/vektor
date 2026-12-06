@@ -566,62 +566,6 @@ function vectorNetworkToPath(
   return parts.join(" ");
 }
 
-export async function parseFigmaClipboard(
-  html: string,
-): Promise<{ meta: FigmaMeta; nodes: FigmaNode[] } | null> {
-  const decoded = await decodeFigmaKiwi(html);
-  if (!decoded) return null;
-
-  const { meta, defs, selected, selectedMap } = decoded;
-
-  const rootNodes = selected.filter((n) => {
-    const pi = n.parentIndex as KiwiValue | undefined;
-    if (!pi?.guid) return true;
-    const pg = pi.guid as KiwiValue;
-    return !selectedMap.has(`${pg.sessionID}:${pg.localID}`);
-  });
-
-  const nodes: FigmaNode[] = [];
-  for (const n of rootNodes) {
-    const transform = n.transform as KiwiValue | undefined;
-    const size = n.size as KiwiValue | undefined;
-    if (!transform || !size) continue;
-
-    const x = transform.m02 as number;
-    const y = transform.m12 as number;
-    const w = size.x as number;
-    const h = size.y as number;
-    if (w <= 0 || h <= 0) continue;
-
-    const fills = (n.fillPaints as KiwiValue[] | undefined) ?? [];
-    const solidFill = fills.find((p) => {
-      const typeStr = enumName(defs, "PaintType", p.type as number);
-      return typeStr === "SOLID" && p.visible !== false;
-    });
-    const fillColor = solidFill?.color as KiwiValue | undefined;
-    const fill = fillColor
-      ? toHex(fillColor.r as number, fillColor.g as number, fillColor.b as number)
-      : undefined;
-
-    const textData = n.textData as KiwiValue | undefined;
-    const text = textData?.characters as string | undefined;
-    const type = enumName(defs, "NodeType", n.type as number);
-
-    nodes.push({
-      type,
-      name: (n.name as string | undefined) ?? "",
-      x: Math.round(x),
-      y: Math.round(y),
-      width: Math.round(w),
-      height: Math.round(h),
-      fill,
-      text,
-    });
-  }
-
-  return { meta, nodes };
-}
-
 export interface FigmaFrame {
   svg: string;
   name: string;

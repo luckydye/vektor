@@ -33,7 +33,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("seq must be a message's sequence number");
     }
 
-    const store = { platform: platform, spaceId: spaceId };
+    const store = { platform, spaceId };
     const message = await getChatMessage(store, sessionId, seq);
     if (!message || message.role !== "user" || !message.visible) {
       throw notFoundResponse("Message");

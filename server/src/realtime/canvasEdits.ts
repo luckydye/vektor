@@ -46,7 +46,7 @@ export async function writeCanvasSnapshot(
   documentId: string,
   next: { shapes?: unknown; strokes?: unknown },
 ): Promise<string[]> {
-  const store = { platform: platform, spaceId: spaceId };
+  const store = { platform, spaceId };
   const ws = await canvasWorkingSet(store, documentId);
   const current = new Map(
     (await readAllCanvasObjects(ws))

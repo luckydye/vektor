@@ -2,13 +2,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 const transactions = new AsyncLocalStorage<{ open: boolean }>();
 
-export function withinTransaction<T>(fn: () => Promise<T>): Promise<T> {
-  const mark = { open: true };
-  return transactions.run(mark, fn).finally(() => {
-    mark.open = false;
-  });
-}
-
 export function isInTransaction(): boolean {
   return transactions.getStore()?.open === true;
 }

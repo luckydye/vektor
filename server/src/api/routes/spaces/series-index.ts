@@ -26,7 +26,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
       null,
     );
-    const rows = await listSeries({ platform: context.var.platform, spaceId: spaceId });
+    const rows = await listSeries({ platform: context.var.platform, spaceId });
     const documentIds = rows.flatMap((row) => (row.documentId ? [row.documentId] : []));
     const readable = aclUserId
       ? await filterReadableResources(
@@ -73,7 +73,7 @@ export const POST: ApiRouteHandler = (context) =>
         documentId,
       );
       const { series, created } = await declareSeries(
-        { platform: context.var.platform, spaceId: spaceId },
+        { platform: context.var.platform, spaceId },
         {
           name: body.name,
           kind: body.kind as SeriesKind,

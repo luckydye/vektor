@@ -51,7 +51,7 @@ export const POST: ApiRouteHandler = (context) =>
     const expiresAt = new Date(Date.now() + CLI_TOKEN_TTL_DAYS * DAY_MS);
 
     const result = await createAccessToken(
-      { platform: context.var.platform, spaceId: spaceId },
+      { platform: context.var.platform, spaceId },
       {
         name: `CLI (${new Date().toISOString().slice(0, 10)})`,
         resourceType: ResourceType.SPACE,

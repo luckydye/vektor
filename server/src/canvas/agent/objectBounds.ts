@@ -94,15 +94,6 @@ export function unionBBox(a: BBox | null, b: BBox | null): BBox | null {
   ];
 }
 
-export function bboxContains(outer: BBox, inner: BBox): boolean {
-  return (
-    outer[0] <= inner[0] &&
-    outer[1] <= inner[1] &&
-    outer[2] >= inner[2] &&
-    outer[3] >= inner[3]
-  );
-}
-
 export function bboxIntersects(a: BBox, b: BBox): boolean {
   return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 }

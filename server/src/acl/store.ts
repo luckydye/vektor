@@ -3,7 +3,6 @@ import {
   AclKind,
   type AclViewer,
   type Feature,
-  GROUP_NAME_PATTERN,
   isPermission,
   meetsPermissionLevel,
   Permission,
@@ -18,7 +17,6 @@ import {
 import { isNoAuthMode, LOCAL_USER_ID } from "#config";
 import { type CoreActor, invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { createAuditLog } from "#db/space/auditLogs.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
@@ -94,91 +92,10 @@ export function aclEntryFromCore(row: CoreAclEntry): AclEntry {
   };
 }
 
-export async function logAclChange(
-  store: SpaceStore,
-  spaceId: string,
-  params: {
-    event: "acl_grant" | "acl_revoke";
-    resourceType: ResourceType;
-    resourceId: string;
-    userId?: string;
-    groupId?: string;
-    permission?: string;
-    previousPermission?: string;
-    actorUserId?: string;
-    kind?: string | null;
-    targetName?: string;
-  },
-): Promise<void> {
-  const isDocumentScoped =
-    params.resourceType === ResourceType.DOCUMENT ||
-    params.resourceType === ResourceType.DOCUMENT_TREE;
-  const targetName = params.kind ? undefined : params.targetName;
-  const target = params.kind
-    ? `credential ${params.userId}`
-    : params.userId
-      ? targetName
-        ? `user ${targetName}`
-        : params.userId
-      : `group ${params.groupId}`;
-  const scope =
-    params.resourceType === ResourceType.SPACE
-      ? "the space"
-      : `${params.resourceType} ${params.resourceId}`;
-
-  await createAuditLog(store, {
-    spaceId,
-    docId: isDocumentScoped ? params.resourceId : spaceId,
-    userId: params.actorUserId,
-    event: params.event,
-    details: {
-      message:
-        params.event === "acl_grant"
-          ? `Granted ${params.permission} permission on ${scope} to ${target}`
-          : `Revoked permission on ${scope} from ${target}`,
-      permission: params.permission,
-      previousValue: params.previousPermission,
-      targetUserId: params.userId,
-      targetGroupId: params.groupId,
-      targetName,
-      resourceType: params.resourceType,
-      resourceId: params.resourceId,
-    },
-  });
-}
-
 export interface AclGrantee {
   userId?: string;
   groupId?: string;
   targetName?: string;
-}
-
-export async function grantPermission(
-  store: SpaceStore,
-  resourceType: ResourceType,
-  resourceId: string,
-  grantee: AclGrantee,
-  permission: string,
-  actorUserId?: string,
-): Promise<AclEntry> {
-  const { userId, groupId, targetName } = grantee;
-  if (!userId && !groupId) {
-    throw new Error("Either userId or groupId must be provided");
-  }
-
-  if (groupId && !GROUP_NAME_PATTERN.test(groupId)) {
-    throw new Error("Invalid group name");
-  }
-
-  const entry = await invoke<CoreAclEntry>(
-    store,
-    "acl.grant",
-    { resourceType, resourceId, userId, groupId, permission, targetName },
-    actorOf(actorUserId),
-  );
-
-  forgetPermissions();
-  return aclEntryFromCore(entry);
 }
 
 export async function revokeAllUserGrants(
@@ -196,26 +113,6 @@ export async function revokeAllUserGrants(
 
   forgetPermissions();
   return removed.map(aclEntryFromCore);
-}
-
-export async function revokePermission(
-  store: SpaceStore,
-  resourceType: ResourceType,
-  resourceId: string,
-  grantee: AclGrantee,
-  actorUserId?: string,
-): Promise<boolean> {
-  const { userId, groupId, targetName } = grantee;
-
-  await invoke(
-    store,
-    "acl.revoke",
-    { resourceType, resourceId, userId, groupId, targetName },
-    actorOf(actorUserId),
-  );
-
-  forgetPermissions();
-  return true;
 }
 
 async function tokenIssuer(

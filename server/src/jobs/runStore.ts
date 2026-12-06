@@ -55,9 +55,6 @@ export function waitForRunSettled(runId: string, timeoutMs: number): Promise<voi
   });
 }
 
-export const RUN_STORE_RECOVERY_ERROR =
-  "Workflow process restarted before this run completed";
-
 const MAX_STRING_CHARS = 2_000;
 const MAX_ARRAY_ITEMS = 20;
 const MAX_OBJECT_ENTRIES = 20;
@@ -358,35 +355,4 @@ export async function getLatestRunIdForDoc(
     }
   }
   return latestId;
-}
-
-export async function flushRunStoreForTests(): Promise<void> {
-  await Promise.all([...pendingWrites]);
-}
-
-export function resetRunStoreMemoryForTests(): void {
-  activeRuns.clear();
-  pendingWrites.clear();
-}
-
-export async function clearRunStoreForTests(
-  platform: Platform,
-  spaceId: string,
-): Promise<void> {
-  await flushRunStoreForTests();
-  resetRunStoreMemoryForTests();
-  try {
-    const store = { platform: platform, spaceId: spaceId };
-    const page = await invoke<{ runs: Array<{ id: string }> }>(store, "runs.list", {
-      limit: 10_000,
-    });
-    for (const { id } of page.runs) {
-      await invoke(store, "documents.delete", { id });
-    }
-  } catch (error) {
-    appLogger.warn("Failed to clear workflow run documents for tests", {
-      spaceId,
-      error,
-    });
-  }
 }

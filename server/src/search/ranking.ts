@@ -224,16 +224,3 @@ export async function rankSearchCandidates<T extends SearchCandidate>(
 
   return ranked.sort((left, right) => left.rank - right.rank);
 }
-
-export function rankKeywordMatch(
-  query: string,
-  text: string,
-  options: RankingOptions = {},
-): { rank: number; snippet: string } | null {
-  const keywordScore = scoreKeywordOverlap(query, text);
-  if (keywordScore === 0 || (options.strict && keywordScore < STRICT_MIN_KEYWORD_SCORE)) {
-    return null;
-  }
-
-  return { rank: scoreToRank(keywordScore), snippet: buildSearchSnippet(query, text) };
-}

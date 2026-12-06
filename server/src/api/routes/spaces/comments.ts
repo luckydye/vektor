@@ -47,7 +47,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
 
     const authDb = getAuthDb(context.var.platform);
@@ -122,7 +122,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Reference is required for top-level comments");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const comment = await createComment(
       store,
       ResourceType.DOCUMENT,
@@ -215,7 +215,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment IDs are required");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
     const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
     const validIds = [...new Set(commentIds)];
@@ -293,7 +293,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment ID is required");
     }
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const comment = await getComment(store, commentId, {
       type: ResourceType.DOCUMENT,
       id: documentId,

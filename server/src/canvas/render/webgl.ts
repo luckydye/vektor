@@ -38,10 +38,6 @@ export interface CanvasProgram {
 
 const liveGpus = new Set<CanvasGpu>();
 
-export function canvasGpus(): ReadonlySet<CanvasGpu> {
-  return liveGpus;
-}
-
 function createResources(): CanvasGpuResources {
   return { programs: new Map(), objects: new WeakMap(), named: new Map() };
 }
@@ -233,7 +229,7 @@ export function presentPass(gpu: CanvasGpu, target: HTMLCanvasElement) {
 
 export function resolvePass(gpu: CanvasGpu) {
   flushPending(gpu);
-  const { gl, canvas } = gpu;
+  const { gl } = gpu;
   const multisample = gpu.resources.named.get("multisample") as MultisampleTarget;
   gl.disable(gl.SCISSOR_TEST);
   const { screen, dpr } = gpu.view;

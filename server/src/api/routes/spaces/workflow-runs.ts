@@ -35,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
       spaceId,
       Permission.VIEWER,
     );
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     const viewerGroups = aclUserId
       ? (await resolveIdentity(context.var.platform, aclUserId)).groups
@@ -123,7 +123,7 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
       const initiatedByUserId = auth.type === "user" ? auth.user.id : auth.userId;
-      const store = { platform: context.var.platform, spaceId: spaceId };
+      const store = { platform: context.var.platform, spaceId };
 
       const body = await parseJsonBody<{
         documentId?: string;

@@ -130,7 +130,7 @@ export const GET: ApiRouteHandler = (context) =>
           .filter(Boolean)
       : [];
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
 
     if (archived) {
       const { documents, nextCursor } = await listArchivedDocuments(store, viewer, {
@@ -313,7 +313,7 @@ export const POST: ApiRouteHandler = (context) =>
         ? requireIdentityKey(identityKeyField, properties)
         : null;
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const triggers = Object.entries(properties ?? {}).filter(
       ([, init]) =>
         typeof init === "object" &&

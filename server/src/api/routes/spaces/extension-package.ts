@@ -24,7 +24,7 @@ export const GET: ApiRouteHandler = (context) =>
       user.id,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const pkg = await getExtensionPackage(store, extensionId);
     if (!pkg) {
       return notFoundResponse("Extension");

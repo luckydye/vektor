@@ -16,7 +16,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const parentId = new URL(context.req.url).searchParams.get("parentId") ?? undefined;
     const properties = await listSpaceProperties(store, { parentId });
 

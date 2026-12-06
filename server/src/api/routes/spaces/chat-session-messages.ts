@@ -42,11 +42,10 @@ export const GET: ApiRouteHandler = (context) =>
 
     const url = new URL(context.req.url);
     const limit = Math.min(intParam(url, "limit") ?? DEFAULT_LIMIT, MAX_LIMIT);
-    const messages = await listVisibleChatMessages(
-      { platform: platform, spaceId: spaceId },
-      sessionId,
-      { beforeSeq: intParam(url, "before"), limit },
-    );
+    const messages = await listVisibleChatMessages({ platform, spaceId }, sessionId, {
+      beforeSeq: intParam(url, "before"),
+      limit,
+    });
     return jsonResponse({
       messages: messages.map(
         ({ metadata: { images: _images, ...metadata }, ...row }) => ({
@@ -79,7 +78,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
-    const store = { platform: platform, spaceId: spaceId };
+    const store = { platform, spaceId };
     if (await isChatSessionArchived(store, session)) {
       throw badRequestResponse("This bot is archived; restore it before posting");
     }

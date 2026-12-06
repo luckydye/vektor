@@ -18,20 +18,12 @@ import type { Platform } from "#platform/platform.ts";
 import { escapeHtml, prettyPrintHtml } from "#utils/html.ts";
 
 async function getRevision(platform: Platform, rev: number, spaceId: string, id: string) {
-  const metadata = await getRevisionMetadata(
-    { platform: platform, spaceId: spaceId },
-    id,
-    rev,
-  );
+  const metadata = await getRevisionMetadata({ platform, spaceId }, id, rev);
   if (!metadata) {
     throw notFoundResponse("Revision");
   }
 
-  const content = await getRevisionContent(
-    { platform: platform, spaceId: spaceId },
-    id,
-    rev,
-  );
+  const content = await getRevisionContent({ platform, spaceId }, id, rev);
   if (content === null) {
     throw notFoundResponse("Revision");
   }
@@ -66,7 +58,7 @@ export const GET: ApiRouteHandler = (context) =>
     await verifyRevisionAccess(context.var.platform, spaceId, id, aclUserId, [rev]);
 
     const revisionContent = await getRevision(context.var.platform, rev, spaceId, id);
-    const store = { platform: context.var.platform, spaceId: spaceId };
+    const store = { platform: context.var.platform, spaceId };
     const document = await getDocument(store, id);
     if (!document) {
       throw notFoundResponse("Document");

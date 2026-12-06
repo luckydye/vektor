@@ -37,7 +37,7 @@ export async function requireSeriesAccess(
   const spaceId = requireParam(context.var.params, "spaceId");
   const name = requireParam(context.var.params, "name");
   await requireSpace(context.var.platform, spaceId);
-  const store = { platform: context.var.platform, spaceId: spaceId };
+  const store = { platform: context.var.platform, spaceId };
   const series = await getSeries(store, name);
   const aclUserId = await authenticateSeriesRole(
     context,
