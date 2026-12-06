@@ -12,7 +12,9 @@ use vektor_core::platform::config::{Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::platform::spaces::NewSpace;
-use vektor_core::platform::state::{configured_blob_store, configured_locator, Platform};
+use vektor_core::platform::state::{
+    configured_blob_store, configured_locator, Platform, SpaceInspection,
+};
 use vektor_core::search::embedding::Embedder;
 
 use crate::napi_err;
@@ -238,6 +240,27 @@ impl CorePlatform {
             self.reservations.clone(),
             self.transactions.clone(),
         ))
+    }
+
+    /// Inspect a database's metadata without creating or migrating it.
+    /// Returns `{ status: "empty" | "space" | "foreign", space?: Space }`.
+    #[napi]
+    pub async fn inspect_space(&self, location: String) -> Result<String> {
+        let location: LocationInput = serde_json::from_str(&location)
+            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        let inspected = self
+            .inner
+            .inspect_space_at(&location.into_location())
+            .await
+            .map_err(napi_err)?;
+        let payload = match inspected {
+            SpaceInspection::Empty => serde_json::json!({ "status": "empty" }),
+            SpaceInspection::Foreign => serde_json::json!({ "status": "foreign" }),
+            SpaceInspection::Space(space) => {
+                serde_json::json!({ "status": "space", "space": space })
+            }
+        };
+        serde_json::to_string(&payload).map_err(|error| Error::from_reason(error.to_string()))
     }
 
     #[napi]

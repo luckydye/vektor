@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import path from "node:path";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { isInMemoryDb } from "#config";
+import { corePlatform } from "#core/client.ts";
 import {
   type ActiveSpaceIndexRecord,
   forgetSpaceDatabase,
@@ -17,7 +18,6 @@ import {
 import { getAuthDb } from "#db/client/connection.ts";
 import { exec, many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/auth.ts";
-import { spaceMetadata } from "#db/schema/space.ts";
 import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform, SpaceDatabase } from "#platform/platform.ts";
@@ -131,37 +131,43 @@ export function spaceDatabaseCredentials(
 }
 
 async function inspectSpaceDatabase(
+  platform: Platform,
   location: string,
   credentials: DatabaseCredentials,
 ): Promise<IndexedSpaceMetadata | null> {
-  const database = createDatabase(resolveSpaceLocation(location).url, credentials);
-  try {
-    const schemaObjects = await many<{ name: string }>(
-      database,
-      sql.raw("SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"),
+  const resolved = resolveSpaceLocation(location);
+  const target = resolved.filePath
+    ? { kind: "file", path: resolved.filePath }
+    : resolved.url.startsWith("file::memory:")
+      ? { kind: "memory" }
+      : { kind: "remote", url: resolved.url, authToken: credentials.authToken ?? "" };
+  const core = await corePlatform();
+  const inspected = JSON.parse(await core.inspectSpace(JSON.stringify(target))) as {
+    status: "empty" | "space" | "foreign";
+    space?: {
+      id: string;
+      name: string;
+      slug: string;
+      createdBy: string;
+      createdAt: number;
+      updatedAt: number;
+    };
+  };
+  if (inspected.status === "empty") return null;
+  if (inspected.status === "foreign" || !inspected.space) {
+    throw new Error(
+      "The database is not empty and does not contain space metadata; recreate it before enabling",
     );
-    if (schemaObjects.length === 0) return null;
-    if (!schemaObjects.some(({ name }) => name === "space_metadata")) {
-      throw new Error(
-        "The database is not empty and does not contain space metadata; recreate it before enabling",
-      );
-    }
-
-    const [metadata, ...additionalMetadata] = await many(
-      database.select().from(spaceMetadata),
-    );
-    if (!metadata) {
-      throw new Error(
-        "The database contains a partially initialized space schema; recreate it before enabling",
-      );
-    }
-    if (additionalMetadata.length > 0) {
-      throw new Error("The database contains metadata for multiple spaces");
-    }
-    return metadata;
-  } finally {
-    closeDatabase(database);
   }
+  const space = inspected.space;
+  return {
+    id: space.id,
+    name: space.name,
+    slug: space.slug,
+    createdBy: space.createdBy,
+    createdAt: new Date(space.createdAt * 1000),
+    updatedAt: new Date(space.updatedAt * 1000),
+  };
 }
 
 /**
@@ -189,7 +195,7 @@ export async function registerAvailableSpaceDatabase(
 ): Promise<SpaceIndexRecord> {
   const sanitizedUrl = sanitizeRemoteSpaceDatabaseUrl(databaseUrl);
   const token = registrationAuthToken(databaseUrl, authToken);
-  const metadata = await inspectSpaceDatabase(sanitizedUrl, {
+  const metadata = await inspectSpaceDatabase(platform, sanitizedUrl, {
     authToken: token,
   });
   if (metadata) {
@@ -244,13 +250,9 @@ export async function attachExistingSpaceDatabase(
 ): Promise<ActiveSpaceIndexRecord> {
   const sanitizedUrl = sanitizeRemoteSpaceDatabaseUrl(databaseUrl);
   const token = registrationAuthToken(databaseUrl, authToken);
-  const database = createDatabase(sanitizedUrl, { authToken: token });
-  let metadata: IndexedSpaceMetadata | undefined;
-  try {
-    metadata = await one(database.select().from(spaceMetadata));
-  } finally {
-    closeDatabase(database);
-  }
+  const metadata = await inspectSpaceDatabase(platform, sanitizedUrl, {
+    authToken: token,
+  });
   if (!metadata) {
     throw new Error("The database does not contain space metadata");
   }
@@ -311,6 +313,7 @@ export async function enableSpaceDatabase(
   }
 
   const metadata = await inspectSpaceDatabase(
+    platform,
     existing.location,
     spaceDatabaseCredentials(existing),
   );
@@ -629,22 +632,27 @@ export async function reconcileLocalSpaceIndex(platform: Platform): Promise<void
 
   for (const databasePath of discoveredFiles) {
     const location = getLocalSpaceDatabaseUrl(path.basename(databasePath, ".db"));
-    const database = createDatabase(resolveSpaceLocation(location).url);
-    let metadata: IndexedSpaceMetadata | undefined;
+    let metadata: IndexedSpaceMetadata | null = null;
     try {
-      metadata = await one(database.select().from(spaceMetadata));
+      metadata = await inspectSpaceDatabase(platform, location, {});
       if (metadata) {
         metadata = await resolveLocalSpaceSlugCollision(
           getAuthDb(platform),
-          database,
           metadata,
+          async (slug) => {
+            const core = await corePlatform();
+            const handle = await core.spaceAt(
+              metadata!.id,
+              JSON.stringify({ kind: "file", path: databasePath }),
+            );
+            await handle.update(metadata!.name, slug);
+            core.closeSpace(metadata!.id);
+          },
         );
       }
     } catch {
       // Ignore files that are not initialized space databases. They remain on
       // disk for an operator to inspect and are never added to the live index.
-    } finally {
-      closeDatabase(database);
     }
     if (!metadata) continue;
     const space = metadata;
