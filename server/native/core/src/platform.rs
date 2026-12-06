@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use napi::bindgen_prelude::{Promise, *};
@@ -22,12 +22,26 @@ use crate::reservations::{Reservations, Transactions};
 use crate::space::CoreSpace;
 
 struct JsSink {
-    on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
+    on_change: Mutex<Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>>,
+}
+
+impl JsSink {
+    fn abort(&self) {
+        if let Some(callback) = self.on_change.lock().expect("sink poisoned").take() {
+            let _ = callback.abort();
+        }
+    }
 }
 
 impl ChangeSink for JsSink {
     fn publish(&self, space_id: &str, changes: &[SpaceChange]) {
-        let Some(on_change) = &self.on_change else {
+        let Some(on_change) = self
+            .on_change
+            .lock()
+            .expect("sink poisoned")
+            .as_ref()
+            .cloned()
+        else {
             return;
         };
         #[derive(Serialize)]
@@ -84,8 +98,16 @@ impl S3Options {
 }
 
 struct JsEmbedder {
-    callback: ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>,
+    callback: Mutex<Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>>,
     model: String,
+}
+
+impl JsEmbedder {
+    fn abort(&self) {
+        if let Some(callback) = self.callback.lock().expect("embedder poisoned").take() {
+            let _ = callback.abort();
+        }
+    }
 }
 
 #[async_trait]
@@ -95,8 +117,14 @@ impl Embedder for JsEmbedder {
     }
 
     async fn embed(&self, texts: &[String]) -> vektor_core::Result<Vec<Vec<f32>>> {
-        let promise = self
+        let callback = self
             .callback
+            .lock()
+            .expect("embedder poisoned")
+            .as_ref()
+            .cloned()
+            .ok_or_else(|| vektor_core::Error::other("embedding callback closed"))?;
+        let promise = callback
             .call_async::<Promise<Vec<Vec<f64>>>>(texts.to_vec())
             .await
             .map_err(|error| vektor_core::Error::other(format!("embedding callback: {error}")))?;
@@ -177,6 +205,8 @@ fn actor_from(raw: Option<String>) -> Result<Actor> {
 #[napi]
 pub struct CorePlatform {
     inner: Platform,
+    sink: Arc<JsSink>,
+    embedder: Option<Arc<JsEmbedder>>,
     reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
 }
@@ -192,23 +222,37 @@ impl CorePlatform {
         let model = embedding_model(&options);
         let config = config_from(options)?;
         let mut deps = SpaceDeps::from_config(&config).map_err(napi_err)?;
+        let mut embedder: Option<Arc<JsEmbedder>> = None;
         if let Some(callback) = on_embed {
-            deps = deps.with_embedder(Arc::new(JsEmbedder {
-                callback,
+            let js_embedder = Arc::new(JsEmbedder {
+                callback: Mutex::new(Some(callback)),
                 model: model.unwrap_or_else(|| "vektor-core".to_owned()),
-            }));
+            });
+            deps = deps.with_embedder(js_embedder.clone());
+            embedder = Some(js_embedder);
         }
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config).map_err(napi_err)?;
         let transform_cache: Arc<dyn vektor_core::blob::BlobStore> = Arc::new(
             vektor_core::blob::LocalBlobStore::new(config.transform_cache_directory()),
         );
-        let sink = Arc::new(JsSink { on_change });
+        let sink = Arc::new(JsSink { on_change: Mutex::new(on_change) });
         Ok(Self {
-            inner: Platform::open_with(deps, config, locator, sink, blobs, transform_cache),
+            inner: Platform::open_with(deps, config, locator, sink.clone(), blobs, transform_cache),
+            sink,
+            embedder,
             reservations: Arc::new(Reservations::default()),
             transactions: Arc::new(Transactions::default()),
         })
+    }
+
+    /// Release JS callbacks before the JS environment tears down.
+    #[napi]
+    pub fn shutdown(&self) {
+        self.sink.abort();
+        if let Some(embedder) = &self.embedder {
+            embedder.abort();
+        }
     }
 
     #[napi]

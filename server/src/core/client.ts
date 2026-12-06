@@ -79,6 +79,17 @@ export function corePlatform(): Promise<CorePlatformHandle> {
   return loading;
 }
 
+/** Release the addon's JS callbacks while the JS environment is still alive. */
+export async function shutdownCore(): Promise<void> {
+  if (!platformLoading) return;
+  try {
+    const platform = await platformLoading;
+    platform.shutdown();
+  } catch {
+    // A platform that failed to open has nothing to release.
+  }
+}
+
 function encodeValue(value: unknown): unknown {
   if (value instanceof Date) return Math.floor(value.getTime() / 1000);
   if (Array.isArray(value)) return value.map(encodeValue);

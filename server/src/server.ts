@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { createEmbeddedClientAssetMiddleware } from "#platform/bun/clientAssets.ts";
+import { shutdownCore } from "#core/client.ts";
 import { createBunPlatform } from "#platform/bun/index.ts";
 import { attachNodeWebSocketServer } from "#platform/bun/nodeServer.ts";
 import { attachRealtimeWebSocketServer } from "#platform/bun/realtimeServer.ts";
@@ -387,6 +388,7 @@ export async function startServer(platform: Platform): Promise<void> {
     try {
       realtimeWebSocketServer.close();
       nodeWebSocketServer.close();
+      await shutdownCore();
       // Clients see records before they are durable; a graceful stop keeps them.
       await flushAllCanvasRooms(platform);
 
