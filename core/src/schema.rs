@@ -314,6 +314,8 @@ pub const SPACE_SCHEMA: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS document_updated_at_idx ON document (updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS document_parent_id_idx ON document (parent_id)",
     "CREATE INDEX IF NOT EXISTS document_slug_idx ON document (slug)",
+    // Filtered pages look up each match here instead of in the table.
+    "CREATE INDEX IF NOT EXISTS document_id_archived_updated_idx ON document (id, archived, updated_at)",
     "CREATE INDEX IF NOT EXISTS document_workflow_run_parent_created_idx ON document (parent_id, created_at DESC) WHERE type = 'workflow-run'",
     "CREATE INDEX IF NOT EXISTS document_live_updated_idx ON document (updated_at DESC, id) WHERE CAST(archived AS INTEGER) = 0",
     "CREATE INDEX IF NOT EXISTS document_live_type_updated_idx ON document ((lower(coalesce(nullif(type, ''), 'document'))), updated_at DESC, id) WHERE CAST(archived AS INTEGER) = 0",
@@ -324,6 +326,7 @@ pub const SPACE_SCHEMA: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS property_key_type_idx ON property (key, type)",
     // Must mirror `canonical_property_key`.
     "CREATE INDEX IF NOT EXISTS property_key_canonical_idx ON property (CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END)",
+    "CREATE INDEX IF NOT EXISTS property_key_canonical_value_idx ON property ((CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END), lower(value), document_id)",
     "CREATE INDEX IF NOT EXISTS audit_log_doc_id_created_at_idx ON audit_log (doc_id, created_at DESC, id DESC)",
     "CREATE INDEX IF NOT EXISTS audit_log_created_at_idx ON audit_log (created_at DESC, id DESC)",
     "CREATE UNIQUE INDEX IF NOT EXISTS email_notification_outbox_event_recipient_unique ON email_notification_outbox (kind, source_id, recipient_user_id)",

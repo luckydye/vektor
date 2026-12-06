@@ -689,6 +689,11 @@ pub async fn get_document_descendant_ids(
 
 /// The categories these documents belong to, through their `category` or
 /// `collection` property.
+///
+/// The slugs come from a subquery over `property_document_id_key_unique`, so the
+/// lookup starts from these few documents. Written as a join, the planner drove
+/// from `category` through `property_key_value_idx` and read every document of
+/// each category (95 ms for a 64-deep chain in a 100k-document space).
 pub async fn get_category_ids_for_document_ids(
     s: &SpaceStore,
     document_ids: &[String],
@@ -701,7 +706,7 @@ pub async fn get_category_ids_for_document_ids(
     s.db
         .query_all(
             &format!(
-                "SELECT DISTINCT category.id FROM property INNER JOIN category ON category.slug = property.value WHERE property.document_id IN ({}) AND property.key IN ('category', 'collection')",
+                "SELECT id FROM category WHERE slug IN (SELECT value FROM property WHERE document_id IN ({}) AND key IN ('category', 'collection'))",
                 placeholders(document_ids.len())
             ),
             p,

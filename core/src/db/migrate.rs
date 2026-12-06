@@ -13,7 +13,7 @@ use crate::{params, schema, Error, Result};
 use crate::time;
 
 /// The highest id in `spaceMigrations` (`db/client/migrations.ts`). Keep in sync.
-pub const LATEST_SPACE_MIGRATION: i64 = 29;
+pub const LATEST_SPACE_MIGRATION: i64 = 30;
 
 /// `(id, name)` of every space migration, in order. Ids 1..=22 were squashed
 /// into the 23 baseline: a database from before the squash still lists them,
@@ -26,6 +26,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (27, "hot read indexes"),
     (28, "event triggers"),
     (29, "archived bots"),
+    (30, "property value index"),
 ];
 
 /// Highest applied migration, or `None` when the database was never migrated.

@@ -4,7 +4,7 @@
 //! The space is generated once into `target/bench-space` (100k documents in a
 //! tree of fan-out 10 plus a 64-deep chain, 10 properties each = 1M property
 //! rows, 10 categories, ~1k document grants) and reused; delete the directory to
-//! regenerate. Run: `cargo bench --bench space`.
+//! regenerate. No `ANALYZE`: real spaces have no statistics, so neither does this. Run: `cargo bench --bench space`.
 
 use std::path::PathBuf;
 
@@ -109,7 +109,6 @@ async fn open_space() -> (Platform, SpaceHandle) {
         for sql in GENERATE {
             space.store().db.execute(sql, vektor_core::params![]).await.expect(sql);
         }
-        space.store().db.execute("ANALYZE", vektor_core::params![]).await.expect("analyze");
         eprintln!("generated {DOCS} documents + {CHAIN} chain, 1M properties in {:?}", started.elapsed());
         std::fs::write(&marker, b"").unwrap();
         drop(space);

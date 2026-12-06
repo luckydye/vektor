@@ -104,7 +104,7 @@ fn parse_filter_bound(value: &Option<String>, unbounded: f64) -> Result<f64> {
 // The filter SQL and `_date` windows are `filterConditions.ts`, shared with listings.
 pub use crate::documents::filters::{date_filter_window, in_date_windows, is_sql_comparable, DateWindow};
 use crate::documents::filters::{
-    document_filter_conditions, DocumentFilters, PropertyRange, PROPERTY_KEY_SQL,
+    document_filter_conditions, document_from_sql, DocumentFilters, PropertyRange, PROPERTY_KEY_SQL,
 };
 use crate::documents::properties::to_document_properties_by_document;
 use crate::db::IntoValue;
@@ -475,6 +475,27 @@ fn filter_raw_row(r: &Row) -> Result<RawResult> {
     })
 }
 
+const FILTER_DOCUMENT_COLUMNS: &str =
+    "d.id, d.type, d.created_by, d.parent_id, d.created_at, d.updated_at, substr(d.content, 1, 200)";
+
+/// The filter rows of these documents, in the order of `ids`.
+async fn filter_rows_in_order(s: &SpaceStore, ids: &[String]) -> Result<Vec<RawResult>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let json = serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned());
+    let rows = s
+        .db
+        .query_all(
+            &format!("SELECT {FILTER_DOCUMENT_COLUMNS} FROM document d WHERE d.id IN (SELECT value FROM json_each(?))"),
+            params![json],
+            filter_raw_row,
+        )
+        .await?;
+    let mut by_id: HashMap<String, RawResult> = rows.into_iter().map(|row| (row.id.clone(), row)).collect();
+    Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
+}
+
 /// Filter-only search: documents newest first, then files. The filters, the
 /// readable set and the page are all decided in SQL, so the cost follows the
 /// page and not the size of the space. What SQL cannot settle exactly (the time
@@ -487,7 +508,7 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
         search.rule.property_filters.iter().filter(|f| !is_sql_comparable(f)).collect();
     let settled_here = !search.rule.range_filters.is_empty() || !residual_filters.is_empty();
 
-    let conditions = document_filter_conditions(&DocumentFilters {
+    let filters = DocumentFilters {
         readable: search.readable.cloned(),
         parent_id: search.parent_id.map(str::to_string),
         type_filters: search.rule.type_filters.clone(),
@@ -497,15 +518,11 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
         property_ranges: search.rule.range_filters.clone(),
         required_keys: residual_filters.iter().map(|f| f.key.clone()).collect(),
         date_windows: search.date_windows.to_vec(),
-    });
-    let (where_sql, where_params) = and_conditions(conditions);
+    };
+    let from = document_from_sql(&filters);
+    let (where_sql, where_params) = and_conditions(document_filter_conditions(&filters));
 
     let include_files = !search.exclude_files && search.parent_id.is_none();
-
-    const DOCUMENT_COLUMNS: &str = "d.id, d.type, d.created_by, d.parent_id, d.created_at, d.updated_at, substr(d.content, 1, 200)";
-    let select = format!(
-        "SELECT {DOCUMENT_COLUMNS} FROM document d WHERE {where_sql} ORDER BY d.updated_at DESC, d.id"
-    );
 
     let documents: Vec<RawResult>;
     let document_total: usize;
@@ -540,7 +557,7 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
             .db
             .query_all(
                 &format!(
-                    "SELECT {DOCUMENT_COLUMNS}, p.key, p.value FROM document d \
+                    "SELECT {FILTER_DOCUMENT_COLUMNS}, p.key, p.value FROM {from} \
                      LEFT JOIN property p INDEXED BY property_document_id_key_unique \
                        ON p.document_id = d.id AND {key_filter} \
                      WHERE {where_sql} ORDER BY d.updated_at DESC, d.id"
@@ -575,36 +592,33 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
         let page_ids: Vec<String> = documents.iter().map(|row| row.id.clone()).collect();
         page = read_page_data(s, &page_ids).await?;
     } else {
-        if include_files {
-            let counted = s
-                .db
-                .query_scalar_i64(
-                    &format!("SELECT count(*) FROM document d WHERE {}", where_sql),
-                    where_params.clone(),
-                )
-                .await?;
-            document_total = counted.unwrap_or(0).max(0) as usize;
-            documents = if search.start_index < document_total {
-                let mut page_params = where_params;
-                page_params.extend(params![search.limit, search.start_index]);
-                s.db.query_all(&format!("{} LIMIT ? OFFSET ?", select), page_params, filter_raw_row)
-                    .await?
-            } else {
-                Vec::new()
-            };
+        // The total only says whether a next page exists and where the files
+        // start, so nothing counts the matches: one row past the page says there
+        // is more, and a page that is not full ends the documents, its length
+        // giving their total. Only a page that starts past the last document
+        // (among the files) needs a count. The page itself is ids first, from
+        // the indexes alone, then the columns of those rows only.
+        let mut page_params = where_params.clone();
+        page_params.extend(params![search.limit + 1, search.start_index]);
+        let mut ids: Vec<String> = s
+            .db
+            .query_all(
+                &format!("SELECT d.id FROM {from} WHERE {where_sql} ORDER BY d.updated_at DESC, d.id LIMIT ? OFFSET ?"),
+                page_params,
+                |r| r.string(0),
+            )
+            .await?;
+        document_total = if ids.is_empty() && search.start_index > 0 && include_files {
+            s.db
+                .query_scalar_i64(&format!("SELECT count(*) FROM {from} WHERE {where_sql}"), where_params)
+                .await?
+                .unwrap_or(0)
+                .max(0) as usize
         } else {
-            // One row past the page says whether a next page exists, without a
-            // second count query over the same conditions.
-            let mut page_params = where_params;
-            page_params.extend(params![search.limit + 1, search.start_index]);
-            let mut rows = s
-                .db
-                .query_all(&format!("{} LIMIT ? OFFSET ?", select), page_params, filter_raw_row)
-                .await?;
-            document_total = search.start_index + rows.len();
-            rows.truncate(search.limit);
-            documents = rows;
-        }
+            search.start_index + ids.len()
+        };
+        ids.truncate(search.limit);
+        documents = filter_rows_in_order(s, &ids).await?;
         let page_ids: Vec<String> = documents.iter().map(|row| row.id.clone()).collect();
         page = read_page_data(s, &page_ids).await?;
     }

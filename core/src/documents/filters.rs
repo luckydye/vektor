@@ -75,45 +75,89 @@ pub fn is_sql_comparable(filter: &PropertyValueFilter) -> bool {
 }
 
 /// Stored property keys compare by `canonical_property_key`, which this mirrors
-/// (and which `property_key_canonical_idx` indexes).
+/// (and which `property_key_canonical_value_idx` indexes, with `lower(value)`).
 pub(crate) const PROPERTY_KEY_SQL: &str =
     "CASE WHEN substr(trim(p.key), 1, 1) = '_' THEN trim(p.key) ELSE lower(trim(p.key)) END";
 
-/// Whether the document has a property under `key` (any value).
-///
-/// An `IN` subquery over `document_id`, not a correlated `EXISTS`: the
-/// `property_key_canonical_idx` index finds the few rows carrying the key and
-/// joins back to the document, instead of probing every candidate's properties.
-fn has_property_condition(key: &str) -> SqlCondition {
+/// The covering document index a page reads when property filters pick the
+/// documents: each matching id is looked up there, never in the table.
+const DOCUMENT_ID_INDEX: &str = "document_id_archived_updated_idx";
+
+/// The documents carrying a property under `key` (any value), as a `SELECT` of
+/// `document_id`, looked up by an index on the canonical key.
+fn has_property_ids(key: &str) -> SqlCondition {
     (
-        format!(
-            "d.id IN (\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ?\n  )"
-        ),
+        format!("SELECT p.document_id FROM property p WHERE {PROPERTY_KEY_SQL} = ?"),
         params![canonical_property_key(key)],
     )
 }
 
-/// `matchesFilters`' property rule in SQL. A stored value is plain text or a
-/// JSON array of strings; an array matches when any element does, and a value
-/// that merely starts with `[` is plain text.
-fn property_value_condition(filter: &PropertyValueFilter) -> SqlCondition {
+/// `matchesFilters`' property rule in SQL, as a `SELECT` of the matching
+/// `document_id`s. A stored value is plain text or a JSON array of strings; an
+/// array matches when any element does, and a value that merely starts with `[`
+/// is plain text.
+///
+/// Two branches, so both use `property_key_canonical_value_idx`: plain text
+/// looks up (key, value) directly, and arrays, which start with `[`, take the
+/// key's `[`..`\` range of the index. Only array values are opened with
+/// `json_each`, instead of testing every row that carries the key. A value
+/// that does not start with `[` cannot equal an array, so its branch needs no
+/// array test and reads the index alone.
+fn property_value_ids(filter: &PropertyValueFilter) -> SqlCondition {
     let key = canonical_property_key(&filter.key);
     match &filter.value {
         None => (
             format!(
-                "d.id IN (\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ?\n      AND p.value != '' AND p.value != '[]'\n  )"
+                "SELECT p.document_id FROM property p WHERE {PROPERTY_KEY_SQL} = ? AND p.value != '' AND p.value != '[]'"
             ),
             params![key],
         ),
         Some(value) => {
             let expected = value.to_lowercase();
+            let not_array =
+                if expected.starts_with('[') { format!(" AND NOT {STORED_ARRAY_SQL}") } else { String::new() };
             (
                 format!(
-                    "d.id IN (\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ?\n      AND CASE\n        WHEN {STORED_ARRAY_SQL}\n          THEN EXISTS (\n            SELECT 1 FROM json_each(p.value) WHERE lower(CAST(value AS TEXT)) = ?\n          )\n        ELSE lower(p.value) = ?\n      END\n  )"
+                    "SELECT document_id FROM (\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ? AND lower(p.value) = ?{not_array}\n    UNION ALL\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ? AND lower(p.value) >= '[' AND lower(p.value) < '\\'\n      AND {STORED_ARRAY_SQL}\n      AND EXISTS (SELECT 1 FROM json_each(p.value) WHERE lower(CAST(value AS TEXT)) = ?)\n  )"
                 ),
-                params![key, &expected, &expected],
+                params![&key, &expected, &key, &expected],
             )
         }
+    }
+}
+
+/// Every property filter and required key as one `d.id IN (… INTERSECT …)`:
+/// the id sets meet in the index before any document is read. `None` without
+/// such filters.
+fn property_ids_condition(filters: &DocumentFilters) -> Option<SqlCondition> {
+    let sets: Vec<SqlCondition> = filters
+        .property_filters
+        .iter()
+        .map(property_value_ids)
+        .chain(filters.required_keys.iter().map(|key| has_property_ids(key)))
+        .collect();
+    if sets.is_empty() {
+        return None;
+    }
+    let mut sql: Vec<String> = Vec::new();
+    let mut values: Params = Vec::new();
+    for (set, params) in sets {
+        sql.push(set);
+        values.extend(params);
+    }
+    Some((format!("d.id IN (\n  {}\n)", sql.join("\n  INTERSECT\n  ")), values))
+}
+
+/// The `FROM` of a filtered page over [`document_filter_conditions`]. When
+/// property filters pick the documents and no parent narrows them first, each
+/// match is looked up in a covering index; the planner, without statistics,
+/// would read the table row of every match instead.
+pub fn document_from_sql(filters: &DocumentFilters) -> String {
+    let by_property = !filters.property_filters.is_empty() || !filters.required_keys.is_empty();
+    if by_property && filters.parent_id.is_none() {
+        format!("document d INDEXED BY {DOCUMENT_ID_INDEX}")
+    } else {
+        "document d".to_owned()
     }
 }
 
@@ -213,16 +257,11 @@ pub fn document_filter_conditions(filters: &DocumentFilters) -> Vec<SqlCondition
             params![json],
         ));
     }
-    for filter in &filters.property_filters {
-        conditions.push(property_value_condition(filter));
-    }
+    conditions.extend(property_ids_condition(filters));
     for range in &filters.property_ranges {
         if let Some(condition) = property_range_condition(&range.key, range.from, range.before) {
             conditions.push(condition);
         }
-    }
-    for key in &filters.required_keys {
-        conditions.push(has_property_condition(key));
     }
     conditions
 }
