@@ -1417,6 +1417,7 @@ struct TreeCache(Mutex<Option<(u64, std::sync::Arc<Vec<LiveDocumentNode>>)>>);
 /// Every live document's id, parent and type, cached until a write changes what
 /// the tree walk reads (see `document_tree_version`).
 async fn live_document_nodes(s: &SpaceStore) -> Result<std::sync::Arc<Vec<LiveDocumentNode>>> {
+    s.check_foreign_writes().await?;
     let cache = s.state().cache::<TreeCache>();
     // Read before the query: a write landing in between leaves the entry stale.
     let version = document_tree_version(s);

@@ -40,6 +40,11 @@ pub enum SpaceChange {
         count: usize,
         points: Vec<Value>,
     },
+    /// Something outside this process committed to the space's database (a
+    /// CLI or migration run, a restored backup, a manual edit). The core
+    /// dropped its caches; the consumer refetches whatever it shows of the
+    /// space. No TS counterpart.
+    Reloaded,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

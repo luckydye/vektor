@@ -71,8 +71,18 @@ mention counts, series listings) and live state (change counters, canvas
 working sets, active runs, maintenance times) sit in a `db::SpaceState` that
 every store of the space shares, transactions included; the platform hands out
 the same one for as long as any store of the space is alive.
-`Platform::invalidate(space_id)` drops the caches after a foreign write (a CLI
-run, a restored backup); `Platform::close_space` also clears the live state.
+`Platform::close_space` also clears the live state.
+
+**Foreign writes are detected.** The core is meant to be a space's only
+writer, but a CLI or migration run, a restored backup or a manual edit can
+still commit to a local file. `PRAGMA data_version` on a watch connection
+notices them (the core's own commits, on whichever connection, are accounted
+for); the space's caches are dropped and `SpaceChange::Reloaded` goes to the
+sink. Transactions and the cached reads (document tree, property keys) check
+first; the consumer runs `Platform::check_foreign_writes()` on an idle timer.
+A foreign commit landing while one of the core's own writes is in flight is
+noticed only at the next one. Remote databases are not watched;
+`Platform::invalidate(space_id)` drops a space's caches by hand.
 What spans spaces (the series object cache and its byte budget) is in the
 platform's `db::SharedState`.
 

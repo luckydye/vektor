@@ -9,6 +9,7 @@ pub mod migrate;
 pub mod state;
 pub mod store;
 pub mod value;
+mod watch;
 
 pub use changes::{CategoryAction, SpaceChange};
 pub use conn::{Db, Source};

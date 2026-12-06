@@ -268,6 +268,21 @@ impl Platform {
         }
     }
 
+    /// Look for foreign commits in every space the cache holds (see
+    /// [`SpaceStore::check_foreign_writes`]); returns the spaces that had one.
+    /// For the consumer's idle timer: busy spaces notice on their own.
+    pub async fn check_foreign_writes(&self) -> Result<Vec<String>> {
+        let stores: Vec<SpaceStore> =
+            self.state.lock().spaces.values().map(|entry| entry.store.clone()).collect();
+        let mut reloaded = Vec::new();
+        for store in stores {
+            if store.check_foreign_writes().await? {
+                reloaded.push(store.space_id.clone());
+            }
+        }
+        Ok(reloaded)
+    }
+
     /// Drop the cache's reference to a space's connection, forget that its
     /// database was migrated, and clear its in-memory state: open canvas
     /// working sets are dropped (callers flush first) and active runs are

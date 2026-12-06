@@ -691,6 +691,7 @@ pub async fn list_space_properties(
     s: &SpaceStore,
     parent_id: Option<&str>,
 ) -> Result<Vec<SpaceProperty>> {
+    s.check_foreign_writes().await?;
     let cache_key = parent_id.unwrap_or("").to_owned();
     let keys_cache = s.state().cache::<KeysCache>();
     let version = format!(

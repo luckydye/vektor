@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use super::changes::SpaceChange;
 use super::conn::{Db, Source};
 use super::state::SpaceState;
+use super::watch::CommitWatch;
 use crate::blob::BlobStore;
 use crate::Result;
 
@@ -58,13 +59,48 @@ impl SpaceStore {
         sink: Arc<dyn ChangeSink>,
         state: Arc<SpaceState>,
     ) -> Result<Self> {
-        let db = source.connect().await?;
-        Ok(Self { space_id: space_id.into(), db, blobs, source, sink, state, pending: None })
+        let space_id: String = space_id.into();
+        let mut db = source.connect().await?;
+        if source.is_local() {
+            let watch = state.live::<CommitWatch>();
+            let weak_state = Arc::downgrade(&state);
+            let (sink, id) = (sink.clone(), space_id.clone());
+            watch.init(
+                source.clone(),
+                Box::new(move || {
+                    if let Some(state) = weak_state.upgrade() {
+                        state.invalidate_caches();
+                    }
+                    sink.publish(&id, &[SpaceChange::Reloaded]);
+                }),
+            );
+            db = db.watched(watch);
+        }
+        Ok(Self { space_id, db, blobs, source, sink, state, pending: None })
     }
 
     /// What the space keeps in memory.
     pub fn state(&self) -> &Arc<SpaceState> {
         &self.state
+    }
+
+    /// The space's commit watch; `None` for a remote database.
+    fn watch(&self) -> Option<Arc<CommitWatch>> {
+        self.source.is_local().then(|| self.state.live::<CommitWatch>())
+    }
+
+    /// Whether something outside this process committed to the space's
+    /// database since the last look. When it did, the space's caches are
+    /// dropped and [`SpaceChange::Reloaded`] goes to the sink, once.
+    ///
+    /// Transactions and the cached reads check on their own; a consumer calls
+    /// this (or `Platform::check_foreign_writes`) on an idle timer. Always
+    /// `false` for a remote database.
+    pub async fn check_foreign_writes(&self) -> Result<bool> {
+        match self.watch() {
+            Some(watch) => watch.check().await,
+            None => Ok(false),
+        }
     }
 
     pub fn in_transaction(&self) -> bool {
@@ -120,6 +156,12 @@ impl SpaceStore {
             return f(self.clone()).await;
         }
 
+        // A write batch starts from what is in the database, not a stale cache.
+        let watch = self.watch();
+        if let Some(watch) = &watch {
+            watch.check().await?;
+        }
+
         let conn = self.source.connect().await?;
         conn.execute("BEGIN IMMEDIATE", crate::params![]).await?;
 
@@ -131,7 +173,14 @@ impl SpaceStore {
         };
 
         let result = match f(scoped).await {
-            Ok(value) => conn.execute("COMMIT", crate::params![]).await.map(|_| value),
+            Ok(value) => {
+                let commit = conn.execute("COMMIT", crate::params![]);
+                match &watch {
+                    Some(watch) => watch.own_write(commit).await,
+                    None => commit.await,
+                }
+                .map(|_| value)
+            }
             Err(error) => Err(error),
         };
 
