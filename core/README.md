@@ -82,7 +82,9 @@ sink. Transactions and the cached reads (document tree, property keys) check
 first; the consumer runs `Platform::check_foreign_writes()` on an idle timer.
 A foreign commit landing while one of the core's own writes is in flight is
 noticed only at the next one. Remote databases are not watched;
-`Platform::invalidate(space_id)` drops a space's caches by hand.
+`Platform::invalidate(space_id)` does the same by hand, `Reloaded` included.
+On `Reloaded` the consumer tells realtime clients to refetch and runs
+`search::indexing::refresh_stale_document_indexes`.
 What spans spaces (the series object cache and its byte budget) is in the
 platform's `db::SharedState`.
 

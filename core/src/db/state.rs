@@ -12,14 +12,18 @@
 //! - **caches**, derived from the database and safe to drop at any time:
 //!   [`SpaceState::invalidate_caches`] drops them all, for when something other
 //!   than this process wrote to the space;
-//! - **live** state that is not in the database: change counters, canvas working
-//!   sets, the active runs registry, maintenance timestamps.
+//! - **live** state that is not in the database: canvas working sets, the
+//!   active runs registry, maintenance timestamps.
+//!
+//! The change counters that cached reads compare against are plain atomic
+//! fields, not slots, so reading them takes no lock.
 //!
 //! Open canvas working sets hold a store, so they keep their space's state alive
 //! until dropped (the TS `pinSpaceDb`).
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 type Slots = Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>;
@@ -30,14 +34,26 @@ fn slot<T: Default + Send + Sync + 'static>(slots: &Slots) -> Arc<T> {
     entry.clone().downcast::<T>().expect("state slot holds its own type")
 }
 
+/// The space's in-memory write counters, read on every cached read, so they
+/// are plain atomics rather than a slot. They only grow, or a cache stamped
+/// with an old value could match again.
+#[derive(Default)]
+pub(crate) struct ChangeCounters {
+    /// Document rows changed in a way the tree walk reads.
+    pub(crate) tree: AtomicU64,
+    /// Stored property rows written.
+    pub(crate) properties: AtomicU64,
+}
+
 /// What one space keeps in memory.
 #[derive(Default)]
 pub struct SpaceState {
     caches: Slots,
     live: Slots,
+    counters: ChangeCounters,
     /// Bumped by [`SpaceState::invalidate_caches`], so a cache filled from a read
     /// that started before the drop can tell it is stale.
-    generation: Mutex<u64>,
+    generation: AtomicU64,
     shared: Arc<SharedState>,
 }
 
@@ -61,15 +77,20 @@ impl SpaceState {
         &self.shared
     }
 
-    /// The current cache generation; see [`SpaceState::invalidate_caches`].
-    pub(crate) fn generation(&self) -> u64 {
-        *self.generation.lock().expect("state poisoned")
+    pub(crate) fn counters(&self) -> &ChangeCounters {
+        &self.counters
     }
 
-    /// Drop every cache of the space. Call it when the database changed behind
-    /// this process (another writer, a restore). Live state stays.
+    /// The current cache generation; see [`SpaceState::invalidate_caches`].
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    /// Drop every cache of the space. Live state stays. This only drops: to
+    /// also tell the consumer, use `SpaceStore::invalidate` or
+    /// `Platform::invalidate`, which send [`SpaceChange::Reloaded`](super::SpaceChange::Reloaded).
     pub fn invalidate_caches(&self) {
-        *self.generation.lock().expect("state poisoned") += 1;
+        self.generation.fetch_add(1, Ordering::SeqCst);
         self.caches.lock().expect("state poisoned").clear();
     }
 

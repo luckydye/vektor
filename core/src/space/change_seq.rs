@@ -4,7 +4,9 @@
 //! `document.change_seq` is the document's entity tag. It only works while every
 //! write moves it, so writers call [`touch_document`] rather than updating the row.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
+
+use crate::db::state::ChangeCounters;
 
 use crate::documents::stored_content::{
     content_columns, delete_spilled_content, StoredDocumentContent,
@@ -130,16 +132,8 @@ impl DocumentWriteValues {
     }
 }
 
-/// The space's in-memory write counters (live state: they must only grow, or a
-/// cache stamped with an old value could match again).
-#[derive(Default)]
-struct ChangeCounters {
-    tree: AtomicU64,
-    properties: AtomicU64,
-}
-
-fn counters(s: &SpaceStore) -> std::sync::Arc<ChangeCounters> {
-    s.state().live::<ChangeCounters>()
+fn counters(s: &SpaceStore) -> &ChangeCounters {
+    s.state().counters()
 }
 
 /// Bumped whenever a document row changes in a way the tree walk reads: created,

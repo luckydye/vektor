@@ -73,9 +73,10 @@ impl SpaceHandle {
         self.store.tx(|store| f(SpaceHandle { store })).await
     }
 
-    /// Drop the space's caches after something else wrote to its database.
+    /// Drop the space's caches after something else wrote to its database;
+    /// see [`SpaceStore::invalidate`].
     pub fn invalidate(&self) {
-        self.store.state().invalidate_caches();
+        self.store.invalidate();
     }
 
     /// The space's own metadata row.

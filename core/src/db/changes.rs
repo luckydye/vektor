@@ -41,9 +41,11 @@ pub enum SpaceChange {
         points: Vec<Value>,
     },
     /// Something outside this process committed to the space's database (a
-    /// CLI or migration run, a restored backup, a manual edit). The core
-    /// dropped its caches; the consumer refetches whatever it shows of the
-    /// space. No TS counterpart.
+    /// CLI or migration run, a restored backup, a manual edit), detected or
+    /// reported through `invalidate`. The core dropped its caches; the consumer
+    /// tells its realtime clients to refetch the space and brings the search
+    /// index up to date (`crate::search::indexing::refresh_stale_document_indexes`).
+    /// No TS counterpart.
     Reloaded,
 }
 

@@ -138,9 +138,12 @@ async fn space_lifecycle_hooks_and_run_logs() {
     assert_eq!(document_tree_version(&reopened), before + 1);
     assert!(Arc::ptr_eq(reopened.state(), handle.store().state()));
 
-    // A foreign write is announced with `invalidate`: the counters move.
+    // A foreign write is announced with `invalidate`: the counters move and
+    // the consumer hears about it.
+    sink.take();
     platform.invalidate(&space.id);
     assert_eq!(document_tree_version(&reopened), before + 2);
+    assert_eq!(sink.take(), vec![SpaceChange::Reloaded]);
 
     drop((handle, reopened));
 

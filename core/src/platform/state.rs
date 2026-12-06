@@ -259,13 +259,17 @@ impl Platform {
 
     /// Tell the platform that something other than this process changed a
     /// space's database (a CLI or migration run, a restored backup, a manual
-    /// edit): its caches are dropped and its change counters move. Live state
-    /// (open canvases, active runs) stays. A no-op for a space nothing holds.
+    /// edit): its caches are dropped, its change counters move, and
+    /// [`SpaceChange::Reloaded`](crate::db::SpaceChange::Reloaded) goes to the
+    /// sink so realtime clients refetch and the consumer re-indexes. Live state
+    /// (open canvases, active runs) stays. The change is sent even when nothing
+    /// holds the space, since clients may still show it.
     pub fn invalidate(&self, space_id: &str) {
         let state = self.state.lock().states.get(space_id).and_then(Weak::upgrade);
         if let Some(state) = state {
             state.invalidate_caches();
         }
+        self.sink.publish(space_id, &[crate::db::SpaceChange::Reloaded]);
     }
 
     /// Look for foreign commits in every space the cache holds (see

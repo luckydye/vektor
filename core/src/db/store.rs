@@ -84,6 +84,14 @@ impl SpaceStore {
         &self.state
     }
 
+    /// Drop the space's caches after something else wrote to its database,
+    /// and send [`SpaceChange::Reloaded`] so realtime clients refetch and the
+    /// consumer re-indexes. Detected foreign commits do the same on their own.
+    pub fn invalidate(&self) {
+        self.state.invalidate_caches();
+        self.sink.publish(&self.space_id, &[SpaceChange::Reloaded]);
+    }
+
     /// The space's commit watch; `None` for a remote database.
     fn watch(&self) -> Option<Arc<CommitWatch>> {
         self.source.is_local().then(|| self.state.live::<CommitWatch>())
