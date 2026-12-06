@@ -6,8 +6,10 @@ durable format, and make reads and writes batches of plain data. Hot reads
 fewer, larger transactions.
 
 Status (branch `vektor-core`): per-space state, foreign-write detection, the
-filter and grant query plans, and one write connection per space are in place.
-The next step is choosing libsql or rusqlite. See
+filter and grant query plans, one write connection per space, and the napi addon
+(`server/native/core`) are in place. The addon exposes the handle facades as
+JSON calls, a transaction callback and the change-set sink. The next steps are
+the TS call-site cutover and phases 3–5. See
 [Plan](#plan-remove-costs-in-order-of-size). Nothing here changes the on-disk
 format beyond two indexes, which land as a TS migration.
 
@@ -318,7 +320,7 @@ phase and record the numbers in the Measured section.
 | 3. Documents and tree in memory | not started |
 | 4. Properties in memory | not started |
 | 5. Writer and batches | not started |
-| 6. napi binding and cutover | not started |
+| 6. napi binding and cutover | **in progress** — addon in `server/native/core` |
 
 Phases 1 and 2 are independent and need no in-memory model; 3 to 5 build on
 both.
@@ -349,7 +351,11 @@ both.
 - **Phase 6: napi binding and cutover.** Batch calls, buffer results,
   change-set callback. The TS server switches its whole data layer to the core
   in one step; the TS-data checks gate that the core reads every TS-written
-  space.
+  space. The addon is in `server/native/core`: `CorePlatform` and `CoreSpace`
+  expose the handle facades as JSON `invoke` calls, a `tx(callback)` /
+  `txInvoke(id, …)` pair for work that spans calls, and one change-set callback
+  per commit. The remaining work is the TS call-site cutover and the extra
+  module functions the facades do not cover.
 
 ## Open questions
 

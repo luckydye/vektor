@@ -207,6 +207,23 @@ if (!existsSync(embeddingShimPath)) {
 }
 console.log(`[native-embedding] embedding ${embeddingAddonFilename}`);
 
+const coreAddonFilename = `core-${process.platform}-${process.arch}.node`;
+const coreAddonPath = `${import.meta.dir}/src/core/native/${coreAddonFilename}`;
+if (!existsSync(coreAddonPath)) {
+  throw new Error(
+    `[native-core] addon not found at ${coreAddonPath}\n` +
+      `Build it first:  cd native/core && bun run build`,
+  );
+}
+const coreShimPath = `${import.meta.dir}/src/core/native/addon.ts`;
+if (!existsSync(coreShimPath)) {
+  throw new Error(
+    `[native-core] shim not found at ${coreShimPath}\n` +
+      `Build it first:  cd native/core && bun run build`,
+  );
+}
+console.log(`[native-core] embedding ${coreAddonFilename}`);
+
 const libsqlNativeAddonPath = getLibsqlNativeAddonPath();
 
 const result = await Bun.build({

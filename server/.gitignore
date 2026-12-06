@@ -10,6 +10,10 @@ src/files/native/addon.ts
 native/exec/target/
 src/exec/native/*.node
 src/exec/native/addon.ts
+native/core/target/
+src/core/native/*.node
+src/core/native/addon.ts
+src/core/native/index.d.ts
 
 # dependencies
 node_modules/

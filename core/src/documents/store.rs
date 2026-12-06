@@ -1054,7 +1054,8 @@ async fn sorted_document_page(
     })
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DocumentListing {
     pub documents: Vec<DocumentMeta>,
     pub total: i64,
@@ -1444,7 +1445,8 @@ pub async fn list_all_documents_by_categories(
     Ok(result)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DocumentParentChange {
     pub document_id: String,
     pub previous_parent_id: Option<String>,

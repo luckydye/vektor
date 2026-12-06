@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use serde::Serialize;
 
 use crate::canvas::base::is_canvas_base_key;
 use crate::canvas::snapshot::read_canvas_snapshot;
@@ -7,7 +8,8 @@ use crate::{Error, Result};
 
 pub const INLINE_CONTENT_BYTES: usize = 1024 * 1024;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StoredDocumentContent {
     pub document_id: String,
     pub content: String,

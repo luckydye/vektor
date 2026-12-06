@@ -1,0 +1,274 @@
+use std::sync::Arc;
+
+use napi::bindgen_prelude::*;
+use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
+use napi_derive::napi;
+use serde::{Deserialize, Serialize};
+
+use vektor_core::acl::actor::Actor;
+use vektor_core::db::{ChangeSink, SpaceChange};
+use vektor_core::platform::config::{Config, S3Config};
+use vektor_core::platform::deps::SpaceDeps;
+use vektor_core::platform::locator::SpaceLocation;
+use vektor_core::platform::spaces::NewSpace;
+use vektor_core::platform::state::{configured_blob_store, configured_locator, Platform};
+
+use crate::napi_err;
+use crate::reservations::{Reservations, Transactions};
+use crate::space::CoreSpace;
+
+struct JsSink {
+    on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
+}
+
+impl ChangeSink for JsSink {
+    fn publish(&self, space_id: &str, changes: &[SpaceChange]) {
+        let Some(on_change) = &self.on_change else {
+            return;
+        };
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Payload<'a> {
+            space_id: &'a str,
+            changes: &'a [SpaceChange],
+        }
+        let payload =
+            serde_json::to_string(&Payload { space_id, changes }).expect("change set serializes");
+        let _ = on_change.call(payload, ThreadsafeFunctionCallMode::NonBlocking);
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlatformOptions {
+    data_dir: Option<String>,
+    in_memory_db: bool,
+    secrets_encryption_key: Option<String>,
+    auth_secret: Option<String>,
+    max_open_space_dbs: Option<String>,
+    job_cache_max_bytes: Option<String>,
+    s3: Option<S3Options>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct S3Options {
+    bucket: String,
+    endpoint: Option<String>,
+    region: Option<String>,
+    access_key_id: Option<String>,
+    secret_access_key: Option<String>,
+    session_token: Option<String>,
+    virtual_hosted_style: bool,
+    prefix: Option<String>,
+}
+
+impl S3Options {
+    fn into_config(self) -> S3Config {
+        S3Config {
+            bucket: self.bucket,
+            endpoint: self.endpoint,
+            region: self.region,
+            access_key_id: self.access_key_id,
+            secret_access_key: self.secret_access_key,
+            session_token: self.session_token,
+            virtual_hosted_style: self.virtual_hosted_style,
+            prefix: self.prefix,
+        }
+    }
+}
+
+fn config_from(options: Option<String>) -> Result<Config> {
+    let mut config = Config::from_env();
+    if let Some(raw) = options.filter(|raw| !raw.trim().is_empty()) {
+        let options: PlatformOptions = serde_json::from_str(&raw)
+            .map_err(|error| Error::from_reason(format!("invalid platform options: {error}")))?;
+        if let Some(value) = options.data_dir {
+            config.data_dir = Some(value);
+        }
+        if options.in_memory_db {
+            config.in_memory_db = true;
+        }
+        if let Some(value) = options.secrets_encryption_key {
+            config.secrets_encryption_key = Some(value);
+        }
+        if let Some(value) = options.auth_secret {
+            config.auth_secret = Some(value);
+        }
+        if let Some(value) = options.max_open_space_dbs {
+            config.max_open_space_dbs = Some(value);
+        }
+        if let Some(value) = options.job_cache_max_bytes {
+            config.job_cache_max_bytes = Some(value);
+        }
+        if let Some(s3) = options.s3 {
+            config.s3 = Some(s3.into_config());
+        }
+    }
+    Ok(config)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum LocationInput {
+    File { path: String },
+    Memory,
+    Remote { url: String, auth_token: String },
+}
+
+impl LocationInput {
+    fn into_location(self) -> SpaceLocation {
+        match self {
+            LocationInput::File { path } => SpaceLocation::File(path.into()),
+            LocationInput::Memory => SpaceLocation::Memory,
+            LocationInput::Remote { url, auth_token } => SpaceLocation::Remote { url, auth_token },
+        }
+    }
+}
+
+fn actor_from(raw: Option<String>) -> Result<Actor> {
+    match raw.filter(|raw| !raw.trim().is_empty()) {
+        Some(raw) => serde_json::from_str(&raw)
+            .map_err(|error| Error::from_reason(format!("invalid actor: {error}"))),
+        None => Ok(Actor::system()),
+    }
+}
+
+#[napi]
+pub struct CorePlatform {
+    inner: Platform,
+    reservations: Arc<Reservations>,
+    transactions: Arc<Transactions>,
+}
+
+#[napi]
+impl CorePlatform {
+    #[napi(factory)]
+    pub async fn open(
+        on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
+        options: Option<String>,
+    ) -> Result<Self> {
+        let config = config_from(options)?;
+        let deps = SpaceDeps::from_config(&config).map_err(napi_err)?;
+        let locator = configured_locator(&config);
+        let blobs = configured_blob_store(&config).map_err(napi_err)?;
+        let transform_cache: Arc<dyn vektor_core::blob::BlobStore> = Arc::new(
+            vektor_core::blob::LocalBlobStore::new(config.transform_cache_directory()),
+        );
+        let sink = Arc::new(JsSink { on_change });
+        Ok(Self {
+            inner: Platform::open_with(deps, config, locator, sink, blobs, transform_cache),
+            reservations: Arc::new(Reservations::default()),
+            transactions: Arc::new(Transactions::default()),
+        })
+    }
+
+    #[napi]
+    pub async fn space(&self, space_id: String, actor: Option<String>) -> Result<CoreSpace> {
+        let handle = self.inner.space(&space_id).await.map_err(napi_err)?;
+        Ok(CoreSpace::new(
+            handle.with_actor(actor_from(actor)?),
+            self.reservations.clone(),
+            self.transactions.clone(),
+        ))
+    }
+
+    #[napi]
+    pub async fn space_at(
+        &self,
+        space_id: String,
+        location: String,
+        actor: Option<String>,
+    ) -> Result<CoreSpace> {
+        let location: LocationInput = serde_json::from_str(&location)
+            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        let store = self
+            .inner
+            .open_space_at(&space_id, &location.into_location())
+            .await
+            .map_err(napi_err)?;
+        Ok(CoreSpace::new(
+            vektor_core::space::SpaceHandle::from(store).with_actor(actor_from(actor)?),
+            self.reservations.clone(),
+            self.transactions.clone(),
+        ))
+    }
+
+    #[napi]
+    pub async fn create_space(
+        &self,
+        space_id: String,
+        name: String,
+        slug: String,
+        location: String,
+        actor: String,
+        creator_name: Option<String>,
+        preferences: Option<String>,
+    ) -> Result<String> {
+        let location: LocationInput = serde_json::from_str(&location)
+            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        let preferences: Vec<(String, String)> = match preferences {
+            Some(raw) => serde_json::from_str(&raw)
+                .map_err(|error| Error::from_reason(format!("invalid preferences: {error}")))?,
+            None => Vec::new(),
+        };
+        let space = self
+            .inner
+            .create_space(
+                actor_from(Some(actor))?,
+                &location.into_location(),
+                NewSpace {
+                    id: &space_id,
+                    name: &name,
+                    slug: &slug,
+                    creator_name,
+                    preferences: &preferences,
+                },
+            )
+            .await
+            .map_err(napi_err)?;
+        serde_json::to_string(&space).map_err(|error| Error::from_reason(error.to_string()))
+    }
+
+    #[napi]
+    pub async fn get_space(&self, space_id: String) -> Result<Option<String>> {
+        self.inner
+            .get_space(&space_id)
+            .await
+            .map_err(napi_err)?
+            .map(|space| {
+                serde_json::to_string(&space).map_err(|e| Error::from_reason(e.to_string()))
+            })
+            .transpose()
+    }
+
+    #[napi]
+    pub async fn purge_space(&self, space_id: String) -> Result<()> {
+        self.inner.purge_space(&space_id).await.map_err(napi_err)
+    }
+
+    #[napi]
+    pub fn close_space(&self, space_id: String) -> bool {
+        self.inner.close_space(&space_id)
+    }
+
+    #[napi]
+    pub fn invalidate(&self, space_id: String) {
+        self.inner.invalidate(&space_id);
+    }
+
+    #[napi]
+    pub async fn check_foreign_writes(&self) -> Result<Vec<String>> {
+        self.inner.check_foreign_writes().await.map_err(napi_err)
+    }
+
+    #[napi]
+    pub fn evict_idle_spaces(&self) {
+        self.inner.evict_idle_spaces();
+    }
+
+    #[napi]
+    pub fn open_space_count(&self) -> u32 {
+        self.inner.open_space_count() as u32
+    }
+}

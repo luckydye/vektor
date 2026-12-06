@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::db::cursor::{
@@ -56,8 +56,8 @@ pub const DOCUMENT_CONTRIBUTION_AUDIT_EVENTS: [AuditEvent; 4] = [
     AuditEvent::Publish,
 ];
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct AuditDetails {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ip: Option<String>,

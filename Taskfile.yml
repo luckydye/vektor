@@ -13,6 +13,7 @@ tasks:
       - task: native:image
       - task: native:exec
       - task: native:embedding
+      - task: native:core
 
   native:image:
     desc: Build the native image addon (Rust → .node) for the host platform.
@@ -38,6 +39,23 @@ tasks:
       - src/**/*.rs
     generates:
       - ../../src/exec/native/exec-*.node
+    cmds:
+      - bun i
+      - bun run build
+
+  native:core:
+    desc: Build the vektor-core data-layer addon (Rust → .node) for the host platform.
+    dir: ./server/native/core
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - package.json
+      - build.ts
+      - src/**/*.rs
+      - ../../src/core/native/index.d.ts
+    generates:
+      - ../../src/core/native/core-*.node
     cmds:
       - bun i
       - bun run build
@@ -158,7 +176,7 @@ tasks:
   compile:
     dir: ./server
     desc: Compile full app with server into a single executable using bun.
-    deps: [native:image, native:exec, native:embedding]
+    deps: [native:image, native:exec, native:embedding, native:core]
     dotenv:
       - ../.env
     cmds:

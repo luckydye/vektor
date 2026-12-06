@@ -1,0 +1,16 @@
+{
+  "name": "@vektor/native-core",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "bun run ./build.ts",
+    "build:debug": "bun run ./build.ts --debug",
+    "smoke": "bun test/smoke.ts"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^2.18.4"
+  },
+  "napi": {
+    "name": "core"
+  }
+}
