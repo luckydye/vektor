@@ -1,8 +1,3 @@
-//! Email notification outbox: port of `server/src/db/space/emailOutbox.ts`.
-//!
-//! Timestamps are Unix seconds; the TS millisecond delays are expressed in seconds.
-//! Queueing wakes the space after commit (`SpaceChange::Wake`).
-
 use serde::Serialize;
 
 use crate::db::{create_id, IdType, SpaceStore, Value};
@@ -40,7 +35,6 @@ pub struct EmailNotificationInit {
     pub actor_id: String,
 }
 
-/// An `email_notification_outbox` row.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmailNotificationOutbox {
@@ -85,15 +79,10 @@ impl EmailNotificationOutbox {
     }
 }
 
-/// After this long a `sending` row is presumed abandoned by a crashed delivery and claimed again.
 const SENDING_STALE_SECS: i64 = 5 * 60;
 
-/// Rows per INSERT statement, to stay far below SQLite's bound-variable limit.
 const INSERT_CHUNK: usize = 500;
 
-/// Queue one outbox row per recipient. Returns how many rows were actually
-/// written: a recipient already queued for the same source is dropped by the
-/// conflict clause rather than notified twice.
 pub async fn insert_email_notifications(
     s: &SpaceStore,
     notification: &EmailNotificationInit,
@@ -135,7 +124,6 @@ pub async fn insert_email_notifications(
     Ok(inserted)
 }
 
-/// When (Unix seconds) the next row becomes claimable, or `None` when none will.
 pub async fn next_email_notification_at(s: &SpaceStore) -> Result<Option<i64>> {
     let pending = s
         .db
@@ -161,7 +149,6 @@ pub async fn next_email_notification_at(s: &SpaceStore) -> Result<Option<i64>> {
     })
 }
 
-/// Claim up to `limit` (TS default 50) due rows by moving them to `sending`.
 pub async fn claim_due_email_notifications(
     s: &SpaceStore,
     limit: i64,
@@ -219,15 +206,11 @@ pub async fn mark_email_notification_skipped(s: &SpaceStore, id: &str, reason: &
     Ok(())
 }
 
-/// Backoff for the given (already incremented) attempt count, in seconds:
-/// `min(1h, 30s * 2^(attempts - 1))`.
 fn retry_delay_secs(attempts: i64) -> i64 {
     let exponent = (attempts - 1).clamp(0, 20) as u32;
     (30i64 << exponent).min(60 * 60)
 }
 
-/// Record a failed delivery: retry later, or mark failed after the fifth attempt.
-/// `error` is the error's message.
 pub async fn retry_email_notification(
     s: &SpaceStore,
     row: &EmailNotificationOutbox,

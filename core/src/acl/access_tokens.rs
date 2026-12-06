@@ -1,27 +1,3 @@
-//! Access tokens. Port of `server/src/db/space/accessTokens.ts`.
-//!
-//! A token is an `acl` row that carries a credential: same table, same
-//! resolution, plus the columns needed to authenticate it. So a token is scoped
-//! to exactly one resource, and deleting it takes its grant with it. What the row
-//! grants is a ceiling; resolution (the consumer's) caps it at what `created_by`
-//! can still do (see `acl::store::token_issuer_id`).
-//!
-//! # Data vs decision
-//!
-//! `validateAccessToken` in the TS also checks that the token's creator still
-//! belongs to the space (via `hasPermission`) and revokes the token if not. That
-//! is a decision, so it is split: [`lookup_access_token`] verifies the secret and
-//! expiry and returns the row; the consumer then checks the creator and calls
-//! [`touch_access_token`] (valid) or [`revoke_access_token`] (creator gone).
-//!
-//! `listPersonalAccessTokens` iterates every space the user belongs to, which
-//! needs the space index and one store per space: the consumer loops over its
-//! spaces calling [`personal_access_tokens_in_space`] and then
-//! [`sort_personal_access_tokens`]. Which spaces the user belongs to is an access
-//! decision (`listUserSpaces`), so it is the consumer's.
-//!
-//! Timestamps are Unix seconds.
-
 use rand::RngCore;
 use serde::Serialize;
 
@@ -35,7 +11,6 @@ use crate::digest::sha256_hex;
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::Result;
 
-/// Ten years: long enough for any standing credential, short enough to expire.
 pub const MAX_ACCESS_TOKEN_EXPIRY_DAYS: i64 = 3650;
 
 #[derive(Debug, Clone)]
@@ -48,7 +23,6 @@ pub struct CreateAccessTokenOptions {
     pub created_by: String,
 }
 
-/// What a token is scoped to, as the API reports it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenResource {
@@ -60,7 +34,6 @@ pub struct TokenResource {
     pub updated_at: i64,
 }
 
-/// Token metadata as the API reports it, without the secret.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessTokenSummary {
@@ -73,7 +46,6 @@ pub struct AccessTokenSummary {
     pub revoked_at: Option<i64>,
 }
 
-/// A token as its issuer sees it: which space it opens, and what it grants there.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonalAccessToken {
@@ -84,20 +56,17 @@ pub struct PersonalAccessToken {
     pub resources: Vec<TokenResource>,
 }
 
-/// A token whose secret matched and that is neither revoked nor expired.
 #[derive(Debug, Clone)]
 pub struct ValidatedToken {
     pub token: AclRow,
     pub token_id: String,
 }
 
-/// A cryptographically random token, `at_<64 hex characters>` (32 random bytes).
 pub fn generate_token() -> String {
     let mut bytes = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
     format!("at_{}", hex::encode(bytes))
 }
-
 
 fn to_summary(row: &AclRow) -> AccessTokenSummary {
     AccessTokenSummary {
@@ -111,7 +80,6 @@ fn to_summary(row: &AclRow) -> AccessTokenSummary {
     }
 }
 
-/// A minted token: its id, and the secret, shown only here.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedAccessToken {
@@ -119,8 +87,6 @@ pub struct CreatedAccessToken {
     pub token: String,
 }
 
-/// Mint a token scoped to one resource. The secret is returned once and only its
-/// hash is stored.
 pub(crate) async fn create_access_token(
     s: &SpaceStore,
     options: &CreateAccessTokenOptions,
@@ -147,7 +113,6 @@ pub(crate) async fn create_access_token(
     Ok(CreatedAccessToken { id, token })
 }
 
-/// Re-scope a token, or change what it grants. `false` when there is no such token.
 pub async fn grant_token_access(
     s: &SpaceStore,
     token_id: &str,
@@ -156,7 +121,6 @@ pub async fn grant_token_access(
     permission: &str,
     actor_user_id: Option<&str>,
 ) -> Result<bool> {
-    // Read first so the audit entry can say what the grant moved away from.
     let previous = match find_credential(s, AclKind::Token, token_id).await? {
         Some(p) => p,
         None => return Ok(false),
@@ -175,7 +139,6 @@ pub async fn grant_token_access(
         previous.resource_type != resource_type.as_str() || previous.resource_id != resource_id;
     let actor = actor_user_id.map(str::to_owned);
 
-    // A re-scope takes access away from the old resource, so log it there too.
     if rescoped {
         log_acl_change(
             s,
@@ -214,8 +177,6 @@ pub async fn grant_token_access(
     Ok(true)
 }
 
-/// The resource a token is scoped to, at the level it was granted (a ceiling).
-/// The secret's hash is not selected.
 pub async fn list_token_resources(
     s: &SpaceStore,
     token_id: &str,
@@ -246,8 +207,6 @@ pub async fn list_token_resources(
         .collect())
 }
 
-/// Whether a row's expiry has passed, compared like the TS compares a `Date`
-/// (the stored seconds against the current instant).
 pub fn is_expired(expires_at: Option<i64>, now_ms: i64) -> bool {
     match expires_at {
         Some(at) => at.saturating_mul(1000) < now_ms,
@@ -255,10 +214,6 @@ pub fn is_expired(expires_at: Option<i64>, now_ms: i64) -> bool {
     }
 }
 
-/// Look a presented token up: its hash must match an unrevoked `token` row that
-/// carries a secret, an issuer and an id, and that has not expired. `None`
-/// otherwise. This does **not** check the issuer still belongs to the space nor
-/// record the use; see the module docs.
 pub async fn lookup_access_token(s: &SpaceStore, token: &str) -> Result<Option<ValidatedToken>> {
     let row = s
         .db
@@ -287,14 +242,10 @@ pub async fn lookup_access_token(s: &SpaceStore, token: &str) -> Result<Option<V
     Ok(Some(ValidatedToken { token: row, token_id }))
 }
 
-/// Record that a token authenticated (`last_used_at = now`).
 pub async fn touch_access_token(s: &SpaceStore, token_id: &str) -> Result<()> {
     touch_credential(s, AclKind::Token, token_id).await
 }
 
-/// Revoke an access token (soft delete): the row and its grant stay, the secret
-/// stops authenticating. Re-revoking succeeds without a second audit entry.
-/// `false` when there is no such token.
 pub(crate) async fn revoke_access_token(
     s: &SpaceStore,
     token_id: &str,
@@ -309,7 +260,6 @@ pub(crate) async fn revoke_access_token(
     Ok(true)
 }
 
-/// All access tokens of a space, without the token values.
 pub(crate) async fn list_access_tokens(s: &SpaceStore) -> Result<Vec<AccessTokenSummary>> {
     let rows = s
         .db
@@ -322,7 +272,6 @@ pub(crate) async fn list_access_tokens(s: &SpaceStore) -> Result<Vec<AccessToken
     Ok(rows.iter().map(to_summary).collect())
 }
 
-/// One token's metadata by id.
 pub async fn get_access_token(
     s: &SpaceStore,
     token_id: &str,
@@ -330,8 +279,6 @@ pub async fn get_access_token(
     Ok(find_credential(s, AclKind::Token, token_id).await?.as_ref().map(to_summary))
 }
 
-/// Whether a credential holds a grant under this id: any kind, revoked ones
-/// included. The question is what the principal *is*, not what it may do.
 pub async fn has_credential_grant(s: &SpaceStore, principal_id: &str) -> Result<bool> {
     let row = s
         .db
@@ -344,7 +291,6 @@ pub async fn has_credential_grant(s: &SpaceStore, principal_id: &str) -> Result<
     Ok(row.is_some())
 }
 
-/// The tokens this user minted in this space.
 pub async fn list_access_tokens_created_by(
     s: &SpaceStore,
     user_id: &str,
@@ -360,8 +306,6 @@ pub async fn list_access_tokens_created_by(
     Ok(rows.iter().map(to_summary).collect())
 }
 
-/// This space's tokens issued by `user_id`, with what they are scoped to
-/// (the per-space step of `listPersonalAccessTokens`).
 pub async fn personal_access_tokens_in_space(
     s: &SpaceStore,
     space_name: &str,
@@ -380,13 +324,10 @@ pub async fn personal_access_tokens_in_space(
     Ok(tokens)
 }
 
-/// Newest first, as `listPersonalAccessTokens` returns them.
 pub fn sort_personal_access_tokens(tokens: &mut [PersonalAccessToken]) {
     tokens.sort_by(|a, b| b.token.created_at.cmp(&a.token.created_at));
 }
 
-/// Whether this space holds a token with this id that `user_id` issued.
-/// False for someone else's token too.
 pub async fn is_token_issued_by(s: &SpaceStore, user_id: &str, token_id: &str) -> Result<bool> {
     Ok(get_access_token(s, token_id)
         .await?
@@ -395,9 +336,6 @@ pub async fn is_token_issued_by(s: &SpaceStore, user_id: &str, token_id: &str) -
         .unwrap_or(false))
 }
 
-/// Delete an access token permanently; the row is the token, so its grant goes
-/// with it. `false` when there is no such token. An already-revoked token logged
-/// its revoke when it happened, so deleting one logs nothing.
 pub async fn delete_access_token(
     s: &SpaceStore,
     token_id: &str,

@@ -1,17 +1,11 @@
-//! Transform query params on internal upload URLs. Port of `server/src/files/transformUrl.ts`.
-
 const UPLOAD_PATH_PREFIX: &str = "/api/v1/spaces/";
 
 pub const TRANSFORMABLE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif"];
 
-/// Whether `ext` (any case) is an extension the server will resize.
 pub fn is_transformable_extension(ext: &str) -> bool {
     TRANSFORMABLE_EXTENSIONS.contains(&ext.to_lowercase().as_str())
 }
 
-/// Whether a URL points at an image the server will both serve inline and
-/// resize. Narrower than `IMAGE_EXTENSIONS`: an SVG is served as a download, so
-/// it cannot be shown as a thumbnail.
 pub fn is_transformable_image_url(url: Option<&str>) -> bool {
     let path = super::file_types::without_query(url.unwrap_or(""));
     is_transformable_extension(&super::file_types::extension_of(path))
@@ -43,8 +37,6 @@ impl TransformFormat {
     }
 }
 
-/// The `{ w?, format?, q? }` argument of `withTransformParams`; unset and `0`
-/// are both falsy, as in TS.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TransformUrlParams {
     pub w: Option<u32>,
@@ -52,9 +44,6 @@ pub struct TransformUrlParams {
     pub q: Option<u32>,
 }
 
-/// `new URL(url, "http://internal").pathname`, or `None` where the URL
-/// constructor would throw. Dot segments and percent-encoding are not
-/// normalised; callers only test the prefix and extension.
 pub(crate) fn url_pathname(url: &str) -> Option<String> {
     let url = url.trim_start();
     let without_fragment = url.split('#').next().unwrap_or("");
@@ -92,7 +81,6 @@ pub(crate) fn url_pathname(url: &str) -> Option<String> {
         if let Some(rest) = rest.strip_prefix("//") {
             return Some(after_authority(rest));
         }
-        // `mailto:x`, `data:...`: an opaque path.
         return Some(rest.to_owned());
     }
     if let Some(rest) = without_query.strip_prefix("//") {
@@ -101,13 +89,10 @@ pub(crate) fn url_pathname(url: &str) -> Option<String> {
     if without_query.starts_with('/') {
         Some(without_query.to_owned())
     } else {
-        // Relative to the base's root path.
         Some(format!("/{without_query}"))
     }
 }
 
-/// Append transform query params to an internal upload URL. Returns the URL
-/// unchanged if it is external, an SVG, or already has a query string.
 pub fn with_transform_params(url: &str, params: &TransformUrlParams) -> String {
     let pathname = match url_pathname(url) {
         Some(p) => p,

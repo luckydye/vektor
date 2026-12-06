@@ -1,27 +1,14 @@
-//! Series limits, deadlines and the error for rejected input.
-//! Port of `server/src/series/limits.ts`.
-//!
-//! `series_limits` reads the same `VEKTOR_SERIES_*` environment settings the TS
-//! config does (a positive integer, or the default when unset or blank).
-
 use std::future::Future;
 use std::time::Duration;
 
 use crate::{Error, Result};
 
-/// An append's storage writes abort past this; shorter than the claim TTL.
 pub const SERIES_WRITE_DEADLINE_MS: i64 = 30_000;
-/// Margin before retention may prune a window, and after a `PATCH` it waits out.
 pub const SERIES_SETTLE_MS: i64 = 60_000;
-/// A read or query aborts past this rather than outlive what it listed.
 pub const SERIES_READ_DEADLINE_MS: i64 = 60_000;
-/// Superseded objects are deleted this long after the chunk that replaced them.
 pub const SERIES_SUPERSEDED_GRACE_MS: i64 = 300_000;
-/// A compaction claim older than this belongs to a writer that has given up.
 pub const SERIES_CLAIM_TTL_MS: i64 = 90_000;
 
-// A chunk becomes visible up to a write deadline after its `compactedAt`, and a
-// reader that listed just before must still finish before the grace ends.
 const _: () = assert!(
     SERIES_CLAIM_TTL_MS > SERIES_WRITE_DEADLINE_MS,
     "SERIES_CLAIM_TTL_MS must exceed SERIES_WRITE_DEADLINE_MS"
@@ -48,8 +35,6 @@ pub struct SeriesLimits {
     pub max_column_values: usize,
 }
 
-/// `positiveIntSetting`: unset or blank is the default; anything else must be a
-/// positive integer.
 fn positive_int_setting(name: &str, default: i64) -> Result<i64> {
     let raw = match std::env::var(name) {
         Ok(raw) => raw,
@@ -78,14 +63,9 @@ pub fn series_limits() -> Result<SeriesLimits> {
     })
 }
 
-/// Rejected input: a caller error, answered with a 4xx. The crate's `Error` has
-/// no status, so a `SeriesInputError` converts to `Invalid` (400, 422),
-/// `NotFound` (404) or `Conflict` (409); the original status is kept here for
-/// callers that build one explicitly.
 #[derive(Debug, Clone)]
 pub struct SeriesInputError {
     pub message: String,
-    /// 400, 404, 409 or 422.
     pub status: u16,
 }
 
@@ -109,17 +89,14 @@ impl From<SeriesInputError> for Error {
     }
 }
 
-/// `new SeriesInputError(message)` as a crate error (status 400).
 pub fn input_error(message: impl Into<String>) -> Error {
     SeriesInputError::new(message).into()
 }
 
-/// `new SeriesInputError(message, status)` as a crate error.
 pub fn input_error_status(message: impl Into<String>, status: u16) -> Error {
     SeriesInputError::with_status(message, status).into()
 }
 
-/// Resolve `work`, or fail once `ms` have passed. The work itself is dropped.
 pub async fn with_deadline<T, F>(work: F, ms: i64, what: &str) -> Result<T>
 where
     F: Future<Output = Result<T>>,

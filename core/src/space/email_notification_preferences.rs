@@ -1,7 +1,3 @@
-//! Per-member email mutes: port of `server/src/db/space/emailNotificationPreferences.ts`.
-//!
-//! Stored in the `user:` namespace of the preference table against the member's `user_id`.
-
 use std::collections::{HashMap, HashSet};
 
 use crate::db::{placeholders, SpaceStore, Value};
@@ -18,8 +14,6 @@ fn email_muted_key(document_id: Option<&str>) -> String {
     }
 }
 
-/// A document-level preference overrides the space-wide default when set;
-/// otherwise the space-wide default applies. Neither set means "not muted".
 pub async fn is_email_muted(
     s: &SpaceStore,
     user_id: &str,

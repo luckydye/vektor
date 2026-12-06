@@ -1,28 +1,3 @@
-﻿//! Writing a role grant as one transactional operation. Port of
-//! `server/src/acl/roleWrites.ts`.
-//!
-//! # Data vs decision
-//!
-//! The TS decides inside the transaction whether the *actor* may hand out the
-//! role (`needs-owner`). This crate never checks a principal, so that decision is
-//! split in two:
-//!
-//! * [`required_role_for_role_write`] is the rule as a query: given the grantee,
-//!   the role to leave behind and the current state of the resource, which role
-//!   must the actor hold? (`requiredRoleForRoleWrite`.) It compares nothing.
-//! * [`write_role_permission`] reads that required role inside the transaction
-//!   and hands it to a `gate` closure supplied by the consumer. The closure sees
-//!   the displaced state the write sees (so a check cannot go stale between read
-//!   and write); if it returns `false` nothing is written and
-//!   [`RoleWriteResult::GateRefused`] comes back. Pass `|_| true` for no gate.
-//!
-//! "A space must keep an owner" is a data invariant, not a claim about who is
-//! asking, so [`RoleWriteResult::LastOwner`] stays in the writer.
-//!
-//! [`leave_space`] keeps its business outcomes (owner / group member / not a
-//! member) because they describe grant state; `groups` and `target_name` are
-//! resolved by the caller (`acl::user_groups`, `acl::directory`).
-
 use super::permissions::{
     highest_permission, meets_permission_level, permission_level, Permission, ResourceType,
     PUBLIC_GROUP,
@@ -34,47 +9,36 @@ use super::store::{
 use crate::db::SpaceStore;
 use crate::Result;
 
-/// Who a role is being written for: exactly one of the two.
 #[derive(Debug, Clone, Default)]
 pub struct RoleGrantee {
     pub user_id: Option<String>,
     pub group_id: Option<String>,
 }
 
-/// What [`write_role_permission`] is asked to do. `actor_user_id` is audit data.
 #[derive(Debug, Clone)]
 pub struct RoleWrite {
     pub resource_type: ResourceType,
     pub resource_id: String,
     pub grantee: RoleGrantee,
-    /// The role to leave behind, or `None` to revoke.
     pub role: Option<Permission>,
     pub actor_user_id: String,
-    /// Display name of the grantee for the audit trail (`resolveGranteeName`),
-    /// resolved by the caller ahead of the transaction.
     pub target_name: Option<String>,
 }
 
-/// The outcome of a role write.
 #[derive(Debug, Clone)]
 pub enum RoleWriteResult {
     Granted(AclEntry),
     Revoked,
-    /// The consumer's gate said no for the role this write required. Nothing was written.
     GateRefused { required: Permission },
-    /// The write would leave the space without an owner. Nothing was written.
     LastOwner,
 }
 
-// Space scope is absent on purpose: who the space admits is space-wide
-// configuration, next to renaming and deletion, so it stays owner-only.
 const EDITOR_DELEGABLE_SCOPES: [ResourceType; 3] =
     [ResourceType::Document, ResourceType::DocumentTree, ResourceType::Category];
 
 const EDITOR_WITHDRAWABLE_SCOPES: [ResourceType; 2] =
     [ResourceType::Document, ResourceType::DocumentTree];
 
-/// The role the grantee holds directly on the resource, if any.
 pub async fn current_role_on_resource(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -97,8 +61,6 @@ pub async fn current_role_on_resource(
     ))
 }
 
-/// The pure part of `requiredRoleForRoleWrite`, given the role the grantee
-/// currently holds on the resource (`displaced`).
 pub fn required_role_given_displaced(
     resource_type: ResourceType,
     grantee: &RoleGrantee,
@@ -111,8 +73,6 @@ pub fn required_role_given_displaced(
     if !EDITOR_DELEGABLE_SCOPES.contains(&resource_type) {
         return Permission::Owner;
     }
-    // A group is a class of people the space admits, not a per-resource share,
-    // the synthetic `public` group most of all. Owners decide who is in reach.
     if grantee.group_id.as_deref().map(|g| !g.is_empty()).unwrap_or(false) {
         return Permission::Owner;
     }
@@ -130,8 +90,6 @@ pub fn required_role_given_displaced(
     Permission::Editor
 }
 
-/// Which role the actor must hold to write `role` for `grantee` on a resource
-/// (`requiredRoleForRoleWrite`). Reads the current grants; decides nothing.
 pub async fn required_role_for_role_write(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -139,7 +97,6 @@ pub async fn required_role_for_role_write(
     grantee: &RoleGrantee,
     role: Option<Permission>,
 ) -> Result<Permission> {
-    // The displaced grant is only read when the answer can depend on it.
     let needs_displaced = !meets_permission_level(role.map(Permission::as_str), Permission::Owner)
         && EDITOR_DELEGABLE_SCOPES.contains(&resource_type)
         && !grantee.group_id.as_deref().map(|g| !g.is_empty()).unwrap_or(false);
@@ -151,7 +108,6 @@ pub async fn required_role_for_role_write(
     Ok(required_role_given_displaced(resource_type, grantee, role, displaced))
 }
 
-/// Whether this write would leave the space without an owner.
 pub async fn removes_last_owner(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -186,9 +142,6 @@ pub async fn removes_last_owner(
     Ok(owner_entries.iter().any(|e| targets_owner(e)) && owner_entries.iter().all(|e| targets_owner(e)))
 }
 
-/// Grant or revoke a role in one transaction: compute the required role, offer
-/// it to `gate`, refuse a write that would remove the last owner, then write.
-/// A refusal returns before any write.
 pub async fn write_role_permission<G>(
     s: &SpaceStore,
     write: RoleWrite,
@@ -248,7 +201,6 @@ where
     .await
 }
 
-/// What [`leave_space`] did, and why it did nothing when it did not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeaveSpaceResult {
     Left,
@@ -257,10 +209,6 @@ pub enum LeaveSpaceResult {
     NotAMember,
 }
 
-/// Take `user_id` out of a space by revoking every grant that names them. A
-/// group's grant is not theirs to leave, and ownership is not shed this way: an
-/// owner transfers the space or deletes it. `groups` is the user's resolved
-/// group set and `target_name` their display name, both from the caller.
 pub async fn leave_space(
     s: &SpaceStore,
     user_id: &str,
@@ -286,8 +234,6 @@ pub async fn leave_space(
         return Ok(LeaveSpaceResult::Owner);
     }
 
-    // The synthetic public group is every caller, not a membership: it neither
-    // makes leaving impossible nor keeps the space in their list.
     if grants
         .iter()
         .any(|entry| entry.group_id.as_deref().map(|g| g != PUBLIC_GROUP).unwrap_or(false))
@@ -373,7 +319,6 @@ mod tests {
             required_role_given_displaced(ResourceType::DocumentTree, &g, None, Some(Permission::Viewer)),
             Permission::Editor
         );
-        // Downgrading counts as withdrawing.
         assert_eq!(
             required_role_given_displaced(
                 ResourceType::Category,

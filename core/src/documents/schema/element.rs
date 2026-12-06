@@ -1,25 +1,7 @@
-//! Port of `server/src/documents/schema/element.ts`, plus the parts of
-//! `server/src/utils/html.ts` the document pipeline uses (the TS wraps the
-//! `html5parser` npm package; there is no Rust equivalent, so a small tolerant
-//! tokenizer / tree builder with the same node shape lives here).
-//!
-//! Fidelity note: html5parser's exact recovery behaviour for malformed markup
-//! (implicit closing, odd attribute syntax) is reproduced from its documented
-//! behaviour, not from its source. Well-formed markup, which is what
-//! `to_clean_html` writes, parses identically.
-
 use crate::wire;
 use super::specs::{HtmlAttrs, HtmlVal, SpecElement};
 use regex::Regex;
 use std::sync::OnceLock;
-
-// ---------------------------------------------------------------------------
-// JS string helpers
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Parsed tree (html5parser's shape)
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
 pub struct HtmlAttrValue {
@@ -30,7 +12,6 @@ pub struct HtmlAttrValue {
 #[derive(Debug, Clone)]
 pub struct HtmlAttribute {
     pub name: String,
-    /// None for a valueless attribute (`<input checked>`).
     pub value: Option<HtmlAttrValue>,
 }
 
@@ -43,15 +24,11 @@ pub struct HtmlText {
 
 #[derive(Debug, Clone)]
 pub struct HtmlTag {
-    /// Byte offsets into the parsed source.
     pub start: usize,
     pub end: usize,
-    /// Name as written (`!--` / `!doctype` for comments and declarations).
     pub name: String,
     pub attributes: Vec<HtmlAttribute>,
-    /// None for void and self-closed elements.
     pub body: Option<Vec<HtmlNode>>,
-    /// Original source of a comment or declaration.
     pub raw: Option<String>,
 }
 
@@ -61,13 +38,11 @@ pub enum HtmlNode {
     Tag(HtmlTag),
 }
 
-/// Elements that never have a closing tag.
 pub const VOID_TAGS: &[&str] = &[
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
     "track", "wbr",
 ];
 
-/// Elements that break the text flow.
 pub const BLOCK_TAGS: &[&str] = &[
     "article", "aside", "blockquote", "body", "caption", "div", "dl", "dt", "dd", "figcaption",
     "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "html", "li",
@@ -92,7 +67,6 @@ pub fn escape_html(value: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-/// Escapes exactly the three characters a browser's serializer does.
 pub fn escape_html_text(value: &str) -> String {
     value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
@@ -116,8 +90,6 @@ fn push_node(root: &mut Vec<HtmlNode>, stack: &mut Vec<HtmlTag>, node: HtmlNode)
     }
 }
 
-/// Parses an open tag starting at `i` (`input[i] == '<'`, next is a letter).
-/// Returns (tag, self_closing).
 fn parse_open_tag(input: &str, i: usize) -> (HtmlTag, bool) {
     let b = input.as_bytes();
     let len = b.len();
@@ -196,7 +168,6 @@ fn parse_open_tag(input: &str, i: usize) -> (HtmlTag, bool) {
     )
 }
 
-/// Parses markup into html5parser's node shape.
 pub fn parse_html(input: &str) -> Vec<HtmlNode> {
     let b = input.as_bytes();
     let len = b.len();
@@ -212,7 +183,6 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
         }
         let rest = &input[i..];
 
-        // Comment.
         if rest.starts_with("<!--") {
             flush_text(&mut root, &mut stack, input, text_start, i);
             let content_start = i + 4;
@@ -237,7 +207,6 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
             text_start = i;
             continue;
         }
-        // Declaration.
         if rest.starts_with("<!") {
             flush_text(&mut root, &mut stack, input, text_start, i);
             let end = match input[i..].find('>') {
@@ -261,7 +230,6 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
             text_start = i;
             continue;
         }
-        // Close tag.
         if rest.starts_with("</") {
             let ns = i + 2;
             if ns < len && !is_ws_byte(b[ns]) && b[ns] != b'>' {
@@ -295,7 +263,6 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
             i += 1;
             continue;
         }
-        // Open tag.
         if i + 1 < len && b[i + 1].is_ascii_alphabetic() {
             flush_text(&mut root, &mut stack, input, text_start, i);
             let (mut tag, self_closing) = parse_open_tag(input, i);
@@ -360,10 +327,6 @@ fn flush_text(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Entities
-// ---------------------------------------------------------------------------
-
 fn entity_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -381,7 +344,6 @@ fn decoded_code_point(value: &str, radix: u32, original: &str) -> String {
     }
 }
 
-/// Decodes the character references a text node can carry, in one pass.
 pub fn decode_html_entities(value: &str) -> String {
     if !value.contains('&') {
         return value.to_string();
@@ -396,7 +358,6 @@ pub fn decode_html_entities(value: &str) -> String {
                 return decoded_code_point(dec.as_str(), 10, whole);
             }
             match caps.get(3).map(|m| m.as_str().to_lowercase()).as_deref() {
-                // The TS maps `nbsp` to a plain space.
                 Some("nbsp") => " ".to_string(),
                 Some("amp") => "&".to_string(),
                 Some("lt") => "<".to_string(),
@@ -408,10 +369,6 @@ pub fn decode_html_entities(value: &str) -> String {
         })
         .into_owned()
 }
-
-// ---------------------------------------------------------------------------
-// Reconstruction and plain text
-// ---------------------------------------------------------------------------
 
 fn attrs_to_string(attrs: &[HtmlAttribute]) -> String {
     let parts: Vec<String> = attrs
@@ -427,7 +384,6 @@ fn attrs_to_string(attrs: &[HtmlAttribute]) -> String {
     parts.join(" ")
 }
 
-/// Serializes a parsed node back to HTML, preserving attributes and quote style.
 pub fn reconstruct_node(node: &HtmlNode) -> String {
     match node {
         HtmlNode::Text(t) => t.value.clone(),
@@ -485,12 +441,9 @@ fn plain_text_nodes(nodes: &[HtmlNode], out: &mut String) {
     }
 }
 
-/// Readable plain text from document HTML: block boundaries as newlines, list
-/// items bulleted.
 pub fn html_to_plain_text(html: &str) -> String {
     let mut raw = String::new();
     plain_text_nodes(&parse_html(html), &mut raw);
-    // /[^\S\n]+/g -> " "
     let mut step1 = String::with_capacity(raw.len());
     let mut in_run = false;
     for c in raw.chars() {
@@ -504,7 +457,6 @@ pub fn html_to_plain_text(html: &str) -> String {
             step1.push(c);
         }
     }
-    // /[ ]?\n[\s\n]*/g -> "\n"
     let chars: Vec<char> = step1.chars().collect();
     let mut step2 = String::with_capacity(chars.len());
     let mut i = 0;
@@ -524,11 +476,6 @@ pub fn html_to_plain_text(html: &str) -> String {
     wire::trim(&step2).to_string()
 }
 
-// ---------------------------------------------------------------------------
-// SpecElement implementations
-// ---------------------------------------------------------------------------
-
-/// `color: red; font-weight: bold` -> ordered property lookup, properties lowercased.
 pub fn parse_style(value: &str) -> Vec<(String, String)> {
     let mut declarations: Vec<(String, String)> = Vec::new();
     for declaration in value.split(';') {
@@ -546,7 +493,6 @@ pub fn parse_style(value: &str) -> Vec<(String, String)> {
     declarations
 }
 
-/// `Map.set`: replacing keeps the original position.
 pub fn style_set(declarations: &mut Vec<(String, String)>, property: String, value: String) {
     for entry in declarations.iter_mut() {
         if entry.0 == property {
@@ -572,7 +518,6 @@ pub fn text_content(nodes: &[HtmlNode]) -> String {
     out
 }
 
-/// `SpecElement` over a parsed tag.
 pub struct TagElement<'a> {
     pub node: &'a HtmlTag,
 }
@@ -593,7 +538,6 @@ impl<'a> SpecElement for TagElement<'a> {
             if attribute.name.to_lowercase() != name {
                 continue;
             }
-            // A valueless attribute reads as "".
             let raw = attribute.value.as_ref().map(|v| v.value.as_str()).unwrap_or("");
             return Some(decode_html_entities(raw));
         }
@@ -617,8 +561,6 @@ impl<'a> SpecElement for TagElement<'a> {
     }
 }
 
-/// `SpecElement` over a tag name and a plain attribute map: an element as it
-/// would be written out.
 pub struct AttrsElement {
     pub tag_name: String,
     pub attrs: HtmlAttrs,

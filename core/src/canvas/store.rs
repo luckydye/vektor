@@ -1,14 +1,3 @@
-//! The server side of the canvas object store: one working set per open canvas
-//! holding the `seq` counter, the records not yet flushed and the segment map,
-//! never the objects themselves. Port of `server/src/db/space/canvasStore.ts`.
-//!
-//! Deviations from the TS: promise chains (`appending`, `flushing`, `compacting`)
-//! are async mutexes; async generators are callbacks (`load_canvas` takes an
-//! `emit` closure); a `RecordLocation` also carries its object `id`, since the
-//! pending buffer and the segment map hold copies rather than shared objects.
-//! Callers must pass a store that is not inside a transaction to
-//! [`canvas_working_set`], because the working set keeps it.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::SystemTime;
@@ -24,17 +13,13 @@ use crate::canvas::base::*;
 use crate::{Error, Result};
 use crate::wire;
 
-/// Flush once this much is pending.
 pub const FLUSH_BYTES: u64 = 64 * 1024;
-/// Flush this long after the oldest pending record.
 pub const FLUSH_DELAY_MS: u64 = 1000;
-/// Input records one compaction chunk reads at a time.
 const CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 const SEGMENT_MERGE_COUNT: usize = 4;
 const SEGMENT_MERGE_RATIO: u64 = 2;
 const REWRITE_RATIO: f64 = 0.25;
 const REWRITE_MIN_BYTES: u64 = 1024 * 1024;
-/// Garbage is deleted only after this long, which covers open reads and a rewrite's commit.
 pub const GC_AGE_MS: u64 = 60 * 60 * 1000;
 
 const MAX_ID_LENGTH: usize = 256;
@@ -45,11 +30,6 @@ fn warn(message: &str) {
     eprintln!("[canvas] {message}");
 }
 
-// ---------------------------------------------------------------------------
-// Insertion-ordered map
-// ---------------------------------------------------------------------------
-
-/// A string-keyed map that iterates in first-insertion order, like a JS `Map`.
 #[derive(Debug, Clone)]
 pub struct OrderedMap<V> {
     entries: Vec<(String, V)>,
@@ -90,7 +70,6 @@ impl<V> OrderedMap<V> {
         self.index.contains_key(key)
     }
 
-    /// Sets `key`; an existing key keeps its position.
     pub fn insert(&mut self, key: String, value: V) {
         match self.index.get(&key) {
             Some(i) => self.entries[*i].1 = value,
@@ -101,7 +80,6 @@ impl<V> OrderedMap<V> {
         }
     }
 
-    /// Removes every key in `keys`.
     pub fn remove_all(&mut self, keys: &HashSet<String>) {
         if keys.is_empty() {
             return;
@@ -130,14 +108,8 @@ impl<V> OrderedMap<V> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Working set
-// ---------------------------------------------------------------------------
-
-/// Where one record lives: a blob, or the pending buffer while `bytes` is set.
 #[derive(Debug, Clone)]
 pub struct RecordLocation {
-    /// The object the record belongs to (not in the TS: it shares the object instead).
     pub id: String,
     pub seq: u64,
     pub blob: Option<String>,
@@ -154,30 +126,21 @@ pub struct SegmentInfo {
     pub size: u64,
 }
 
-/// An object with records in the live segments or the pending buffer.
 #[derive(Debug, Clone)]
 pub struct SegmentMapEntry {
-    /// The summary of its record with the highest `seq`.
     pub summary: ObjectSummary,
     pub locations: Vec<RecordLocation>,
 }
 
-/// The mutable part of a working set.
 #[derive(Debug)]
 pub struct CanvasState {
-    /// Names this working set; a new one after a crash or a restore.
     pub epoch: String,
-    /// The last `seq` handed out.
     pub seq: u64,
     pub base: Arc<CanvasBase>,
-    /// The base header's bounds, grown by every record since.
     pub bounds: BBox,
-    /// Live segments, by `first_seq`.
     pub segments: Vec<SegmentInfo>,
-    /// Records not yet flushed, by `seq`.
     pub pending: Vec<RecordLocation>,
     pub map: OrderedMap<SegmentMapEntry>,
-    /// Referenced id -> ids of map objects whose latest summary names it.
     pub reverse: HashMap<String, Vec<String>>,
 }
 
@@ -185,11 +148,8 @@ pub struct CanvasWorkingSet {
     pub store: SpaceStore,
     pub document_id: String,
     state: Mutex<CanvasState>,
-    /// Serializes appends, so `seq` follows the order frames were accepted in.
     appending: tokio::sync::Mutex<()>,
-    /// One flush at a time, so segments commit in `seq` order.
     flushing: tokio::sync::Mutex<()>,
-    /// One compaction at a time.
     compacting: tokio::sync::Mutex<()>,
 }
 
@@ -232,9 +192,6 @@ impl CanvasWorkingSet {
 
 type Slot = Arc<OnceCell<Arc<CanvasWorkingSet>>>;
 
-/// The space's open working sets by document id (live state). A working set
-/// holds a store, so the space's state stays alive while one is open, until
-/// it is dropped or the space's state is cleared.
 #[derive(Default)]
 struct WorkingSets(Mutex<HashMap<String, Slot>>);
 
@@ -242,7 +199,6 @@ fn registry(s: &SpaceStore) -> Arc<WorkingSets> {
     s.state().live::<WorkingSets>()
 }
 
-/// The canvas's working set, opened on first use; concurrent first calls share one open.
 pub(crate) async fn canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<Arc<CanvasWorkingSet>> {
     let slot: Slot = {
         let registry = registry(s);
@@ -257,12 +213,10 @@ pub(crate) async fn canvas_working_set(s: &SpaceStore, document_id: &str) -> Res
     Ok(ws.clone())
 }
 
-/// Forgets the working set; callers flush first.
 pub(crate) fn drop_canvas_working_set(s: &SpaceStore, document_id: &str) {
     registry(s).0.lock().expect("registry poisoned").remove(document_id);
 }
 
-/// The documents of the space whose working set is open.
 pub(crate) fn open_canvas_working_sets(s: &SpaceStore) -> Vec<String> {
     registry(s)
         .0
@@ -306,7 +260,6 @@ async fn list_segments(s: &SpaceStore, document_id: &str) -> Result<Vec<SegmentI
         .collect())
 }
 
-/// Listed segments neither the base covers nor another listed segment contains.
 fn live_segments(listed: &[SegmentInfo], covered_seq: u64) -> Result<Vec<SegmentInfo>> {
     let mut live: Vec<SegmentInfo> = Vec::new();
     for (i, segment) in listed.iter().enumerate() {
@@ -383,11 +336,6 @@ fn index_record(state: &mut CanvasState, summary: ObjectSummary, location: Recor
     }
 }
 
-/// Builds a working set: reads the base's tables and streams the live segments once.
-///
-/// The TS pins the space database here (`pinSpaceDb`) so its idle sweep does not
-/// close it while the room is open. Not needed here: the working set holds its own
-/// `SpaceStore` clone, which stays valid after the platform cache evicts the space.
 pub async fn open_canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<CanvasWorkingSet> {
     let key = canvas_base_key(s, document_id).await?;
     let base = read_canvas_base(s, &key).await?;
@@ -436,8 +384,6 @@ async fn working_set_over(
     Ok(state)
 }
 
-/// Records of base `base` whose id is among `ids`, verified by reading them:
-/// id -> (offset, record bytes).
 async fn base_offsets_of(
     base: &CanvasBase,
     s: &SpaceStore,
@@ -492,10 +438,6 @@ fn parse_incoming(record: &[u8]) -> Result<(Vec<u8>, ObjectSummary)> {
     Ok((payload, summary))
 }
 
-/// Orders a frame's `object` records: each gets the next `seq` and goes to the
-/// pending buffer. Drops malformed records and records without `full` for ids
-/// that exist in neither the map nor the base. Returns the accepted records,
-/// encoded with their `seq`, for the broadcast.
 pub async fn append_canvas_records(
     ws: &CanvasWorkingSet,
     records: &[Vec<u8>],
@@ -568,9 +510,6 @@ pub struct FlushResult {
     pub bounds: BBox,
 }
 
-/// Writes the pending records as one segment. Returns the flushed `seq` and the
-/// bounds, or `None` when nothing was pending. A failed write leaves the
-/// records pending, to be retried under the same name.
 pub async fn flush_canvas(ws: &CanvasWorkingSet) -> Result<Option<FlushResult>> {
     let _flushing = ws.flushing.lock().await;
     let (batch, epoch) = {
@@ -593,7 +532,6 @@ pub async fn flush_canvas(ws: &CanvasWorkingSet) -> Result<Option<FlushResult>> 
     let size = writer.len();
     ws.store.blobs.put(&ws.store.space_id, &key, Bytes::from(writer.finish())).await?;
     let mut state = ws.lock();
-    // A restore while the write ran covered these records; the segment is garbage.
     if state.epoch != epoch {
         return Ok(None);
     }
@@ -614,11 +552,6 @@ pub async fn flush_canvas(ws: &CanvasWorkingSet) -> Result<Option<FlushResult>> 
     Ok(Some(FlushResult { seq: last, bounds: state.bounds }))
 }
 
-// ---------------------------------------------------------------------------
-// Reads
-// ---------------------------------------------------------------------------
-
-/// A load's view of the working set, taken when it starts.
 struct CanvasReadView {
     store: SpaceStore,
     epoch: String,
@@ -644,7 +577,6 @@ fn read_view(ws: &CanvasWorkingSet) -> CanvasReadView {
     }
 }
 
-/// The bytes of each location, in order, grouped by blob with coalesced ranges.
 async fn read_locations(s: &SpaceStore, locations: &[RecordLocation]) -> Result<Vec<Vec<u8>>> {
     let mut result: Vec<Vec<u8>> = vec![Vec::new(); locations.len()];
     let mut blob_order: Vec<String> = Vec::new();
@@ -680,7 +612,6 @@ async fn read_locations(s: &SpaceStore, locations: &[RecordLocation]) -> Result<
     Ok(result)
 }
 
-/// A query of `POST .../canvas`.
 #[derive(Debug, Clone, Default)]
 pub struct CanvasLoadQuery {
     pub view: Option<BBox>,
@@ -689,8 +620,6 @@ pub struct CanvasLoadQuery {
     pub epoch: Option<String>,
 }
 
-/// Why `since` cannot be answered from the records: another epoch, or a base
-/// rewrite past it. Returned as `Error::Conflict` (`CanvasCatchUpError` in TS).
 pub fn assert_can_catch_up(ws: &CanvasWorkingSet, query: &CanvasLoadQuery) -> Result<()> {
     let since = match query.since {
         Some(since) => since,
@@ -725,9 +654,6 @@ fn send_batch(
     }
 }
 
-/// Streams a load response through `emit`: a preamble and a `cursor`, then for
-/// every matching object its base record and its segment records, which the
-/// client merges.
 pub async fn load_canvas(
     ws: &CanvasWorkingSet,
     query: &CanvasLoadQuery,
@@ -763,7 +689,6 @@ pub async fn load_canvas(
                 None => continue,
             };
             let summary = decode_object_summary(record_payload(bytes)?)?;
-            // An object with segment records matches by its latest summary instead.
             if view.map.contains_key(&summary.id) || sent.contains_key(&summary.id) {
                 continue;
             }
@@ -789,7 +714,6 @@ pub async fn load_canvas(
             if found_ids.contains(id) {
                 continue;
             }
-            // Gone for good: a base rewrite dropped it. The client drops it too.
             sent.insert(id.clone(), Vec::new());
             emit(encode_object_record(&ObjectRecord {
                 id: id.clone(),
@@ -804,7 +728,6 @@ pub async fn load_canvas(
         }
     }
 
-    // Referencing, transitively: a client holding an object holds what references it.
     let mut frontier: Vec<String> = sent.keys().cloned().collect();
     while !frontier.is_empty() {
         let referencing = referencing_records(&view, &frontier, &sent).await?;
@@ -812,7 +735,6 @@ pub async fn load_canvas(
         send_batch(referencing, &mut sent, emit);
     }
 
-    // Referenced, one hop: a client holding a connector holds its endpoints.
     let mut endpoints: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     for (_, refs) in sent.iter() {
@@ -827,7 +749,6 @@ pub async fn load_canvas(
     Ok(())
 }
 
-/// Each object's base record and segment records. Deleted objects only with `deleted`.
 async fn object_records(
     view: &CanvasReadView,
     ids: &[String],
@@ -880,7 +801,6 @@ async fn object_records(
     Ok(out)
 }
 
-/// Live objects referencing any of `ids` that were not sent yet.
 async fn referencing_records(
     view: &CanvasReadView,
     ids: &[String],
@@ -927,7 +847,6 @@ async fn referencing_records(
     object_records(view, &fresh, false).await
 }
 
-/// Every record after `since`, from the segments and the pending buffer.
 async fn catch_up(
     view: &CanvasReadView,
     since: u64,
@@ -954,7 +873,6 @@ async fn catch_up(
     Ok(())
 }
 
-/// Every live object: the base front to back, then the objects with segment records.
 async fn everything(view: &CanvasReadView, emit: &mut (dyn FnMut(Vec<u8>) + Send)) -> Result<()> {
     let offsets = &view.base.tree.offsets;
     if !offsets.is_empty() {
@@ -982,7 +900,6 @@ async fn everything(view: &CanvasReadView, emit: &mut (dyn FnMut(Vec<u8>) + Send
     Ok(())
 }
 
-/// One object merged from its records, with the summary of the latest.
 #[derive(Debug, Clone)]
 pub struct MergedObject {
     pub object: CanvasObject,
@@ -1013,8 +930,6 @@ fn merge_records(id: &str, records: &[&[u8]]) -> Result<MergedObject> {
     }
 }
 
-/// Merges each object from its base record and its segment records, those in
-/// `segments` only when given, the pending buffer included otherwise.
 async fn merged_objects(
     s: &SpaceStore,
     base: &CanvasBase,
@@ -1062,7 +977,6 @@ async fn merged_objects(
     Ok(merged)
 }
 
-/// The state of each object as merged now, deleted ones included.
 pub async fn read_canvas_objects(
     ws: &CanvasWorkingSet,
     ids: &[String],
@@ -1072,7 +986,6 @@ pub async fn read_canvas_objects(
     Ok(merged.iter().map(|(id, entry)| (id.clone(), entry.object.clone())).collect())
 }
 
-/// Every live object, merged; the whole canvas in memory, for describe, export and search.
 pub async fn read_all_canvas_objects(ws: &CanvasWorkingSet) -> Result<Vec<CanvasObject>> {
     let view = read_view(ws);
     let mut objects: Vec<CanvasObject> = Vec::new();
@@ -1099,7 +1012,6 @@ pub async fn read_all_canvas_objects(ws: &CanvasWorkingSet) -> Result<Vec<Canvas
     Ok(objects)
 }
 
-/// Every object of a base alone, as a revision holds it; segments never apply.
 pub async fn read_base_objects(s: &SpaceStore, key: &str) -> Result<Vec<CanvasObject>> {
     let base = read_canvas_base(s, key).await?;
     let mut objects: Vec<CanvasObject> = Vec::new();
@@ -1114,11 +1026,6 @@ pub async fn read_base_objects(s: &SpaceStore, key: &str) -> Result<Vec<CanvasOb
     Ok(objects)
 }
 
-// ---------------------------------------------------------------------------
-// Compaction
-// ---------------------------------------------------------------------------
-
-/// Merges adjacent segments and rewrites the base when due; call after a flush.
 pub async fn compact_canvas(ws: &CanvasWorkingSet) -> Result<()> {
     let _compacting = ws.compacting.lock().await;
     while merge_segments(ws).await? {}
@@ -1132,7 +1039,6 @@ pub async fn compact_canvas(ws: &CanvasWorkingSet) -> Result<()> {
     Ok(())
 }
 
-/// Flushes and rewrites the base so it covers every broadcast op; returns its key.
 pub async fn canvas_revision_base(ws: &CanvasWorkingSet) -> Result<String> {
     flush_canvas(ws).await?;
     {
@@ -1142,7 +1048,6 @@ pub async fn canvas_revision_base(ws: &CanvasWorkingSet) -> Result<String> {
     Ok(ws.lock().base.key.clone())
 }
 
-/// Index of ranges of `lengths`, each at most `CHUNK_BYTES` (a single item may exceed it).
 fn chunk_ranges(lengths: &[u64]) -> Vec<std::ops::Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0usize;
@@ -1168,8 +1073,6 @@ struct MergeItem {
     length: u64,
 }
 
-/// Size-tiered: merges the first 4 adjacent segments within 2x of each other
-/// into one, record per id. Returns whether it merged.
 async fn merge_segments(ws: &CanvasWorkingSet) -> Result<bool> {
     let segments = ws.lock().segments.clone();
     let mut start: Option<usize> = None;
@@ -1305,7 +1208,6 @@ async fn merge_segments(ws: &CanvasWorkingSet) -> Result<bool> {
     Ok(true)
 }
 
-/// Points the row at `to`, only while it still names `from`.
 async fn commit_base_key(
     s: &SpaceStore,
     document_id: &str,
@@ -1355,9 +1257,6 @@ struct ChangedItem {
     length: u64,
 }
 
-/// Folds the live segments into a new base: the changed objects are merged
-/// (in memory, not through a fold file), then the old base's unchanged records
-/// and the folded ones are streamed out in Hilbert order behind fresh tables.
 async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
     let view = read_view(ws);
     let covered = view.segments.clone();
@@ -1370,7 +1269,6 @@ async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
     let covered_seq = covered[covered.len() - 1].last_seq;
     let covered_keys: HashSet<String> = covered.iter().map(|s| s.key.clone()).collect();
 
-    // 1. The changed objects, and the connectors referencing them, transitively.
     let mut changed: OrderedMap<BBox> = OrderedMap::new();
     for (id, entry) in view.map.iter() {
         if entry.locations.iter().any(|l| l.blob.as_ref().map(|b| covered_keys.contains(b)).unwrap_or(false)) {
@@ -1423,7 +1321,6 @@ async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
         frontier = next;
     }
 
-    // 2.-3. Fold the changed objects, in Hilbert order.
     let mut ordered: Vec<ChangedItem> = changed
         .iter()
         .map(|(id, bbox)| ChangedItem {
@@ -1447,7 +1344,6 @@ async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
         let chunk = &ordered[range];
         let ids: Vec<String> = chunk.iter().map(|i| i.id.clone()).collect();
         let merged = merged_objects(s, &base, &view.map, &ids, Some(&covered_keys)).await?;
-        // A connector's route needs its endpoints, read for their geometry only.
         let mut geometry: HashMap<String, CanvasObject> =
             merged.iter().map(|(id, entry)| (id.clone(), entry.object.clone())).collect();
         let mut missing = endpoints_missing(&geometry);
@@ -1505,7 +1401,6 @@ async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
     }
     let _ = ordered.iter().map(|i| i.bbox).count();
 
-    // 4. Output order: unchanged records by their stored key, then the fold, merged.
     let mut ref_hashes_by_offset: HashMap<u64, Vec<u64>> = HashMap::new();
     for i in 0..base.refs.offsets.len() {
         ref_hashes_by_offset.entry(base.refs.offsets[i]).or_default().push(base.refs.hashes[i]);
@@ -1564,7 +1459,6 @@ async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
     };
     let marks: Vec<(bool, u64)> = plan.iter().map(|p| (p.from_fold, p.offset)).collect();
 
-    // 5. Stream the new base from the old one and the fold.
     let store = ws.store.clone();
     let old_base = base.clone();
     let rewritten = write_canvas_base_with(
@@ -1606,7 +1500,6 @@ async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
     )
     .await?;
 
-    // 6. Commit, conditional on the base being unchanged: a restore since discards this.
     if !commit_base_key(s, &ws.document_id, &base.key, &rewritten.key).await? {
         return Ok(());
     }
@@ -1636,11 +1529,7 @@ async fn rewrite_base(ws: &CanvasWorkingSet) -> Result<()> {
     Ok(())
 }
 
-/// Replaces the canvas with a revision's base: a copy whose covered `seq` is
-/// the last one handed out, so every existing segment is covered. Starts a new
-/// epoch; the caller broadcasts `CanvasReload`.
 pub async fn restore_canvas_base(ws: &CanvasWorkingSet, revision_base_key: &str) -> Result<()> {
-    // In the append queue, so no record is ordered between the copy and the new epoch.
     let _appending = ws.appending.lock().await;
     let s = &ws.store;
     let source = read_canvas_base(s, revision_base_key).await?;
@@ -1688,8 +1577,6 @@ pub async fn restore_canvas_base(ws: &CanvasWorkingSet, revision_base_key: &str)
     Ok(())
 }
 
-/// Deletes a canvas's garbage an hour after it became garbage: covered
-/// segments, bases neither the row nor a revision names, finished folds.
 pub async fn collect_canvas_garbage(s: &SpaceStore, document_id: &str) -> Result<usize> {
     let current = canvas_base_key(s, document_id).await?;
     let base = read_canvas_base(s, &current).await?;
@@ -1741,12 +1628,6 @@ pub async fn collect_canvas_garbage(s: &SpaceStore, document_id: &str) -> Result
     Ok(deleted)
 }
 
-// ---------------------------------------------------------------------------
-// Snapshot writes: port of `writeCanvasSnapshot` (realtime/canvasEdits.ts)
-// ---------------------------------------------------------------------------
-
-/// The server's Lamport clock: its own writer, one counter for every canvas it
-/// edits (`createClock` in TS).
 struct ServerClock {
     writer: String,
     counter: u64,
@@ -1759,7 +1640,6 @@ fn server_clock() -> &'static Mutex<ServerClock> {
     })
 }
 
-/// `max(clock, highest counter in the object) + 1`, under the server's writer.
 fn next_server_group(state: &PropertyState, entries: Vec<(String, PropertyValue)>) -> PropertyGroup {
     let highest = state.iter().map(|(_, entry)| entry.counter).max().unwrap_or(0);
     let mut clock = server_clock().lock().expect("server clock poisoned");
@@ -1767,7 +1647,6 @@ fn next_server_group(state: &PropertyState, entries: Vec<(String, PropertyValue)
     PropertyGroup { counter: clock.counter, writer: clock.writer.clone(), entries }
 }
 
-/// `sameValue`: bytes compare by content, everything else by `JSON.stringify`.
 fn same_value(a: Option<&PropertyValue>, b: Option<&PropertyValue>) -> bool {
     match (a, b) {
         (Some(PropertyValue::Bytes(x)), Some(PropertyValue::Bytes(y))) => x == y,
@@ -1779,8 +1658,6 @@ fn same_value(a: Option<&PropertyValue>, b: Option<&PropertyValue>) -> bool {
     }
 }
 
-/// The update that replaces the body text of `state` with `text`
-/// (the body rewritten, diffed against the state before it).
 fn body_text_update(state: Option<&[u8]>, text: &str) -> Result<Vec<u8>> {
     use yrs::updates::decoder::Decode;
     use yrs::{Doc, ReadTxn, Transact, Update};
@@ -1818,20 +1695,12 @@ struct SnapshotWrite {
     full: bool,
 }
 
-/// Writes `next` (`{ shapes, strokes }` snapshot JSON) over the canvas: changed
-/// keys, removed keys as `Null`, new objects whole, missing ones deleted, changed
-/// text as body updates. Returns the ids it changed, once a flush covers them.
-///
-/// Headless deviation from TS: the records go straight into the working set
-/// (`append_canvas_records` + `flush_canvas`) instead of through a realtime
-/// room, so connected clients are not told; the consumer broadcasts if it has any.
 pub(crate) async fn write_canvas_snapshot(
     s: &SpaceStore,
     document_id: &str,
     next: &Value,
 ) -> Result<Vec<String>> {
     let ws = canvas_working_set(s, document_id).await?;
-    // The extensions' state is not in the snapshot, so a snapshot never deletes it.
     let mut current: OrderedMap<CanvasObject> = OrderedMap::new();
     for object in read_all_canvas_objects(&ws).await? {
         if object_type(&object).as_deref() != Some(EXTENSION_STATE_TYPE) {
@@ -1840,7 +1709,6 @@ pub(crate) async fn write_canvas_snapshot(
     }
     let mut wanted = snapshot_items(next.get("shapes"), true)?;
     wanted.extend(snapshot_items(next.get("strokes"), false)?);
-    // Ids that exist only as deleted objects come back with a write that beats their delete.
     let missing: Vec<String> =
         wanted.iter().filter(|f| current.get(&f.id).is_none()).map(|f| f.id.clone()).collect();
     let revived = read_canvas_objects(&ws, &missing).await?;
@@ -1921,7 +1789,6 @@ pub(crate) async fn write_canvas_snapshot(
         return Ok(Vec::new());
     }
 
-    // Connectors attached to a changed object get a summary for their new route.
     let written: HashSet<String> = writes.iter().map(|(id, _)| id.clone()).collect();
     for id in &merged_order {
         let object = &merged[id];
@@ -1958,7 +1825,6 @@ pub(crate) async fn write_canvas_snapshot(
             records.len()
         )));
     }
-    // An edit the caller is told succeeded must survive a crash.
     flush_canvas(&ws).await?;
     Ok(writes.into_iter().map(|(id, _)| id).collect())
 }

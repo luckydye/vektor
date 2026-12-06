@@ -1,7 +1,3 @@
-//! Point filters, shared by stored reads, queries and the live event bus so a
-//! subscription and a query with the same `where` select the same points.
-//! Port of `server/src/series/predicates.ts`.
-
 use std::cmp::Ordering;
 
 use serde_json::Value;
@@ -48,7 +44,6 @@ impl SeriesPredicate {
     }
 }
 
-/// Why an object could be skipped without reading its body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PruneReason {
     Range,
@@ -92,7 +87,6 @@ fn compare_op(name: &str) -> Option<CompareOp> {
     }
 }
 
-/// Validate the `where` array of a request body; `None` is an absent field.
 pub fn parse_predicates(input: Option<&Value>) -> Result<Vec<SeriesPredicate>> {
     let input = match input {
         None => return Ok(Vec::new()),
@@ -180,7 +174,6 @@ fn compare(actual: Option<&Value>, op: CompareOp, expected: &Scalar) -> bool {
             None => op == CompareOp::Ne,
         },
         (Value::String(a), Scalar::Str(e)) => compare_str(a, op, e),
-        // Different types are never equal, and only `ne` holds.
         _ => op == CompareOp::Ne,
     }
 }
@@ -204,14 +197,12 @@ pub fn matches_all(point: &SeriesPoint, predicates: &[SeriesPredicate]) -> bool 
     predicates.iter().all(|p| matches_predicate(point, p))
 }
 
-/// Operator of a predicate as the stats check sees it: `In` reads as `Eq`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StatsOp {
     Cmp(CompareOp),
     Contains,
 }
 
-/// Whether some non-null value summarised by `stats` could satisfy `predicate`.
 fn stats_may_match(stats: &ColumnStats, predicate: &SeriesPredicate) -> Option<PruneReason> {
     let (candidates, op): (Vec<Scalar>, StatsOp) = match predicate {
         SeriesPredicate::Exists { .. } => return None,
@@ -286,7 +277,6 @@ fn stats_may_match(stats: &ColumnStats, predicate: &SeriesPredicate) -> Option<P
     }
 }
 
-/// Why no point in the object can match, or `None` when some might.
 pub fn prune_reason(
     header: &ObjectHeader,
     from: i64,
@@ -336,7 +326,6 @@ mod tests {
         let p = point(10, json!({"v": 5, "s": "hello", "b": true}));
         assert!(matches_predicate(&p, &cmp("v", CompareOp::Gt, Scalar::Num(4.0))));
         assert!(!matches_predicate(&p, &cmp("v", CompareOp::Lt, Scalar::Num(4.0))));
-        // Different types: only `ne` holds; missing never matches.
         assert!(matches_predicate(&p, &cmp("v", CompareOp::Ne, Scalar::Str("x".into()))));
         assert!(!matches_predicate(&p, &cmp("v", CompareOp::Eq, Scalar::Str("5".into()))));
         assert!(!matches_predicate(&p, &cmp("zz", CompareOp::Ne, Scalar::Num(1.0))));

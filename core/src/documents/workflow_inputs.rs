@@ -1,17 +1,8 @@
-//! Which inputs a workflow script expects. Port of
-//! `server/src/documents/workflowInputs.ts`.
-//!
-//! A workflow script has no manifest: it reads whatever it wants off the `input`
-//! global, so the fields are recovered from the source. The scan is deliberately
-//! syntactic and forgiving. Offsets used for ordering are byte offsets, which
-//! order the same as the TS's UTF-16 offsets.
-
 use std::sync::OnceLock;
 
 use regex::Regex;
 use serde::Serialize;
 
-/// What the prompt should show for a field; the name is the convention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkflowInputKind {
@@ -23,17 +14,14 @@ pub enum WorkflowInputKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WorkflowInputField {
     pub name: String,
-    /// The script reads it with no fallback, so a run without it cannot work.
     pub required: bool,
     pub kind: WorkflowInputKind,
 }
 
-/// `docId`, `documentId`, `targetDocumentId` but not `docIdList`.
 fn document_input() -> &'static Regex {
     crate::static_regex!(r"(?i)doc(ument)?id$")
 }
 
-/// `file`, `csvFile`, `source_file`; the camel/snake boundary keeps `profile` out.
 fn file_input() -> &'static Regex {
     crate::static_regex!(r"^file$|[_-]file$|[a-z0-9]File$")
 }
@@ -48,7 +36,6 @@ pub fn workflow_input_kind(name: &str) -> WorkflowInputKind {
     }
 }
 
-/// Drop comments while leaving string and template literals intact.
 fn strip_comments(code: &str) -> String {
     let chars: Vec<char> = code.chars().collect();
     let mut out = String::with_capacity(code.len());
@@ -94,12 +81,10 @@ fn strip_comments(code: &str) -> String {
     out
 }
 
-/// `input.name` / `input?.name`
 fn dot_access() -> &'static Regex {
     crate::static_regex!(r"(?-u:\b)input\s*(?:\?\.|\.)\s*([A-Za-z_$][A-Za-z0-9_$]*)")
 }
 
-/// `input["name"]` / `input?.["name"]`, once per quote character (no backreferences).
 fn bracket_access() -> &'static [Regex; 3] {
     static CELL: OnceLock<[Regex; 3]> = OnceLock::new();
     CELL.get_or_init(|| {
@@ -111,20 +96,15 @@ fn bracket_access() -> &'static [Regex; 3] {
     })
 }
 
-/// `const { a, b } = input`
 fn destructuring() -> &'static Regex {
     crate::static_regex!(r"(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*input(?-u:\b)")
 }
 
-/// A `??` or `||` right after the read: the script has its own fallback.
 fn has_fallback_after(rest: &str) -> bool {
     let rest = rest.trim_start();
     rest.starts_with("??") || rest.starts_with("||")
 }
 
-/// Split a destructuring pattern on its top-level commas. A default value is
-/// often a comma-separated list in a string; splitting inside it would offer
-/// each list item as a field of its own.
 fn split_pattern_entries(pattern: &str) -> Vec<String> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut entries: Vec<String> = Vec::new();
@@ -176,8 +156,6 @@ struct Found {
 
 pub fn parse_workflow_input_fields(code: &str) -> Vec<WorkflowInputField> {
     let source = strip_comments(code);
-    // A fallback anywhere makes the field optional. The prompt is ordered by
-    // where the script first reads each name.
     let mut fields: Vec<Found> = Vec::new();
 
     let mut record = |name: &str, required: bool, at: usize| {

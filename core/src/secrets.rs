@@ -1,13 +1,3 @@
-//! Secrets encryption: port of `server/src/db/secretsCrypto.ts`.
-//!
-//! AES-256-GCM with a random 12 byte IV; `ciphertext`, `iv` and `auth_tag` are
-//! standard base64 strings, byte compatible with Node's `createCipheriv`.
-//!
-//! The TS reads its key from the global config. Here the caller resolves the
-//! configured string and builds a [`SecretsKey`]:
-//! `SECRETS_ENCRYPTION_KEY` via [`SecretsKey::from_config_value`], and when that
-//! is unset the `AUTH_SECRET` fallback via [`SecretsKey::from_auth_secret`].
-
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use base64::engine::general_purpose::STANDARD;
@@ -22,7 +12,6 @@ use crate::{Error, Result};
 const IV_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 
-/// A 32 byte AES key.
 #[derive(Clone)]
 pub struct SecretsKey([u8; 32]);
 
@@ -33,8 +22,6 @@ impl std::fmt::Debug for SecretsKey {
 }
 
 impl SecretsKey {
-    /// From the configured `SECRETS_ENCRYPTION_KEY`: trimmed, then read as base64
-    /// if that yields exactly 32 bytes, else as UTF-8 if that does.
     pub fn from_config_value(configured: &str) -> Result<Self> {
         let configured = configured.trim();
         if configured.is_empty() {
@@ -54,7 +41,6 @@ impl SecretsKey {
         ))
     }
 
-    /// The fallback used when no dedicated key is configured: SHA-256 of `AUTH_SECRET` (trimmed).
     pub fn from_auth_secret(auth_secret: &str) -> Result<Self> {
         let auth_secret = auth_secret.trim();
         if auth_secret.is_empty() {
@@ -74,7 +60,6 @@ impl SecretsKey {
     }
 }
 
-/// The three columns an encrypted value is stored as (`ciphertext`, `iv`, `auth_tag`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EncryptedSecret {
@@ -84,12 +69,10 @@ pub struct EncryptedSecret {
 }
 
 impl EncryptedSecret {
-    /// The three columns starting at `first`: ciphertext, iv, auth tag.
     pub fn from_row(r: &crate::db::Row, first: usize) -> Result<Self> {
         Ok(Self { ciphertext: r.string(first)?, iv: r.string(first + 1)?, auth_tag: r.string(first + 2)? })
     }
 
-    /// [`EncryptedSecret::from_row`] for nullable columns: `None` unless all three are set.
     pub fn opt_from_row(r: &crate::db::Row, first: usize) -> Result<Option<Self>> {
         let part = |i: usize| -> Result<Option<String>> {
             Ok(r.opt_string(first + i)?.filter(|v| !v.is_empty()))
@@ -110,7 +93,6 @@ pub fn encrypt_secret(key: &SecretsKey, plaintext: &str) -> Result<EncryptedSecr
         .encrypt(Nonce::from_slice(&iv), Payload { msg: plaintext.as_bytes(), aad: &[] })
         .map_err(|_| Error::other("secret encryption failed"))?;
 
-    // aes-gcm appends the tag to the ciphertext; Node keeps them apart.
     let tag = sealed.split_off(sealed.len() - TAG_LEN);
     Ok(EncryptedSecret {
         ciphertext: STANDARD.encode(&sealed),
@@ -138,7 +120,6 @@ pub fn decrypt_secret(key: &SecretsKey, enc: &EncryptedSecret) -> Result<String>
     let plain = cipher
         .decrypt(Nonce::from_slice(&iv), Payload { msg: &sealed, aad: &[] })
         .map_err(|_| Error::invalid("secret could not be decrypted"))?;
-    // Node's `toString("utf8")` replaces invalid sequences.
     Ok(String::from_utf8_lossy(&plain).into_owned())
 }
 

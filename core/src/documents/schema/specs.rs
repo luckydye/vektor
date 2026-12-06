@@ -1,13 +1,3 @@
-//! Port of `server/src/documents/schema/specs.ts`.
-//!
-//! The document schema, declared once: how every node and mark is recognised in
-//! HTML, which attributes it carries, what content it may hold and how it is
-//! written back out. The TS table holds closures per attribute; here those are
-//! the closed `AttrKind` / `MatcherAttrs` / `Guard` enums, interpreted by
-//! `parse_attr` / `render_attr` / `matches`. Order of every table (marks first,
-//! then nodes; attributes in declaration order) is load-bearing: it decides
-//! rule priority, attribute order in HTML and the order of marks in a set.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -16,12 +6,6 @@ use std::sync::OnceLock;
 use crate::wire;
 use crate::time;
 
-// ---------------------------------------------------------------------------
-// Document model
-// ---------------------------------------------------------------------------
-
-/// Attribute map. Insertion order is preserved (serde_json `preserve_order`),
-/// which mirrors the key order of a JS object.
 pub type Attrs = serde_json::Map<String, Value>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,7 +16,6 @@ pub struct DocMark {
     pub attrs: Option<Attrs>,
 }
 
-/// A node of the document tree, in the same shape ProseMirror uses for JSON.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DocNode {
     #[serde(rename = "type")]
@@ -48,12 +31,10 @@ pub struct DocNode {
 }
 
 impl DocNode {
-    /// A bare node of the given type.
     pub fn new(ty: &str) -> DocNode {
         DocNode { ty: ty.to_string(), attrs: None, content: None, text: None, marks: None }
     }
 
-    /// A text node without marks.
     pub fn text_node(text: &str) -> DocNode {
         DocNode {
             ty: "text".to_string(),
@@ -69,13 +50,9 @@ impl DocNode {
     }
 }
 
-/// The slice of an element the schema reads while parsing.
 pub trait SpecElement {
-    /// Lowercased tag name.
     fn tag(&self) -> String;
-    /// Attribute value, or None when absent.
     fn attr(&self, name: &str) -> Option<String>;
-    /// Inline style declaration, `""` when unset.
     fn style(&self, property: &str) -> String {
         super::element::parse_style(&self.attr("style").unwrap_or_default())
             .into_iter()
@@ -83,17 +60,10 @@ pub trait SpecElement {
             .map(|(_, v)| v)
             .unwrap_or_default()
     }
-    /// Text of the whole subtree, character references decoded.
     fn text(&self) -> String;
-    /// `children()[0]?.attr(name)` in the TS: the first element child's attribute.
     fn first_child_attr(&self, name: &str) -> Option<String>;
 }
 
-// ---------------------------------------------------------------------------
-// JS value helpers
-// ---------------------------------------------------------------------------
-
-/// Recursively turns integral floats into integers (what `JSON.parse` yields).
 pub fn normalize_json(value: Value) -> Value {
     match value {
         Value::Number(n) => match n.as_f64() {
@@ -117,9 +87,6 @@ const MONTHS: &[&str] = &[
     "October", "November", "December",
 ];
 
-/// `new Date(value).toLocaleDateString("en-AU", {year, month: "long", day})`
-/// for ISO dates (`YYYY-MM-DD`, optionally followed by a time), assuming a UTC
-/// server. Anything else is `"Invalid Date"`, which is what JS yields.
 pub fn format_date(value: &str) -> String {
     let b = value.as_bytes();
     let digits = |from: usize, to: usize| -> Option<u32> {
@@ -144,12 +111,6 @@ pub fn format_date(value: &str) -> String {
     "Invalid Date".to_string()
 }
 
-// ---------------------------------------------------------------------------
-// HTML attribute sets
-// ---------------------------------------------------------------------------
-
-/// A value an element renders an attribute with. `Null` stands for both
-/// `null` and `undefined`: never written.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HtmlVal {
     Null,
@@ -158,7 +119,6 @@ pub enum HtmlVal {
 }
 
 impl HtmlVal {
-    /// `String(value)` for a non-null value.
     pub fn to_js_string(&self) -> String {
         match self {
             HtmlVal::Null => "null".to_string(),
@@ -168,8 +128,6 @@ impl HtmlVal {
     }
 }
 
-/// An ordered attribute map. Setting an existing name keeps its position, like
-/// assigning to a JS object key.
 pub type HtmlAttrs = Vec<(String, HtmlVal)>;
 
 pub fn html_set(attrs: &mut HtmlAttrs, name: &str, value: HtmlVal) {
@@ -186,14 +144,12 @@ pub fn html_get<'a>(attrs: &'a HtmlAttrs, name: &str) -> Option<&'a HtmlVal> {
     attrs.iter().find(|entry| entry.0 == name).map(|entry| &entry.1)
 }
 
-/// `{ ...base, ...other }`.
 pub fn html_spread(base: &mut HtmlAttrs, other: &HtmlAttrs) {
     for (name, value) in other {
         html_set(base, name, value.clone());
     }
 }
 
-/// A JSON attribute value as it is assigned into an `HtmlAttrs` (`value as string`).
 pub fn html_val(value: &Value) -> HtmlVal {
     match value {
         Value::Null => HtmlVal::Null,
@@ -203,24 +159,11 @@ pub fn html_val(value: &Value) -> HtmlVal {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-/// Left margin applied per indent level, in em.
 pub const INDENT_STEP_EM: f64 = 2.0;
-/// Maximum indent level a block can reach.
 pub const MAX_INDENT: i64 = 10;
-/// Heading levels the document format supports.
 pub const HEADING_LEVELS: [i64; 4] = [1, 2, 3, 4];
-/// Fallback column width for table cells, in px.
 pub const DEFAULT_COL_WIDTH: i64 = 200;
-/// Minimum column width used when a cell has none, in px.
 pub const CELL_MIN_WIDTH: f64 = 25.0;
-
-// ---------------------------------------------------------------------------
-// Spec entries
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy)]
 pub enum AttrDefault {
@@ -228,16 +171,12 @@ pub enum AttrDefault {
     Int(i64),
     Str(&'static str),
     Bool(bool),
-    /// `[DEFAULT_COL_WIDTH]`
     Colwidth,
-    /// `todayIso()`, resolved per call.
     Today,
 }
 
-/// What reads and writes an attribute (the closures of the TS `AttrSpec`).
 #[derive(Debug, Clone, Copy)]
 pub enum AttrKind {
-    /// No `parse` / `render`: read with `rawAttr`, written as `{ [name]: value }`.
     Plain,
     Indent,
     TextAlign,
@@ -246,7 +185,6 @@ pub enum AttrKind {
     Display,
     Span(&'static str),
     Colwidth,
-    /// `dataAttr(attribute, fallback)`; the fallback is the spec default.
     Data(&'static str),
     TicketConnectionLabel,
     TicketConnectionUrl,
@@ -270,7 +208,6 @@ pub struct AttrSpec {
     pub name: &'static str,
     pub default: AttrDefault,
     pub kind: AttrKind,
-    /// `false` keeps the attribute out of HTML entirely.
     pub rendered: bool,
 }
 
@@ -298,16 +235,12 @@ pub struct Without {
     pub contains: Option<&'static str>,
 }
 
-/// Matcher guards: what the selector cannot express.
 #[derive(Debug, Clone, Copy)]
 pub enum Guard {
-    /// `<b>` unless `font-weight: normal`.
     BoldB,
-    /// `<i>` unless `font-style: normal`.
     ItalicI,
 }
 
-/// Attributes a matcher derives from the element itself.
 #[derive(Debug, Clone, Copy)]
 pub enum MatcherAttrs {
     HeadingLevel(i64),
@@ -321,11 +254,9 @@ pub struct Matcher {
     pub without: Option<Without>,
     pub guard: Option<Guard>,
     pub attrs: Option<MatcherAttrs>,
-    /// Higher runs first. ProseMirror's parse-rule default is 50.
     pub priority: i32,
 }
 
-/// An inline-style rule: any element styled this way carries the mark.
 #[derive(Debug, Clone)]
 pub struct StyleMatcher {
     pub property: &'static str,
@@ -346,18 +277,13 @@ pub struct Spec {
     pub matchers: Vec<Matcher>,
     pub styles: Vec<StyleMatcher>,
     pub needs_node: bool,
-    // Node fields.
     pub group: Option<&'static str>,
-    /// ProseMirror content expression. None means a leaf.
     pub content: Option<&'static str>,
-    /// `Some("")` forbids all marks (code blocks).
     pub marks: Option<&'static str>,
     pub inline: bool,
     pub atom: bool,
     pub top_node: bool,
-    /// Whitespace inside is verbatim and nested markup is ignored (`<pre>`).
     pub verbatim: bool,
-    // Mark fields.
     pub excludes: Option<&'static str>,
 }
 
@@ -382,17 +308,10 @@ impl Spec {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Attribute reading / writing
-// ---------------------------------------------------------------------------
-
 fn non_empty(value: Option<String>) -> Option<String> {
     value.filter(|v| !v.is_empty())
 }
 
-/// An attribute no reader claims, typed the way the editor types it
-/// (`@tiptap/core`'s `fromString`): numeric strings become numbers, `"true"` /
-/// `"false"` booleans.
 fn raw_attr(el: &dyn SpecElement, name: &str) -> Option<Value> {
     let value = el.attr(name)?;
     if is_numeric_string(&value) {
@@ -407,7 +326,6 @@ fn raw_attr(el: &dyn SpecElement, name: &str) -> Option<Value> {
     Some(Value::String(value))
 }
 
-/// `/^[+-]?(?:\d*\.)?\d+$/`
 fn is_numeric_string(s: &str) -> bool {
     let b = s.as_bytes();
     let mut i = 0;
@@ -426,7 +344,6 @@ fn is_numeric_string(s: &str) -> bool {
     }
 }
 
-/// A custom block's props: URI-encoded JSON, None when absent or malformed.
 fn block_props(el: &dyn SpecElement) -> Option<Value> {
     let value = non_empty(el.attr("data-props"))?;
     let decoded = wire::decode_uri_component(&value)?;
@@ -445,8 +362,6 @@ fn json_data_parse(el: &dyn SpecElement, attribute: &str) -> Option<Value> {
     }
 }
 
-/// Reads an attribute off a matched element. None is JS `null` / `undefined`:
-/// the earlier value (the default) stands.
 pub fn parse_attr(spec: &AttrSpec, el: &dyn SpecElement) -> Option<Value> {
     match spec.kind {
         AttrKind::Plain => raw_attr(el, spec.name),
@@ -589,8 +504,6 @@ fn spreadsheet_style_render(value: &Value) -> HtmlAttrs {
     out
 }
 
-/// The HTML attributes a value contributes (the `render` of the TS `AttrSpec`).
-/// Callers check `rendered` first.
 pub fn render_attr(spec: &AttrSpec, value: &Value) -> HtmlAttrs {
     let one = |name: &str, v: HtmlVal| -> HtmlAttrs { vec![(name.to_string(), v)] };
     match spec.kind {
@@ -717,11 +630,6 @@ pub fn render_attr(spec: &AttrSpec, value: &Value) -> HtmlAttrs {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Render trees
-// ---------------------------------------------------------------------------
-
-/// A child of a render tree: ProseMirror's `0` hole, text, or an element.
 #[derive(Debug, Clone)]
 pub enum RenderChild {
     Hole,
@@ -744,7 +652,6 @@ fn s(value: &str) -> HtmlVal {
     HtmlVal::Str(value.to_string())
 }
 
-/// The `<colgroup>` a table renders with, and the width it takes from its cells.
 fn table_columns(node: Option<&DocNode>) -> (RenderTree, String) {
     let row = node.and_then(|n| n.content.as_ref()).and_then(|c| c.first());
     let mut total_width = 0.0f64;
@@ -791,9 +698,6 @@ fn table_columns(node: Option<&DocNode>) -> (RenderTree, String) {
     (tree("colgroup", Vec::new(), cols), style)
 }
 
-/// The render tree of a node or mark. `attrs` are its own attributes (defaults
-/// filled in), `html` those attributes already rendered, `node` the node itself
-/// for the renderers that read its content (tables).
 pub fn render_spec(
     spec: &Spec,
     attrs: &Attrs,
@@ -924,8 +828,6 @@ pub fn render_spec(
             )
         }
         _ => {
-            // `defaultRender`: the first matcher's tag, content only when the
-            // spec has any (marks always wrap).
             let tag = spec
                 .matchers
                 .first()
@@ -940,10 +842,6 @@ pub fn render_spec(
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// The table
-// ---------------------------------------------------------------------------
 
 fn a(name: &'static str, default: AttrDefault, kind: AttrKind) -> AttrSpec {
     AttrSpec { name, default, kind, rendered: true }
@@ -1257,7 +1155,6 @@ fn build_nodes() -> Vec<Spec> {
                 attrs.extend(resizable_attrs());
                 attrs
             },
-            // `data:` sources are deliberately not parsed.
             matchers: vec![{
                 let mut matcher = m_has("img", vec![("src", Has::Present)]);
                 matcher.without = Some(Without { attr: "src", starts_with: Some("data:"), contains: None });
@@ -1364,7 +1261,6 @@ fn build_nodes() -> Vec<Spec> {
     ]
 }
 
-/// Every spec, marks first (their order is the order a mark set is kept in).
 pub fn specs() -> &'static [Spec] {
     static SPECS: OnceLock<Vec<Spec>> = OnceLock::new();
     SPECS.get_or_init(|| {
@@ -1415,12 +1311,10 @@ fn groups() -> &'static HashMap<String, Vec<&'static str>> {
     })
 }
 
-/// Every node that names `name` in its `group` field, e.g. `block`, `inline`.
 pub fn group_members(name: &str) -> Vec<&'static str> {
     groups().get(name).cloned().unwrap_or_default()
 }
 
-/// Node types carrying a given attribute.
 pub fn nodes_with_attr(attr: &str) -> Vec<&'static str> {
     specs()
         .iter()
@@ -1429,7 +1323,6 @@ pub fn nodes_with_attr(attr: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Rank of a mark in the table, which is the order a mark set is kept in.
 pub fn mark_rank(name: &str) -> usize {
     specs()
         .iter()
@@ -1438,7 +1331,6 @@ pub fn mark_rank(name: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// The concatenated text of a node's subtree.
 pub fn text_of(node: Option<&DocNode>) -> String {
     match node {
         None => String::new(),
@@ -1455,13 +1347,6 @@ pub fn text_of(node: Option<&DocNode>) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The catch-all for markup the schema has no node for
-// ---------------------------------------------------------------------------
-
-/// Elements with no node of their own; their complete source is kept verbatim
-/// in an "html" `customBlock`. Any custom element (a tag containing `-`) that
-/// no spec claims is treated the same way.
 pub const HTML_BLOCK_TAGS: &[&str] = &[
     "address", "article", "aside", "audio", "canvas", "dd", "details", "dialog", "div", "dl",
     "embed", "fieldset", "figcaption", "figure", "footer", "form", "header", "hgroup", "iframe",
@@ -1469,10 +1354,8 @@ pub const HTML_BLOCK_TAGS: &[&str] = &[
     "template", "video", "",
 ];
 
-/// Content-holding elements the schema understands.
 pub const CONTENT_CONTAINER_TAGS: &[&str] = &["ul", "ol", "li", "blockquote", "table", "thead", "tbody", "tfoot", "tr", "td", "th"];
 
-/// Elements whose contents are never document content.
 pub const IGNORED_TAGS: &[&str] = &["head", "noscript", "object", "script", "style", "title"];
 
 pub fn is_html_block_tag(tag: &str) -> bool {
@@ -1487,18 +1370,11 @@ pub fn is_ignored_tag(tag: &str) -> bool {
     IGNORED_TAGS.contains(&tag)
 }
 
-// ---------------------------------------------------------------------------
-// Matching
-// ---------------------------------------------------------------------------
-
 pub struct ResolvedMatcher {
     pub spec: &'static Spec,
     pub matcher: &'static Matcher,
 }
 
-/// Every matcher across the table, most specific first: rule priority
-/// descending, marks before nodes at equal priority, declaration order within
-/// that (the sort is stable, as in JS).
 pub fn matchers() -> &'static [ResolvedMatcher] {
     static MATCHERS: OnceLock<Vec<ResolvedMatcher>> = OnceLock::new();
     MATCHERS.get_or_init(|| {
@@ -1513,7 +1389,6 @@ pub fn matchers() -> &'static [ResolvedMatcher] {
     })
 }
 
-/// Marks implied by an element's inline style rather than by its tag.
 pub fn style_matchers() -> Vec<(&'static Spec, &'static StyleMatcher)> {
     let mut out = Vec::new();
     for spec in specs() {
@@ -1527,7 +1402,6 @@ pub fn style_matchers() -> Vec<(&'static Spec, &'static StyleMatcher)> {
     out
 }
 
-/// The full attribute set of a node or mark, defaults filled in.
 pub fn default_attrs(spec: &Spec) -> Attrs {
     let mut attrs = Attrs::new();
     for attr in &spec.attrs {
@@ -1536,7 +1410,6 @@ pub fn default_attrs(spec: &Spec) -> Attrs {
     attrs
 }
 
-/// Does `matcher` accept this element?
 pub fn matches(matcher: &Matcher, el: &dyn SpecElement) -> bool {
     if matcher.tag != el.tag() {
         return false;
@@ -1572,7 +1445,6 @@ pub fn matches(matcher: &Matcher, el: &dyn SpecElement) -> bool {
     }
 }
 
-/// Attributes a matcher derives from the element itself.
 pub fn matcher_attrs(matcher: &Matcher, el: &dyn SpecElement) -> Option<Attrs> {
     match matcher.attrs? {
         MatcherAttrs::HeadingLevel(level) => {
@@ -1600,11 +1472,6 @@ pub fn matcher_attrs(matcher: &Matcher, el: &dyn SpecElement) -> Option<Attrs> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Marks
-// ---------------------------------------------------------------------------
-
-/// Marks `name` cannot coexist with, resolved through `_`.
 pub fn excluded_marks(name: &str) -> HashSet<String> {
     let spec = match mark_spec(name) {
         Some(spec) => spec,
@@ -1629,9 +1496,6 @@ pub fn excluded_marks(name: &str) -> HashSet<String> {
     }
 }
 
-/// Adds a mark to a set the way ProseMirror does: a mark excluded by one already
-/// present is dropped, and marks it excludes are removed. The result stays
-/// sorted by `mark_rank`.
 pub fn add_mark(marks: &[DocMark], mark: DocMark) -> Vec<DocMark> {
     for existing in marks {
         if existing.ty == mark.ty {
@@ -1679,7 +1543,6 @@ mod tests {
 
     #[test]
     fn present_mark_wins_over_one_it_excludes() {
-        // As in TS `addMark`: an existing mark that excludes the new one keeps it out.
         let marks = add_mark(
             &[DocMark { ty: "subscript".to_string(), attrs: None }],
             DocMark { ty: "superscript".to_string(), attrs: None },

@@ -1,6 +1,3 @@
-﻿//! How the sidebar orders the documents listed under a category.
-//! Port of `server/src/documents/categorySort.ts`.
-
 use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};
@@ -27,7 +24,6 @@ impl CategoryDocumentSort {
         }
     }
 
-    /// `None` for anything that is not one of [`CATEGORY_DOCUMENT_SORTS`].
     pub fn parse(value: &str) -> Option<CategoryDocumentSort> {
         match value {
             "alphanumeric" => Some(CategoryDocumentSort::Alphanumeric),
@@ -40,19 +36,15 @@ impl CategoryDocumentSort {
 
 pub const DEFAULT_CATEGORY_DOCUMENT_SORT: CategoryDocumentSort = CategoryDocumentSort::Alphanumeric;
 
-/// `isCategoryDocumentSort` for a stored, untyped value.
 pub fn is_category_document_sort(value: Option<&str>) -> bool {
     matches!(value, Some(v) if CategoryDocumentSort::parse(v).is_some())
 }
 
-/// A document the sort can order; timestamps are Unix seconds.
 pub trait SortableDocument {
     fn created_at(&self) -> i64;
     fn updated_at(&self) -> i64;
 }
 
-/// Compare like `new Intl.Collator(lang, { numeric: true, sensitivity: "base" })`:
-/// digit runs compare by value, everything else ignoring case and accents.
 pub fn collate_numeric(a: &str, b: &str) -> Ordering {
     fn chunks(text: &str) -> Vec<(bool, String)> {
         let folded = fold_to_ascii(text);
@@ -75,7 +67,6 @@ pub fn collate_numeric(a: &str, b: &str) -> Ordering {
                 let rn = r.1.trim_start_matches('0');
                 ln.len().cmp(&rn.len()).then_with(|| ln.cmp(rn))
             }
-            // Digits sort before letters.
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,
             (false, false) => l.1.cmp(&r.1),
@@ -87,10 +78,6 @@ pub fn collate_numeric(a: &str, b: &str) -> Ordering {
     left.len().cmp(&right.len())
 }
 
-/// A comparator for `sort_by`: newest first for the time-based sorts, falling
-/// back to the title so documents sharing a timestamp keep a stable order.
-/// `lang` only selected the collator's locale in the TS; the collation here is
-/// locale independent.
 pub fn category_document_comparator<'a, T: SortableDocument + 'a>(
     sort: Option<CategoryDocumentSort>,
     title: impl Fn(&T) -> String + 'a,
@@ -114,8 +101,6 @@ pub struct CategoryDocumentListing {
     pub document_limit: Option<i64>,
 }
 
-/// Reads `documentSort` and `documentLimit` from a request body. Null or an
-/// absent field clears the setting; anything else invalid is an error message.
 pub fn parse_category_document_listing(
     body: &Map<String, Value>,
 ) -> std::result::Result<CategoryDocumentListing, String> {

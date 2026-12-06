@@ -1,5 +1,3 @@
-//! Comments on resources. Port of `server/src/db/space/comments.ts`.
-
 use serde::Serialize;
 
 use crate::db::{create_id, placeholders, IdType, IntoValue, Params, Row, SpaceStore};
@@ -9,9 +7,7 @@ use crate::{params, Result};
 #[serde(rename_all = "camelCase")]
 pub struct Comment {
     pub id: String,
-    /// Id of parent comment/thread
     pub parent_id: Option<String>,
-    /// Comment type like text/reaction
     #[serde(rename = "type")]
     pub comment_type: String,
     pub archived: bool,
@@ -21,7 +17,6 @@ pub struct Comment {
     pub created_by: String,
     pub resource_type: Option<String>,
     pub resource_id: Option<String>,
-    /// A reference to some content like a line-number or block id
     pub reference: Option<String>,
 }
 
@@ -46,7 +41,6 @@ impl Comment {
     }
 }
 
-/// `comment_type` is `"comment"` when the TS caller leaves `type` out.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_comment(
     s: &SpaceStore,
@@ -81,7 +75,6 @@ pub(crate) async fn create_comment(
     })
 }
 
-/// A resource's non-archived comments, oldest first.
 pub(crate) async fn list_comments(
     s: &SpaceStore,
     resource_type: &str,
@@ -95,9 +88,6 @@ pub(crate) async fn list_comments(
     s.db.query_all(&sql, params![resource_type, resource_id], Comment::from_row).await
 }
 
-/// `resource` confines the lookup to one resource `(type, id)`. A comment id
-/// alone says nothing about which document the comment hangs off, so a caller
-/// that authorized against a document must scope the read to it.
 pub(crate) async fn get_comment(
     s: &SpaceStore,
     comment_id: &str,
@@ -140,7 +130,6 @@ pub async fn update_comment_references(
     Ok(())
 }
 
-/// `false` when there is no such comment.
 pub(crate) async fn archive_comment(s: &SpaceStore, comment_id: &str) -> Result<bool> {
     let changed = s
         .db
@@ -168,15 +157,11 @@ pub async fn archive_comments(s: &SpaceStore, comment_ids: &[String]) -> Result<
     Ok(())
 }
 
-/// A comment's `reference` is a JSON blob whose `selector` identifies the
-/// anchored text; two comments are in the same thread when their selectors
-/// match. `None` for a reference without a selector.
 fn normalize_comment_reference(reference: Option<&str>) -> Option<String> {
     let parsed = serde_json::from_str::<serde_json::Value>(reference?).ok()?;
     parsed.get("selector")?.as_str().map(str::to_owned)
 }
 
-/// Authors of every non-archived comment anchored to the same thread.
 pub async fn list_thread_participant_ids(
     s: &SpaceStore,
     document_id: &str,
@@ -196,7 +181,6 @@ pub async fn list_thread_participant_ids(
         }
         None => None,
     };
-    // `reference ?? parent?.reference`: only an absent reference falls through.
     let effective: Option<&str> = match reference {
         Some(reference) => Some(reference),
         None => parent.as_ref().and_then(|(_, parent_reference)| parent_reference.as_deref()),

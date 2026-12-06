@@ -1,8 +1,3 @@
-//! What the agent has worked out about a member: port of
-//! `server/src/db/space/userProfiles.ts`.
-//!
-//! Stored in the `ai:user_profile` preference of the row carrying the member's `user_id`.
-
 use crate::db::SpaceStore;
 use crate::space::preferences::{get_preference, set_preference};
 use crate::Result;

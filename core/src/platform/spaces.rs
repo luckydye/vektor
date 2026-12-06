@@ -1,10 +1,3 @@
-//! Creating, reading, renaming and purging a space, over its own database and
-//! the blob stores. The consumer owns everything global: allocating the
-//! database ([`SpaceLocation`]), the index from slug to space, slug uniqueness,
-//! listing spaces, member counts and the retention window of a deleted space.
-//!
-//! Errors: an unusable slug is `Error::Invalid`.
-
 use crate::acl::permissions::{Permission, ResourceType};
 use crate::acl::store::{grant_permission, AclGrantee};
 use crate::db::SpaceStore;
@@ -15,7 +8,6 @@ use crate::{Error, Result};
 use super::locator::SpaceLocation;
 use super::state::Platform;
 
-/// First path segments the app itself owns, which a space slug must not claim.
 pub const RESERVED_SPACE_SLUGS: &[&str] = &[
     "404",
     "desktop-login",
@@ -50,7 +42,6 @@ pub fn is_reserved_space_slug(slug: &str) -> bool {
     RESERVED_SPACE_SLUGS.contains(&lower.as_str())
 }
 
-/// Why a caller-supplied space slug cannot be used, or `None` when it can.
 pub fn space_slug_rejection(input: &str) -> Option<String> {
     let trimmed = input.trim();
     let slug = slugify(trimmed);
@@ -68,7 +59,6 @@ pub fn space_slug_rejection(input: &str) -> Option<String> {
     None
 }
 
-/// The stored form of a caller-supplied slug, or `Error::Invalid` with the reason.
 pub fn resolve_space_slug(input: &str) -> Result<String> {
     match space_slug_rejection(input) {
         Some(rejection) => Err(Error::Invalid(rejection)),
@@ -76,23 +66,17 @@ pub fn resolve_space_slug(input: &str) -> Result<String> {
     }
 }
 
-
-/// What a new space starts with.
 #[derive(Debug, Clone, Default)]
 pub struct NewSpace<'a> {
     pub id: &'a str,
     pub name: &'a str,
     pub slug: &'a str,
     pub created_by: &'a str,
-    /// The creator's display name, kept on the owner grant for the audit trail.
     pub creator_name: Option<String>,
-    /// Override the default space-wide preferences.
     pub preferences: &'a [(String, String)],
 }
 
 impl Platform {
-    /// Create a space in the database the consumer allocated at `location`: its
-    /// metadata, default preferences and the creator's owner grant.
     pub async fn create_space(&self, location: &SpaceLocation, new: NewSpace<'_>) -> Result<Space> {
         let platform = self;
         let slug = resolve_space_slug(new.slug)?;
@@ -138,7 +122,6 @@ impl Platform {
         })
     }
 
-    /// A space as its own database has it; `None` when it has no database.
     pub async fn get_space(&self, id: &str) -> Result<Option<Space>> {
         match self.open_space_store(id).await {
             Ok(store) => read_space(&store).await,
@@ -147,9 +130,6 @@ impl Platform {
         }
     }
 
-    /// Delete everything the core stores for a space outside its database: blobs
-    /// (uploads, repositories, extension bundles) and the transform cache. Closes
-    /// the space; its database is the consumer's to reclaim. Idempotent.
     pub async fn purge_space(&self, space_id: &str) -> Result<()> {
         self.close_space(space_id);
         self.blobs.delete_all(space_id).await?;
@@ -158,8 +138,6 @@ impl Platform {
     }
 }
 
-/// Rename, re-slug and update space-wide preferences. The slug is validated
-/// only when it changes. `None` when the space has no metadata.
 pub(crate) async fn update_space(
     store: &SpaceStore,
     name: &str,

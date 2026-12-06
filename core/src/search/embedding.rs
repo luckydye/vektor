@@ -1,12 +1,3 @@
-//! Turning document text into an embedding vector, and back.
-//! Port of `server/src/search/embedding.ts`.
-//!
-//! No database access: callers read and write the stored columns themselves.
-//! The embedding itself is a platform capability, see [`Embedder`]. Vectors are
-//! handled as `f64` internally: the TS server stores `number[]` (f32 values
-//! widened to doubles) as JSON text in `document.search_embedding`, and ranking
-//! math must be numerically identical.
-
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 
@@ -14,14 +5,12 @@ use crate::{Error, Result};
 use crate::documents::properties::json_property_text;
 use crate::wire;
 
-/// The platform's embedding runtime.
 #[async_trait]
 pub trait Embedder: Send + Sync {
     fn model(&self) -> &str;
     async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>>;
 }
 
-/// The text a document is indexed (and embedded) from.
 pub fn build_document_search_text(
     content: &str,
     properties: &Map<String, Value>,
@@ -60,14 +49,10 @@ pub async fn embed_text(embedder: &dyn Embedder, text: &str) -> Result<Vec<f64>>
     }
 }
 
-/// The vector a search query is compared against documents by, or `None` when
-/// the embedding runtime is unavailable: search then falls back to keyword
-/// matching rather than failing.
 pub async fn embed_search_query(embedder: &dyn Embedder, query: &str) -> Option<Vec<f64>> {
     embed_text(embedder, query.trim()).await.ok()
 }
 
-/// `Number(item) || 0` for one JSON array item.
 fn embedding_item(item: &Value) -> f64 {
     let number = match item {
         Value::Number(n) => n.as_f64().unwrap_or(0.0),
@@ -89,8 +74,6 @@ fn embedding_item(item: &Value) -> f64 {
     }
 }
 
-/// Parse the stored TEXT encoding (a JSON array of numbers); `None` for a
-/// missing, empty or malformed value.
 pub fn parse_embedding(value: Option<&str>) -> Option<Vec<f64>> {
     let text = value?;
     if text.is_empty() {
@@ -102,7 +85,6 @@ pub fn parse_embedding(value: Option<&str>) -> Option<Vec<f64>> {
     }
 }
 
-/// `JSON.stringify(embedding)`: `[0.1,-0.25,...]`, no spaces.
 pub fn serialize_embedding(embedding: &[f64]) -> String {
     let items: Vec<String> = embedding
         .iter()

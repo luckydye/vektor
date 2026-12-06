@@ -1,13 +1,7 @@
-//! Instance-level AI configuration: port of `server/src/db/space/aiConfig.ts`.
-//!
-//! Provider credentials are supplied once by the instance operator through the
-//! `VEKTOR_AI_*` environment variables.
-
 use serde::Serialize;
 
 use crate::{Error, Result};
 
-/// The configured provider (`InstanceAIProvider`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "provider", rename_all = "kebab-case")]
 pub enum InstanceAiProvider {
@@ -29,7 +23,6 @@ fn env_trimmed(name: &str) -> Option<String> {
     std::env::var(name).ok().map(|v| v.trim().to_owned())
 }
 
-/// Resolve the provider from the given lookup (the process environment in [`get_ai_provider`]).
 pub fn ai_provider_from(lookup: impl Fn(&str) -> Option<String>) -> Result<InstanceAiProvider> {
     let get = |name: &str| lookup(name).map(|v| v.trim().to_owned());
     let provider = get("VEKTOR_AI_PROVIDER").filter(|v| !v.is_empty());
@@ -66,12 +59,10 @@ pub fn ai_provider_from(lookup: impl Fn(&str) -> Option<String>) -> Result<Insta
     })
 }
 
-/// Provider credentials are supplied once by the instance operator.
 pub fn get_ai_provider() -> Result<InstanceAiProvider> {
     ai_provider_from(|name| env_trimmed(name))
 }
 
-/// A missing cap means unlimited (`None`): estimated tokens per space per week.
 pub fn max_weekly_ai_tokens_from(raw: Option<&str>) -> Result<Option<i64>> {
     let raw = match raw {
         None => return Ok(None),

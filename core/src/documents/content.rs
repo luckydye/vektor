@@ -1,11 +1,3 @@
-//! Port of `server/src/documents/content.ts`, plus `sanitizeDocumentHtml` from
-//! `server/src/utils/html.ts` (document policy and the SVG policy nested
-//! `<svg>` subtrees switch to), which `prepareDocumentContent` depends on.
-//!
-//! TODO(cross): markdown conversion uses pulldown-cmark, not `marked`. Plain
-//! markdown renders equivalently, but marked's custom task-list markup
-//! (`<ul data-type="taskList">...`) and exact whitespace are NOT replicated.
-
 use crate::wire;
 use super::schema::element::{
     decode_html_entities, is_void_tag, parse_html, HtmlAttribute, HtmlNode, HtmlTag,
@@ -38,7 +30,6 @@ pub fn get_mime_type(content_type: Option<&str>) -> Option<String> {
 fn markdown_to_html(content: &str) -> String {
     use pulldown_cmark::{html, Event, Options, Parser};
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
-    // `breaks: true`: soft line breaks become <br>.
     let parser = Parser::new_ext(content, options).map(|event| match event {
         Event::SoftBreak => Event::HardBreak,
         other => other,
@@ -48,7 +39,6 @@ fn markdown_to_html(content: &str) -> String {
     out
 }
 
-/// Converts Markdown when requested, then sanitizes the submitted HTML.
 pub fn prepare_document_content(content: &str, content_type: Option<&str>) -> String {
     let mime = get_mime_type(content_type).unwrap_or_default();
     let prepared = if MARKDOWN_TYPES.contains(&mime.as_str()) {
@@ -59,15 +49,10 @@ pub fn prepare_document_content(content: &str, content_type: Option<&str>) -> St
     sanitize_document_html(&prepared)
 }
 
-// ---------------------------------------------------------------------------
-// Sanitizer
-// ---------------------------------------------------------------------------
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Policy {
     Document,
     Svg,
-    /// Rendered message markdown (chat, comments, canvas bodies): a short allow-list.
     Message,
 }
 
@@ -84,7 +69,6 @@ const MESSAGE_TAGS: &[&str] = &[
     "ul", "wbr", "document-mention", "input", "user-mention",
 ];
 
-/// Attributes that must be plain integers under the message policy.
 const SIZE_ATTRIBUTES: &[&str] = &["colspan", "height", "rowspan", "width"];
 
 fn policy_keeps_attribute(policy: Policy, tag: &str, attribute: &str) -> bool {
@@ -194,14 +178,11 @@ fn is_sanitizable_attribute_name(name: &str) -> bool {
     !DANGEROUS_ATTRIBUTES.contains(&name)
 }
 
-/// The value a browser will actually resolve: tab, LF and CR dropped, leading
-/// and trailing C0 controls and spaces ignored.
 fn normalize_url_whitespace(value: &str) -> String {
     let stripped: String = value.chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
     stripped.trim_matches(|c: char| (c as u32) <= 0x20).to_string()
 }
 
-/// Is this attribute value a URL we are willing to hand a browser?
 pub fn is_safe_url_value(value: &str, local_only: bool, media: bool) -> bool {
     let decoded =
         normalize_url_whitespace(&decode_html_entities(&normalize_url_whitespace(value)));
@@ -222,7 +203,6 @@ pub fn is_safe_url_value(value: &str, local_only: bool, media: bool) -> bool {
     if !scheme_region.contains(':') {
         return true;
     }
-    // `new URL(decoded).protocol`: a valid scheme, lowercased, with its colon.
     let colon = match decoded.find(':') {
         Some(c) => c,
         None => return false,
@@ -243,7 +223,6 @@ pub fn is_safe_url_value(value: &str, local_only: bool, media: bool) -> bool {
     allowed.contains(&protocol.as_str())
 }
 
-/// Splits a declaration list on the semicolons that end a declaration.
 fn split_style_declarations(value: &str) -> Vec<String> {
     let mut declarations: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -283,8 +262,6 @@ fn is_resource_loading_declaration(declaration: &str) -> bool {
         || declaration.contains('&')
 }
 
-/// The declarations of an inline style that cannot load a resource, None when
-/// none are left. An untouched style is returned as it came in.
 fn sanitized_style_value(value: &str) -> Option<String> {
     let declarations = split_style_declarations(&decode_html_entities(value));
     if !declarations.iter().any(|d| is_resource_loading_declaration(d)) {
@@ -329,7 +306,6 @@ fn sanitized_attributes(tag: &HtmlTag, name: &str, policy: Policy, skip: Option<
             continue;
         }
         let value = match &attribute.value {
-            // A valueless attribute stays valueless.
             None => {
                 attrs.push(key);
                 continue;
@@ -365,7 +341,6 @@ fn sanitized_attributes(tag: &HtmlTag, name: &str, policy: Policy, skip: Option<
         attrs.push(format!("{}=\"{}\"", key, escape_sanitized_attribute_value(&value)));
     }
 
-    // The document policy hardens only links that open a new tab, the message policy every link.
     let hardens = match policy {
         Policy::Document => kept_target,
         Policy::Message => true,
@@ -440,19 +415,16 @@ fn sanitize_node(node: &HtmlNode, policy: Policy, block_depth: usize, depth: usi
         return String::new();
     }
     let name = tag.name.to_lowercase();
-    // Comments and declarations are dropped with their content.
     if name.starts_with('!') {
         return String::new();
     }
     if policy_drops(policy, &name) {
         return String::new();
     }
-    // An `<svg>` subtree is SVG, whatever policy it was found under.
     let scoped = if name == "svg" { Policy::Svg } else { policy };
     let empty: Vec<HtmlNode> = Vec::new();
     let body = tag.body.as_ref().unwrap_or(&empty);
 
-    // An unwrapped element does not nest its children any deeper.
     if !policy_keeps(scoped, &name) {
         return sanitize_nodes(body, scoped, block_depth, depth);
     }
@@ -468,7 +440,6 @@ fn sanitize_node(node: &HtmlNode, policy: Policy, block_depth: usize, depth: usi
     format!("<{}{}>{}</{}>", name, attrs, inner, name)
 }
 
-/// Rendered message markdown, safe to hand `innerHTML`.
 pub fn sanitize_message_html(html: &str) -> String {
     if wire::trim(html).is_empty() {
         return String::new();
@@ -476,7 +447,6 @@ pub fn sanitize_message_html(html: &str) -> String {
     sanitize_nodes(&parse_html(html), Policy::Message, 0, 0)
 }
 
-/// Document HTML, safe to store and to hand `innerHTML`.
 pub fn sanitize_document_html(html: &str) -> String {
     if wire::trim(html).is_empty() {
         return String::new();

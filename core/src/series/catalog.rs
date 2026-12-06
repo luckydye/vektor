@@ -1,11 +1,3 @@
-//! The `series` and `series_dirty_window` tables: what a series is, its
-//! compaction claim, and which windows need maintenance. Never what it contains.
-//! Port of `server/src/series/catalog.ts`.
-//!
-//! `record_append` wakes the space after commit (`SpaceChange::Wake`), so the
-//! host runs maintenance.
-
-
 use regex::Regex;
 use serde::Serialize;
 
@@ -17,7 +9,6 @@ use crate::Result;
 
 pub const SERIES_KINDS: [&str; 3] = ["gps", "log", "metric"];
 
-/// A row of `series`. `created_at` / `updated_at` are `timestamp_ms` columns.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SeriesRow {
@@ -28,7 +19,6 @@ pub struct SeriesRow {
     pub window_seconds: i64,
     pub retention_days: Option<i64>,
     pub compact_after_segments: i64,
-    /// The compaction claim, in ms.
     pub compacting_at: Option<i64>,
     pub oldest_window: Option<i64>,
     pub point_count: i64,
@@ -41,7 +31,6 @@ pub struct SeriesRow {
 impl SeriesRow {
     pub const COLUMNS: &'static str = "id, name, kind, document_id, window_seconds, retention_days, compact_after_segments, compacting_at, oldest_window, point_count, byte_count, created_at, updated_at, created_by";
 
-    /// `COLUMNS` qualified with a table alias.
     pub fn columns_for(alias: &str) -> String {
         Self::COLUMNS
             .split(", ")
@@ -50,7 +39,6 @@ impl SeriesRow {
             .join(", ")
     }
 
-    /// Reads the columns starting at `offset`.
     pub fn from_row_at(r: &Row, offset: usize) -> Result<Self> {
         Ok(Self {
             id: r.string(offset)?,
@@ -86,7 +74,6 @@ pub struct SeriesDeclaration {
     pub created_by: String,
 }
 
-/// `undefined` leaves a field alone; `Some(None)` sets `retention_days` to null.
 #[derive(Debug, Clone, Default)]
 pub struct SeriesPatch {
     pub retention_days: Option<Option<i64>>,
@@ -129,7 +116,6 @@ pub(crate) async fn get_series(store: &SpaceStore, name: &str) -> Result<Option<
         .await
 }
 
-/// The series named `name`; a name with no row is refused (404).
 pub async fn require_series(store: &SpaceStore, name: &str) -> Result<SeriesRow> {
     match get_series(store, name).await? {
         Some(row) => Ok(row),
@@ -148,7 +134,6 @@ pub(crate) async fn list_series(store: &SpaceStore) -> Result<Vec<SeriesRow>> {
         .await
 }
 
-/// A declared series, and whether this declaration created it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeclaredSeries {
@@ -156,9 +141,6 @@ pub struct DeclaredSeries {
     pub created: bool,
 }
 
-/// Declare a series, or return the existing one when it matches (`created`
-/// false). A redeclaration that changes what the stored layout depends on is a
-/// conflict (409).
 pub(crate) async fn declare_series(store: &SpaceStore, declaration: &SeriesDeclaration) -> Result<DeclaredSeries> {
     if !name_re().is_match(&declaration.name) {
         return Err(input_error(
@@ -217,7 +199,6 @@ pub(crate) async fn declare_series(store: &SpaceStore, declaration: &SeriesDecla
     Ok(DeclaredSeries { series: existing, created: false })
 }
 
-/// `None` when the series is not declared.
 pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesPatch) -> Result<Option<SeriesRow>> {
     assert_patch(patch.retention_days, patch.compact_after_segments)?;
     let mut sets: Vec<&str> = Vec::new();
@@ -246,7 +227,6 @@ pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesP
         .await
 }
 
-/// Delete every object under each series' prefix. Their rows must already be gone.
 pub async fn delete_series_objects(store: &SpaceStore, ids: &[String]) -> Result<()> {
     for id in ids {
         delete_prefix(store.blobs.as_ref(), &store.space_id, &series_prefix(id)).await?;
@@ -254,7 +234,6 @@ pub async fn delete_series_objects(store: &SpaceStore, ids: &[String]) -> Result
     Ok(())
 }
 
-/// Remove the row, then its objects: nothing deletes objects because a row is missing.
 pub(crate) async fn delete_series(store: &SpaceStore, name: &str) -> Result<bool> {
     let id = store
         .db
@@ -278,8 +257,6 @@ pub async fn series_ids_for_document(store: &SpaceStore, document_id: &str) -> R
         .await
 }
 
-/// Account for segments that landed: they mark their windows dirty and move the
-/// cosmetic totals. Called only after the objects are durable.
 pub async fn record_append(
     store: &SpaceStore,
     series_id: &str,
@@ -311,7 +288,6 @@ pub async fn record_append(
     Ok(())
 }
 
-/// Take the single-writer compaction claim, returning its stamp, or `None` when held.
 pub async fn claim_compaction(store: &SpaceStore, series_id: &str) -> Result<Option<i64>> {
     let now = store.now_ms();
     let claimed = store
@@ -376,9 +352,6 @@ pub async fn dirty_segment_count(store: &SpaceStore, series_id: &str, window: i6
     Ok(segments.unwrap_or(0))
 }
 
-/// Subtract the segments a compaction read before listing, set when collection
-/// is due (`None` keeps it, `Some(None)` clears it), and drop the row once
-/// neither is pending.
 pub async fn settle_dirty_window(
     store: &SpaceStore,
     series_id: &str,
@@ -427,7 +400,6 @@ pub async fn forget_dirty_windows(store: &SpaceStore, series_id: &str, before_wi
     Ok(())
 }
 
-/// Move where pruning starts, never backwards.
 pub async fn advance_oldest_window(store: &SpaceStore, series_id: &str, window: i64) -> Result<()> {
     store
         .db
@@ -460,4 +432,3 @@ mod tests {
         assert_eq!(series_prefix("abc"), "series/abc/");
     }
 }
-

@@ -1,12 +1,3 @@
-//! The upload index: which document each stored file belongs to. Port of
-//! `server/src/db/space/files.ts`.
-//!
-//! The TS functions take a platform and a space id and open the space's store
-//! themselves (after an `isActiveSpace` check); here the caller passes the
-//! opened [`SpaceStore`]. `filterAccessibleFiles` mixes a query with an ACL
-//! decision: only the data side is ported ([`file_parent_ids`] and
-//! [`filter_accessible_files`], which takes the already-computed readable set).
-
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
@@ -15,25 +6,18 @@ use crate::db::{Row, SpaceStore};
 use crate::files::image_dimensions::ImageDimensions;
 use crate::{params, Result};
 
-/// A row of the `file` table, the ephemeral index of uploaded files.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileRow {
-    /// Content-addressable storage key, e.g. `"{hash[0:2]}/{hash}.{ext}"`.
     pub path: String,
-    /// Document this file belongs to, if scoped to one. Null = standalone upload.
     pub document_id: Option<String>,
-    /// Original filename as uploaded (not the randomised on-disk name)
     pub original_name: Option<String>,
     pub mime_type: Option<String>,
-    /// Size of the stored bytes
     pub size: Option<i64>,
     pub width: Option<i64>,
     pub height: Option<i64>,
-    /// Relative URL to access the file
     pub url: Option<String>,
     pub updated_at: Option<i64>,
-    /// Text extracted from the file for search
     pub extracted_text: Option<String>,
 }
 
@@ -57,7 +41,6 @@ impl FileRow {
     }
 }
 
-/// What the index knows about a stored file, beyond the bytes on disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileIndexEntry {
@@ -66,7 +49,6 @@ pub struct FileIndexEntry {
     pub mime_type: Option<String>,
 }
 
-/// What the index holds for one upload; `None` for a key with no index row.
 pub(crate) async fn get_file_index_entry(s: &SpaceStore, path: &str) -> Result<Option<FileIndexEntry>> {
     s.db
         .query_opt(
@@ -83,8 +65,6 @@ pub(crate) async fn get_file_index_entry(s: &SpaceStore, path: &str) -> Result<O
         .await
 }
 
-/// Index entries for many keys at once. Keys the index does not know are absent
-/// from the map rather than present and empty.
 pub(crate) async fn get_file_index_entries(
     s: &SpaceStore,
     paths: &[String],
@@ -109,7 +89,6 @@ pub(crate) async fn get_file_index_entries(
     Ok(rows.into_iter().collect())
 }
 
-/// What an upload records about the bytes it stored under `path` (`FileIndexWrite`).
 #[derive(Debug, Clone)]
 pub struct FileIndexWrite {
     pub path: String,
@@ -123,10 +102,6 @@ pub struct FileIndexWrite {
     pub extracted_text: Option<String>,
 }
 
-/// Record an upload in the index (`upsertFileIndexEntry`). Keys are content
-/// hashes, so the same bytes uploaded again land on an existing row: everything
-/// is refreshed except the document, which the first claim keeps. That
-/// document's ACL serves the file, so a later upload must not move it.
 pub(crate) async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> Result<()> {
     s.db
         .execute(
@@ -155,13 +130,10 @@ pub(crate) async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrit
     Ok(())
 }
 
-/// Drop the index row for `path` (`deleteFileIndexEntry`). The bytes and
-/// transform variants are the caller's. `false` when there was no row.
 pub(crate) async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Result<bool> {
     Ok(s.db.execute("DELETE FROM file WHERE path = ?", params![path]).await? > 0)
 }
 
-/// The distinct documents the files are attached to, for the caller's readable-set lookup.
 pub fn file_parent_ids(files: &[FileRow]) -> Vec<String> {
     let mut seen: HashSet<&str> = HashSet::new();
     let mut ids: Vec<String> = Vec::new();
@@ -175,11 +147,6 @@ pub fn file_parent_ids(files: &[FileRow]) -> Vec<String> {
     ids
 }
 
-/// Keep only the files a viewer may read, each decided by the document it is
-/// attached to. `readable_parents` is `None` for a trusted system caller (all
-/// files are kept); otherwise it is the set of readable documents among
-/// [`file_parent_ids`]. A file attached to no document is a space-wide upload:
-/// kept when `allow_unscoped` (the TS's `!viewer.documentScope`).
 pub fn filter_accessible_files(
     files: Vec<FileRow>,
     readable_parents: Option<&HashSet<String>>,
@@ -197,10 +164,6 @@ pub fn filter_accessible_files(
         .collect()
 }
 
-/// An uploaded image's stored pixel dimensions, or `None` when they are unknown.
-///
-/// Read from the `file` row, written at upload, rather than from the image.
-/// `url` is the upload URL (a single URL, or the first of several).
 pub async fn get_upload_image_dimensions(
     s: &SpaceStore,
     url: Option<&str>,
@@ -226,7 +189,6 @@ pub async fn get_upload_image_dimensions(
     })
 }
 
-/// Width/height ratio of an uploaded image, or `None` when it is not known.
 pub async fn get_upload_image_aspect_ratio(
     s: &SpaceStore,
     url: Option<&str>,

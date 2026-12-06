@@ -1,10 +1,3 @@
-//! The series storage engine. A window is read as its newest chunk plus every
-//! segment that chunk does not name; appends only ever add a segment.
-//! Port of `server/src/series/store.ts`.
-//!
-//! Deviation: the TS also coalesces concurrent loads of one key (`inflight`);
-//! here concurrent loads just both load (the cache still dedupes the result).
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -33,7 +26,6 @@ use crate::time;
 
 const OBJECT_SUFFIX: &str = ".tsc.br";
 const LISTING_TTL_MS: i64 = 1000;
-/// Windows one read or query may span.
 pub const SERIES_MAX_WINDOWS: i64 = 10_000;
 const WINDOW_CONCURRENCY: usize = 8;
 const MAX_FIELDS: usize = 64;
@@ -59,7 +51,6 @@ pub fn window_prefix(series_id: &str, window: i64) -> String {
     format!("{}{}/", series_prefix(series_id), pad(window))
 }
 
-/// `s-{arrival}-{uuid}` or `c-{watermark}`, from a stored key.
 pub fn object_name(key: &str) -> String {
     let start = key.rfind('/').map(|i| i + 1).unwrap_or(0);
     let end = key.len().saturating_sub(OBJECT_SUFFIX.len()).max(start);
@@ -70,7 +61,6 @@ pub fn chunk_key(series_id: &str, window: i64, watermark: i64) -> String {
     format!("{}c-{}{}", window_prefix(series_id, window), pad(watermark), OBJECT_SUFFIX)
 }
 
-/// A segment's arrival or a chunk's watermark.
 pub fn object_stamp(name: &str) -> i64 {
     name.get(2..17).and_then(|digits| digits.parse::<i64>().ok()).unwrap_or(0)
 }
@@ -79,7 +69,6 @@ pub fn is_chunk(key: &str) -> bool {
     object_name(key).starts_with("c-")
 }
 
-/// `map` with at most `WINDOW_CONCURRENCY` calls in flight, results in order.
 pub async fn map_limited<T, R, F, Fut>(items: &[T], map: F) -> Result<Vec<R>>
 where
     F: Fn(&T) -> Fut,
@@ -94,8 +83,6 @@ where
     }
     Ok(results)
 }
-
-// --- caches ------------------------------------------------------------------
 
 #[derive(Clone)]
 enum Cached {
@@ -121,8 +108,6 @@ struct Listing {
     at: i64,
 }
 
-/// Decoded objects and headers of every space of the platform, under one byte
-/// budget; keys carry the space id.
 #[derive(Default)]
 struct SharedObjectCache(Mutex<ObjectCache>);
 
@@ -130,7 +115,6 @@ fn object_cache(store: &SpaceStore) -> Arc<SharedObjectCache> {
     store.state().shared().get::<SharedObjectCache>()
 }
 
-/// The space's window listings, keyed by window prefix.
 #[derive(Default)]
 struct Listings(Mutex<HashMap<String, Listing>>);
 
@@ -138,7 +122,6 @@ fn listings(store: &SpaceStore) -> Arc<Listings> {
     store.state().cache::<Listings>()
 }
 
-/// Objects are immutable, so a key names the same bytes for as long as it exists.
 fn cache_get(store: &SpaceStore, key: &str) -> Option<Cached> {
     let shared = object_cache(store);
     let mut cache = shared.0.lock().expect("series cache poisoned");
@@ -180,7 +163,6 @@ fn cache_put(store: &SpaceStore, key: String, value: Cached, bytes: usize) {
     }
 }
 
-/// Drop a window's cached listing after this process changed it.
 pub(crate) fn forget_listing(store: &SpaceStore, series_id: &str, window: i64) {
     listings(store)
         .0
@@ -188,8 +170,6 @@ pub(crate) fn forget_listing(store: &SpaceStore, series_id: &str, window: i64) {
         .expect("series listings poisoned")
         .remove(&window_prefix(series_id, window));
 }
-
-// --- objects -----------------------------------------------------------------
 
 async fn read_range(store: &SpaceStore, key: &str, end: usize) -> Result<Vec<u8>> {
     let stream = store
@@ -235,12 +215,10 @@ pub async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<DecodedObj
         None => return Err(Error::other(format!("Series object vanished mid-read: {}", key))),
     };
     let object = Arc::new(decode_object(&buffer, &object_name(key))?);
-    // Decoded JSON runs roughly ten times the brotli bytes.
     cache_put(store, cache_key, Cached::Object(object.clone()), buffer.len() * 10);
     Ok(object)
 }
 
-/// Every key under the window, listed fresh or from a listing under a second old.
 pub async fn list_window(
     store: &SpaceStore,
     series_id: &str,
@@ -276,12 +254,10 @@ pub async fn list_window(
 
 #[derive(Debug, Clone)]
 pub struct ResolvedWindow {
-    /// The newest chunk, if any, and the segments it does not name.
     pub keys: Vec<String>,
     pub chunk: Option<(String, Arc<ObjectHeader>)>,
 }
 
-/// Rule 2: the newest chunk plus every segment it does not name.
 pub async fn resolve_window(store: &SpaceStore, keys: Vec<String>) -> Result<ResolvedWindow> {
     let newest = keys.iter().filter(|key| is_chunk(key)).last().cloned();
     let newest = match newest {
@@ -311,7 +287,6 @@ pub async fn window_points(store: &SpaceStore, series_id: &str, window: i64) -> 
     Ok(points)
 }
 
-/// Windows covering `[from, to)`, clipped to what may hold objects at `now_ms`.
 pub fn windows_between(row: &SeriesRow, from: i64, to: i64, now_ms: i64) -> Result<Vec<i64>> {
     let oldest = match row.oldest_window {
         Some(oldest) => oldest,
@@ -335,8 +310,6 @@ pub fn windows_between(row: &SeriesRow, from: i64, to: i64, now_ms: i64) -> Resu
     }
     Ok((0..count).map(|index| first + index * window_ms(row)).collect())
 }
-
-// --- append ------------------------------------------------------------------
 
 fn validate_point(point: &Value) -> Result<SeriesPoint> {
     let ts = wire::value_safe_integer(point.get("ts"))
@@ -387,8 +360,6 @@ struct Landed {
     points: i64,
 }
 
-/// Store a batch as one new segment per window it touches. The whole batch is
-/// refused if any point is invalid or out of bounds.
 pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value]) -> Result<AppendResult> {
     let limits = series_limits()?;
     if input.is_empty() || input.len() > limits.max_batch {
@@ -480,7 +451,6 @@ pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value
         }
     });
 
-    // Account for every segment that landed, even when a sibling failed.
     let settled = futures::future::join_all(writes).await;
     let mut landed: Vec<Landed> = Vec::new();
     let mut failure: Option<Error> = None;
@@ -514,17 +484,13 @@ pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value
     Ok(AppendResult { series: row, points, latest_ts, count })
 }
 
-// --- read --------------------------------------------------------------------
-
 #[derive(Debug, Clone, Default)]
 pub struct ReadOptions {
     pub from: i64,
     pub to: i64,
     pub where_: Vec<SeriesPredicate>,
-    /// Default 1000.
     pub limit: Option<usize>,
     pub cursor: Option<String>,
-    /// `desc` reads newest first; the cursor then pages further back in time.
     pub descending: bool,
 }
 
@@ -534,12 +500,10 @@ pub struct ReadResult {
     pub next_cursor: Option<String>,
 }
 
-/// A cursor names the last point returned, so it survives compaction.
 fn encode_cursor(point: &StoredPoint) -> String {
     format!("{}:{}:{}", point.ts, point.src, point.idx)
 }
 
-/// A cursor part as a safe integer; the empty string reads as 0.
 fn cursor_int(text: Option<&str>) -> Option<i64> {
     wire::safe_integer(wire::parse_number(text?))
 }
@@ -562,7 +526,6 @@ fn assert_range(from: i64, to: i64) -> Result<()> {
     Ok(())
 }
 
-/// Points in `[from, to)` in stable order, oldest or newest first, one page at a time.
 pub async fn read_series_points(
     store: &SpaceStore,
     name: &str,
@@ -576,7 +539,6 @@ pub async fn read_series_points(
         Some(cursor) => Some(decode_cursor(cursor)?),
         None => None,
     };
-    // Windows disjoint in ts: reversing their order and each window's points is newest first.
     let windows: Vec<i64> = if descending {
         let upper = match &after {
             Some((ts, _, _)) => options.to.min(ts + 1),

@@ -1,6 +1,3 @@
-//! Markdown for message-like rich text (comments, chat, canvas bodies):
-//! markdown to sanitized HTML, and a document tree back to markdown.
-
 use pulldown_cmark::{html, CowStr, Event, Options, Parser, Tag, TagEnd};
 
 use super::content::sanitize_message_html;
@@ -32,9 +29,6 @@ fn is_safe_link(href: &str) -> bool {
         .any(|prefix| lower.starts_with(prefix))
 }
 
-/// Markdown (GFM, single newlines as breaks) as sanitized HTML. Raw HTML in the
-/// markdown is shown as text; links to documents and `mention:` links become
-/// mention elements; links with other schemes lose their target.
 pub fn render_message_markdown(content: &str) -> String {
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut closers: Vec<&'static str> = Vec::new();
@@ -72,12 +66,7 @@ pub fn render_message_markdown(content: &str) -> String {
     });
     let mut out = String::new();
     html::push_html(&mut out, events);
-    // pulldown-cmark breaks the line between an item's text and its nested
-    // list; that newline would become a trailing space in the item's text.
     let out = crate::static_regex!(r"\n(<(?:ul|ol)[ >])").replace_all(&out, "$1");
-    // A table is the one block that can be wider than the column that holds it:
-    // wrapped, it scrolls sideways without stretching every chat message. Raw
-    // HTML was escaped above, so every `<table>` here is a markdown table.
     let out = out
         .replace("<table>", "<div class=\"markdown-table-scroll\"><table>")
         .replace("</table>", "</table></div>");
@@ -202,14 +191,11 @@ fn serialize_node(node: &DocNode, depth: usize) -> String {
     }
 }
 
-/// The nodes of a fragment as markdown: headings, lists, emphasis, code, links
-/// and mentions; any other block is its inline text.
 pub fn nodes_to_markdown(nodes: Vec<DocNode>) -> String {
     let mut doc = DocNode::new("doc");
     doc.content = Some(nodes);
     serialize_node(&doc, 0).trim().to_owned()
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -220,7 +206,6 @@ mod tests {
         let html = render_message_markdown("| a | b |\n|---|---|\n| 1 | 2 |");
         assert!(html.contains("<div class=\"markdown-table-scroll\"><table>"), "{html}");
         assert!(html.contains("</table></div>"), "{html}");
-        // Inline HTML is escaped, so a literal table tag is not wrapped.
         let raw = render_message_markdown("<table></table>");
         assert!(!raw.contains("markdown-table-scroll"), "{raw}");
     }

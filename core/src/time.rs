@@ -1,35 +1,21 @@
-//! Time: the clock, calendar arithmetic and the ISO-8601 forms stored data
-//! uses. Unix seconds are the unit of row timestamps; milliseconds are the
-//! unit of runs, jobs, series and dates parsed from text.
-
-/// Milliseconds in a day.
 pub const DAY_MS: i64 = 86_400_000;
 
 fn since_epoch() -> std::time::Duration {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
 }
 
-/// Unix seconds now, from the system clock. Code with a store reads
-/// [`SpaceStore::now_secs`](crate::db::SpaceStore::now_secs), so a replaced
-/// [`Clock`] reaches it.
 pub fn now_secs() -> i64 {
     since_epoch().as_secs() as i64
 }
 
-/// Unix milliseconds now, from the system clock; see [`now_secs`].
 pub fn now_ms() -> i64 {
     since_epoch().as_millis() as i64
 }
 
-/// Where a platform reads the current time. Every store of the platform reads
-/// the same one (`SpaceStore::now_ms`); tests replace it with
-/// `Platform::set_clock`.
 pub trait Clock: Send + Sync {
-    /// Unix milliseconds now.
     fn now_ms(&self) -> i64;
 }
 
-/// The system clock, the default.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemClock;
 
@@ -39,7 +25,6 @@ impl Clock for SystemClock {
     }
 }
 
-/// Days since 1970-01-01 of a proleptic Gregorian date.
 pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
@@ -50,7 +35,6 @@ pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// `(year, month, day)` of a day count since 1970-01-01.
 pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -78,15 +62,11 @@ pub fn days_in_month(year: i64, month: i64) -> i64 {
     }
 }
 
-/// `YYYY-MM-DD` of an epoch-millisecond instant, in UTC.
 pub fn iso_day(epoch_ms: i64) -> String {
     let (year, month, day) = civil_from_days(epoch_ms.div_euclid(DAY_MS));
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Epoch milliseconds of an ISO-8601 date or date-time (`YYYY`, `YYYY-MM`,
-/// `YYYY-MM-DD`, optionally followed by `T`/space `HH:MM[:SS[.fff]]` and `Z` or
-/// `+HH:MM`). `None` for anything else or an impossible date.
 pub fn parse_iso_ms(text: &str) -> Option<i64> {
     let text = text.trim();
     let bytes = text.as_bytes();
@@ -202,7 +182,6 @@ pub fn parse_iso_ms(text: &str) -> Option<i64> {
     }
 }
 
-/// An epoch-millisecond instant as an ISO-8601 UTC date-time, e.g. `2024-01-02T03:04:05.006Z`.
 pub fn iso_from_ms(ms: i64) -> String {
     let days = ms.div_euclid(DAY_MS);
     let rem = ms.rem_euclid(DAY_MS);
@@ -223,7 +202,6 @@ pub fn iso_from_ms(ms: i64) -> String {
     )
 }
 
-/// Today's UTC date as `YYYY-MM-DD`.
 pub fn today_iso() -> String {
     iso_day(now_ms())
 }

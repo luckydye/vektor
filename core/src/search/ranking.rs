@@ -1,10 +1,3 @@
-//! Scoring and presenting search hits: keyword overlap, semantic similarity,
-//! and the snippet shown under each result. Pure functions over text and stored
-//! embeddings the caller has already read. Port of `server/src/search/ranking.ts`.
-//!
-//! String offsets that the TS compares or slices (`indexOf`, `slice`) are UTF-16
-//! code unit offsets; they are reproduced here so scores and snippets agree.
-
 use std::collections::HashSet;
 
 use regex::Regex;
@@ -26,8 +19,6 @@ fn plain_word_re() -> &'static Regex {
     crate::static_regex!(r"[a-z0-9]+")
 }
 
-/// Dot product of two vectors of equal, non-zero length (embeddings are
-/// normalised, so this is the cosine); 0 otherwise.
 pub fn cosine_similarity(left: &[f64], right: &[f64]) -> f64 {
     if left.is_empty() || right.is_empty() || left.len() != right.len() {
         return 0.0;
@@ -100,25 +91,17 @@ pub fn score_keyword_overlap(query: &str, text: &str) -> f64 {
     score / terms.len() as f64
 }
 
-/// Below this cosine similarity a semantic match is treated as noise.
 pub const MIN_SEMANTIC_SIMILARITY: f64 = 0.6;
-/// How far a similarity must sit above the corpus baseline to count as a match.
 const MIN_SEMANTIC_MARGIN: f64 = 0.1;
 const SEMANTIC_RANKING_WEIGHT: f64 = 0.4;
-/// The same margin under [`RankingOptions::strict`].
 const STRICT_SEMANTIC_MARGIN: f64 = 0.2;
-/// The keyword score [`RankingOptions::strict`] demands.
 const STRICT_MIN_KEYWORD_SCORE: f64 = 1.0;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RankingOptions {
-    /// Rank as a space the searcher is not in: a hit has to earn its place there.
     pub strict: bool,
 }
 
-/// The similarity a document must reach before similarity alone makes it a
-/// result: the median of the corpus plus `margin`, floored at
-/// [`MIN_SEMANTIC_SIMILARITY`]. Pass [`default_semantic_margin`] for the usual margin.
 pub fn semantic_match_threshold(similarities: &[f64], margin: f64) -> f64 {
     if similarities.is_empty() {
         return MIN_SEMANTIC_SIMILARITY;
@@ -136,12 +119,10 @@ pub fn semantic_match_threshold(similarities: &[f64], margin: f64) -> f64 {
     f64::max(MIN_SEMANTIC_SIMILARITY, median + margin)
 }
 
-/// The margin `semanticMatchThreshold` uses when none is given.
 pub fn default_semantic_margin() -> f64 {
     MIN_SEMANTIC_MARGIN
 }
 
-/// The part of a similarity above the baseline. Zero means "no semantic match".
 pub fn semantic_relevance(similarity: Option<f64>, threshold: f64) -> f64 {
     match similarity {
         None => 0.0,
@@ -195,11 +176,8 @@ pub fn build_search_snippet(query: &str, text: &str) -> String {
     highlighted
 }
 
-/// What ranking needs of a candidate row.
 pub trait SearchCandidate {
-    /// Title text, already decoded from its stored property value.
     fn title(&self) -> &str;
-    /// The indexed text, or the body where the index is missing, capped by the caller.
     fn scoring_text(&self) -> &str;
     fn search_embedding(&self) -> Option<&str>;
     fn search_embedding_model(&self) -> Option<&str>;
@@ -212,7 +190,6 @@ pub struct RankedCandidate<T> {
     pub snippet: String,
 }
 
-/// The title is scored separately: the indexed text lags a title edit.
 fn text_for_scoring<T: SearchCandidate>(candidate: &T) -> String {
     let parts: Vec<&str> = vec![candidate.title(), candidate.scoring_text()]
         .into_iter()
@@ -221,11 +198,6 @@ fn text_for_scoring<T: SearchCandidate>(candidate: &T) -> String {
     parts.join("\n\n")
 }
 
-/// The candidates a query matches, best first: a lexical match, or a
-/// similarity above the corpus baseline. `query_embedding` is `None` when the
-/// embedding runtime is unavailable, leaving keyword matching on its own.
-/// `embedding_model` is the current embedder's model: stored vectors of another
-/// model are ignored.
 pub fn rank_search_candidates<T: SearchCandidate>(
     embedding_model: &str,
     query: &str,
@@ -256,7 +228,6 @@ pub fn rank_search_candidates<T: SearchCandidate>(
         scored.push(Scored { candidate, text, keyword_score, similarity });
     }
 
-    // A property of the corpus, so it needs every candidate scored first.
     let similarities: Vec<f64> = scored.iter().filter_map(|item| item.similarity).collect();
     let threshold = semantic_match_threshold(
         &similarities,
@@ -272,8 +243,6 @@ pub fn rank_search_candidates<T: SearchCandidate>(
             continue;
         }
 
-        // Reciprocal rank keeps exact and prefix matches ahead of broad similarity
-        // without collapsing strong lexical matches into rank-zero ties.
         ranked.push(RankedCandidate {
             rank: score_to_rank(item.keyword_score + semantic_boost * SEMANTIC_RANKING_WEIGHT),
             snippet: build_search_snippet(query, &item.text),
@@ -293,7 +262,6 @@ pub struct KeywordMatch {
     pub snippet: String,
 }
 
-/// Rank for text with no embedding (files). `None` when the query does not match.
 pub fn rank_keyword_match(query: &str, text: &str, options: &RankingOptions) -> Option<KeywordMatch> {
     let keyword_score = score_keyword_overlap(query, text);
     if keyword_score == 0.0 || (options.strict && keyword_score < STRICT_MIN_KEYWORD_SCORE) {
@@ -390,7 +358,6 @@ mod tests {
         assert!(close(score_keyword_overlap("hello world", "Hello World foo"), 1.75));
         assert_eq!(score_keyword_overlap("zzz", "hello world"), 0.0);
         assert_eq!(score_keyword_overlap("", "hello"), 0.0);
-        // Not at the start, but within the first 80 characters.
         assert!(close(score_keyword_overlap("world", "hello world"), 1.5));
     }
 
@@ -424,7 +391,6 @@ mod tests {
         let query = [1.0, 0.0];
         let ranked =
             rank_search_candidates("m", "unrelated", Some(&query), docs, &RankingOptions::default());
-        // median 0.7 -> threshold 0.8; only the first clears it: boost 0.2.
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].candidate.text, "alpha");
         assert!(close(ranked[0].rank, 1.0 / (1.0 + 0.2 * 0.4)));
@@ -445,8 +411,6 @@ mod tests {
         assert!(ranked.is_empty());
 
         assert!(rank_keyword_match("hello", "hello there", &RankingOptions { strict: true }).is_some());
-        // "hello" scores 2 (exact, at 0) and averages to exactly 1 with one miss,
-        // which strict accepts as in TS; two misses average below it.
         assert!(rank_keyword_match("hello zzz", "hello there", &RankingOptions { strict: true }).is_some());
         assert!(rank_keyword_match("hello zzz yyy", "hello there", &RankingOptions { strict: true }).is_none());
         assert!(rank_keyword_match("hello zzz", "hello there", &RankingOptions::default()).is_some());

@@ -1,5 +1,3 @@
-//! Prefixed ids, `<prefix>_<uuid v4>`. Port of `server/src/db/ids.ts`.
-
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

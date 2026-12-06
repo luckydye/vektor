@@ -1,21 +1,3 @@
-//! The database side of search: the rows, the index columns behind them, and
-//! filtering and paging the results. Port of `server/src/db/space/search.ts`,
-//! over the shared filter SQL of `filter_conditions` (`filterConditions.ts`).
-//!
-//! What matches and how it ranks is decided in `crate::search::ranking`, what
-//! goes into the index in `crate::search::indexing`.
-//!
-//! Authorization: `doc_ids` is the caller's readable set (or `None` for an
-//! unrestricted view); this module only applies it, it never computes it.
-//!
-//! Deviations from the TS:
-//! * Instants without an explicit offset (`2024-01-05T10:00`) and the `_date`
-//!   day boundaries (`today`, `week`, ...) are read in UTC, not the server's
-//!   local zone: the crate has no timezone database.
-//! * `SearchResult` is a flat struct instead of `DocumentMeta & {...}`.
-//! * Embedding is a platform capability: `search_documents` reads the
-//!   embedder from `SpaceDeps` (the TS reaches it as `s.platform.embedder`).
-
 use std::collections::{HashMap, HashSet};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -41,18 +23,12 @@ use crate::search::ranking::{
 use crate::{Error, Result};
 use crate::time;
 
-// ---------------------------------------------------------------------------
-// Filters
-// ---------------------------------------------------------------------------
-
-/// A string matches that exact value; `None` matches any document that has the property.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PropertyValueFilter {
     pub key: String,
     pub value: Option<String>,
 }
 
-/// Matches a property whose value, read as a date, is at or after `from` and before `before`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PropertyRangeFilter {
     pub key: String,
@@ -82,8 +58,6 @@ fn filter_date_re() -> &'static Regex {
     )
 }
 
-
-/// Epoch milliseconds of a date value, or `None` when it is not a date.
 pub fn parse_filter_date(value: &str) -> Option<i64> {
     if !filter_date_re().is_match(value) {
         return None;
@@ -101,7 +75,6 @@ fn parse_filter_bound(value: &Option<String>, unbounded: f64) -> Result<f64> {
     }
 }
 
-// The filter SQL and `_date` windows are `filterConditions.ts`, shared with listings.
 pub use crate::documents::filters::{date_filter_window, in_date_windows, is_sql_comparable, DateWindow};
 use crate::documents::filters::{
     document_filter_conditions, document_from_sql, DocumentFilters, PropertyRange, PROPERTY_KEY_SQL,
@@ -109,17 +82,10 @@ use crate::documents::filters::{
 use crate::documents::properties::to_document_properties_by_document;
 use crate::db::IntoValue;
 
-// ---------------------------------------------------------------------------
-// Rows
-// ---------------------------------------------------------------------------
-
-
 pub use crate::files::store::FileRow;
 
-/// A row of the `property` table.
 pub use crate::documents::property_store::PropertyRow;
 
-/// A search hit: the document's metadata plus rank and snippet.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
@@ -131,7 +97,6 @@ pub struct SearchResult {
     pub published_rev: Option<i64>,
     pub change_seq: i64,
     pub properties: DocumentProperties,
-    /// Unix seconds.
     pub created_at: i64,
     pub updated_at: i64,
     pub created_by: String,
@@ -169,10 +134,6 @@ fn file_search_result(f: &FileRow, rank: f64, snippet: String) -> SearchResult {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Search index rows
-// ---------------------------------------------------------------------------
-
 pub struct DocumentIndexSource {
     pub content: String,
     pub properties: Vec<PropertyRow>,
@@ -183,13 +144,9 @@ pub struct DocumentIndex {
     pub search_text: String,
     pub search_embedding: String,
     pub search_embedding_model: String,
-    /// Unix seconds.
     pub search_updated_at: i64,
 }
 
-
-/// The type on its own, so the indexer can decide whether to load the
-/// document's stored body. Outer `None`: no such document.
 pub async fn read_document_type(
     s: &SpaceStore,
     document_id: &str,
@@ -200,7 +157,6 @@ pub async fn read_document_type(
     .await
 }
 
-/// Everything a document is indexed from: its content, properties and files.
 pub async fn read_document_index_source(
     s: &SpaceStore,
     document_id: &str,
@@ -240,8 +196,6 @@ pub async fn read_document_index_source(
     Ok(Some(DocumentIndexSource { content, properties, files }))
 }
 
-/// The one document write that deliberately does not move `change_seq`: none of
-/// these columns is served, and the refresh repeats after every save.
 pub async fn write_document_index(
     s: &SpaceStore,
     document_id: &str,
@@ -261,12 +215,10 @@ pub async fn write_document_index(
     Ok(())
 }
 
-/// Every document can carry an index of its title, properties, and attached files.
 pub async fn read_indexable_document_ids(s: &SpaceStore) -> Result<Vec<String>> {
     s.db.query_all("SELECT id FROM document", params![], |r| r.string(0)).await
 }
 
-/// Documents whose index is missing, from another model, or out of date.
 pub async fn read_stale_index_document_ids(
     s: &SpaceStore,
     embedding_model: &str,
@@ -279,12 +231,6 @@ pub async fn read_stale_index_document_ids(
     .await
 }
 
-// ---------------------------------------------------------------------------
-// Search
-// ---------------------------------------------------------------------------
-
-/// The cursor encodes the index into the deterministically ordered in-memory
-/// result set of the last returned result.
 pub fn encode_search_cursor(index: usize) -> String {
     URL_SAFE_NO_PAD.encode(format!("{{\"i\":{}}}", index))
 }
@@ -299,17 +245,14 @@ pub fn decode_search_cursor(cursor: &str) -> Option<usize> {
     Some(if index < 0.0 { 0 } else { index as usize })
 }
 
-/// How much of a document's text ranking scores.
 const SCORING_TEXT_LIMIT: i64 = 8000;
 
-/// A page's document rows and properties, read together.
 #[derive(Default)]
 struct PageData {
     documents: HashMap<String, DocumentMetaRow>,
     properties: HashMap<String, DocumentProperties>,
 }
 
-/// Reads a page's document rows and properties in one query (a left join).
 async fn read_page_data(s: &SpaceStore, document_ids: &[String]) -> Result<PageData> {
     let (rows, properties) = fetch_metas_with_properties(s, document_ids).await?;
     Ok(PageData {
@@ -320,16 +263,11 @@ async fn read_page_data(s: &SpaceStore, document_ids: &[String]) -> Result<PageD
 
 #[derive(Debug, Clone, Default)]
 pub struct SearchDocumentsOptions {
-    /// Default 20.
     pub limit: Option<usize>,
     pub cursor: Option<String>,
     pub filters: Vec<PropertyFilter>,
-    /// Only direct children of this document.
     pub parent_id: Option<String>,
-    /// Passed to ranking: the bar a match has to clear.
     pub strict: bool,
-    /// The query vector, for a caller searching several spaces off one embedding.
-    /// `None` embeds the query here; `Some(None)` searches by keyword alone.
     pub query_embedding: Option<Option<Vec<f64>>>,
 }
 
@@ -340,7 +278,6 @@ pub struct SearchPage {
     pub next_cursor: Option<String>,
 }
 
-/// A row behind a result, before its properties and document row are read.
 struct RawResult {
     id: String,
     doc_type: Option<String>,
@@ -353,7 +290,6 @@ struct RawResult {
     file: Option<FileRow>,
 }
 
-/// The complete filter rule, for rows SQL does not decide on its own.
 struct FilterRule {
     type_filters: Vec<PropertyValueFilter>,
     property_filters: Vec<PropertyValueFilter>,
@@ -379,8 +315,6 @@ impl FilterRule {
         Self::matches_properties(properties, self.property_filters.iter(), &self.range_filters)
     }
 
-    /// Only the filters SQL leaves to memory: ranges and non-ASCII values. SQL
-    /// already decided type and comparable-value filters.
     fn matches_residual(&self, properties: &DocumentProperties) -> bool {
         Self::matches_properties(
             properties,
@@ -443,9 +377,7 @@ impl FilterRule {
 }
 
 struct FilterSearch<'a> {
-    /// The caller's readable documents, or `None` for an unrestricted view.
     readable: Option<&'a HashSet<String>>,
-    /// Position in the result order to start from.
     start_index: usize,
     limit: usize,
     parent_id: Option<&'a str>,
@@ -457,7 +389,6 @@ struct FilterSearch<'a> {
 struct FilterPage {
     rows: Vec<RawResult>,
     total: usize,
-    /// The page's document rows and properties, already read.
     page: PageData,
 }
 
@@ -478,7 +409,6 @@ fn filter_raw_row(r: &Row) -> Result<RawResult> {
 const FILTER_DOCUMENT_COLUMNS: &str =
     "d.id, d.type, d.created_by, d.parent_id, d.created_at, d.updated_at, substr(d.content, 1, 200)";
 
-/// The filter rows of these documents, in the order of `ids`.
 async fn filter_rows_in_order(s: &SpaceStore, ids: &[String]) -> Result<Vec<RawResult>> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -496,11 +426,6 @@ async fn filter_rows_in_order(s: &SpaceStore, ids: &[String]) -> Result<Vec<RawR
     Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
 }
 
-/// Filter-only search: documents newest first, then files. The filters, the
-/// readable set and the page are all decided in SQL, so the cost follows the
-/// page and not the size of the space. What SQL cannot settle exactly (the time
-/// inside a date range, non-ASCII values) is narrowed to candidates in SQL and
-/// settled here, paging in memory over those few.
 async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<FilterPage> {
     let sql_filters: Vec<&PropertyValueFilter> =
         search.rule.property_filters.iter().filter(|f| is_sql_comparable(f)).collect();
@@ -513,8 +438,6 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
         parent_id: search.parent_id.map(str::to_string),
         type_filters: search.rule.type_filters.clone(),
         property_filters: sql_filters.into_iter().cloned().collect(),
-        // The SQL day span narrows a range to its window; the exact bounds are
-        // settled by the rule over what is left.
         property_ranges: search.rule.range_filters.clone(),
         required_keys: residual_filters.iter().map(|f| f.key.clone()).collect(),
         date_windows: search.date_windows.to_vec(),
@@ -528,9 +451,6 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
     let document_total: usize;
     let page: PageData;
     if settled_here {
-        // Only the properties the in-memory rule reads, joined to the candidates,
-        // so settling a wide candidate set does not pull every document's full
-        // property set in a second query.
         let mut needed_keys: Vec<String> = Vec::new();
         for key in search
             .rule
@@ -592,12 +512,6 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
         let page_ids: Vec<String> = documents.iter().map(|row| row.id.clone()).collect();
         page = read_page_data(s, &page_ids).await?;
     } else {
-        // The total only says whether a next page exists and where the files
-        // start, so nothing counts the matches: one row past the page says there
-        // is more, and a page that is not full ends the documents, its length
-        // giving their total. Only a page that starts past the last document
-        // (among the files) needs a count. The page itself is ids first, from
-        // the indexes alone, then the columns of those rows only.
         let mut page_params = where_params.clone();
         page_params.extend(params![search.limit + 1, search.start_index]);
         let mut ids: Vec<String> = s
@@ -626,8 +540,6 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
     let files = if include_files { filter_files(s, search).await? } else { Vec::new() };
     let files_start = search.start_index.saturating_sub(document_total);
     let files_end = files.len().min(files_start + search.limit.saturating_sub(documents.len()));
-    // Without files, `document_total` includes the one row read past the page,
-    // which is exactly what tells the caller a next cursor exists.
     let total = document_total + files.len();
     let file_page: Vec<RawResult> =
         files.into_iter().skip(files_start).take(files_end.saturating_sub(files_start)).collect();
@@ -637,14 +549,10 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
     Ok(FilterPage { rows, total, page })
 }
 
-/// The files a filter-only search returns, after the documents.
 async fn filter_files(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<Vec<RawResult>> {
-    // A file has no parent, so a parent filter leaves none.
     if search.exclude_files || search.parent_id.is_some() {
         return Ok(Vec::new());
     }
-    // A file's only properties are its title and MIME type (see
-    // `file_row_to_document`), so a filter on anything else leaves no file either.
     let unfilterable = search
         .rule
         .property_filters
@@ -655,7 +563,6 @@ async fn filter_files(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<Vec<R
     if unfilterable {
         return Ok(Vec::new());
     }
-    // Extracted text is not read: a filter-only hit never scores it.
     let rows = s
         .db
         .query_all(
@@ -688,7 +595,6 @@ async fn filter_files(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<Vec<R
     Ok(results)
 }
 
-/// A document row scored against the query.
 struct Candidate {
     id: String,
     doc_type: Option<String>,
@@ -745,9 +651,6 @@ async fn read_candidates(s: &SpaceStore) -> Result<Vec<Candidate>> {
     .await
 }
 
-/// Documents matching `query` and `filters`, ranked and paged. `doc_ids` is the
-/// caller's readable set, or `None` for an unrestricted view. Reads the index
-/// as it stands; callers refresh it first through `crate::search::indexing`.
 pub(crate) async fn search_documents(
     s: &SpaceStore,
     doc_ids: Option<&[String]>,
@@ -793,7 +696,6 @@ pub(crate) async fn search_documents(
         type_filters.iter().any(|f| matches!(&f.value, Some(v) if v != "file"));
     let rule = FilterRule { type_filters, property_filters, range_filters };
 
-    // A set: a space can have tens of thousands of documents.
     let readable: Option<HashSet<String>> = doc_ids.map(|ids| ids.iter().cloned().collect());
 
     let now = s.now_ms();
@@ -830,7 +732,6 @@ pub(crate) async fn search_documents(
         return Ok(SearchPage { results, next_cursor });
     }
 
-    // The vector and the rows are independent; embedding is native compute.
     let embedder = s.deps().embedder.as_deref();
     let (candidates, query_embedding) = futures::join!(read_candidates(s), async {
         match (&options.query_embedding, embedder) {
@@ -865,7 +766,6 @@ pub(crate) async fn search_documents(
         .collect();
 
     if !exclude_files {
-        // Extracted text is as uncapped as a document body, and only ranking reads it.
         let indexed_files = s
             .db
             .query_all(
@@ -930,7 +830,6 @@ pub(crate) async fn search_documents(
     }
 
     if has_property_or_type_filters && !accessible.is_empty() {
-        // The type is a column of the row; only property filters need the properties.
         let by_document = if needs_properties {
             let ids: Vec<String> =
                 accessible.iter().filter(|r| r.file.is_none()).map(|r| r.id.clone()).collect();
@@ -957,8 +856,6 @@ pub(crate) async fn search_documents(
     Ok(SearchPage { results, next_cursor })
 }
 
-/// Reads what a page of rows needs (properties and the document rows) and
-/// shapes the results. `known_page`: the page data the caller already read.
 async fn to_search_results(
     s: &SpaceStore,
     raw_results: Vec<RawResult>,
@@ -1014,7 +911,6 @@ mod tests {
 
     #[test]
     fn cursor_roundtrip_matches_ts_encoding() {
-        // Buffer.from('{"i":40}').toString("base64url")
         assert_eq!(encode_search_cursor(40), "eyJpIjo0MH0");
         assert_eq!(decode_search_cursor("eyJpIjo0MH0"), Some(40));
         assert_eq!(decode_search_cursor("!!"), None);
@@ -1033,7 +929,7 @@ mod tests {
 
     #[test]
     fn date_windows() {
-        let now = 1_704_450_615_250; // 2024-01-05T10:30:15.250Z
+        let now = 1_704_450_615_250;
         let today = date_filter_window(Some("today"), now).unwrap();
         assert_eq!(today.from, 1_704_412_800_000.0);
         assert!(today.before.is_infinite());
@@ -1137,7 +1033,6 @@ mod tests {
         assert_eq!(ids(&second), vec!["c3"]);
         assert_eq!(second.next_cursor, None);
 
-        // Exactly a page's worth: the row read past the page is not there.
         let exact = search_documents(
             &s,
             None,
@@ -1169,15 +1064,12 @@ mod tests {
         .await
         .unwrap();
 
-        // Non-ASCII: SQL only requires the key, memory compares the value.
         let options = SearchDocumentsOptions {
             filters: vec![value_filter("status", Some("ÜBER"))],
             ..Default::default()
         };
         let page = search_documents(&s, None, "", &options).await.unwrap();
-        // The file has no `status`, so it is not listed.
         assert_eq!(ids(&page), vec!["a", "b"]);
-        // The page carries every property, not just the settled keys.
         assert_eq!(page.results[0].properties.get("title").and_then(Value::as_str), Some("A"));
 
         let ranged = SearchDocumentsOptions {
@@ -1194,7 +1086,6 @@ mod tests {
         let page = search_documents(&s, None, "", &ranged).await.unwrap();
         assert_eq!(ids(&page), vec!["b"]);
 
-        // A title filter can still list the file.
         let titled = SearchDocumentsOptions {
             filters: vec![value_filter("title", Some("x.png"))],
             ..Default::default()

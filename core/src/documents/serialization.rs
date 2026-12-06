@@ -1,8 +1,3 @@
-//! Port of `server/src/documents/serialization.ts` (the worker pool is not ported).
-//!
-//! Pure document (de)serialization primitives: HTML <-> `yrs::Doc` goes through
-//! `schema`, driven by the shared spec table.
-
 use super::schema::parse::{code_to_doc, html_to_doc};
 use super::schema::render::doc_to_html;
 use super::schema::specs::{text_of, DocNode};
@@ -27,12 +22,10 @@ fn source_code(doc: &Doc) -> String {
     text_of(block)
 }
 
-/// Serializes the live doc to HTML with one top-level block per line.
 pub fn to_clean_html(doc: &Doc) -> String {
     doc_to_html(&y_doc_to_doc(doc))
 }
 
-/// Parses persisted tree content into the shared document structure.
 pub fn doc_node_from_content(format: CollaborationContentFormat, content: &str) -> DocNode {
     match format {
         CollaborationContentFormat::SourceCode => code_to_doc(content, "javascript"),
@@ -40,12 +33,10 @@ pub fn doc_node_from_content(format: CollaborationContentFormat, content: &str) 
     }
 }
 
-/// Builds a Y doc from persisted HTML or source-code content.
 pub fn doc_from_content(format: CollaborationContentFormat, content: &str) -> Doc {
     doc_to_y_doc(&doc_node_from_content(format, content))
 }
 
-/// Serializes a Y doc to HTML or source code.
 pub fn content_from_doc(format: CollaborationContentFormat, doc: &Doc) -> String {
     match format {
         CollaborationContentFormat::SourceCode => source_code(doc),
@@ -53,7 +44,6 @@ pub fn content_from_doc(format: CollaborationContentFormat, doc: &Doc) -> String
     }
 }
 
-/// Rebuilds a Y doc from an encoded state update (v1).
 pub fn doc_from_update(update: &[u8]) -> Result<Doc> {
     let decoded = Update::decode_v1(update).map_err(|e| Error::invalid(format!("bad yjs update: {e}")))?;
     let doc = Doc::new();
@@ -134,10 +124,6 @@ mod tests {
         }
     }
 
-    /// Object-valued attributes (`data-style`) lose their key order through a
-    /// Y.Doc: yrs keeps `Any::Map` in a `HashMap` and decode sorts keys. Same
-    /// content, different JSON key order than the TS (Yjs keeps insertion order).
-    /// Compared with each `data-style` JSON canonicalized; known limitation.
     fn canonical_data_style(html: &str) -> String {
         let pattern = regex::Regex::new(r#"data-style="([^"]*)""#).unwrap();
         pattern
@@ -176,7 +162,6 @@ mod tests {
 
     #[test]
     fn ordered_list_renders_its_default_start() {
-        // TS `renderAttrs` writes every declared attribute, defaults included.
         assert_eq!(
             clean("<ol><li><p>first</p></li></ol>"),
             "<ol start=\"1\"><li><p>first</p></li></ol>"

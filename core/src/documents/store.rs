@@ -1,22 +1,3 @@
-//! Documents: create/read/update/archive/delete, listings, the tree, slugs.
-//! Port of `server/src/db/space/documents.ts`.
-//!
-//! Authorization is not here. Where the TS took a `viewer` and
-//! filtered by `filterReadableResources`, the Rust takes the already-computed set
-//! of readable document ids as `readable: Option<&HashSet<String>>` (`None` is the
-//! TS's unrestricted / null-viewer view, `Some` is a filtered one, i.e. what
-//! `needsDocumentFilter(viewer)` selected). `revokeDocumentGrants` deletes the
-//! `acl` rows directly, without the audit entries `revokePermission` writes.
-//!
-//! Timestamps are Unix seconds (`i64`); cursors keep the TS wire format (ms).
-//!
-//! `scheduleDocumentSearchRefresh` is `SpaceStore::schedule_search_refresh`: the
-//! consumer re-indexes on the committed `SpaceChange::SearchRefresh`.
-//! Cross calls by snake_case convention: `canvas_store::write_canvas_snapshot`,
-//! `series::catalog::{series_ids_for_document, delete_series_objects}`,
-//! `files::transforms::queue_transform_purge`, `documents::mentions::
-//! extract_mentions_from_html`.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -63,7 +44,6 @@ use crate::documents::types::{
 };
 use crate::{params, Error, Result};
 
-/// A document's metadata and properties: everything but the content.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMeta {
@@ -75,7 +55,6 @@ pub struct DocumentMeta {
     pub published_rev: Option<i64>,
     pub change_seq: i64,
     pub properties: DocumentProperties,
-    /// Individual property types, populated by document reads.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub property_types: Option<Map<String, Value>>,
     pub created_at: i64,
@@ -88,15 +67,12 @@ pub struct DocumentMeta {
     pub mention_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locked: Option<bool>,
-    /// Set for file-table entries: use this URL instead of the doc route
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_url: Option<String>,
-    /// Set for file-table entries: the stored size in bytes, where it is known
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_size: Option<i64>,
 }
 
-/// A document with its content (`DocumentMeta` plus `content`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentWithProperties {
@@ -106,7 +82,6 @@ pub struct DocumentWithProperties {
     pub content: Option<String>,
 }
 
-/// The columns every metadata read selects: everything but the content and the search index.
 pub const DOCUMENT_META_COLUMNS: &str = "id, slug, type, current_rev, published_rev, change_seq, \
      parent_id, created_at, updated_at, created_by, readonly, archived";
 
@@ -170,15 +145,10 @@ fn to_document_meta(row: DocumentMetaRow, properties: DocumentProperties) -> Doc
     }
 }
 
-
 fn non_archived() -> Condition {
     (NON_ARCHIVED_DOCUMENT_CONDITION.to_owned(), params![])
 }
 
-/// The metadata columns of a document aliased `d`, then its joined property's
-/// `key, value, type` (`p`): one row per property, or one with a NULL key for
-/// a document without any. The left join is what makes a document read one
-/// round trip rather than two.
 fn meta_property_select() -> String {
     let columns: Vec<String> =
         DOCUMENT_META_COLUMNS.split(',').map(|column| format!("d.{}", column.trim())).collect();
@@ -188,10 +158,8 @@ fn meta_property_select() -> String {
     )
 }
 
-/// A [`meta_property_select`] row: the document, and its property if the row has one.
 struct MetaPropertyRow {
     document: DocumentMetaRow,
-    /// `(key, value, type)`.
     property: Option<(String, String, Option<String>)>,
 }
 
@@ -205,8 +173,6 @@ impl MetaPropertyRow {
     }
 }
 
-/// Metadata rows (in the order the query met them, one per document) and the
-/// properties of each, for `ids`, in one query rather than two.
 pub(crate) async fn fetch_metas_with_properties(
     s: &SpaceStore,
     ids: &[String],
@@ -244,7 +210,6 @@ async fn fetch_property_rows(s: &SpaceStore, document_ids: &[String]) -> Result<
     s.db.query_all_in(&sql, document_ids, PropertyRow::from_row).await
 }
 
-/// The properties of each of `document_ids` that has any, keyed by document.
 pub(crate) async fn fetch_properties_by_document(
     s: &SpaceStore,
     document_ids: &[String],
@@ -258,7 +223,6 @@ fn properties_by_document(rows: &[PropertyRow]) -> HashMap<String, DocumentPrope
     )
 }
 
-/// Metadata rows for `ids` with their properties, in the order of `ids`.
 async fn metas_in_id_order(s: &SpaceStore, ids: &[String]) -> Result<Vec<DocumentMeta>> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -283,19 +247,11 @@ async fn attach_properties(s: &SpaceStore, rows: Vec<DocumentMetaRow>) -> Result
         .collect())
 }
 
-// ---------------------------------------------------------------------------
-// Slugs
-// ---------------------------------------------------------------------------
-
-/// A slug for `base_title` that no other document holds (`exclude_document_id`'s
-/// own slug does not count as taken).
 pub async fn generate_unique_slug(
     s: &SpaceStore,
     base_title: &str,
     exclude_document_id: Option<&str>,
 ) -> Result<String> {
-    // A title in a script with no ASCII fold gets a generated slug, replaceable by
-    // the first title the URL can carry (see `is_placeholder_document_slug`).
     let mut base_slug = slugify(base_title);
     if base_slug.is_empty() {
         base_slug = fallback_document_slug(&create_id(IdType::Document));
@@ -334,9 +290,6 @@ pub async fn generate_unique_slug(
         return Ok(base_slug);
     }
 
-    // Collisions are common for placeholder titles; a random suffix needs one
-    // indexed lookup per attempt instead of scanning every counter taken.
-    // Digits only, so `is_placeholder_document_slug` still recognizes it.
     const RANDOM_SUFFIX_RANGE: u32 = 10_000_000;
     const MAX_ATTEMPTS: usize = 5;
     for _ in 0..MAX_ATTEMPTS {
@@ -347,18 +300,12 @@ pub async fn generate_unique_slug(
         }
     }
 
-    // Astronomically unlikely; time is unique per millisecond.
     let millis = s.now_ms();
     Ok(format!("{base_slug}-{millis}{}", rand::thread_rng().gen_range(0..1000)))
 }
 
-// ---------------------------------------------------------------------------
-// Create / read
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Default)]
 pub struct CreateDocumentOptions {
-    /// Key -> bare value (string, array, number, boolean) or `{ "value", "type" }`.
     pub properties: Option<Map<String, Value>>,
     pub parent_id: Option<String>,
     pub document_type: Option<String>,
@@ -367,8 +314,6 @@ pub struct CreateDocumentOptions {
     pub updated_at: Option<i64>,
 }
 
-/// Enforce the generic parent document's child-type policy before creating or
-/// reparenting a document. `InvalidDocumentParentError` is `Error::Invalid`.
 pub async fn assert_document_can_parent(
     s: &SpaceStore,
     parent_id: &str,
@@ -402,8 +347,6 @@ pub(crate) async fn create_document(
         assert_document_can_parent(s, parent_id, document_type.as_deref()).await?;
     }
     let initial_properties: Map<String, Value> = options.properties.clone().unwrap_or_default();
-    // Every key up front, before the document row exists: the property inserts
-    // below are not in one transaction with it.
     for key in initial_properties.keys() {
         assert_writable_document_property_key(&stored_property_key(key))?;
     }
@@ -413,7 +356,6 @@ pub(crate) async fn create_document(
     let document_created_at = options.created_at.unwrap_or(now);
     let document_updated_at = options.updated_at.unwrap_or(now);
 
-    // Generate a unique slug if the provided slug already exists
     let unique_slug = generate_unique_slug(s, slug, None).await?;
 
     let change_seq = {
@@ -454,7 +396,6 @@ pub(crate) async fn create_document(
     };
     document_tree_changed(s);
 
-    // Later spellings of one canonical key win; the first keeps its position.
     let mut entry_positions: HashMap<String, usize> = HashMap::new();
     let mut initial_entries: Vec<(String, String, Value)> = Vec::new();
     for (key, raw) in initial_properties.iter() {
@@ -536,9 +477,6 @@ pub(crate) async fn create_document(
     })
 }
 
-/// Loads a document's metadata; callers that need the body call [`get_document_content`].
-///
-/// Metadata, properties and property types in one read (`readDocumentById`).
 pub(crate) async fn get_document(s: &SpaceStore, id: &str) -> Result<Option<DocumentMeta>> {
     let sql = format!("{} WHERE d.id = ?", meta_property_select());
     let rows = s.db.query_all(&sql, params![id], MetaPropertyRow::from_row).await?;
@@ -563,7 +501,6 @@ pub(crate) async fn get_document(s: &SpaceStore, id: &str) -> Result<Option<Docu
     Ok(Some(meta))
 }
 
-/// The document carrying this property key and value, if one does.
 pub async fn find_document_by_property(
     s: &SpaceStore,
     key: &str,
@@ -583,7 +520,6 @@ pub async fn find_document_by_property(
     }
 }
 
-/// [`get_document`] for many ids: one query instead of two per document.
 pub async fn get_documents_by_ids(
     s: &SpaceStore,
     ids: &[String],
@@ -600,7 +536,6 @@ pub async fn get_documents_by_ids(
         .collect())
 }
 
-/// Loads only a document's content. Pair with [`get_document`] when both are needed.
 pub(crate) async fn get_document_content(s: &SpaceStore, id: &str) -> Result<Option<String>> {
     let row: Option<(String, Option<String>)> = s
         .db
@@ -618,8 +553,6 @@ pub(crate) async fn get_document_content(s: &SpaceStore, id: &str) -> Result<Opt
     }
 }
 
-/// What an auth check needs about a document: that it exists, and whether it is
-/// archived. Selects no content. `None` when there is no such document.
 pub async fn get_document_auth_state(s: &SpaceStore, id: &str) -> Result<Option<bool>> {
     let sql = format!(
         "SELECT CASE WHEN {ARCHIVED_DOCUMENT_CONDITION} THEN 1 ELSE 0 END FROM document WHERE id = ?"
@@ -627,7 +560,6 @@ pub async fn get_document_auth_state(s: &SpaceStore, id: &str) -> Result<Option<
     Ok(s.db.query_opt(&sql, params![id], |r| r.i64(0)).await?.map(|archived| archived == 1))
 }
 
-/// The readonly verdict without loading content or properties (a missing document is readonly).
 pub async fn document_is_readonly_by_id(s: &SpaceStore, id: &str) -> Result<bool> {
     Ok(s.db
         .query_opt("SELECT readonly FROM document WHERE id = ?", params![id], |r| r.bool(0))
@@ -635,7 +567,6 @@ pub async fn document_is_readonly_by_id(s: &SpaceStore, id: &str) -> Result<bool
         .unwrap_or(true))
 }
 
-/// [`get_document`] by slug: metadata only, like it.
 pub(crate) async fn get_document_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<DocumentMeta>> {
     let id: Option<String> = s
         .db
@@ -647,12 +578,6 @@ pub(crate) async fn get_document_by_slug(s: &SpaceStore, slug: &str) -> Result<O
     }
 }
 
-// ---------------------------------------------------------------------------
-// Update / archive / delete
-// ---------------------------------------------------------------------------
-
-/// Write a document's content (and, when `document_type` is `Some`, its type).
-/// A document cannot change to or from a canvas (`Error::Invalid`).
 pub(crate) async fn update_document(
     s: &SpaceStore,
     id: &str,
@@ -660,7 +585,6 @@ pub(crate) async fn update_document(
     document_type: Option<Option<String>>,
     expected: Option<&[i64]>,
 ) -> Result<DocumentWriteOutcome<DocumentWithProperties>> {
-    // Metadata only: the old content is never read, it supplies the fields echoed back.
     let Some(existing) = get_document(s, id).await? else {
         return Ok(DocumentWriteOutcome::Missing);
     };
@@ -675,7 +599,6 @@ pub(crate) async fn update_document(
     }
     let canvas = next_type.as_deref() == Some("canvas");
 
-    // A canvas's content is its object store; the snapshot is written as records below.
     let stored = if canvas { None } else { Some(store_document_content(s, id, content).await?) };
     let written = touch_document(
         s,
@@ -683,7 +606,6 @@ pub(crate) async fn update_document(
         DocumentWriteValues {
             content: stored,
             updated_at: Some(now),
-            // Only when it differs: the tree cache keys on writes that change it.
             document_type: if next_type == existing.document_type {
                 None
             } else {
@@ -730,9 +652,6 @@ pub(crate) async fn update_document(
     }))
 }
 
-/// Drop every ACL grant that names this document. Archiving does NOT do this: it
-/// raises the role required instead, so a restore brings the shares back. Only a
-/// permanent delete purges the rows.
 async fn revoke_document_grants(s: &SpaceStore, id: &str) -> Result<()> {
     s.db.execute(
         "DELETE FROM acl WHERE resource_type IN ('document', 'document_tree') AND resource_id = ?",
@@ -791,8 +710,6 @@ pub(crate) async fn archive_document(
     set_archived(s, id, true, user_id, expected).await
 }
 
-/// Clearing `archived` is all a restore has to do: the grants were never revoked,
-/// only outranked while the document sat in the trash.
 pub(crate) async fn restore_document(
     s: &SpaceStore,
     id: &str,
@@ -802,22 +719,17 @@ pub(crate) async fn restore_document(
     set_archived(s, id, false, user_id, expected).await
 }
 
-/// Permanently delete a document and everything encoded against it. `false` when
-/// it was not there (or no longer at one of `expected`).
 pub(crate) async fn delete_document(
     s: &SpaceStore,
     id: &str,
     user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<bool> {
-    // Read before the row goes: afterwards nothing says this document was a
-    // repository, and its objects would stay in storage forever.
     let existing_type: Option<Option<String>> = s
         .db
         .query_opt("SELECT type FROM document WHERE id = ?", params![id], |r| r.opt_string(0))
         .await?;
     let was_repository = existing_type.flatten().as_deref() == Some(REPOSITORY_DOCUMENT_TYPE);
-    // Their rows cascade with the document; the objects have to be named first.
     let series_ids = crate::series::catalog::series_ids_for_document(s, id).await?;
 
     let stored_files: Option<Vec<String>> = {
@@ -825,8 +737,6 @@ pub(crate) async fn delete_document(
         let user_id: Option<String> = user_id.map(str::to_owned);
         let expected: Option<Vec<i64>> = expected.map(|list| list.to_vec());
         s.tx(move |tx| async move {
-            // Read before the delete: `file.document_id` cascades and
-            // `document.parent_id` nulls out, so afterwards neither is recoverable.
             let files: Vec<String> = tx
                 .db
                 .query_all("SELECT path FROM file WHERE document_id = ?", params![&id], |r| r.string(0))
@@ -840,7 +750,6 @@ pub(crate) async fn delete_document(
                 return Ok(None);
             }
 
-            // `parent_id` was just nulled by the cascade.
             touch_documents(
                 &tx,
                 &children,
@@ -856,8 +765,6 @@ pub(crate) async fn delete_document(
                 create_audit_log(&tx, log).await?;
             }
 
-            // These relationships are encoded rather than relational, so an FK cannot
-            // clean them up. Relational child rows cascade from the document delete.
             delete_document_email_preferences(&tx, &id).await?;
             revoke_document_grants(&tx, &id).await?;
             tx.db
@@ -898,10 +805,6 @@ pub(crate) async fn delete_document(
 
     Ok(true)
 }
-
-// ---------------------------------------------------------------------------
-// File index
-// ---------------------------------------------------------------------------
 
 async fn sync_file_index(s: &SpaceStore) -> Result<()> {
     let disk_files = list_all_files(s.blobs.as_ref(), &s.space_id, None).await?;
@@ -949,7 +852,6 @@ async fn sync_file_index(s: &SpaceStore) -> Result<()> {
     Ok(())
 }
 
-/// A file-table entry as a pseudo-document.
 pub fn file_row_to_document(f: &FileRow) -> DocumentMeta {
     let mut properties = DocumentProperties::new();
     if let Some(name) = f.original_name.as_ref().filter(|n| !n.is_empty()) {
@@ -981,20 +883,12 @@ pub fn file_row_to_document(f: &FileRow) -> DocumentMeta {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Listings
-// ---------------------------------------------------------------------------
-
-/// The `(updated_at, id)` position a list cursor names; `updated_at_ms` is in
-/// milliseconds (the wire format), a multiple of 1000 for cursors made here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListCursor {
     pub updated_at_ms: i64,
     pub id: String,
 }
 
-/// Cursor encoding the `(updated_at, id)` position of the last returned document
-/// (`updated_at` in Unix seconds).
 pub fn encode_list_cursor(updated_at: i64, id: &str) -> String {
     encode_seek_cursor(updated_at * 1000, &CursorId::Text(id.to_owned()))
 }
@@ -1008,19 +902,16 @@ pub fn decode_list_cursor(cursor: &str) -> Option<ListCursor> {
 }
 
 impl ListCursor {
-    /// Whether a row at `(updated_at secs, id)` sorts after this position in `updated_at DESC, id DESC` order.
     fn is_before(&self, updated_at: i64, id: &str) -> bool {
         let row_ms = updated_at * 1000;
         row_ms < self.updated_at_ms || (row_ms == self.updated_at_ms && id < self.id.as_str())
     }
 
-    /// `updated_at < pos OR (updated_at = pos AND id < pos.id)` over `document`.
     fn seek_condition(&self) -> Condition {
         seek_before("document.updated_at", "document.id", self.updated_at_ms.div_euclid(1000), &self.id)
     }
 }
 
-/// How many documents match `condition`, for a listing's `total`.
 async fn count_documents(s: &SpaceStore, condition: &Condition) -> Result<i64> {
     let sql = format!("SELECT count(*) FROM document WHERE {}", condition.0);
     Ok(s.db.query_scalar_i64(&sql, condition.1.clone()).await?.unwrap_or(0))
@@ -1032,8 +923,6 @@ struct DocumentPage {
     next_cursor: Option<String>,
 }
 
-/// One page of the documents matching `condition` that are in `readable`, newest
-/// first. Only ids and timestamps are read for the whole set; `total` counts it.
 async fn readable_document_page(
     s: &SpaceStore,
     condition: &Condition,
@@ -1074,10 +963,8 @@ async fn readable_document_page(
     })
 }
 
-/// Which property a listing is ordered by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentSort {
-    /// Property key, matched case-insensitively like columns merge their keys.
     pub key: String,
     pub descending: bool,
 }
@@ -1088,7 +975,6 @@ fn compare_sort_rows(
     b: &(String, String),
 ) -> std::cmp::Ordering {
     use std::cmp::Ordering;
-    // Empty values sort last either way.
     if a.1.is_empty() != b.1.is_empty() {
         return if a.1.is_empty() { Ordering::Greater } else { Ordering::Less };
     }
@@ -1097,8 +983,6 @@ fn compare_sort_rows(
     by_value.then_with(|| a.0.cmp(&b.0))
 }
 
-/// Like [`readable_document_page`], ordered by a property value instead. The
-/// cursor holds the last row's `(value, id)`.
 async fn sorted_document_page(
     s: &SpaceStore,
     condition: &Condition,
@@ -1179,7 +1063,6 @@ async fn sorted_document_page(
     })
 }
 
-/// A page of documents.
 #[derive(Debug, Clone)]
 pub struct DocumentListing {
     pub documents: Vec<DocumentMeta>,
@@ -1187,7 +1070,6 @@ pub struct DocumentListing {
     pub next_cursor: Option<String>,
 }
 
-/// Keyset page of `base`, newest first: rows, and the cursor when more remain.
 async fn keyset_page(
     s: &SpaceStore,
     base: Condition,
@@ -1213,15 +1095,10 @@ async fn keyset_page(
 pub struct ListDocumentsOptions {
     pub limit: Option<usize>,
     pub document_type: Option<String>,
-    /// Leave out documents of this type, e.g. "record" (database rows).
     pub exclude_type: Option<String>,
-    /// The readable document ids when the caller needs a per-document filter.
     pub readable: Option<HashSet<String>>,
-    /// Whether to count the matches for `total` on the unfiltered path (the TS counts when it has a viewer).
     pub count_total: bool,
     pub cursor: Option<String>,
-    /// Append the space's uploaded files, as pseudo-documents, to the first page.
-    /// Opt-in: the file index is unpaginated and producing it scans the upload directory.
     pub include_files: bool,
 }
 
@@ -1277,8 +1154,6 @@ pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions
             let count = file_results.len() as i64;
             return Ok(DocumentListing { documents: file_results, total: count, next_cursor: None });
         }
-        // Only the first page: later cursor pages hold documents only, so files
-        // are not duplicated across pages.
         if cursor.is_none() {
             total += file_results.len() as i64;
             results.extend(file_results);
@@ -1288,8 +1163,6 @@ pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions
     Ok(DocumentListing { documents: results, total, next_cursor })
 }
 
-/// Archived documents, newest first. `readable` filters per document (the TS
-/// checks `editor` access here, which is what reading an archived one takes).
 pub async fn list_archived_documents(
     s: &SpaceStore,
     readable: Option<&HashSet<String>>,
@@ -1323,8 +1196,6 @@ pub async fn list_archived_documents(
     Ok((page, next_cursor))
 }
 
-/// The pinned documents in a space, those carrying `pinned = "true"`. Small and
-/// manually curated, so no pagination.
 pub async fn list_pinned_documents(
     s: &SpaceStore,
     readable: Option<&HashSet<String>>,
@@ -1348,11 +1219,6 @@ pub async fn list_pinned_documents(
     Ok(docs)
 }
 
-// ---------------------------------------------------------------------------
-// Mentions
-// ---------------------------------------------------------------------------
-
-/// The space's mention counts. Key format: `{documentId}:{publishedRev}:{userEmail}`.
 #[derive(Default)]
 struct MentionCounts(Mutex<HashMap<String, i64>>);
 
@@ -1360,8 +1226,6 @@ fn mention_count_cache(s: &SpaceStore) -> std::sync::Arc<MentionCounts> {
     s.state().cache::<MentionCounts>()
 }
 
-/// Count mentions of a user's email in a document's published revision. Results
-/// are cached in memory to avoid recomputing on every request.
 async fn count_mentions_for_user(s: &SpaceStore, document_id: &str, user_email: &str) -> Result<i64> {
     let doc: Option<(Option<i64>, Option<String>)> = s
         .db
@@ -1393,11 +1257,6 @@ async fn count_mentions_for_user(s: &SpaceStore, document_id: &str, user_email: 
     Ok(count)
 }
 
-// ---------------------------------------------------------------------------
-// Category tree
-// ---------------------------------------------------------------------------
-
-/// A live document as the tree walk needs it: id, parent and type, nothing else.
 #[derive(Debug, Clone)]
 struct LiveDocumentNode {
     id: String,
@@ -1405,16 +1264,12 @@ struct LiveDocumentNode {
     document_type: Option<String>,
 }
 
-/// The space's live document nodes, stamped with the tree version they were read at.
 #[derive(Default)]
 struct TreeCache(Mutex<Option<(u64, std::sync::Arc<Vec<LiveDocumentNode>>)>>);
 
-/// Every live document's id, parent and type, cached until a write changes what
-/// the tree walk reads (see `document_tree_version`).
 async fn live_document_nodes(s: &SpaceStore) -> Result<std::sync::Arc<Vec<LiveDocumentNode>>> {
     s.check_foreign_writes().await?;
     let cache = s.state().cache::<TreeCache>();
-    // Read before the query: a write landing in between leaves the entry stale.
     let version = document_tree_version(s);
     if let Some((cached_version, nodes)) = &*cache.0.lock().expect("cache poisoned") {
         if *cached_version == version {
@@ -1440,12 +1295,6 @@ async fn live_document_nodes(s: &SpaceStore) -> Result<std::sync::Arc<Vec<LiveDo
     Ok(nodes)
 }
 
-/// List documents for multiple categories in one pass. For each category slug,
-/// includes documents directly in that category plus all descendants, except
-/// records. `readable` is the readable id set (`None`: everything). Documents
-/// that are only there as ancestors of readable ones come back `locked`, with
-/// only their title. Returns one `(slug, documents)` entry per distinct slug, in
-/// input order.
 pub async fn list_all_documents_by_categories(
     s: &SpaceStore,
     category_slugs: &[String],
@@ -1462,7 +1311,6 @@ pub async fn list_all_documents_by_categories(
         return Ok(Vec::new());
     }
 
-    // The tree is walked on ids alone; full rows are read only for what is returned.
     let nodes = live_document_nodes(s).await?;
     let parent_by_id_all: HashMap<&str, Option<&str>> = nodes
         .iter()
@@ -1513,8 +1361,6 @@ pub async fn list_all_documents_by_categories(
     let mut doc_ids_by_slug: HashMap<String, HashSet<String>> =
         unique_slugs.iter().map(|slug| (slug.clone(), HashSet::new())).collect();
 
-    // A document shows under every category tagged on itself or any ancestor, and
-    // brings its whole ancestor chain into that bucket so the tree can nest it.
     for node in nodes.iter() {
         if !included_ids.contains(&node.id) {
             continue;
@@ -1524,7 +1370,6 @@ pub async fn list_all_documents_by_categories(
         while let Some(id) = current {
             chain.push(id);
             current = parent_by_id_all.get(id).copied().flatten();
-            // A cycle in stored data must not hang the listing.
             if chain.len() > nodes.len() {
                 break;
             }
@@ -1544,7 +1389,6 @@ pub async fn list_all_documents_by_categories(
         }
     }
 
-    // Records are listed by their database, never in the category tree.
     let record_ids: HashSet<&str> = nodes
         .iter()
         .filter(|node| node.document_type.as_deref() == Some("record"))
@@ -1553,7 +1397,6 @@ pub async fn list_all_documents_by_categories(
     let mut result_ids: HashSet<String> = HashSet::new();
     for ids in doc_ids_by_slug.values() {
         for id in ids {
-            // An archived parent can sit in a chain; only live documents are listed.
             if parent_by_id_all.contains_key(id.as_str())
                 && included_ids.contains(id)
                 && !record_ids.contains(id.as_str())
@@ -1610,11 +1453,6 @@ pub async fn list_all_documents_by_categories(
     Ok(result)
 }
 
-// ---------------------------------------------------------------------------
-// Parent / children / breadcrumbs
-// ---------------------------------------------------------------------------
-
-/// What [`set_document_parent`] changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentParentChange {
     pub document_id: String,
@@ -1623,8 +1461,6 @@ pub struct DocumentParentChange {
     pub change_seq: i64,
 }
 
-/// Move a document under `parent_id` (or to the root). Refusals
-/// (`InvalidDocumentParentError`) are `Error::Invalid`; `None` is a conflict on `expected`.
 pub(crate) async fn set_document_parent(
     s: &SpaceStore,
     document_id: &str,
@@ -1712,8 +1548,6 @@ pub struct DocumentChildrenOptions {
     pub sort: Option<DocumentSort>,
 }
 
-/// A document's live children. `readable` (when `Some`) restricts to those ids,
-/// like the TS's per-document viewer filter.
 pub(crate) async fn get_document_children(
     s: &SpaceStore,
     parent_id: &str,
@@ -1739,12 +1573,7 @@ pub(crate) async fn get_document_children(
             (docs, page.total as i64, page.next_cursor)
         }
         None => {
-            // A trusted system caller: the same keyset pagination `list_documents`
-            // uses, so a database's own row count never dictates how much a single
-            // request has to carry.
             let (rows, next_cursor) = keyset_page(s, base, options.limit, cursor).await?;
-            // Exact only on an unfiltered listing: a page is a page, not a count of
-            // everything a keyset scan never has to visit.
             let total = rows.len() as i64 + if next_cursor.is_some() { 1 } else { 0 };
             (attach_properties(s, rows).await?, total, next_cursor)
         }
@@ -1763,14 +1592,10 @@ pub struct BreadcrumbItem {
     pub category_slug: Option<String>,
 }
 
-/// The chain from the root down to `document_id`.
 pub(crate) async fn get_document_breadcrumbs(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Vec<BreadcrumbItem>> {
-    // One query for the whole chain, rather than two per ancestor. The CTE carries
-    // only the tree columns, so a cyclic `parent_id` collapses (`UNION`) instead of
-    // gaining depth forever; the title/category rows are joined in the same statement.
     let rows: Vec<(String, String, Option<String>, Option<String>, Option<String>)> = s
         .db
         .query_all(
@@ -1833,8 +1658,6 @@ pub(crate) async fn get_document_breadcrumbs(
     Ok(breadcrumbs)
 }
 
-/// A migrated space database in a temp dir, and raw row inserts, for tests that
-/// check the SQL a repository runs.
 #[cfg(test)]
 pub(crate) mod test_support {
     use std::sync::Arc;
@@ -1908,7 +1731,6 @@ mod tests {
         assert_eq!(types.get("due"), Some(&serde_json::json!("date")));
         assert_eq!(types.get("title"), Some(&Value::Null));
 
-        // No properties: the left join still yields the document.
         let b = get_document(&s, "b").await.unwrap().unwrap();
         assert!(b.properties.is_empty());
         assert_eq!(b.property_types, Some(Map::new()));
@@ -1945,7 +1767,6 @@ mod tests {
         );
         assert_eq!(crumbs[1].slug, "slug-mid");
 
-        // A cycle collapses in the CTE and the walk stops at the repeat.
         s.db.execute("UPDATE document SET parent_id = 'leaf' WHERE id = 'root'", params![])
             .await
             .unwrap();
@@ -1961,7 +1782,6 @@ mod tests {
         let cursor = encode_list_cursor(1_700_000_000, "doc_b");
         let pos = decode_list_cursor(&cursor).unwrap();
         assert_eq!(pos, ListCursor { updated_at_ms: 1_700_000_000_000, id: "doc_b".into() });
-        // Older rows, and ties with a smaller id, come after the position.
         assert!(pos.is_before(1_699_999_999, "doc_z"));
         assert!(pos.is_before(1_700_000_000, "doc_a"));
         assert!(!pos.is_before(1_700_000_000, "doc_b"));

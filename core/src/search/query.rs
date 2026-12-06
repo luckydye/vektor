@@ -1,18 +1,9 @@
-//! Parsing the search box: its full-text part and its `key:value` filters.
-//! Port of `server/src/search/query.ts`, plus the one query-language parser it
-//! sits on (`server/src/utils/queryLanguage.ts`), which `series::filter` shares
-//! (nobody else owns `utils/`, so it lives here as `parse_query_language`).
-
 use std::collections::HashSet;
 
 use regex::Regex;
 
 use crate::wire;
 use crate::search::documents::{canonical_property_key, PropertyValueFilter};
-
-// ---------------------------------------------------------------------------
-// queryLanguage.ts
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueryValue {
@@ -48,7 +39,6 @@ pub enum LanguageSegmentKind {
     Value,
 }
 
-/// A stretch of the raw query, in input order; `clause` indexes `clauses`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LanguageSegment {
     pub text: String,
@@ -59,10 +49,8 @@ pub struct LanguageSegment {
 #[derive(Debug, Clone)]
 pub struct ParsedQueryLanguage {
     pub clauses: Vec<QueryClause>,
-    /// The words that are not terms, whitespace collapsed.
     pub text: String,
     pub segments: Vec<LanguageSegment>,
-    /// Why a term was not understood, one entry per term.
     pub problems: Vec<String>,
 }
 
@@ -74,8 +62,6 @@ fn split_values_re() -> &'static Regex {
     crate::static_regex!(r#""[^"]*"?|[^,]+"#)
 }
 
-/// Words split on whitespace outside double quotes; an open quote runs to the
-/// end. Returns `(text, byte start)`.
 fn words(raw: &str) -> Vec<(&str, usize)> {
     let mut found: Vec<(&str, usize)> = Vec::new();
     let mut chars = raw.char_indices().peekable();
@@ -110,7 +96,6 @@ fn unquote_value(text: &str) -> QueryValue {
     QueryValue { text: inner.to_string(), quoted: true }
 }
 
-/// Comma-separated values; commas inside quotes belong to the value.
 fn split_values(text: &str) -> Vec<QueryValue> {
     split_values_re().find_iter(text).map(|m| unquote_value(m.as_str())).collect()
 }
@@ -174,8 +159,6 @@ fn read_term(term: &str, negate: bool, comparison: &str, rest: &str) -> TermResu
     TermResult::Clause(if negate { QueryClauseBody::Ne(first) } else { QueryClauseBody::Eq(first) })
 }
 
-/// The one parser for the query language (`docs/query-language.md`). Lenient:
-/// every surface decides which clauses it honours.
 pub fn parse_query_language(raw: &str) -> ParsedQueryLanguage {
     let mut clauses: Vec<QueryClause> = Vec::new();
     let mut problems: Vec<String> = Vec::new();
@@ -195,7 +178,6 @@ pub fn parse_query_language(raw: &str) -> ParsedQueryLanguage {
         let key = captures.get(2).map(|m| m.as_str()).unwrap_or("");
         let comparison = captures.get(3).map(|m| m.as_str()).unwrap_or("");
         let rest = captures.get(4).map(|m| m.as_str()).unwrap_or("");
-        // `https://...` is a word being searched for, not a term on `https`.
         if rest.starts_with("//") {
             text_words.push(word);
             continue;
@@ -254,11 +236,6 @@ pub fn parse_query_language(raw: &str) -> ParsedQueryLanguage {
     ParsedQueryLanguage { clauses, text: text_words.join(" "), segments, problems }
 }
 
-// ---------------------------------------------------------------------------
-// query.ts
-// ---------------------------------------------------------------------------
-
-/// Internal filter keys for the spellings a user types.
 use crate::documents::properties::{DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -267,11 +244,9 @@ pub enum SegmentKind {
     Key,
     Separator,
     Value,
-    /// A well-formed term search cannot apply yet.
     Unsupported,
 }
 
-/// A stretch of the raw query, in input order, for the highlighter to paint.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QuerySegment {
     pub text: String,
@@ -280,11 +255,9 @@ pub struct QuerySegment {
 
 #[derive(Debug, Clone)]
 pub struct ParsedQuery {
-    /// What is left once the filter terms are lifted out: the full-text part.
     pub text: String,
     pub filters: Vec<PropertyValueFilter>,
     pub segments: Vec<QuerySegment>,
-    /// Terms search cannot apply, e.g. comparisons; shown, never silently dropped.
     pub unsupported: Vec<String>,
 }
 
@@ -313,12 +286,6 @@ fn unquote(value: &str) -> String {
     }
 }
 
-/// Split a raw search box input into its full-text part and its `key:value`
-/// filters, plus the segments the box paints.
-///
-/// A term with no value yet (`status:`) reads as a filter being typed: painted
-/// as one and kept out of the text, but not applied until it has a value.
-/// Search applies `key:v` and `key:*`; other terms are painted as unsupported.
 pub fn parse_search_query(raw: &str) -> ParsedQuery {
     let parsed = parse_query_language(raw);
     let mut filters: Vec<PropertyValueFilter> = Vec::new();
@@ -370,15 +337,11 @@ pub fn parse_search_query(raw: &str) -> ParsedQuery {
     ParsedQuery { text: parsed.text, filters, segments, unsupported: unsupported_terms }
 }
 
-/// The word the caret sits in, split at its colon if it has one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueryTerm {
-    /// UTF-16 offsets into the raw query, as the TS (and the browser caret) count.
     pub start: usize,
     pub end: usize,
-    /// The filter key being typed, or `None` while the word is still plain text.
     pub key: Option<String>,
-    /// What has been typed of the value, or of the plain word.
     pub typed: String,
 }
 
@@ -389,8 +352,6 @@ fn is_ws_unit(unit: u16) -> bool {
     }
 }
 
-/// The term under the caret (a UTF-16 offset), for completing it. Only the word
-/// the caret is in or directly after.
 pub fn term_at_caret(raw: &str, caret: usize) -> Option<QueryTerm> {
     let units: Vec<u16> = raw.encode_utf16().collect();
     let caret = caret.min(units.len());
@@ -424,7 +385,6 @@ pub fn term_at_caret(raw: &str, caret: usize) -> Option<QueryTerm> {
     }
 }
 
-/// A value goes back into the query quoted only when it has to be.
 pub fn format_filter_term(key: &str, value: &str) -> String {
     let needs_quotes = value.chars().any(|c| wire::is_whitespace(c) || c == '"' || c == '\'');
     if needs_quotes {
@@ -434,7 +394,6 @@ pub fn format_filter_term(key: &str, value: &str) -> String {
     }
 }
 
-/// The chip filters and the typed ones as one set, duplicates dropped.
 pub fn merge_filters(groups: &[Vec<PropertyValueFilter>]) -> Vec<PropertyValueFilter> {
     let mut merged: Vec<PropertyValueFilter> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();

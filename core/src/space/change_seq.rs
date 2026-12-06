@@ -1,9 +1,3 @@
-//! The space's write counter, and the one door every document write goes
-//! through. Port of `server/src/db/space/changeSeq.ts`.
-//!
-//! `document.change_seq` is the document's entity tag. It only works while every
-//! write moves it, so writers call [`touch_document`] rather than updating the row.
-
 use std::sync::atomic::Ordering;
 
 use crate::db::state::ChangeCounters;
@@ -14,7 +8,6 @@ use crate::documents::stored_content::{
 use crate::db::{placeholders, IntoValue, Params, SpaceStore};
 use crate::{params, Error, Result};
 
-/// `{ ok: true, changeSeq } | { ok: false }`
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocumentWriteResult {
     Written { change_seq: i64 },
@@ -34,7 +27,6 @@ impl DocumentWriteResult {
     }
 }
 
-/// Different answers, and different status codes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DocumentWriteOutcome<T> {
     Ok(T),
@@ -42,17 +34,12 @@ pub enum DocumentWriteOutcome<T> {
     Conflict,
 }
 
-/// A write to `current_rev`: a value, or the larger of the stored one and a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RevWrite {
     Set(i64),
-    /// `max(document.current_rev, n)`, never backwards.
     MaxWith(i64),
 }
 
-/// The document columns a write may set. `None` leaves the column alone; for a
-/// nullable column `Some(None)` writes NULL. `id`, `change_seq`, `content` and
-/// `content_key` are not settable here: content goes in via `content`.
 #[derive(Debug, Clone, Default)]
 pub struct DocumentWriteValues {
     pub slug: Option<String>,
@@ -64,17 +51,14 @@ pub struct DocumentWriteValues {
     pub updated_at: Option<i64>,
     pub current_rev: Option<RevWrite>,
     pub published_rev: Option<Option<i64>>,
-    /// From `store_document_content`, before the transaction, since spilling it is external I/O.
     pub content: Option<StoredDocumentContent>,
 }
 
 impl DocumentWriteValues {
-    /// Whether a write to these columns changes what the tree walk sees.
     fn changes_tree(&self) -> bool {
         self.parent_id.is_some() || self.document_type.is_some() || self.archived.is_some()
     }
 
-    /// `col = ?` assignments for every column set (without `change_seq`).
     fn assignments(&self) -> (Vec<String>, Params) {
         let mut sets: Vec<String> = Vec::new();
         let mut values: Params = Vec::new();
@@ -136,10 +120,6 @@ fn counters(s: &SpaceStore) -> &ChangeCounters {
     s.state().counters()
 }
 
-/// Bumped whenever a document row changes in a way the tree walk reads: created,
-/// deleted, moved, archived or restored, or retyped. A cached tree is valid while
-/// this is unchanged. In-process, like the app's other read caches; it also moves
-/// when the space's caches are invalidated.
 pub(crate) fn document_tree_version(s: &SpaceStore) -> u64 {
     counters(s).tree.load(Ordering::SeqCst) + s.state().generation()
 }
@@ -148,8 +128,6 @@ pub(crate) fn document_tree_changed(s: &SpaceStore) {
     counters(s).tree.fetch_add(1, Ordering::SeqCst);
 }
 
-/// Bumped whenever a stored property row is written, so a cached key list is
-/// rebuilt instead of waiting out its TTL. Also moves on cache invalidation.
 pub(crate) fn property_key_version(s: &SpaceStore) -> u64 {
     counters(s).properties.load(Ordering::SeqCst) + s.state().generation()
 }
@@ -158,12 +136,7 @@ pub(crate) fn property_keys_changed(s: &SpaceStore) {
     counters(s).properties.fetch_add(1, Ordering::SeqCst);
 }
 
-/// Take the next value from the space's counter, in the caller's transaction.
-///
-/// Being a write, it takes SQLite's write lock and holds it to the commit, so
-/// callers allocate first and no other transaction interleaves an allocation.
 pub async fn next_change_seq(s: &SpaceStore) -> Result<i64> {
-    // One metadata row per space database, so no key.
     let rows: Vec<i64> = s
         .db
         .query_all(
@@ -177,8 +150,6 @@ pub async fn next_change_seq(s: &SpaceStore) -> Result<i64> {
     })
 }
 
-/// `WHERE` for one document, optionally only while it sits at one of `expected`
-/// (an empty list is a condition nothing satisfies) and meets `guard`.
 fn document_condition(
     id: &str,
     expected: Option<&[i64]>,
@@ -204,9 +175,6 @@ fn document_condition(
     (parts.join(" AND "), values)
 }
 
-/// Write a document and move its sequence, optionally only while it still sits at
-/// one of `expected`, and while `guard` (a SQL condition with its parameters over
-/// `document`) holds. Zero rows updated is the conflict.
 pub async fn touch_document(
     s: &SpaceStore,
     id: &str,
@@ -254,7 +222,6 @@ pub async fn touch_document(
         if written && values.changes_tree() {
             document_tree_changed(&tx);
         }
-        // A write that throws leaves its blob under the document's prefix, removed with the document.
         let unreferenced: Option<String> = if written {
             replaced_key
         } else {
@@ -264,7 +231,6 @@ pub async fn touch_document(
             tx.after_commit(move |store| {
                 let store = store.clone();
                 tokio::spawn(async move {
-                    // The TS warns and carries on: an orphaned blob only costs storage.
                     if let Err(error) = delete_spilled_content(&store, &key).await {
                         eprintln!(
                             "warn: failed to delete spilled document content {key} in space {}: {error}",
@@ -283,8 +249,6 @@ pub async fn touch_document(
     .await
 }
 
-/// Write several documents at one sequence. They changed together, so they share
-/// the value, in one statement rather than one per document. `values.content` is ignored.
 pub async fn touch_documents(
     s: &SpaceStore,
     ids: &[String],
@@ -320,7 +284,6 @@ pub async fn touch_documents(
     Ok(())
 }
 
-/// Delete a document, optionally only while it still sits at one of `expected`.
 pub async fn delete_document_row(
     s: &SpaceStore,
     id: &str,

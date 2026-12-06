@@ -1,7 +1,3 @@
-//! End-to-end checks of the cross-module wiring over an in-memory platform:
-//! the space lifecycle, the after-commit hooks (`Wake`, `SearchRefresh`),
-//! run logs through the series catalog, and the space work pass.
-
 use std::sync::{Arc, Mutex};
 
 use vektor_core::blob::LocalBlobStore;
@@ -54,7 +50,6 @@ async fn space_lifecycle_hooks_and_run_logs() {
         Arc::new(LocalBlobStore::new(cache_dir.path())),
     );
 
-    // Create, with slug rules enforced.
     let id = vektor_core::db::create_id(vektor_core::db::IdType::Space);
     let new = |slug| NewSpace { id: &id, name: "Team", slug, created_by: "user_1", ..Default::default() };
     assert!(matches!(
@@ -68,7 +63,6 @@ async fn space_lifecycle_hooks_and_run_logs() {
     assert_eq!(read.name, "Team");
     assert!(platform.get_space("space_unknown").await.unwrap().is_none());
 
-    // Rename and re-slug.
     let team = platform.space(&space.id).await.unwrap();
     let store = team.store();
     let updated = team
@@ -80,7 +74,6 @@ async fn space_lifecycle_hooks_and_run_logs() {
     assert_eq!(updated.preferences["brandColor"], "#fff");
     sink.take();
 
-    // A document write schedules its search refresh once committed.
     let stored = store_document_content(store, "doc_1", "<p>hello</p>").await.unwrap();
     let document = team.documents().create("user_1", "hello", stored, CreateDocumentOptions::default()).await.unwrap();
     let changes = sink.take();
@@ -92,7 +85,6 @@ async fn space_lifecycle_hooks_and_run_logs() {
         "no SearchRefresh in {changes:?}"
     );
 
-    // Run logs land in the series catalog, announce themselves, and wake the space.
     let run_id = document.meta.id.clone();
     let name = workflow_run_series_name(&run_id);
     team.series()
@@ -120,14 +112,10 @@ async fn space_lifecycle_hooks_and_run_logs() {
     )));
     assert!(changes.iter().any(|change| matches!(change, SpaceChange::Wake)));
 
-    // The background pass runs and reports when it is next due.
     let work: [&dyn SpaceWork; 1] = [&SeriesMaintenanceWork];
     let next = team.run_work(&work).await.unwrap();
     assert!(next.is_some(), "a dirty window is pending maintenance");
 
-    // One in-memory state per space: the handle, its transactions and a store
-    // opened again share it (the counters themselves are unit-tested in
-    // `space::change_seq`).
     let handle = platform.space(&space.id).await.unwrap();
     let doc_id = document.meta.id.clone();
     handle
@@ -138,14 +126,12 @@ async fn space_lifecycle_hooks_and_run_logs() {
     let reopened = platform.open_space_store(&space.id).await.unwrap();
     assert!(Arc::ptr_eq(reopened.state(), handle.store().state()));
 
-    // A foreign write is announced with `invalidate`: the consumer hears about it.
     sink.take();
     platform.invalidate(&space.id);
     assert_eq!(sink.take(), vec![SpaceChange::Reloaded]);
 
     drop((team, handle, reopened));
 
-    // Purge: closed and gone from the blob store.
     platform.purge_space(&space.id).await.unwrap();
     assert_eq!(platform.open_space_count(), 0);
     assert!(!blobs_dir.path().join(&space.id).exists());

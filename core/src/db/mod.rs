@@ -1,6 +1,3 @@
-//! Database foundation: libsql connections, `SpaceStore`, ids, cursors,
-//! change events and schema-version checks. Everything else builds on this.
-
 pub mod changes;
 pub mod conn;
 pub mod cursor;

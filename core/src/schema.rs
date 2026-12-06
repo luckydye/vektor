@@ -1,17 +1,3 @@
-//! Final-state DDL of a space database.
-//!
-//! `SPACE_SCHEMA` is what a fresh TS space database ends up with after
-//! migrations 23..=29 (`db/client/migrations.ts`): the baseline creates every
-//! table as `generateCreateTableSQL` (`db/client/schemaUtils.ts`) renders it from
-//! `db/schema/space.ts`, so later add-column migrations are no-ops on it;
-//! `chat_message` comes from migration 24's own DDL. Checked against
-//! `sqlite_master` of a database TS created at migration 29.
-//!
-//! A database migrated from before the squash (ids 1..=22 then 23..=29) has the
-//! same tables and indexes, except: `workflow_schedule`'s columns added by 24 and
-//! 28 come last, and it keeps the `acl_secret_unique` index (the fresh table has
-//! `secret` UNIQUE inline instead). Queries name their columns, so neither matters.
-
 pub const SPACE_SCHEMA: &[&str] = &[
     r#"CREATE TABLE IF NOT EXISTS space_metadata (
   "id" TEXT PRIMARY KEY NOT NULL,
@@ -178,7 +164,6 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "managed_by" TEXT,
   "archived" INTEGER NOT NULL DEFAULT 0
 )"#,
-    // Created by migration 24 rather than the baseline; 26 appends the last two columns.
     r#"CREATE TABLE IF NOT EXISTS chat_message (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id TEXT NOT NULL,
@@ -310,11 +295,9 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "created_by" TEXT NOT NULL,
   "created_at" INTEGER NOT NULL
 )"#,
-    // --- indexes: the baseline's (migration 23), then migrations 24 and 25 ---
     "CREATE INDEX IF NOT EXISTS document_updated_at_idx ON document (updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS document_parent_id_idx ON document (parent_id)",
     "CREATE INDEX IF NOT EXISTS document_slug_idx ON document (slug)",
-    // Filtered pages look up each match here instead of in the table.
     "CREATE INDEX IF NOT EXISTS document_id_archived_updated_idx ON document (id, archived, updated_at)",
     "CREATE INDEX IF NOT EXISTS document_workflow_run_parent_created_idx ON document (parent_id, created_at DESC) WHERE type = 'workflow-run'",
     "CREATE INDEX IF NOT EXISTS document_live_updated_idx ON document (updated_at DESC, id) WHERE CAST(archived AS INTEGER) = 0",
@@ -324,7 +307,6 @@ pub const SPACE_SCHEMA: &[&str] = &[
     "CREATE UNIQUE INDEX IF NOT EXISTS property_document_id_key_unique ON property (document_id, key)",
     "CREATE INDEX IF NOT EXISTS property_key_value_idx ON property (key, value)",
     "CREATE INDEX IF NOT EXISTS property_key_type_idx ON property (key, type)",
-    // Must mirror `canonical_property_key`.
     "CREATE INDEX IF NOT EXISTS property_key_canonical_idx ON property (CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END)",
     "CREATE INDEX IF NOT EXISTS property_key_canonical_value_idx ON property ((CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END), lower(value), document_id)",
     "CREATE INDEX IF NOT EXISTS audit_log_doc_id_created_at_idx ON audit_log (doc_id, created_at DESC, id DESC)",
@@ -343,7 +325,6 @@ pub const SPACE_SCHEMA: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS chat_session_parent_idx ON chat_session (parent_session_id)",
     "CREATE INDEX IF NOT EXISTS chat_session_managed_by_idx ON chat_session (managed_by)",
 ];
-
 
 #[cfg(test)]
 mod tests {

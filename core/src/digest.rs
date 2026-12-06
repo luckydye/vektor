@@ -1,21 +1,16 @@
-//! Hashes and MACs shared by tokens, checksums, cache keys and request signing.
-
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 
-/// Lowercase hex SHA-256 of `data`.
 pub fn sha256_hex(data: impl AsRef<[u8]>) -> String {
     hex::encode(Sha256::digest(data.as_ref()))
 }
 
-/// HMAC-SHA256 of `message` keyed with `key`.
 pub fn hmac_sha256(key: &[u8], message: impl AsRef<[u8]>) -> [u8; 32] {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("hmac accepts any key length");
     mac.update(message.as_ref());
     mac.finalize().into_bytes().into()
 }
 
-/// Equality that takes the same time wherever the inputs differ.
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -32,7 +27,6 @@ mod tests {
 
     #[test]
     fn hmac_known_vectors() {
-        // RFC 4231 case 2.
         assert_eq!(
             hex::encode(hmac_sha256(b"Jefe", "what do ya want for nothing?")),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"

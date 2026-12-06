@@ -1,7 +1,3 @@
-//! Standalone harness: exercises the data layer against a vektor data directory
-//! (the same one the TS server uses, configured through the same env vars) or
-//! a fresh one, without the TS server.
-
 use std::path::PathBuf;
 
 use bytes::Bytes;
@@ -75,7 +71,6 @@ fn not_found(what: &str) -> ! {
 async fn main() -> AnyResult<()> {
     let cli = Cli::parse();
 
-    // The codec needs no platform.
     if let Command::Roundtrip { file } = &cli.command {
         let html = std::fs::read_to_string(file)?;
         let doc = doc_from_content(CollaborationContentFormat::Html, &html);

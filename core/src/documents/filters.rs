@@ -1,12 +1,3 @@
-//! What a filter-only search asks of the `document` table, as SQL conditions over
-//! a document aliased `d`: type, parent, `_date` windows, the readable set and
-//! property filters. Port of `server/src/db/space/filterConditions.ts`.
-//!
-//! Conditions are `(sql, params)` pairs with `?` placeholders (drizzle's `SQL`
-//! objects in the TS); AND them in a `WHERE`, in order. Date windows are in epoch
-//! milliseconds as `f64` so `-inf` / `inf` can stand for "unbounded". The
-//! calendar-day arithmetic is UTC (the TS uses the server's local zone).
-
 use std::collections::HashSet;
 
 use crate::documents::sql::{non_archived_column_condition, DOCUMENT_TYPE_SQL, STORED_ARRAY_SQL};
@@ -16,19 +7,14 @@ use crate::documents::properties::canonical_property_key;
 use crate::time::{iso_day, parse_iso_ms, DAY_MS};
 use crate::params;
 
-/// The span of `updated_at` a `_date` filter value stands for, in epoch milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DateWindow {
     pub from: f64,
     pub before: f64,
 }
 
-/// A condition and the parameters its placeholders take.
 pub use crate::db::Condition as SqlCondition;
 
-
-/// `value` is a `_date` filter value (`today`, `week`, `month`, `older`, or a
-/// `start/end` range of dates); `now_ms` is the current instant.
 pub fn date_filter_window(value: Option<&str>, now_ms: i64) -> Option<DateWindow> {
     let today_start = (now_ms - now_ms.rem_euclid(DAY_MS)) as f64;
     let week_start = (now_ms - 7 * DAY_MS) as f64;
@@ -40,7 +26,6 @@ pub fn date_filter_window(value: Option<&str>, now_ms: i64) -> Option<DateWindow
             let start_text = parts.next().unwrap_or("");
             let end_text = parts.next().unwrap_or("");
             let start = if start_text.is_empty() { None } else { parse_iso_ms(start_text) };
-            // `end.setDate(end.getDate() + 1)`: the end day is inclusive.
             let end = if end_text.is_empty() {
                 None
             } else {
@@ -61,12 +46,10 @@ pub fn date_filter_window(value: Option<&str>, now_ms: i64) -> Option<DateWindow
     }
 }
 
-/// `time` is in epoch milliseconds.
 pub fn in_date_windows(time: f64, windows: &[DateWindow]) -> bool {
     windows.iter().all(|window| time >= window.from && time < window.before)
 }
 
-/// Case-insensitive matching in SQL is ASCII-only, so only an ASCII value is matched there.
 pub fn is_sql_comparable(filter: &PropertyValueFilter) -> bool {
     match &filter.value {
         None => true,
@@ -74,17 +57,11 @@ pub fn is_sql_comparable(filter: &PropertyValueFilter) -> bool {
     }
 }
 
-/// Stored property keys compare by `canonical_property_key`, which this mirrors
-/// (and which `property_key_canonical_value_idx` indexes, with `lower(value)`).
 pub(crate) const PROPERTY_KEY_SQL: &str =
     "CASE WHEN substr(trim(p.key), 1, 1) = '_' THEN trim(p.key) ELSE lower(trim(p.key)) END";
 
-/// The covering document index a page reads when property filters pick the
-/// documents: each matching id is looked up there, never in the table.
 const DOCUMENT_ID_INDEX: &str = "document_id_archived_updated_idx";
 
-/// The documents carrying a property under `key` (any value), as a `SELECT` of
-/// `document_id`, looked up by an index on the canonical key.
 fn has_property_ids(key: &str) -> SqlCondition {
     (
         format!("SELECT p.document_id FROM property p WHERE {PROPERTY_KEY_SQL} = ?"),
@@ -92,17 +69,6 @@ fn has_property_ids(key: &str) -> SqlCondition {
     )
 }
 
-/// `matchesFilters`' property rule in SQL, as a `SELECT` of the matching
-/// `document_id`s. A stored value is plain text or a JSON array of strings; an
-/// array matches when any element does, and a value that merely starts with `[`
-/// is plain text.
-///
-/// Two branches, so both use `property_key_canonical_value_idx`: plain text
-/// looks up (key, value) directly, and arrays, which start with `[`, take the
-/// key's `[`..`\` range of the index. Only array values are opened with
-/// `json_each`, instead of testing every row that carries the key. A value
-/// that does not start with `[` cannot equal an array, so its branch needs no
-/// array test and reads the index alone.
 fn property_value_ids(filter: &PropertyValueFilter) -> SqlCondition {
     let key = canonical_property_key(&filter.key);
     match &filter.value {
@@ -126,9 +92,6 @@ fn property_value_ids(filter: &PropertyValueFilter) -> SqlCondition {
     }
 }
 
-/// Every property filter and required key as one `d.id IN (… INTERSECT …)`:
-/// the id sets meet in the index before any document is read. `None` without
-/// such filters.
 fn property_ids_condition(filters: &DocumentFilters) -> Option<SqlCondition> {
     let sets: Vec<SqlCondition> = filters
         .property_filters
@@ -148,10 +111,6 @@ fn property_ids_condition(filters: &DocumentFilters) -> Option<SqlCondition> {
     Some((format!("d.id IN (\n  {}\n)", sql.join("\n  INTERSECT\n  ")), values))
 }
 
-/// The `FROM` of a filtered page over [`document_filter_conditions`]. When
-/// property filters pick the documents and no parent narrows them first, each
-/// match is looked up in a covering index; the planner, without statistics,
-/// would read the table row of every match instead.
 pub fn document_from_sql(filters: &DocumentFilters) -> String {
     let by_property = !filters.property_filters.is_empty() || !filters.required_keys.is_empty();
     if by_property && filters.parent_id.is_none() {
@@ -161,7 +120,6 @@ pub fn document_from_sql(filters: &DocumentFilters) -> String {
     }
 }
 
-/// A range filter on a property: bounds in epoch milliseconds, `-inf` / `inf` for open ends.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PropertyRange {
     pub key: String,
@@ -171,29 +129,19 @@ pub struct PropertyRange {
 
 #[derive(Debug, Clone, Default)]
 pub struct DocumentFilters {
-    /// The caller's readable documents, or `None` for an unrestricted view.
     pub readable: Option<HashSet<String>>,
     pub parent_id: Option<String>,
     pub type_filters: Vec<PropertyValueFilter>,
-    /// Property filters SQL can decide (see [`is_sql_comparable`]).
     pub property_filters: Vec<PropertyValueFilter>,
-    /// Range filters, whose exact bounds stay in memory but whose day span SQL
-    /// can narrow to. Dates are stored as text that starts with a calendar day,
-    /// so a day or two of padding around the bounds is a safe superset.
     pub property_ranges: Vec<PropertyRange>,
-    /// Keys a filter needs present, for filters settled in memory afterwards.
     pub required_keys: Vec<String>,
     pub date_windows: Vec<DateWindow>,
 }
 
-/// The stored day an epoch-ms instant falls on, moved by `days`.
 fn stored_day_of(time: f64, days: i64) -> String {
     iso_day(time as i64 + days * DAY_MS)
 }
 
-/// A range filter's day span, as a superset of what the in-memory rule accepts.
-/// An array value is left for the in-memory rule: its days are inside JSON, not
-/// at the front of the stored text.
 fn property_range_condition(key: &str, from: f64, before: f64) -> Option<SqlCondition> {
     let mut bounds: Vec<&str> = Vec::new();
     let mut values: Params = params![canonical_property_key(key)];
@@ -208,9 +156,6 @@ fn property_range_condition(key: &str, from: f64, before: f64) -> Option<SqlCond
     if bounds.is_empty() {
         return None;
     }
-    // The document index, not the canonical-key one: this is a correlated lookup
-    // for one candidate's properties, and a planner without statistics would
-    // otherwise scan every property carrying the key per candidate.
     Some((
         format!(
             "EXISTS (\n    SELECT 1 FROM property p INDEXED BY property_document_id_key_unique\n    WHERE p.document_id = d.id AND {PROPERTY_KEY_SQL} = ?\n      AND ({STORED_ARRAY_SQL} OR ({}))\n  )",
@@ -220,7 +165,6 @@ fn property_range_condition(key: &str, from: f64, before: f64) -> Option<SqlCond
     ))
 }
 
-/// Every condition a live document must meet; AND them in a `WHERE`.
 pub fn document_filter_conditions(filters: &DocumentFilters) -> Vec<SqlCondition> {
     let mut conditions: Vec<SqlCondition> =
         vec![(non_archived_column_condition("d.archived"), params![])];

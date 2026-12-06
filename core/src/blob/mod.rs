@@ -1,7 +1,3 @@
-//! Keyed byte storage scoped per space. Port of `server/src/files/storage.ts`;
-//! the key layout and semantics are the compatibility contract with the TS
-//! server, so a directory written by one is readable by the other.
-
 mod local;
 
 use std::pin::Pin;
@@ -17,13 +13,10 @@ use crate::Result;
 
 pub type ByteStream = Pin<Box<dyn Stream<Item = std::io::Result<Bytes>> + Send>>;
 
-/// Write `body` to a new file at `path`.
 pub(crate) async fn write_stream(path: &std::path::Path, body: ByteStream) -> std::io::Result<()> {
     write_hashed_stream(path, body, None).await.map(|_| ())
 }
 
-/// Write `body` to a new file at `path`, hashing it on the way: the
-/// content-addressed key `<2 hex>/<sha256>.<extension>` and the size.
 pub(crate) async fn stage_upload(
     path: &std::path::Path,
     body: ByteStream,
@@ -66,10 +59,7 @@ pub struct StoredFileInfo {
 
 #[derive(Debug, Clone, Default)]
 pub struct ListOptions {
-    /// Key prefix. `None` lists only the content-addressed uploads layout
-    /// (`<2 hex>/<name>`), nothing a space stores under its own prefixes.
     pub prefix: Option<String>,
-    /// The `cursor` of a previous page; opaque to callers.
     pub cursor: Option<String>,
     pub limit: Option<usize>,
 }
@@ -77,7 +67,6 @@ pub struct ListOptions {
 #[derive(Debug, Clone, Default)]
 pub struct StoredFileListing {
     pub files: Vec<StoredFileInfo>,
-    /// Set while more entries remain.
     pub cursor: Option<String>,
 }
 
@@ -85,11 +74,9 @@ pub struct StoredFileListing {
 pub struct StoredFileStat {
     pub size: u64,
     pub updated_at: SystemTime,
-    /// HTTP entity tag, quotes included. Only has to change when the bytes do.
     pub etag: String,
 }
 
-/// Inclusive on both ends, like HTTP `Range` and S3's `Range` header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ByteRange {
     pub start: u64,
@@ -98,13 +85,10 @@ pub struct ByteRange {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PutCondition {
-    /// Apply only while the stored object still carries this entity tag.
     IfMatch(String),
-    /// Apply only while nothing is stored under the key.
     IfNoneMatch,
 }
 
-/// A lost race is an outcome, not a failure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConditionalPut {
     Stored { etag: String },
@@ -118,9 +102,6 @@ pub struct StoredUpload {
     pub size: u64,
 }
 
-/// Storage-relative key for `key` within `space_id`, or `None` when it would
-/// escape the space. Mirrors `containedKey` (`posix.resolve` semantics: `..`
-/// clamps at the root, an absolute key ignores the space root).
 pub fn contained_key(space_id: &str, key: &str) -> Option<String> {
     if !is_safe_space_id(space_id) {
         return None;
@@ -148,7 +129,6 @@ pub fn is_safe_space_id(space_id: &str) -> bool {
 
 #[async_trait]
 pub trait BlobStore: Send + Sync {
-    /// Store `data` at `key`; returns the serving URL.
     async fn put(&self, space_id: &str, key: &str, data: Bytes) -> Result<String>;
 
     async fn put_conditional(
@@ -159,7 +139,6 @@ pub trait BlobStore: Send + Sync {
         condition: PutCondition,
     ) -> Result<ConditionalPut>;
 
-    /// Store a stream under the SHA-256 of its bytes, without holding it in memory.
     async fn put_hashed(
         &self,
         space_id: &str,
@@ -167,10 +146,8 @@ pub trait BlobStore: Send + Sync {
         body: ByteStream,
     ) -> Result<StoredUpload>;
 
-    /// Nothing lands under `key` unless the stream ends cleanly.
     async fn put_stream(&self, space_id: &str, key: &str, body: ByteStream) -> Result<()>;
 
-    /// Whole object in memory; `None` if missing. Not for serving.
     async fn read(&self, space_id: &str, key: &str) -> Result<Option<Bytes>>;
 
     async fn stat(&self, space_id: &str, key: &str) -> Result<Option<StoredFileStat>>;
@@ -184,23 +161,19 @@ pub trait BlobStore: Send + Sync {
 
     async fn delete(&self, space_id: &str, key: &str) -> Result<()>;
 
-    /// Errors if anything is left behind.
     async fn delete_all(&self, space_id: &str) -> Result<()>;
 
     async fn list(&self, space_id: &str, options: ListOptions) -> Result<StoredFileListing>;
 
-    /// Serving URL for a key; no I/O.
     fn url(&self, space_id: &str, key: &str) -> String {
         crate::files::uploads::upload_url(space_id, key)
     }
 
-    /// A direct URL to redirect to instead of proxying, when the backend has one.
     async fn redirect_url(&self, _space_id: &str, _key: &str) -> Result<Option<String>> {
         Ok(None)
     }
 }
 
-/// Every page of a listing.
 pub async fn list_all_files(
     store: &dyn BlobStore,
     space_id: &str,
@@ -223,7 +196,6 @@ pub async fn list_all_files(
     }
 }
 
-/// Delete every object under `prefix`; returns how many there were.
 pub async fn delete_prefix(store: &dyn BlobStore, space_id: &str, prefix: &str) -> Result<usize> {
     let mut removed = 0;
     let mut cursor = None;

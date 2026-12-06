@@ -1,20 +1,9 @@
-﻿//! The permission vocabulary and the helpers that work from a role alone.
-//! Port of `server/src/acl/permissions.ts`.
-//!
-//! Constants, role ordering and role definitions (default features). Nothing
-//! here takes a principal: `can_view(role)` and friends answer from a role string
-//! the *consumer* resolved, they never look anyone up. `needsDocumentFilter`
-//! (which reads a viewer) is a decision and is not ported.
-
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The synthetic group every caller belongs to, including unauthenticated ones.
-/// A grant to it is what makes a space or document publicly readable.
 pub const PUBLIC_GROUP: &str = "public";
 
-/// `acl.resource_type` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResourceType {
@@ -47,13 +36,11 @@ impl ResourceType {
         }
     }
 
-    /// `isResourceType`: `None` for anything that is not a known value.
     pub fn parse(value: &str) -> Option<ResourceType> {
         ResourceType::ALL.iter().copied().find(|t| t.as_str() == value)
     }
 }
 
-/// The grantable roles, as stored in `acl.permission`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Permission {
@@ -63,7 +50,6 @@ pub enum Permission {
 }
 
 impl Permission {
-    /// Weakest first (the order of `allPermissions`).
     pub const ALL: [Permission; 3] = [Permission::Viewer, Permission::Editor, Permission::Owner];
 
     pub fn as_str(self) -> &'static str {
@@ -74,12 +60,10 @@ impl Permission {
         }
     }
 
-    /// `isPermission`: the gate on role input from a request or a row.
     pub fn parse(value: &str) -> Option<Permission> {
         Permission::ALL.iter().copied().find(|p| p.as_str() == value)
     }
 
-    /// Rank in the hierarchy (`viewer` 1, `editor` 3, `owner` 5).
     pub fn level(self) -> i32 {
         match self {
             Permission::Viewer => 1,
@@ -89,7 +73,6 @@ impl Permission {
     }
 }
 
-/// Feature permissions that can be granted or denied independently of role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Feature {
@@ -116,22 +99,18 @@ impl Feature {
         }
     }
 
-    /// `isFeature`.
     pub fn parse(value: &str) -> Option<Feature> {
         Feature::ALL.iter().copied().find(|f| f.as_str() == value)
     }
 }
 
-/// Explicit per-feature grants/denies read from the ACL.
 pub type FeatureOverrides = HashMap<Feature, bool>;
 
-/// What credential an `acl` row carries; `NULL` on an ordinary grant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AclKind {
     Token,
     Link,
-    /// A bot's own grant on the space; it carries no secret, its job tokens are signed.
     Bot,
 }
 
@@ -145,29 +124,22 @@ impl AclKind {
     }
 }
 
-/// The ACL principal a bot channel's turns run as, `bot:<channelId>`.
 pub fn bot_principal(channel_id: &str) -> String {
     format!("bot:{channel_id}")
 }
 
-/// The channel a bot principal runs, or `None` for any other principal.
 pub fn channel_of_bot_principal(principal: &str) -> Option<&str> {
     principal.strip_prefix("bot:")
 }
 
-/// The author of an event posted to a chat session, e.g. `event:github`. Not an
-/// ACL principal: nothing is granted to it, it only names where a message came from.
 pub fn event_author(source: &str) -> String {
     format!("event:{source}")
 }
 
-/// The source an event author names, or `None` for any other author.
 pub fn source_of_event_author(author: &str) -> Option<&str> {
     author.strip_prefix("event:")
 }
 
-/// What an event source may be called: short, and safe in a name or a prompt
-/// (`EVENT_SOURCE_PATTERN`, `^[a-z0-9][a-z0-9_.-]{0,63}$`, case-insensitive).
 pub fn is_valid_event_source(source: &str) -> bool {
     let mut chars = source.chars();
     let Some(first) = chars.next() else {
@@ -178,12 +150,8 @@ pub fn is_valid_event_source(source: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
 }
 
-/// The `permission` value that records an explicit feature deny.
 pub const DENIED: &str = "denied";
 
-/// Canonical shape of a group name: `^[A-Za-z0-9_.:-]{1,64}$` (`GROUP_NAME_PATTERN`).
-/// Every write and read path enforces this to keep LIKE wildcards and
-/// JSON-breaking characters out of group ids.
 pub fn is_valid_group_name(name: &str) -> bool {
     let len = name.chars().count();
     (1..=64).contains(&len)
@@ -192,22 +160,18 @@ pub fn is_valid_group_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':' | '-'))
 }
 
-/// Rank of a permission. Unknown or absent ranks 0 so it never outranks a real grant.
 pub fn permission_level(permission: &str) -> i32 {
     Permission::parse(permission).map(Permission::level).unwrap_or(0)
 }
 
-/// The grantable roles, weakest first.
 pub fn all_permissions() -> Vec<Permission> {
     Permission::ALL.to_vec()
 }
 
-/// The grantable features.
 pub fn all_features() -> Vec<Feature> {
     Feature::ALL.to_vec()
 }
 
-/// The item whose role ranks highest; the first of equals. `None` when empty.
 pub fn strongest_grant<T>(
     items: impl IntoIterator<Item = T>,
     permission_of: impl Fn(&T) -> &str,
@@ -227,7 +191,6 @@ pub fn strongest_grant<T>(
     best
 }
 
-/// The weaker of two roles (`a` when they tie).
 pub fn weaker_permission<'a>(a: &'a str, b: &'a str) -> &'a str {
     if permission_level(a) <= permission_level(b) {
         a
@@ -236,7 +199,6 @@ pub fn weaker_permission<'a>(a: &'a str, b: &'a str) -> &'a str {
     }
 }
 
-/// The highest of these role names; anything that is not a role is ignored.
 pub fn highest_permission<'a>(
     permissions: impl IntoIterator<Item = &'a str>,
 ) -> Option<Permission> {
@@ -244,8 +206,6 @@ pub fn highest_permission<'a>(
     strongest_grant(roles, |role| role.as_str())
 }
 
-/// Permission names ranking at or above `min_permission`, for ACL queries
-/// filtering by level (weakest first).
 pub fn permissions_at_least(min_permission: &str) -> Vec<&'static str> {
     let min = permission_level(min_permission);
     Permission::ALL
@@ -255,13 +215,10 @@ pub fn permissions_at_least(min_permission: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Whether `user_permission` (a role name, possibly absent or not a role)
-/// ranks at least `required`.
 pub fn meets_permission_level(user_permission: Option<&str>, required: Permission) -> bool {
     permission_level(user_permission.unwrap_or("")) >= required.level()
 }
 
-/// Features a role implies when no explicit feature ACL entry exists.
 pub fn default_features(role: Permission) -> &'static [Feature] {
     match role {
         Permission::Owner => &[
@@ -275,8 +232,6 @@ pub fn default_features(role: Permission) -> &'static [Feature] {
     }
 }
 
-/// Whether a role has a feature. An entry in `overrides` wins over the role
-/// default, in both directions. No role (or an empty one) never has a feature.
 pub fn resolve_feature(
     role: Option<&str>,
     feature: Feature,
@@ -374,7 +329,6 @@ mod tests {
         overrides.insert(Feature::ViewAudit, false);
         assert!(resolve_feature(Some("viewer"), Feature::Comment, Some(&overrides)));
         assert!(!resolve_feature(Some("owner"), Feature::ViewAudit, Some(&overrides)));
-        // An override applies even to a role that is not a known one.
         assert!(resolve_feature(Some("custom"), Feature::Comment, Some(&overrides)));
         assert!(!resolve_feature(Some("custom"), Feature::ViewHistory, Some(&overrides)));
     }

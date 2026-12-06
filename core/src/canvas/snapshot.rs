@@ -1,7 +1,3 @@
-//! A canvas as snapshot JSON (`{ version, shapes, strokes }`), for consumers
-//! that read or write the document whole. Port of
-//! `server/src/db/space/canvasSnapshot.ts`.
-
 use serde_json::{json, Value};
 
 use crate::db::SpaceStore;
@@ -13,8 +9,6 @@ use crate::canvas::store::{canvas_working_set, read_all_canvas_objects, read_bas
 use crate::documents::stored_content::StoredDocumentContent;
 use crate::{Error, Result};
 
-/// Objects as the snapshot JSON, `{ "version": 1, "shapes": [..], "strokes": [..] }`;
-/// the extensions' state object is not part of it.
 pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
     let mut shapes: Vec<Value> = Vec::new();
     let mut strokes: Vec<Value> = Vec::new();
@@ -36,20 +30,17 @@ pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
     Ok(json!({ "version": 1, "shapes": shapes, "strokes": strokes }))
 }
 
-/// Every live object of the canvas, as merged now, pending records included.
 pub(crate) async fn read_canvas_snapshot(s: &SpaceStore, document_id: &str) -> Result<Value> {
     let ws = canvas_working_set(s, document_id).await?;
     let objects = read_all_canvas_objects(&ws).await?;
     objects_to_snapshot(&objects)
 }
 
-/// A revision's canvas: its base alone.
 pub async fn read_base_snapshot(s: &SpaceStore, base_key: &str) -> Result<Value> {
     let objects = read_base_objects(s, base_key).await?;
     objects_to_snapshot(&objects)
 }
 
-/// Snapshot JSON text as a value with (optional) `shapes` and `strokes`; blank is `{}`.
 pub fn parse_canvas_snapshot(content: &str) -> Result<Value> {
     if content.trim().is_empty() {
         return Ok(Value::Object(serde_json::Map::new()));
@@ -63,7 +54,6 @@ pub fn parse_canvas_snapshot(content: &str) -> Result<Value> {
     }
 }
 
-/// A new canvas's content: snapshot JSON written as its first base.
 pub async fn store_canvas_content(
     s: &SpaceStore,
     document_id: &str,

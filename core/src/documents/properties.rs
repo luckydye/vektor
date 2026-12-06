@@ -1,16 +1,3 @@
-//! Document property model: keys, stored values, patches and trigger specs.
-//! Port of `server/src/documents/properties.ts`.
-//!
-//! Deviations from the TS, all driver/runtime artifacts:
-//! * `DocumentProperties` is a `serde_json::Map` (insertion ordered, like a JS
-//!   object, and the wire shape of `document.properties`).
-//! * Property patches are `serde_json::Map<String, Value>` as well: `null` deletes,
-//!   `{ "value": .., "type": .. }` is a wrapped value, anything else is a bare value.
-//! * `InvalidDocumentPropertyPatchError` / `ReservedDocumentPropertyKeyError` are
-//!   both `Error::Invalid`.
-//! * Date parsing ([`crate::time::parse_iso_ms`]) understands ISO-8601 forms only; a date-time
-//!   without an offset is read as UTC instead of local time.
-
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -37,7 +24,6 @@ impl DocumentPropertyValue {
         }
     }
 
-    /// A string or an array of strings; anything else is not a property value.
     pub fn from_json(value: &Value) -> Option<DocumentPropertyValue> {
         match value {
             Value::String(text) => Some(DocumentPropertyValue::Text(text.clone())),
@@ -51,7 +37,6 @@ impl DocumentPropertyValue {
 
 pub type DocumentProperties = Map<String, Value>;
 
-/// A patch: key -> `null` (delete), bare value, or `{ value, type }`.
 pub type DocumentPropertyPatch = Map<String, Value>;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -62,7 +47,6 @@ pub enum DocumentPropertyPatchOperation {
     Update {
         key: String,
         value: DocumentPropertyValue,
-        /// `None` is "type not named" (keeps the stored one); `Some(None)` clears it.
         property_type: Option<Option<String>>,
     },
 }
@@ -76,9 +60,6 @@ impl DocumentPropertyPatchOperation {
     }
 }
 
-/// The identity two property keys are compared by.
-///
-/// Keys starting with `_` are internal and keep their exact spelling.
 pub fn canonical_property_key(key: &str) -> String {
     let trimmed = key.trim();
     if trimmed.starts_with('_') {
@@ -88,7 +69,6 @@ pub fn canonical_property_key(key: &str) -> String {
     }
 }
 
-/// Keys the app itself reads by a fixed spelling.
 pub const APP_OWNED_PROPERTY_KEYS: [&str; 8] = [
     "title",
     "category",
@@ -100,8 +80,6 @@ pub const APP_OWNED_PROPERTY_KEYS: [&str; 8] = [
     "pinnedOrder",
 ];
 
-/// The key a write stores a property under: an app-owned key folds onto its
-/// fixed spelling, a user key keeps the spelling of the write that named it.
 pub fn stored_property_key(key: &str) -> String {
     let trimmed = key.trim();
     let canonical = canonical_property_key(trimmed);
@@ -131,14 +109,12 @@ pub fn is_hidden_document_property_key(key: &str) -> bool {
     HIDDEN_DOCUMENT_PROPERTY_KEYS.contains(&key.to_lowercase().as_str()) || key.starts_with('_')
 }
 
-/// Property keys a document may never be given (exact spelling).
 pub const RESERVED_DOCUMENT_PROPERTY_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
 
 pub fn is_reserved_document_property_key(key: &str) -> bool {
     RESERVED_DOCUMENT_PROPERTY_KEYS.contains(&key)
 }
 
-/// Guard every property *write* (not deletes).
 pub fn assert_writable_document_property_key(key: &str) -> Result<()> {
     if is_reserved_document_property_key(key) {
         return Err(Error::invalid(format!(
@@ -149,7 +125,6 @@ pub fn assert_writable_document_property_key(key: &str) -> Result<()> {
 }
 
 pub fn parse_stored_property_value(value: &str) -> DocumentPropertyValue {
-    // Only an array is unpacked, so anything else skips the parse.
     if !value.starts_with('[') {
         return DocumentPropertyValue::Text(value.to_owned());
     }
@@ -159,8 +134,6 @@ pub fn parse_stored_property_value(value: &str) -> DocumentPropertyValue {
     DocumentPropertyValue::Text(value.to_owned())
 }
 
-/// Serialize a bare patch value for storage: arrays as a JSON array of strings,
-/// `null` as the empty string, everything else as its string form.
 pub fn serialize_property_value(value: &Value) -> String {
     match value {
         Value::Array(items) => {
@@ -172,8 +145,6 @@ pub fn serialize_property_value(value: &Value) -> String {
     }
 }
 
-/// Validate and normalize a complete property patch before persistence starts.
-/// Reserved keys remain deletable so old poisoned rows can be cleaned up.
 pub fn normalize_document_property_patch(
     patch: &DocumentPropertyPatch,
 ) -> Result<Vec<DocumentPropertyPatchOperation>> {
@@ -225,8 +196,6 @@ pub fn normalize_document_property_patch(
             DocumentPropertyValue::Text(wire::value_to_string(&raw_value))
         };
 
-        // A stored date is read back by serializers that construct a date from
-        // it, so an unparseable one is a persistent failure for every consumer.
         if matches!(&property_type, Some(Some(t)) if t == "date") {
             let items: Vec<&String> = match &value {
                 DocumentPropertyValue::Text(text) => vec![text],
@@ -244,7 +213,6 @@ pub fn normalize_document_property_patch(
         operations.push(DocumentPropertyPatchOperation::Update { key, value, property_type });
     }
 
-    // Last write wins per canonical key; the first occurrence keeps its position.
     let mut positions: HashMap<String, usize> = HashMap::new();
     let mut deduped: Vec<DocumentPropertyPatchOperation> = Vec::new();
     for operation in operations {
@@ -260,15 +228,11 @@ pub fn normalize_document_property_patch(
     Ok(deduped)
 }
 
-/// The property type of a trigger: a stored JSON [`TriggerSpec`] that starts a
-/// workflow once its time has come. An empty value is a trigger not yet armed.
 pub const TRIGGER_PROPERTY_TYPE: &str = "trigger";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TriggerWhen {
-    /// A fixed instant, as the date string it was written with.
     At(String),
-    /// Follows a date property of the same document.
     From { from: String, offset_minutes: f64 },
 }
 
@@ -279,8 +243,6 @@ pub struct TriggerSpec {
 }
 
 impl TriggerSpec {
-    /// The spec as the JSON object that is stored (`{workflow, at}` or
-    /// `{workflow, from, offsetMinutes}`).
     pub fn to_json(&self) -> Value {
         let mut object = Map::new();
         object.insert("workflow".to_owned(), Value::String(self.workflow.clone()));
@@ -346,7 +308,6 @@ pub fn parse_trigger_spec(key: &str, value: &DocumentPropertyValue) -> Result<Tr
     })
 }
 
-/// Store a trigger's value, given as a spec object or its JSON; refuses a malformed spec.
 pub fn serialize_trigger_value(key: &str, value: &Value) -> Result<String> {
     let stored = match value {
         Value::Object(_) | Value::Array(_) => serde_json::to_string(value)?,
@@ -358,8 +319,6 @@ pub fn serialize_trigger_value(key: &str, value: &Value) -> Result<String> {
     Ok(stored)
 }
 
-/// One value out of a document's properties: the exact key, else any key with the
-/// same canonical form.
 pub fn read_document_property(
     properties: &DocumentProperties,
     key: &str,
@@ -367,7 +326,6 @@ pub fn read_document_property(
     read_document_property_json(properties, key).and_then(DocumentPropertyValue::from_json)
 }
 
-/// [`read_document_property`] as the JSON value it is held as.
 pub fn read_document_property_json<'a>(
     properties: &'a DocumentProperties,
     key: &str,
@@ -382,7 +340,6 @@ pub fn read_document_property_json<'a>(
         .map(|(_, value)| value)
 }
 
-/// Build a document's properties from its stored `(key, value)` rows. Later rows win.
 pub fn to_document_properties<'a>(
     rows: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> DocumentProperties {
@@ -393,7 +350,6 @@ pub fn to_document_properties<'a>(
     properties
 }
 
-/// [`to_document_properties`] for many documents, from `(document_id, key, value)` rows.
 pub fn to_document_properties_by_document<'a>(
     rows: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
 ) -> HashMap<String, DocumentProperties> {
@@ -414,12 +370,10 @@ pub fn property_value_to_text(value: &DocumentPropertyValue) -> String {
     }
 }
 
-/// The text of a value as stored in a `property` row.
 pub fn stored_value_to_text(value: &str) -> String {
     property_value_to_text(&parse_stored_property_value(value))
 }
 
-/// The text of a property held as JSON: lists joined by `", "`, `null` empty.
 pub fn json_property_text(value: &Value) -> String {
     match DocumentPropertyValue::from_json(value) {
         Some(value) => property_value_to_text(&value),
@@ -452,10 +406,6 @@ pub fn property_value_includes(value: Option<&DocumentPropertyValue>, expected: 
     }
 }
 
-// ---------------------------------------------------------------------------
-// Property shapes used by the property UI
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PropertyType {
@@ -468,7 +418,6 @@ pub enum PropertyType {
     Trigger,
 }
 
-/// A single property on a document, as edited in the property UI.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Property {
     pub id: String,
@@ -479,7 +428,6 @@ pub struct Property {
     pub value: Option<DocumentPropertyValue>,
 }
 
-/// A property key known space-wide. Its values are listed per key on demand.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SpaceProperty {
     pub name: String,
@@ -487,7 +435,6 @@ pub struct SpaceProperty {
     pub property_type: Option<String>,
 }
 
-/// One stored spelling of a property key, with how many rows use it.
 #[derive(Debug, Clone)]
 pub struct StoredPropertyKeyRow {
     pub key: String,
@@ -495,8 +442,6 @@ pub struct StoredPropertyKeyRow {
     pub count: i64,
 }
 
-/// Fold stored key spellings into one entry per canonical key, named by the
-/// spelling most rows use.
 pub fn aggregate_stored_properties(rows: &[StoredPropertyKeyRow]) -> Vec<SpaceProperty> {
     struct Entry {
         spellings: Vec<(String, i64)>,

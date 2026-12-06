@@ -1,10 +1,3 @@
-//! Starting a workflow run. Port of the data half of `server/src/jobs/workflowRuns.ts`.
-//!
-//! The TS also executes the script in the background (`executeWorkflowScript`, the
-//! VM). That is not part of this crate: [`start_workflow_run`] validates the
-//! document, creates the run and returns the code, and the caller launches the
-//! executor with it (fire and forget, errors recorded on the run).
-
 use serde_json::{Map, Value};
 
 use super::run_store::create_run;
@@ -19,14 +12,10 @@ pub struct StartWorkflowRunOptions {
     pub initiated_by_user_id: Option<String>,
     pub source_extension_id: Option<String>,
     pub runtime_inputs: Option<Map<String, Value>>,
-    /// Prior run's step cache to resume from; matching steps replay instead of re-running.
-    /// Not used here: it is for the executor (see [`StartedWorkflowRun`]).
     pub seed_cache: Option<WorkflowStepCache>,
-    /// The runner to run on; see `JobRunContext.runner`. For the executor.
     pub runner: Option<String>,
 }
 
-/// A created run and what the executor needs to run it.
 #[derive(Debug, Clone)]
 pub struct StartedWorkflowRun {
     pub run_id: String,
@@ -34,11 +23,6 @@ pub struct StartedWorkflowRun {
     pub options: StartWorkflowRunOptions,
 }
 
-/// Creates a workflow run and returns its id with the script to execute.
-///
-/// `live_content` is the draft held by the collaborative room, if one is open
-/// (`getLiveDocumentContent`); workflows always run the current draft, not a
-/// published version. Errors: document missing, not a workflow, or an empty script.
 pub(crate) async fn start_workflow_run(
     s: &SpaceStore,
     document_id: &str,

@@ -1,9 +1,3 @@
-﻿//! Port of `server/src/documents/schema/render.ts`.
-//!
-//! Document tree -> HTML, driven by the same table as the parser. Output is
-//! deliberately one top-level block per line: the line structure is part of the
-//! stored format.
-
 use super::element::{escape_html, escape_html_text, is_void_tag, parse_style, style_set, AttrsElement};
 use super::specs::{
     attr_default, html_get, html_set, html_val, mark_spec, matches, node_spec, render_attr,
@@ -12,7 +6,6 @@ use super::specs::{
 use serde_json::Value;
 use std::collections::HashSet;
 
-/// Serializes a whole document, one top-level block per line.
 pub fn doc_to_html(doc: &DocNode) -> String {
     let blocks = match &doc.content {
         Some(blocks) if !blocks.is_empty() => blocks,
@@ -22,7 +15,6 @@ pub fn doc_to_html(doc: &DocNode) -> String {
     parts.join("\n")
 }
 
-/// Serializes a single node, marks included.
 pub fn node_to_html(node: &DocNode) -> String {
     render_children(std::slice::from_ref(node))
 }
@@ -35,7 +27,6 @@ fn defaults_of(spec: &Spec) -> Attrs {
     attrs
 }
 
-/// `{ ...defaults, ...own }` with JS key-order semantics.
 fn merged_attrs(spec: &Spec, own: &Option<Attrs>) -> Attrs {
     let mut attrs = defaults_of(spec);
     if let Some(own) = own {
@@ -79,13 +70,6 @@ fn render_child(child: &RenderChild, content: &[DocNode]) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Marks
-// ---------------------------------------------------------------------------
-
-/// Renders a run of children, opening and closing mark elements the way
-/// ProseMirror's `DOMSerializer` does: a mark shared by neighbouring nodes
-/// stays open across them.
 fn render_children(children: &[DocNode]) -> String {
     let mut out = String::new();
     let mut open: Vec<DocMark> = Vec::new();
@@ -128,9 +112,6 @@ fn mark_tree(mark: &DocMark) -> Option<RenderTree> {
     Some(render_spec(spec, &attrs, &html, None))
 }
 
-/// Whether a mark would still be recognised after a round trip through HTML.
-/// A text style with no colour renders as a bare `<span>`, a comment anchor
-/// without an id or a link without an href likewise; the normalizer drops them.
 pub fn mark_survives_serialization(mark: &DocMark) -> bool {
     let spec = match mark_spec(&mark.ty) {
         Some(spec) if !spec.matchers.is_empty() => spec,
@@ -169,11 +150,6 @@ fn same_mark(a: &DocMark, b: &DocMark) -> bool {
     a.ty == b.ty && mark_attrs_json(a) == mark_attrs_json(b)
 }
 
-// ---------------------------------------------------------------------------
-// Attributes
-// ---------------------------------------------------------------------------
-
-/// Attribute values -> HTML attributes, in declaration order.
 fn render_attrs(spec: &Spec, attrs: &Attrs) -> HtmlAttrs {
     let mut html: HtmlAttrs = Vec::new();
     let null = Value::Null;
@@ -201,8 +177,6 @@ fn declaration_string(declarations: &[(String, String)]) -> String {
     parts.join("; ")
 }
 
-/// Merges attribute sets the way TipTap's `mergeAttributes` does: `class` and
-/// `style` accumulate, everything else is replaced.
 pub fn merge_html_attrs(sets: &[&HtmlAttrs]) -> HtmlAttrs {
     let mut merged: HtmlAttrs = Vec::new();
     for set in sets {
@@ -263,7 +237,6 @@ fn render_attribute_string(attrs: &HtmlAttrs) -> String {
             if declarations.is_empty() {
                 continue;
             }
-            // A browser's style serializer terminates the last declaration too.
             out.push_str(&format!(
                 " style=\"{}\"",
                 escape_html(&format!("{};", declaration_string(&declarations)))
@@ -275,7 +248,6 @@ fn render_attribute_string(attrs: &HtmlAttrs) -> String {
     out
 }
 
-// Keep `html_val` linked for callers building trees from values.
 #[allow(dead_code)]
 fn _link(v: &Value) -> HtmlVal {
     html_val(v)

@@ -1,9 +1,3 @@
-//! Compaction, collection of superseded objects, and retention. Compaction is
-//! single-writer per series and never deletes inline.
-//! Port of `server/src/series/maintenance.ts`.
-//!
-//! `seriesMaintenanceWork` is `crate::platform::space_work::SeriesMaintenanceWork`.
-
 use std::collections::HashSet;
 use std::future::Future;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -28,10 +22,8 @@ use crate::series::store::{
 use crate::{Error, Result};
 
 const PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
-/// Windows one prune pass may delete per series; the rest wait for the next.
 const PRUNE_WINDOWS_PER_PASS: i64 = 1000;
 
-/// When this process last pruned the space (live state).
 #[derive(Default)]
 struct LastPrune(AtomicI64);
 
@@ -39,7 +31,6 @@ fn last_prune_for(store: &SpaceStore) -> i64 {
     store.state().live::<LastPrune>().0.load(Ordering::SeqCst)
 }
 
-/// Run `work` under the series' compaction claim; `false` when someone else holds it.
 async fn with_claim<F, Fut>(store: &SpaceStore, series_id: &str, work: F) -> Result<bool>
 where
     F: FnOnce(i64) -> Fut,
@@ -56,8 +47,6 @@ where
     Ok(true)
 }
 
-/// Fold the window's live objects into one new chunk. The watermark only moves
-/// forward, so a segment that lands behind an earlier chunk still gets a new key.
 pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) -> Result<bool> {
     with_claim(store, &row.id, |claimed_at| async move {
         let absorbed = dirty_segment_count(store, &row.id, window).await?;
@@ -78,7 +67,6 @@ pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
         }
         points.sort_by(compare_points);
 
-        // Names of collected segments are dropped: a name matters only while listed.
         let listed_names: HashSet<String> = listed.iter().map(|key| object_name(key)).collect();
         let mut subsumes: Vec<String> = Vec::new();
         if let Some((_, header)) = &resolved.chunk {
@@ -99,7 +87,6 @@ pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
             .map(|key| object_stamp(&object_name(key)))
             .fold(previous + 1, i64::max);
 
-        // Past this, the claim may expire before the write's deadline does.
         if store.now_ms() - claimed_at > SERIES_CLAIM_TTL_MS - SERIES_WRITE_DEADLINE_MS {
             return Err(Error::other("Series compaction ran out of claim before writing"));
         }
@@ -142,8 +129,6 @@ pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
     .await
 }
 
-/// Delete what the newest chunk past its grace superseded: older chunks and the
-/// segments it names. A newer chunk defers only its own share of the work.
 pub async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) -> Result<bool> {
     with_claim(store, &row.id, |_claimed_at| async move {
         let keys = list_window(store, &row.id, window, true).await?;
@@ -175,15 +160,12 @@ pub async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
     .await
 }
 
-/// Delete windows past retention, oldest first, and move where pruning starts.
 pub async fn prune_series(store: &SpaceStore, row: &SeriesRow) -> Result<()> {
     let now = store.now_ms();
     let (retention_days, oldest_window) = match (row.retention_days, row.oldest_window) {
         (Some(days), Some(oldest)) => (days, oldest),
         _ => return Ok(()),
     };
-    // A retention change waits out the margin, so an append bounded by the old
-    // value cannot land in a window being pruned under the new one.
     if row.updated_at > now - SERIES_SETTLE_MS {
         return Ok(());
     }
@@ -206,7 +188,6 @@ pub async fn prune_series(store: &SpaceStore, row: &SeriesRow) -> Result<()> {
     advance_oldest_window(store, &row.id, window).await
 }
 
-/// When the window may be compacted, in ms, or `None` while it has nothing to compact.
 pub fn compactable_at(row: &SeriesRow, window: i64, segments: i64, now_ms: i64) -> Option<i64> {
     if segments <= 0 {
         return None;
@@ -217,9 +198,6 @@ pub fn compactable_at(row: &SeriesRow, window: i64, segments: i64, now_ms: i64) 
     Some(window + window_ms(row) + SERIES_SETTLE_MS)
 }
 
-/// One maintenance pass over a space: compact, collect, and hourly prune.
-/// Failures of one window or series are logged
-/// and do not stop the pass.
 pub async fn maintain_space_series(store: &SpaceStore) -> Result<()> {
     let now = store.now_ms();
     for dirty in list_dirty_windows(store).await? {
@@ -262,8 +240,6 @@ pub async fn maintain_space_series(store: &SpaceStore) -> Result<()> {
     Ok(())
 }
 
-/// When a dirty window can next be collected or compacted, or the space's series
-/// are next pruned (ms); `None` when there is nothing to do.
 pub async fn next_series_maintenance_at(store: &SpaceStore) -> Result<Option<i64>> {
     let now = store.now_ms();
     let mut times: Vec<i64> = Vec::new();

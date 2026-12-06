@@ -1,7 +1,3 @@
-//! Searchable text from uploaded files. Port of `server/src/files/extractText.ts`,
-//! including the XLSX reader it calls (`xlsxToText` in `server/src/utils/xlsx.ts`)
-//! and the bounded unzip of `server/src/utils/zip.ts`.
-
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
@@ -9,7 +5,6 @@ use regex::Captures;
 
 use crate::wire;
 use crate::time;
-
 
 const MAX_TEXT_UNITS: usize = 512_000;
 
@@ -28,10 +23,8 @@ const DOCX_MIME: &str = "application/vnd.openxmlformats-officedocument.wordproce
 const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const PPTX_MIME: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
-/// Ceiling for archives nobody has vouched for (`DEFAULT_MAX_UNZIPPED_BYTES`).
 const MAX_UNZIPPED_BYTES: u64 = 64 * 1024 * 1024;
 
-/// `new TextDecoder().decode(bytes)`: lossy UTF-8, a leading BOM dropped.
 fn decode_utf8(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     match text.strip_prefix('\u{feff}') {
@@ -43,8 +36,6 @@ fn decode_utf8(bytes: &[u8]) -> String {
 use crate::search::text::strip_tags as strip_xml_tags;
 use crate::static_regex as re;
 
-/// Every entry of a ZIP by name, in archive order, refusing archives that
-/// inflate past [`MAX_UNZIPPED_BYTES`].
 fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut total: u64 = 0;
@@ -61,8 +52,6 @@ fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         }
         let name = entry.name().to_owned();
         let mut data: Vec<u8> = Vec::new();
-        // Bounded by the declared size, so a header understating the real size
-        // truncates its entry instead of escaping the limit.
         (&mut entry).take(size).read_to_end(&mut data).map_err(|e| e.to_string())?;
         files.push((name, data));
     }
@@ -73,7 +62,6 @@ fn find_file<'a>(files: &'a [(String, Vec<u8>)], path: &str) -> Option<&'a Vec<u
     files.iter().find(|(name, _)| name == path).map(|(_, data)| data)
 }
 
-/// Extract plain text from a DOCX file buffer.
 fn extract_docx_text(buffer: &[u8]) -> String {
     let files = match unzip(buffer) {
         Ok(files) => files,
@@ -84,7 +72,6 @@ fn extract_docx_text(buffer: &[u8]) -> String {
         None => return String::new(),
     };
     let xml = decode_utf8(xml_bytes);
-    // Preserve paragraph breaks, then strip tags
     let with_breaks = re!(r"<w:p[ >]").replace_all(&xml, "\n<w:p ").into_owned();
     let with_breaks = re!(r"<w:p/>").replace_all(&with_breaks, "\n").into_owned();
     strip_xml_tags(&with_breaks)
@@ -109,8 +96,6 @@ fn extract_pptx_text(buffer: &[u8]) -> String {
     slide_texts.join("\n")
 }
 
-/// Extract searchable text from a file buffer. `None` for file types where
-/// extraction is not supported (images, video, etc.).
 pub fn extract_file_text_from_buffer(
     buffer: &[u8],
     original_name: &str,
@@ -136,17 +121,9 @@ pub fn extract_file_text_from_buffer(
     None
 }
 
-// ---------------------------------------------------------------------------
-// Dates (shared with `jobs::run_store`)
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// XLSX reading
-// ---------------------------------------------------------------------------
-
 const BUILTIN_DATE_FORMAT_IDS: &[i64] = &[14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47];
-const XLSX_EPOCH_1900: i64 = -2_209_161_600_000; // Date.UTC(1899, 11, 30)
-const XLSX_EPOCH_1904: i64 = -2_082_844_800_000; // Date.UTC(1904, 0, 1)
+const XLSX_EPOCH_1900: i64 = -2_209_161_600_000;
+const XLSX_EPOCH_1904: i64 = -2_082_844_800_000;
 
 #[derive(Debug, Clone, PartialEq)]
 enum XlsxValue {
@@ -154,7 +131,6 @@ enum XlsxValue {
     Str(String),
     Num(f64),
     Bool(bool),
-    /// UTC milliseconds.
     Date(i64),
 }
 
@@ -166,15 +142,12 @@ impl XlsxValue {
 
 struct Workbook {
     files: Vec<(String, Vec<u8>)>,
-    /// Sheet name in tab order and worksheet part path.
     sheets: Vec<(String, String)>,
     strings: Vec<String>,
-    /// Style index: whether it encodes a date or time.
     date_styles: Vec<bool>,
     date1904: bool,
 }
 
-/// Reverses XML escaping plus the `_xHHHH_` escapes Excel writes for control chars.
 fn decode_xml(value: &str) -> String {
     let code_point = |n: u32| -> String {
         char::from_u32(n).map(|c| c.to_string()).unwrap_or_else(|| "\u{fffd}".to_owned())
@@ -198,7 +171,6 @@ fn decode_xml(value: &str) -> String {
         .into_owned()
 }
 
-/// Attributes of a single start tag, given the text between the name and `>`.
 fn attributes(tag_body: &str) -> HashMap<String, String> {
     let mut attrs = HashMap::new();
     for caps in re!(r#"([\w:.-]+)\s*=\s*"([^"]*)""#).captures_iter(tag_body) {
@@ -207,7 +179,6 @@ fn attributes(tag_body: &str) -> HashMap<String, String> {
     attrs
 }
 
-/// `0 -> A`-style column letters to a zero-based index; `None` for a ref we cannot read.
 fn column_index(reference: Option<&str>) -> Option<usize> {
     let reference = reference?;
     let letters: String = reference.chars().take_while(|c| c.is_ascii_uppercase()).collect();
@@ -225,7 +196,6 @@ fn part_text(files: &[(String, Vec<u8>)], path: &str) -> Option<String> {
     find_file(files, path).map(|bytes| decode_utf8(bytes))
 }
 
-/// Resolves a relationship target against the part that declared it.
 fn resolve_target(target: &str, base_dir: &str) -> String {
     if let Some(rest) = target.strip_prefix('/') {
         return rest.to_owned();
@@ -245,7 +215,6 @@ fn resolve_target(target: &str, base_dir: &str) -> String {
     stack.join("/")
 }
 
-/// Concatenates the `<t>` runs of a shared or inline string, minus phonetics.
 fn rich_text(inner: &str) -> String {
     let without_phonetics = re!(r"<rPh\b[\s\S]*?</rPh>").replace_all(inner, "").into_owned();
     let mut text = String::new();
@@ -268,7 +237,6 @@ fn parse_shared_strings(xml: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// Drops the parts of a format code that are literal text, leaving placeholders.
 fn format_placeholders(code: &str) -> String {
     let s = re!(r"\[[^\]]*\]").replace_all(code, "").into_owned();
     let s = re!(r#""[^"]*""#).replace_all(&s, "").into_owned();
@@ -334,7 +302,6 @@ fn parse_workbook(bytes: &[u8]) -> Result<Workbook, String> {
         let rel_id = attrs.get("r:id").or_else(|| attrs.get("id"));
         let number = sheets.len() + 1;
         let name = attrs.get("name").cloned().unwrap_or_else(|| format!("Sheet{number}"));
-        // Workbooks written without rels still follow the conventional layout.
         let path = rel_id
             .and_then(|id| rels.get(id))
             .filter(|p| !p.is_empty())
@@ -349,8 +316,6 @@ fn parse_workbook(bytes: &[u8]) -> Result<Workbook, String> {
     Ok(Workbook { files, sheets, strings, date_styles, date1904 })
 }
 
-/// Excel serial to UTC milliseconds. Serials below 61 are shifted by a day
-/// because the 1900 system pretends 1900-02-29 existed.
 fn serial_to_ms(serial: f64, date1904: bool) -> Option<i64> {
     let epoch = if date1904 {
         XLSX_EPOCH_1904
@@ -360,7 +325,6 @@ fn serial_to_ms(serial: f64, date1904: bool) -> Option<i64> {
         XLSX_EPOCH_1900 + time::DAY_MS
     };
     let ms = (epoch as f64 + serial * time::DAY_MS as f64 + 0.5).floor();
-    // `Date` holds +-8.64e15 ms; beyond that `toISOString` throws.
     if ms.is_finite() && ms.abs() <= 8.64e15 {
         Some(ms as i64)
     } else {
@@ -387,7 +351,6 @@ fn read_cell(attrs: &HashMap<String, String>, body: &str, workbook: &Workbook) -
         "inlineStr" => return XlsxValue::Str(rich_text(body)),
         "str" => return XlsxValue::Str(decode_xml(text.as_deref().unwrap_or(""))),
         "b" => return XlsxValue::Bool(text.as_deref() == Some("1")),
-        // Error cells (#REF!, #N/A) carry no value we can hand to a consumer.
         "e" => return XlsxValue::Null,
         "d" => {
             let raw = text.unwrap_or_default();
@@ -420,8 +383,6 @@ fn read_cell(attrs: &HashMap<String, String>, body: &str, workbook: &Workbook) -
     XlsxValue::Num(value)
 }
 
-/// Rows of one worksheet with cell dates on and blank rows dropped, padded to
-/// the widest row.
 fn read_sheet_rows(xml: &str, workbook: &Workbook) -> Vec<Vec<XlsxValue>> {
     let sheet_data = re!(r"<sheetData\b[^>]*>([\s\S]*?)</sheetData>")
         .captures(xml)
@@ -459,7 +420,6 @@ fn read_sheet_rows(xml: &str, workbook: &Workbook) -> Vec<Vec<XlsxValue>> {
             let column =
                 column_index(attrs.get("r").map(|r| r.as_str())).unwrap_or(next_column);
             next_column = column + 1;
-            // Cells are sparse in the file; the gaps become nulls.
             if cells.len() <= column {
                 cells.resize(column + 1, XlsxValue::Null);
             }
@@ -482,9 +442,6 @@ fn read_sheet_rows(xml: &str, workbook: &Workbook) -> Vec<Vec<XlsxValue>> {
     rows
 }
 
-/// Flatten every sheet to plain text, for indexing and search. Cells are
-/// tab-separated, rows newline-separated, sheets separated by a blank line.
-/// Errors where the TS throws (not an XLSX, unreadable ZIP).
 pub fn xlsx_to_text(bytes: &[u8]) -> Result<String, String> {
     let workbook = parse_workbook(bytes)?;
     let mut sheets: Vec<String> = Vec::new();

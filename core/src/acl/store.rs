@@ -1,38 +1,3 @@
-//! The `acl` table: grants and credentials, and the reads a consumer needs to
-//! decide access. Port of `server/src/acl/store.ts` (data side only).
-//!
-//! # Data vs decision
-//!
-//! The TS store both reads grants and decides ("does this user hold X on this
-//! document", "which resources may this identity reach", "what may a token's
-//! issuer still do"). This crate never decides, so those procedures
-//! (`hasPermission`, `hasFeature`, `hasAnyResourceScopedAccess`'s issuer cap,
-//! `listAccessibleResources`, `filterReadableResources`, `issuerRole`,
-//! `capRowsToIssuer`, `getPermission`'s strongest-grant resolution) are not
-//! ported. Each one is expressed as the queries it is built from:
-//!
-//! * [`list_live_grants`]: the live grants a user and its groups hold on given
-//!   resources of one type (`readPermission`, `getBestPermissionForResourceIds`);
-//! * [`list_document_grant_chain`]: direct, tree (ancestors), category and space
-//!   grants that reach a document (`readDocumentPermission`). `hasPermission`
-//!   on a document first resolves the space grant ([`list_live_grants_on`] for
-//!   the space) and skips the chain when that role already suffices: a narrower
-//!   grant can only add to it;
-//! * [`token_issuer_id`]: the user a token acts for, so the consumer can resolve
-//!   the issuer's own grants and cap the token (`tokenIssuer`);
-//! * [`list_live_feature_grants`], [`list_grant_levels`], [`find_resource_scoped_grant`],
-//!   [`document_parent_map`], [`get_document_ids_for_category_roots`],
-//!   [`get_document_descendant_ids`]: the inputs of `hasFeature`,
-//!   `resolveAccessibleResources` and `resolveReadableResources`;
-//! * the pure ranking helpers in `crate::acl::permissions` (`strongest_grant`,
-//!   `weaker_permission`, `permissions_at_least`, ...) and [`best_acl_entry`].
-//!
-//! Writes ([`grant_permission`], [`revoke_permission`], [`revoke_all_user_grants`],
-//! the feature writers) are unconditional; they record `actor_user_id` as audit
-//! data only. There is no request-scoped cache (the TS `forgetPermissions`).
-//!
-//! `AclEntry.created_at`/`updated_at` are Unix seconds.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
@@ -45,12 +10,8 @@ use super::permissions::{
 use crate::db::{placeholders, IntoValue, Params, Row, SpaceStore};
 use crate::{Error, Result};
 
-/// Appended to a `WHERE` (with one parameter, `time::now_secs()`): a revoked or expired
-/// grant keeps its row but stops authorizing, so every authorizing read carries it.
 pub const LIVE_SQL: &str = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)";
 
-/// A full `acl` row, credential columns included. The `secret` (an access
-/// token's SHA-256, or a share link's Argon2id verifier) is never serialized.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AclRow {
@@ -93,8 +54,6 @@ impl AclRow {
         })
     }
 
-    /// The row as every caller outside the store sees it (`toAclEntry`): empty
-    /// ids read as absent and the credential columns are dropped.
     pub fn to_entry(&self) -> AclEntry {
         AclEntry {
             resource_type: self.resource_type.clone(),
@@ -109,8 +68,6 @@ impl AclRow {
     }
 }
 
-/// One grant. `kind` says which credential the row carries (`token`, `link`),
-/// `None` on an ordinary grant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AclEntry {
@@ -126,13 +83,10 @@ pub struct AclEntry {
     pub kind: Option<String>,
 }
 
-/// Who a grant is written for: a user or a group, never both. Both unset names
-/// every grantee on the resource, which only a revoke may ask for.
 #[derive(Debug, Clone, Default)]
 pub struct AclGrantee {
     pub user_id: Option<String>,
     pub group_id: Option<String>,
-    /// The audit trail's display name for `user_id`.
     pub target_name: Option<String>,
 }
 
@@ -168,10 +122,6 @@ fn push_all(params: &mut Params, values: &[String]) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Audit trail
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AclEvent {
     #[default]
@@ -188,7 +138,6 @@ impl AclEvent {
     }
 }
 
-/// What [`log_acl_change`] records for a permission change.
 #[derive(Debug, Clone, Default)]
 pub struct AclChangeLog {
     pub event: AclEvent,
@@ -199,9 +148,7 @@ pub struct AclChangeLog {
     pub permission: Option<String>,
     pub previous_permission: Option<String>,
     pub actor_user_id: Option<String>,
-    /// The row's kind when the grant carries a credential.
     pub kind: Option<String>,
-    /// Display name for `user_id`; ignored for a credential.
     pub target_name: Option<String>,
 }
 
@@ -219,7 +166,6 @@ impl AclChangeLog {
         }
     }
 
-    /// The human message stored on the audit entry.
     pub fn message(&self) -> String {
         let target_name = self.effective_target_name();
         let target = if self.kind.is_some() {
@@ -267,12 +213,6 @@ impl AclChangeLog {
     }
 }
 
-/// Write an `acl_grant` / `acl_revoke` entry for a permission change.
-///
-/// Document-scoped changes are logged against the document so they show up in
-/// that document's activity; everything else (space membership, categories,
-/// feature overrides) is logged against the space. Public because access tokens
-/// and share links write their own `acl` rows and still land in the same trail.
 pub async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()> {
     let doc_id =
         if change.is_document_scoped() { change.resource_id.as_str() } else { s.space_id.as_str() };
@@ -285,18 +225,11 @@ pub async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()>
         user_id: change.actor_user_id.clone(),
         ..CreateAuditLogParams::new(doc_id, event)
     };
-    // The details keep the TS key order, which `AuditDetails` cannot express.
     let details = serde_json::to_string(&Value::Object(change.details()))?;
     create_audit_log_raw(s, params, Some(details)).await?;
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Writes
-// ---------------------------------------------------------------------------
-
-/// Grant (or change) a role for a user or group on one resource. Re-granting the
-/// same permission is a no-op that is not logged.
 pub(crate) async fn grant_permission(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -382,8 +315,6 @@ pub(crate) async fn grant_permission(
     })
 }
 
-/// Remove every grant that names `user_id` directly, as when they leave a space.
-/// Grants held by a group are the group's, and credentials are left alone.
 pub async fn revoke_all_user_grants(
     s: &SpaceStore,
     user_id: &str,
@@ -426,8 +357,6 @@ pub async fn revoke_all_user_grants(
     Ok(removed.iter().map(AclRow::to_entry).collect())
 }
 
-/// Revoke grants on a resource. An empty grantee revokes every grant on it.
-/// Revoking a grant that does not exist logs nothing. Always `true`.
 pub(crate) async fn revoke_permission(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -446,7 +375,6 @@ pub(crate) async fn revoke_permission(
         p.push(g.into_value());
     }
 
-    // Read first so the audit entry records what was actually removed.
     let removed = s
         .db
         .query_all(
@@ -480,7 +408,6 @@ pub(crate) async fn revoke_permission(
     Ok(true)
 }
 
-/// Grant a feature to a user or group (a `feature` row with permission `viewer`).
 pub async fn grant_feature(
     s: &SpaceStore,
     feature: Feature,
@@ -498,7 +425,6 @@ pub async fn grant_feature(
     .await
 }
 
-/// Explicitly deny a feature to a user or group.
 pub async fn deny_feature(
     s: &SpaceStore,
     feature: Feature,
@@ -509,7 +435,6 @@ pub async fn deny_feature(
         .await
 }
 
-/// Remove an explicit feature grant/deny (reverts to the role default).
 pub async fn revoke_feature(
     s: &SpaceStore,
     feature: Feature,
@@ -519,15 +444,6 @@ pub async fn revoke_feature(
     revoke_permission(s, ResourceType::Feature, feature.as_str(), grantee, actor_user_id).await
 }
 
-// ---------------------------------------------------------------------------
-// Grant reads (the inputs of a decision)
-// ---------------------------------------------------------------------------
-
-/// The live grants a user (directly) and its groups (an empty list reads as
-/// `[public]`) hold on any of `resource_ids` of one type, in one read, rows in
-/// the database's order like the TS. No issuer cap and no ranking: pick the
-/// strongest with `strongest_grant`, and for a token cap it at what
-/// [`token_issuer_id`]'s user holds.
 pub async fn list_live_grants(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -561,7 +477,6 @@ pub async fn list_live_grants(
         .await
 }
 
-/// [`list_live_grants`] for one resource (`readPermission`'s read).
 pub async fn list_live_grants_on(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -572,15 +487,10 @@ pub async fn list_live_grants_on(
     list_live_grants(s, resource_type, &[resource_id.to_owned()], user_id, groups).await
 }
 
-/// The strongest of these rows as an entry; `None` when there are none.
 pub fn best_acl_entry(rows: &[AclRow]) -> Option<AclEntry> {
     strongest_grant(rows.iter(), |row| row.permission.as_str()).map(AclRow::to_entry)
 }
 
-/// The user a token acts for: the `created_by` of the live-or-not token row with
-/// this id, or `None` for any other principal (a person's id matches nothing, a
-/// share link is not a token). Only a `token_` id can name a token row, which
-/// saves a round trip for every person.
 pub async fn token_issuer_id(s: &SpaceStore, principal_id: &str) -> Result<Option<String>> {
     if !principal_id.starts_with("token_") {
         return Ok(None);
@@ -596,24 +506,15 @@ pub async fn token_issuer_id(s: &SpaceStore, principal_id: &str) -> Result<Optio
     Ok(created_by.flatten().filter(|s| !s.is_empty()))
 }
 
-/// Every grant that can reach one document for one user and their groups.
 #[derive(Debug, Clone)]
 pub struct DocumentGrantChain {
-    /// The document followed by its ancestors, the scope of `document_tree` grants.
     pub tree_resource_ids: Vec<String>,
-    /// `document` grants on the document itself.
     pub direct: Vec<AclRow>,
-    /// `document_tree` grants on the document or any ancestor.
     pub tree: Vec<AclRow>,
-    /// `category` grants on categories the document or an ancestor belongs to.
     pub category: Vec<AclRow>,
-    /// `space` grants on the space.
     pub space: Vec<AclRow>,
 }
 
-/// The four reads of `readDocumentPermission`. The effective role is the best
-/// of all four (`best_acl_entry` over their concatenation), each capped for a
-/// token by the consumer.
 pub async fn list_document_grant_chain(
     s: &SpaceStore,
     document_id: &str,
@@ -635,12 +536,6 @@ pub async fn list_document_grant_chain(
     Ok(DocumentGrantChain { tree_resource_ids, direct, tree, category, space })
 }
 
-// ---------------------------------------------------------------------------
-// Ancestry
-// ---------------------------------------------------------------------------
-
-/// The ancestors of a document, walked in SQLite. `UNION` (not `UNION ALL`)
-/// terminates the walk if `parent_id` ever forms a cycle.
 pub async fn get_document_ancestor_ids(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
     s.db
         .query_all(
@@ -655,9 +550,6 @@ pub async fn get_document_ancestor_ids(s: &SpaceStore, document_id: &str) -> Res
         .await
 }
 
-/// The roots and everything below them. The roots are returned whether or not
-/// they exist: they arrive from `acl` rows and a grant on a since-deleted
-/// document must not quietly widen to nothing.
 pub async fn get_document_descendant_ids(
     s: &SpaceStore,
     root_ids: &[String],
@@ -687,13 +579,6 @@ pub async fn get_document_descendant_ids(
     Ok(descendants)
 }
 
-/// The categories these documents belong to, through their `category` or
-/// `collection` property.
-///
-/// The slugs come from a subquery over `property_document_id_key_unique`, so the
-/// lookup starts from these few documents. Written as a join, the planner drove
-/// from `category` through `property_key_value_idx` and read every document of
-/// each category (95 ms for a 64-deep chain in a 100k-document space).
 pub async fn get_category_ids_for_document_ids(
     s: &SpaceStore,
     document_ids: &[String],
@@ -715,7 +600,6 @@ pub async fn get_category_ids_for_document_ids(
         .await
 }
 
-/// The categories a document and its ancestors belong to.
 pub async fn get_document_category_resource_ids(
     s: &SpaceStore,
     document_id: &str,
@@ -725,9 +609,6 @@ pub async fn get_document_category_resource_ids(
     get_category_ids_for_document_ids(s, &ids).await
 }
 
-/// Every document reached through a category grant: the documents whose
-/// `category`/`collection` property names one of these categories, and all their
-/// descendants.
 pub async fn get_document_ids_for_category_roots(
     s: &SpaceStore,
     category_ids: &[String],
@@ -765,7 +646,6 @@ pub async fn get_document_ids_for_category_roots(
     get_document_descendant_ids(s, &root_ids).await
 }
 
-/// `id -> parent_id` for every document, for walking tree grants in memory.
 pub async fn document_parent_map(s: &SpaceStore) -> Result<HashMap<String, Option<String>>> {
     let rows = s
         .db
@@ -776,11 +656,6 @@ pub async fn document_parent_map(s: &SpaceStore) -> Result<HashMap<String, Optio
     Ok(rows.into_iter().collect())
 }
 
-// ---------------------------------------------------------------------------
-// Listings
-// ---------------------------------------------------------------------------
-
-/// Every grant on one resource (revoked and expired included).
 pub(crate) async fn list_permissions(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -800,7 +675,6 @@ pub(crate) async fn list_permissions(
     Ok(rows.iter().map(AclRow::to_entry).collect())
 }
 
-/// Every role grant in a space, resource-scoped grants included, features excluded.
 pub async fn list_all_role_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
     let rows = s
         .db
@@ -817,7 +691,6 @@ pub async fn list_all_role_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> 
         .collect())
 }
 
-/// All feature grants/denies in a space.
 pub async fn list_feature_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
     let rows = s
         .db
@@ -830,9 +703,6 @@ pub async fn list_feature_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
     Ok(rows.iter().map(AclRow::to_entry).collect())
 }
 
-/// Every grant naming `user_id`, plus the grants of `groups` (none when the
-/// list is empty: unlike the live reads this does not default to `public`),
-/// optionally of one resource type. Not filtered for revocation or expiry.
 pub async fn list_user_permissions(
     s: &SpaceStore,
     user_id: &str,
@@ -876,10 +746,6 @@ pub async fn list_user_permissions(
     Ok(rows.iter().map(AclRow::to_entry).collect())
 }
 
-/// One live document/tree/category grant held by the user or their groups, if
-/// any: the first half of `hasAnyResourceScopedAccess`. For a token the consumer
-/// must then check the issuer still reaches that resource (`token_issuer_id`).
-/// Returns `(resource_type, resource_id)`.
 pub async fn find_resource_scoped_grant(
     s: &SpaceStore,
     user_id: &str,
@@ -902,10 +768,6 @@ pub async fn find_resource_scoped_grant(
         .await
 }
 
-/// `(resource_id, permission)` of the live grants of one type held directly by
-/// the user or by their groups (empty reads as `[public]`). The input of
-/// `resolveAccessibleResources` and `resolveReadableResources`; filter by level
-/// with `permissions_at_least`.
 pub async fn list_grant_levels(
     s: &SpaceStore,
     resource_type: ResourceType,
@@ -929,15 +791,12 @@ pub async fn list_grant_levels(
         .await
 }
 
-/// The explicit feature entries for a principal: the user's own, else (the TS
-/// checks in this order) a group's. `permission == "denied"` is an explicit deny.
 #[derive(Debug, Clone)]
 pub struct FeatureGrants {
     pub user: Option<AclRow>,
     pub group: Option<AclRow>,
 }
 
-/// The live feature entries for `feature` (the reads of `hasFeature`).
 pub async fn list_live_feature_grants(
     s: &SpaceStore,
     feature: Feature,
@@ -979,8 +838,6 @@ pub async fn list_live_feature_grants(
     Ok(FeatureGrants { user, group })
 }
 
-/// Everyone granted access to a document, document tree, or category in this
-/// space, as ids to resolve elsewhere: `(user_ids, group_ids)`.
 pub async fn get_resource_scoped_grantees(
     s: &SpaceStore,
 ) -> Result<(HashSet<String>, HashSet<String>)> {
@@ -1004,26 +861,18 @@ pub async fn get_resource_scoped_grantees(
     Ok((user_ids, group_ids))
 }
 
-// ---------------------------------------------------------------------------
-// Document access report
-// ---------------------------------------------------------------------------
-
-/// One grant that reaches a document, and how it gets there.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentAccessGrant {
     pub resource_type: String,
     pub resource_id: String,
-    /// The grant is on an ancestor page, a category, or the space, not this page.
     pub inherited: bool,
-    /// Page title or category name of the resource the grant sits on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_label: Option<String>,
     pub permission: String,
     pub created_at: i64,
 }
 
-/// One grantee's effective access to a document.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentAccessEntry {
@@ -1031,17 +880,11 @@ pub struct DocumentAccessEntry {
     pub user_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_id: Option<String>,
-    /// The strongest role among `grants`.
     pub permission: String,
-    /// The grant that decides `permission`.
     pub via: DocumentAccessGrant,
     pub grants: Vec<DocumentAccessGrant>,
 }
 
-/// Everyone who can reach a document, with the grant that gets them there.
-/// A report, not a check: it takes no principal. Mirrors the document branch of
-/// access resolution: direct, tree (this page or any ancestor), category and
-/// space grants, strongest wins. Credentials and non-role entries are skipped.
 pub(crate) async fn list_document_access(
     s: &SpaceStore,
     document_id: &str,
@@ -1081,8 +924,6 @@ pub(crate) async fn list_document_access(
     let mut grantees: HashMap<String, (Option<String>, Option<String>, Vec<DocumentAccessGrant>)> =
         HashMap::new();
     for row in &rows {
-        // People and groups holding a role, and nothing else: a token or share
-        // link sits here under its own id and would read as a person.
         if row.kind.is_some() || Permission::parse(&row.permission).is_none() {
             continue;
         }
@@ -1127,8 +968,6 @@ pub(crate) async fn list_document_access(
     Ok(out)
 }
 
-/// Page titles and category names for the resources these grants sit on, keyed
-/// `"<resource_type>:<resource_id>"`.
 async fn get_acl_resource_labels(
     s: &SpaceStore,
     rows: &[AclRow],

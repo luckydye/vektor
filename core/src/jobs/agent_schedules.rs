@@ -1,11 +1,3 @@
-//! Agent triggers: port of `server/src/db/space/agentSchedules.ts`.
-//!
-//! Rows of the workflow schedule table that carry a prompt instead of a
-//! workflow document: a due time (the cron scheduler claims and fires those) or
-//! a realtime topic (the event trigger runner posts their event; dispatching is
-//! the consumer's). Timestamps are Unix seconds. `created_by` here is the
-//! trigger owner as data.
-
 use serde::Serialize;
 use serde_json::Value;
 
@@ -14,35 +6,28 @@ use crate::jobs::workflow_schedules::{compute_next_run_at, read_schedule, Workfl
 use crate::wire::utf16_len;
 use crate::{params, Error, Result};
 
-/// A [`WorkflowSchedule`] whose `prompt` is set (`document_id` is NULL).
 pub type AgentSchedule = WorkflowSchedule;
 
-/// An agent trigger that watches a realtime topic, with its stored pattern parsed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventTrigger {
     #[serde(flatten)]
     pub schedule: AgentSchedule,
-    /// `schedule.topic`, always set on an event trigger.
     #[serde(skip)]
     pub topic: String,
-    /// The parsed `event_match`; `Value::Null` matches every event on its topic.
     #[serde(rename = "match")]
     pub match_: Value,
 }
 
-/// Most event triggers one channel or thread may have; each event fans out to all of them.
 const MAX_EVENT_TRIGGERS: i64 = 20;
 const MAX_TOPIC_CHARS: usize = 200;
 const MAX_PROMPT_CHARS: usize = 20_000;
 const MAX_MATCH_CHARS: usize = 2_000;
 
-/// `String.prototype.trim` / `\s`: Unicode white space plus the BOM.
 fn is_js_space(c: char) -> bool {
     c.is_whitespace() || c == '\u{FEFF}'
 }
 
-/// `InvalidEventTriggerError` of the TS is [`Error::Invalid`].
 fn checked_topic(topic: &str) -> Result<String> {
     let value = topic.trim_matches(is_js_space);
     if value.is_empty() {
@@ -81,7 +66,6 @@ fn checked_match(pattern: Option<&Value>) -> Result<Option<String>> {
     Ok(Some(stored))
 }
 
-/// A row's stored match pattern, parsed; `Value::Null` matches every event on its topic.
 pub fn event_match_of(trigger: &WorkflowSchedule) -> Result<Value> {
     match &trigger.event_match {
         None => Ok(Value::Null),
@@ -97,9 +81,7 @@ fn event_trigger(row: WorkflowSchedule) -> Result<EventTrigger> {
 
 pub struct CreateAgentSchedule {
     pub prompt: String,
-    /// The session to post into; `None` opens a new one each time.
     pub session_id: Option<String>,
-    /// Due time of a one-shot schedule; a recurring one starts at its next occurrence.
     pub run_at: Option<i64>,
     pub cron_expression: Option<String>,
     pub timezone: Option<String>,
@@ -145,7 +127,6 @@ pub async fn create_agent_schedule(
     }
 }
 
-/// Every agent trigger (time-based and event) `created_by` owns, newest first.
 pub async fn list_agent_triggers(s: &SpaceStore, created_by: &str) -> Result<Vec<AgentSchedule>> {
     s.db.query_all(
         &format!(
@@ -158,7 +139,6 @@ pub async fn list_agent_triggers(s: &SpaceStore, created_by: &str) -> Result<Vec
     .await
 }
 
-/// Every event trigger in the space, for the process that dispatches its realtime events.
 pub async fn list_event_triggers(s: &SpaceStore) -> Result<Vec<EventTrigger>> {
     let rows = s
         .db
@@ -175,14 +155,11 @@ pub struct CreateEventTrigger {
     pub session_id: String,
     pub topic: String,
     pub prompt: String,
-    /// JSON pattern over the event's data; `None` (or `Value::Null`) matches every event.
     pub match_: Option<Value>,
     pub quiet: bool,
     pub created_by: String,
 }
 
-/// Create an event trigger on `session_id`. [`Error::Invalid`] for a bad topic,
-/// prompt or pattern, or when the session already has the most triggers allowed.
 pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> Result<EventTrigger> {
     let existing = s
         .db
@@ -225,7 +202,6 @@ pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> 
     }
 }
 
-/// Deletes `id` if it is an agent trigger `created_by` owns; false when there is none.
 pub async fn delete_agent_trigger(s: &SpaceStore, id: &str, created_by: &str) -> Result<bool> {
     let deleted = s
         .db

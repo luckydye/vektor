@@ -1,7 +1,3 @@
-//! Documents: the rows and their content (`store`, `stored_content`,
-//! `revisions`), properties and their triggers, filters, categories and
-//! comments, and the editor schema with its HTML <-> Y.Doc codec (`schema`).
-
 pub mod address;
 pub mod categories;
 pub mod category_sort;

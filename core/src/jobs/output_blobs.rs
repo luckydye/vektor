@@ -1,16 +1,3 @@
-//! Binary job outputs, handed to the caller as a URL instead of as base64.
-//! Port of `server/src/jobs/outputBlobs.ts`.
-//!
-//! Storage is the job cache: the same compression, the same disk budget and the
-//! same least-recently-read eviction. A blob is therefore a handout with a
-//! lifetime, not a file.
-//!
-//! The job cache entry format (`JobCache` in `jobs/runtime/jobCache.ts`: one
-//! line of JSON header, then the possibly gzipped payload, keyed by SHA-256 of
-//! the entry key under a hashed scope) is ported here as [`JobCache`] because
-//! this module is its only data-layer consumer; the VM-facing `get`/`set` are not.
-//! The store under it is the platform's [`JobCacheStore`].
-
 use std::io::{Read, Write};
 use std::sync::Arc;
 
@@ -27,21 +14,12 @@ use crate::wire;
 use crate::{Error, Result};
 use crate::time;
 
-// ---------------------------------------------------------------------------
-// Job cache
-// ---------------------------------------------------------------------------
-
-/// Storage for job cache entries: the platform's (`Platform::job_cache`).
 pub use crate::platform::job_cache_store::JobCacheStore;
 
-/// Compression that saves less than this is not worth the CPU on every read.
 const MIN_COMPRESSION_RATIO: f64 = 0.95;
 
-/// Below this, the header dominates and compression cannot pay for itself.
 const MIN_COMPRESSIBLE_BYTES: usize = 1024;
 
-/// Leading bytes of formats that are already compressed: gzip, zlib, PNG, JPEG,
-/// GIF, and RIFF (WebP), ZIP.
 const COMPRESSED_MAGIC: &[&[u8]] = &[
     &[0x1f, 0x8b],
     &[0x78, 0x01],
@@ -70,7 +48,6 @@ impl EntryKind {
 }
 
 struct EntryHeader {
-    /// Milliseconds since the epoch; `None` for never.
     expires_at: Option<f64>,
     kind: EntryKind,
     gzip: bool,
@@ -80,14 +57,12 @@ fn looks_compressed(payload: &[u8]) -> bool {
     COMPRESSED_MAGIC.iter().any(|magic| payload.starts_with(magic))
 }
 
-/// `{ header, payload }` split at the first newline, or `None` when malformed.
 fn parse_header(file: &[u8]) -> Option<(EntryHeader, &[u8])> {
     let split = file.iter().position(|b| *b == 0x0a)?;
     let header: Value = serde_json::from_slice(&file[..split]).ok()?;
     let kind = match header.get("kind").and_then(Value::as_str) {
         Some("b") => EntryKind::Bytes,
         Some("j") => EntryKind::Json,
-        // Any other kind is neither bytes nor JSON to the readers.
         _ => return None,
     };
     Some((
@@ -100,17 +75,12 @@ fn parse_header(file: &[u8]) -> Option<(EntryHeader, &[u8])> {
     ))
 }
 
-
-/// Which entries a [`JobCache`] sees. Job ids are chosen by extension authors
-/// and repeat across spaces, so a job's scope includes its space; the host's own
-/// scopes are a separate kind no job id can reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobCacheScope {
     Job { space_id: String, job_id: String },
     Internal { name: String },
 }
 
-/// Cache scoped to one job in one space, persisted in a platform's job cache store.
 #[derive(Clone)]
 pub struct JobCache {
     pub store: Arc<dyn JobCacheStore>,
@@ -125,7 +95,6 @@ impl JobCache {
             }
             JobCacheScope::Internal { name } => vec!["internal", name.as_str()],
         };
-        // `JSON.stringify(parts)`, first 16 hex chars of its SHA-256.
         let json = serde_json::to_string(&parts).expect("string array serializes");
         Self { store, scope: sha256_hex(&json)[..16].to_owned() }
     }
@@ -134,8 +103,6 @@ impl JobCache {
         sha256_hex(key)
     }
 
-    /// The stored payload, decompressed, or `None` when the entry is missing or
-    /// expired. Reading is what marks an entry recently used.
     pub async fn read(&self, key: &str) -> Result<Option<(Vec<u8>, EntryKind)>> {
         let name = self.name(key);
         let file = match self.store.read(&self.scope, &name).await? {
@@ -205,7 +172,6 @@ impl JobCache {
         self.store.write(&self.scope, &self.name(key), &file).await
     }
 
-    /// Bytes as the host holds them.
     pub async fn read_bytes(&self, key: &str) -> Result<Option<Vec<u8>>> {
         Ok(match self.read(key).await? {
             Some((payload, EntryKind::Bytes)) => Some(payload),
@@ -246,25 +212,14 @@ impl JobCache {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Output blobs
-// ---------------------------------------------------------------------------
-
-/// One cache scope for every run's blobs; ids are unguessable, not sequential.
 fn blob_cache(store: Arc<dyn JobCacheStore>) -> JobCache {
     JobCache::new(store, &JobCacheScope::Internal { name: "job-output-blobs".to_owned() })
 }
 
-/// How long a published blob stays fetchable, absent an earlier eviction.
 pub const BLOB_TTL_MS: u64 = 24 * 60 * 60 * 1000;
 
-/// Ceiling for one blob, so an output cannot flush the whole cache.
 pub const MAX_BLOB_BYTES: usize = 64 * 1024 * 1024;
 
-/// The extension a served blob is treated as, which is how the upload path
-/// decides inline versus download. A type with no entry is served as an unnamed
-/// download. Like the TS `Map` built from `Object.entries(MIME_TYPES)`, the last
-/// extension listed for a type wins.
 pub fn extension_for_mime_type(mime_type: &str) -> Option<&'static str> {
     MIME_TYPES.iter().rev().find(|(_, mime)| *mime == mime_type).map(|(ext, _)| *ext)
 }
@@ -282,7 +237,6 @@ pub struct BlobMeta {
 pub struct StoredBlob {
     pub meta: BlobMeta,
     pub bytes: Vec<u8>,
-    /// Drives `Content-Disposition`; `None` for a type nothing maps.
     pub extension: Option<&'static str>,
 }
 
@@ -327,8 +281,6 @@ pub async fn put_blob(
     Ok((id, bytes.len() as u64))
 }
 
-/// `None` when the blob is gone, or when it belongs to another space: the id
-/// alone must never be the authorization.
 pub async fn read_blob(
     store: Arc<dyn JobCacheStore>,
     space_id: &str,
@@ -354,18 +306,11 @@ pub async fn read_blob(
     Ok(Some(StoredBlob { meta, bytes, extension }))
 }
 
-/// The bytes of a `{ type: "blob" }` output's `bytes ?? value`: the
-/// `{ "__bytes": "<base64>" }` envelope that carries a `Uint8Array` across the VM
-/// boundary. (A raw `Uint8Array` has no JSON form.)
 fn as_bytes(value: Option<&Value>) -> Option<Vec<u8>> {
     let envelope = value?.as_object()?.get("__bytes")?.as_str()?;
     wire::decode_base64(envelope)
 }
 
-/// Replace every `{ type: "blob", bytes }` in a job's outputs with a stored one
-/// carrying a URL. Applied to both ways a run produces its result (`output()`
-/// and a workflow script's return value) so neither can leak raw bytes into the
-/// run record.
 pub async fn persist_output_blobs(
     store: Arc<dyn JobCacheStore>,
     space_id: &str,
@@ -381,7 +326,6 @@ pub async fn persist_output_blobs(
             }
         };
 
-        // `record.bytes ?? record.value`
         let bytes_field = match record.get("bytes") {
             Some(Value::Null) | None => record.get("value"),
             other => other,
@@ -442,7 +386,6 @@ mod tests {
 
     #[test]
     fn scope_hash_matches_ts() {
-        // sha256('["internal","job-output-blobs"]').slice(0, 16), as JobCache computes it.
         let json = serde_json::to_string(&vec!["internal", "job-output-blobs"]).unwrap();
         assert_eq!(json, r#"["internal","job-output-blobs"]"#);
     }

@@ -1,21 +1,3 @@
-//! Canvas blobs and base files. Port of `server/src/db/space/canvasBase.ts`.
-//!
-//! Besides the TS file's exports (naming, coalesced range reads, reading a base's
-//! header and tables, streaming a new base out, writing a base from snapshot
-//! JSON) this file holds the `.vcanvas` format layer the TS keeps under
-//! `canvas/document/format/*` (varints, records, packed R-tree, id lookup
-//! tables, Hilbert keys, per-key property merge, objects) because no other
-//! module of the crate ports it. Encodings are byte-for-byte those of the TS.
-//!
-//! Deviations from the TS (all invisible on the wire):
-//! * Numbers are `u64` / `f64`; offsets and sequence numbers are `u64`.
-//! * Streams are fed through a bounded channel ([`put_blob_stream`]) instead of
-//!   async generators.
-//! * `TODO(cross)`: [`object_bounds`] approximates connector (`line`) routes by
-//!   the polyline through their endpoints and `via` points, the TS routes
-//!   (elbow, curve, outline clipping) live in the renderer which is not ported.
-//!   Bounding boxes only drive the R-tree index, never object state.
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -39,14 +21,9 @@ use crate::documents::schema::y_encode::apply_doc_to_fragment;
 use crate::{Error, Result};
 use crate::wire;
 
-// ---------------------------------------------------------------------------
-// Constants and small types
-// ---------------------------------------------------------------------------
-
-/// World-space AABB as `[x0, y0, x1, y1]`.
 pub type BBox = [f64; 4];
 
-pub const MAGIC: [u8; 4] = [0x56, 0x43, 0x4e, 0x56]; // "VCNV"
+pub const MAGIC: [u8; 4] = [0x56, 0x43, 0x4e, 0x56];
 pub const FORMAT_VERSION: u8 = 1;
 pub const PREAMBLE_BYTES: u64 = 5;
 
@@ -68,37 +45,24 @@ const TAG_STRING: u8 = 4;
 const TAG_BYTES: u8 = 5;
 const TAG_JSON: u8 = 6;
 
-/// Fixed width, so the offsets a header holds do not depend on its own length.
 pub const HEADER_PAYLOAD_BYTES: u64 = 4 + 8 + 16 + 6 * 8;
-/// Bytes of the header record, `kind | length | payload`.
 pub const HEADER_RECORD_BYTES: u64 = 1 + 1 + HEADER_PAYLOAD_BYTES;
 
-/// Ranges closer than this are read as one.
 pub const RANGE_GAP_BYTES: u64 = 16 * 1024;
 
 pub const NODE_SIZE: usize = 16;
 
-/// The type of objects that are strokes rather than shapes.
 pub const STROKE_TYPE: &str = "stroke";
-/// The one object per canvas whose body is the extensions' shared Y.Doc.
 pub const EXTENSION_STATE_ID: &str = "extension-state";
 pub const EXTENSION_STATE_TYPE: &str = "extension-state";
-/// The `XmlFragment` of a body doc the rich-text editor binds to.
 pub const BODY_FIELD: &str = "text";
-/// Writer 0 is reserved for migration.
 pub const MIGRATION_WRITER: &str = "0000000000000000";
-/// Ids pinned while building a body twice; the client ids of live edits are random.
 const SNAPSHOT_BODY_CLIENT: u64 = 1;
 
 fn invalid<T>(message: impl Into<String>) -> Result<T> {
     Err(Error::invalid(message))
 }
 
-// ---------------------------------------------------------------------------
-// Byte codec
-// ---------------------------------------------------------------------------
-
-/// A growable little-endian byte buffer.
 #[derive(Debug, Default, Clone)]
 pub struct ByteWriter {
     pub bytes: Vec<u8>,
@@ -141,7 +105,6 @@ impl ByteWriter {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    /// Unsigned LEB128.
     pub fn varint(&mut self, value: u64) {
         let mut rest = value;
         while rest >= 0x80 {
@@ -269,7 +232,6 @@ impl<'a> ByteReader<'a> {
     }
 }
 
-/// Reads a varint at `offset` of `bytes`: `(value, length)`, or `None` when the bytes end first.
 pub fn peek_varint(bytes: &[u8], offset: usize) -> Option<(u64, usize)> {
     let mut value: u64 = 0;
     let mut shift: u32 = 0;
@@ -295,7 +257,6 @@ pub fn preamble() -> Vec<u8> {
     writer.finish()
 }
 
-/// Asserts `bytes` start with the preamble this build reads.
 pub fn assert_preamble(bytes: &[u8]) -> Result<()> {
     for i in 0..MAGIC.len() {
         if bytes.get(i) != Some(&MAGIC[i]) {
@@ -308,7 +269,6 @@ pub fn assert_preamble(bytes: &[u8]) -> Result<()> {
     }
 }
 
-/// `kind | length | payload`.
 pub fn encode_record(kind: u8, payload: &[u8]) -> Vec<u8> {
     let mut writer = ByteWriter::new();
     writer.u8(kind);
@@ -317,18 +277,12 @@ pub fn encode_record(kind: u8, payload: &[u8]) -> Vec<u8> {
     writer.finish()
 }
 
-/// The payload of the record whose bytes are `record`.
 pub fn record_payload(record: &[u8]) -> Result<&[u8]> {
     let mut reader = ByteReader::new(record);
     reader.u8()?;
     reader.bytes_field()
 }
 
-// ---------------------------------------------------------------------------
-// Property values, groups and the per-key merge
-// ---------------------------------------------------------------------------
-
-/// A property value: `Null` removes the key.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
     Null,
@@ -336,7 +290,6 @@ pub enum PropertyValue {
     Number(f64),
     String(String),
     Bytes(Vec<u8>),
-    /// A JSON array or object.
     Json(Value),
 }
 
@@ -351,7 +304,6 @@ impl PropertyValue {
         }
     }
 
-    /// As the TS value would serialize to JSON (bytes as `{"0":..}` like `JSON.stringify(Uint8Array)`).
     pub fn to_json(&self) -> Value {
         match self {
             PropertyValue::Null => Value::Null,
@@ -384,7 +336,6 @@ impl PropertyValue {
     }
 }
 
-/// Writes of one timestamp: `(counter, writer)`; `writer` is 16 hex digits of a u64.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PropertyGroup {
     pub counter: u64,
@@ -399,8 +350,6 @@ pub struct PropertyEntry {
     pub writer: String,
 }
 
-/// Winning value and timestamp per key, in first-write order. A `Null` value is
-/// a removed key that still wins.
 #[derive(Debug, Clone, Default)]
 pub struct PropertyState {
     order: Vec<String>,
@@ -416,7 +365,6 @@ impl PropertyState {
         self.map.get(key)
     }
 
-    /// Sets `key`; an existing key keeps its position, like `Map.set`.
     pub fn set(&mut self, key: &str, entry: PropertyEntry) {
         if self.map.insert(key.to_owned(), entry).is_none() {
             self.order.push(key.to_owned());
@@ -449,7 +397,6 @@ pub fn compare_timestamps(
     a_counter.cmp(&b_counter).then_with(|| a_writer.cmp(b_writer))
 }
 
-/// Applies one write; returns whether it won.
 pub fn apply_write(
     state: &mut PropertyState,
     key: &str,
@@ -471,7 +418,6 @@ pub fn apply_write(
     true
 }
 
-/// Applies every write of `groups`; returns the keys whose winning value changed.
 pub fn apply_groups(state: &mut PropertyState, groups: &[PropertyGroup]) -> Vec<String> {
     let mut changed = Vec::new();
     for group in groups {
@@ -484,7 +430,6 @@ pub fn apply_groups(state: &mut PropertyState, groups: &[PropertyGroup]) -> Vec<
     changed
 }
 
-/// The winning values, one group per distinct timestamp, as a base stores them.
 pub fn state_to_groups(state: &PropertyState) -> Vec<PropertyGroup> {
     let mut groups: Vec<PropertyGroup> = Vec::new();
     let mut by_stamp: HashMap<String, usize> = HashMap::new();
@@ -508,7 +453,6 @@ pub fn state_to_groups(state: &PropertyState) -> Vec<PropertyGroup> {
     groups
 }
 
-/// The live value of `key`, `None` when absent or removed.
 pub fn read_property<'a>(state: &'a PropertyState, key: &str) -> Option<&'a PropertyValue> {
     match state.get(key) {
         Some(entry) if entry.value != PropertyValue::Null => Some(&entry.value),
@@ -516,26 +460,18 @@ pub fn read_property<'a>(state: &'a PropertyState, key: &str) -> Option<&'a Prop
     }
 }
 
-// ---------------------------------------------------------------------------
-// Records
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectRecord {
     pub id: String,
-    /// 0 from a client, the server's order otherwise; in a base, the covered `seq`.
     pub seq: u64,
     pub bbox: BBox,
     pub refs: Vec<String>,
     pub deleted: bool,
-    /// The record holds every property and the whole body.
     pub full: bool,
     pub groups: Vec<PropertyGroup>,
-    /// A Yjs update for the body, empty for none.
     pub body: Vec<u8>,
 }
 
-/// The leading fields of an object payload: what an index needs, and no values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectSummary {
     pub id: String,
@@ -603,7 +539,6 @@ fn f32_up(value: f64) -> f32 {
     }
 }
 
-/// Narrows to f32, rounding outward so the box still contains the f64 one.
 pub fn outward_bbox(bbox: &BBox) -> [f32; 4] {
     [f32_down(bbox[0]), f32_down(bbox[1]), f32_up(bbox[2]), f32_up(bbox[3])]
 }
@@ -762,7 +697,6 @@ pub fn decode_object_payload(payload: &[u8]) -> Result<ObjectRecord> {
     })
 }
 
-/// Rewrites the `seq` of an encoded object payload without decoding the rest.
 pub fn with_seq(payload: &[u8], seq: u64) -> Result<Vec<u8>> {
     let mut reader = ByteReader::new(payload);
     reader.string()?;
@@ -825,10 +759,8 @@ pub struct StrokePoint {
     pub width: f64,
 }
 
-/// Points per world unit.
 const POINT_SCALE: f64 = 64.0;
 
-/// Quantized to 1/64 world unit; deltas between quantized points, so errors do not add up.
 pub fn encode_points(points: &[StrokePoint]) -> Vec<u8> {
     let mut writer = ByteWriter::new();
     writer.varint(points.len() as u64);
@@ -877,10 +809,6 @@ pub fn decode_points(bytes: &[u8]) -> Result<Vec<StrokePoint>> {
     Ok(points)
 }
 
-// ---------------------------------------------------------------------------
-// Packed Hilbert R-tree
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone)]
 pub struct IndexLeaf {
     pub bbox: BBox,
@@ -891,9 +819,7 @@ pub struct IndexLeaf {
 #[derive(Debug, Clone)]
 pub struct PackedRTree {
     pub node_size: usize,
-    /// `levels[0]` are the leaves; each holds 4 floats per entry.
     pub levels: Vec<Vec<f32>>,
-    /// Per internal level, the first child entry of each entry; `children[0]` is unused.
     pub children: Vec<Vec<u64>>,
     pub offsets: Vec<u64>,
     pub keys: Vec<u64>,
@@ -908,7 +834,6 @@ fn level_sizes(leaf_count: usize, node_size: usize) -> Vec<usize> {
     sizes
 }
 
-/// Builds the tree over leaves already in Hilbert order.
 pub fn build_rtree(leaves: &[IndexLeaf]) -> PackedRTree {
     let node_size = NODE_SIZE;
     let sizes = level_sizes(leaves.len(), node_size);
@@ -1015,7 +940,6 @@ fn rtree_intersects(boxes: &[f32], i: usize, rect: &BBox) -> bool {
         && (boxes[i * 4 + 3] as f64) >= rect[1]
 }
 
-/// Leaf indices whose bbox intersects `rect`, in file order.
 pub fn query_rtree(tree: &PackedRTree, rect: &BBox) -> Vec<usize> {
     if tree.offsets.is_empty() {
         return Vec::new();
@@ -1043,18 +967,12 @@ pub fn query_rtree(tree: &PackedRTree, rect: &BBox) -> Vec<usize> {
     found
 }
 
-// ---------------------------------------------------------------------------
-// Id lookup tables
-// ---------------------------------------------------------------------------
-
-/// `hash u64 | recordOffset u64` entries sorted by hash.
 #[derive(Debug, Clone, Default)]
 pub struct LookupTable {
     pub hashes: Vec<u64>,
     pub offsets: Vec<u64>,
 }
 
-/// The first 8 bytes of SHA-256 of an id, big-endian.
 pub fn id_hash(id: &str) -> u64 {
     let digest = Sha256::digest(id.as_bytes());
     let mut array = [0u8; 8];
@@ -1091,7 +1009,6 @@ pub fn decode_lookup(payload: &[u8]) -> Result<LookupTable> {
     Ok(table)
 }
 
-/// Record offsets whose entry hash equals `hash`.
 pub fn lookup_offsets(table: &LookupTable, hash: u64) -> Vec<u64> {
     let low = table.hashes.partition_point(|h| *h < hash);
     let mut found = Vec::new();
@@ -1103,11 +1020,7 @@ pub fn lookup_offsets(table: &LookupTable, hash: u64) -> Vec<u64> {
     found
 }
 
-// ---------------------------------------------------------------------------
-// Hilbert keys
-// ---------------------------------------------------------------------------
-
-const GRID: f64 = 4294967296.0; // 2^32
+const GRID: f64 = 4294967296.0;
 const HALF: u64 = 1 << 31;
 
 fn hilbert_cell(value: f64) -> u64 {
@@ -1115,8 +1028,6 @@ fn hilbert_cell(value: f64) -> u64 {
     shifted.max(0.0).min(GRID - 1.0) as u64
 }
 
-/// The Hilbert key of a bbox's centre on a fixed grid of one-world-unit cells
-/// centred on the origin (2^32 per axis, clamped at the edges).
 pub fn hilbert_key(bbox: &BBox) -> u64 {
     let mut x = hilbert_cell((bbox[0] + bbox[2]) / 2.0);
     let mut y = hilbert_cell((bbox[1] + bbox[3]) / 2.0);
@@ -1144,14 +1055,9 @@ pub fn hilbert_key(bbox: &BBox) -> u64 {
     key
 }
 
-/// Hilbert key order, ties by id.
 pub fn compare_hilbert(a_key: u64, a_id: &str, b_key: u64, b_id: &str) -> std::cmp::Ordering {
     a_key.cmp(&b_key).then_with(|| a_id.cmp(b_id))
 }
-
-// ---------------------------------------------------------------------------
-// Bounds
-// ---------------------------------------------------------------------------
 
 pub fn union_bbox(a: Option<BBox>, b: Option<BBox>) -> Option<BBox> {
     match (a, b) {
@@ -1174,16 +1080,10 @@ pub fn bbox_intersects(a: &BBox, b: &BBox) -> bool {
     a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
 }
 
-// ---------------------------------------------------------------------------
-// Objects
-// ---------------------------------------------------------------------------
-
-/// An id, properties merged per key, and optionally a body (a Yjs update holding rich text).
 #[derive(Debug, Clone)]
 pub struct CanvasObject {
     pub id: String,
     pub properties: PropertyState,
-    /// The body's encoded state, `None` for none.
     pub body: Option<Vec<u8>>,
 }
 
@@ -1199,8 +1099,6 @@ fn merge_updates(a: &[u8], b: &[u8]) -> Result<Vec<u8>> {
     yrs::merge_updates_v1(&[a, b]).map_err(yrs_error)
 }
 
-/// Merges a record into `object`: the winning value per key, the body updates combined.
-/// Returns the keys that changed and whether a body update applied.
 pub fn apply_record(
     object: &mut CanvasObject,
     groups: &[PropertyGroup],
@@ -1228,7 +1126,6 @@ pub fn object_type(object: &CanvasObject) -> Option<String> {
     }
 }
 
-/// The ids named by `refs.<role>` properties, in role order.
 pub fn object_refs(object: &CanvasObject) -> Vec<String> {
     let mut refs: Vec<String> = Vec::new();
     let mut keys: Vec<&String> = object.properties.keys().collect();
@@ -1246,7 +1143,6 @@ pub fn object_refs(object: &CanvasObject) -> Vec<String> {
     refs
 }
 
-/// The object's whole state as one `full` record.
 pub fn object_to_record(object: &CanvasObject, bbox: BBox, seq: u64) -> ObjectRecord {
     ObjectRecord {
         id: object.id.clone(),
@@ -1260,7 +1156,6 @@ pub fn object_to_record(object: &CanvasObject, bbox: BBox, seq: u64) -> ObjectRe
     }
 }
 
-/// Re-encodes a body, which garbage-collects deleted content.
 pub fn compact_body(state: &[u8]) -> Result<Vec<u8>> {
     let doc = Doc::new();
     {
@@ -1272,7 +1167,6 @@ pub fn compact_body(state: &[u8]) -> Result<Vec<u8>> {
     Ok(txn.encode_state_as_update_v1(&StateVector::default()))
 }
 
-/// `refs.<role>` for a type whose `data` names other objects. `line` is built in.
 pub fn data_refs(item_type: &str, data: Option<&Map<String, Value>>) -> Vec<(String, Option<String>)> {
     if item_type != "line" {
         return Vec::new();
@@ -1286,7 +1180,6 @@ pub fn data_refs(item_type: &str, data: Option<&Map<String, Value>>) -> Vec<(Str
     vec![("start".to_owned(), end("start")), ("end".to_owned(), end("end"))]
 }
 
-/// A snapshot item as properties, and the rich text that becomes its body.
 #[derive(Debug, Clone)]
 pub struct FlattenedItem {
     pub id: String,
@@ -1294,8 +1187,6 @@ pub struct FlattenedItem {
     pub text: Option<String>,
 }
 
-
-/// A shape of the snapshot JSON as properties; `data.text` is split off for the body.
 pub fn flatten_shape(shape: &Map<String, Value>) -> Result<FlattenedItem> {
     let id = match shape.get("id") {
         Some(Value::String(id)) => id.clone(),
@@ -1347,15 +1238,12 @@ pub fn flatten_shape(shape: &Map<String, Value>) -> Result<FlattenedItem> {
     Ok(FlattenedItem { id, entries, text })
 }
 
-/// A stroke of the snapshot JSON as properties, its points packed.
 pub fn flatten_stroke(stroke: &Map<String, Value>) -> Result<FlattenedItem> {
     let id = match stroke.get("id") {
         Some(Value::String(id)) => id.clone(),
         _ => return invalid("Canvas stroke without an id"),
     };
     let style = stroke.get("style").and_then(Value::as_object);
-    // Deprecated: stamped shapes used to store points without a width; those
-    // take the stroke's `style.width`.
     let fallback_width = style.and_then(|style| style.get("width")).and_then(Value::as_f64);
     let mut points: Vec<StrokePoint> = Vec::new();
     if let Some(Value::Array(items)) = stroke.get("points") {
@@ -1403,8 +1291,6 @@ fn unflatten(properties: &PropertyState, prefix: &str) -> Map<String, Value> {
     result
 }
 
-/// Notes are rounded rectangles now. A note stored before that reads as one,
-/// keeping its text, fill and corner radius (`noteAsGeo`).
 #[deprecated(note = "only for reading canvases written before notes were removed")]
 fn note_as_geo(data: &mut Map<String, Value>) {
     if !matches!(data.get("kind"), Some(Value::String(_))) {
@@ -1413,15 +1299,11 @@ fn note_as_geo(data: &mut Map<String, Value>) {
     if !matches!(data.get("radius"), Some(Value::Number(_))) {
         data.insert("radius".to_owned(), Value::from(8));
     }
-    // Notes were a flat fill; a rectangle's default outline would change that.
     if !matches!(data.get("strokeWidth"), Some(Value::Number(_))) {
         data.insert("strokeWidth".to_owned(), Value::from(0));
     }
 }
 
-/// The object as a shape or stroke of the snapshot JSON, `text` being its
-/// body's decoded text. The inverse of [`flatten_shape`] and [`flatten_stroke`].
-/// Returns `(is_stroke, item)`.
 pub fn object_to_item(object: &CanvasObject, text: Option<String>) -> Result<(bool, Map<String, Value>)> {
     let properties = &object.properties;
     let read = |key: &str| read_property(properties, key);
@@ -1460,8 +1342,6 @@ pub fn object_to_item(object: &CanvasObject, text: Option<String>) -> Result<(bo
         }
         return Ok((true, item));
     }
-    // Deprecated: notes were an element of their own; anything stored as one
-    // reads as the rectangle that replaced them.
     let is_note = item_type.as_deref() == Some("note");
     let item_type = match item_type {
         Some(t) if t != "note" => t,
@@ -1490,12 +1370,6 @@ pub fn object_to_item(object: &CanvasObject, text: Option<String>) -> Result<(bo
     Ok((false, item))
 }
 
-// ---------------------------------------------------------------------------
-// Body text
-// ---------------------------------------------------------------------------
-
-/// A new body's whole state holding `markdown`. `client_id` pins the encoding,
-/// for a caller that must build the same bytes twice.
 pub fn body_from_markdown(markdown: &str, client_id: Option<u64>) -> Result<Vec<u8>> {
     let doc = match client_id {
         Some(id) => Doc::with_client_id(id),
@@ -1507,8 +1381,6 @@ pub fn body_from_markdown(markdown: &str, client_id: Option<u64>) -> Result<Vec<
     Ok(txn.encode_state_as_update_v1(&StateVector::default()))
 }
 
-/// Replace the body text in `fragment` with `markdown`, rendered through the
-/// document schema as documents build their Y.Docs from content.
 pub(crate) fn write_body_markdown(
     fragment: &yrs::XmlFragmentRef,
     txn: &mut yrs::TransactionMut,
@@ -1518,7 +1390,6 @@ pub(crate) fn write_body_markdown(
     apply_doc_to_fragment(txn, fragment, &tree);
 }
 
-/// A body's rich text as markdown (what the snapshot JSON stores in `data.text`).
 pub fn body_markdown(state: Option<&[u8]>) -> Result<String> {
     let state = match state {
         Some(state) => state,
@@ -1534,10 +1405,6 @@ pub fn body_markdown(state: Option<&[u8]>) -> Result<String> {
     let txn = doc.transact();
     Ok(nodes_to_markdown(fragment_to_nodes(&txn, &fragment)))
 }
-
-// ---------------------------------------------------------------------------
-// Object bounds
-// ---------------------------------------------------------------------------
 
 fn number_property(object: &CanvasObject, key: &str) -> Option<f64> {
     read_property(&object.properties, key).and_then(|v| v.as_f64())
@@ -1557,7 +1424,6 @@ struct Frame {
 }
 
 fn frame_of(object: &CanvasObject) -> Frame {
-    // As `objectToItem` reads it: no type, or a deprecated note, is a geo.
     let (default_width, default_height) = match object_type(object).as_deref().unwrap_or("geo") {
         "section" => (560.0, 340.0),
         "geo" | "note" => (200.0, 120.0),
@@ -1598,8 +1464,6 @@ fn json_number(value: Option<&Value>) -> Option<f64> {
     value.and_then(|v| v.as_f64())
 }
 
-/// A line's polyline approximated by its ends (a bound end by its shape's
-/// centre) and `via` points. `TODO(cross)`: the renderer's real routes.
 fn line_bounds<'o>(
     object: &CanvasObject,
     lookup: &dyn Fn(&str) -> Option<&'o CanvasObject>,
@@ -1649,14 +1513,10 @@ fn drawn_bounds<'o>(
     rotated_frame_bounds(&frame_of(object))
 }
 
-/// The widest a freehand stroke of `width` can get (`maxStrokeWidth`).
 fn max_stroke_width(width: f64) -> f64 {
     width * 1.8_f64.max(1.8)
 }
 
-/// The object's bounds, or `None` for a stroke without points and for the
-/// extensions' state, which has no place on the canvas. `lookup` resolves the
-/// objects its `refs` name.
 pub fn object_bounds<'o>(
     object: &CanvasObject,
     lookup: &dyn Fn(&str) -> Option<&'o CanvasObject>,
@@ -1689,7 +1549,6 @@ pub fn object_bounds<'o>(
         return Some([bounds[0] - reach, bounds[1] - reach, bounds[2] + reach, bounds[3] + reach]);
     }
     let mut bounds = drawn_bounds(object, lookup);
-    // A connector's box spans its endpoints too, so moving one never leaves it outside.
     for id in object_refs(object) {
         if let Some(target) = lookup(&id) {
             if object_type(target).as_deref() != Some(STROKE_TYPE) {
@@ -1699,10 +1558,6 @@ pub fn object_bounds<'o>(
     }
     Some(bounds)
 }
-
-// ---------------------------------------------------------------------------
-// Blob naming
-// ---------------------------------------------------------------------------
 
 pub fn canvas_prefix(document_id: &str) -> String {
     format!("documents/{document_id}/")
@@ -1758,21 +1613,14 @@ pub fn parse_canvas_blob_key(key: &str) -> Option<CanvasBlobName> {
     })
 }
 
-/// Whether a row's `content_key` names a canvas base rather than spilled content.
 pub fn is_canvas_base_key(key: &str) -> bool {
     parse_canvas_blob_key(key) == Some(CanvasBlobName::Base)
 }
 
-/// [`is_canvas_base_key`] for a nullable column.
 pub fn is_canvas_base_key_opt(key: Option<&str>) -> bool {
     key.map(is_canvas_base_key).unwrap_or(false)
 }
 
-// ---------------------------------------------------------------------------
-// Blob reads
-// ---------------------------------------------------------------------------
-
-/// Bytes `[start, end)` of a blob.
 pub async fn read_blob_range(s: &SpaceStore, key: &str, start: u64, end: u64) -> Result<Vec<u8>> {
     if end <= start {
         return Ok(Vec::new());
@@ -1795,8 +1643,6 @@ pub async fn read_blob_range(s: &SpaceStore, key: &str, start: u64, end: u64) ->
     Ok(bytes)
 }
 
-/// The bytes of each span, read as few ranges: spans sorted by offset, gaps
-/// under [`RANGE_GAP_BYTES`] read through. Keyed by span offset.
 pub async fn read_spans(
     s: &SpaceStore,
     key: &str,
@@ -1825,23 +1671,18 @@ pub async fn read_spans(
     Ok(result)
 }
 
-/// A record streamed out of a blob.
 #[derive(Debug, Clone)]
 pub struct BlobRecord {
-    /// The whole record, `kind | length | payload`.
     pub bytes: Vec<u8>,
     pub payload: Vec<u8>,
-    /// Offset of the record's `kind` byte within the blob.
     pub offset: u64,
     pub kind: u8,
 }
 
-/// Decodes records as their bytes arrive (`streamRecords` with no preamble).
 pub struct RecordReader {
     stream: Option<ByteStream>,
     buf: Vec<u8>,
     start: usize,
-    /// Blob offset of `buf[start]`.
     position: u64,
     done: bool,
 }
@@ -1851,7 +1692,6 @@ impl RecordReader {
         Self { stream: None, buf: Vec::new(), start: 0, position: 0, done: true }
     }
 
-    /// The next record, `None` at a clean end of the range.
     pub async fn next(&mut self) -> Result<Option<BlobRecord>> {
         loop {
             if self.buf.len() - self.start >= 2 {
@@ -1896,7 +1736,6 @@ impl RecordReader {
     }
 }
 
-/// Records of bytes `[start, end)` of a blob, which must begin on a record boundary.
 pub async fn blob_records(s: &SpaceStore, key: &str, start: u64, end: u64) -> Result<RecordReader> {
     if end <= start {
         return Ok(RecordReader::empty());
@@ -1917,10 +1756,6 @@ pub async fn blob_records(s: &SpaceStore, key: &str, start: u64, end: u64) -> Re
     }
 }
 
-// ---------------------------------------------------------------------------
-// Bases
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone)]
 pub struct CanvasBase {
     pub key: String,
@@ -1929,7 +1764,6 @@ pub struct CanvasBase {
     pub tree: PackedRTree,
     pub ids: LookupTable,
     pub refs: LookupTable,
-    /// Record offset -> id hash, the `ids` table inverted.
     pub hash_by_offset: HashMap<u64, u64>,
 }
 
@@ -1941,7 +1775,6 @@ fn invert_ids(ids: &LookupTable) -> HashMap<u64, u64> {
     by_offset
 }
 
-/// Reads a base's header and its `index`, `ids` and `refs`, which the caller keeps.
 pub async fn read_canvas_base(s: &SpaceStore, key: &str) -> Result<CanvasBase> {
     let info = match s.blobs.stat(&s.space_id, key).await? {
         Some(info) => info,
@@ -1971,7 +1804,6 @@ pub async fn read_canvas_base(s: &SpaceStore, key: &str) -> Result<CanvasBase> {
     Ok(CanvasBase { key: key.to_owned(), size: info.size, header, tree, ids, refs, hash_by_offset })
 }
 
-/// Length of the base record at `offset`: up to the next record, or the end of the file.
 pub fn base_record_length(base: &CanvasBase, offset: u64) -> Result<u64> {
     let offsets = &base.tree.offsets;
     let low = offsets.partition_point(|o| *o <= offset);
@@ -1982,7 +1814,6 @@ pub fn base_record_length(base: &CanvasBase, offset: u64) -> Result<u64> {
     Ok(next - offset)
 }
 
-/// One object of a base as its tables see it, in output order.
 #[derive(Debug, Clone)]
 pub struct BaseEntry {
     pub hash: u64,
@@ -2001,7 +1832,6 @@ pub struct CanvasBasePlan {
 
 const ABORTED: &str = "canvas blob write was aborted";
 
-/// The writing end of a streamed blob; see [`put_blob_stream`].
 #[derive(Clone)]
 pub struct ChunkSink {
     tx: mpsc::Sender<std::io::Result<Bytes>>,
@@ -2010,7 +1840,6 @@ pub struct ChunkSink {
 }
 
 impl ChunkSink {
-    /// Appends raw bytes.
     pub async fn send(&self, bytes: Vec<u8>) -> Result<()> {
         if bytes.is_empty() {
             return Ok(());
@@ -2021,7 +1850,6 @@ impl ChunkSink {
             .map_err(|_| Error::Other(ABORTED.to_owned()))
     }
 
-    /// Appends one record of a planned base, checking it against the plan.
     pub async fn send_record(&self, bytes: Vec<u8>) -> Result<()> {
         if let Some(lengths) = &self.lengths {
             let index = self.sent.load(Ordering::SeqCst);
@@ -2039,9 +1867,6 @@ fn is_aborted(error: &Error) -> bool {
     matches!(error, Error::Other(message) if message == ABORTED)
 }
 
-/// Streams what `produce` sends into a blob. With `lengths`, `produce` must
-/// send exactly that many records through [`ChunkSink::send_record`]. Nothing
-/// lands under `key` unless `produce` finishes cleanly.
 pub async fn put_blob_stream<F, Fut>(
     s: &SpaceStore,
     key: &str,
@@ -2094,9 +1919,6 @@ fn encoded_length(payload_length: u64) -> u64 {
     1 + varint_encoded_length(payload_length) + payload_length
 }
 
-/// Streams a base out: header, index, ids, refs, then the records `produce`
-/// sends through [`ChunkSink::send_record`], one per entry, in order, of the
-/// entry's length.
 pub async fn write_canvas_base_with<F, Fut>(
     s: &SpaceStore,
     key: &str,
@@ -2107,7 +1929,6 @@ where
     F: FnOnce(ChunkSink) -> Fut,
     Fut: Future<Output = Result<()>>,
 {
-    // The tables' sizes follow from the counts, so object offsets are known before any is written.
     let placeholder = build_rtree(
         &plan
             .entries
@@ -2177,7 +1998,6 @@ where
     Ok(CanvasBase { key: key.to_owned(), size, header, tree, ids, refs, hash_by_offset })
 }
 
-/// [`write_canvas_base_with`] over records already in memory.
 pub async fn write_canvas_base(
     s: &SpaceStore,
     key: &str,
@@ -2221,9 +2041,6 @@ fn snapshot_items(value: Option<&Value>) -> Vec<&Map<String, Value>> {
     }
 }
 
-/// Writes a snapshot JSON (`{ shapes, strokes }`) as a base, the one point the
-/// server holds a whole canvas. `snapshot` is the parsed content (an object;
-/// anything else counts as empty). The TS default `coveredSeq` is 0.
 pub async fn write_base_from_snapshot(
     s: &SpaceStore,
     document_id: &str,
@@ -2240,7 +2057,6 @@ pub async fn write_base_from_snapshot(
         objects.push(object);
     }
     for stroke in &strokes {
-        // Strokes rendered in `updatedAt` order and had no `z`.
         let mut stroke = (*stroke).clone();
         let z = [stroke.get("z"), stroke.get("updatedAt")]
             .into_iter()
@@ -2295,7 +2111,6 @@ pub async fn write_base_from_snapshot(
     write_canvas_base(s, &new_base_key(document_id), &plan, records).await
 }
 
-/// Every page of the listing under `prefix`: `(key, size, updated_at)`.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2473,7 +2288,6 @@ mod tests {
             })
         );
 
-        // What a note already carried wins over the defaults.
         let styled = serde_json::json!({
             "id": "n2", "type": "note",
             "data": {"kind": "ellipse", "radius": 2, "strokeWidth": 3}

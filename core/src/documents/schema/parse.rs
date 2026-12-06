@@ -1,9 +1,3 @@
-//! Port of `server/src/documents/schema/parse.ts`.
-//!
-//! HTML -> document tree: walks the parsed tree, matches each element against
-//! the spec table and hands the result to `normalize_document`, which enforces
-//! the content model.
-
 use crate::wire;
 use super::element::{
     decode_html_entities, parse_html, reconstruct_node, HtmlNode, HtmlTag, TagElement,
@@ -18,16 +12,11 @@ use serde_json::Value;
 
 #[derive(Clone)]
 struct ParseContext {
-    /// Marks inherited from enclosing mark elements, ordered by mark rank.
     marks: Vec<DocMark>,
-    /// An ancestor is a content container, so an element the schema has no node
-    /// for is nested content rather than a root-level block to capture verbatim.
     contained: bool,
-    /// The enclosing node takes inline content, so whitespace is significant.
     inline: bool,
 }
 
-/// Parses document HTML into a normalized document tree.
 pub fn html_to_doc(html: &str) -> DocNode {
     let mut content: Vec<DocNode> = Vec::new();
     let nodes = parse_html(html);
@@ -41,7 +30,6 @@ pub fn html_to_doc(html: &str) -> DocNode {
     normalize_document(&doc)
 }
 
-/// The document a source file is: one code block holding the whole text.
 pub fn code_to_doc(code: &str, language: &str) -> DocNode {
     let mut attrs = Attrs::new();
     attrs.insert("language".to_string(), Value::String(language.to_string()));
@@ -73,7 +61,6 @@ fn body_of(tag: &HtmlTag) -> &[HtmlNode] {
 
 fn parse_tag(out: &mut Vec<DocNode>, tag: &HtmlTag, ctx: &ParseContext) {
     let name = tag.name.to_lowercase();
-    // `!--` / `!doctype`: comments and declarations are not content.
     if name.starts_with('!') {
         return;
     }
@@ -99,7 +86,6 @@ fn parse_tag(out: &mut Vec<DocNode>, tag: &HtmlTag, ctx: &ParseContext) {
         return;
     }
 
-    // Nothing in the schema claims this element.
     if is_html_block_tag(&name) && !ctx.contained {
         let mut props = serde_json::Map::new();
         props.insert(
@@ -118,8 +104,6 @@ fn parse_tag(out: &mut Vec<DocNode>, tag: &HtmlTag, ctx: &ParseContext) {
         return;
     }
 
-    // Descend: the element itself is dropped, its content is not. Inline styles
-    // that stand for a mark still apply.
     let mut marks = ctx.marks.clone();
     for (spec, style) in style_matchers() {
         if el.style(style.property) == style.value {
@@ -173,9 +157,6 @@ fn build_node(
     node
 }
 
-/// Attributes of a matched element: schema defaults, then whatever the matcher
-/// derived from the tag itself, then the per-attribute readers. An absent
-/// reading leaves the earlier value standing.
 fn read_attrs(spec: &Spec, matcher: &Matcher, el: &dyn SpecElement) -> Option<Attrs> {
     if spec.attrs.is_empty() {
         return matcher_attrs(matcher, el);
@@ -197,8 +178,6 @@ fn read_attrs(spec: &Spec, matcher: &Matcher, el: &dyn SpecElement) -> Option<At
     Some(attrs)
 }
 
-/// The literal text of a `<pre>`, whitespace and all. A newline immediately
-/// after the `<pre>` is dropped, as an HTML parser does.
 fn verbatim_text(tag: &HtmlTag) -> String {
     let body = body_of(tag);
     let text = collect_text(body);
@@ -224,7 +203,6 @@ fn collect_text(nodes: &[HtmlNode]) -> String {
     out
 }
 
-/// A run of pure whitespace between blocks is markup formatting, not content.
 fn append_text(out: &mut Vec<DocNode>, raw: &str, ctx: &ParseContext) {
     let text = decode_html_entities(raw);
     if text.is_empty() {

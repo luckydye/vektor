@@ -1,10 +1,3 @@
-//! `SpaceStore`: a handle to one space's database, threaded through repository
-//! calls. Port of `server/src/db/client/store.ts`.
-//!
-//! Repositories take `&SpaceStore` (never a bare space id), so the connection is
-//! resolved once, writes group into a transaction, and the target space travels
-//! with the handle. Authorization is not here and never will be.
-
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
@@ -15,13 +8,10 @@ use crate::blob::BlobStore;
 use crate::platform::deps::SpaceDeps;
 use crate::Result;
 
-/// Who hears about committed changes. The consumer maps `SpaceChange` to its own
-/// transport (websocket topics in the TS server); the crate only reports.
 pub trait ChangeSink: Send + Sync {
     fn publish(&self, space_id: &str, changes: &[SpaceChange]);
 }
 
-/// Drops every change; the default for a standalone harness.
 pub struct NoopSink;
 impl ChangeSink for NoopSink {
     fn publish(&self, _space_id: &str, _changes: &[SpaceChange]) {}
@@ -38,21 +28,15 @@ struct Pending {
 #[derive(Clone)]
 pub struct SpaceStore {
     pub space_id: String,
-    /// What repositories query: a connection per statement from the space's
-    /// pool, or the write connection inside `tx`.
     pub db: Db,
-    /// Uploads and everything else a space stores by key.
     pub blobs: Arc<dyn BlobStore>,
     source: Arc<Source>,
     sink: Arc<dyn ChangeSink>,
-    /// What the space keeps in memory; shared by every store of the space.
     state: Arc<SpaceState>,
     pending: Option<Arc<Mutex<Pending>>>,
 }
 
 impl SpaceStore {
-    /// Opens a store on `source`. Every store of one space must share one
-    /// `state`, or their caches drift apart; the platform takes care of that.
     pub async fn open(
         space_id: impl Into<String>,
         source: Arc<Source>,
@@ -75,41 +59,27 @@ impl SpaceStore {
         Ok(Self { space_id, db, blobs, source, sink, state, pending: None })
     }
 
-    /// What the space keeps in memory.
     pub fn state(&self) -> &Arc<SpaceState> {
         &self.state
     }
 
-    /// The consumer's services, bound when the platform opened.
     pub fn deps(&self) -> &SpaceDeps {
         self.state.shared().deps()
     }
 
-    /// Unix milliseconds now, from the platform's clock.
     pub fn now_ms(&self) -> i64 {
         self.state.shared().clock().now_ms()
     }
 
-    /// Unix seconds now, from the platform's clock.
     pub fn now_secs(&self) -> i64 {
         self.now_ms().div_euclid(1000)
     }
 
-    /// Drop the space's caches after something else wrote to its database,
-    /// and send [`SpaceChange::Reloaded`] so realtime clients refetch and the
-    /// consumer re-indexes. Detected foreign commits do the same on their own.
     pub fn invalidate(&self) {
         self.state.invalidate_caches();
         self.sink.publish(&self.space_id, &[SpaceChange::Reloaded]);
     }
 
-    /// Whether something outside this process committed to the space's
-    /// database since the last look. When it did, the space's caches are
-    /// dropped and [`SpaceChange::Reloaded`] goes to the sink, once.
-    ///
-    /// Transactions and the cached reads check on their own; a consumer calls
-    /// this (or `Platform::check_foreign_writes`) on an idle timer. Always
-    /// `false` for a remote database.
     pub async fn check_foreign_writes(&self) -> Result<bool> {
         self.source.check_foreign().await
     }
@@ -118,20 +88,14 @@ impl SpaceStore {
         self.pending.is_some()
     }
 
-    /// `wakeSpaceAfterCommit`: once this write commits, tell the consumer the
-    /// space has due work ([`SpaceChange::Wake`]).
     pub fn wake_after_commit(&self) {
         self.emit([SpaceChange::Wake]);
     }
 
-    /// `scheduleDocumentSearchRefresh`: once this write commits, tell the
-    /// consumer the document's search entry is stale ([`SpaceChange::SearchRefresh`]).
     pub fn schedule_search_refresh(&self, document_id: &str) {
         self.emit([SpaceChange::SearchRefresh { document_id: document_id.to_owned() }]);
     }
 
-    /// Record what this write changed. Outside a transaction it is published at
-    /// once; inside one it is held until the outermost commit and dropped on rollback.
     pub fn emit(&self, changes: impl IntoIterator<Item = SpaceChange>) {
         let changes: Vec<SpaceChange> = changes.into_iter().collect();
         if changes.is_empty() {
@@ -143,9 +107,6 @@ impl SpaceStore {
         }
     }
 
-    /// Run `task` once this write is committed: at once outside a transaction,
-    /// after the outermost commit inside one. The task gets a store outside any
-    /// transaction.
     pub fn after_commit(&self, task: impl FnOnce(&SpaceStore) + Send + 'static) {
         match &self.pending {
             Some(pending) => pending.lock().expect("pending poisoned").tasks.push(Box::new(task)),
@@ -153,15 +114,6 @@ impl SpaceStore {
         }
     }
 
-    /// Run `f` in one transaction on the space's write connection, which it
-    /// holds until the commit: transactions of one space run one after the
-    /// other. Nesting reuses the open transaction, so the outermost call is the
-    /// commit boundary. Changes emitted inside are published only if `f`
-    /// returns `Ok` and the commit succeeds.
-    ///
-    /// `f` receives a transaction-scoped clone of the store. A write through
-    /// the outer store inside `f` would wait for the write connection, and
-    /// fail as busy.
     pub async fn tx<T, F, Fut>(&self, f: F) -> Result<T>
     where
         F: FnOnce(SpaceStore) -> Fut,
@@ -171,8 +123,6 @@ impl SpaceStore {
             return f(self.clone()).await;
         }
 
-        // Taking the writer also looks for foreign commits, so a write batch
-        // starts from what is in the database, not a stale cache.
         let writer = self.source.writer().await?;
         let conn = writer.db();
         conn.execute("BEGIN IMMEDIATE", crate::params![]).await?;
@@ -191,7 +141,6 @@ impl SpaceStore {
         if result.is_err() {
             let _ = conn.execute("ROLLBACK", crate::params![]).await;
         }
-        // Free for the after-commit tasks, which may write.
         drop(writer);
 
         match result {
@@ -199,8 +148,6 @@ impl SpaceStore {
                 let Pending { changes, tasks } =
                     std::mem::take(&mut *pending.lock().expect("pending poisoned"));
                 self.sink.publish(&self.space_id, &changes);
-                // The write has committed; a task cannot undo it, and a panic in
-                // one must not stop the rest.
                 for task in tasks {
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task(self)));
                 }

@@ -1,9 +1,6 @@
-//! Upload path validation. Port of `server/src/files/uploads.ts`.
-
 use super::transform_url::url_pathname;
 use crate::wire::{decode_uri_component, encode_uri_component};
 
-/// `/^[a-zA-Z0-9_-]+$/`
 pub fn is_safe_upload_id_part(value: &str) -> bool {
     !value.is_empty()
         && value
@@ -11,7 +8,6 @@ pub fn is_safe_upload_id_part(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// `/^[a-zA-Z0-9._-]+$/`
 fn is_safe_upload_path_part(part: &str) -> bool {
     !part.is_empty()
         && part
@@ -28,7 +24,6 @@ pub fn is_safe_upload_path(value: &str) -> bool {
         .all(|part| part != "." && part != ".." && is_safe_upload_path_part(part))
 }
 
-/// The path an upload is served at: `/api/v1/spaces/{spaceId}/uploads/{key}`.
 pub fn upload_url(space_id: &str, key: &str) -> String {
     format!("{}{key}", upload_url_prefix(space_id))
 }
@@ -37,9 +32,6 @@ fn upload_url_prefix(space_id: &str) -> String {
     format!("/api/v1/spaces/{}/uploads/", encode_uri_component(space_id))
 }
 
-/// Extract the storage key from an internal upload URL, e.g.
-/// `/api/v1/spaces/{spaceId}/uploads/ab/abc123.png` -> `ab/abc123.png`.
-/// `None` for external URLs, other spaces' uploads, and unsafe keys.
 pub fn upload_key_from_url(space_id: &str, url: Option<&str>) -> Option<String> {
     let url = url.filter(|u| !u.is_empty())?;
     let pathname = url_pathname(url)?;

@@ -1,8 +1,3 @@
-//! Reads and writes a space database the TS server wrote. Skipped unless
-//! `VEKTOR_TS_SPACE_DIR` names a TS data directory (with `spaces/` and
-//! `uploads/`) and `VEKTOR_TS_SPACE_ID` the space in it. Work on a copy: the
-//! test writes. What it read goes to `$VEKTOR_TS_SPACE_DIR/core-read.json`.
-
 use serde_json::{json, Map, Value};
 use vektor_core::db::{create_id, IdType};
 use vektor_core::documents::revisions::get_revision_content;
@@ -12,10 +7,6 @@ use vektor_core::platform::config::Config;
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::state::Platform;
 
-/// The core side of the codec cross-check. Skipped unless `VEKTOR_CODEC_DIR`
-/// names a directory the TS side filled (`<n>.in.html`, `<n>.ts.bin`,
-/// `<n>.in.md`, `<n>.ts.body.bin`). Writes `<n>.core.html`, `<n>.core-from-ts.html`,
-/// `<n>.core.bin`, and `<n>.core.body.bin` / `<n>.core-from-ts.md` for canvas bodies.
 #[test]
 fn codec_matches_ts() {
     use vektor_core::canvas::base::{body_from_markdown, body_markdown};
@@ -126,7 +117,6 @@ async fn reads_and_writes_a_ts_written_space() {
     )
     .unwrap();
 
-    // Writes, for the TS server to read back.
     let author = listing.documents[0].created_by.clone();
     let parent = listing.documents.iter().find(|d| d.slug == "parent").expect("parent doc");
     let id = create_id(IdType::Document);

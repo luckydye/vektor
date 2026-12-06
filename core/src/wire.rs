@@ -1,11 +1,3 @@
-//! The wire format of loosely typed values: how numbers and JSON values become
-//! text, how text becomes numbers, the canonical JSON that cache keys hash,
-//! text lengths and offsets counted in UTF-16 units, and base64.
-//!
-//! Stored property values, editor attributes, hashed keys and the offsets the
-//! frontend receives all follow these rules, so they live here once and the rest
-//! of the crate calls them by name.
-
 use std::cmp::Ordering;
 
 use base64::alphabet;
@@ -14,8 +6,6 @@ use base64::engine::DecodePaddingMode;
 use base64::Engine;
 use serde_json::Value;
 
-/// Whitespace of the wire format: Unicode spaces and line breaks plus U+FEFF,
-/// without U+0085 (unlike `char::is_whitespace`).
 pub fn is_whitespace(c: char) -> bool {
     matches!(
         c,
@@ -36,22 +26,14 @@ pub fn is_whitespace(c: char) -> bool {
     )
 }
 
-/// `s` without leading and trailing [`is_whitespace`].
 pub fn trim(s: &str) -> &str {
     s.trim_matches(is_whitespace)
 }
 
-/// `s` without leading [`is_whitespace`].
 pub fn trim_start(s: &str) -> &str {
     s.trim_start_matches(is_whitespace)
 }
 
-// ---------------------------------------------------------------------------
-// Numbers
-// ---------------------------------------------------------------------------
-
-/// A number as text: the shortest round-trip digits, exponent form below 1e-6
-/// and from 1e21 (`1e-7`, `1e+21`), `NaN` / `Infinity` by name, `-0` as `0`.
 pub fn number_to_string(n: f64) -> String {
     if n.is_nan() {
         return "NaN".to_owned();
@@ -91,15 +73,12 @@ pub fn number_to_string(n: f64) -> String {
     }
 }
 
-/// The largest integer every reader of the format holds exactly (2^53 - 1).
 pub const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
-/// `n` as an integer when it is integral and within [`MAX_SAFE_INTEGER`].
 pub fn safe_integer(n: f64) -> Option<i64> {
     (n.is_finite() && n.fract() == 0.0 && n.abs() <= MAX_SAFE_INTEGER as f64).then_some(n as i64)
 }
 
-/// [`safe_integer`] of a JSON number; `None` for anything else.
 pub fn value_safe_integer(v: Option<&Value>) -> Option<i64> {
     let n = v?.as_number()?;
     match n.as_i64() {
@@ -108,13 +87,10 @@ pub fn value_safe_integer(v: Option<&Value>) -> Option<i64> {
     }
 }
 
-/// Text read by [`parse_number`], kept when it is a safe integer of at least 1.
 pub fn parse_positive_safe_integer(text: &str) -> Option<i64> {
     safe_integer(parse_number(text)).filter(|n| *n >= 1)
 }
 
-/// A number as a JSON value: integral values within 2^53 as integers (so they
-/// print `1`, never `1.0`), non-finite as `null`.
 pub fn number_value(n: f64) -> Value {
     match safe_integer(n) {
         Some(i) => Value::from(i),
@@ -122,8 +98,6 @@ pub fn number_value(n: f64) -> Value {
     }
 }
 
-/// Text as a number: whitespace-trimmed, `""` is 0, `0x`/`0o`/`0b` prefixes,
-/// decimal and exponent forms, `Infinity`; anything else NaN.
 pub fn parse_number(s: &str) -> f64 {
     let s = trim(s);
     if s.is_empty() {
@@ -145,7 +119,6 @@ pub fn parse_number(s: &str) -> f64 {
         "-Infinity" => return f64::NEG_INFINITY,
         _ => {}
     }
-    // `str::parse` also accepts "inf", "nan" and "infinity"; the format does not.
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
     if !body.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
         return f64::NAN;
@@ -153,8 +126,6 @@ pub fn parse_number(s: &str) -> f64 {
     s.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-/// A JSON value as a number: `null` 0, booleans 0/1, text by [`parse_number`],
-/// a one-item array by its item, anything else NaN.
 pub fn value_to_number(v: &Value) -> f64 {
     match v {
         Value::Null => 0.0,
@@ -170,12 +141,10 @@ pub fn value_to_number(v: &Value) -> f64 {
     }
 }
 
-/// Round to an integer, halves up (`-2.5` -> `-2`).
 pub fn round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
-/// The longest decimal prefix of `input` (`4em` -> 4), NaN when there is none.
 pub fn parse_float_prefix(input: &str) -> f64 {
     let s = trim_start(input);
     let b = s.as_bytes();
@@ -221,7 +190,6 @@ pub fn parse_float_prefix(input: &str) -> f64 {
     s[..i].trim_end_matches('.').parse::<f64>().unwrap_or(f64::NAN)
 }
 
-/// The leading integer of `input` (`12abc` -> 12), NaN when there is none.
 pub fn parse_int_prefix(input: &str) -> f64 {
     let s = trim_start(input);
     let b = s.as_bytes();
@@ -239,12 +207,6 @@ pub fn parse_int_prefix(input: &str) -> f64 {
     s[..i].parse::<f64>().unwrap_or(f64::NAN)
 }
 
-// ---------------------------------------------------------------------------
-// Values
-// ---------------------------------------------------------------------------
-
-/// A JSON value as text: arrays comma-joined with `null` items empty, objects
-/// as `[object Object]`, numbers by [`number_to_string`].
 pub fn value_to_string(v: &Value) -> String {
     match v {
         Value::Null => "null".to_owned(),
@@ -260,7 +222,6 @@ pub fn value_to_string(v: &Value) -> String {
     }
 }
 
-/// Whether a JSON value counts as set: not `null`, `false`, `0`, `NaN` or `"`.
 pub fn truthy(v: &Value) -> bool {
     match v {
         Value::Null => false,
@@ -281,7 +242,6 @@ fn number_text(n: &serde_json::Number) -> String {
     number_to_string(n.as_f64().unwrap_or(f64::NAN))
 }
 
-/// `text` parsed as a JSON object; an empty map for nothing, invalid JSON or a non-object.
 pub fn parse_object(text: Option<&str>) -> serde_json::Map<String, Value> {
     match text.filter(|t| !t.is_empty()).map(serde_json::from_str::<Value>) {
         Some(Ok(Value::Object(map))) => map,
@@ -289,15 +249,12 @@ pub fn parse_object(text: Option<&str>) -> serde_json::Map<String, Value> {
     }
 }
 
-/// Compact JSON, key order kept, numbers by [`number_to_string`].
 pub fn stringify(value: &Value) -> String {
     let mut out = String::new();
     write_json(value, false, &mut out);
     out
 }
 
-/// [`stringify`] with object keys sorted by UTF-16 units at every level: the
-/// canonical form hashed into cache keys.
 pub fn stringify_sorted(value: &Value) -> String {
     let mut out = String::new();
     write_json(value, true, &mut out);
@@ -342,21 +299,14 @@ fn write_json(value: &Value, sorted: bool, out: &mut String) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Strings as UTF-16
-// ---------------------------------------------------------------------------
-
-/// Length in UTF-16 units.
 pub fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// The UTF-16 offset of byte offset `byte` (a char boundary).
 pub fn utf16_offset(s: &str, byte: usize) -> usize {
     utf16_len(&s[..byte])
 }
 
-/// The longest prefix of at most `units` UTF-16 units, never splitting a character.
 pub fn slice_utf16(s: &str, units: usize) -> &str {
     let mut used = 0usize;
     for (index, ch) in s.char_indices() {
@@ -368,7 +318,6 @@ pub fn slice_utf16(s: &str, units: usize) -> &str {
     s
 }
 
-/// Text ordering by UTF-16 units (differs from byte order above the BMP).
 pub fn cmp_utf16(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
@@ -387,9 +336,6 @@ fn collation_rank(c: char) -> u8 {
     }
 }
 
-/// Locale-style text ordering:
-/// punctuation, then digits, then letters; letters compare case-insensitively
-/// first and lower case sorts before upper case on ties.
 pub fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     let key = |s: &str| -> Vec<(u8, char)> {
         s.chars().map(|c| (collation_rank(c), c.to_lowercase().next().unwrap_or(c))).collect()
@@ -397,7 +343,6 @@ pub fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     key(a).cmp(&key(b)).then_with(|| {
         for (x, y) in a.chars().zip(b.chars()) {
             if x != y {
-                // lower case first
                 return if x.is_lowercase() { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater };
             }
         }
@@ -405,11 +350,6 @@ pub fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
     })
 }
 
-// ---------------------------------------------------------------------------
-// URI components
-// ---------------------------------------------------------------------------
-
-/// Percent-encode every byte but `A-Z a-z 0-9 - _ . ! ~ * ' ( )`.
 pub fn encode_uri_component(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for byte in input.bytes() {
@@ -422,7 +362,6 @@ pub fn encode_uri_component(input: &str) -> String {
     out
 }
 
-/// Undo percent-encoding; `None` for a malformed escape or bytes that are not UTF-8.
 pub fn decode_uri_component(input: &str) -> Option<String> {
     let b = input.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(b.len());
@@ -441,10 +380,6 @@ pub fn decode_uri_component(input: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-// ---------------------------------------------------------------------------
-// Base64
-// ---------------------------------------------------------------------------
-
 const BASE64: GeneralPurpose = GeneralPurpose::new(
     &alphabet::STANDARD,
     GeneralPurposeConfig::new()
@@ -452,8 +387,6 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
         .with_decode_allow_trailing_bits(true),
 );
 
-/// Base64 in either alphabet (standard or URL-safe), padding optional,
-/// surrounding whitespace ignored. `None` for anything else.
 pub fn decode_base64(s: &str) -> Option<Vec<u8>> {
     let normalized: String = trim(s)
         .chars()

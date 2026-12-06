@@ -1,8 +1,3 @@
-//! Series filters in the query language (`docs/query-language.md`). Strict: a
-//! term that does not parse, or free text, refuses the whole filter.
-//! Port of `server/src/series/filter.ts`.
-
-
 use regex::Regex;
 
 use crate::search::query::{parse_query_language, QueryClauseBody, QueryValue};
@@ -14,7 +9,6 @@ fn number_re() -> &'static Regex {
     crate::static_regex!(r"^-?[0-9]+(\.[0-9]+)?$")
 }
 
-/// Quoted values stay strings; bare numeric ones are compared as numbers.
 fn typed(value: &QueryValue) -> Scalar {
     if !value.quoted && number_re().is_match(&value.text) {
         if let Ok(number) = value.text.parse::<f64>() {

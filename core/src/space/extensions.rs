@@ -1,20 +1,3 @@
-//! Installed extensions: port of `server/src/db/space/extensions.ts`.
-//!
-//! Extension packages are zip blobs in the `extension.snapshot` column. Reading
-//! a manifest out of the zip (`extractManifest` in `extensions/manifest.ts`) is
-//! not part of this crate's data layer yet, so the platform holds a
-//! [`ManifestExtractor`] (`SpaceDeps::manifests`): bytes in, manifest JSON (or
-//! the error message) out. The manifest stays a `serde_json::Value` shaped like the TS
-//! `ExtensionManifest` (`id`, `jobs[].id`, `routes[].path/placements`, ...).
-//!
-//! Not ported:
-//! * the built-in local extension (`getLocalExtension`): TODO(cross), the
-//!   platform layer appends it to listings and answers for its id.
-//! * the per-process manifest and package caches (a pure optimisation keyed on
-//!   `updated_at`; there is nothing to invalidate without them).
-//!
-//! Timestamps are Unix seconds.
-
 use serde::Serialize;
 use serde_json::Value;
 
@@ -59,7 +42,6 @@ pub struct Extension {
     pub id: String,
     pub manifest: Value,
     pub enabled: bool,
-    /// As stored (`upload`, `marketplace` or `system`; the TS casts without checking).
     pub source: String,
     pub source_ref: Option<String>,
     pub source_publisher: Option<String>,
@@ -74,7 +56,6 @@ pub struct ExtensionManifestLoadError {
     pub error: String,
 }
 
-/// `safeExtractManifest`'s result: a manifest, or the reason there is none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadedManifest {
     pub manifest: Option<Value>,
@@ -99,7 +80,6 @@ struct RowMeta {
     created_by: String,
 }
 
-/// Everything a listing needs from a row; the package blob is read separately.
 const META_COLUMNS: &str =
     "id, enabled, source, source_ref, source_publisher, created_at, updated_at, created_by";
 
@@ -167,8 +147,6 @@ pub(crate) async fn list_extensions(
     Ok(list_extensions_with_errors(s, include_disabled).await?.0)
 }
 
-/// Installed extensions plus the ones whose package could not be read.
-/// TODO(cross): the TS appends the built-in local extension here.
 pub async fn list_extensions_with_errors(
     s: &SpaceStore,
     include_disabled: bool,
@@ -212,16 +190,10 @@ pub(crate) async fn get_extension(
     Ok(loaded.manifest.map(|manifest| to_extension(row, manifest)))
 }
 
-/// The package zip bytes. TODO(cross): the local extension's package is the platform's.
 pub async fn get_extension_package(s: &SpaceStore, extension_id: &str) -> Result<Option<Vec<u8>>> {
     read_package(s, extension_id).await
 }
 
-/// Everything that must hold before a package is written: the manifest is valid,
-/// names the extension it is stored under, and none of its job ids belongs to
-/// another installed extension (jobs are resolved by id alone, so a duplicate
-/// would hijack the other's job).
-/// TODO(cross): the TS also refuses the built-in local extension's reserved id.
 async fn validate_for_install(
     s: &SpaceStore,
     extension_id: &str,
@@ -299,8 +271,6 @@ pub(crate) async fn create_extension(
     })
 }
 
-/// Replace a package. When `options.source` is omitted the existing provenance
-/// is kept (a plain re-upload of the same extension is not a change of origin).
 pub(crate) async fn update_extension(
     s: &SpaceStore,
     extension_id: &str,
@@ -309,7 +279,6 @@ pub(crate) async fn update_extension(
 ) -> Result<Option<Extension>> {
     let now = s.now_secs();
 
-    // Validate before the write: a bad package must not replace a working one.
     let manifest = validate_for_install(s, extension_id, package).await?;
 
     let existing = s
@@ -359,9 +328,6 @@ pub(crate) async fn update_extension(
     }))
 }
 
-/// Enable or disable an extension. `None` when it does not exist, or when its
-/// stored package no longer yields a manifest (the write has still happened).
-/// TODO(cross): the TS refuses the built-in local extension's id here.
 pub(crate) async fn set_extension_enabled(
     s: &SpaceStore,
     extension_id: &str,
@@ -427,8 +393,6 @@ pub(crate) async fn delete_extension(s: &SpaceStore, extension_id: &str) -> Resu
     Ok(deleted > 0)
 }
 
-/// Find an extension that handles a given route path (a standalone / page route).
-/// Returns the extension and the matching route object from its manifest.
 pub async fn find_extension_for_route(
     s: &SpaceStore,
     route_path: &str,
@@ -437,7 +401,7 @@ pub async fn find_extension_for_route(
     for ext in extensions {
         let found = manifest_array(&ext.manifest, "routes").into_iter().find(|route| {
             let standalone = match route.get("placements").and_then(Value::as_array) {
-                None => true, // default placements: ["standalone"]
+                None => true,
                 Some(placements) => placements
                     .iter()
                     .filter_map(Value::as_str)
@@ -452,9 +416,6 @@ pub async fn find_extension_for_route(
     Ok(None)
 }
 
-/// The extension sources the server accepts, from the configured
-/// `VEKTOR_EXTENSION_ALLOWED_SOURCES` value (comma separated). Unset, empty or
-/// containing no known source means all sources.
 pub fn get_extension_source_policy(configured: Option<&str>) -> Vec<ExtensionSource> {
     let Some(raw) = configured.filter(|r| !r.is_empty()) else {
         return ALL_EXTENSION_SOURCES.to_vec();

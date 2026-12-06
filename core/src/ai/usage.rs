@@ -1,9 +1,3 @@
-//! Weekly AI token accounting: port of `server/src/db/space/aiUsage.ts`.
-//!
-//! Estimated tokens are charged to the space per UTC week (Monday to Monday).
-//! Token estimates are `ceil(JSON length / 4)`, counting UTF-16 code units like
-//! JS `String.length`.
-
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -21,7 +15,6 @@ fn ceil_div4(n: i64) -> i64 {
     (n + 3) / 4
 }
 
-/// `Math.ceil(JSON.stringify(value ?? "").length / 4)`.
 pub fn estimate_tokens(value: &Value) -> i64 {
     let text = match value {
         Value::Null => "\"\"".to_owned(),
@@ -30,7 +23,6 @@ pub fn estimate_tokens(value: &Value) -> i64 {
     ceil_div4(wire::utf16_len(&text) as i64)
 }
 
-/// OpenAI-shaped proxy requests can carry image data URLs inside nested content.
 pub fn estimate_proxy_input(body: &Value) -> i64 {
     let json = match body {
         Value::Null => "{}".to_owned(),
@@ -42,8 +34,6 @@ pub fn estimate_proxy_input(body: &Value) -> i64 {
     ceil_div4(wire::utf16_len(&without) as i64) + images * IMAGE_TOKENS
 }
 
-/// Avoid charging base64 image bytes as though they were prompt text.
-/// `messages` are `ChatMessage` JSON objects; their `images` arrays are counted, not serialized.
 pub fn estimate_model_input(messages: &[Value], tools: &[Value]) -> i64 {
     let mut image_count: i64 = 0;
     let without_images: Vec<Value> = messages
@@ -62,10 +52,8 @@ pub fn estimate_model_input(messages: &[Value], tools: &[Value]) -> i64 {
     estimate_tokens(&json!({ "messages": without_images, "tools": tools })) + image_count * IMAGE_TOKENS
 }
 
-/// The Monday (UTC) of the week containing `now_secs`, as `YYYY-MM-DD`.
 pub fn week_start(now_secs: i64) -> String {
     let days = now_secs.div_euclid(86_400);
-    // 1970-01-01 was a Thursday; `dow` is JS `getUTCDay` (0 = Sunday).
     let dow = (days + 4).rem_euclid(7);
     let monday = days - (dow + 6) % 7;
     let (y, m, d) = time::civil_from_days(monday);
@@ -106,8 +94,6 @@ pub(crate) async fn get_ai_usage(store: &SpaceStore) -> Result<AiUsage> {
     Ok(AiUsage { week_start: week, used, limit, max_limit })
 }
 
-/// Store the space's weekly token budget (`setAIWeeklyTokenLimit`). The caller
-/// checks it against [`max_weekly_ai_tokens`].
 pub(crate) async fn set_ai_weekly_token_limit(store: &SpaceStore, limit: i64) -> Result<()> {
     let value = limit.to_string();
     store
@@ -118,7 +104,6 @@ pub(crate) async fn set_ai_weekly_token_limit(store: &SpaceStore, limit: i64) ->
         .await
 }
 
-/// `AIWeeklyLimitError`. [`reserve_ai_tokens`] reports it as `Error::Conflict(message)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AiWeeklyLimitError {
     pub limit: i64,
@@ -154,7 +139,6 @@ impl std::fmt::Display for AiWeeklyLimitError {
 
 impl std::error::Error for AiWeeklyLimitError {}
 
-/// Tokens charged up front; [`AiTokenReservation::settle`] corrects them to the actual count.
 #[derive(Debug)]
 pub struct AiTokenReservation {
     week: String,
@@ -163,8 +147,6 @@ pub struct AiTokenReservation {
 }
 
 impl AiTokenReservation {
-    /// Replace the reservation with `actual_tokens` (the reserved amount when `None`).
-    /// Only the first call has an effect.
     pub async fn settle(&mut self, store: &SpaceStore, actual_tokens: Option<i64>) -> Result<()> {
         if self.settled {
             return Ok(());
@@ -185,8 +167,6 @@ impl AiTokenReservation {
     }
 }
 
-/// Reserve `input_tokens` plus output headroom. Fails with `Error::Conflict`
-/// (an [`AiWeeklyLimitError`] message) when the weekly limit would be exceeded.
 pub(crate) async fn reserve_ai_tokens(store: &SpaceStore, input_tokens: i64) -> Result<AiTokenReservation> {
     let input = input_tokens.max(1);
     let (week, amount) = store
@@ -223,11 +203,8 @@ mod tests {
 
     #[test]
     fn week_start_is_monday() {
-        // 2026-12-05 is a Saturday; the Monday is 2026-11-30.
         assert_eq!(week_start(1_796_428_800 + 5), "2026-11-30");
-        // Monday itself.
         assert_eq!(week_start(1_795_996_800), "2026-11-30");
-        // The epoch (Thursday) belongs to the week of 1969-12-29.
         assert_eq!(week_start(0), "1969-12-29");
     }
 

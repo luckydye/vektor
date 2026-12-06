@@ -1,7 +1,3 @@
-//! Filesystem adapter. Port of `server/src/platform/bun/localBlobStore.ts`: one
-//! directory per space under `root`, keys are relative paths, in-flight uploads
-//! live in `<space>/.staging` and are never listed.
-
 use std::collections::HashMap;
 use std::fs::Metadata;
 use std::io::{self, SeekFrom};
@@ -26,8 +22,6 @@ const CHUNK: usize = 64 * 1024;
 
 pub struct LocalBlobStore {
     root: PathBuf,
-    /// Serializes conditional writes per file; per process, which is the scope
-    /// a local filesystem serves.
     locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
 }
 
@@ -36,7 +30,6 @@ impl LocalBlobStore {
         Self { root: root.into(), locks: Mutex::new(HashMap::new()) }
     }
 
-    /// Where a key lives, or `None` when it would land outside the space.
     fn resolve(&self, space_id: &str, key: &str) -> Option<PathBuf> {
         let contained = contained_key(space_id, key)?;
         Some(contained.split('/').fold(self.root.clone(), |path, part| path.join(part)))
@@ -56,9 +49,6 @@ impl LocalBlobStore {
     }
 }
 
-/// Entity tag from size, mtime (ms) and inode, each in base 36 — the same shape
-/// the TS adapter produces. Only change-detection matters, not byte equality
-/// across implementations.
 fn file_etag(meta: &Metadata) -> String {
     let mtime_ms = meta
         .modified()
@@ -74,7 +64,6 @@ fn inode(meta: &Metadata) -> u64 {
     std::os::unix::fs::MetadataExt::ino(meta)
 }
 
-/// No stable inode on this platform; the staged rename still changes mtime.
 #[cfg(not(unix))]
 fn inode(_meta: &Metadata) -> u64 {
     0
@@ -101,7 +90,6 @@ async fn ensure_parent(path: &Path) -> io::Result<()> {
 }
 
 async fn stat_path(path: &Path) -> Option<Metadata> {
-    // A directory is not a stored object.
     fs::metadata(path).await.ok().filter(Metadata::is_file)
 }
 
@@ -126,7 +114,6 @@ impl BlobStore for LocalBlobStore {
 
         match condition {
             PutCondition::IfNoneMatch => {
-                // `create_new` is atomic in the kernel; no lock needed.
                 let mut file = match OpenOptions::new().write(true).create_new(true).open(&path).await
                 {
                     Ok(file) => file,
@@ -152,7 +139,6 @@ impl BlobStore for LocalBlobStore {
                     _ => return Ok(ConditionalPut::Conflict),
                 }
 
-                // Rename into place so the new version lands on its own inode.
                 let dir = path.parent().expect("keys resolve below the space directory");
                 let staged = dir.join(format!(".{}.tmp", Uuid::new_v4()));
                 let swapped = async {
@@ -186,8 +172,6 @@ impl BlobStore for LocalBlobStore {
 
         let result: Result<StoredUpload> = async {
             let (key, size) = stage_upload(&staged, body, extension).await?;
-            // Only a hostile extension can escape; fail rather than report a URL
-            // for bytes nobody can serve.
             let path = self.resolve_for_write(space_id, &key)?;
             ensure_parent(&path).await?;
             fs::rename(&staged, &path).await?;
@@ -251,13 +235,11 @@ impl BlobStore for LocalBlobStore {
         let remaining = match range {
             Some(range) => {
                 file.seek(SeekFrom::Start(range.start)).await?;
-                // Inclusive end; an inverted range yields nothing.
                 (range.end + 1).saturating_sub(range.start)
             }
             None => u64::MAX,
         };
 
-        // What is left to read travels in the state: each step's future is its own.
         let stream = futures::stream::unfold(Some((file, remaining)), |state| async move {
             let (mut file, remaining) = state?;
             if remaining == 0 {
@@ -296,7 +278,6 @@ impl BlobStore for LocalBlobStore {
     }
 
     async fn list(&self, space_id: &str, options: ListOptions) -> Result<StoredFileListing> {
-        // Same as TS: a prefix that would escape the space lists nothing.
         if let Some(prefix) = &options.prefix {
             if contained_key(space_id, prefix).is_none() {
                 return Ok(StoredFileListing::default());
@@ -307,7 +288,6 @@ impl BlobStore for LocalBlobStore {
         }
         let root = self.root.join(space_id);
         let mut keys = collect_keys(&root, options.prefix.as_deref()).await;
-        // Lexical order, which a cursor key and S3 both rely on.
         keys.sort();
 
         let page: Vec<&String> = match &options.cursor {
@@ -337,7 +317,6 @@ impl BlobStore for LocalBlobStore {
     }
 }
 
-/// Every file key below `dir`, relative to `base`, skipping `.staging`.
 async fn walk(dir: PathBuf, base: String) -> Vec<String> {
     let mut found = Vec::new();
     let mut pending = vec![(dir, base)];
@@ -360,7 +339,6 @@ async fn walk(dir: PathBuf, base: String) -> Vec<String> {
     found
 }
 
-/// Keys under `prefix`, or every content-addressed key (`<2 hex>/...`) when omitted.
 async fn collect_keys(root: &Path, prefix: Option<&str>) -> Vec<String> {
     match prefix {
         None => {
@@ -376,8 +354,6 @@ async fn collect_keys(root: &Path, prefix: Option<&str>) -> Vec<String> {
             }
             found
         }
-        // A prefix is a key prefix, not necessarily a directory: walk its parent
-        // and keep what starts with it, as an object store would.
         Some(prefix) => {
             let parent = prefix.rfind('/').map_or("", |i| &prefix[..i]);
             let dir = parent.split('/').filter(|s| !s.is_empty()).fold(root.to_owned(), |p, s| p.join(s));
@@ -408,7 +384,6 @@ mod tests {
         let body: Vec<u8> = (0..(CHUNK * 3)).map(|i| (i % 251) as u8).collect();
         store.put("space_1", "big.bin", Bytes::from(body.clone())).await.unwrap();
 
-        // Spans more than one chunk, so the count has to carry across reads.
         let range = ByteRange { start: 10, end: (CHUNK + 20) as u64 };
         let read = store.read_stream("space_1", "big.bin", Some(range)).await.unwrap().unwrap();
         assert_eq!(collect(read).await, body[10..=CHUNK + 20].to_vec());

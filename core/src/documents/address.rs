@@ -1,11 +1,3 @@
-//! `vektor+https://host/<space>/<document>` document addresses.
-//! Port of `server/src/documents/address.ts`.
-//!
-//! There is no URL library here, so this handles exactly the shape the TS
-//! produces and accepts: scheme, host (with optional port), a two-segment path
-//! and an optional `href` query parameter. Differences from `new URL`: the host
-//! is lowercased but not IDNA-processed, and the parse is not memoized.
-
 use serde::Serialize;
 
 use crate::wire::{decode_uri_component, encode_uri_component};
@@ -24,7 +16,6 @@ pub struct ParsedVektorDocumentAddress {
     pub href: Option<String>,
 }
 
-/// `application/x-www-form-urlencoded` serialization of one value.
 fn form_encode(value: &str) -> String {
     let mut out = String::new();
     for byte in value.bytes() {
@@ -51,7 +42,6 @@ struct SplitUrl<'a> {
     fragment: Option<&'a str>,
 }
 
-/// `scheme://host/path?query#fragment`; `None` when there is no authority.
 fn split_url(url: &str) -> Option<SplitUrl<'_>> {
     let (scheme, rest) = url.split_once("://")?;
     if scheme.is_empty()
@@ -71,7 +61,6 @@ fn split_url(url: &str) -> Option<SplitUrl<'_>> {
         Some(index) => (&rest[..index], &rest[index..]),
         None => (rest, ""),
     };
-    // Credentials are not part of the host.
     let host = host.rsplit('@').next().unwrap_or(host);
     Some(SplitUrl { scheme, host, path, query, fragment })
 }
@@ -86,10 +75,8 @@ pub fn create_vektor_document_address(
         .ok_or_else(|| Error::invalid(format!("Invalid URL: {origin}")))?;
     let protocol = parts.scheme.to_lowercase();
     if protocol != "http" && protocol != "https" {
-        // Any other scheme is read as https, like the TS.
     }
     let mut host = parts.host.to_lowercase();
-    // A special scheme drops its default port.
     if protocol == "http" {
         host = host.strip_suffix(":80").map(str::to_owned).unwrap_or(host);
     } else if protocol == "https" {
@@ -111,7 +98,6 @@ pub fn create_vektor_document_address(
     Ok(address)
 }
 
-/// Parse an address; `None` for anything that is not one.
 pub fn parse_vektor_document_address(
     address: Option<&str>,
 ) -> Option<ParsedVektorDocumentAddress> {

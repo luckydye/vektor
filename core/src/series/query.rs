@@ -1,7 +1,3 @@
-//! Stored queries: prune objects by their headers, refuse before reading bodies
-//! when too much survives, then bucket. Every aggregate is mergeable, so rollup
-//! objects can answer the same queries later. Port of `server/src/series/query.ts`.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
@@ -40,7 +36,6 @@ pub enum AggregateFn {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeriesAggregate {
     pub function: AggregateFn,
-    /// Unused (empty) for `count`.
     pub column: String,
 }
 
@@ -49,7 +44,6 @@ pub struct SeriesQuery {
     pub from: i64,
     pub to: i64,
     pub where_: Vec<SeriesPredicate>,
-    /// Bucket width in ms; `None`, the whole range is one bucket.
     pub every: Option<i64>,
     pub group_by: Option<String>,
     pub select: Vec<SeriesAggregate>,
@@ -97,7 +91,6 @@ fn aggregate_fn(name: &str) -> Option<AggregateFn> {
     }
 }
 
-/// Validate a request body into a query.
 pub fn parse_series_query(input: &Value) -> Result<SeriesQuery> {
     let (from, to) = match (wire::value_safe_integer(input.get("from")), wire::value_safe_integer(input.get("to"))) {
         (Some(from), Some(to)) if from < to => (from, to),
@@ -159,7 +152,6 @@ pub fn parse_series_query(input: &Value) -> Result<SeriesQuery> {
     Ok(SeriesQuery { from, to, where_, every, group_by, select })
 }
 
-/// Mergeable state of one aggregate in one bucket and group.
 enum AggregateState {
     Count(i64),
     SumAvg { sum: f64, count: i64 },
@@ -263,8 +255,6 @@ struct Group {
     states: Vec<AggregateState>,
 }
 
-/// Answer `query` from the series' objects. `prune: false` reads every object
-/// the range lists, which must produce the same rows.
 pub(crate) async fn query_series(
     store: &SpaceStore,
     name: &str,

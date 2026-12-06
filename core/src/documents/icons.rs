@@ -1,9 +1,3 @@
-﻿//! Icon names per document type. Port of `server/src/documents/icons.ts`.
-//!
-//! Types come from the documents in the space, so an extension can introduce one
-//! this map has never heard of, hence the generic fallback.
-
-/// The name of an icon, as the UI's `IconName`.
 pub type IconName = &'static str;
 
 pub fn document_type_icon(document_type: Option<&str>) -> IconName {

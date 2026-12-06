@@ -1,19 +1,11 @@
-//! OAuth integrations per user: port of `server/src/db/space/oauthIntegrations.ts`.
-//!
-//! `user_id` here is the integration owner as data. Tokens are encrypted with the
-//! platform's key (`SpaceDeps::secrets_key`). Timestamps are Unix seconds; the
-//! state TTL is in seconds (TS default 10 minutes).
-
 use serde::Serialize;
 
 use crate::db::{create_id, IdType, Row, SpaceStore};
 use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret, SecretsKey};
 use crate::{params, Error, Result};
 
-/// Provider ids come from installed extension manifests, so any slug is valid.
 pub type OAuthIntegrationProvider = String;
 
-/// Default lifetime of an OAuth state, in seconds (`ttlMs = 10 * 60 * 1000` in the TS).
 pub const DEFAULT_STATE_TTL_SECS: i64 = 10 * 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,7 +17,6 @@ pub struct OAuthIntegrationConnection {
     pub external_account_id: String,
     pub external_username: Option<String>,
     pub instance_url: Option<String>,
-    /// Set when the provider registered a client for this user.
     pub client_id: Option<String>,
     pub ai_model: Option<String>,
     pub scope: Option<String>,
@@ -90,7 +81,6 @@ fn from_row(r: &Row) -> Result<IntegrationRow> {
     })
 }
 
-/// The access token and, when there is one, the refresh token, encrypted.
 fn encrypt_token_set(
     key: &SecretsKey,
     token_set: &OAuthIntegrationTokenSet,
@@ -154,7 +144,6 @@ pub async fn get_oauth_integration_by_external_account(
             from_row,
         )
         .await?;
-    // Nothing stops two users linking one external account; picking either would credit the wrong person.
     if rows.len() > 1 {
         return Err(Error::Conflict(format!(
             "{provider} account {external_account_id} is linked to several users"
@@ -163,7 +152,6 @@ pub async fn get_oauth_integration_by_external_account(
     Ok(rows.pop().map(|r| r.connection))
 }
 
-/// The decrypted credential; stamps `last_used_at`.
 pub async fn get_oauth_integration_credential_for_user(
     s: &SpaceStore,
     user_id: &str,
@@ -225,8 +213,6 @@ pub async fn upsert_oauth_integration_for_user(
     };
 
     if let Some(existing) = existing {
-        // Some providers issue a refresh token only on the first consent (Google
-        // is one), so re-connecting must not clear the one already stored.
         let mut sql = String::from(
             "UPDATE oauth_integration SET external_account_id = ?, external_username = ?, instance_url = ?, client_id = ?, scope = ?, access_token_ciphertext = ?, access_token_iv = ?, access_token_auth_tag = ?",
         );
@@ -315,8 +301,6 @@ pub async fn update_oauth_integration_token_set(
     Ok(())
 }
 
-/// Picks the model the user's agent chats run on. One integration provides the
-/// agent at a time, so picking a model on one clears it on the others.
 pub async fn set_oauth_integration_ai_model(
     s: &SpaceStore,
     user_id: &str,
@@ -401,7 +385,6 @@ pub async fn create_oauth_integration_state(
     Ok(())
 }
 
-/// Single-use: the row is deleted whether or not it has expired.
 pub async fn consume_oauth_integration_state(
     s: &SpaceStore,
     user_id: &str,

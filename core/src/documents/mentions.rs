@@ -1,7 +1,3 @@
-//! Port of `server/src/documents/mentions.ts`.
-//!
-//! Extracts `<user-mention email="...">` elements from document HTML.
-
 use super::schema::element::{html_to_plain_text, is_block_tag, parse_html, HtmlNode, HtmlTag};
 use std::collections::HashSet;
 
@@ -30,8 +26,6 @@ fn traverse(nodes: &[HtmlNode], callback: &mut dyn FnMut(&HtmlTag)) {
     }
 }
 
-/// Mentions in document order. Example: `<user-mention email="john@example.com">@John Doe</user-mention>`
-/// yields `{ email: "john@example.com", label: Some("John Doe") }`.
 pub fn extract_mentions_from_html(html: &str) -> Vec<ExtractedMention> {
     let mut mentions: Vec<ExtractedMention> = Vec::new();
     let ast = parse_html(html);
@@ -58,7 +52,6 @@ pub fn extract_mentions_from_html(html: &str) -> Vec<ExtractedMention> {
     mentions
 }
 
-/// Unique mentioned emails, in first-seen order.
 pub fn get_unique_mentioned_emails(html: &str) -> Vec<String> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<String> = Vec::new();
@@ -114,8 +107,6 @@ fn record(html: &str, contexts: &mut Vec<(String, Vec<String>)>, email: &str, no
     contexts.push((key, vec![text]));
 }
 
-/// The text around every mention, keyed by lowercased email (insertion
-/// ordered). The excerpt is the innermost block the mention sits in.
 pub fn get_mention_contexts(html: &str) -> Vec<(String, Vec<String>)> {
     let mut contexts: Vec<(String, Vec<String>)> = Vec::new();
     let ast = parse_html(html);

@@ -1,11 +1,6 @@
-//! Single rows of the `preference` table. A row with no `user_id` is the
-//! space's own setting; a row with one belongs to that member.
-
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::{params, Result};
 
-/// The value stored under `key`, for the member `user_id` or, with `None`,
-/// for the space.
 pub(crate) async fn get_preference(s: &SpaceStore, key: &str, user_id: Option<&str>) -> Result<Option<String>> {
     match user_id {
         Some(user_id) => {
@@ -27,8 +22,6 @@ pub(crate) async fn get_preference(s: &SpaceStore, key: &str, user_id: Option<&s
     }
 }
 
-/// Store `value` under `key` for the member `user_id` or, with `None`, for
-/// the space: updates the existing row, else inserts one.
 pub(crate) async fn set_preference(
     s: &SpaceStore,
     key: &str,

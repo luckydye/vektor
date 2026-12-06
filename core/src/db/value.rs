@@ -1,13 +1,6 @@
-//! Parameter and row value helpers over libsql's `Value`.
-//!
-//! Only positional parameters and `get_value` are used, which keeps the surface
-//! on libsql small. SELECTs must name their columns explicitly (never `*`) so
-//! `Row` accessors can address them by index.
-
 use crate::{Error, Result};
 pub use libsql::Value;
 
-/// Positional statement parameters.
 pub type Params = Vec<Value>;
 
 pub trait IntoValue {
@@ -72,8 +65,6 @@ impl<T: IntoValue> IntoValue for Option<T> {
     }
 }
 
-/// `params![a, b, c]` -> positional parameters. Timestamps are plain `i64`
-/// Unix *seconds* (drizzle `mode: "timestamp"`); `timestamp_ms` columns are ms.
 #[macro_export]
 macro_rules! params {
     () => { { let p: $crate::db::Params = Vec::new(); p } };
@@ -82,17 +73,12 @@ macro_rules! params {
     };
 }
 
-/// `?, ?, ?` for `n` parameters, for `IN (...)` lists. Callers must not call
-/// with `n == 0` (an empty `IN ()` is a syntax error); return early instead.
 pub fn placeholders(n: usize) -> String {
     vec!["?"; n].join(", ")
 }
 
-/// A SQL condition with the parameters of its placeholders.
 pub type Condition = (String, Params);
 
-/// The conditions ANDed (each parenthesized), parameters in placeholder order;
-/// `1 = 1` when there are none.
 pub fn and_conditions(parts: impl IntoIterator<Item = Condition>) -> Condition {
     let mut sql: Vec<String> = Vec::new();
     let mut values: Params = Vec::new();
@@ -106,7 +92,6 @@ pub fn and_conditions(parts: impl IntoIterator<Item = Condition>) -> Condition {
     (sql.join(" AND "), values)
 }
 
-/// A result row with typed accessors by column index.
 pub struct Row(pub(crate) libsql::Row);
 
 impl Row {
@@ -165,9 +150,6 @@ impl Row {
         self.opt_string(i)?.ok_or_else(|| Error::invalid(format!("column {i} is NULL")))
     }
 
-    /// Booleans are stored loosely (`1`, `0`, `'0'`, `'0.0'`); anything that
-    /// reads as a non-zero number is true and NULL is false, matching
-    /// `CAST(col AS INTEGER) != 0`.
     pub fn bool(&self, i: usize) -> Result<bool> {
         Ok(match self.value(i)? {
             Value::Null => false,
@@ -199,7 +181,6 @@ impl Row {
         self.opt_blob(i)?.ok_or_else(|| Error::invalid(format!("column {i} is NULL")))
     }
 
-    /// A `timestamp`-mode column: Unix seconds.
     pub fn ts(&self, i: usize) -> Result<i64> {
         self.i64(i)
     }

@@ -1,9 +1,3 @@
-//! Port of `server/src/documents/schema/normalize.ts`.
-//!
-//! Content-model enforcement. The editor's Yjs sync plugin silently deletes
-//! schema-invalid content, so everything the server writes is made valid here
-//! first. The rules fall out of the `content` expressions in the spec table.
-
 use super::render::mark_survives_serialization;
 use super::specs::{
     add_mark, default_attrs, group_members, mark_spec, node_spec, Attrs,
@@ -15,13 +9,8 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
-// ---------------------------------------------------------------------------
-// Content expressions
-// ---------------------------------------------------------------------------
-
 #[derive(Debug, Clone)]
 pub struct Term {
-    /// Node names this term accepts, groups already expanded.
     pub options: Vec<String>,
     pub min: usize,
     pub max: usize,
@@ -31,9 +20,6 @@ fn term_regex() -> &'static Regex {
     crate::static_regex!(r"\([^)]*\)[+*?]?|[^\s()]+")
 }
 
-/// Parses the subset of ProseMirror content expressions the schema uses: a
-/// sequence of terms, each a node name or a `(a | b)` choice, optionally
-/// quantified with `+`, `*` or `?`.
 pub fn content_terms(expression: Option<&str>) -> Arc<Vec<Term>> {
     static CACHE: OnceLock<Mutex<HashMap<String, Arc<Vec<Term>>>>> = OnceLock::new();
     let expression = match expression {
@@ -83,10 +69,6 @@ fn accepts(terms: &[Term], name: &str) -> bool {
     terms.iter().any(|term| term.options.iter().any(|o| o == name))
 }
 
-// ---------------------------------------------------------------------------
-// Building valid nodes out of thin air
-// ---------------------------------------------------------------------------
-
 fn preferred_option(options: &[String]) -> Option<String> {
     if options.iter().any(|o| o == "paragraph") {
         Some("paragraph".to_string())
@@ -95,7 +77,6 @@ fn preferred_option(options: &[String]) -> Option<String> {
     }
 }
 
-/// An empty, valid instance of `name`: its required content filled in too.
 fn empty_node(name: &str, depth: usize) -> Option<DocNode> {
     let spec = node_spec(name)?;
     if depth > 4 {
@@ -122,8 +103,6 @@ fn empty_node(name: &str, depth: usize) -> Option<DocNode> {
     Some(node)
 }
 
-/// The shortest chain of wrapper nodes that lets `name` sit inside one of
-/// `options` (ProseMirror's `findWrapping`, bounded to the depths this schema needs).
 fn find_wrapping(options: &[String], name: &str) -> Option<Vec<String>> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut frontier: Vec<Vec<String>> = options.iter().map(|o| vec![o.clone()]).collect();
@@ -163,10 +142,6 @@ fn find_wrapping(options: &[String], name: &str) -> Option<Vec<String>> {
     None
 }
 
-// ---------------------------------------------------------------------------
-// Fitting children to a content expression
-// ---------------------------------------------------------------------------
-
 struct Fit<'a> {
     terms: &'a [Term],
     out: Vec<DocNode>,
@@ -175,7 +150,6 @@ struct Fit<'a> {
 }
 
 impl<'a> Fit<'a> {
-    /// Advances to the term accepting `child`; hands the child back when none can.
     fn place(&mut self, child: DocNode) -> Result<(), DocNode> {
         let mut term = self.index;
         let mut count = self.used;
@@ -196,8 +170,6 @@ impl<'a> Fit<'a> {
         Err(child)
     }
 
-    /// Node types that can still be placed here. A term that has not met its
-    /// minimum blocks everything after it.
     fn reachable(&self) -> Vec<String> {
         let mut options: Vec<String> = Vec::new();
         let mut count = self.used;
@@ -215,7 +187,6 @@ impl<'a> Fit<'a> {
     }
 }
 
-/// The innermost node of a wrapper chain `depth` nodes deep.
 fn innermost(node: Option<&mut DocNode>, depth: usize) -> Option<&mut DocNode> {
     let mut current = node;
     for _ in 1..depth {
@@ -247,15 +218,11 @@ fn build_wrapper(chain: &[String], child: DocNode) -> Option<DocNode> {
     node
 }
 
-/// Walks `children` against `terms`, repairing anything that does not fit:
-/// wrapping a child that needs a container, filling a required term that
-/// nothing matched, and dropping what neither can rescue.
 fn fit_content(terms: &[Term], children: Vec<DocNode>, depth: usize) -> Vec<DocNode> {
     if terms.is_empty() {
         return Vec::new();
     }
     let mut fit = Fit { terms, out: Vec::new(), index: 0, used: 0 };
-    // Indexes into `fit.out` of wrappers this pass invented; normalized again at the end.
     let mut created: HashSet<usize> = HashSet::new();
     let mut open_chain = String::new();
 
@@ -287,7 +254,6 @@ fn fit_content(terms: &[Term], children: Vec<DocNode>, depth: usize) -> Vec<DocN
             }
         }
 
-        // The current term is required and nothing matched it: fill it, then retry the child.
         if fit.index < terms.len() {
             let required = &terms[fit.index];
             if fit.used < required.min {
@@ -301,7 +267,6 @@ fn fit_content(terms: &[Term], children: Vec<DocNode>, depth: usize) -> Vec<DocN
                 }
             }
         }
-        // Nothing can hold it: dropped.
     }
 
     for term in fit.index..terms.len() {
@@ -326,10 +291,6 @@ fn fit_content(terms: &[Term], children: Vec<DocNode>, depth: usize) -> Vec<DocN
     }
     result
 }
-
-// ---------------------------------------------------------------------------
-// Normalizing a tree
-// ---------------------------------------------------------------------------
 
 pub fn normalize_document(doc: &DocNode) -> DocNode {
     match normalize_node(doc, 0) {
@@ -377,8 +338,6 @@ pub fn normalize_node(node: &DocNode, depth: usize) -> Option<DocNode> {
         .filter_map(|child| normalize_node(child, depth + 1))
         .collect();
 
-    // A block node inside an inline-only parent has no valid position; keep its
-    // inline content rather than dropping the text with it.
     let inline_content = accepts(&terms, "text");
     if inline_content {
         children = children.iter().flat_map(inline_content_of).collect();
@@ -397,7 +356,6 @@ pub fn normalize_node(node: &DocNode, depth: usize) -> Option<DocNode> {
     Some(result)
 }
 
-/// Drops marks the schema does not know and re-applies the exclusion rules.
 fn normalize_marks(marks: &Option<Vec<DocMark>>) -> Option<Vec<DocMark>> {
     let marks = marks.as_ref()?;
     if marks.is_empty() {
@@ -439,7 +397,6 @@ fn normalize_attrs(spec: &Spec, attrs: &Option<Attrs>) -> Option<Attrs> {
     Some(normalized)
 }
 
-/// The inline content of a node, for hoisting it into an inline-only parent.
 fn inline_content_of(node: &DocNode) -> Vec<DocNode> {
     if node.ty == "text" {
         return vec![node.clone()];
@@ -461,8 +418,6 @@ fn is_collapsible(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\r' | '\n' | '\u{0C}')
 }
 
-/// Collapses whitespace in text the way an HTML parser does: runs become one
-/// space, and a leading space is dropped where a text run starts.
 fn collapse_whitespace(children: Vec<DocNode>, inline: bool) -> Vec<DocNode> {
     let mut out: Vec<DocNode> = Vec::new();
     for child in children {
@@ -511,8 +466,6 @@ fn starts_text_run(previous: Option<&DocNode>, inline: bool) -> bool {
     !inline && !previous_inline
 }
 
-/// Merges adjacent text nodes carrying identical marks, as a ProseMirror
-/// fragment does (the Y encoder writes one delta per node).
 fn merge_text(children: Vec<DocNode>) -> Vec<DocNode> {
     let mut out: Vec<DocNode> = Vec::new();
     for child in children {

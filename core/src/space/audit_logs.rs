@@ -1,9 +1,3 @@
-//! The audit log. Port of `server/src/db/space/auditLogs.ts`.
-//!
-//! The attribution of an entry comes from the request context in TS
-//! (`currentAttribution()`); here it is read from
-//! `crate::acl::attribution::current_attribution`.
-
 use serde::Serialize;
 use serde_json::Value;
 
@@ -13,8 +7,6 @@ use crate::db::cursor::{
 use crate::db::{and_conditions, placeholders, Condition, IntoValue, Params, Row, SpaceChange, SpaceStore};
 use crate::{params, Result};
 
-
-/// Every event kind the audit log records. `Save` is an edit to the current revision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuditEvent {
@@ -64,10 +56,6 @@ pub const DOCUMENT_CONTRIBUTION_AUDIT_EVENTS: [AuditEvent; 4] = [
     AuditEvent::Publish,
 ];
 
-/// Optional details attached to an audit log entry. Which fields are populated
-/// depends on the event; all of them are absent unless the event sets them.
-/// `parent_id`, `reference` and `parent_rev` distinguish absent (`None`) from
-/// an explicit null (`Some(None)`).
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditDetails {
@@ -79,10 +67,8 @@ pub struct AuditDetails {
     pub referrer: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
-    /// Value before the change; absent when the property or grant is new.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub previous_value: Option<String>,
-    /// Value after the change; absent on deletes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_value: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -91,31 +77,22 @@ pub struct AuditDetails {
     pub property_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub property_type: Option<String>,
-    /// Comment created by a comment event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_id: Option<String>,
-    /// Parent comment when the comment is a direct reply.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<Option<String>>,
-    /// Document selector or position anchoring the comment thread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reference: Option<Option<String>>,
-    /// ACL events: user the permission change applies to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_user_id: Option<String>,
-    /// ACL events: group the permission change applies to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_group_id: Option<String>,
-    /// ACL events: name (or email/id) of the target when the change was made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_name: Option<String>,
-    /// ACL events: resource type the permission applies to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_type: Option<String>,
-    /// ACL events: resource the permission applies to (feature name for features).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resource_id: Option<String>,
-    /// Revision number this save was based on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_rev: Option<Option<i64>>,
 }
@@ -128,7 +105,6 @@ impl AuditDetails {
 
 #[derive(Debug, Clone)]
 pub struct CreateAuditLogParams {
-    /// Callers that leave this unset are recording history, not announcing it.
     pub space_id: Option<String>,
     pub doc_id: String,
     pub revision_id: Option<i64>,
@@ -159,7 +135,6 @@ pub struct AuditLog {
     pub user_id: Option<String>,
     pub event: String,
     pub details: Option<String>,
-    /// JSON `Attribution`: the app that acted, and for whom. Null for a person acting directly.
     pub attribution: Option<String>,
     pub created_at: i64,
 }
@@ -182,8 +157,6 @@ impl AuditLog {
     }
 }
 
-/// Record an audit entry, credited to the current request's app, and tell the
-/// realtime layer it happened (when `space_id` is set).
 pub(crate) async fn create_audit_log(s: &SpaceStore, params: CreateAuditLogParams) -> Result<AuditLog> {
     let details: Option<String> = match &params.details {
         Some(details) => Some(serde_json::to_string(details)?),
@@ -192,9 +165,6 @@ pub(crate) async fn create_audit_log(s: &SpaceStore, params: CreateAuditLogParam
     create_audit_log_raw(s, params, details).await
 }
 
-/// [`create_audit_log`] with the details already serialized, for callers whose
-/// TS builds the details object in its own key order (the ACL trail).
-/// `params.details` is ignored.
 pub async fn create_audit_log_raw(
     s: &SpaceStore,
     params: CreateAuditLogParams,
@@ -238,10 +208,8 @@ pub async fn create_audit_log_raw(
     Ok(created)
 }
 
-/// The `(created_at, id)` position of the last returned row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuditCursor {
-    /// Unix seconds.
     pub created_at: i64,
     pub id: i64,
 }
@@ -258,7 +226,6 @@ pub fn decode_audit_cursor(cursor: &str) -> Option<AuditCursor> {
     }
 }
 
-/// A page of audit entries, newest first, and the cursor of the next page.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditLogPage {
@@ -289,7 +256,6 @@ async fn audit_page(
     Ok(AuditLogPage { logs, next_cursor })
 }
 
-/// A document's audit entries, newest first. `limit` defaults to 50 in the TS.
 pub(crate) async fn get_audit_logs_for_document(
     s: &SpaceStore,
     doc_id: &str,
@@ -305,7 +271,6 @@ pub(crate) async fn get_audit_logs_for_document(
     .await
 }
 
-/// The space's audit entries, newest first. `limit` defaults to 50 in the TS.
 pub(crate) async fn get_recent_audit_logs(
     s: &SpaceStore,
     limit: Option<usize>,
@@ -314,13 +279,11 @@ pub(crate) async fn get_recent_audit_logs(
     audit_page(s, None, limit.unwrap_or(DEFAULT_PAGE_LIMIT), cursor).await
 }
 
-/// The entry's details JSON; `None` when absent or not valid JSON.
 pub fn parse_audit_details(log: &AuditLog) -> Option<Value> {
     let raw = log.details.as_deref().filter(|d| !d.is_empty())?;
     serde_json::from_str(raw).ok()
 }
 
-/// The entry's attribution JSON; `Err` when it is stored but not valid JSON.
 pub fn parse_audit_attribution(log: &AuditLog) -> Result<Option<Value>> {
     match log.attribution.as_deref().filter(|a| !a.is_empty()) {
         Some(raw) => Ok(Some(serde_json::from_str(raw)?)),
@@ -328,8 +291,6 @@ pub fn parse_audit_attribution(log: &AuditLog) -> Result<Option<Value>> {
     }
 }
 
-/// Everyone who has contributed content to a document: its author, plus every
-/// account behind a contribution audit event on it, or that an app acted for.
 pub async fn list_document_contributor_ids(
     s: &SpaceStore,
     document_id: &str,

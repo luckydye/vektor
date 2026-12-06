@@ -1,16 +1,3 @@
-//! S3-compatible object storage adapter. Port of `platform/bun/s3BlobStore.ts`.
-//!
-//! Same object layout as the TS adapter: `<prefix/><spaceId>/<key>`, content
-//! addressed uploads at `<2 hex>/<sha256>.<ext>`, path-style addressing unless
-//! configured otherwise. Requests are signed with a hand-written SigV4.
-//!
-//! Deviations (driver artifacts): uploads are single `PUT`s from the staging file
-//! with an unsigned payload hash (no multipart), `contentType` is not passed
-//! (the `BlobStore` trait has none), and credentials missing from the options fall
-//! back to the `AWS_*` environment variables rather than instance metadata.
-//! Deliberately no `redirect_url`: every upload is served through the API route so
-//! the security headers of served files cannot be bypassed.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -31,7 +18,6 @@ use crate::platform::config::Config;
 use crate::{Error, Result};
 use crate::time;
 
-
 const UNSIGNED_PAYLOAD: &str = "UNSIGNED-PAYLOAD";
 const DELETE_CONCURRENCY: usize = 32;
 
@@ -43,16 +29,12 @@ pub struct S3StorageOptions {
     pub access_key_id: Option<String>,
     pub secret_access_key: Option<String>,
     pub session_token: Option<String>,
-    /// Path-style addressing by default, which is what MinIO and RustFS speak.
     pub virtual_hosted_style: bool,
-    /// Prefixed before every key, for a bucket shared with something else.
     pub prefix: Option<String>,
-    /// Where `put_hashed` / `put_stream` stage bytes.
     pub staging_dir: PathBuf,
 }
 
 impl S3StorageOptions {
-    /// The options for `config`, or `None` when no bucket is configured.
     pub fn from_config(config: &Config) -> Option<Self> {
         let s3 = config.s3.as_ref()?;
         Some(Self {
@@ -80,9 +62,7 @@ pub struct S3BlobStore {
     bucket: String,
     region: String,
     scheme: String,
-    /// `host[:port]` of the endpoint, as sent in the `Host` header.
     host: String,
-    /// Path of the endpoint URL, no trailing slash (usually empty).
     endpoint_path: String,
     virtual_hosted_style: bool,
     credentials: Option<Credentials>,
@@ -90,7 +70,6 @@ pub struct S3BlobStore {
     staging_dir: PathBuf,
 }
 
-/// Objects listed by `list` without a prefix: the hash-prefix layout.
 fn content_addressed_key() -> &'static Regex {
     crate::static_regex!(r"^[0-9a-f]{2}/[^/]+$")
 }
@@ -99,7 +78,6 @@ fn net(error: reqwest::Error) -> Error {
     Error::other(format!("s3: {error}"))
 }
 
-/// SigV4 URI encoding: everything but unreserved characters, `/` kept for paths.
 fn uri_encode(input: &str, keep_slash: bool) -> String {
     let mut out = String::with_capacity(input.len());
     for byte in input.bytes() {
@@ -122,7 +100,6 @@ fn from_unix_secs(secs: i64) -> SystemTime {
     }
 }
 
-/// `YYYYMMDDTHHMMSSZ` and `YYYYMMDD` of a Unix time.
 fn amz_timestamps(secs: i64) -> (String, String) {
     let (y, m, d) = time::civil_from_days(secs.div_euclid(86400));
     let rem = secs.rem_euclid(86400);
@@ -131,7 +108,6 @@ fn amz_timestamps(secs: i64) -> (String, String) {
     (stamp, date)
 }
 
-/// `2024-01-02T03:04:05.000Z`, as `ListObjectsV2` reports `LastModified`.
 fn parse_iso8601(text: &str) -> Option<SystemTime> {
     let t = text.trim();
     if t.len() < 19 {
@@ -145,7 +121,6 @@ fn parse_iso8601(text: &str) -> Option<SystemTime> {
     Some(from_unix_secs(secs))
 }
 
-/// `Tue, 15 Nov 1994 08:12:31 GMT`, as `HEAD` reports `Last-Modified`.
 fn parse_http_date(text: &str) -> Option<SystemTime> {
     let parts: Vec<&str> = text.split_whitespace().collect();
     if parts.len() < 5 {
@@ -205,10 +180,8 @@ fn xml_tag(block: &str, tag: &str) -> Option<String> {
     Some(xml_unescape(&block[start..end]))
 }
 
-/// One page of a `ListObjectsV2` response.
 #[derive(Debug, Default, PartialEq)]
 struct ListPage {
-    /// `(key, size, last modified)`.
     objects: Vec<(String, u64, SystemTime)>,
     truncated: bool,
     next_token: Option<String>,
@@ -230,8 +203,6 @@ fn parse_list_response(xml: &str) -> ListPage {
         }
         rest = &after[end + "</Contents>".len()..];
     }
-    // Pagination fields follow the last `</Contents>`; scan the tail only so a
-    // key containing the tag text cannot be mistaken for it.
     page.truncated = xml_tag(rest, "IsTruncated").as_deref() == Some("true");
     page.next_token = xml_tag(rest, "NextContinuationToken").filter(|t| !t.is_empty());
     page
@@ -295,7 +266,6 @@ impl S3BlobStore {
         })
     }
 
-    /// The object key for `key` in `space_id`, or `None` when it would escape the space.
     fn object_key(&self, space_id: &str, key: &str) -> Option<String> {
         contained_key(space_id, key).map(|contained| format!("{}{contained}", self.prefix))
     }
@@ -304,7 +274,6 @@ impl S3BlobStore {
         self.object_key(space_id, key).ok_or_else(|| Error::OutsideSpace(key.to_owned()))
     }
 
-    /// Build, sign and send one request. `object_key` is `None` for bucket-level calls.
     async fn send(
         &self,
         method: Method,
@@ -403,7 +372,6 @@ impl S3BlobStore {
             .await
     }
 
-    /// Upload a staged file with a streamed, unsigned-payload `PUT`.
     async fn put_file(&self, object_key: &str, path: &Path) -> Result<()> {
         let file = tokio::fs::File::open(path).await?;
         let length = file.metadata().await?.len();
@@ -480,8 +448,6 @@ impl BlobStore for S3BlobStore {
         Ok(self.url(space_id, key))
     }
 
-    /// Conditional writes via `If-Match` / `If-None-Match` headers; the signature
-    /// covers neither, and the server enforces them.
     async fn put_conditional(
         &self,
         space_id: &str,
@@ -497,8 +463,6 @@ impl BlobStore for S3BlobStore {
         let response = self.put_bytes(&object_key, data, &[header]).await?;
         let status = response.status();
 
-        // 412 is the condition failing. 404 is `If-Match` against a key that is
-        // no longer there, which is the same answer: what the caller read is gone.
         if status == StatusCode::PRECONDITION_FAILED || status == StatusCode::NOT_FOUND {
             return Ok(ConditionalPut::Conflict);
         }
@@ -508,14 +472,12 @@ impl BlobStore for S3BlobStore {
         if let Some(etag) = response.headers().get("etag").and_then(|v| v.to_str().ok()) {
             return Ok(ConditionalPut::Stored { etag: etag.to_owned() });
         }
-        // Some implementations omit it on the response; ask rather than guess.
         Ok(match self.stat(space_id, key).await? {
             Some(written) => ConditionalPut::Stored { etag: written.etag },
             None => ConditionalPut::Conflict,
         })
     }
 
-    /// Staged on local disk: the key follows from the hash of the whole body.
     async fn put_hashed(
         &self,
         space_id: &str,
@@ -532,8 +494,6 @@ impl BlobStore for S3BlobStore {
 
         let result: Result<StoredUpload> = async {
             let (key, size) = crate::blob::stage_upload(&staged, body, extension).await?;
-            // Only a hostile extension can escape; fail rather than report a URL
-            // for bytes nobody can serve.
             let object_key = self.write_key(space_id, &key)?;
             self.put_file(&object_key, &staged).await?;
             Ok(StoredUpload { url: self.url(space_id, &key), key, size })
@@ -544,7 +504,6 @@ impl BlobStore for S3BlobStore {
         result
     }
 
-    /// Staged on local disk, so an aborted stream never reaches the bucket.
     async fn put_stream(&self, space_id: &str, key: &str, body: ByteStream) -> Result<()> {
         let object_key = self.write_key(space_id, key)?;
         let staged = self.staging_path();
@@ -598,12 +557,9 @@ impl BlobStore for S3BlobStore {
         range: Option<ByteRange>,
     ) -> Result<Option<ByteStream>> {
         let Some(object_key) = self.object_key(space_id, key) else { return Ok(None) };
-        // A miss has to be answerable before a stream is handed out: by the time
-        // a GET fails, the body is already the response.
         if self.stat(space_id, key).await?.is_none() {
             return Ok(None);
         }
-        // `ByteRange` is inclusive of both ends, as is HTTP's.
         let headers: Vec<(&str, String)> = match range {
             Some(r) => vec![("range", format!("bytes={}-{}", r.start, r.end))],
             None => Vec::new(),
@@ -629,10 +585,6 @@ impl BlobStore for S3BlobStore {
         Ok(())
     }
 
-    /// Listed and deleted in pages: a space's objects are unbounded and the bucket
-    /// has no directory to unlink. Covers every prefix the space stores under. A
-    /// key that could not be deleted fails the call; whatever did go is gone, so
-    /// a retry resumes.
     async fn delete_all(&self, space_id: &str) -> Result<()> {
         if !is_safe_space_id(space_id) {
             return Ok(());
@@ -660,7 +612,6 @@ impl BlobStore for S3BlobStore {
                 .await;
             failed_keys.extend(results.into_iter().filter(|(_, ok)| !ok).map(|(key, _)| key));
 
-            // Without the token a truncated page would loop on the same keys forever.
             cursor = if page.truncated { page.next_token } else { None };
             if cursor.is_none() {
                 break;
@@ -692,21 +643,17 @@ impl BlobStore for S3BlobStore {
         let mut files = Vec::new();
         for (object_key, size, updated_at) in page.objects {
             let key = object_key.get(base.len()..).unwrap_or("").to_owned();
-            // Without an explicit prefix the listing is the uploads layout alone.
             if options.prefix.is_none() && !content_addressed_key().is_match(&key) {
                 continue;
             }
             files.push(StoredFileInfo { key, size, updated_at });
         }
 
-        // `max-keys` counts objects before that filter, so a page can come back
-        // short while more remain: the cursor, not the count, says whether it did.
         let cursor = if page.truncated { page.next_token } else { None };
         Ok(StoredFileListing { files, cursor })
     }
 }
 
-/// S3-compatible storage when a bucket is configured.
 pub fn create_s3_blob_store(options: S3StorageOptions) -> Result<Arc<dyn BlobStore>> {
     Ok(Arc::new(S3BlobStore::new(options)?))
 }

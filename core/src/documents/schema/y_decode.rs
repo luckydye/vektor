@@ -1,13 +1,3 @@
-//! Port of `server/src/documents/schema/yDecode.ts`.
-//!
-//! `XmlFragment` -> document tree. A recursive walk with `XmlText` deltas
-//! turned back into text nodes and their formatting attributes back into marks.
-//! Nothing is normalized: this reads live room state.
-//!
-//! Fidelity risk: yrs decodes object values into hash maps, so the key order of
-//! object-valued attributes (e.g. a spreadsheet `dataStyle`, custom block
-//! `props`) is lost; keys are sorted alphabetically for determinism.
-
 use crate::wire;
 use super::specs::{add_mark, Attrs, DocMark, DocNode};
 use regex::Regex;
@@ -18,7 +8,6 @@ use yrs::types::text::YChange;
 use yrs::types::xml::XmlOut;
 use yrs::{Any, Doc, Out, ReadTxn, Text, Transact, Xml, XmlElementRef, XmlFragment, XmlTextRef};
 
-/// yrs `Any` -> JSON value.
 pub fn any_to_value(any: &Any) -> Value {
     match any {
         Any::Null | Any::Undefined => Value::Null,
@@ -42,7 +31,6 @@ pub fn any_to_value(any: &Any) -> Value {
     }
 }
 
-/// Reads the `default` fragment of a room document.
 pub fn y_doc_to_doc(ydoc: &Doc) -> DocNode {
     let fragment = ydoc.get_or_insert_xml_fragment("default");
     let txn = ydoc.transact();
@@ -66,7 +54,6 @@ fn y_type_to_nodes<T: ReadTxn>(txn: &T, node: XmlOut) -> Vec<DocNode> {
     match node {
         XmlOut::Text(text) => text_to_nodes(txn, &text),
         XmlOut::Element(element) => vec![element_to_node(txn, &element)],
-        // A bare fragment is flattened.
         XmlOut::Fragment(fragment) => fragment_to_nodes(txn, &fragment),
         #[allow(unreachable_patterns)]
         _ => Vec::new(),
@@ -96,7 +83,6 @@ fn element_to_node<T: ReadTxn>(txn: &T, element: &XmlElementRef) -> DocNode {
     node
 }
 
-/// A mark key y-prosemirror hashed because the mark did not exclude itself.
 fn hashed_mark_key() -> &'static Regex {
     crate::static_regex!(r"^(.*)--[A-Za-z0-9+/=]{8}$")
 }
@@ -127,7 +113,6 @@ fn delta_marks(attributes: Option<&HashMap<Arc<str>, Any>>) -> Vec<DocMark> {
         Some(a) => a,
         None => return marks,
     };
-    // Sorted so the result does not depend on hash order (add_mark re-sorts by rank).
     let mut keys: Vec<&Arc<str>> = attributes.keys().collect();
     keys.sort();
     for key in keys {

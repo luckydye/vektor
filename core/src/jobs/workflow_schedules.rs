@@ -1,19 +1,3 @@
-//! Workflow schedules (cron and one-shot): port of `server/src/db/space/workflowSchedules.ts`.
-//!
-//! Cron evaluation: the TS uses `cron-schedule`, which has no time zone option
-//! and evaluates in the process's local zone. This port evaluates in UTC wall
-//! time ("a server running in UTC", which the TS comments recommend) and bridges
-//! an IANA `timezone` with the same wall-clock round trip the TS performs, using
-//! `chrono-tz` where the TS uses `Intl.DateTimeFormat`.
-//!
-//! Supported cron syntax (matches `cron-schedule`): 5 fields, or 6 with a
-//! leading seconds field; `*`, `n`, `a-b`, `*/s`, `a-b/s`, `n/s`, comma lists,
-//! month and weekday names, weekday 7 as Sunday, and the `@yearly`, `@monthly`,
-//! `@weekly`, `@daily`, `@hourly` aliases. Day-of-month and day-of-week are ANDed.
-//!
-//! Writes wake the space after commit (`SpaceChange::Wake`) so the host reschedules.
-//! All timestamps are Unix seconds.
-
 use std::collections::HashMap;
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Timelike};
@@ -24,10 +8,6 @@ use serde_json::{Map, Value};
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::{params, Error, Result};
 use crate::documents::properties::canonical_property_key;
-
-// ---------------------------------------------------------------------------
-// Cron
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CronSchedule {
@@ -108,7 +88,6 @@ fn parse_field(
     Ok(mask)
 }
 
-/// Parse a cron expression; errors with `Error::Invalid`.
 pub fn parse_cron_expression(expression: &str) -> Result<CronSchedule> {
     let trimmed = expression.trim();
     let expanded = match trimmed.to_ascii_lowercase().as_str() {
@@ -149,7 +128,6 @@ fn midnight(date: NaiveDate) -> i64 {
 }
 
 impl CronSchedule {
-    /// The first matching wall-clock second strictly after `after` (Unix seconds read as UTC).
     pub fn next_after(&self, after: i64) -> Result<i64> {
         let no_next = || Error::invalid("Cron expression has no next occurrence");
         let mut t = after + 1;
@@ -191,7 +169,6 @@ fn parse_timezone(timezone: &str) -> Result<Tz> {
         .map_err(|_| Error::invalid(format!("Invalid time zone specified: {timezone}")))
 }
 
-/// Wall clock of `instant` in `tz`, as seconds read as UTC.
 fn wall_clock_in(instant: i64, tz: Tz) -> Result<i64> {
     let utc = DateTime::from_timestamp(instant, 0)
         .ok_or_else(|| Error::invalid("timestamp out of range"))?
@@ -199,13 +176,10 @@ fn wall_clock_in(instant: i64, tz: Tz) -> Result<i64> {
     Ok(tz.from_utc_datetime(&utc).naive_local().and_utc().timestamp())
 }
 
-/// Offset of `tz` from UTC at `instant`, in seconds.
 fn zone_offset(instant: i64, tz: Tz) -> Result<i64> {
     Ok(wall_clock_in(instant, tz)? - instant)
 }
 
-/// The instant at which `tz`'s wall clock reads `wall` (seconds read as UTC):
-/// two passes settle every zone whose DST shift is under a day.
 fn instant_in(wall: i64, tz: Tz) -> Result<i64> {
     let candidate = wall - zone_offset(wall, tz)?;
     Ok(wall - zone_offset(candidate, tz)?)
@@ -232,7 +206,6 @@ pub fn validate_cron_expression(expression: &str, timezone: Option<&str>) -> Cro
     }
 }
 
-/// Next occurrence of the cron expression strictly after `from` (Unix seconds).
 pub fn compute_next_run_at(expression: &str, timezone: Option<&str>, from: i64) -> Result<i64> {
     let cron = parse_cron_expression(expression)?;
     match timezone.filter(|t| !t.is_empty()) {
@@ -245,28 +218,18 @@ pub fn compute_next_run_at(expression: &str, timezone: Option<&str>, from: i64) 
     }
 }
 
-// ---------------------------------------------------------------------------
-// Rows
-// ---------------------------------------------------------------------------
-
-/// A `workflow_schedule` row. Also the shape of an agent schedule (`prompt` set,
-/// `document_id` NULL) and of a property-owned one-shot (`cron_expression` NULL).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkflowSchedule {
     pub id: String,
     pub document_id: Option<String>,
     pub prompt: Option<String>,
-    /// The chat session an agent schedule posts into; `None` opens a new one each time.
     pub session_id: Option<String>,
     pub cron_expression: Option<String>,
     pub source_document_id: Option<String>,
     pub property_key: Option<String>,
-    /// A realtime topic an event trigger watches; `None` for time-based triggers.
     pub topic: Option<String>,
-    /// JSON pattern over the watched event's data; `None` matches every event on the topic.
     pub event_match: Option<String>,
-    /// Note the event for the next round instead of starting one.
     pub quiet: bool,
     pub timezone: Option<String>,
     pub inputs: Option<String>,
@@ -305,10 +268,8 @@ impl WorkflowSchedule {
     }
 }
 
-/// A schedule that runs a workflow document (`document_id` and `cron_expression` set).
 pub type WorkflowDocumentSchedule = WorkflowSchedule;
 
-/// Read one row by id.
 pub(crate) async fn read_schedule(s: &SpaceStore, id: &str) -> Result<Option<WorkflowSchedule>> {
     s.db.query_opt(
         &format!("SELECT {} FROM workflow_schedule WHERE id = ?", WorkflowSchedule::COLUMNS),
@@ -318,23 +279,15 @@ pub(crate) async fn read_schedule(s: &SpaceStore, id: &str) -> Result<Option<Wor
     .await
 }
 
-// ---------------------------------------------------------------------------
-// Property-owned schedules
-// ---------------------------------------------------------------------------
-
-/// A resolved property trigger; the scheduler never reads its definition.
 #[derive(Debug, Clone)]
 pub struct PropertyWorkflowSchedule {
     pub property_key: String,
     pub workflow_id: String,
     pub run_at: Option<i64>,
-    /// Only an explicit trigger write changes its execution identity.
     pub trigger_written: bool,
     pub changed: bool,
 }
 
-/// Reconcile a document's complete set of property-owned schedules. The caller
-/// supplies the transaction that writes the properties, so both commit together.
 pub async fn sync_property_workflow_schedules(
     s: &SpaceStore,
     source_document_id: &str,
@@ -373,7 +326,6 @@ pub async fn sync_property_workflow_schedules(
         }
         let current: Option<&WorkflowSchedule> =
             by_key.get(&canonical_property_key(&entry.property_key)).copied();
-        // `run_at` is already whole seconds (SQLite's precision).
         let next_run_at = entry.run_at;
         let target_type = s
             .db
@@ -384,7 +336,6 @@ pub async fn sync_property_workflow_schedules(
             )
             .await?
             .flatten();
-        // A deleted target must not prevent edits to the source document.
         if target_type.as_deref() != Some("workflow") {
             if let Some(current) = current {
                 s.db.execute(
@@ -421,7 +372,6 @@ pub async fn sync_property_workflow_schedules(
                         .await?;
                     }
                 }
-                // A writer change must not re-arm an occurrence that already fired.
                 if current.created_by != created_by {
                     s.db.execute(
                         "UPDATE workflow_schedule SET created_by = ?, updated_at = ? WHERE id = ?",
@@ -485,7 +435,6 @@ pub async fn sync_property_workflow_schedules(
     Ok(())
 }
 
-/// Move a schedule's source without changing its due time or consumed state.
 pub async fn rename_property_workflow_schedule(
     s: &SpaceStore,
     source_document_id: &str,
@@ -504,16 +453,11 @@ pub async fn rename_property_workflow_schedule(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Cron-driven document schedules
-// ---------------------------------------------------------------------------
-
 pub struct CreateWorkflowSchedule {
     pub document_id: String,
     pub cron_expression: String,
     pub timezone: Option<String>,
     pub inputs: Option<Map<String, Value>>,
-    /// Defaults to true.
     pub enabled: Option<bool>,
     pub created_by: String,
 }
@@ -558,8 +502,6 @@ pub(crate) async fn create_workflow_schedule(
         .ok_or_else(|| Error::other("Failed to create workflow schedule"))
 }
 
-/// A cron schedule of a workflow document; property-owned one-shots are edited
-/// through their property and are not returned here.
 pub(crate) async fn get_workflow_schedule(
     s: &SpaceStore,
     id: &str,
@@ -584,14 +526,11 @@ pub(crate) async fn list_workflow_schedules(s: &SpaceStore) -> Result<Vec<Workfl
 #[derive(Default)]
 pub struct UpdateWorkflowSchedule {
     pub cron_expression: Option<String>,
-    /// `Some(None)` clears the time zone.
     pub timezone: Option<Option<String>>,
-    /// `Some(None)` clears the inputs.
     pub inputs: Option<Option<Map<String, Value>>>,
     pub enabled: Option<bool>,
 }
 
-/// `None` when there is no such schedule.
 pub(crate) async fn update_workflow_schedule(
     s: &SpaceStore,
     id: &str,
@@ -626,8 +565,6 @@ pub(crate) async fn update_workflow_schedule(
         push("enabled = ?", crate::db::IntoValue::into_value(enabled));
     }
 
-    // Recompute the next fire time whenever the expression, timezone or
-    // enabled state changes; disabled schedules carry no next_run_at.
     let enabled = update.enabled.unwrap_or(existing.enabled);
     if !enabled {
         push("next_run_at = ?", crate::db::Value::Null);
@@ -652,7 +589,6 @@ pub(crate) async fn update_workflow_schedule(
     read_schedule(s, id).await
 }
 
-/// The earliest time (Unix seconds) an enabled schedule is due, or `None` when none is.
 pub async fn next_workflow_schedule_at(s: &SpaceStore) -> Result<Option<i64>> {
     s.db.query_opt(
         "SELECT next_run_at FROM workflow_schedule WHERE enabled = 1 AND next_run_at IS NOT NULL ORDER BY next_run_at ASC LIMIT 1",
@@ -663,7 +599,6 @@ pub async fn next_workflow_schedule_at(s: &SpaceStore) -> Result<Option<i64>> {
     .map(Option::flatten)
 }
 
-/// `false` when there is no such schedule.
 pub(crate) async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result<bool> {
     let deleted = s.db.execute(
         "DELETE FROM workflow_schedule WHERE id = ? AND cron_expression IS NOT NULL AND document_id IS NOT NULL",
@@ -673,9 +608,6 @@ pub(crate) async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result
     Ok(deleted > 0)
 }
 
-/// Claim due schedules with a guarded update: advance recurring schedules,
-/// disable one-shots, and record last_run_at. Missed recurring occurrences
-/// (e.g. server was down) collapse into a single fire.
 pub async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<WorkflowSchedule>> {
     let now = s.now_secs();
     let due = s
@@ -694,9 +626,7 @@ pub async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<Workflow
     for schedule in due {
         let Some(due_at) = schedule.next_run_at else { continue };
         let one_shot = schedule.cron_expression.is_none();
-        // Retain a consumed one-shot's due time to recognize unchanged property writes.
         let next_run_at: Option<i64> = match schedule.cron_expression.as_deref() {
-            // Invalid expression: park the schedule instead of re-firing every pass.
             Some(cron) => compute_next_run_at(cron, schedule.timezone.as_deref(), now).ok(),
             None => Some(due_at),
         };
@@ -717,8 +647,6 @@ pub async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<Workflow
 
         let updated = s.db.query_all(&sql, values, WorkflowSchedule::from_row).await?;
 
-        // Execution metadata comes from the claimed row, so an intervening edit
-        // cannot run a stale workflow.
         if let Some(claimed_schedule) = updated.into_iter().next() {
             if let Some(source_id) = claimed_schedule.source_document_id.clone() {
                 let source_archived = s
@@ -729,7 +657,6 @@ pub async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<Workflow
                         |r| r.bool(0),
                     )
                     .await?;
-                // Consume trashed documents' triggers so restoring them cannot fire late.
                 match source_archived {
                     None | Some(true) => continue,
                     Some(false) => {}
@@ -782,7 +709,6 @@ pub fn to_workflow_schedule_dto(schedule: &WorkflowDocumentSchedule) -> Workflow
 mod tests {
     use super::*;
 
-    // 2026-12-05T10:30:15Z
     const T: i64 = 1_796_428_800 + 10 * 3600 + 30 * 60 + 15;
 
     #[test]
@@ -810,7 +736,6 @@ mod tests {
 
     #[test]
     fn timezone_bridging() {
-        // 10:30Z is 05:30 in New York (EST, UTC-5); 09:00 local is 14:00Z the same day.
         let next = compute_next_run_at("0 9 * * *", Some("America/New_York"), T).unwrap();
         assert_eq!(next, 1_796_428_800 + 14 * 3600);
         assert!(matches!(

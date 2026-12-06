@@ -1,14 +1,8 @@
-﻿//! What a document is called in a list. Port of `server/src/documents/title.ts`.
-//!
-//! The TS looks the fallback up in the client's i18n (`t("Untitled", lang)`); the
-//! crate has no translations, so callers pass the already-translated label.
-
 use serde::Serialize;
 
 use super::icons::document_type_icon;
 use super::properties::{property_value_to_text, DocumentProperties, DocumentPropertyValue};
 
-/// The `title` property as text, or `untitled` when it is missing or empty.
 pub fn document_title(properties: Option<&DocumentProperties>, untitled: &str) -> String {
     let title = properties
         .and_then(|props| props.get("title"))
@@ -20,7 +14,6 @@ pub fn document_title(properties: Option<&DocumentProperties>, untitled: &str) -
     }
 }
 
-/// A document as a pick of a "document" property (a `SelectMenuItem`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DocumentOption {
     pub id: String,

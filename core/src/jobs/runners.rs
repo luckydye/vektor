@@ -1,9 +1,3 @@
-//! Space runners: port of `server/src/db/space/runners.ts`.
-//!
-//! A runner is an HTTP endpoint a space owner registered to run jobs (and
-//! agents when it offers them). The server authenticates to it with the
-//! encrypted secret; encryption uses the platform's key (`SpaceDeps::secrets_key`).
-
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use rand::RngCore;
@@ -21,7 +15,6 @@ pub struct SpaceRunner {
     pub id: String,
     pub name: String,
     pub url: String,
-    /// What it answered `describe` with, a `RunnerDescription` (JSON).
     pub description: Value,
     pub created_by: String,
     pub created_at: i64,
@@ -40,7 +33,6 @@ pub struct NewSpaceRunner {
     pub created_by: String,
 }
 
-/// `NO_AGENTS` from `runners/contract.ts`.
 fn no_agents() -> Value {
     json!({ "agents": [] })
 }
@@ -70,8 +62,6 @@ pub(crate) async fn list_space_runners(s: &SpaceStore) -> Result<Vec<SpaceRunner
     Ok(runners)
 }
 
-/// The runners with the secret the server sends them, for handing them runs.
-/// Unlike [`list_space_runners`] the TS leaves this unsorted (table order).
 pub async fn list_space_runners_with_secrets(
     s: &SpaceStore,
 ) -> Result<Vec<SpaceRunnerWithSecret>> {
@@ -85,8 +75,6 @@ pub async fn list_space_runners_with_secrets(
         .collect()
 }
 
-/// Registers a runner; its secret is returned only here. It runs jobs only
-/// until it is described, which it can answer once it holds the secret.
 pub(crate) async fn create_space_runner(s: &SpaceStore, input: NewSpaceRunner) -> Result<SpaceRunnerWithSecret> {
     let key = s.deps().secrets_key()?;
     let mut bytes = [0u8; 32];

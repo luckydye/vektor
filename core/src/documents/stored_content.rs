@@ -1,6 +1,3 @@
-//! Document content that is too large to live in the row. Port of
-//! `server/src/db/space/documentContent.ts`.
-
 use bytes::Bytes;
 
 use crate::canvas::base::is_canvas_base_key;
@@ -8,10 +5,8 @@ use crate::canvas::snapshot::read_canvas_snapshot;
 use crate::db::SpaceStore;
 use crate::{Error, Result};
 
-/// Content over this many UTF-8 bytes lives in the blob store, and the row's `content` is empty.
 pub const INLINE_CONTENT_BYTES: usize = 1024 * 1024;
 
-/// A document's content, with the blob key `store_document_content` spilled it under, if any.
 #[derive(Debug, Clone)]
 pub struct StoredDocumentContent {
     pub document_id: String,
@@ -19,7 +14,6 @@ pub struct StoredDocumentContent {
     pub content_key: Option<String>,
 }
 
-/// The row's `content` and `content_key` columns for a [`StoredDocumentContent`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentColumns {
     pub content: String,
@@ -37,8 +31,6 @@ fn document_content_prefix(document_id: &str) -> String {
     format!("documents/{document_id}/")
 }
 
-/// Spill `content` to the blob store when it is too large to inline. Each spill
-/// takes a fresh key, so the row write that points at it is the commit point.
 pub async fn store_document_content(
     s: &SpaceStore,
     document_id: &str,
@@ -62,7 +54,6 @@ pub async fn store_document_content(
     })
 }
 
-/// The content a row's `content` / `content_key` columns stand for.
 pub async fn read_document_content(
     s: &SpaceStore,
     content: &str,
@@ -71,7 +62,6 @@ pub async fn read_document_content(
     let Some(key) = content_key else {
         return Ok(content.to_owned());
     };
-    // A canvas lives in the object store; whole-document readers get its snapshot JSON.
     if is_canvas_base_key(key) {
         let document_id = key.split('/').nth(1).unwrap_or_default();
         let snapshot = read_canvas_snapshot(s, document_id).await?;
@@ -83,8 +73,6 @@ pub async fn read_document_content(
     }
 }
 
-/// Remove a spilled content blob no row points at any more. A canvas base is
-/// left to the canvas GC, which keeps it while a revision names it.
 pub async fn delete_spilled_content(s: &SpaceStore, content_key: &str) -> Result<()> {
     if is_canvas_base_key(content_key) {
         return Ok(());
@@ -93,8 +81,6 @@ pub async fn delete_spilled_content(s: &SpaceStore, content_key: &str) -> Result
     Ok(())
 }
 
-/// Remove every spilled content blob of a document whose row is gone, including
-/// ones a failed write left behind.
 pub async fn delete_document_contents(s: &SpaceStore, document_id: &str) -> Result<()> {
     crate::blob::delete_prefix(s.blobs.as_ref(), &s.space_id, &document_content_prefix(document_id))
         .await?;

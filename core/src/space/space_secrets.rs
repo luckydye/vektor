@@ -1,11 +1,3 @@
-//! Space secrets: port of `server/src/db/space/spaceSecrets.ts`.
-//!
-//! Encryption uses the platform's key (`SpaceDeps::secrets_key`; the TS reads
-//! a global config). Authorization is not ported: the TS `userCanReadSpaceSecret`
-//! / `getSpaceSecretValueForUser` decide with an owner check; here the decision
-//! is the caller's. Use [`is_user_managed_secret_name`] for the name rule they
-//! apply and [`get_space_secret_value`] to read.
-
 use crate::wire::locale_compare;
 
 use serde::Serialize;
@@ -27,7 +19,6 @@ pub struct SpaceSecretMetadata {
 
 const SPACE_SECRET_NAMESPACE_SEPARATOR: &str = ":";
 
-/// `spaceSecretNamespaces.secrets`.
 pub const SPACE_SECRET_NAMESPACE_SECRETS: &str = "secrets";
 
 const METADATA_COLUMNS: &str = "name, description, created_by, created_at, updated_at, last_used_at";
@@ -43,14 +34,10 @@ fn metadata_from_row(r: &crate::db::Row) -> Result<SpaceSecretMetadata> {
     })
 }
 
-/// A key owned by application code rather than the user-facing secret store.
 pub fn space_secret_key(namespace: &str, name: &str) -> String {
     format!("{namespace}{SPACE_SECRET_NAMESPACE_SEPARATOR}{name}")
 }
 
-/// Namespaced secrets are application-owned and must never be addressable through
-/// the generic secrets API. Double-underscore names were the old internal-secret
-/// convention and remain reserved.
 pub fn is_user_managed_secret_name(name: &str) -> bool {
     !name.contains(SPACE_SECRET_NAMESPACE_SEPARATOR) && !name.starts_with("__")
 }
@@ -74,8 +61,6 @@ pub fn sanitize_secret_name(value: &str) -> Result<String> {
     Ok(name.to_owned())
 }
 
-
-/// User-managed secrets, sorted by name.
 pub(crate) async fn list_space_secrets(s: &SpaceStore) -> Result<Vec<SpaceSecretMetadata>> {
     let rows = s
         .db
@@ -157,7 +142,6 @@ pub(crate) async fn upsert_space_secret(
     })
 }
 
-/// Decrypt a secret by exact name (internal names included) and stamp `last_used_at`.
 pub(crate) async fn get_space_secret_value(
     s: &SpaceStore,
     name: &str,

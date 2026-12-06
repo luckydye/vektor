@@ -1,7 +1,3 @@
-//! Space metadata inside a space's own database: `space_metadata` and the
-//! space-wide `preference` rows. The lifecycle over the platform is
-//! `crate::platform::spaces`.
-
 use serde::Serialize;
 
 use serde_json::{Map, Value};
@@ -10,11 +6,8 @@ use crate::db::{create_id, IdType, SpaceStore};
 use crate::space::preferences::set_preference;
 use crate::{params, Result};
 
-/// Preference rows by key.
 type Preferences = Map<String, Value>;
 
-/// The space as stored in its own database. `member_count`, `user_role`,
-/// `admin_access` and `user_preferences` are filled in by callers that have them.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Space {
@@ -37,8 +30,6 @@ pub struct Space {
 
 const DEFAULT_BRAND_COLOR: &str = "#1e293b";
 
-/// The preferences a new space starts with, with `overrides` applied on top
-/// (an override of a default keeps the default's position).
 pub fn default_space_preferences(overrides: &[(String, String)]) -> Preferences {
     let mut prefs = Preferences::new();
     prefs.insert("brandColor".into(), DEFAULT_BRAND_COLOR.into());
@@ -50,7 +41,6 @@ pub fn default_space_preferences(overrides: &[(String, String)]) -> Preferences 
     prefs
 }
 
-/// Space-wide preferences (rows with no `user_id`), in storage order.
 pub async fn list_space_preferences(s: &SpaceStore) -> Result<Preferences> {
     let rows = s
         .db
@@ -67,8 +57,6 @@ pub async fn list_space_preferences(s: &SpaceStore) -> Result<Preferences> {
     Ok(prefs)
 }
 
-/// The database step of `createSpace`: the metadata row and the initial
-/// space-wide preferences, in one transaction. Returns the preferences stored.
 pub async fn create_space_metadata(
     s: &SpaceStore,
     id: &str,
@@ -108,8 +96,6 @@ pub async fn create_space_metadata(
     Ok(defaults)
 }
 
-/// The space's own metadata and preferences, or `None` when the metadata row is
-/// missing. `member_count` and the per-user fields are left for the consumer.
 pub(crate) async fn read_space(store: &SpaceStore) -> Result<Option<Space>> {
     let row = store
         .db
@@ -139,8 +125,6 @@ pub(crate) async fn read_space(store: &SpaceStore) -> Result<Option<Space>> {
     }))
 }
 
-/// Rename, re-slug and upsert the given space-wide preferences, stamping
-/// `updated_at` from the store clock. The caller has validated the slug.
 pub async fn update_space_metadata(
     s: &SpaceStore,
     name: &str,

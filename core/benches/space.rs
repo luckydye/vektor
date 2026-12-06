@@ -1,11 +1,3 @@
-//! Phase 1 of the data design (docs/vektor-core-data-design.md): the cost of
-//! today's hot operations on a large generated space.
-//!
-//! The space is generated once into `target/bench-space` (100k documents in a
-//! tree of fan-out 10 plus a 64-deep chain, 10 properties each = 1M property
-//! rows, 10 categories, ~1k document grants) and reused; delete the directory to
-//! regenerate. No `ANALYZE`: real spaces have no statistics, so neither does this. Run: `cargo bench --bench space`.
-
 use std::path::PathBuf;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
@@ -26,9 +18,7 @@ const SPACE_ID: &str = "space_bench";
 const USER: &str = "user_bench";
 const DOCS: i64 = 100_000;
 const CHAIN: i64 = 64;
-/// The deepest document of the chain.
 const DEEP_DOC: &str = "doc_chain_63";
-/// A document in the middle of the fan-out tree (depth 4).
 const MID_DOC: &str = "doc_b5000";
 const CHAT_SESSION: &str = "chat_bench";
 
@@ -40,7 +30,6 @@ fn config() -> Config {
     Config { data_dir: Some(bench_dir().to_string_lossy().into_owned()), in_memory_db: false, ..Config::in_memory() }
 }
 
-/// Bulk rows straight in SQL: generating through the API would take an hour.
 const GENERATE: &[&str] = &[
     "INSERT INTO document (id, slug, type, archived, readonly, parent_id, created_at, updated_at, created_by, current_rev, change_seq, content)
      WITH RECURSIVE seq(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM seq WHERE i < 99999)

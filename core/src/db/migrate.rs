@@ -1,23 +1,9 @@
-//! Schema version handling.
-//!
-//! The TS server owns migrations until cutover, so there is exactly one owner of
-//! the schema. Rust therefore:
-//! * on a **fresh** database creates the final schema (`schema::SPACE_SCHEMA`) and
-//!   stamps every known migration, so a standalone harness can start empty;
-//! * on an **existing** database only verifies `schema_migration`'s highest id is
-//!   exactly [`LATEST_SPACE_MIGRATION`], refusing older (run the TS server/CLI
-//!   first) and newer (this build is stale) databases.
-
 use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-/// The highest id in `spaceMigrations` (`db/client/migrations.ts`). Keep in sync.
 pub const LATEST_SPACE_MIGRATION: i64 = 30;
 
-/// `(id, name)` of every space migration, in order. Ids 1..=22 were squashed
-/// into the 23 baseline: a database from before the squash still lists them,
-/// a fresh one starts at 23.
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
     (24, "chat sessions"),
@@ -29,7 +15,6 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (30, "property value index"),
 ];
 
-/// Highest applied migration, or `None` when the database was never migrated.
 pub async fn applied_version(db: &Db) -> Result<Option<i64>> {
     let table = db
         .query_opt(
@@ -44,7 +29,6 @@ pub async fn applied_version(db: &Db) -> Result<Option<i64>> {
     Ok(Some(db.query_scalar_i64("SELECT max(id) FROM schema_migration", params![]).await?.unwrap_or(0)))
 }
 
-/// Create the final space schema on a fresh database, or verify an existing one.
 pub async fn ensure_space_schema(db: &Db) -> Result<()> {
     match applied_version(db).await? {
         Some(LATEST_SPACE_MIGRATION) => Ok(()),
@@ -77,4 +61,3 @@ pub async fn ensure_space_schema(db: &Db) -> Result<()> {
         }
     }
 }
-

@@ -1,13 +1,9 @@
-//! Keyset pagination cursor: base64url of `{"t":<timestamp>,"id":<id>}`.
-//! The encoding is part of the wire format: clients hold these cursors.
-
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde_json::{json, Value};
 
 use crate::db::{Condition, IntoValue};
 
-/// Page size when a listing names none.
 pub const DEFAULT_PAGE_LIMIT: usize = 50;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,7 +26,6 @@ pub fn encode_seek_cursor(t: i64, id: &CursorId) -> String {
     URL_SAFE_NO_PAD.encode(json!({ "t": t, "id": id }).to_string())
 }
 
-/// `None` for anything malformed or whose id is not of `expect_number`'s type.
 pub fn decode_seek_cursor(cursor: &str, expect_number: bool) -> Option<SeekCursor> {
     let bytes = URL_SAFE_NO_PAD.decode(cursor).ok()?;
     let parsed: Value = serde_json::from_slice(&bytes).ok()?;
@@ -43,8 +38,6 @@ pub fn decode_seek_cursor(cursor: &str, expect_number: bool) -> Option<SeekCurso
     Some(SeekCursor { t, id })
 }
 
-/// The rows after a keyset position in a newest-first listing:
-/// `column < t OR (column = t AND id_column < id)`.
 pub fn seek_before(column: &str, id_column: &str, t: i64, id: impl IntoValue) -> Condition {
     (
         format!("{column} < ? OR ({column} = ? AND {id_column} < ?)"),
@@ -52,8 +45,6 @@ pub fn seek_before(column: &str, id_column: &str, t: i64, id: impl IntoValue) ->
     )
 }
 
-/// The first `limit` of `rows` (fetched as `limit + 1`) and, when there were
-/// more, the cursor naming the last row kept.
 pub fn split_page<T>(
     mut rows: Vec<T>,
     limit: usize,

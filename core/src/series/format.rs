@@ -1,11 +1,3 @@
-﻿//! The immutable series object: `{8-digit header length}{JSON header}{brotli
-//! columnar body}`, so a short range read yields the header without the body.
-//! Port of `server/src/series/format.ts`.
-//!
-//! Deviations: distinct string values are sorted by UTF-8 bytes (the TS sorts by
-//! UTF-16 units; they differ only for astral vs. high-BMP characters), and
-//! brotli output bytes need not equal node's (they decode identically).
-
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 
@@ -20,15 +12,12 @@ pub type SeriesValue = Value;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SeriesPoint {
-    /// Event time, ms since the epoch.
     pub ts: i64,
     #[serde(rename = "type")]
     pub point_type: String,
-    /// A null field and an absent one are the same thing.
     pub fields: Map<String, Value>,
 }
 
-/// A point with the position that orders it: event time, source segment, index.
 #[derive(Debug, Clone)]
 pub struct StoredPoint {
     pub ts: i64,
@@ -92,7 +81,6 @@ pub struct ObjectHeader {
     pub from: i64,
     pub to: i64,
     pub columns: Map<String, Value>,
-    /// Chunks only: every segment absorbed, cumulatively.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subsumes: Option<Vec<String>>,
     #[serde(default, rename = "compactedAt", skip_serializing_if = "Option::is_none")]
@@ -100,7 +88,6 @@ pub struct ObjectHeader {
 }
 
 impl ObjectHeader {
-    /// The stats of one column, if the header has it.
     pub fn column(&self, name: &str) -> Option<ColumnStats> {
         self.columns.get(name).and_then(|v| serde_json::from_value(v.clone()).ok())
     }
@@ -125,10 +112,8 @@ pub struct DecodedObject {
     pub points: Vec<StoredPoint>,
 }
 
-/// The reserved column holding each point's `type`.
 pub const TYPE_COLUMN: &str = "type";
 pub const HEADER_LENGTH_DIGITS: usize = 8;
-/// Enough for any header without bloom filters; a larger one costs a second read.
 pub const HEADER_PROBE_BYTES: usize = 16 * 1024;
 
 const BLOOM_HASHES: u32 = 7;
@@ -142,7 +127,6 @@ pub fn compare_points(a: &StoredPoint, b: &StoredPoint) -> std::cmp::Ordering {
     compare_stored_points((a.ts, a.src.as_str(), a.idx), (b.ts, b.src.as_str(), b.idx))
 }
 
-/// A point's value in `column`, `type` included; `None` when it has none.
 pub fn point_value(point: &SeriesPoint, column: &str) -> Option<Value> {
     value_of(&point.point_type, point.ts, &point.fields, column)
 }
@@ -198,7 +182,6 @@ fn build_bloom(values: &BTreeSet<String>, count: usize) -> String {
     STANDARD.encode(filter)
 }
 
-/// False only when `value` is certainly absent from the filter's set.
 pub fn bloom_may_contain(bloom: &str, value: &str) -> bool {
     let filter = match STANDARD.decode(bloom) {
         Ok(f) if !f.is_empty() => f,
@@ -263,7 +246,6 @@ fn column_stats(values: &[Value], max_column_values: usize) -> ColumnStats {
     }
 }
 
-/// What an encoded object records about itself besides its points.
 pub struct ObjectMeta<'a> {
     pub series: &'a str,
     pub name: &'a str,
@@ -272,8 +254,6 @@ pub struct ObjectMeta<'a> {
     pub compacted_at: Option<i64>,
 }
 
-/// Encode points, already in [`compare_points`] order, as one object. A segment
-/// names only itself as a source; a chunk carries every point's.
 pub fn encode_object(
     meta: &ObjectMeta<'_>,
     points: &[StoredPoint],
@@ -378,7 +358,6 @@ pub fn encode_object(
     Ok(out)
 }
 
-/// The header's byte length, from an object's first bytes.
 pub fn header_length(prefix: &[u8]) -> Result<usize> {
     if prefix.len() < HEADER_LENGTH_DIGITS
         || !prefix[..HEADER_LENGTH_DIGITS].iter().all(|b| b.is_ascii_digit())
@@ -390,7 +369,6 @@ pub fn header_length(prefix: &[u8]) -> Result<usize> {
     digits.parse::<usize>().map_err(|_| Error::other("Not a series object"))
 }
 
-/// Parse the header from a prefix that holds all of it.
 pub fn decode_header(prefix: &[u8]) -> Result<ObjectHeader> {
     let length = header_length(prefix)?;
     let end = HEADER_LENGTH_DIGITS + length;
@@ -400,7 +378,6 @@ pub fn decode_header(prefix: &[u8]) -> Result<ObjectHeader> {
     Ok(serde_json::from_slice(&prefix[HEADER_LENGTH_DIGITS..end])?)
 }
 
-/// Decode a whole object. `source` names the segment a segment's points came from.
 pub fn decode_object(buffer: &[u8], source: &str) -> Result<DecodedObject> {
     let header = decode_header(buffer)?;
     let body_start = HEADER_LENGTH_DIGITS + header_length(buffer)?;

@@ -1,11 +1,3 @@
-//! Canvas, large content, workflows, secrets, credentials, series, categories,
-//! extensions, chat sessions and preferences of a space the TS server wrote.
-//! Skipped unless `VEKTOR_TS_SPACE2_DIR` (a TS data directory; use a copy, the
-//! test writes), `VEKTOR_TS_SPACE2_ID` and `VEKTOR_TS_USER_ID` are set. The
-//! secrets key comes from the usual env (`VEKTOR_AUTH_SECRET` / `AUTH_SECRET`).
-//! With `VEKTOR_TS_CHAT_SESSION_ID` it also reads that session and its messages.
-//! What it read goes to `core-read2.json`, what it wrote to `core-wrote2.json`.
-
 use serde_json::{json, Map, Value};
 use vektor_core::acl::access_tokens::{lookup_access_token, CreateAccessTokenOptions};
 use vektor_core::acl::permissions::ResourceType;
@@ -71,12 +63,10 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
             .map(|d| d.id.clone())
     };
 
-    // Canvas (base file plus a live-edit segment).
     let canvas_id = by_title("Golden canvas").expect("canvas doc");
     record(&mut read, "canvasSnapshot", h.canvas().snapshot(&canvas_id).await);
     record(&mut read, "canvasContent", h.documents().content(&canvas_id).await);
 
-    // Content over the inline limit, and its revision.
     let big_id = by_title("Big").expect("big doc");
     let big = h.documents().content(&big_id).await.expect("big content").unwrap_or_default();
     read.insert("bigLength".into(), json!(big.len()));
@@ -93,7 +83,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         record(&mut read, &format!("content:{title}"), h.documents().content(&id).await);
     }
 
-    // Workflows.
     let workflow_id = by_title("Golden workflow").expect("workflow doc");
     record(&mut read, "schedules", h.schedules().list().await);
     let runs = h.runs().list(&ListRunsOptions { document_id: Some(workflow_id.clone()), ..Default::default() })
@@ -124,15 +113,13 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     }
     read.insert("runReads".into(), Value::Object(run_reads));
 
-    // Secrets, credentials.
     record(&mut read, "secrets", h.secrets().list().await);
     record(&mut read, "secret:API_KEY", h.secrets().value("API_KEY").await);
     record(&mut read, "accessTokens", h.access().tokens().await);
     record(&mut read, "shareLinks", h.access().share_links(None).await);
 
-    // Series.
     record(&mut read, "series", h.series().list().await);
-    let base = 1_796_126_400_000_i64; // 2026-12-01T12:00Z, where the seed's points start
+    let base = 1_796_126_400_000_i64;
     let from = base;
     let to = base + 2 * 86_400_000;
     record(
@@ -164,7 +151,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         .await,
     );
 
-    // The rest.
     record(&mut read, "categories", h.categories().list().await);
     let extensions = h.extensions().list(true).await;
     let extension_id = extensions.as_ref().ok().and_then(|list| list.first().map(|e| e.id.clone()));
@@ -186,7 +172,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     )
     .unwrap();
 
-    // Writes, for the TS server to read back.
     let mut wrote = Map::new();
     let canvas_new = create_id(IdType::Document);
     let snapshot = json!({

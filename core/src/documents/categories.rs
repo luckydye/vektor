@@ -1,5 +1,3 @@
-//! Document categories. Port of `server/src/db/space/categories.ts`.
-
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -19,10 +17,8 @@ pub struct Category {
     pub color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// Unset is alphanumeric.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_sort: Option<CategoryDocumentSort>,
-    /// How many root documents the sidebar shows before "Show more"; unset shows all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document_limit: Option<i64>,
     pub order: i64,
@@ -41,7 +37,6 @@ pub struct CategoryInput {
     pub document_limit: Option<i64>,
 }
 
-/// `CategorySlugTakenError` is `Error::Conflict` with this message.
 fn slug_taken(slug: &str) -> Error {
     Error::Conflict(format!("Category with slug \"{slug}\" already exists"))
 }
@@ -148,7 +143,6 @@ pub async fn get_category_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<C
     s.db.query_opt(&sql, params![slug], Category::from_row).await
 }
 
-/// Every category, by `order`.
 pub(crate) async fn list_categories(s: &SpaceStore) -> Result<Vec<Category>> {
     let sql = format!("SELECT {} FROM category", Category::COLUMNS);
     let mut categories = s.db.query_all(&sql, params![], Category::from_row).await?;
@@ -217,7 +211,6 @@ pub(crate) async fn update_category(
     .await
 }
 
-/// Always `true`, like the TS: deleting a missing category is not an error.
 pub(crate) async fn delete_category(s: &SpaceStore, id: &str) -> Result<bool> {
     let id = id.to_owned();
     s.tx(move |tx| async move {

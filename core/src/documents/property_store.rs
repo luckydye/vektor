@@ -1,11 +1,3 @@
-//! Document property writes and space-wide property listings. Port of
-//! `server/src/db/space/properties.ts`.
-//!
-//! * `authorizeTriggerWrites` is not called here (authorization): consumers call
-//!   `property_triggers::validate_trigger_writes` before [`patch_document_properties`].
-//! * `scheduleDocumentSearchRefresh` is `SpaceStore::schedule_search_refresh`
-//!   (`SpaceChange::SearchRefresh`); the consumer re-indexes with its embedder.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -32,7 +24,6 @@ use crate::documents::types::{is_placeholder_document_slug, slugify};
 use crate::{params, Error, Result};
 use crate::wire::locale_compare;
 
-/// A row of the `property` table.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyRow {
@@ -65,7 +56,6 @@ impl PropertyRow {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PatchDocumentPropertiesResult {
     pub slug: Option<String>,
-    /// The condition named a sequence the document had already moved past.
     pub conflict: bool,
     pub change_seq: Option<i64>,
 }
@@ -106,16 +96,12 @@ async fn resolve_renamed_slug(
     if !is_placeholder_document_slug(&current) {
         return Ok(None);
     }
-    // The rename still happens; only the derived slug cannot follow.
     if slugify(&title).is_empty() {
         return Ok(None);
     }
     Ok(Some(generate_unique_slug(s, &title, Some(document_id)).await?))
 }
 
-/// Insert a property only while no document in the space carries that key and
-/// value. Returns whether it landed. One statement, so the check and the write
-/// share SQLite's write lock; call inside the transaction that creates the document.
 pub async fn insert_unique_property(
     s: &SpaceStore,
     document_id: &str,
@@ -137,9 +123,6 @@ pub async fn insert_unique_property(
     Ok(!rows.is_empty())
 }
 
-/// Apply one document property patch as a single persistence operation: property
-/// rows, audit entries and the document timestamp commit together, one change is
-/// emitted describing the whole batch.
 pub(crate) async fn patch_document_properties(
     s: &SpaceStore,
     document_id: &str,
@@ -207,8 +190,6 @@ fn change_json(
     Value::Object(change)
 }
 
-/// The writes of a property patch, for a caller that owns the transaction (and
-/// the search refresh).
 pub async fn apply_document_property_operations(
     tx: &SpaceStore,
     document_id: &str,
@@ -234,7 +215,6 @@ pub async fn apply_document_property_operations(
     }
     let mut changes: Vec<Value> = Vec::new();
 
-    // First write in the transaction, so a refusal rolls back cleanly.
     let renamed_slug = resolve_renamed_slug(tx, document_id, operations).await?;
     let written = touch_document(
         tx,
@@ -255,7 +235,6 @@ pub async fn apply_document_property_operations(
     for operation in operations {
         let group: Vec<PropertyRow> =
             existing_by_key.get(&canonical_property_key(operation.key())).cloned().unwrap_or_default();
-        // The row the patch already names, else the one written most recently.
         let current: Option<PropertyRow> = group
             .iter()
             .find(|row| row.key == operation.key())
@@ -264,8 +243,6 @@ pub async fn apply_document_property_operations(
         let previous_value: Option<DocumentPropertyValue> =
             current.as_ref().map(|row| parse_stored_property_value(&row.value));
 
-        // Folding two spellings together destroys a stored value, so it is
-        // logged and broadcast like any other delete.
         for row in &group {
             if Some(&row.id) != current.as_ref().map(|c| &c.id) {
                 remove_row(tx, document_id, row, user_id, &mut changes).await?;
@@ -398,18 +375,12 @@ async fn remove_row(
     Ok(())
 }
 
-/// What [`rename_database_column`] changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenamedColumn {
-    /// The database and every row document that was rewritten.
     pub touched_ids: Vec<String>,
-    /// The rewritten `_schema`, or `None` when the database declares none.
     pub schema_json: Option<String>,
 }
 
-/// Rename a database column: the key on every row and the column in `_schema`,
-/// in one transaction. Archived rows are included. A name already in use is
-/// `Error::Conflict` (`PropertyRenameConflictError`).
 pub async fn rename_database_column(
     s: &SpaceStore,
     database_id: &str,
@@ -437,7 +408,6 @@ pub async fn rename_database_column(
                 )
                 .await?;
 
-            // Newest first, so a row holding two spellings carries the last-written value.
             let mut sources: Vec<&(String, String, String, Option<String>)> = Vec::new();
             for row in &rows {
                 let key = canonical_property_key(&row.1);
@@ -512,15 +482,12 @@ pub async fn rename_database_column(
                 schema_json = Some(text);
             }
 
-            // A rename moves triggers rather than re-arming them, so they keep
-            // their writer and schedule.
             let mut patches: Vec<(String, DocumentPropertyPatch)> = Vec::new();
             for row in &sources {
                 let mut renamed = Map::new();
                 renamed.insert("value".into(), parse_stored_property_value(&row.2).to_json());
                 renamed.insert("type".into(), json!(row.3));
                 let mut patch = DocumentPropertyPatch::new();
-                // A case-only rename is an update: the write's spelling replaces the stored one.
                 if to_key != from_key {
                     patch.insert(row.1.clone(), Value::Null);
                 }
@@ -582,8 +549,6 @@ pub async fn rename_database_column(
     Ok(renamed)
 }
 
-/// How long the space-wide property list, and the archived-only answer behind
-/// it, are reused. Listing a large space's keys scans every stored property.
 const SPACE_PROPERTIES_TTL_MS: i64 = 60_000;
 
 struct ArchivedOnlyEntry {
@@ -592,7 +557,6 @@ struct ArchivedOnlyEntry {
     archived_only: HashSet<String>,
 }
 
-/// The space's archived-only answer.
 #[derive(Default)]
 struct ArchivedOnlyCache(Mutex<Option<ArchivedOnlyEntry>>);
 
@@ -602,12 +566,9 @@ struct KeysEntry {
     properties: Vec<SpaceProperty>,
 }
 
-/// The space's property lists, keyed by parent id (`""`: the whole space).
 #[derive(Default)]
 struct KeysCache(Mutex<HashMap<String, KeysEntry>>);
 
-/// Keys that only archived documents hold. Keys not seen at the last check are
-/// checked now, so a new key is never hidden by a stale answer.
 async fn archived_only_keys(
     s: &SpaceStore,
     rows: &[StoredPropertyKeyRow],
@@ -657,7 +618,6 @@ async fn archived_only_keys(
         ArchivedOnlyEntry { at: s.now_ms(), checked: HashSet::new(), archived_only: HashSet::new() }
     };
     if fresh {
-        // Keep the original timestamp of a still-fresh entry.
         if let Some(existing) = &*cache.0.lock().expect("cache poisoned") {
             entry.at = existing.at;
         }
@@ -683,9 +643,6 @@ fn key_row(r: &Row) -> Result<StoredPropertyKeyRow> {
     })
 }
 
-/// The property keys used in a space, with their types. A key only archived
-/// documents hold is left out; spellings are weighed over every stored row.
-/// `parent_id` narrows it to the keys one document's children use.
 pub(crate) async fn list_space_properties(
     s: &SpaceStore,
     parent_id: Option<&str>,
@@ -741,7 +698,6 @@ pub(crate) async fn list_space_properties(
         }
     };
 
-    // Drop expired entries rather than grow with the parents visited.
     let now = s.now_ms();
     let mut cache = keys_cache.0.lock().expect("cache poisoned");
     cache.retain(|_, entry| now - entry.at < SPACE_PROPERTIES_TTL_MS);
@@ -751,16 +707,11 @@ pub(crate) async fn list_space_properties(
 
 #[derive(Debug, Clone)]
 pub struct ListPropertyValuesOptions {
-    /// Matches case-insensitively.
     pub prefix: String,
     pub limit: usize,
-    /// Drops values too rare to be worth suggesting.
     pub min_documents: i64,
 }
 
-/// The distinct values non-archived documents hold for one property key, in every
-/// spelling of it, with multi-value rows unpacked, most-used first. Returns
-/// `(values, has_more)`.
 pub async fn list_property_values(
     s: &SpaceStore,
     key: &str,

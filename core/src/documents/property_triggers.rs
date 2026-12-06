@@ -1,13 +1,3 @@
-//! Property triggers: one-shot workflow schedules owned by `trigger` properties.
-//! Port of `server/src/db/space/propertyTriggers.ts`.
-//!
-//! No authorization: `assertTriggersEnabled` (a space
-//! preference decision) and the `verifyAccess(EDITOR)` call of
-//! `authorizeTriggerWrites` are left to the consumer. [`validate_trigger_writes`]
-//! keeps the data checks (a writer exists, the spec parses, the target is a
-//! workflow document) and returns the [`TriggerWrite`]s the consumer must
-//! authorize (workflows enabled; EDITOR on `workflow`) before the write.
-
 use std::collections::{HashMap, HashSet};
 
 use crate::jobs::workflow_schedules::{sync_property_workflow_schedules, PropertyWorkflowSchedule};
@@ -20,7 +10,6 @@ use crate::documents::properties::{
 };
 use crate::{params, Error, Result};
 
-/// An armed trigger a patch writes: the key, the workflow it starts and the user it runs as.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TriggerWrite {
     pub key: String,
@@ -37,10 +26,6 @@ fn writer_of(key: &str, user_id: Option<&str>) -> Result<String> {
     }
 }
 
-/// The data side of `authorizeTriggerWrites`. Returns every non-empty trigger the
-/// patch writes (and whether any trigger write exists is `!result.is_empty()` or
-/// an empty-valued trigger, which needs only the workflows-enabled check:
-/// see `writes_trigger`). `document_id` is `None` for a document being created.
 pub async fn validate_trigger_writes(
     s: &SpaceStore,
     document_id: Option<&str>,
@@ -67,7 +52,6 @@ pub async fn validate_trigger_writes(
         let DocumentPropertyPatchOperation::Update { key, value, property_type } = operation else {
             continue;
         };
-        // An update naming no type keeps the stored one, so it rewrites a trigger too.
         let writes_trigger = match property_type {
             Some(Some(kind)) => kind == TRIGGER_PROPERTY_TYPE,
             None => existing_trigger_keys.contains(&canonical_property_key(key)),
@@ -100,8 +84,6 @@ pub async fn validate_trigger_writes(
     Ok(writes)
 }
 
-/// Whether any operation writes a trigger (what `assertTriggersEnabled` guards), so a
-/// consumer can decide whether to check that workflows are enabled.
 pub async fn patch_writes_trigger(
     s: &SpaceStore,
     document_id: Option<&str>,
@@ -131,7 +113,6 @@ pub async fn patch_writes_trigger(
     }))
 }
 
-/// When a trigger is due (Unix seconds), including any offset from the date it follows.
 fn resolve_schedule(spec: &TriggerSpec, values: &HashMap<String, String>) -> Option<i64> {
     let millis = match &spec.when {
         TriggerWhen::At(at) => time::parse_iso_ms(at)?,
@@ -144,10 +125,6 @@ fn resolve_schedule(spec: &TriggerSpec, values: &HashMap<String, String>) -> Opt
     Some(millis.div_euclid(1000))
 }
 
-/// Bring a document's one-shot workflow schedules in line with its trigger
-/// properties, inside the transaction that wrote `written_keys` (canonical keys).
-/// Writing a trigger sets its execution identity to `user_id`. Moving only the
-/// date it follows preserves that identity. Past due times are already consumed.
 pub async fn sync_property_triggers(
     s: &SpaceStore,
     document_id: &str,

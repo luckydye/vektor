@@ -1,12 +1,3 @@
-//! Port of `server/src/documents/edit.ts`.
-//!
-//! Applies line / regex / JSON-path edit operations to document content. The TS
-//! throws `Error` with a user-facing message; here that is `Error::Invalid`.
-//!
-//! Fidelity note: `sub` patterns are JS regular expressions in the TS and Rust
-//! `regex` syntax here (no lookaround or backreferences); replacement strings
-//! follow JS `String.prototype.replace` rules (`$1`, `$&`, `$<name>`, ...).
-
 use crate::wire;
 use crate::error::{Error, Result};
 use regex::{Captures, Regex, RegexBuilder};
@@ -38,7 +29,6 @@ impl JsonPathSegment {
     }
 }
 
-/// Parses a simplified jq path like `.a.b[0]["weird key"]` into segments.
 pub fn parse_json_path(path: &str) -> Option<Vec<JsonPathSegment>> {
     if !path.starts_with('.') && !path.starts_with('[') {
         return None;
@@ -49,7 +39,6 @@ pub fn parse_json_path(path: &str) -> Option<Vec<JsonPathSegment>> {
     while i < chars.len() {
         match chars[i] {
             '.' => {
-                // \.([A-Za-z_$][\w$-]*)
                 let start = i + 1;
                 let first = *chars.get(start)?;
                 if !(first.is_ascii_alphabetic() || first == '_' || first == '$') {
@@ -66,7 +55,6 @@ pub fn parse_json_path(path: &str) -> Option<Vec<JsonPathSegment>> {
             }
             '[' => {
                 if chars.get(i + 1) == Some(&'"') {
-                    // \["((?:[^"\\]|\\.)*)"\]
                     let mut j = i + 2;
                     let mut raw = String::new();
                     loop {
@@ -92,7 +80,6 @@ pub fn parse_json_path(path: &str) -> Option<Vec<JsonPathSegment>> {
                     segments.push(JsonPathSegment::Key(raw));
                     i = j + 2;
                 } else {
-                    // \[(\d+)\]
                     let mut j = i + 1;
                     while j < chars.len() && chars[j].is_ascii_digit() {
                         j += 1;
@@ -111,7 +98,6 @@ pub fn parse_json_path(path: &str) -> Option<Vec<JsonPathSegment>> {
     if segments.is_empty() { None } else { Some(segments) }
 }
 
-/// Walks to the parent of the final segment. None if the path doesn't resolve.
 fn resolve_json_parent<'a>(
     root: &'a mut Value,
     segments: &[JsonPathSegment],
@@ -143,7 +129,6 @@ fn resolve_json_parent<'a>(
     None
 }
 
-/// Parses a 1-based line reference (`5`, `$` for the line after the last).
 fn parse_line_ref(reference: &str, line_count: usize) -> Option<usize> {
     if reference == "$" {
         return Some(line_count);
@@ -159,7 +144,6 @@ fn parse_line_ref(reference: &str, line_count: usize) -> Option<usize> {
     }
 }
 
-/// Parses `<start>[:<end>]` into a 1-based inclusive range.
 fn parse_line_range(reference: &str, line_count: usize) -> Option<(usize, usize)> {
     let parts: Vec<&str> = reference.split(':').collect();
     if parts.len() > 2 || parts[0].is_empty() {
@@ -228,7 +212,6 @@ fn apply_json_operation(root: &mut Value, operation: &EditOperation) -> Result<(
                     if !map.contains_key(&name) {
                         return Err(Error::invalid(format!("path '{}' does not resolve", path)));
                     }
-                    // Rebuild to keep the remaining key order.
                     let mut rebuilt = serde_json::Map::new();
                     for (k, v) in std::mem::take(map) {
                         if k != name {
@@ -265,7 +248,6 @@ fn apply_json_operation(root: &mut Value, operation: &EditOperation) -> Result<(
     }
 }
 
-/// Expands a JS replacement string (`$1`, `$&`, `` $` ``, `$'`, `$$`, `$<name>`).
 fn expand_js_replacement(
     replacement: &str,
     caps: &Captures,
@@ -349,8 +331,6 @@ fn expand_js_replacement(
     out
 }
 
-/// Applies edit operations to document content. Line operations treat the
-/// content as plain text/HTML; json operations require valid JSON.
 pub fn apply_edit_operations(content: &str, operations: &[EditOperation]) -> Result<String> {
     let mut current = content.to_string();
 
@@ -416,7 +396,6 @@ fn string_field(record: &serde_json::Map<String, Value>, key: &str) -> Option<St
     record.get(key).and_then(|v| v.as_str()).map(|s| s.to_string())
 }
 
-/// Validates a request payload into edit operations.
 pub fn parse_edit_operations(raw: &Value) -> Result<Vec<EditOperation>> {
     let items = match raw {
         Value::Array(items) if !items.is_empty() => items,

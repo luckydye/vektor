@@ -1,26 +1,3 @@
-//! Share links. Port of `server/src/db/space/shareLinks.ts`.
-//!
-//! A share link is a viewer-level `acl` row with `kind = 'link'`, optionally
-//! protected by an Argon2id password verifier stored in `secret`.
-//!
-//! # Data vs decision
-//!
-//! * Password verification ([`verify_password`]) and the HMAC proof helpers are
-//!   credential storage/crypto, ported. Whether a request that fails them is
-//!   refused is the consumer's call (`ShareLinkPasswordRequiredError`).
-//! * `createShareLink` takes the space slug for the returned path from the
-//!   caller. `findShareLink` (slug -> space -> link) is the
-//!   consumer's: it resolves the slug, then calls [`validate_share_link`].
-//! * `AUTH_SECRET` (the HMAC key) is passed in, never read from config here.
-//!
-//! # Password hashing
-//!
-//! `platform/bun` hashes with `Bun.password.hash(password)`: Argon2id, 64 MiB
-//! memory, 2 passes, 1 lane, 32-byte output, 16-byte salt, PHC string
-//! (`$argon2id$v=19$m=65536,t=2,p=1$<salt>$<hash>`). [`hash_password`] writes
-//! exactly that, and [`verify_password`] reads the parameters out of whatever
-//! PHC string it is given, so rows written by either server verify in both.
-
 use argon2::password_hash::{PasswordHash, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::engine::general_purpose::STANDARD_NO_PAD;
@@ -38,11 +15,8 @@ use crate::acl::store::AclRow;
 use crate::db::{create_id, placeholders, IdType, IntoValue, Params as SqlParams, SpaceStore};
 use crate::{Error, Result};
 
-/// Bun's default Argon2id cost: 64 MiB.
 const ARGON2_MEMORY_KIB: u32 = 65536;
-/// Bun's default Argon2id passes.
 const ARGON2_TIME_COST: u32 = 2;
-/// Bun's Argon2id parallelism.
 const ARGON2_LANES: u32 = 1;
 
 #[derive(Debug, Clone)]
@@ -55,7 +29,6 @@ pub struct CreateShareLinkOptions {
     pub created_by: String,
 }
 
-/// A link as the API reports it (never the verifier).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareLinkSummary {
@@ -70,7 +43,6 @@ pub struct ShareLinkSummary {
     pub created_by: Option<String>,
     pub revoked_at: Option<i64>,
 }
-
 
 fn to_summary(row: &AclRow) -> ShareLinkSummary {
     ShareLinkSummary {
@@ -92,9 +64,6 @@ fn bun_params() -> Result<Params> {
         .map_err(|e| Error::other(format!("argon2 params: {e}")))
 }
 
-/// An Argon2id PHC string (`$argon2id$v=19$m=..,t=..,p=..$<salt>$<hash>`, base64
-/// without padding, 32-byte output) built by hand from the raw primitive, so the
-/// parameters written are exactly the ones given.
 fn phc_string(params: Params, password: &[u8], salt: &[u8]) -> Result<String> {
     let (m, t, p) = (params.m_cost(), params.t_cost(), params.p_cost());
     let mut out = [0u8; 32];
@@ -108,8 +77,6 @@ fn phc_string(params: Params, password: &[u8], salt: &[u8]) -> Result<String> {
     ))
 }
 
-/// Hash a password into a PHC string, as `Bun.password.hash` does. CPU- and
-/// memory-heavy; it runs on the blocking pool.
 pub async fn hash_password(password: &str) -> Result<String> {
     let password = password.to_owned();
     tokio::task::spawn_blocking(move || -> Result<String> {
@@ -121,9 +88,6 @@ pub async fn hash_password(password: &str) -> Result<String> {
     .map_err(|e| Error::other(format!("argon2 task: {e}")))?
 }
 
-/// Whether `password` matches a PHC verifier. A malformed or unsupported
-/// verifier is simply `false` (like `Bun.password.verify` throwing is treated as
-/// a rejection by callers).
 pub async fn verify_password(password: &str, verifier: &str) -> bool {
     let password = password.to_owned();
     let verifier = verifier.to_owned();
@@ -132,16 +96,13 @@ pub async fn verify_password(password: &str, verifier: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Blocking form of [`verify_password`].
 pub fn verify_password_blocking(password: &str, verifier: &str) -> bool {
     match PasswordHash::new(verifier) {
-        // The parameters and algorithm come from the PHC string itself.
         Ok(parsed) => Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok(),
         Err(_) => false,
     }
 }
 
-/// A created link: its id and the path it is reached at.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedShareLink {
@@ -149,8 +110,6 @@ pub struct CreatedShareLink {
     pub path: String,
 }
 
-/// Create a link scoped to one resource. `space_slug` is the space's slug (the
-/// path is `/<slug>/s/<id>`).
 pub(crate) async fn create_share_link(
     s: &SpaceStore,
     options: &CreateShareLinkOptions,
@@ -185,7 +144,6 @@ pub(crate) async fn create_share_link(
     Ok(CreatedShareLink { id, path })
 }
 
-/// The link row, if it exists, is not revoked and has not expired.
 pub async fn validate_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<AclRow>> {
     let Some(row) = find_credential(s, AclKind::Link, link_id).await? else {
         return Ok(None);
@@ -199,9 +157,6 @@ pub async fn validate_share_link(s: &SpaceStore, link_id: &str) -> Result<Option
     Ok(Some(row))
 }
 
-/// HMAC proof bound to the stored verifier, so password changes invalidate it.
-/// `None` for a link without a password, or without an `auth_secret` (which
-/// fails protected attachment access closed).
 pub fn share_link_proof(link: &AclRow, auth_secret: Option<&str>) -> Option<String> {
     let secret = link.secret.as_deref().filter(|s| !s.is_empty())?;
     let user_id = link.user_id.as_deref().filter(|u| !u.is_empty())?;
@@ -210,7 +165,6 @@ pub fn share_link_proof(link: &AclRow, auth_secret: Option<&str>) -> Option<Stri
     Some(hex::encode(hmac_sha256(key.as_bytes(), format!("share-link:{user_id}:{secret}"))))
 }
 
-/// Constant-time proof check; an unprotected link needs no proof.
 pub fn verify_share_link_proof(
     link: &AclRow,
     proof: Option<&str>,
@@ -230,13 +184,10 @@ pub fn verify_share_link_proof(
     constant_time_eq(proof.as_bytes(), expected.as_bytes())
 }
 
-/// Record that a link was opened (`last_used_at = now`).
 pub async fn mark_share_link_used(s: &SpaceStore, link_id: &str) -> Result<()> {
     touch_credential(s, AclKind::Link, link_id).await
 }
 
-/// Every link of the space, or those on one resource (`resource_id` of any of
-/// `resource_types`), newest first.
 pub(crate) async fn list_share_links(
     s: &SpaceStore,
     resource: Option<(&str, &[ResourceType])>,
@@ -278,13 +229,10 @@ pub(crate) async fn list_share_links(
     Ok(rows.iter().map(to_summary).collect())
 }
 
-/// One link's metadata by id.
 pub async fn get_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<ShareLinkSummary>> {
     Ok(find_credential(s, AclKind::Link, link_id).await?.as_ref().map(to_summary))
 }
 
-/// Revoke a link (soft). Re-revoking succeeds without a second audit entry.
-/// `false` when there is no such link.
 pub(crate) async fn revoke_share_link(s: &SpaceStore, link_id: &str, actor_user_id: &str) -> Result<bool> {
     let Some(row) = find_credential(s, AclKind::Link, link_id).await? else {
         return Ok(false);
@@ -331,9 +279,7 @@ mod tests {
         assert!(!verify_share_link_proof(&l, Some(&proof), Some("other")));
         assert!(!verify_share_link_proof(&l, Some("x"), Some("key")));
         assert!(!verify_share_link_proof(&l, None, Some("key")));
-        // No server secret: protected links fail closed.
         assert!(!verify_share_link_proof(&l, Some(&proof), None));
-        // A new password (new verifier) invalidates the old proof.
         let changed = link(Some("$argon2id$other"));
         assert!(!verify_share_link_proof(&changed, Some(&proof), Some("key")));
     }
@@ -349,7 +295,6 @@ mod tests {
 
     #[test]
     fn verifies_a_foreign_phc_string() {
-        // Different parameters than ours: the verifier reads them from the string.
         let params = Params::new(8, 1, 1, None).unwrap();
         let hash = phc_string(params, b"pw", &[9u8; 16]).unwrap();
         assert!(hash.starts_with("$argon2id$v=19$m=8,t=1,p=1$"));

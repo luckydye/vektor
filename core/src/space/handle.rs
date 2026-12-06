@@ -1,24 +1,3 @@
-//! [`SpaceHandle`]: one space, with its operations grouped by domain.
-//!
-//! ```ignore
-//! let space = platform.space("space_...").await?;
-//! let doc = space.documents().get("doc_...").await?;
-//! let messages = space.chat().messages(&session_id, None, 50).await?;
-//! space.tx(|space| async move {
-//!     space.documents().archive(&id, Some(user), None).await?;
-//!     space.audit().create(entry).await
-//! }).await?;
-//! ```
-//!
-//! The facades are thin: every method calls the module function of the same
-//! operation with the handle's store, and the verbs are fixed (`get`, `list`,
-//! `create`, `update`, `patch`, `set`, `delete`, plus domain verbs like
-//! `archive`). A target that does not exist is not an error: `delete` and the
-//! other verbs without a result return `false`, `update`, `patch` and the
-//! other verbs with one return `None`. A module function a facade covers is crate-private, so each
-//! operation has one public path; the rest stay public and take
-//! [`SpaceHandle::store`].
-
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
@@ -44,8 +23,6 @@ use crate::space::{
 };
 use crate::Result;
 
-/// One space: its store and in-memory state, and its operations by domain.
-/// Cheap to clone; clones share the connection source and the state.
 #[derive(Clone)]
 pub struct SpaceHandle {
     store: SpaceStore,
@@ -62,12 +39,10 @@ impl SpaceHandle {
         &self.store.space_id
     }
 
-    /// The store the module functions take.
     pub fn store(&self) -> &SpaceStore {
         &self.store
     }
 
-    /// Run `f` in one transaction; see [`SpaceStore::tx`].
     pub async fn tx<T, F, Fut>(&self, f: F) -> Result<T>
     where
         F: FnOnce(SpaceHandle) -> Fut,
@@ -76,18 +51,14 @@ impl SpaceHandle {
         self.store.tx(|store| f(SpaceHandle { store })).await
     }
 
-    /// Drop the space's caches after something else wrote to its database;
-    /// see [`SpaceStore::invalidate`].
     pub fn invalidate(&self) {
         self.store.invalidate();
     }
 
-    /// The space's own metadata row.
     pub async fn read(&self) -> Result<Option<spaces::Space>> {
         spaces::read_space(&self.store).await
     }
 
-    /// Rename, re-slug and update space-wide preferences; `None` without metadata.
     pub async fn update(
         &self,
         name: &str,
@@ -97,8 +68,6 @@ impl SpaceHandle {
         crate::platform::spaces::update_space(&self.store, name, slug, preferences).await
     }
 
-    /// One background pass over `work`, at the clock's now; returns when the
-    /// next pass is due (ms), or `None` when nothing is pending.
     pub async fn run_work(&self, work: &[&dyn SpaceWork]) -> Result<Option<i64>> {
         crate::platform::space_work::run_space_work(&self.store, work).await
     }
@@ -222,7 +191,6 @@ impl Documents<'_> {
     ) -> Result<property_store::PatchDocumentPropertiesResult> {
         property_store::patch_document_properties(self.s, id, patch, user_id, expected).await
     }
-    /// The property keys in use, space-wide or under one parent.
     pub async fn properties(&self, parent_id: Option<&str>) -> Result<Vec<SpaceProperty>> {
         property_store::list_space_properties(self.s, parent_id).await
     }
@@ -344,15 +312,12 @@ pub struct Canvas<'a> {
 }
 
 impl Canvas<'_> {
-    /// The canvas's open working set, opened on first use.
     pub async fn working_set(&self, document_id: &str) -> Result<Arc<canvas::CanvasWorkingSet>> {
         canvas::canvas_working_set(self.s, document_id).await
     }
-    /// Forget a working set; flush it first.
     pub fn close(&self, document_id: &str) {
         canvas::drop_canvas_working_set(self.s, document_id)
     }
-    /// The documents whose working set is open.
     pub fn open(&self) -> Vec<String> {
         canvas::open_canvas_working_sets(self.s)
     }
@@ -396,7 +361,6 @@ impl Search<'_> {
     ) -> Result<search::SearchPage> {
         search::search_documents(self.s, doc_ids, query, options).await
     }
-    /// Re-embed every document; an error without an embedder.
     pub async fn rebuild(&self) -> Result<()> {
         indexing::rebuild_search_index(self.s).await
     }
@@ -424,7 +388,6 @@ impl Runs<'_> {
         runs::create_run(self.s, document_id, created_by, initiated_by_user_id, source_extension_id, runtime_inputs)
             .await
     }
-    /// Start a workflow document's run.
     pub async fn start(
         &self,
         document_id: &str,
@@ -433,15 +396,12 @@ impl Runs<'_> {
     ) -> Result<workflow_runs::StartedWorkflowRun> {
         workflow_runs::start_workflow_run(self.s, document_id, live_content, options).await
     }
-    /// Ask an active run's executor to stop, or settle a run nothing executes.
     pub async fn cancel(&self, run_id: &str) -> Result<()> {
         runs::cancel_run(self.s, run_id).await
     }
-    /// An active run as the executor sees it, synchronously; `None` once it settled.
     pub fn active(&self, run_id: &str) -> Option<runs::RunState> {
         runs::get_run(self.s, run_id)
     }
-    /// Give an active run the executor's way to stop it.
     pub fn set_abort(&self, run_id: &str, abort: runs::RunAbort) {
         runs::set_run_abort(self.s, run_id, abort)
     }
@@ -484,7 +444,6 @@ impl Runners<'_> {
     pub async fn list(&self) -> Result<Vec<runners::SpaceRunner>> {
         runners::list_space_runners(self.s).await
     }
-    /// The runner and its secret, shown only here.
     pub async fn create(&self, input: runners::NewSpaceRunner) -> Result<runners::SpaceRunnerWithSecret> {
         runners::create_space_runner(self.s, input).await
     }
@@ -504,7 +463,6 @@ impl Series<'_> {
     pub async fn get(&self, name: &str) -> Result<Option<catalog::SeriesRow>> {
         catalog::get_series(self.s, name).await
     }
-    /// Declares the series, or returns the existing one.
     pub async fn declare(&self, declaration: &catalog::SeriesDeclaration) -> Result<catalog::DeclaredSeries> {
         catalog::declare_series(self.s, declaration).await
     }
@@ -517,7 +475,6 @@ impl Series<'_> {
     pub async fn append(&self, name: &str, points: &[Value]) -> Result<series_store::AppendResult> {
         series_store::append_points(self.s, name, points).await
     }
-    /// Append event points, declaring the series on first use.
     pub async fn ingest(&self, name: &str, points: &[Value]) -> Result<events::IngestResult> {
         events::ingest_points(self.s, name, points).await
     }
@@ -539,7 +496,6 @@ impl Access<'_> {
     pub async fn list(&self, resource_type: ResourceType, resource_id: &str) -> Result<Vec<acl::AclEntry>> {
         acl::list_permissions(self.s, resource_type, resource_id).await
     }
-    /// Who reaches a document, directly or through its ancestors.
     pub async fn document(&self, document_id: &str) -> Result<Vec<acl::DocumentAccessEntry>> {
         acl::list_document_access(self.s, document_id).await
     }
@@ -609,11 +565,9 @@ impl Chat<'_> {
     pub async fn create(&self, session: chat::NewChatSession) -> Result<chat::StoredChatSession> {
         chat::create_chat_session(self.s, session).await
     }
-    /// Deletes the session and its threads; returns the deleted ids.
     pub async fn delete(&self, session_id: &str, actor_user_id: &str) -> Result<Vec<String>> {
         chat::delete_chat_session(self.s, session_id, actor_user_id).await
     }
-    /// Returns the new messages' sequence numbers.
     pub async fn append(&self, session_id: &str, messages: Vec<chat::NewChatMessage>) -> Result<Vec<i64>> {
         chat::append_chat_messages(self.s, session_id, messages).await
     }
@@ -641,7 +595,6 @@ impl Secrets<'_> {
     pub async fn get(&self, name: &str) -> Result<Option<secrets::SpaceSecretMetadata>> {
         secrets::get_space_secret_metadata(self.s, name).await
     }
-    /// The decrypted value.
     pub async fn value(&self, name: &str) -> Result<Option<String>> {
         secrets::get_space_secret_value(self.s, name).await
     }
@@ -714,7 +667,6 @@ impl Audit<'_> {
     pub async fn create(&self, params: audit_logs::CreateAuditLogParams) -> Result<audit_logs::AuditLog> {
         audit_logs::create_audit_log(self.s, params).await
     }
-    /// A page of the document's entries, newest first.
     pub async fn document(
         &self,
         document_id: &str,
@@ -723,7 +675,6 @@ impl Audit<'_> {
     ) -> Result<audit_logs::AuditLogPage> {
         audit_logs::get_audit_logs_for_document(self.s, document_id, limit, cursor).await
     }
-    /// A page of the space's entries, newest first.
     pub async fn list(&self, limit: Option<usize>, cursor: Option<&str>) -> Result<audit_logs::AuditLogPage> {
         audit_logs::get_recent_audit_logs(self.s, limit, cursor).await
     }
@@ -750,7 +701,6 @@ pub struct Preferences<'a> {
 }
 
 impl Preferences<'_> {
-    /// A space-wide preference (`user_id: None`) or one member's.
     pub async fn get(&self, key: &str, user_id: Option<&str>) -> Result<Option<String>> {
         preferences::get_preference(self.s, key, user_id).await
     }
