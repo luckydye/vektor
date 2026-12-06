@@ -30,7 +30,6 @@ use crate::documents::properties::{
 };
 use crate::documents::types::{is_placeholder_document_slug, slugify};
 use crate::{params, Error, Result};
-use crate::time;
 use crate::wire::locale_compare;
 
 /// A row of the `property` table.
@@ -123,7 +122,7 @@ pub async fn insert_unique_property(
     key: &str,
     value: &str,
 ) -> Result<bool> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let rows: Vec<String> = s
         .db
         .query_all(
@@ -141,7 +140,7 @@ pub async fn insert_unique_property(
 /// Apply one document property patch as a single persistence operation: property
 /// rows, audit entries and the document timestamp commit together, one change is
 /// emitted describing the whole batch.
-pub async fn patch_document_properties(
+pub(crate) async fn patch_document_properties(
     s: &SpaceStore,
     document_id: &str,
     patch: &DocumentPropertyPatch,
@@ -217,7 +216,7 @@ pub async fn apply_document_property_operations(
     user_id: Option<&str>,
     expected: Option<&[i64]>,
 ) -> Result<PatchDocumentPropertiesResult> {
-    let now = time::now_secs();
+    let now = tx.now_secs();
     let sql = format!("SELECT {} FROM property WHERE document_id = ?", PropertyRow::COLUMNS);
     let existing_rows = tx.db.query_all(&sql, params![document_id], PropertyRow::from_row).await?;
 
@@ -617,7 +616,7 @@ async fn archived_only_keys(
     let (fresh, checked, archived_only) = {
         match &*cache.0.lock().expect("cache poisoned") {
             Some(entry) => (
-                crate::time::now_ms() - entry.at < SPACE_PROPERTIES_TTL_MS,
+                s.now_ms() - entry.at < SPACE_PROPERTIES_TTL_MS,
                 Some(entry.checked.clone()),
                 Some(entry.archived_only.clone()),
             ),
@@ -650,12 +649,12 @@ async fn archived_only_keys(
 
     let mut entry = if fresh {
         ArchivedOnlyEntry {
-            at: crate::time::now_ms(),
+            at: s.now_ms(),
             checked: checked.unwrap_or_default(),
             archived_only: archived_only.unwrap_or_default(),
         }
     } else {
-        ArchivedOnlyEntry { at: crate::time::now_ms(), checked: HashSet::new(), archived_only: HashSet::new() }
+        ArchivedOnlyEntry { at: s.now_ms(), checked: HashSet::new(), archived_only: HashSet::new() }
     };
     if fresh {
         // Keep the original timestamp of a still-fresh entry.
@@ -687,7 +686,7 @@ fn key_row(r: &Row) -> Result<StoredPropertyKeyRow> {
 /// The property keys used in a space, with their types. A key only archived
 /// documents hold is left out; spellings are weighed over every stored row.
 /// `parent_id` narrows it to the keys one document's children use.
-pub async fn list_space_properties(
+pub(crate) async fn list_space_properties(
     s: &SpaceStore,
     parent_id: Option<&str>,
 ) -> Result<Vec<SpaceProperty>> {
@@ -702,7 +701,7 @@ pub async fn list_space_properties(
     {
         let cache = keys_cache.0.lock().expect("cache poisoned");
         if let Some(entry) = cache.get(&cache_key) {
-            if entry.version == version && crate::time::now_ms() - entry.at < SPACE_PROPERTIES_TTL_MS {
+            if entry.version == version && s.now_ms() - entry.at < SPACE_PROPERTIES_TTL_MS {
                 return Ok(entry.properties.clone());
             }
         }
@@ -743,7 +742,7 @@ pub async fn list_space_properties(
     };
 
     // Drop expired entries rather than grow with the parents visited.
-    let now = crate::time::now_ms();
+    let now = s.now_ms();
     let mut cache = keys_cache.0.lock().expect("cache poisoned");
     cache.retain(|_, entry| now - entry.at < SPACE_PROPERTIES_TTL_MS);
     cache.insert(cache_key, KeysEntry { at: now, version, properties: properties.clone() });

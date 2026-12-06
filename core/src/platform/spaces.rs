@@ -14,7 +14,6 @@ use crate::{Error, Result};
 
 use super::locator::SpaceLocation;
 use super::state::Platform;
-use crate::time;
 
 /// First path segments the app itself owns, which a space slug must not claim.
 pub const RESERVED_SPACE_SLUGS: &[&str] = &[
@@ -91,64 +90,77 @@ pub struct NewSpace<'a> {
     pub preferences: &'a [(String, String)],
 }
 
-/// Create a space in the database the consumer allocated at `location`: its
-/// metadata, default preferences and the creator's owner grant.
-pub async fn create_space(platform: &Platform, location: &SpaceLocation, new: NewSpace<'_>) -> Result<Space> {
-    let slug = resolve_space_slug(new.slug)?;
-    let now = time::now_secs();
-    let store = platform.create_space_store(new.id, location).await?;
-    let created = async {
-        let preferences =
-            create_space_metadata(&store, new.id, new.name, &slug, new.created_by, new.preferences, now)
-                .await?;
-        let grantee = AclGrantee { target_name: new.creator_name.clone(), ..AclGrantee::user(new.created_by) };
-        grant_permission(
-            &store,
-            ResourceType::Space,
-            new.id,
-            &grantee,
-            Permission::Owner.as_str(),
-            Some(new.created_by),
-        )
-        .await?;
-        Ok::<_, Error>(preferences)
-    }
-    .await;
-    let preferences = match created {
-        Ok(preferences) => preferences,
-        Err(error) => {
-            platform.close_space(new.id);
-            return Err(error);
+impl Platform {
+    /// Create a space in the database the consumer allocated at `location`: its
+    /// metadata, default preferences and the creator's owner grant.
+    pub async fn create_space(&self, location: &SpaceLocation, new: NewSpace<'_>) -> Result<Space> {
+        let platform = self;
+        let slug = resolve_space_slug(new.slug)?;
+        let store = platform.create_space_store(new.id, location).await?;
+        let now = store.now_secs();
+        let created = async {
+            let preferences =
+                create_space_metadata(&store, new.id, new.name, &slug, new.created_by, new.preferences)
+                    .await?;
+            let grantee = AclGrantee { target_name: new.creator_name.clone(), ..AclGrantee::user(new.created_by) };
+            grant_permission(
+                &store,
+                ResourceType::Space,
+                new.id,
+                &grantee,
+                Permission::Owner.as_str(),
+                Some(new.created_by),
+            )
+            .await?;
+            Ok::<_, Error>(preferences)
         }
-    };
+        .await;
+        let preferences = match created {
+            Ok(preferences) => preferences,
+            Err(error) => {
+                platform.close_space(new.id);
+                return Err(error);
+            }
+        };
 
-    Ok(Space {
-        id: new.id.to_owned(),
-        name: new.name.to_owned(),
-        slug,
-        created_by: new.created_by.to_owned(),
-        preferences,
-        created_at: now,
-        updated_at: now,
-        user_role: None,
-        member_count: None,
-        admin_access: None,
-        user_preferences: None,
-    })
-}
+        Ok(Space {
+            id: new.id.to_owned(),
+            name: new.name.to_owned(),
+            slug,
+            created_by: new.created_by.to_owned(),
+            preferences,
+            created_at: now,
+            updated_at: now,
+            user_role: None,
+            member_count: None,
+            admin_access: None,
+            user_preferences: None,
+        })
+    }
 
-/// A space as its own database has it; `None` when it has no database.
-pub async fn get_space(platform: &Platform, id: &str) -> Result<Option<Space>> {
-    match platform.open_space_store(id).await {
-        Ok(store) => read_space(&store).await,
-        Err(Error::NotFound(_)) => Ok(None),
-        Err(error) => Err(error),
+    /// A space as its own database has it; `None` when it has no database.
+    pub async fn get_space(&self, id: &str) -> Result<Option<Space>> {
+        match self.open_space_store(id).await {
+            Ok(store) => read_space(&store).await,
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Delete everything the core stores for a space outside its database: blobs
+    /// (uploads, repositories, extension bundles) and the transform cache. Closes
+    /// the space; its database is the consumer's to reclaim. Idempotent.
+    pub async fn purge_space(&self, space_id: &str) -> Result<()> {
+        self.close_space(space_id);
+        self.blobs.delete_all(space_id).await?;
+        self.transform_cache.delete_all(space_id).await?;
+        Ok(())
     }
 }
 
 /// Rename, re-slug and update space-wide preferences. The slug is validated
 /// only when it changes. `None` when the space has no metadata.
-pub async fn update_space(
+pub(crate) async fn update_space(
     store: &SpaceStore,
     name: &str,
     slug: &str,
@@ -158,24 +170,14 @@ pub async fn update_space(
         return Ok(None);
     };
     let slug = if slug != existing.slug { resolve_space_slug(slug)? } else { slug.to_owned() };
-    let now = time::now_secs();
-    update_space_metadata(store, name, &slug, now, preferences).await?;
+    let now = store.now_secs();
+    update_space_metadata(store, name, &slug, preferences).await?;
 
     let mut updated_preferences = existing.preferences;
     for (key, value) in preferences.unwrap_or_default() {
         updated_preferences.insert(key.clone(), value.clone().into());
     }
     Ok(Some(Space { name: name.to_owned(), slug, preferences: updated_preferences, updated_at: now, ..existing }))
-}
-
-/// Delete everything the core stores for a space outside its database: blobs
-/// (uploads, repositories, extension bundles) and the transform cache. Closes
-/// the space; its database is the consumer's to reclaim. Idempotent.
-pub async fn purge_space(platform: &Platform, space_id: &str) -> Result<()> {
-    platform.close_space(space_id);
-    platform.blobs.delete_all(space_id).await?;
-    platform.transform_cache.delete_all(space_id).await?;
-    Ok(())
 }
 
 #[cfg(test)]

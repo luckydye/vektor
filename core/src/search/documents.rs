@@ -22,7 +22,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use regex::Regex;
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::db::{and_conditions, Row, SpaceStore};
 use crate::documents::store::{
@@ -31,7 +31,7 @@ use crate::documents::store::{
 };
 use crate::files::store::filter_accessible_files;
 use crate::params;
-use crate::documents::properties::{DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY};
+use crate::documents::properties::{DocumentProperties, DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY};
 use crate::documents::stored_content::read_document_content;
 use crate::documents::sql::non_archived_column_condition;
 use crate::search::embedding::{embed_search_query, Embedder};
@@ -40,8 +40,6 @@ use crate::search::ranking::{
 };
 use crate::{Error, Result};
 use crate::time;
-
-pub type DocumentProperties = Map<String, Value>;
 
 // ---------------------------------------------------------------------------
 // Filters
@@ -736,7 +734,7 @@ async fn read_candidates(s: &SpaceStore) -> Result<Vec<Candidate>> {
 /// Documents matching `query` and `filters`, ranked and paged. `doc_ids` is the
 /// caller's readable set, or `None` for an unrestricted view. Reads the index
 /// as it stands; callers refresh it first through `crate::search::indexing`.
-pub async fn search_documents(
+pub(crate) async fn search_documents(
     s: &SpaceStore,
     embedder: &dyn Embedder,
     doc_ids: Option<&[String]>,
@@ -785,7 +783,7 @@ pub async fn search_documents(
     // A set: a space can have tens of thousands of documents.
     let readable: Option<HashSet<String>> = doc_ids.map(|ids| ids.iter().cloned().collect());
 
-    let now = time::now_ms();
+    let now = s.now_ms();
     let date_windows: Vec<DateWindow> = date_filters
         .iter()
         .filter_map(|filter| date_filter_window(filter.value.as_deref(), now))

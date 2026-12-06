@@ -181,7 +181,7 @@ fn cache_put(store: &SpaceStore, key: String, value: Cached, bytes: usize) {
 }
 
 /// Drop a window's cached listing after this process changed it.
-pub fn forget_listing(store: &SpaceStore, series_id: &str, window: i64) {
+pub(crate) fn forget_listing(store: &SpaceStore, series_id: &str, window: i64) {
     listings(store)
         .0
         .lock()
@@ -253,12 +253,12 @@ pub async fn list_window(
         let cached = listings(store);
         let guard = cached.0.lock().expect("series listings poisoned");
         if let Some(hit) = guard.get(&cache_key) {
-            if time::now_ms() - hit.at < LISTING_TTL_MS {
+            if store.now_ms() - hit.at < LISTING_TTL_MS {
                 return Ok(hit.keys.clone());
             }
         }
     }
-    let at = time::now_ms();
+    let at = store.now_ms();
     let mut keys: Vec<String> = list_all_files(store.blobs.as_ref(), &store.space_id, Some(prefix))
         .await?
         .into_iter()
@@ -311,15 +311,15 @@ pub async fn window_points(store: &SpaceStore, series_id: &str, window: i64) -> 
     Ok(points)
 }
 
-/// Windows covering `[from, to)`, clipped to what may hold objects.
-pub fn windows_between(row: &SeriesRow, from: i64, to: i64) -> Result<Vec<i64>> {
+/// Windows covering `[from, to)`, clipped to what may hold objects at `now_ms`.
+pub fn windows_between(row: &SeriesRow, from: i64, to: i64, now_ms: i64) -> Result<Vec<i64>> {
     let oldest = match row.oldest_window {
         Some(oldest) => oldest,
         None => return Ok(Vec::new()),
     };
     let first = window_of(row, from).max(oldest);
     let max_future = series_limits()?.max_future_ms;
-    let last = window_of(row, to.min(time::now_ms() + max_future) - 1);
+    let last = window_of(row, to.min(now_ms + max_future) - 1);
     let count = (last - first).div_euclid(window_ms(row)) + 1;
     if count <= 0 {
         return Ok(Vec::new());
@@ -389,7 +389,7 @@ struct Landed {
 
 /// Store a batch as one new segment per window it touches. The whole batch is
 /// refused if any point is invalid or out of bounds.
-pub async fn append_points(store: &SpaceStore, name: &str, input: &[Value]) -> Result<AppendResult> {
+pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value]) -> Result<AppendResult> {
     let limits = series_limits()?;
     if input.is_empty() || input.len() > limits.max_batch {
         return Err(input_error(format!(
@@ -403,7 +403,7 @@ pub async fn append_points(store: &SpaceStore, name: &str, input: &[Value]) -> R
         points.push(validate_point(raw)?);
     }
 
-    let arrival = time::now_ms();
+    let arrival = store.now_ms();
     let oldest_allowed = row.retention_days.map(|days| arrival - days * time::DAY_MS);
     let newest_allowed = arrival + limits.max_future_ms;
     for point in &points {
@@ -582,7 +582,7 @@ pub async fn read_series_points(
             Some((ts, _, _)) => options.to.min(ts + 1),
             None => options.to,
         };
-        let mut windows = windows_between(&row, options.from, upper)?;
+        let mut windows = windows_between(&row, options.from, upper, store.now_ms())?;
         windows.reverse();
         windows
     } else {
@@ -590,7 +590,7 @@ pub async fn read_series_points(
             Some((ts, _, _)) => options.from.max(*ts),
             None => options.from,
         };
-        windows_between(&row, lower, options.to)?
+        windows_between(&row, lower, options.to, store.now_ms())?
     };
 
     let read = async {

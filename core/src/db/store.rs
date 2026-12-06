@@ -84,6 +84,16 @@ impl SpaceStore {
         &self.state
     }
 
+    /// Unix milliseconds now, from the platform's clock.
+    pub fn now_ms(&self) -> i64 {
+        self.state.shared().clock().now_ms()
+    }
+
+    /// Unix seconds now, from the platform's clock.
+    pub fn now_secs(&self) -> i64 {
+        self.now_ms().div_euclid(1000)
+    }
+
     /// Drop the space's caches after something else wrote to its database,
     /// and send [`SpaceChange::Reloaded`] so realtime clients refetch and the
     /// consumer re-indexes. Detected foreign commits do the same on their own.

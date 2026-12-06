@@ -13,8 +13,9 @@
 //! The facades are thin: every method calls the module function of the same
 //! operation with the handle's store, and the verbs are fixed (`get`, `list`,
 //! `create`, `update`, `patch`, `set`, `delete`, plus domain verbs like
-//! `archive`). The module functions stay public for what the facades do not
-//! cover yet; both take the same store, so they mix freely.
+//! `archive`). A module function a facade covers is crate-private, so each
+//! operation has one public path; the rest stay public and take
+//! [`SpaceHandle::store`].
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -26,6 +27,7 @@ use crate::acl::{access_tokens, permissions::ResourceType, share_links, store as
 use crate::ai::{chat_sessions as chat, usage};
 use crate::canvas::{snapshot as canvas_snapshot, store as canvas};
 use crate::db::SpaceStore;
+use crate::platform::space_work::SpaceWork;
 use crate::documents::{
     categories, comments, properties::DocumentPropertyPatch, properties::SpaceProperty, property_store,
     revisions, store as documents, stored_content::StoredDocumentContent,
@@ -39,7 +41,7 @@ use crate::space::change_seq::{DocumentWriteOutcome, DocumentWriteResult};
 use crate::space::{
     audit_logs, extensions, preferences, space_secrets as secrets, spaces, user_preferences, user_profiles,
 };
-use crate::{time, Result};
+use crate::Result;
 
 /// One space: its store and in-memory state, and its operations by domain.
 /// Cheap to clone; clones share the connection source and the state.
@@ -82,6 +84,22 @@ impl SpaceHandle {
     /// The space's own metadata row.
     pub async fn read(&self) -> Result<Option<spaces::Space>> {
         spaces::read_space(&self.store).await
+    }
+
+    /// Rename, re-slug and update space-wide preferences; `None` without metadata.
+    pub async fn update(
+        &self,
+        name: &str,
+        slug: &str,
+        preferences: Option<&[(String, String)]>,
+    ) -> Result<Option<spaces::Space>> {
+        crate::platform::spaces::update_space(&self.store, name, slug, preferences).await
+    }
+
+    /// One background pass over `work`, at the clock's now; returns when the
+    /// next pass is due (ms), or `None` when nothing is pending.
+    pub async fn run_work(&self, work: &[&dyn SpaceWork]) -> Result<Option<i64>> {
+        crate::platform::space_work::run_space_work(&self.store, work).await
     }
 
     pub fn documents(&self) -> Documents<'_> {
@@ -431,6 +449,14 @@ impl Runs<'_> {
     pub async fn cancel(&self, series: &dyn runs::RunLogSeries, config: &runs::RunStoreConfig, run_id: &str) {
         runs::cancel_run(self.s, series, config, run_id).await
     }
+    /// An active run as the executor sees it, synchronously; `None` once it settled.
+    pub fn active(&self, run_id: &str) -> Option<runs::RunState> {
+        runs::get_run(self.s, run_id)
+    }
+    /// Give an active run the executor's way to stop it.
+    pub fn set_abort(&self, run_id: &str, abort: runs::RunAbort) {
+        runs::set_run_abort(self.s, run_id, abort)
+    }
 }
 
 pub struct Schedules<'a> {
@@ -754,9 +780,9 @@ impl Preferences<'_> {
         preferences::get_preference(self.s, key, user_id).await
     }
     pub async fn set(&self, key: &str, user_id: Option<&str>, value: &str) -> Result<()> {
-        preferences::set_preference(self.s, key, user_id, value, time::now_secs()).await
+        preferences::set_preference(self.s, key, user_id, value).await
     }
-    pub async fn user(&self, user_id: &str) -> Result<user_preferences::Preferences> {
+    pub async fn user(&self, user_id: &str) -> Result<user_preferences::UserPreferences> {
         user_preferences::get_user_preferences(self.s, user_id).await
     }
     pub async fn set_user(&self, user_id: &str, preferences: &[(String, String)]) -> Result<()> {

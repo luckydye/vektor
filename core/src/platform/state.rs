@@ -257,6 +257,17 @@ impl Platform {
         state
     }
 
+    /// Replace the clock every store of this platform reads (tests). The
+    /// default is the system clock.
+    pub fn set_clock(&self, clock: Arc<dyn crate::time::Clock>) {
+        self.shared.set_clock(clock);
+    }
+
+    /// Unix milliseconds now, from the platform's clock.
+    pub fn now_ms(&self) -> i64 {
+        self.shared.clock().now_ms()
+    }
+
     /// Tell the platform that something other than this process changed a
     /// space's database (a CLI or migration run, a restored backup, a manual
     /// edit): its caches are dropped, its change counters move, and

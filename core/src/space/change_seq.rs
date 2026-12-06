@@ -140,21 +140,21 @@ fn counters(s: &SpaceStore) -> &ChangeCounters {
 /// deleted, moved, archived or restored, or retyped. A cached tree is valid while
 /// this is unchanged. In-process, like the app's other read caches; it also moves
 /// when the space's caches are invalidated.
-pub fn document_tree_version(s: &SpaceStore) -> u64 {
+pub(crate) fn document_tree_version(s: &SpaceStore) -> u64 {
     counters(s).tree.load(Ordering::SeqCst) + s.state().generation()
 }
 
-pub fn document_tree_changed(s: &SpaceStore) {
+pub(crate) fn document_tree_changed(s: &SpaceStore) {
     counters(s).tree.fetch_add(1, Ordering::SeqCst);
 }
 
 /// Bumped whenever a stored property row is written, so a cached key list is
 /// rebuilt instead of waiting out its TTL. Also moves on cache invalidation.
-pub fn property_key_version(s: &SpaceStore) -> u64 {
+pub(crate) fn property_key_version(s: &SpaceStore) -> u64 {
     counters(s).properties.load(Ordering::SeqCst) + s.state().generation()
 }
 
-pub fn property_keys_changed(s: &SpaceStore) {
+pub(crate) fn property_keys_changed(s: &SpaceStore) {
     counters(s).properties.fetch_add(1, Ordering::SeqCst);
 }
 

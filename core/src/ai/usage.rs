@@ -81,7 +81,7 @@ pub struct AiUsage {
     pub max_limit: Option<i64>,
 }
 
-pub async fn get_ai_usage(store: &SpaceStore) -> Result<AiUsage> {
+pub(crate) async fn get_ai_usage(store: &SpaceStore) -> Result<AiUsage> {
     let max_limit = max_weekly_ai_tokens()?;
     let configured = crate::space::preferences::get_preference(store, LIMIT_KEY, None)
         .await?
@@ -93,7 +93,7 @@ pub async fn get_ai_usage(store: &SpaceStore) -> Result<AiUsage> {
         }),
         None => max_limit,
     };
-    let week = week_start(time::now_secs());
+    let week = week_start(store.now_secs());
     let used = store
         .db
         .query_opt(
@@ -108,11 +108,11 @@ pub async fn get_ai_usage(store: &SpaceStore) -> Result<AiUsage> {
 
 /// Store the space's weekly token budget (`setAIWeeklyTokenLimit`). The caller
 /// checks it against [`max_weekly_ai_tokens`].
-pub async fn set_ai_weekly_token_limit(store: &SpaceStore, limit: i64) -> Result<()> {
+pub(crate) async fn set_ai_weekly_token_limit(store: &SpaceStore, limit: i64) -> Result<()> {
     let value = limit.to_string();
     store
         .tx(move |tx| async move {
-            crate::space::preferences::set_preference(&tx, LIMIT_KEY, None, &value, time::now_secs())
+            crate::space::preferences::set_preference(&tx, LIMIT_KEY, None, &value)
                 .await
         })
         .await
@@ -187,7 +187,7 @@ impl AiTokenReservation {
 
 /// Reserve `input_tokens` plus output headroom. Fails with `Error::Conflict`
 /// (an [`AiWeeklyLimitError`] message) when the weekly limit would be exceeded.
-pub async fn reserve_ai_tokens(store: &SpaceStore, input_tokens: i64) -> Result<AiTokenReservation> {
+pub(crate) async fn reserve_ai_tokens(store: &SpaceStore, input_tokens: i64) -> Result<AiTokenReservation> {
     let input = input_tokens.max(1);
     let (week, amount) = store
         .tx(move |tx| async move {

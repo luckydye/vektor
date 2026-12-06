@@ -17,7 +17,6 @@ use serde_json::{Map, Value};
 use crate::acl::permissions::{bot_principal, ResourceType};
 use crate::acl::store::{log_acl_change, AclChangeLog, AclEvent, AclRow};
 use crate::db::{create_id, placeholders, IdType, IntoValue, Params, Row, SpaceStore};
-use crate::time;
 use crate::{params, wire, Error, Result};
 
 // ---------------------------------------------------------------------------
@@ -463,7 +462,7 @@ fn push_all(p: &mut Params, values: &[String]) {
 // Session reads
 // ---------------------------------------------------------------------------
 
-pub async fn get_chat_session(s: &SpaceStore, session_id: &str) -> Result<Option<StoredChatSession>> {
+pub(crate) async fn get_chat_session(s: &SpaceStore, session_id: &str) -> Result<Option<StoredChatSession>> {
     let space_id = s.space_id.clone();
     s.db.query_opt(
         &format!("SELECT {} FROM chat_session WHERE id = ?", StoredChatSession::COLUMNS),
@@ -540,7 +539,7 @@ pub async fn count_channels_created_by(s: &SpaceStore, created_by: &str) -> Resu
 }
 
 /// Bot channels by title, with how many threads each has.
-pub async fn list_channels(s: &SpaceStore) -> Result<Vec<ChannelListing>> {
+pub(crate) async fn list_channels(s: &SpaceStore) -> Result<Vec<ChannelListing>> {
     let space_id = s.space_id.clone();
     s.db.query_all(
         &format!(
@@ -563,7 +562,7 @@ pub async fn list_channels(s: &SpaceStore) -> Result<Vec<ChannelListing>> {
 }
 
 /// A channel's threads, newest activity first, with how many visible messages each holds.
-pub async fn list_threads(s: &SpaceStore, parent_session_id: &str) -> Result<Vec<ThreadListing>> {
+pub(crate) async fn list_threads(s: &SpaceStore, parent_session_id: &str) -> Result<Vec<ThreadListing>> {
     let space_id = s.space_id.clone();
     s.db.query_all(
         &format!(
@@ -594,9 +593,9 @@ pub async fn list_threads(s: &SpaceStore, parent_session_id: &str) -> Result<Vec
 /// Open an empty session; the id is generated here. A channel (a `space`
 /// session without a parent) gets its bot's grant on the space, logged with
 /// `created_by` as the actor.
-pub async fn create_chat_session(s: &SpaceStore, session: NewChatSession) -> Result<StoredChatSession> {
+pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession) -> Result<StoredChatSession> {
     s.tx(|tx| async move {
-        let now = time::now_secs();
+        let now = s.now_secs();
         let id = create_id(IdType::ChatSession);
         let space_id = tx.space_id.clone();
         let created = tx
@@ -677,7 +676,7 @@ pub async fn update_channel(
     let channel_id = channel_id.to_owned();
     let actor_user_id = actor_user_id.to_owned();
     s.tx(|tx| async move {
-        let now = time::now_secs();
+        let now = s.now_secs();
         let mut sets = vec!["updated_at = ?"];
         let mut p: Params = params![now];
         if let Some(title) = &patch.title {
@@ -756,7 +755,7 @@ pub async fn update_channel(
 /// Delete a session with its messages; a channel takes its threads, the bots
 /// it manages (recursively), their schedules and their grants with it. Returns
 /// every deleted session id, `session_id` first.
-pub async fn delete_chat_session(
+pub(crate) async fn delete_chat_session(
     s: &SpaceStore,
     session_id: &str,
     actor_user_id: &str,
@@ -884,7 +883,7 @@ pub async fn update_chat_session_state(
 
 /// Append rows to a session's log, in order; returns their seqs. Fails when the
 /// session is gone, so a deleted session takes no orphan rows.
-pub async fn append_chat_messages(
+pub(crate) async fn append_chat_messages(
     s: &SpaceStore,
     session_id: &str,
     messages: Vec<NewChatMessage>,
@@ -894,7 +893,7 @@ pub async fn append_chat_messages(
     }
     let session_id = session_id.to_owned();
     s.tx(|tx| async move {
-        let now = time::now_secs();
+        let now = s.now_secs();
         let touched = tx
             .db
             .execute("UPDATE chat_session SET updated_at = ? WHERE id = ?", params![now, session_id.clone()])
@@ -930,7 +929,7 @@ pub async fn append_chat_messages(
 }
 
 /// One page of a session's visible rows, oldest first, ending before `before_seq`.
-pub async fn list_visible_chat_messages(
+pub(crate) async fn list_visible_chat_messages(
     s: &SpaceStore,
     session_id: &str,
     before_seq: Option<i64>,
@@ -989,7 +988,7 @@ pub async fn list_chat_messages_for_tool_call(
 }
 
 /// One live row of a session.
-pub async fn get_chat_message(
+pub(crate) async fn get_chat_message(
     s: &SpaceStore,
     session_id: &str,
     seq: i64,
@@ -1020,7 +1019,7 @@ pub async fn revert_chat_messages(s: &SpaceStore, session_id: &str, seq: i64) ->
         tx.db
             .execute(
                 "UPDATE chat_session SET updated_at = ? WHERE id = ?",
-                params![time::now_secs(), session_id],
+                params![s.now_secs(), session_id],
             )
             .await?;
         Ok(())

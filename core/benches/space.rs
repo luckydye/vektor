@@ -16,7 +16,7 @@ use vektor_core::acl::store::list_document_grant_chain;
 use vektor_core::ai::chat_sessions::{ChatRole, NewChatMessage};
 use vektor_core::platform::config::Config;
 use vektor_core::platform::locator::SpaceLocation;
-use vektor_core::platform::spaces::{create_space, NewSpace};
+use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::Platform;
 use vektor_core::search::documents::{PropertyFilter, PropertyValueFilter, SearchDocumentsOptions};
 use vektor_core::search::embedding::Embedder;
@@ -103,7 +103,7 @@ async fn open_space() -> (Platform, SpaceHandle) {
         let platform = Platform::open(config()).await.expect("platform");
         let file = config().local_spaces_directory().join(format!("{SPACE_ID}.db"));
         let new = NewSpace { id: SPACE_ID, name: "Bench", slug: "bench", created_by: USER, ..Default::default() };
-        create_space(&platform, &SpaceLocation::File(file), new).await.expect("create space");
+        platform.create_space(&SpaceLocation::File(file), new).await.expect("create space");
         let space = platform.space(SPACE_ID).await.expect("space");
         let started = std::time::Instant::now();
         for sql in GENERATE {

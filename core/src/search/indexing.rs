@@ -15,7 +15,6 @@ use crate::search::documents::{
     read_stale_index_document_ids, write_document_index, DocumentIndex,
 };
 use crate::Result;
-use crate::time;
 
 fn content_is_indexed(doc_type: Option<&str>) -> bool {
     match doc_type {
@@ -81,7 +80,7 @@ pub async fn update_document_embedding(
             search_text,
             search_embedding: serialize_embedding(&embedding),
             search_embedding_model: embedder.model().to_string(),
-            search_updated_at: time::now_secs(),
+            search_updated_at: s.now_secs(),
         },
     )
     .await
@@ -111,7 +110,7 @@ pub fn schedule_document_search_refresh(
     });
 }
 
-pub async fn rebuild_search_index(s: &SpaceStore, embedder: &dyn Embedder) -> Result<()> {
+pub(crate) async fn rebuild_search_index(s: &SpaceStore, embedder: &dyn Embedder) -> Result<()> {
     for document_id in read_indexable_document_ids(s).await? {
         update_document_embedding(s, embedder, &document_id).await?;
     }

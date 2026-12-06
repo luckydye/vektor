@@ -44,7 +44,6 @@ use super::permissions::{
 };
 use crate::db::{placeholders, IntoValue, Params, Row, SpaceStore};
 use crate::{Error, Result};
-use crate::time;
 
 /// Appended to a `WHERE` (with one parameter, `time::now_secs()`): a revoked or expired
 /// grant keeps its row but stops authorizing, so every authorizing read carries it.
@@ -298,7 +297,7 @@ pub async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()>
 
 /// Grant (or change) a role for a user or group on one resource. Re-granting the
 /// same permission is a no-op that is not logged.
-pub async fn grant_permission(
+pub(crate) async fn grant_permission(
     s: &SpaceStore,
     resource_type: ResourceType,
     resource_id: &str,
@@ -317,7 +316,7 @@ pub async fn grant_permission(
         }
     }
 
-    let now = time::now_secs();
+    let now = s.now_secs();
     let mut cond = String::from("resource_type = ? AND resource_id = ?");
     let mut cond_params: Params = crate::params![resource_type.as_str(), resource_id];
     if let Some(u) = user_id {
@@ -429,7 +428,7 @@ pub async fn revoke_all_user_grants(
 
 /// Revoke grants on a resource. An empty grantee revokes every grant on it.
 /// Revoking a grant that does not exist logs nothing. Always `true`.
-pub async fn revoke_permission(
+pub(crate) async fn revoke_permission(
     s: &SpaceStore,
     resource_type: ResourceType,
     resource_id: &str,
@@ -545,7 +544,7 @@ pub async fn list_live_grants(
     push_all(&mut params, resource_ids);
     params.push(user_id.into_value());
     push_all(&mut params, &groups);
-    params.push(time::now_secs().into_value());
+    params.push(s.now_secs().into_value());
     s.db
         .query_all(
             &format!(
@@ -777,7 +776,7 @@ pub async fn document_parent_map(s: &SpaceStore) -> Result<HashMap<String, Optio
 // ---------------------------------------------------------------------------
 
 /// Every grant on one resource (revoked and expired included).
-pub async fn list_permissions(
+pub(crate) async fn list_permissions(
     s: &SpaceStore,
     resource_type: ResourceType,
     resource_id: &str,
@@ -881,7 +880,7 @@ pub async fn find_resource_scoped_grant(
     user_id: &str,
     groups: &[String],
 ) -> Result<Option<(String, String)>> {
-    let mut p: Params = crate::params![time::now_secs(), user_id];
+    let mut p: Params = crate::params![s.now_secs(), user_id];
     let mut grantee = String::from("user_id = ?");
     if !groups.is_empty() {
         grantee = format!("(user_id = ? OR (user_id IS NULL AND group_id IN ({})))", placeholders(groups.len()));
@@ -911,7 +910,7 @@ pub async fn list_grant_levels(
     let groups = effective_groups(groups);
     let mut p: Params = crate::params![resource_type.as_str(), user_id];
     push_all(&mut p, &groups);
-    p.push(time::now_secs().into_value());
+    p.push(s.now_secs().into_value());
     s.db
         .query_all(
             &format!(
@@ -940,7 +939,7 @@ pub async fn list_live_feature_grants(
     user_id: &str,
     groups: &[String],
 ) -> Result<FeatureGrants> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let user = s
         .db
         .query_opt(
@@ -1038,7 +1037,7 @@ pub struct DocumentAccessEntry {
 /// A report, not a check: it takes no principal. Mirrors the document branch of
 /// access resolution: direct, tree (this page or any ancestor), category and
 /// space grants, strongest wins. Credentials and non-role entries are skipped.
-pub async fn list_document_access(
+pub(crate) async fn list_document_access(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Vec<DocumentAccessEntry>> {

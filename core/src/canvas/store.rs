@@ -23,7 +23,6 @@ use crate::db::SpaceStore;
 use crate::canvas::base::*;
 use crate::{Error, Result};
 use crate::wire;
-use crate::time;
 
 /// Flush once this much is pending.
 pub const FLUSH_BYTES: u64 = 64 * 1024;
@@ -244,7 +243,7 @@ fn registry(s: &SpaceStore) -> Arc<WorkingSets> {
 }
 
 /// The canvas's working set, opened on first use; concurrent first calls share one open.
-pub async fn canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<Arc<CanvasWorkingSet>> {
+pub(crate) async fn canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<Arc<CanvasWorkingSet>> {
     let slot: Slot = {
         let registry = registry(s);
         let mut map = registry.0.lock().expect("registry poisoned");
@@ -259,12 +258,12 @@ pub async fn canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<Arc
 }
 
 /// Forgets the working set; callers flush first.
-pub fn drop_canvas_working_set(s: &SpaceStore, document_id: &str) {
+pub(crate) fn drop_canvas_working_set(s: &SpaceStore, document_id: &str) {
     registry(s).0.lock().expect("registry poisoned").remove(document_id);
 }
 
 /// The documents of the space whose working set is open.
-pub fn open_canvas_working_sets(s: &SpaceStore) -> Vec<String> {
+pub(crate) fn open_canvas_working_sets(s: &SpaceStore) -> Vec<String> {
     registry(s)
         .0
         .lock()
@@ -1321,7 +1320,7 @@ async fn commit_base_key(
             .query_all(
                 "UPDATE document SET content_key = ?, content = '', change_seq = ?, updated_at = ? \
                  WHERE id = ? AND content_key = ? RETURNING id",
-                crate::params![to, change_seq, time::now_secs(), document_id, from],
+                crate::params![to, change_seq, s.now_secs(), document_id, from],
                 |r| r.string(0),
             )
             .await?;
@@ -1826,7 +1825,7 @@ struct SnapshotWrite {
 /// Headless deviation from TS: the records go straight into the working set
 /// (`append_canvas_records` + `flush_canvas`) instead of through a realtime
 /// room, so connected clients are not told; the consumer broadcasts if it has any.
-pub async fn write_canvas_snapshot(
+pub(crate) async fn write_canvas_snapshot(
     s: &SpaceStore,
     document_id: &str,
     next: &Value,

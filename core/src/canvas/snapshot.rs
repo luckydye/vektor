@@ -37,7 +37,7 @@ pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
 }
 
 /// Every live object of the canvas, as merged now, pending records included.
-pub async fn read_canvas_snapshot(s: &SpaceStore, document_id: &str) -> Result<Value> {
+pub(crate) async fn read_canvas_snapshot(s: &SpaceStore, document_id: &str) -> Result<Value> {
     let ws = canvas_working_set(s, document_id).await?;
     let objects = read_all_canvas_objects(&ws).await?;
     objects_to_snapshot(&objects)

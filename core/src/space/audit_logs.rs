@@ -12,7 +12,6 @@ use crate::db::cursor::{
 };
 use crate::db::{and_conditions, placeholders, Condition, IntoValue, Params, Row, SpaceChange, SpaceStore};
 use crate::{params, Result};
-use crate::time;
 
 
 /// Every event kind the audit log records. `Save` is an edit to the current revision.
@@ -185,7 +184,7 @@ impl AuditLog {
 
 /// Record an audit entry, credited to the current request's app, and tell the
 /// realtime layer it happened (when `space_id` is set).
-pub async fn create_audit_log(s: &SpaceStore, params: CreateAuditLogParams) -> Result<AuditLog> {
+pub(crate) async fn create_audit_log(s: &SpaceStore, params: CreateAuditLogParams) -> Result<AuditLog> {
     let details: Option<String> = match &params.details {
         Some(details) => Some(serde_json::to_string(details)?),
         None => None,
@@ -221,7 +220,7 @@ pub async fn create_audit_log_raw(
                 params.event.as_str(),
                 details,
                 attribution,
-                time::now_secs()
+                s.now_secs()
             ],
             AuditLog::from_row,
         )
@@ -282,7 +281,7 @@ async fn audit_page(
 }
 
 /// A document's audit entries, newest first. `limit` defaults to 50 in the TS.
-pub async fn get_audit_logs_for_document(
+pub(crate) async fn get_audit_logs_for_document(
     s: &SpaceStore,
     doc_id: &str,
     limit: Option<usize>,
@@ -298,7 +297,7 @@ pub async fn get_audit_logs_for_document(
 }
 
 /// The space's audit entries, newest first. `limit` defaults to 50 in the TS.
-pub async fn get_recent_audit_logs(
+pub(crate) async fn get_recent_audit_logs(
     s: &SpaceStore,
     limit: Option<usize>,
     cursor: Option<&str>,

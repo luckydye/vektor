@@ -14,7 +14,6 @@ use crate::db::{Row, SpaceStore};
 use crate::params;
 use crate::series::limits::{input_error, input_error_status, series_limits, SERIES_CLAIM_TTL_MS};
 use crate::Result;
-use crate::time;
 
 pub const SERIES_KINDS: [&str; 3] = ["gps", "log", "metric"];
 
@@ -119,7 +118,7 @@ fn assert_patch(retention_days: Option<Option<i64>>, compact_after_segments: Opt
     Ok(())
 }
 
-pub async fn get_series(store: &SpaceStore, name: &str) -> Result<Option<SeriesRow>> {
+pub(crate) async fn get_series(store: &SpaceStore, name: &str) -> Result<Option<SeriesRow>> {
     store
         .db
         .query_opt(
@@ -138,7 +137,7 @@ pub async fn require_series(store: &SpaceStore, name: &str) -> Result<SeriesRow>
     }
 }
 
-pub async fn list_series(store: &SpaceStore) -> Result<Vec<SeriesRow>> {
+pub(crate) async fn list_series(store: &SpaceStore) -> Result<Vec<SeriesRow>> {
     store
         .db
         .query_all(
@@ -152,7 +151,7 @@ pub async fn list_series(store: &SpaceStore) -> Result<Vec<SeriesRow>> {
 /// Declare a series, or return the existing one when it matches (`created`
 /// false). A redeclaration that changes what the stored layout depends on is a
 /// conflict (409).
-pub async fn declare_series(
+pub(crate) async fn declare_series(
     store: &SpaceStore,
     declaration: &SeriesDeclaration,
 ) -> Result<(SeriesRow, bool)> {
@@ -169,7 +168,7 @@ pub async fn declare_series(
     assert_positive_int(window_seconds, "windowSeconds")?;
     assert_patch(declaration.retention_days.map(Some), declaration.compact_after_segments)?;
 
-    let now = time::now_ms();
+    let now = store.now_ms();
     let inserted = store
         .db
         .query_opt(
@@ -213,7 +212,7 @@ pub async fn declare_series(
     Ok((existing, false))
 }
 
-pub async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesPatch) -> Result<SeriesRow> {
+pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesPatch) -> Result<SeriesRow> {
     assert_patch(patch.retention_days, patch.compact_after_segments)?;
     let mut sets: Vec<&str> = Vec::new();
     let mut values = params![];
@@ -226,7 +225,7 @@ pub async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesPatch) -
         values.extend(params![segments]);
     }
     sets.push("updated_at = ?");
-    values.extend(params![time::now_ms(), name]);
+    values.extend(params![store.now_ms(), name]);
     let row = store
         .db
         .query_opt(
@@ -254,7 +253,7 @@ pub async fn delete_series_objects(store: &SpaceStore, ids: &[String]) -> Result
 }
 
 /// Remove the row, then its objects: nothing deletes objects because a row is missing.
-pub async fn delete_series(store: &SpaceStore, name: &str) -> Result<bool> {
+pub(crate) async fn delete_series(store: &SpaceStore, name: &str) -> Result<bool> {
     let id = store
         .db
         .query_opt("DELETE FROM series WHERE name = ? RETURNING id", params![name], |r| r.string(0))
@@ -319,7 +318,7 @@ pub async fn record_append(
 
 /// Take the single-writer compaction claim, returning its stamp, or `None` when held.
 pub async fn claim_compaction(store: &SpaceStore, series_id: &str) -> Result<Option<i64>> {
-    let now = time::now_ms();
+    let now = store.now_ms();
     let claimed = store
         .db
         .query_opt(

@@ -9,14 +9,34 @@ fn since_epoch() -> std::time::Duration {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
 }
 
-/// Unix seconds now.
+/// Unix seconds now, from the system clock. Code with a store reads
+/// [`SpaceStore::now_secs`](crate::db::SpaceStore::now_secs), so a replaced
+/// [`Clock`] reaches it.
 pub fn now_secs() -> i64 {
     since_epoch().as_secs() as i64
 }
 
-/// Unix milliseconds now.
+/// Unix milliseconds now, from the system clock; see [`now_secs`].
 pub fn now_ms() -> i64 {
     since_epoch().as_millis() as i64
+}
+
+/// Where a platform reads the current time. Every store of the platform reads
+/// the same one (`SpaceStore::now_ms`); tests replace it with
+/// `Platform::set_clock`.
+pub trait Clock: Send + Sync {
+    /// Unix milliseconds now.
+    fn now_ms(&self) -> i64;
+}
+
+/// The system clock, the default.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_ms(&self) -> i64 {
+        now_ms()
+    }
 }
 
 /// Days since 1970-01-01 of a proleptic Gregorian date.

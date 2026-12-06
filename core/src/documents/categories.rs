@@ -6,7 +6,6 @@ use serde_json::{json, Map, Value};
 use crate::db::{create_id, CategoryAction, IdType, Row, SpaceChange, SpaceStore};
 use crate::documents::category_sort::CategoryDocumentSort;
 use crate::{params, Error, Result};
-use crate::time;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,7 +79,7 @@ fn data(value: Value) -> Map<String, Value> {
     }
 }
 
-pub async fn create_category(s: &SpaceStore, input: CategoryInput) -> Result<Category> {
+pub(crate) async fn create_category(s: &SpaceStore, input: CategoryInput) -> Result<Category> {
     s.tx(move |tx| async move {
         let slugs: Vec<String> =
             tx.db.query_all("SELECT slug FROM category", params![], |r| r.string(0)).await?;
@@ -89,7 +88,7 @@ pub async fn create_category(s: &SpaceStore, input: CategoryInput) -> Result<Cat
         }
 
         let id = create_id(IdType::Category);
-        let now = time::now_secs();
+        let now = s.now_secs();
         let order = slugs.len() as i64;
 
         tx.db
@@ -139,7 +138,7 @@ pub async fn create_category(s: &SpaceStore, input: CategoryInput) -> Result<Cat
     .await
 }
 
-pub async fn get_category(s: &SpaceStore, id: &str) -> Result<Option<Category>> {
+pub(crate) async fn get_category(s: &SpaceStore, id: &str) -> Result<Option<Category>> {
     let sql = format!("SELECT {} FROM category WHERE id = ?", Category::COLUMNS);
     s.db.query_opt(&sql, params![id], Category::from_row).await
 }
@@ -150,14 +149,14 @@ pub async fn get_category_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<C
 }
 
 /// Every category, by `order`.
-pub async fn list_categories(s: &SpaceStore) -> Result<Vec<Category>> {
+pub(crate) async fn list_categories(s: &SpaceStore) -> Result<Vec<Category>> {
     let sql = format!("SELECT {} FROM category", Category::COLUMNS);
     let mut categories = s.db.query_all(&sql, params![], Category::from_row).await?;
     categories.sort_by_key(|category| category.order);
     Ok(categories)
 }
 
-pub async fn update_category(
+pub(crate) async fn update_category(
     s: &SpaceStore,
     id: &str,
     input: CategoryInput,
@@ -171,7 +170,7 @@ pub async fn update_category(
             return Err(slug_taken(&input.slug));
         }
 
-        let now = time::now_secs();
+        let now = s.now_secs();
         tx.db
             .execute(
                 "UPDATE category SET name = ?, slug = ?, description = ?, color = ?, icon = ?, \
@@ -219,7 +218,7 @@ pub async fn update_category(
 }
 
 /// Always `true`, like the TS: deleting a missing category is not an error.
-pub async fn delete_category(s: &SpaceStore, id: &str) -> Result<bool> {
+pub(crate) async fn delete_category(s: &SpaceStore, id: &str) -> Result<bool> {
     let id = id.to_owned();
     s.tx(move |tx| async move {
         let existing = get_category(&tx, &id).await?;
@@ -239,7 +238,7 @@ pub async fn delete_category(s: &SpaceStore, id: &str) -> Result<bool> {
 pub async fn reorder_categories(s: &SpaceStore, category_ids: &[String]) -> Result<bool> {
     let category_ids: Vec<String> = category_ids.to_vec();
     s.tx(move |tx| async move {
-        let now = time::now_secs();
+        let now = s.now_secs();
         for (index, category_id) in category_ids.iter().enumerate() {
             tx.db
                 .execute(

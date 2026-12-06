@@ -67,7 +67,7 @@ pub struct FileIndexEntry {
 }
 
 /// What the index holds for one upload; `None` for a key with no index row.
-pub async fn get_file_index_entry(s: &SpaceStore, path: &str) -> Result<Option<FileIndexEntry>> {
+pub(crate) async fn get_file_index_entry(s: &SpaceStore, path: &str) -> Result<Option<FileIndexEntry>> {
     s.db
         .query_opt(
             "SELECT document_id, original_name, mime_type FROM file WHERE path = ?",
@@ -85,7 +85,7 @@ pub async fn get_file_index_entry(s: &SpaceStore, path: &str) -> Result<Option<F
 
 /// Index entries for many keys at once. Keys the index does not know are absent
 /// from the map rather than present and empty.
-pub async fn get_file_index_entries(
+pub(crate) async fn get_file_index_entries(
     s: &SpaceStore,
     paths: &[String],
 ) -> Result<HashMap<String, FileIndexEntry>> {
@@ -127,7 +127,7 @@ pub struct FileIndexWrite {
 /// hashes, so the same bytes uploaded again land on an existing row: everything
 /// is refreshed except the document, which the first claim keeps. That
 /// document's ACL serves the file, so a later upload must not move it.
-pub async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> Result<()> {
+pub(crate) async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> Result<()> {
     s.db
         .execute(
             "INSERT INTO file (path, document_id, original_name, mime_type, size, width, height, \
@@ -147,7 +147,7 @@ pub async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> R
                 entry.width,
                 entry.height,
                 entry.url,
-                crate::time::now_secs(),
+                s.now_secs(),
                 entry.extracted_text
             ],
         )
@@ -157,7 +157,7 @@ pub async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> R
 
 /// Drop the index row for `path` (`deleteFileIndexEntry`). The bytes and
 /// transform variants are the caller's.
-pub async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Result<()> {
+pub(crate) async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Result<()> {
     s.db.execute("DELETE FROM file WHERE path = ?", params![path]).await?;
     Ok(())
 }

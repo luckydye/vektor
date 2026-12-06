@@ -6,7 +6,6 @@ use std::collections::{HashMap, HashSet};
 
 use crate::db::{placeholders, SpaceStore, Value};
 use crate::space::preferences::{get_preference, set_preference};
-use crate::time;
 use crate::{params, Result};
 
 const DOCUMENT_MUTED_KEY_PREFIX: &str = "user:document_muted:";
@@ -86,7 +85,7 @@ pub async fn set_email_muted(
     document_id: Option<&str>,
 ) -> Result<()> {
     let value = if muted { "true" } else { "false" };
-    set_preference(s, &email_muted_key(document_id), Some(user_id), value, time::now_secs()).await
+    set_preference(s, &email_muted_key(document_id), Some(user_id), value).await
 }
 
 pub async fn delete_document_email_preferences(s: &SpaceStore, document_id: &str) -> Result<()> {

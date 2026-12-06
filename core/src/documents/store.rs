@@ -62,7 +62,6 @@ use crate::documents::types::{
     is_serialized_document_type, slugify, REPOSITORY_DOCUMENT_TYPE,
 };
 use crate::{params, Error, Result};
-use crate::time;
 
 /// A document's metadata and properties: everything but the content.
 #[derive(Debug, Clone, Serialize)]
@@ -349,7 +348,7 @@ pub async fn generate_unique_slug(
     }
 
     // Astronomically unlikely; time is unique per millisecond.
-    let millis = time::now_ms();
+    let millis = s.now_ms();
     Ok(format!("{base_slug}-{millis}{}", rand::thread_rng().gen_range(0..1000)))
 }
 
@@ -390,7 +389,7 @@ pub async fn assert_document_can_parent(
     Ok(())
 }
 
-pub async fn create_document(
+pub(crate) async fn create_document(
     s: &SpaceStore,
     created_by: &str,
     slug: &str,
@@ -410,7 +409,7 @@ pub async fn create_document(
     }
     let id = stored.document_id.clone();
     let content = stored.content.clone();
-    let now = time::now_secs();
+    let now = s.now_secs();
     let document_created_at = options.created_at.unwrap_or(now);
     let document_updated_at = options.updated_at.unwrap_or(now);
 
@@ -540,7 +539,7 @@ pub async fn create_document(
 /// Loads a document's metadata; callers that need the body call [`get_document_content`].
 ///
 /// Metadata, properties and property types in one read (`readDocumentById`).
-pub async fn get_document(s: &SpaceStore, id: &str) -> Result<Option<DocumentMeta>> {
+pub(crate) async fn get_document(s: &SpaceStore, id: &str) -> Result<Option<DocumentMeta>> {
     let sql = format!("{} WHERE d.id = ?", meta_property_select());
     let rows = s.db.query_all(&sql, params![id], MetaPropertyRow::from_row).await?;
     let mut rows = rows.into_iter();
@@ -602,7 +601,7 @@ pub async fn get_documents_by_ids(
 }
 
 /// Loads only a document's content. Pair with [`get_document`] when both are needed.
-pub async fn get_document_content(s: &SpaceStore, id: &str) -> Result<Option<String>> {
+pub(crate) async fn get_document_content(s: &SpaceStore, id: &str) -> Result<Option<String>> {
     let row: Option<(String, Option<String>)> = s
         .db
         .query_opt(
@@ -637,7 +636,7 @@ pub async fn document_is_readonly_by_id(s: &SpaceStore, id: &str) -> Result<bool
 }
 
 /// [`get_document`] by slug: metadata only, like it.
-pub async fn get_document_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<DocumentMeta>> {
+pub(crate) async fn get_document_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<DocumentMeta>> {
     let id: Option<String> = s
         .db
         .query_opt("SELECT id FROM document WHERE slug = ?", params![slug], |r| r.string(0))
@@ -654,7 +653,7 @@ pub async fn get_document_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<D
 
 /// Write a document's content (and, when `document_type` is `Some`, its type).
 /// A document cannot change to or from a canvas (`Error::Invalid`).
-pub async fn update_document(
+pub(crate) async fn update_document(
     s: &SpaceStore,
     id: &str,
     content: &str,
@@ -666,7 +665,7 @@ pub async fn update_document(
         return Ok(DocumentWriteOutcome::Missing);
     };
 
-    let now = time::now_secs();
+    let now = s.now_secs();
     let next_type: Option<String> = match &document_type {
         None => existing.document_type.clone(),
         Some(next) => next.clone(),
@@ -759,7 +758,7 @@ async fn set_archived(
             &id,
             DocumentWriteValues {
                 archived: Some(archived),
-                updated_at: Some(time::now_secs()),
+                updated_at: Some(s.now_secs()),
                 ..Default::default()
             },
             expected.as_deref(),
@@ -783,7 +782,7 @@ async fn set_archived(
     .await
 }
 
-pub async fn archive_document(
+pub(crate) async fn archive_document(
     s: &SpaceStore,
     id: &str,
     user_id: Option<&str>,
@@ -794,7 +793,7 @@ pub async fn archive_document(
 
 /// Clearing `archived` is all a restore has to do: the grants were never revoked,
 /// only outranked while the document sat in the trash.
-pub async fn restore_document(
+pub(crate) async fn restore_document(
     s: &SpaceStore,
     id: &str,
     user_id: Option<&str>,
@@ -805,7 +804,7 @@ pub async fn restore_document(
 
 /// Permanently delete a document and everything encoded against it. `false` when
 /// it was not there (or no longer at one of `expected`).
-pub async fn delete_document(
+pub(crate) async fn delete_document(
     s: &SpaceStore,
     id: &str,
     user_id: Option<&str>,
@@ -845,7 +844,7 @@ pub async fn delete_document(
             touch_documents(
                 &tx,
                 &children,
-                DocumentWriteValues { updated_at: Some(time::now_secs()), ..Default::default() },
+                DocumentWriteValues { updated_at: Some(s.now_secs()), ..Default::default() },
             )
             .await?;
 
@@ -1224,7 +1223,7 @@ pub struct ListDocumentsOptions {
     pub include_files: bool,
 }
 
-pub async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions) -> Result<DocumentListing> {
+pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions) -> Result<DocumentListing> {
     let mut parts = vec![non_archived()];
     if let Some(kind) = &options.document_type {
         parts.push(("document.type = ?".to_owned(), params![kind]));
@@ -1357,12 +1356,6 @@ struct MentionCounts(Mutex<HashMap<String, i64>>);
 
 fn mention_count_cache(s: &SpaceStore) -> std::sync::Arc<MentionCounts> {
     s.state().cache::<MentionCounts>()
-}
-
-/// Invalidate the mention count cache for a specific document.
-pub fn invalidate_mention_cache(s: &SpaceStore, document_id: &str) {
-    let prefix = format!("{document_id}:");
-    mention_count_cache(s).0.lock().expect("cache poisoned").retain(|key, _| !key.starts_with(&prefix));
 }
 
 /// Count mentions of a user's email in a document's published revision. Results
@@ -1630,7 +1623,7 @@ pub struct DocumentParentChange {
 
 /// Move a document under `parent_id` (or to the root). Refusals
 /// (`InvalidDocumentParentError`) are `Error::Invalid`; `None` is a conflict on `expected`.
-pub async fn set_document_parent(
+pub(crate) async fn set_document_parent(
     s: &SpaceStore,
     document_id: &str,
     parent_id: Option<&str>,
@@ -1689,7 +1682,7 @@ pub async fn set_document_parent(
             &document_id,
             DocumentWriteValues {
                 parent_id: Some(parent_id.clone()),
-                updated_at: Some(time::now_secs()),
+                updated_at: Some(s.now_secs()),
                 ..Default::default()
             },
             expected.as_deref(),
@@ -1719,7 +1712,7 @@ pub struct DocumentChildrenOptions {
 
 /// A document's live children. `readable` (when `Some`) restricts to those ids,
 /// like the TS's per-document viewer filter.
-pub async fn get_document_children(
+pub(crate) async fn get_document_children(
     s: &SpaceStore,
     parent_id: &str,
     readable: Option<&HashSet<String>>,
@@ -1769,7 +1762,7 @@ pub struct BreadcrumbItem {
 }
 
 /// The chain from the root down to `document_id`.
-pub async fn get_document_breadcrumbs(
+pub(crate) async fn get_document_breadcrumbs(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Vec<BreadcrumbItem>> {

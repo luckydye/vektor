@@ -14,7 +14,6 @@ use crate::wire::locale_compare;
 use crate::db::{create_id, IdType, Row, SpaceStore};
 use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret, SecretsKey};
 use crate::{params, Result};
-use crate::time;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,7 +60,7 @@ fn from_row(r: &Row) -> Result<(SpaceRunner, EncryptedSecret)> {
     Ok((runner, secret))
 }
 
-pub async fn list_space_runners(s: &SpaceStore) -> Result<Vec<SpaceRunner>> {
+pub(crate) async fn list_space_runners(s: &SpaceStore) -> Result<Vec<SpaceRunner>> {
     let rows = s
         .db
         .query_all(&format!("SELECT {COLUMNS} FROM runner"), params![], from_row)
@@ -88,7 +87,7 @@ pub async fn list_space_runners_with_secrets(
 
 /// Registers a runner; its secret is returned only here. It runs jobs only
 /// until it is described, which it can answer once it holds the secret.
-pub async fn create_space_runner(
+pub(crate) async fn create_space_runner(
     s: &SpaceStore,
     key: &SecretsKey,
     input: NewSpaceRunner,
@@ -103,7 +102,7 @@ pub async fn create_space_runner(
         url: input.url,
         description: no_agents(),
         created_by: input.created_by,
-        created_at: time::now_secs(),
+        created_at: s.now_secs(),
     };
     let enc = encrypt_secret(key, &secret)?;
     s.db.execute(
@@ -133,7 +132,7 @@ pub async fn set_space_runner_description(s: &SpaceStore, id: &str, description:
     Ok(())
 }
 
-pub async fn delete_space_runner(s: &SpaceStore, id: &str) -> Result<bool> {
+pub(crate) async fn delete_space_runner(s: &SpaceStore, id: &str) -> Result<bool> {
     let deleted = s.db.execute("DELETE FROM runner WHERE id = ?", params![id]).await?;
     Ok(deleted > 0)
 }

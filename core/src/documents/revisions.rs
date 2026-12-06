@@ -16,7 +16,6 @@ use crate::canvas::store::{canvas_revision_base, canvas_working_set, restore_can
 use crate::space::change_seq::{touch_document, DocumentWriteValues, RevWrite};
 use crate::db::{create_id, IdType, Row, SpaceStore};
 use crate::{params, Error, Result};
-use crate::time;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -284,7 +283,7 @@ async fn canvas_revision_key(s: &SpaceStore, document_id: &str) -> Result<Option
     }
 }
 
-pub async fn create_revision(
+pub(crate) async fn create_revision(
     s: &SpaceStore,
     document_id: &str,
     document_content: &str,
@@ -329,7 +328,7 @@ pub async fn create_revision(
 
     let last_is_recent = last_revision
         .as_ref()
-        .map(|last| time::now_secs() - last.created_at < OVERWRITE_WINDOW_SECS)
+        .map(|last| s.now_secs() - last.created_at < OVERWRITE_WINDOW_SECS)
         .unwrap_or(false);
 
     let published_rev: Option<i64> = s
@@ -422,7 +421,7 @@ pub async fn create_revision(
     }
 
     let id = create_id(IdType::Revision);
-    let now = time::now_secs();
+    let now = s.now_secs();
     let slug = get_document_slug(s, document_id).await?;
     let snapshot = snapshot_of(id.clone()).await?;
 
@@ -484,7 +483,7 @@ pub async fn create_revision(
     })
 }
 
-pub async fn get_revision(s: &SpaceStore, document_id: &str, rev: i64) -> Result<Option<Revision>> {
+pub(crate) async fn get_revision(s: &SpaceStore, document_id: &str, rev: i64) -> Result<Option<Revision>> {
     let sql = format!("SELECT {} FROM revision WHERE document_id = ? AND rev = ?", Revision::COLUMNS);
     s.db.query_opt(&sql, params![document_id, rev], Revision::from_row).await
 }
@@ -550,7 +549,7 @@ pub struct RestoredRevision {
 
 /// Restores `rev`. A canvas is replaced by a copy of the revision's base;
 /// anything else returns the content for the caller to write.
-pub async fn restore_revision(
+pub(crate) async fn restore_revision(
     s: &SpaceStore,
     document_id: &str,
     rev: i64,
@@ -605,7 +604,7 @@ pub async fn get_revision_metadata(
 }
 
 /// A document's revisions, newest first, without their snapshots.
-pub async fn list_revision_metadata(
+pub(crate) async fn list_revision_metadata(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Vec<RevisionMetadata>> {

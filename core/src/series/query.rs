@@ -265,7 +265,7 @@ struct Group {
 
 /// Answer `query` from the series' objects. `prune: false` reads every object
 /// the range lists, which must produce the same rows.
-pub async fn query_series(
+pub(crate) async fn query_series(
     store: &SpaceStore,
     name: &str,
     query: &SeriesQuery,
@@ -287,7 +287,7 @@ pub async fn query_series(
     let row = require_series(store, name).await?;
 
     let run = async {
-        let windows = windows_between(&row, query.from, query.to)?;
+        let windows = windows_between(&row, query.from, query.to, store.now_ms())?;
         let per_window = map_limited(&windows, |window| {
             let window = *window;
             let row_id = row.id.clone();

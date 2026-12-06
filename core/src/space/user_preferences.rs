@@ -7,18 +7,17 @@ use serde_json::{Map, Value};
 
 use crate::db::SpaceStore;
 use crate::space::preferences::set_preference;
-use crate::time;
 use crate::{params, Result};
 
 /// Key to value, in first-seen key order (the TS builds an object from a `Map`).
-pub type Preferences = Map<String, Value>;
+pub type UserPreferences = Map<String, Value>;
 
 /// `user:` — every key these functions read and write starts with it.
 pub const USER_NAMESPACE_PREFIX: &str = "user:";
 
 /// Everything this member has stored for the space, keyed as it was written
 /// (`user:...`).
-pub async fn get_user_preferences(s: &SpaceStore, user_id: &str) -> Result<Preferences> {
+pub(crate) async fn get_user_preferences(s: &SpaceStore, user_id: &str) -> Result<UserPreferences> {
     let rows = s
         .db
         .query_all(
@@ -27,7 +26,7 @@ pub async fn get_user_preferences(s: &SpaceStore, user_id: &str) -> Result<Prefe
             |r| Ok((r.string(0)?, r.string(1)?)),
         )
         .await?;
-    let mut out = Preferences::new();
+    let mut out = UserPreferences::new();
     for (key, value) in rows {
         out.insert(key, Value::String(value));
     }
@@ -36,17 +35,16 @@ pub async fn get_user_preferences(s: &SpaceStore, user_id: &str) -> Result<Prefe
 
 /// Store this member's preferences, leaving the ones the write does not mention.
 /// Only `user:` keys are written; others are skipped.
-pub async fn set_user_preferences(
+pub(crate) async fn set_user_preferences(
     s: &SpaceStore,
     user_id: &str,
     preferences: &[(String, String)],
 ) -> Result<()> {
-    let now = time::now_secs();
     for (key, value) in preferences {
         if !key.starts_with(USER_NAMESPACE_PREFIX) {
             continue;
         }
-        set_preference(s, key, Some(user_id), value, now).await?;
+        set_preference(s, key, Some(user_id), value).await?;
     }
     Ok(())
 }

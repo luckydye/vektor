@@ -15,16 +15,14 @@ use crate::db::SpaceStore;
 use crate::series::maintenance::{maintain_space_series, next_series_maintenance_at};
 use crate::Result;
 
-use super::state::Platform;
-
 /// One kind of background work in a space.
 #[async_trait]
 pub trait SpaceWork: Send + Sync {
     fn name(&self) -> &str;
-    /// Do whatever is due at `now`.
-    async fn run(&self, store: &SpaceStore, now: i64) -> Result<()>;
+    /// Do whatever is due now (`store.now_ms()`).
+    async fn run(&self, store: &SpaceStore) -> Result<()>;
     /// When this work is next due, or `None` while there is none.
-    async fn next_at(&self, store: &SpaceStore, now: i64) -> Result<Option<i64>>;
+    async fn next_at(&self, store: &SpaceStore) -> Result<Option<i64>>;
 }
 
 /// `seriesMaintenanceWork`: compaction, collection and retention of series.
@@ -37,33 +35,28 @@ impl SpaceWork for SeriesMaintenanceWork {
         "series maintenance"
     }
 
-    async fn run(&self, store: &SpaceStore, now: i64) -> Result<()> {
-        maintain_space_series(store, now).await
+    async fn run(&self, store: &SpaceStore) -> Result<()> {
+        maintain_space_series(store).await
     }
 
-    async fn next_at(&self, store: &SpaceStore, now: i64) -> Result<Option<i64>> {
-        next_series_maintenance_at(store, now).await
+    async fn next_at(&self, store: &SpaceStore) -> Result<Option<i64>> {
+        next_series_maintenance_at(store).await
     }
 }
 
-/// Run the space's due `work`; returns when the pass is next due, or `None`
-/// when nothing is pending. One failing kind of work does not starve the others.
-pub async fn run_space_work(
-    platform: &Platform,
-    space_id: &str,
-    work: &[&dyn SpaceWork],
-    now: i64,
-) -> Result<Option<i64>> {
-    let store = platform.open_space_store(space_id).await?;
+/// Run the space's due `work`; returns when the pass is next due,
+/// or `None` when nothing is pending. One failing kind of work does not starve
+/// the others. Consumers call it as `SpaceHandle::run_work`.
+pub(crate) async fn run_space_work(store: &SpaceStore, work: &[&dyn SpaceWork]) -> Result<Option<i64>> {
     for entry in work {
-        if let Err(error) = entry.run(&store, now).await {
-            eprintln!("error: background work failed (space {space_id}, work {}): {error}", entry.name());
+        if let Err(error) = entry.run(store).await {
+            eprintln!("error: background work failed (space {}, work {}): {error}", store.space_id, entry.name());
         }
     }
 
     let mut next: Option<i64> = None;
     for entry in work {
-        if let Some(at) = entry.next_at(&store, now).await? {
+        if let Some(at) = entry.next_at(store).await? {
             if next.map_or(true, |current| at < current) {
                 next = Some(at);
             }

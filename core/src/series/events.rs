@@ -18,7 +18,7 @@ pub struct IngestResult {
 }
 
 /// Append `points` to the series `name` and announce them.
-pub async fn ingest_points(store: &SpaceStore, name: &str, points: &[Value]) -> Result<IngestResult> {
+pub(crate) async fn ingest_points(store: &SpaceStore, name: &str, points: &[Value]) -> Result<IngestResult> {
     let appended = append_points(store, name, points).await?;
     let series = &appended.series;
     let published: Vec<Value> = appended

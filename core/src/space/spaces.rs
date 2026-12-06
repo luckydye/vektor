@@ -4,10 +4,14 @@
 
 use serde::Serialize;
 
-use crate::space::preferences::set_preference;
-use crate::space::user_preferences::Preferences;
+use serde_json::{Map, Value};
+
 use crate::db::{create_id, IdType, SpaceStore};
+use crate::space::preferences::set_preference;
 use crate::{params, Result};
+
+/// Preference rows by key.
+type Preferences = Map<String, Value>;
 
 /// The space as stored in its own database. `member_count`, `user_role`,
 /// `admin_access` and `user_preferences` are filled in by callers that have them.
@@ -72,8 +76,8 @@ pub async fn create_space_metadata(
     slug: &str,
     created_by: &str,
     preferences: &[(String, String)],
-    now: i64,
 ) -> Result<Preferences> {
+    let now = s.now_secs();
     let defaults = default_space_preferences(preferences);
     let id = id.to_owned();
     let name = name.to_owned();
@@ -106,7 +110,7 @@ pub async fn create_space_metadata(
 
 /// The space's own metadata and preferences, or `None` when the metadata row is
 /// missing. `member_count` and the per-user fields are left for the consumer.
-pub async fn read_space(store: &SpaceStore) -> Result<Option<Space>> {
+pub(crate) async fn read_space(store: &SpaceStore) -> Result<Option<Space>> {
     let row = store
         .db
         .query_opt(
@@ -136,14 +140,14 @@ pub async fn read_space(store: &SpaceStore) -> Result<Option<Space>> {
 }
 
 /// Rename, re-slug and upsert the given space-wide preferences, stamping
-/// `updated_at`. The caller has validated the slug.
+/// `updated_at` from the store clock. The caller has validated the slug.
 pub async fn update_space_metadata(
     s: &SpaceStore,
     name: &str,
     slug: &str,
-    updated_at: i64,
     preferences: Option<&[(String, String)]>,
 ) -> Result<()> {
+    let updated_at = s.now_secs();
     let name = name.to_owned();
     let slug = slug.to_owned();
     let preferences: Option<Vec<(String, String)>> = preferences.map(|p| p.to_vec());
@@ -156,7 +160,7 @@ pub async fn update_space_metadata(
             .await?;
 
         for (key, value) in preferences.unwrap_or_default() {
-            set_preference(&tx, &key, None, &value, updated_at).await?;
+            set_preference(&tx, &key, None, &value).await?;
         }
         Ok(())
     })

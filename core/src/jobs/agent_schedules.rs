@@ -11,7 +11,6 @@ use serde_json::Value;
 
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::jobs::workflow_schedules::{compute_next_run_at, read_schedule, WorkflowSchedule};
-use crate::time;
 use crate::wire::utf16_len;
 use crate::{params, Error, Result};
 
@@ -111,7 +110,7 @@ pub async fn create_agent_schedule(
     s: &SpaceStore,
     input: CreateAgentSchedule,
 ) -> Result<AgentSchedule> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let next_run_at = match input.run_at {
         Some(at) => Some(at),
         None => match input.cron_expression.as_deref().filter(|c| !c.is_empty()) {
@@ -202,7 +201,7 @@ pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> 
     let prompt = checked_prompt(&input.prompt)?;
     let topic = checked_topic(&input.topic)?;
     let event_match = checked_match(input.match_.as_ref())?;
-    let now = time::now_secs();
+    let now = s.now_secs();
     let id = create_id(IdType::WorkflowSchedule);
     s.db.execute(
         "INSERT INTO workflow_schedule (id, document_id, prompt, session_id, topic, event_match, quiet, cron_expression, timezone, enabled, next_run_at, created_at, updated_at, created_by) VALUES (?, NULL, ?, ?, ?, ?, ?, NULL, NULL, 1, NULL, ?, ?, ?)",

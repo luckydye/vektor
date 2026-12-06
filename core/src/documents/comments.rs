@@ -4,7 +4,6 @@ use serde::Serialize;
 
 use crate::db::{create_id, placeholders, IdType, IntoValue, Params, Row, SpaceStore};
 use crate::{params, Result};
-use crate::time;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,7 +48,7 @@ impl Comment {
 
 /// `comment_type` is `"comment"` when the TS caller leaves `type` out.
 #[allow(clippy::too_many_arguments)]
-pub async fn create_comment(
+pub(crate) async fn create_comment(
     s: &SpaceStore,
     resource_type: &str,
     resource_id: &str,
@@ -60,7 +59,7 @@ pub async fn create_comment(
     reference: Option<&str>,
 ) -> Result<Comment> {
     let id = create_id(IdType::Comment);
-    let now = time::now_secs();
+    let now = s.now_secs();
     s.db.execute(
         "INSERT INTO comment (id, parent_id, type, content, created_at, updated_at, created_by, \
          resource_type, resource_id, archived, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
@@ -83,7 +82,7 @@ pub async fn create_comment(
 }
 
 /// A resource's non-archived comments, oldest first.
-pub async fn list_comments(
+pub(crate) async fn list_comments(
     s: &SpaceStore,
     resource_type: &str,
     resource_id: &str,
@@ -99,7 +98,7 @@ pub async fn list_comments(
 /// `resource` confines the lookup to one resource `(type, id)`. A comment id
 /// alone says nothing about which document the comment hangs off, so a caller
 /// that authorized against a document must scope the read to it.
-pub async fn get_comment(
+pub(crate) async fn get_comment(
     s: &SpaceStore,
     comment_id: &str,
     resource: Option<(&str, &str)>,
@@ -129,7 +128,7 @@ pub async fn update_comment_references(
     if comment_ids.is_empty() {
         return Ok(());
     }
-    let mut values: Params = params![reference, time::now_secs()];
+    let mut values: Params = params![reference, s.now_secs()];
     for id in comment_ids {
         values.push(id.into_value());
     }
@@ -141,11 +140,11 @@ pub async fn update_comment_references(
     Ok(())
 }
 
-pub async fn archive_comment(s: &SpaceStore, comment_id: &str) -> Result<()> {
+pub(crate) async fn archive_comment(s: &SpaceStore, comment_id: &str) -> Result<()> {
     s.db
         .execute(
             "UPDATE comment SET archived = 1, updated_at = ? WHERE id = ?",
-            params![time::now_secs(), comment_id],
+            params![s.now_secs(), comment_id],
         )
         .await?;
     Ok(())
@@ -155,7 +154,7 @@ pub async fn archive_comments(s: &SpaceStore, comment_ids: &[String]) -> Result<
     if comment_ids.is_empty() {
         return Ok(());
     }
-    let mut values: Params = params![time::now_secs()];
+    let mut values: Params = params![s.now_secs()];
     for id in comment_ids {
         values.push(id.into_value());
     }

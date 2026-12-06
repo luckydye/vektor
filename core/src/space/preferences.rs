@@ -6,7 +6,7 @@ use crate::{params, Result};
 
 /// The value stored under `key`, for the member `user_id` or, with `None`,
 /// for the space.
-pub async fn get_preference(s: &SpaceStore, key: &str, user_id: Option<&str>) -> Result<Option<String>> {
+pub(crate) async fn get_preference(s: &SpaceStore, key: &str, user_id: Option<&str>) -> Result<Option<String>> {
     match user_id {
         Some(user_id) => {
             s.db.query_opt(
@@ -29,13 +29,13 @@ pub async fn get_preference(s: &SpaceStore, key: &str, user_id: Option<&str>) ->
 
 /// Store `value` under `key` for the member `user_id` or, with `None`, for
 /// the space: updates the existing row, else inserts one.
-pub async fn set_preference(
+pub(crate) async fn set_preference(
     s: &SpaceStore,
     key: &str,
     user_id: Option<&str>,
     value: &str,
-    now: i64,
 ) -> Result<()> {
+    let now = s.now_secs();
     let existing = match user_id {
         Some(user_id) => {
             s.db.query_opt(

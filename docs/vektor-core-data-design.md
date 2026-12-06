@@ -296,12 +296,12 @@ becoming a plain `Query` or `Write` value.
 | Finding | Where | Adjustment |
 | --- | --- | --- |
 | Dependencies passed on every call | `runs().create(series, config, ..)`, `search().query(embedder, ..)`, `secrets().set(key, ..)`, `runners().create(key, ..)`, `extensions().list(.., extract)` | Bind them once: the consumer hands `SpaceDeps` (secrets key, embedder, run-log series, run config, manifest extractor) to `Platform::open`, and `SpaceState` holds them. Commands then carry only data, which napi can pass and a queue can hold. |
-| Three ways to say "now" | 15 functions take `now`, `now_ms` or `now_secs`, while `preferences().set` calls `time::now_secs()` inside | One `Clock` on the platform, which tests can replace. The writer reads it once per batch, so every row of a batch gets the same timestamp in `Ms`. |
-| Cache plumbing is public | `document_tree_version/changed`, `property_keys_changed`, `invalidate_mention_cache`, `forget_listing`, `get_run`/`set_run_abort` (synchronous, live state) | `SpaceState` owns these now, so make them `pub(crate)`. A consumer that touches them can desync the caches. |
+| Three ways to say "now" | 15 functions take `now`, `now_ms` or `now_secs`, while `preferences().set` calls `time::now_secs()` inside | **Done.** One `time::Clock` on the platform (`Platform::set_clock`); store code reads `s.now_ms()`/`s.now_secs()`, pure helpers take `now_ms`/`now_secs`. Still to come in phase 5: the writer reads it once per batch, so every row of a batch gets the same timestamp in `Ms`. |
+| Cache plumbing is public | `document_tree_version/changed`, `property_keys_changed`, `invalidate_mention_cache`, `forget_listing`, `get_run`/`set_run_abort` (synchronous, live state) | **Done.** `pub(crate)`; `get_run`/`set_run_abort` are `runs().active`/`runs().set_abort`, `invalidate_mention_cache` is gone (unused). |
 | Writes that cannot fail | 13 functions return `()`: run status, errors, logs, finalize, cancel, resume state, stale-index refresh | Return `Result`. Every `Write` needs its own outcome in the batch. |
-| Space operations that take a platform and an id | `run_space_work(platform, space_id, ..)`, `purge_space(platform, space_id)` | Make them `SpaceHandle` or `Platform` methods, so the handle stays the only way into a space. |
-| Two public layers, same operations | Facade methods next to the module functions they call | Each module function goes `pub(crate)` once a facade method covers it. When that is done, the interface map is the facade list and the source of the `Query`/`Write` variants. |
-| Name clashes | The facade `Preferences` vs `user_preferences::Preferences`; `DocumentProperties` in documents and in search | Move the facades into `space::handle::facades` (or suffix them), and give the search type its own name. |
+| Space operations that take a platform and an id | `run_space_work(platform, space_id, ..)`, `purge_space(platform, space_id)` | **Done.** `SpaceHandle::run_work`/`update`; `Platform::create_space`/`get_space`/`purge_space`. |
+| Two public layers, same operations | Facade methods next to the module functions they call | **Done** for the 123 covered functions; tests, benches and the CLI go through the facades. The interface map is now the facade list plus the uncovered module functions, and the source of the `Query`/`Write` variants. |
+| Name clashes | The facade `Preferences` vs `user_preferences::Preferences`; `DocumentProperties` in documents and in search | **Done.** `user_preferences::UserPreferences`; search uses `documents::properties::DocumentProperties`. |
 
 None of this needs the in-memory model. It can go in before phase 3 and makes
 phase 5 mostly mechanical. The cached key list (8.4 µs per hit against TS's
@@ -331,7 +331,7 @@ phase and record the numbers in the Measured section.
 | Phase | Status |
 | --- | --- |
 | 1. SQLite fast path (1a query plans, 1b connections, 1c libsql or rusqlite) | **next** |
-| 2. Interface cleanup | not started |
+| 2. Interface cleanup | in progress: 5 of 7 adjustments done |
 | 3. Documents and tree in memory | not started |
 | 4. Properties in memory | not started |
 | 5. Writer and batches | not started |
@@ -363,9 +363,11 @@ both.
     in-flight accounting.
   - **1c. libsql or rusqlite.** Port `Db` for one read and one write path to
     rusqlite and rerun the benches on top of 1a and 1b (see Open questions).
-- **Phase 2: Interface cleanup.** The adjustments above: bound dependencies,
-  one clock, `Result` everywhere, internals `pub(crate)`, module functions
-  behind the facades, caches that hand out `Arc`s instead of clones.
+- **Phase 2: Interface cleanup.** The adjustments above. Done: one clock,
+  internals `pub(crate)`, module functions behind the facades, space
+  operations on the handle and platform, name clashes. Left: bound
+  dependencies, `Result` everywhere, caches that hand out `Arc`s instead of
+  clones.
 - **Phase 3: Documents and tree in memory.** Interner, document columns,
   children CSR, snapshots, loaded once on open. Tree, breadcrumbs and listings
   stop querying. The measured gain on its own is moderate (300 µs → ~µs per tree

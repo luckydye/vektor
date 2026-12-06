@@ -7,7 +7,6 @@ use serde::Serialize;
 
 use crate::db::{create_id, IdType, SpaceStore, Value};
 use crate::{params, Result};
-use crate::time;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -103,7 +102,7 @@ pub async fn insert_email_notifications(
     if recipient_user_ids.is_empty() {
         return Ok(0);
     }
-    let now = time::now_secs();
+    let now = s.now_secs();
     let mut inserted: u64 = 0;
     for chunk in recipient_user_ids.chunks(INSERT_CHUNK) {
         let mut values: Vec<Value> = Vec::with_capacity(chunk.len() * 11);
@@ -167,7 +166,7 @@ pub async fn claim_due_email_notifications(
     s: &SpaceStore,
     limit: i64,
 ) -> Result<Vec<EmailNotificationOutbox>> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let stale_at = now - SENDING_STALE_SECS;
     let due = s
         .db
@@ -202,7 +201,7 @@ pub async fn claim_due_email_notifications(
 }
 
 pub async fn mark_email_notification_sent(s: &SpaceStore, id: &str) -> Result<()> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     s.db.execute(
         "UPDATE email_notification_outbox SET status = 'sent', sent_at = ?, updated_at = ?, last_error = NULL WHERE id = ?",
         params![now, now, id],
@@ -214,7 +213,7 @@ pub async fn mark_email_notification_sent(s: &SpaceStore, id: &str) -> Result<()
 pub async fn mark_email_notification_skipped(s: &SpaceStore, id: &str, reason: &str) -> Result<()> {
     s.db.execute(
         "UPDATE email_notification_outbox SET status = 'skipped', last_error = ?, updated_at = ? WHERE id = ?",
-        params![reason, time::now_secs(), id],
+        params![reason, s.now_secs(), id],
     )
     .await?;
     Ok(())
@@ -236,7 +235,7 @@ pub async fn retry_email_notification(
 ) -> Result<()> {
     let attempts = row.attempts + 1;
     let permanently_failed = attempts >= 5;
-    let now = time::now_secs();
+    let now = s.now_secs();
     s.db.execute(
         "UPDATE email_notification_outbox SET status = ?, attempts = ?, available_at = ?, last_error = ?, updated_at = ? WHERE id = ?",
         params![

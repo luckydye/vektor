@@ -9,7 +9,6 @@ use serde::Serialize;
 use crate::db::{create_id, IdType, Row, SpaceStore};
 use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret, SecretsKey};
 use crate::{params, Error, Result};
-use crate::time;
 
 /// Provider ids come from installed extension manifests, so any slug is valid.
 pub type OAuthIntegrationProvider = String;
@@ -175,7 +174,7 @@ pub async fn get_oauth_integration_credential_for_user(
         return Ok(None);
     };
 
-    let now = time::now_secs();
+    let now = s.now_secs();
     s.db.execute(
         "UPDATE oauth_integration SET last_used_at = ? WHERE id = ?",
         params![now, row.connection.id.clone()],
@@ -206,7 +205,7 @@ pub async fn upsert_oauth_integration_for_user(
 ) -> Result<OAuthIntegrationConnection> {
     let existing = row_for_user(s, user_id, provider).await?;
 
-    let now = time::now_secs();
+    let now = s.now_secs();
     let (access, refresh) = encrypt_token_set(key, token_set)?;
 
     let mut connection = OAuthIntegrationConnection {
@@ -308,7 +307,7 @@ pub async fn update_oauth_integration_token_set(
             refresh.as_ref().map(|r| r.auth_tag.clone()),
             token_set.expires_at,
             token_set.scope.clone(),
-            time::now_secs(),
+            s.now_secs(),
             integration_id
         ],
     )
@@ -373,7 +372,7 @@ pub async fn create_oauth_integration_state(
     instance_url: Option<&str>,
     ttl_secs: i64,
 ) -> Result<()> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let expires_at = now + ttl_secs;
 
     s.db.execute(
@@ -409,7 +408,7 @@ pub async fn consume_oauth_integration_state(
     provider: &str,
     state: &str,
 ) -> Result<Option<OAuthIntegrationStateData>> {
-    let now = time::now_secs();
+    let now = s.now_secs();
 
     let row = s
         .db

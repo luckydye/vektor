@@ -428,7 +428,7 @@ fn run_properties(run: &RunState) -> Vec<(&'static str, String, &'static str)> {
 }
 
 async fn write_run_to_document(s: &SpaceStore, run_id: &str, run: &RunState) -> Result<()> {
-    let now = time::now_ms() / 1000;
+    let now = s.now_ms() / 1000;
     // `touchDocument(.., { updatedAt }, undefined, type = workflow-run)`.
     touch_document(
         s,
@@ -521,7 +521,7 @@ pub struct ListRunsOptions {
 
 /// Cursor-paginated run history for a space, newest first, with in-memory state
 /// overlaid for runs whose latest fields are not persisted yet.
-pub async fn list_runs(s: &SpaceStore, options: &ListRunsOptions) -> Result<RunPage> {
+pub(crate) async fn list_runs(s: &SpaceStore, options: &ListRunsOptions) -> Result<RunPage> {
     let stored = list_stored_runs(
         s,
         &ListStoredRunsOptions {
@@ -582,7 +582,7 @@ pub async fn get_latest_run_id_for_doc(s: &SpaceStore, document_id: &str) -> Res
     Ok(latest_id)
 }
 
-pub async fn get_run_for_read(s: &SpaceStore, run_id: &str) -> Result<Option<RunState>> {
+pub(crate) async fn get_run_for_read(s: &SpaceStore, run_id: &str) -> Result<Option<RunState>> {
     {
         let registry = runs(s);
         let active = registry.active.lock().expect("runs poisoned");
@@ -602,7 +602,7 @@ pub async fn get_run_for_read(s: &SpaceStore, run_id: &str) -> Result<Option<Run
 }
 
 /// Synchronous read of an active run, used exclusively by the executor.
-pub fn get_run(s: &SpaceStore, run_id: &str) -> Option<RunState> {
+pub(crate) fn get_run(s: &SpaceStore, run_id: &str) -> Option<RunState> {
     runs(s).active.lock().expect("runs poisoned").get(run_id).cloned()
 }
 
@@ -611,7 +611,7 @@ pub fn get_run(s: &SpaceStore, run_id: &str) -> Option<RunState> {
 // ---------------------------------------------------------------------------
 
 async fn recover_space(s: &SpaceStore) -> Result<()> {
-    let recovered_at = time::now_ms();
+    let recovered_at = s.now_ms();
     let mut cursor: Option<String> = None;
     loop {
         let page = list_stored_runs(
@@ -658,7 +658,7 @@ pub async fn ensure_space_recovered(s: &SpaceStore) {
 // ---------------------------------------------------------------------------
 
 /// Create a run document under `document_id` and track it as active. Returns the run id.
-pub async fn create_run(
+pub(crate) async fn create_run(
     s: &SpaceStore,
     series: &dyn RunLogSeries,
     config: &RunStoreConfig,
@@ -669,7 +669,7 @@ pub async fn create_run(
     runtime_inputs: &Map<String, Value>,
 ) -> Result<String> {
     let run_id = create_id(IdType::Document);
-    let now = time::now_ms();
+    let now = s.now_ms();
     let run = RunState {
         status: RunStatus::Pending,
         space_id: s.space_id.clone(),
@@ -754,13 +754,13 @@ pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) {
     update_active(s, run_id, |run| {
         run.status = status;
         if status == RunStatus::Running && run.started_at.is_none() {
-            run.started_at = Some(time::now_ms());
+            run.started_at = Some(s.now_ms());
         }
     })
     .await;
 }
 
-pub fn set_run_abort(s: &SpaceStore, run_id: &str, abort: RunAbort) {
+pub(crate) fn set_run_abort(s: &SpaceStore, run_id: &str, abort: RunAbort) {
     if let Some(run) = runs(s).active.lock().expect("runs poisoned").get_mut(run_id) {
         run.abort = Some(abort);
     }
@@ -789,7 +789,7 @@ pub async fn append_run_log(
         let mut pending = registry.pending_logs.lock().expect("logs poisoned");
         let lines = pending.entry(run_id.to_owned()).or_default();
         lines.push(RunLogPoint {
-            ts: time::now_ms(),
+            ts: s.now_ms(),
             kind: "workflow.log",
             fields: RunLogFields {
                 level: match level {
@@ -870,7 +870,7 @@ pub async fn finalize_run(
             run.status = RunStatus::Completed;
         }
         if run.completed_at.is_none() {
-            run.completed_at = Some(time::now_ms());
+            run.completed_at = Some(s.now_ms());
         }
     })
     .await;
@@ -878,7 +878,7 @@ pub async fn finalize_run(
     runs(s).active.lock().expect("runs poisoned").remove(run_id);
 }
 
-pub async fn cancel_run(
+pub(crate) async fn cancel_run(
     s: &SpaceStore,
     series: &dyn RunLogSeries,
     config: &RunStoreConfig,
@@ -894,7 +894,7 @@ pub async fn cancel_run(
     }
     let snapshot = update_active(s, run_id, |run| {
         run.status = RunStatus::Cancelled;
-        run.completed_at = Some(time::now_ms());
+        run.completed_at = Some(s.now_ms());
     })
     .await;
 

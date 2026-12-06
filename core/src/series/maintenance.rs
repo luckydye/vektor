@@ -26,7 +26,6 @@ use crate::series::store::{
     read_object, resolve_window, window_ms, window_prefix,
 };
 use crate::{Error, Result};
-use crate::time;
 
 const PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// Windows one prune pass may delete per series; the rest wait for the next.
@@ -101,10 +100,10 @@ pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
             .fold(previous + 1, i64::max);
 
         // Past this, the claim may expire before the write's deadline does.
-        if time::now_ms() - claimed_at > SERIES_CLAIM_TTL_MS - SERIES_WRITE_DEADLINE_MS {
+        if store.now_ms() - claimed_at > SERIES_CLAIM_TTL_MS - SERIES_WRITE_DEADLINE_MS {
             return Err(Error::other("Series compaction ran out of claim before writing"));
         }
-        let compacted_at = time::now_ms();
+        let compacted_at = store.now_ms();
         let buffer = encode_object(
             &ObjectMeta {
                 series: &row.id,
@@ -149,7 +148,7 @@ pub async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
     with_claim(store, &row.id, |_claimed_at| async move {
         let keys = list_window(store, &row.id, window, true).await?;
         let chunks: Vec<&String> = keys.iter().filter(|key| is_chunk(key)).collect();
-        let now = time::now_ms();
+        let now = store.now_ms();
         let mut next_collect_at: Option<i64> = None;
         for index in (0..chunks.len()).rev() {
             let header = read_header(store, chunks[index]).await?;
@@ -177,7 +176,8 @@ pub async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
 }
 
 /// Delete windows past retention, oldest first, and move where pruning starts.
-pub async fn prune_series(store: &SpaceStore, row: &SeriesRow, now: i64) -> Result<()> {
+pub async fn prune_series(store: &SpaceStore, row: &SeriesRow) -> Result<()> {
+    let now = store.now_ms();
     let (retention_days, oldest_window) = match (row.retention_days, row.oldest_window) {
         (Some(days), Some(oldest)) => (days, oldest),
         _ => return Ok(()),
@@ -207,20 +207,21 @@ pub async fn prune_series(store: &SpaceStore, row: &SeriesRow, now: i64) -> Resu
 }
 
 /// When the window may be compacted, in ms, or `None` while it has nothing to compact.
-pub fn compactable_at(row: &SeriesRow, window: i64, segments: i64, now: i64) -> Option<i64> {
+pub fn compactable_at(row: &SeriesRow, window: i64, segments: i64, now_ms: i64) -> Option<i64> {
     if segments <= 0 {
         return None;
     }
     if segments >= row.compact_after_segments {
-        return Some(now);
+        return Some(now_ms);
     }
     Some(window + window_ms(row) + SERIES_SETTLE_MS)
 }
 
 /// One maintenance pass over a space: compact, collect, and hourly prune.
-/// `now` is the current time in ms. Failures of one window or series are logged
+/// Failures of one window or series are logged
 /// and do not stop the pass.
-pub async fn maintain_space_series(store: &SpaceStore, now: i64) -> Result<()> {
+pub async fn maintain_space_series(store: &SpaceStore) -> Result<()> {
+    let now = store.now_ms();
     for dirty in list_dirty_windows(store).await? {
         let attempt: Result<()> = async {
             if let Some(collect_at) = dirty.collect_at {
@@ -251,7 +252,7 @@ pub async fn maintain_space_series(store: &SpaceStore, now: i64) -> Result<()> {
     }
     store.state().live::<LastPrune>().0.store(now, Ordering::SeqCst);
     for row in list_series(store).await? {
-        if let Err(error) = prune_series(store, &row, now).await {
+        if let Err(error) = prune_series(store, &row).await {
             eprintln!(
                 "Series prune failed (space {}, series {}): {}",
                 store.space_id, row.name, error
@@ -263,7 +264,8 @@ pub async fn maintain_space_series(store: &SpaceStore, now: i64) -> Result<()> {
 
 /// When a dirty window can next be collected or compacted, or the space's series
 /// are next pruned (ms); `None` when there is nothing to do.
-pub async fn next_series_maintenance_at(store: &SpaceStore, now: i64) -> Result<Option<i64>> {
+pub async fn next_series_maintenance_at(store: &SpaceStore) -> Result<Option<i64>> {
+    let now = store.now_ms();
     let mut times: Vec<i64> = Vec::new();
     for dirty in list_dirty_windows(store).await? {
         if let Some(collect_at) = dirty.collect_at {

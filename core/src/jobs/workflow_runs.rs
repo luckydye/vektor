@@ -39,7 +39,7 @@ pub struct StartedWorkflowRun {
 /// `live_content` is the draft held by the collaborative room, if one is open
 /// (`getLiveDocumentContent`); workflows always run the current draft, not a
 /// published version. Errors: document missing, not a workflow, or an empty script.
-pub async fn start_workflow_run(
+pub(crate) async fn start_workflow_run(
     s: &SpaceStore,
     series: &dyn RunLogSeries,
     config: &RunStoreConfig,

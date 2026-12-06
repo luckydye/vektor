@@ -42,7 +42,7 @@ matched except `data-style` key order (risk 2 below).
   the user and group ids a space grants to.
 - **Headless.** Writes `emit` `SpaceChange`s to a `ChangeSink`; the consumer maps
   them to topics. No HTTP, sessions, realtime rooms or job VM. After-commit work
-  is a change as well: `Wake` (run `platform::space_work::run_space_work`),
+  is a change as well: `Wake` (run `SpaceHandle::run_work`),
   `SearchRefresh` (`search::indexing::update_document_embedding` with the
   consumer's embedder), `Series` (points ingested).
 - **TS owns migrations** until cutover. `db/migrate.rs` creates the final schema
@@ -57,14 +57,21 @@ let platform = Platform::open(Config::from_env()).await?;   // locator from conf
 let space = platform.space("space_…").await?;               // SpaceHandle
 let doc = space.documents().get("doc_…").await?;
 let messages = space.chat().messages(&session_id, None, 50).await?;
+let created = platform.create_space(&location, new_space).await?;
 ```
 
 `SpaceHandle` groups the common operations by domain (`documents`,
 `revisions`, `comments`, `categories`, `canvas`, `files`, `search`, `runs`,
 `schedules`, `runners`, `series`, `access`, `chat`, `secrets`, `extensions`,
-`audit`, `ai`, `preferences`); each facade method calls the module function of
-the same operation. The module functions take `handle.store()` for everything
-the facades do not cover yet.
+`audit`, `ai`, `preferences`), plus the space's own `read`, `update`,`nrun_work` and `tx`. Each facade method calls the module function of the same
+operation, and that function is crate-private: one public path per operation.
+What the facades do not cover stays a public module function taking
+`handle.store()`. Operations over a whole space that need no open store sit on
+`Platform` (`create_space`, `get_space`, `purge_space`, `invalidate`).
+
+**One clock.** Store code reads the time from the store (`s.now_ms()`,`n`s.now_secs()`), which reads the platform's `time::Clock` (`SystemClock` by
+default; tests swap it with `Platform::set_clock`). Pure helpers take the time
+as a `now_ms` / `now_secs` argument; `time::now_*` is for code without a store.
 
 **In-memory state is per space.** Caches (document tree, property keys,
 mention counts, series listings) and live state (change counters, canvas

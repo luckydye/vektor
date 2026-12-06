@@ -34,7 +34,6 @@ use crate::acl::store::{log_acl_change, AclChangeLog, AclEvent, AclRow};
 use crate::digest::sha256_hex;
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::Result;
-use crate::time;
 
 /// Ten years: long enough for any standing credential, short enough to expire.
 pub const MAX_ACCESS_TOKEN_EXPIRY_DAYS: i64 = 3650;
@@ -114,7 +113,7 @@ fn to_summary(row: &AclRow) -> AccessTokenSummary {
 
 /// Mint a token scoped to one resource. The secret is returned once and only its
 /// hash is stored. Returns `(id, token)`.
-pub async fn create_access_token(
+pub(crate) async fn create_access_token(
     s: &SpaceStore,
     options: &CreateAccessTokenOptions,
 ) -> Result<(String, String)> {
@@ -133,7 +132,7 @@ pub async fn create_access_token(
             secret: Some(&hash),
             expires_at: options.expires_at,
             created_by: &options.created_by,
-            now: time::now_secs(),
+            created_at: s.now_secs(),
         },
     )
     .await?;
@@ -160,7 +159,7 @@ pub async fn grant_token_access(
             &format!(
                 "UPDATE acl SET resource_type = ?, resource_id = ?, permission = ?, updated_at = ? WHERE {}", credential_row(AclKind::Token)
             ),
-            crate::params![resource_type.as_str(), resource_id, permission, time::now_secs(), token_id],
+            crate::params![resource_type.as_str(), resource_id, permission, s.now_secs(), token_id],
         )
         .await?;
 
@@ -272,7 +271,7 @@ pub async fn lookup_access_token(s: &SpaceStore, token: &str) -> Result<Option<V
     let has_parts = row.secret.is_some()
         && row.created_by.as_deref().map(|c| !c.is_empty()).unwrap_or(false)
         && row.user_id.as_deref().map(|u| !u.is_empty()).unwrap_or(false);
-    if !has_parts || is_expired(row.expires_at, time::now_ms()) {
+    if !has_parts || is_expired(row.expires_at, s.now_ms()) {
         return Ok(None);
     }
 
@@ -282,13 +281,13 @@ pub async fn lookup_access_token(s: &SpaceStore, token: &str) -> Result<Option<V
 
 /// Record that a token authenticated (`last_used_at = now`).
 pub async fn touch_access_token(s: &SpaceStore, token_id: &str) -> Result<()> {
-    touch_credential(s, AclKind::Token, token_id, time::now_secs()).await
+    touch_credential(s, AclKind::Token, token_id).await
 }
 
 /// Revoke an access token (soft delete): the row and its grant stay, the secret
 /// stops authenticating. Re-revoking succeeds without a second audit entry.
 /// `false` when there is no such token.
-pub async fn revoke_access_token(
+pub(crate) async fn revoke_access_token(
     s: &SpaceStore,
     token_id: &str,
     actor_user_id: Option<&str>,
@@ -298,12 +297,12 @@ pub async fn revoke_access_token(
         None => return Ok(false),
     };
 
-    revoke_credential(s, AclKind::Token, &previous, actor_user_id, time::now_secs()).await?;
+    revoke_credential(s, AclKind::Token, &previous, actor_user_id).await?;
     Ok(true)
 }
 
 /// All access tokens of a space, without the token values.
-pub async fn list_access_tokens(s: &SpaceStore) -> Result<Vec<AccessTokenSummary>> {
+pub(crate) async fn list_access_tokens(s: &SpaceStore) -> Result<Vec<AccessTokenSummary>> {
     let rows = s
         .db
         .query_all(

@@ -37,7 +37,6 @@ use crate::acl::credentials::{
 use crate::acl::store::AclRow;
 use crate::db::{create_id, placeholders, IdType, IntoValue, Params as SqlParams, SpaceStore};
 use crate::{Error, Result};
-use crate::time;
 
 /// Bun's default Argon2id cost: 64 MiB.
 const ARGON2_MEMORY_KIB: u32 = 65536;
@@ -144,13 +143,13 @@ pub fn verify_password_blocking(password: &str, verifier: &str) -> bool {
 
 /// Create a link scoped to one resource. `space_slug` is the space's slug (the
 /// path is `/<slug>/s/<id>`). Returns `(id, path)`.
-pub async fn create_share_link(
+pub(crate) async fn create_share_link(
     s: &SpaceStore,
     options: &CreateShareLinkOptions,
     space_slug: &str,
 ) -> Result<(String, String)> {
     let id = create_id(IdType::ShareLink);
-    let now = time::now_secs();
+    let now = s.now_secs();
 
     let secret: Option<String> = match options.password.as_deref() {
         Some(p) if !p.is_empty() => Some(hash_password(p).await?),
@@ -169,7 +168,7 @@ pub async fn create_share_link(
             secret: secret.as_deref(),
             expires_at: Some(options.expires_at),
             created_by: &options.created_by,
-            now,
+            created_at: now,
         },
     )
     .await?;
@@ -186,7 +185,7 @@ pub async fn validate_share_link(s: &SpaceStore, link_id: &str) -> Result<Option
     if row.user_id.as_deref().map(|u| u.is_empty()).unwrap_or(true) || row.revoked_at.is_some() {
         return Ok(None);
     }
-    if crate::acl::access_tokens::is_expired(row.expires_at, time::now_ms()) {
+    if crate::acl::access_tokens::is_expired(row.expires_at, s.now_ms()) {
         return Ok(None);
     }
     Ok(Some(row))
@@ -225,12 +224,12 @@ pub fn verify_share_link_proof(
 
 /// Record that a link was opened (`last_used_at = now`).
 pub async fn mark_share_link_used(s: &SpaceStore, link_id: &str) -> Result<()> {
-    touch_credential(s, AclKind::Link, link_id, time::now_secs()).await
+    touch_credential(s, AclKind::Link, link_id).await
 }
 
 /// Every link of the space, or those on one resource (`resource_id` of any of
 /// `resource_types`), newest first.
-pub async fn list_share_links(
+pub(crate) async fn list_share_links(
     s: &SpaceStore,
     resource: Option<(&str, &[ResourceType])>,
 ) -> Result<Vec<ShareLinkSummary>> {
@@ -278,11 +277,11 @@ pub async fn get_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<Shar
 
 /// Revoke a link (soft). Re-revoking succeeds without a second audit entry.
 /// `false` when there is no such link.
-pub async fn revoke_share_link(s: &SpaceStore, link_id: &str, actor_user_id: &str) -> Result<bool> {
+pub(crate) async fn revoke_share_link(s: &SpaceStore, link_id: &str, actor_user_id: &str) -> Result<bool> {
     let Some(row) = find_credential(s, AclKind::Link, link_id).await? else {
         return Ok(false);
     };
-    revoke_credential(s, AclKind::Link, &row, Some(actor_user_id), time::now_secs()).await?;
+    revoke_credential(s, AclKind::Link, &row, Some(actor_user_id)).await?;
     Ok(true)
 }
 

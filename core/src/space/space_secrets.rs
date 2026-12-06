@@ -13,7 +13,6 @@ use serde::Serialize;
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret, SecretsKey};
 use crate::{params, Error, Result};
-use crate::time;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,7 +76,7 @@ pub fn sanitize_secret_name(value: &str) -> Result<String> {
 
 
 /// User-managed secrets, sorted by name.
-pub async fn list_space_secrets(s: &SpaceStore) -> Result<Vec<SpaceSecretMetadata>> {
+pub(crate) async fn list_space_secrets(s: &SpaceStore) -> Result<Vec<SpaceSecretMetadata>> {
     let rows = s
         .db
         .query_all(
@@ -92,7 +91,7 @@ pub async fn list_space_secrets(s: &SpaceStore) -> Result<Vec<SpaceSecretMetadat
     Ok(rows)
 }
 
-pub async fn upsert_space_secret(
+pub(crate) async fn upsert_space_secret(
     s: &SpaceStore,
     key: &SecretsKey,
     name: &str,
@@ -113,7 +112,7 @@ pub async fn upsert_space_secret(
         )
         .await?;
 
-    let now = time::now_secs();
+    let now = s.now_secs();
     let EncryptedSecret { ciphertext, iv, auth_tag } = encrypt_secret(key, value)?;
 
     if let Some((id, existing_created_by, created_at, last_used_at)) = existing {
@@ -159,7 +158,7 @@ pub async fn upsert_space_secret(
 }
 
 /// Decrypt a secret by exact name (internal names included) and stamp `last_used_at`.
-pub async fn get_space_secret_value(
+pub(crate) async fn get_space_secret_value(
     s: &SpaceStore,
     key: &SecretsKey,
     name: &str,
@@ -176,13 +175,13 @@ pub async fn get_space_secret_value(
         return Ok(None);
     };
 
-    s.db.execute("UPDATE space_secret SET last_used_at = ? WHERE id = ?", params![time::now_secs(), id])
+    s.db.execute("UPDATE space_secret SET last_used_at = ? WHERE id = ?", params![s.now_secs(), id])
         .await?;
 
     Ok(Some(decrypt_secret(key, &encrypted)?))
 }
 
-pub async fn delete_space_secret(s: &SpaceStore, name: &str) -> Result<bool> {
+pub(crate) async fn delete_space_secret(s: &SpaceStore, name: &str) -> Result<bool> {
     if !is_user_managed_secret_name(name) {
         return Ok(false);
     }
@@ -205,7 +204,7 @@ pub async fn has_space_secret(s: &SpaceStore, name: &str) -> Result<bool> {
     Ok(row.is_some())
 }
 
-pub async fn get_space_secret_metadata(
+pub(crate) async fn get_space_secret_metadata(
     s: &SpaceStore,
     name: &str,
 ) -> Result<Option<SpaceSecretMetadata>> {

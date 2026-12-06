@@ -24,7 +24,6 @@ use serde_json::{Map, Value};
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::{params, Error, Result};
 use crate::documents::properties::canonical_property_key;
-use crate::time;
 
 // ---------------------------------------------------------------------------
 // Cron
@@ -342,7 +341,7 @@ pub async fn sync_property_workflow_schedules(
     desired: &[PropertyWorkflowSchedule],
     user_id: Option<&str>,
 ) -> Result<()> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let existing = s
         .db
         .query_all(
@@ -519,11 +518,11 @@ pub struct CreateWorkflowSchedule {
     pub created_by: String,
 }
 
-pub async fn create_workflow_schedule(
+pub(crate) async fn create_workflow_schedule(
     s: &SpaceStore,
     params: CreateWorkflowSchedule,
 ) -> Result<WorkflowDocumentSchedule> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let enabled = params.enabled.unwrap_or(true);
     let next_run_at = if enabled {
         Some(compute_next_run_at(&params.cron_expression, params.timezone.as_deref(), now)?)
@@ -561,7 +560,7 @@ pub async fn create_workflow_schedule(
 
 /// A cron schedule of a workflow document; property-owned one-shots are edited
 /// through their property and are not returned here.
-pub async fn get_workflow_schedule(
+pub(crate) async fn get_workflow_schedule(
     s: &SpaceStore,
     id: &str,
 ) -> Result<Option<WorkflowDocumentSchedule>> {
@@ -570,7 +569,7 @@ pub async fn get_workflow_schedule(
         .filter(|r| r.cron_expression.is_some() && r.document_id.is_some()))
 }
 
-pub async fn list_workflow_schedules(s: &SpaceStore) -> Result<Vec<WorkflowDocumentSchedule>> {
+pub(crate) async fn list_workflow_schedules(s: &SpaceStore) -> Result<Vec<WorkflowDocumentSchedule>> {
     s.db.query_all(
         &format!(
             "SELECT {} FROM workflow_schedule WHERE cron_expression IS NOT NULL AND document_id IS NOT NULL",
@@ -592,7 +591,7 @@ pub struct UpdateWorkflowSchedule {
     pub enabled: Option<bool>,
 }
 
-pub async fn update_workflow_schedule(
+pub(crate) async fn update_workflow_schedule(
     s: &SpaceStore,
     id: &str,
     update: UpdateWorkflowSchedule,
@@ -603,7 +602,7 @@ pub async fn update_workflow_schedule(
     let existing_cron = existing.cron_expression.clone().unwrap_or_default();
 
     let mut sets: Vec<&str> = vec!["updated_at = ?"];
-    let mut values: Vec<crate::db::Value> = vec![crate::db::IntoValue::into_value(time::now_secs())];
+    let mut values: Vec<crate::db::Value> = vec![crate::db::IntoValue::into_value(s.now_secs())];
     let mut push = |column: &'static str, value: crate::db::Value| {
         sets.push(column);
         values.push(value);
@@ -637,7 +636,7 @@ pub async fn update_workflow_schedule(
             Some(tz) => tz.clone(),
             None => existing.timezone.clone(),
         };
-        let next = compute_next_run_at(&cron, timezone.as_deref(), time::now_secs())?;
+        let next = compute_next_run_at(&cron, timezone.as_deref(), s.now_secs())?;
         push("next_run_at = ?", crate::db::IntoValue::into_value(next));
     }
 
@@ -665,7 +664,7 @@ pub async fn next_workflow_schedule_at(s: &SpaceStore) -> Result<Option<i64>> {
     .map(Option::flatten)
 }
 
-pub async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result<()> {
+pub(crate) async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result<()> {
     s.db.execute(
         "DELETE FROM workflow_schedule WHERE id = ? AND cron_expression IS NOT NULL AND document_id IS NOT NULL",
         params![id],
@@ -677,10 +676,8 @@ pub async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result<()> {
 /// Claim due schedules with a guarded update: advance recurring schedules,
 /// disable one-shots, and record last_run_at. Missed recurring occurrences
 /// (e.g. server was down) collapse into a single fire.
-pub async fn claim_due_workflow_schedules(
-    s: &SpaceStore,
-    now: i64,
-) -> Result<Vec<WorkflowSchedule>> {
+pub async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<WorkflowSchedule>> {
+    let now = s.now_secs();
     let due = s
         .db
         .query_all(

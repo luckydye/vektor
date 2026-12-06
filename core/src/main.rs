@@ -12,11 +12,8 @@ use vektor_core::documents::serialization::{
 };
 use vektor_core::platform::config::Config;
 use vektor_core::platform::locator::LocalSpaces;
-use vektor_core::platform::spaces::get_space;
 use vektor_core::platform::state::Platform;
-use vektor_core::documents::store::{
-    get_document, get_document_by_slug, get_document_content, list_documents, ListDocumentsOptions,
-};
+use vektor_core::documents::store::ListDocumentsOptions;
 
 #[derive(Parser)]
 #[command(name = "vektor-core", about = "Exercise the vektor data layer headlessly")]
@@ -92,41 +89,41 @@ async fn main() -> AnyResult<()> {
         Command::Spaces => {
             let local = LocalSpaces::new(platform.config.local_spaces_directory());
             for id in local.list_space_ids()? {
-                match get_space(&platform, &id).await? {
+                match platform.get_space(&id).await? {
                     Some(space) => println!("{}\t{}\t{}", space.id, space.slug, space.name),
                     None => println!("{id}\t-\t-"),
                 }
             }
         }
         Command::Docs { space, limit, document_type } => {
-            let store = platform.open_space_store(&space).await?;
-            let listing = list_documents(
-                &store,
-                ListDocumentsOptions {
+            let space = platform.space(&space).await?;
+            let listing = space
+                .documents()
+                .list(ListDocumentsOptions {
                     limit: Some(limit),
                     document_type,
                     count_total: true,
                     ..Default::default()
-                },
-            )
-            .await?;
+                })
+                .await?;
             for document in &listing.documents {
                 println!("{}", serde_json::to_string(document)?);
             }
             eprintln!("{} shown, total {}", listing.documents.len(), listing.total);
         }
         Command::Doc { space, id_or_slug, content } => {
-            let store = platform.open_space_store(&space).await?;
-            let document = match get_document(&store, &id_or_slug).await? {
+            let space = platform.space(&space).await?;
+            let documents = space.documents();
+            let document = match documents.get(&id_or_slug).await? {
                 Some(document) => document,
-                None => match get_document_by_slug(&store, &id_or_slug).await? {
+                None => match documents.get_by_slug(&id_or_slug).await? {
                     Some(document) => document,
                     None => not_found(&id_or_slug),
                 },
             };
             println!("{}", serde_json::to_string_pretty(&document)?);
             if content {
-                match get_document_content(&store, &document.id).await? {
+                match documents.content(&document.id).await? {
                     Some(text) => println!("{text}"),
                     None => not_found("content"),
                 }

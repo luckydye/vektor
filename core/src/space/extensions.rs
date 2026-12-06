@@ -20,7 +20,6 @@ use serde_json::Value;
 
 use crate::db::{SpaceChange, SpaceStore};
 use crate::{params, Error, Result};
-use crate::time;
 
 /// Reads the manifest out of an extension package, or says why it cannot.
 pub type ManifestExtractor<'a> = &'a dyn Fn(&[u8]) -> std::result::Result<Value, String>;
@@ -163,7 +162,7 @@ pub fn safe_extract_manifest(package: &[u8], extract: ManifestExtractor<'_>) -> 
     }
 }
 
-pub async fn list_extensions(
+pub(crate) async fn list_extensions(
     s: &SpaceStore,
     include_disabled: bool,
     extract: ManifestExtractor<'_>,
@@ -201,7 +200,7 @@ pub async fn list_extensions_with_errors(
     Ok((extensions, errors))
 }
 
-pub async fn get_extension(
+pub(crate) async fn get_extension(
     s: &SpaceStore,
     extension_id: &str,
     include_disabled: bool,
@@ -265,7 +264,7 @@ fn manifest_array<'a>(manifest: &'a Value, key: &str) -> Vec<&'a Value> {
     manifest.get(key).and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default()
 }
 
-pub async fn create_extension(
+pub(crate) async fn create_extension(
     s: &SpaceStore,
     extension_id: &str,
     package: &[u8],
@@ -273,7 +272,7 @@ pub async fn create_extension(
     options: &CreateExtensionOptions,
     extract: ManifestExtractor<'_>,
 ) -> Result<Extension> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let manifest = validate_for_install(s, extension_id, package, extract).await?;
     let source = options.source.unwrap_or(ExtensionSource::Upload);
 
@@ -309,14 +308,14 @@ pub async fn create_extension(
 
 /// Replace a package. When `options.source` is omitted the existing provenance
 /// is kept (a plain re-upload of the same extension is not a change of origin).
-pub async fn update_extension(
+pub(crate) async fn update_extension(
     s: &SpaceStore,
     extension_id: &str,
     package: &[u8],
     options: &CreateExtensionOptions,
     extract: ManifestExtractor<'_>,
 ) -> Result<Option<Extension>> {
-    let now = time::now_secs();
+    let now = s.now_secs();
 
     // Validate before the write: a bad package must not replace a working one.
     let manifest = validate_for_install(s, extension_id, package, extract).await?;
@@ -371,13 +370,13 @@ pub async fn update_extension(
 /// Enable or disable an extension. `None` when it does not exist, or when its
 /// stored package no longer yields a manifest (the write has still happened).
 /// TODO(cross): the TS refuses the built-in local extension's id here.
-pub async fn set_extension_enabled(
+pub(crate) async fn set_extension_enabled(
     s: &SpaceStore,
     extension_id: &str,
     enabled: bool,
     extract: ManifestExtractor<'_>,
 ) -> Result<Option<Extension>> {
-    let now = time::now_secs();
+    let now = s.now_secs();
     let existing = s
         .db
         .query_opt(
@@ -429,7 +428,7 @@ pub async fn set_extension_enabled(
     }))
 }
 
-pub async fn delete_extension(s: &SpaceStore, extension_id: &str) -> Result<bool> {
+pub(crate) async fn delete_extension(s: &SpaceStore, extension_id: &str) -> Result<bool> {
     let deleted = s.db.execute("DELETE FROM extension WHERE id = ?", params![extension_id]).await?;
     if deleted > 0 {
         s.emit([SpaceChange::Extensions]);
