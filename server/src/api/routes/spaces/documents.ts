@@ -25,6 +25,7 @@ import {
   findDocumentByProperty,
   getDocument,
   getDocumentChildren,
+  getDocumentContent,
   InvalidDocumentParentError,
   listAllDocumentsByCategories,
   listArchivedDocuments,
@@ -465,10 +466,18 @@ export const POST: ApiRouteHandler = (context) =>
 
     const created = await getDocument(store, createdId);
     if (!created) throw new Error("Created document is missing");
+    const createdContent = await getDocumentContent(store, createdId);
 
-    return jsonResponse({ document: created }, 201, {
-      ETag: documentEtag(created.changeSeq),
-    });
+    return jsonResponse(
+      {
+        document:
+          createdContent === null ? created : { ...created, content: createdContent },
+      },
+      201,
+      {
+        ETag: documentEtag(created.changeSeq),
+      },
+    );
   }, "Failed to create document");
 
 class IdentityTakenError extends Error {

@@ -19,6 +19,11 @@ export function withinTransaction<T>(fn: () => Promise<T>): Promise<T> {
   });
 }
 
+/** Whether this async context is inside a TS database transaction. */
+export function isInTransaction(): boolean {
+  return transactions.getStore()?.open === true;
+}
+
 /** Throw when called from inside a transaction's body, naming `operation`. */
 export function assertOutsideTransaction(operation: string): void {
   if (transactions.getStore()?.open) {

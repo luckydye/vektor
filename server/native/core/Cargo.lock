@@ -3026,6 +3026,7 @@ dependencies = [
 name = "vektor-core-napi"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "napi",
  "napi-build",
  "napi-derive",

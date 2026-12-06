@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use napi::bindgen_prelude::*;
+use async_trait::async_trait;
+use napi::bindgen_prelude::{Promise, *};
 use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,7 @@ use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::{configured_blob_store, configured_locator, Platform};
+use vektor_core::search::embedding::Embedder;
 
 use crate::napi_err;
 use crate::reservations::{Reservations, Transactions};
@@ -48,6 +50,7 @@ pub struct PlatformOptions {
     max_open_space_dbs: Option<String>,
     job_cache_max_bytes: Option<String>,
     s3: Option<S3Options>,
+    embedding_model: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -76,6 +79,41 @@ impl S3Options {
             prefix: self.prefix,
         }
     }
+}
+
+struct JsEmbedder {
+    callback: ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>,
+    model: String,
+}
+
+#[async_trait]
+impl Embedder for JsEmbedder {
+    fn model(&self) -> &str {
+        &self.model
+    }
+
+    async fn embed(&self, texts: &[String]) -> vektor_core::Result<Vec<Vec<f32>>> {
+        let promise = self
+            .callback
+            .call_async::<Promise<Vec<Vec<f64>>>>(texts.to_vec())
+            .await
+            .map_err(|error| vektor_core::Error::other(format!("embedding callback: {error}")))?;
+        let embeddings = promise
+            .await
+            .map_err(|error| vektor_core::Error::other(format!("embedding callback: {error}")))?;
+        Ok(embeddings
+            .into_iter()
+            .map(|row| row.into_iter().map(|value| value as f32).collect())
+            .collect())
+    }
+}
+
+fn embedding_model(options: &Option<String>) -> Option<String> {
+    let raw = options.as_deref()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    serde_json::from_str::<PlatformOptions>(raw).ok()?.embedding_model
 }
 
 fn config_from(options: Option<String>) -> Result<Config> {
@@ -147,9 +185,17 @@ impl CorePlatform {
     pub async fn open(
         on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
         options: Option<String>,
+        on_embed: Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>,
     ) -> Result<Self> {
+        let model = embedding_model(&options);
         let config = config_from(options)?;
-        let deps = SpaceDeps::from_config(&config).map_err(napi_err)?;
+        let mut deps = SpaceDeps::from_config(&config).map_err(napi_err)?;
+        if let Some(callback) = on_embed {
+            deps = deps.with_embedder(Arc::new(JsEmbedder {
+                callback,
+                model: model.unwrap_or_else(|| "vektor-core".to_owned()),
+            }));
+        }
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config).map_err(napi_err)?;
         let transform_cache: Arc<dyn vektor_core::blob::BlobStore> = Arc::new(

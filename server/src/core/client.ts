@@ -15,6 +15,9 @@ import type {
 } from "#core/native/index.d.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
+import { getNativeEmbedding } from "#platform/bun/native.ts";
+import { EMBEDDING_MODEL } from "#search/model.ts";
+import { isInTransaction } from "#utils/transactionScope.ts";
 
 export interface CoreActor {
   userId?: string;
@@ -30,6 +33,7 @@ function platformOptions(): string {
     inMemoryDb: env.IN_MEMORY_DB === "1" || env.IN_MEMORY_DB === "true",
     authSecret: env.AUTH_SECRET,
     maxOpenSpaceDbs: env.MAX_OPEN_SPACE_DBS,
+    embeddingModel: EMBEDDING_MODEL,
   });
 }
 
@@ -58,7 +62,16 @@ function onChanges(payload: string): void {
 export function corePlatform(): Promise<CorePlatformHandle> {
   const loading =
     platformLoading ??
-    CorePlatform.open(onChanges, platformOptions()).catch((error: unknown) => {
+    (async () => {
+      let onEmbed: ((texts: string[]) => Promise<number[][]>) | undefined;
+      try {
+        const embedding = await getNativeEmbedding();
+        onEmbed = (texts) => embedding.embed(texts) as Promise<number[][]>;
+      } catch {
+        // Search ranks by keywords without an embedding runtime.
+      }
+      return CorePlatform.open(onChanges, platformOptions(), onEmbed);
+    })().catch((error: unknown) => {
       platformLoading = undefined;
       throw error;
     });
@@ -66,8 +79,18 @@ export function corePlatform(): Promise<CorePlatformHandle> {
   return loading;
 }
 
-function dateReplacer(_key: string, value: unknown): unknown {
-  return value instanceof Date ? Math.floor(value.getTime() / 1000) : value;
+function encodeValue(value: unknown): unknown {
+  if (value instanceof Date) return Math.floor(value.getTime() / 1000);
+  if (Array.isArray(value)) return value.map(encodeValue);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
+        key,
+        encodeValue(entry),
+      ]),
+    );
+  }
+  return value;
 }
 
 export function reviveTimestamps(value: unknown): unknown {
@@ -130,6 +153,10 @@ export async function coreSpace(
   const actorJson = actor ? JSON.stringify(actor) : undefined;
   if (typeof target === "string") return platform.space(target, actorJson);
 
+  // The indexed location lives in the auth database, which a TS transaction
+  // must not await. Local spaces resolve through the core's own locator.
+  if (isInTransaction()) return platform.space(target.spaceId, actorJson);
+
   const location = await target.platform.spaceDatabase.coreLocation?.(target.spaceId);
   return location
     ? platform.spaceAt(target.spaceId, location, actorJson)
@@ -141,7 +168,7 @@ export async function coreSpace(
  * handle method's parameters, camelCase.
  */
 function encode(args: Record<string, unknown>): string {
-  return JSON.stringify(args, dateReplacer);
+  return JSON.stringify(encodeValue(args));
 }
 
 export async function invoke<T = unknown>(
