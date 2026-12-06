@@ -701,6 +701,23 @@ export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDataba
     reconcile: () => reconcileLocalSpaceIndex(platform()),
     allocate: (spaceId) => allocateSpaceDatabase(platform(), spaceId),
 
+    async coreLocation(spaceId) {
+      const record = await getAssignedSpaceDatabase(platform(), spaceId);
+      if (!record) return null;
+      const location = resolveSpaceLocation(record.location);
+      if (location.filePath) {
+        return JSON.stringify({ kind: "file", path: location.filePath });
+      }
+      if (location.url.startsWith("file::memory:")) {
+        return JSON.stringify({ kind: "memory" });
+      }
+      return JSON.stringify({
+        kind: "remote",
+        url: location.url,
+        authToken: decryptSpaceDatabaseToken(record) ?? "",
+      });
+    },
+
     async open(spaceId, { create }) {
       const record = await getAssignedSpaceDatabase(platform(), spaceId);
       if (!record) throw new Error(`Space database not found: ${spaceId}`);

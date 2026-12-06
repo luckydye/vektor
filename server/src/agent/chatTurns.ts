@@ -21,6 +21,7 @@ import {
 } from "#acl/permissions.ts";
 import type { ChatImage, ChatMessage } from "#api/provider/types.ts";
 import { getLocalOrigin } from "#config";
+import { coreTx } from "#core/client.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#db/space/aiUsage.ts";
 import {
@@ -1046,12 +1047,13 @@ async function runRound(
 
   await saving;
   // Together, so a restart in between neither loses the rows nor resumes an answered round.
-  await store.tx(async (tx) => {
-    await settlePendingChatMessages(tx, session.id);
-    await appendChatMessages(tx, session.id, closing);
-    await updateChatSessionState(tx, session.id, {
+  await coreTx(store, { userId: session.createdBy }, async (tx) => {
+    await tx("chat.settlePending", { sessionId: session.id });
+    await tx("chat.append", { sessionId: session.id, messages: closing });
+    await tx("chat.updateState", {
+      sessionId: session.id,
       repliedThroughSeq: round.target,
-      ...(shellSnapshot === undefined ? {} : { shellSnapshot }),
+      ...(shellSnapshot === undefined ? {} : { shellSnapshot, shellSnapshotSet: true }),
     });
   });
 

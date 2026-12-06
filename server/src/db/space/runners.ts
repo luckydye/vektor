@@ -1,10 +1,6 @@
-import { randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import { spaceRunner } from "#db/schema/space.ts";
-import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
-import { NO_AGENTS, type RunnerDescription } from "#runners/contract.ts";
+import type { RunnerDescription } from "#runners/contract.ts";
 
 export type SpaceRunner = {
   id: string;
@@ -15,30 +11,24 @@ export type SpaceRunner = {
   createdAt: Date;
 };
 
-type Row = typeof spaceRunner.$inferSelect;
+type CoreSpaceRunner = Omit<SpaceRunner, "createdAt"> & { createdAt: number };
+type CoreSpaceRunnerWithSecret = CoreSpaceRunner & { secret: string };
 
-const toRunner = ({
-  ciphertext,
-  iv,
-  authTag,
-  description,
-  ...row
-}: Row): SpaceRunner => ({
-  ...row,
-  description: JSON.parse(description) as RunnerDescription,
-});
+function toSpaceRunner(row: CoreSpaceRunner): SpaceRunner {
+  return { ...row, createdAt: new Date(row.createdAt * 1000) };
+}
 
 export async function listSpaceRunners(s: SpaceStore): Promise<SpaceRunner[]> {
-  const rows = await s.db.select().from(spaceRunner);
-  return rows.map(toRunner).sort((a, b) => a.name.localeCompare(b.name));
+  const rows = await invoke<CoreSpaceRunner[]>(s, "runners.list");
+  return rows.map(toSpaceRunner);
 }
 
 /** The runners with the secret the server sends them, for handing them runs. */
 export async function listSpaceRunnersWithSecrets(
   s: SpaceStore,
 ): Promise<Array<SpaceRunner & { secret: string }>> {
-  const rows = await s.db.select().from(spaceRunner);
-  return rows.map((row) => ({ ...toRunner(row), secret: decryptSecret(row) }));
+  const rows = await invoke<CoreSpaceRunnerWithSecret[]>(s, "runners.listWithSecrets");
+  return rows.map((row) => ({ ...toSpaceRunner(row), secret: row.secret }));
 }
 
 /**
@@ -49,19 +39,14 @@ export async function createSpaceRunner(
   s: SpaceStore,
   input: { name: string; url: string; createdBy: string },
 ): Promise<{ runner: SpaceRunner; secret: string }> {
-  const secret = randomBytes(32).toString("base64url");
-  const runner: SpaceRunner = {
-    id: createId("runner"),
-    createdAt: new Date(),
-    description: NO_AGENTS,
-    ...input,
-  };
-  await s.db.insert(spaceRunner).values({
-    ...runner,
-    description: JSON.stringify(runner.description),
-    ...encryptSecret(secret),
-  });
-  return { runner, secret };
+  const created = await invoke<CoreSpaceRunnerWithSecret>(
+    s,
+    "runners.create",
+    { name: input.name, url: input.url },
+    { userId: input.createdBy },
+  );
+  const { secret, ...runner } = created;
+  return { runner: toSpaceRunner(runner), secret };
 }
 
 export async function setSpaceRunnerDescription(
@@ -69,16 +54,9 @@ export async function setSpaceRunnerDescription(
   id: string,
   description: RunnerDescription,
 ): Promise<void> {
-  await s.db
-    .update(spaceRunner)
-    .set({ description: JSON.stringify(description) })
-    .where(eq(spaceRunner.id, id));
+  await invoke(s, "runners.setDescription", { id, description });
 }
 
 export async function deleteSpaceRunner(s: SpaceStore, id: string): Promise<boolean> {
-  const deleted = await s.db
-    .delete(spaceRunner)
-    .where(eq(spaceRunner.id, id))
-    .returning({ id: spaceRunner.id });
-  return deleted.length > 0;
+  return invoke<boolean>(s, "runners.delete", { id });
 }

@@ -33,6 +33,11 @@ export interface OpenedSpaceDatabase {
 export interface SpaceDatabase {
   /** Bring the space index in line with what storage holds, once before any space opens. */
   reconcile(): Promise<void>;
+  /**
+   * The core's `spaceAt` location for this space, or null when the host has no
+   * direct database location (for example a Durable Object bound to one space).
+   */
+  coreLocation?(spaceId: string): Promise<string | null>;
   /** Claim storage for a new space and record the claim in the index. */
   allocate(spaceId: string): Promise<SpaceIndexRecord>;
   /** `create` admits a space whose storage does not exist yet. */

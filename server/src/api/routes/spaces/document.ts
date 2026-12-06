@@ -29,6 +29,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
+import { coreTx } from "#core/client.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { createAuditLog } from "#db/space/auditLogs.ts";
@@ -202,44 +203,45 @@ async function handlePublishedRevisionPatch(
       ? null
       : await storeDocumentContent(store, documentId, revisionContent);
 
-  const published = await store.tx(async (tx) => {
-    // Publishing changes which body a plain read returns.
-    const first = await touchDocument(
-      tx,
-      documentId,
-      { publishedRev: revToPublish },
-      expected,
-    );
-    if (!first.ok) return null;
-    let changeSeq = first.changeSeq;
+  const published = await coreTx<{ entry: { id: number }; changeSeq: number } | null>(
+    store,
+    { userId },
+    async (tx) => {
+      // Publishing changes which body a plain read returns.
+      const first = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
+        "documents.touch",
+        { id: documentId, publishedRev: revToPublish, expected },
+      );
+      if (!first.ok) return null;
+      let changeSeq = first.changeSeq;
 
-    const entry = await createAuditLog(tx, {
-      spaceId,
-      docId: documentId,
-      revisionId: revToPublish || undefined,
-      userId,
-      event: revToPublish === null ? "unpublish" : "publish",
-      details: {
-        message:
-          revToPublish === null
-            ? "Document unpublished"
-            : `Published revision ${revToPublish}`,
-      },
-    });
+      const entry = await tx<{ id: number }>("audit.create", {
+        docId: documentId,
+        revisionId: revToPublish || undefined,
+        event: revToPublish === null ? "unpublish" : "publish",
+        details: {
+          message:
+            revToPublish === null
+              ? "Document unpublished"
+              : `Published revision ${revToPublish}`,
+        },
+      });
 
-    if (storedContent !== null) {
-      // Publishing a revision also loads it into the draft, so the editor
-      // reflects the revision that is now published. Conditioned on the write
-      // above, not the caller's condition, which that write already consumed.
-      const second = await touchDocument(tx, documentId, { content: storedContent }, [
-        changeSeq,
-      ]);
-      if (!second.ok) return null;
-      changeSeq = second.changeSeq;
-    }
+      if (storedContent !== null) {
+        // Publishing a revision also loads it into the draft, so the editor
+        // reflects the revision that is now published. Conditioned on the write
+        // above, not the caller's condition, which that write already consumed.
+        const second = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
+          "documents.touch",
+          { id: documentId, content: storedContent, expected: [changeSeq] },
+        );
+        if (!second.ok) return null;
+        changeSeq = second.changeSeq;
+      }
 
-    return { entry, changeSeq };
-  });
+      return { entry, changeSeq };
+    },
+  );
 
   if (!published) return { ok: false };
   const { entry: auditEntry, changeSeq } = published;
@@ -314,12 +316,14 @@ async function handleReadonlyPatch(
       await settleCanvasRoom(store.platform, spaceId, documentId);
     }
 
-    const written = await store.tx(async (tx) => {
-      const result = await touchDocument(tx, documentId, { readonly }, expected);
+    const written = await coreTx(store, { userId }, async (tx) => {
+      const result = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
+        "documents.touch",
+        { id: documentId, readonly, expected },
+      );
       if (!result.ok) return result;
 
-      await createAuditLog(tx, {
-        spaceId,
+      await tx("audit.create", {
         docId: documentId,
         userId,
         event: readonly ? "lock" : "unlock",

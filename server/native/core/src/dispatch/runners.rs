@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use vektor_core::jobs::runners::NewSpaceRunner;
+use vektor_core::jobs::runners::{self, NewSpaceRunner};
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
@@ -10,6 +10,18 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
     let runners = || space.runners();
     let value = match method {
         "runners.list" => to_value(runners().list().await?)?,
+        "runners.listWithSecrets" => {
+            to_value(runners::list_space_runners_with_secrets(space.store()).await?)?
+        }
+        "runners.setDescription" => {
+            runners::set_space_runner_description(
+                space.store(),
+                args.str("id")?,
+                &args.get("description").cloned().unwrap_or(Value::Null),
+            )
+            .await?;
+            Value::Null
+        }
         "runners.create" => to_value(
             runners()
                 .create(NewSpaceRunner {

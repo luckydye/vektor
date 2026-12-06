@@ -11,8 +11,10 @@ mod categories;
 mod chat;
 mod comments;
 mod documents;
+mod email;
 mod extensions;
 mod files;
+mod oauth;
 mod preferences;
 mod revisions;
 mod runners;
@@ -21,6 +23,7 @@ mod schedules;
 mod search;
 mod secrets;
 mod series;
+mod spaces;
 
 pub struct Args(Map<String, Value>);
 
@@ -35,6 +38,11 @@ impl Args {
 
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.0.get(key).filter(|value| !value.is_null())
+    }
+
+    /// The value even when it is an explicit `null`, for fields where null clears a column.
+    pub fn raw(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
     }
 
     pub fn str(&self, key: &str) -> Result<&str> {
@@ -125,6 +133,12 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
     if let Some(value) = documents::dispatch(space, method, args).await? {
         return Ok(value);
     }
+    if let Some(value) = email::dispatch(space, method, args).await? {
+        return Ok(value);
+    }
+    if let Some(value) = oauth::dispatch(space, method, args).await? {
+        return Ok(value);
+    }
     if let Some(value) = revisions::dispatch(space, method, args).await? {
         return Ok(value);
     }
@@ -174,6 +188,9 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         return Ok(value);
     }
     if let Some(value) = search::dispatch(space, method, args).await? {
+        return Ok(value);
+    }
+    if let Some(value) = spaces::dispatch(space, method, args).await? {
         return Ok(value);
     }
     Err(Error::invalid(format!("unknown method: {method}")))

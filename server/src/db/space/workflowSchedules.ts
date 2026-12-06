@@ -1,18 +1,8 @@
 import { parseCronExpression } from "cron-schedule";
-import { and, asc, eq, isNotNull, isNull, lte } from "drizzle-orm";
-import { many, one } from "#db/client/query.ts";
+import { invoke } from "#core/client.ts";
 import { type SpaceStore, wakeSpaceAfterCommit } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import {
-  type WorkflowSchedule,
-  type WorkflowScheduleInsert,
-  workflowSchedule,
-  document,
-} from "#db/schema/space.ts";
-import {
-  canonicalPropertyKey,
-  InvalidDocumentPropertyPatchError,
-} from "#documents/properties.ts";
+import type { WorkflowSchedule } from "#db/schema/space.ts";
+import { InvalidDocumentPropertyPatchError } from "#documents/properties.ts";
 
 export type { WorkflowSchedule };
 
@@ -26,6 +16,46 @@ export interface PropertyWorkflowSchedule {
   changed: boolean;
 }
 
+type CoreWorkflowSchedule = Omit<
+  WorkflowSchedule,
+  "nextRunAt" | "lastRunAt" | "createdAt" | "updatedAt"
+> & {
+  nextRunAt: number | null;
+  lastRunAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
+function toWorkflowSchedule(row: CoreWorkflowSchedule): WorkflowSchedule {
+  return {
+    ...row,
+    nextRunAt: row.nextRunAt === null ? null : new Date(row.nextRunAt * 1000),
+    lastRunAt: row.lastRunAt === null ? null : new Date(row.lastRunAt * 1000),
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+  };
+}
+
+/** A schedule that runs a workflow document, as opposed to an agent prompt. */
+export type WorkflowDocumentSchedule = WorkflowSchedule & { documentId: string };
+
+function toDocumentSchedule(row: CoreWorkflowSchedule): WorkflowDocumentSchedule {
+  const schedule = toWorkflowSchedule(row);
+  if (schedule.documentId === null) {
+    throw new Error("Workflow schedule lost its workflow document");
+  }
+  return { ...schedule, documentId: schedule.documentId };
+}
+
+function invalidPropertyTrigger(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  const stripped = message.replace(/^invalid: /, "");
+  if (stripped.includes("needs a user to run its workflow as")) {
+    throw new InvalidDocumentPropertyPatchError(stripped);
+  }
+  throw error;
+}
+
 /**
  * Reconcile a document's complete set of property-owned schedules. The caller
  * supplies the transaction that writes the properties, so both commit together.
@@ -36,101 +66,17 @@ export async function syncPropertyWorkflowSchedules(
   desired: PropertyWorkflowSchedule[],
   userId: string | undefined,
 ): Promise<void> {
-  const now = new Date();
-  const existing = await many(
-    s.db
-      .select()
-      .from(workflowSchedule)
-      .where(eq(workflowSchedule.sourceDocumentId, sourceDocumentId)),
-  );
-  const byKey = new Map(
-    existing.map((entry) => [canonicalPropertyKey(entry.propertyKey ?? ""), entry]),
-  );
-  const desiredKeys = new Set(
-    desired.map((entry) => canonicalPropertyKey(entry.propertyKey)),
-  );
-  for (const stale of existing) {
-    if (!desiredKeys.has(canonicalPropertyKey(stale.propertyKey ?? ""))) {
-      await s.db.delete(workflowSchedule).where(eq(workflowSchedule.id, stale.id));
-    }
-  }
-
-  for (const entry of desired) {
-    if (!entry.changed) continue;
-    const current = byKey.get(canonicalPropertyKey(entry.propertyKey));
-    // Match SQLite's whole-second precision, including after an occurrence fired.
-    const nextRunAt = entry.runAt
-      ? new Date(Math.floor(entry.runAt.getTime() / 1000) * 1000)
-      : null;
-    const target = await one(
-      s.db
-        .select({ type: document.type })
-        .from(document)
-        .where(eq(document.id, entry.workflowId)),
+  try {
+    await invoke(
+      s,
+      "schedules.syncProperty",
+      { sourceDocumentId, desired },
+      userId ? { userId } : undefined,
     );
-    // A deleted target must not prevent edits to the source document.
-    if (target?.type !== "workflow") {
-      if (current) {
-        await s.db.delete(workflowSchedule).where(eq(workflowSchedule.id, current.id));
-      }
-      continue;
-    }
-    const createdBy = current && !entry.triggerWritten ? current.createdBy : userId;
-    if (!createdBy) {
-      throw new InvalidDocumentPropertyPatchError(
-        `Trigger "${entry.propertyKey}" needs a user to run its workflow as`,
-      );
-    }
-    if (
-      current?.documentId === entry.workflowId &&
-      current.nextRunAt?.getTime() === nextRunAt?.getTime()
-    ) {
-      if (current.propertyKey !== entry.propertyKey && current.propertyKey !== null) {
-        await renamePropertyWorkflowSchedule(
-          s,
-          sourceDocumentId,
-          current.propertyKey,
-          entry.propertyKey,
-        );
-      }
-      // A writer change must not re-arm an occurrence that already fired.
-      if (current.createdBy !== createdBy) {
-        await s.db
-          .update(workflowSchedule)
-          .set({ createdBy, updatedAt: now })
-          .where(eq(workflowSchedule.id, current.id));
-      }
-      continue;
-    }
-
-    const expired = entry.runAt !== null && entry.runAt <= now;
-    const values = {
-      propertyKey: entry.propertyKey,
-      documentId: entry.workflowId,
-      sourceDocumentId,
-      inputs: JSON.stringify({
-        documentId: sourceDocumentId,
-        propertyKey: entry.propertyKey,
-      }),
-      cronExpression: null,
-      createdBy,
-      nextRunAt,
-      enabled: nextRunAt !== null && !expired,
-      lastRunAt: expired ? now : null,
-      updatedAt: now,
-    };
-    if (current) {
-      await s.db
-        .update(workflowSchedule)
-        .set(values)
-        .where(eq(workflowSchedule.id, current.id));
-    } else {
-      await s.db
-        .insert(workflowSchedule)
-        .values({ id: createId("workflowSchedule"), createdAt: now, ...values });
-    }
-    wakeSpaceAfterCommit(s);
+  } catch (error) {
+    invalidPropertyTrigger(error);
   }
+  wakeSpaceAfterCommit(s);
 }
 
 /** Move a schedule's source without changing its due time or consumed state. */
@@ -140,18 +86,11 @@ export async function renamePropertyWorkflowSchedule(
   from: string,
   to: string,
 ): Promise<void> {
-  await s.db
-    .update(workflowSchedule)
-    .set({
-      propertyKey: to,
-      inputs: JSON.stringify({ documentId: sourceDocumentId, propertyKey: to }),
-    })
-    .where(
-      and(
-        eq(workflowSchedule.sourceDocumentId, sourceDocumentId),
-        eq(workflowSchedule.propertyKey, from),
-      ),
-    );
+  await invoke(s, "schedules.renameProperty", {
+    sourceDocumentId,
+    from,
+    to,
+  });
 }
 
 /**
@@ -300,69 +239,45 @@ export async function createWorkflowSchedule(
     createdBy: string;
   },
 ): Promise<WorkflowDocumentSchedule> {
-  const now = new Date();
-  const enabled = params.enabled ?? true;
-
-  const result = await s.db
-    .insert(workflowSchedule)
-    .values({
-      id: createId("workflowSchedule"),
+  const created = await invoke<CoreWorkflowSchedule>(
+    s,
+    "schedules.create",
+    {
       documentId: params.documentId,
       cronExpression: params.cronExpression,
-      timezone: params.timezone ?? null,
-      inputs: params.inputs ? JSON.stringify(params.inputs) : null,
-      enabled,
-      nextRunAt: enabled
-        ? computeNextRunAt(params.cronExpression, params.timezone, now)
-        : null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: params.createdBy,
-    })
-    .returning();
-
-  if (!result[0]) {
-    throw new Error("Failed to create workflow schedule");
-  }
-
+      timezone: params.timezone,
+      inputs: params.inputs,
+      enabled: params.enabled,
+    },
+    { userId: params.createdBy },
+  );
   wakeSpaceAfterCommit(s);
-  return { ...result[0], documentId: params.documentId };
+  return toDocumentSchedule(created);
 }
-
-/** A schedule that runs a workflow document, as opposed to an agent prompt. */
-export type WorkflowDocumentSchedule = WorkflowSchedule & { documentId: string };
 
 export async function getWorkflowSchedule(
   s: SpaceStore,
   id: string,
 ): Promise<(WorkflowDocumentSchedule & { cronExpression: string }) | null> {
-  const result = await one(
-    s.db.select().from(workflowSchedule).where(eq(workflowSchedule.id, id)),
-  );
-
+  const row = await invoke<CoreWorkflowSchedule | null>(s, "schedules.get", {
+    id,
+  });
+  if (!row) return null;
+  const schedule = toWorkflowSchedule(row);
   // Property-owned one-shot schedules are edited through their property.
-  return result?.cronExpression != null && result.documentId !== null
-    ? { ...result, cronExpression: result.cronExpression, documentId: result.documentId }
-    : null;
+  if (schedule.cronExpression === null || schedule.documentId === null) return null;
+  return {
+    ...schedule,
+    cronExpression: schedule.cronExpression,
+    documentId: schedule.documentId,
+  };
 }
 
 export async function listWorkflowSchedules(
   s: SpaceStore,
 ): Promise<WorkflowDocumentSchedule[]> {
-  const schedules = await many(
-    s.db
-      .select()
-      .from(workflowSchedule)
-      .where(
-        and(
-          isNotNull(workflowSchedule.cronExpression),
-          isNotNull(workflowSchedule.documentId),
-        ),
-      ),
-  );
-  return schedules.filter(
-    (schedule): schedule is WorkflowDocumentSchedule => schedule.documentId !== null,
-  );
+  const rows = await invoke<CoreWorkflowSchedule[]>(s, "schedules.list");
+  return rows.map(toDocumentSchedule);
 }
 
 export async function updateWorkflowSchedule(
@@ -375,79 +290,37 @@ export async function updateWorkflowSchedule(
     enabled?: boolean;
   },
 ): Promise<WorkflowDocumentSchedule> {
-  const existing = await getWorkflowSchedule(s, id);
-  if (!existing) {
-    throw new Error("Workflow schedule not found");
-  }
-
-  const updates: Partial<WorkflowScheduleInsert> = {
-    updatedAt: new Date(),
-  };
-
+  const args: Record<string, unknown> = { id };
   if (params.cronExpression !== undefined) {
-    updates.cronExpression = params.cronExpression;
+    args.cronExpression = params.cronExpression;
   }
-  if (params.timezone !== undefined) updates.timezone = params.timezone;
+  if (params.timezone !== undefined) {
+    args.timezone = params.timezone;
+    args.timezoneSet = true;
+  }
   if (params.inputs !== undefined) {
-    updates.inputs = params.inputs ? JSON.stringify(params.inputs) : null;
+    args.inputs = params.inputs;
+    args.inputsSet = true;
   }
-  if (params.enabled !== undefined) updates.enabled = params.enabled;
+  if (params.enabled !== undefined) args.enabled = params.enabled;
 
-  // Recompute the next fire time whenever the expression, timezone or
-  // enabled state changes; disabled schedules carry no next_run_at.
-  const enabled = params.enabled ?? existing.enabled;
-  if (!enabled) {
-    updates.nextRunAt = null;
-  } else if (
-    params.cronExpression !== undefined ||
-    params.timezone !== undefined ||
-    params.enabled !== undefined
-  ) {
-    updates.nextRunAt = computeNextRunAt(
-      params.cronExpression ?? existing.cronExpression,
-      params.timezone !== undefined ? params.timezone : existing.timezone,
-    );
-  }
-
-  const result = await s.db
-    .update(workflowSchedule)
-    .set(updates)
-    .where(eq(workflowSchedule.id, id))
-    .returning();
-
-  if (!result[0]) {
+  const row = await invoke<CoreWorkflowSchedule | null>(s, "schedules.update", args);
+  if (!row) {
     throw new Error("Workflow schedule not found");
   }
 
   wakeSpaceAfterCommit(s);
-  return { ...result[0], documentId: existing.documentId };
+  return toDocumentSchedule(row);
 }
 
 /** The earliest time an enabled schedule is due, or null when none is. */
 export async function nextWorkflowScheduleAt(s: SpaceStore): Promise<Date | null> {
-  const next = await one(
-    s.db
-      .select({ nextRunAt: workflowSchedule.nextRunAt })
-      .from(workflowSchedule)
-      .where(
-        and(eq(workflowSchedule.enabled, true), isNotNull(workflowSchedule.nextRunAt)),
-      )
-      .orderBy(asc(workflowSchedule.nextRunAt))
-      .limit(1),
-  );
-  return next?.nextRunAt ?? null;
+  const next = await invoke<number | null>(s, "schedules.nextAt");
+  return next === null ? null : new Date(next * 1000);
 }
 
 export async function deleteWorkflowSchedule(s: SpaceStore, id: string): Promise<void> {
-  await s.db
-    .delete(workflowSchedule)
-    .where(
-      and(
-        eq(workflowSchedule.id, id),
-        isNotNull(workflowSchedule.cronExpression),
-        isNotNull(workflowSchedule.documentId),
-      ),
-    );
+  await invoke(s, "schedules.delete", { id });
 }
 
 /**
@@ -457,100 +330,11 @@ export async function deleteWorkflowSchedule(s: SpaceStore, id: string): Promise
  */
 export async function claimDueWorkflowSchedules(
   s: SpaceStore,
-  now: Date = new Date(),
+  _now: Date = new Date(),
 ): Promise<WorkflowSchedule[]> {
-  // Deprecated compatibility backfill for recurring schedules written without
-  // next_run_at by older versions. Start at their next occurrence; never
-  // backfill one-shot schedules.
-  const missing = await many(
-    s.db
-      .select()
-      .from(workflowSchedule)
-      .where(
-        and(
-          eq(workflowSchedule.enabled, true),
-          isNotNull(workflowSchedule.cronExpression),
-          isNull(workflowSchedule.nextRunAt),
-        ),
-      ),
-  );
-  for (const schedule of missing) {
-    if (schedule.cronExpression === null) continue;
-    try {
-      await s.db
-        .update(workflowSchedule)
-        .set({
-          nextRunAt: computeNextRunAt(schedule.cronExpression, schedule.timezone, now),
-        })
-        .where(
-          and(eq(workflowSchedule.id, schedule.id), isNull(workflowSchedule.nextRunAt)),
-        );
-    } catch {
-      // Invalid stored expression — leave it dormant rather than failing the pass.
-    }
-  }
-
-  const due = await many(
-    s.db
-      .select()
-      .from(workflowSchedule)
-      .where(
-        and(eq(workflowSchedule.enabled, true), lte(workflowSchedule.nextRunAt, now)),
-      ),
-  );
-
-  const claimed: WorkflowSchedule[] = [];
-  for (const schedule of due) {
-    if (schedule.nextRunAt === null) continue;
-    const oneShot = schedule.cronExpression === null;
-    // Retain a consumed one-shot's due time to recognize unchanged property writes.
-    let nextRunAt: Date | null = schedule.nextRunAt;
-    if (schedule.cronExpression !== null) {
-      try {
-        nextRunAt = computeNextRunAt(schedule.cronExpression, schedule.timezone, now);
-      } catch {
-        // Invalid expression: park the schedule instead of re-firing every pass.
-        nextRunAt = null;
-      }
-    }
-
-    const result = await s.db
-      .update(workflowSchedule)
-      .set({ nextRunAt, lastRunAt: now, enabled: !oneShot })
-      .where(
-        and(
-          eq(workflowSchedule.id, schedule.id),
-          eq(workflowSchedule.enabled, true),
-          eq(workflowSchedule.nextRunAt, schedule.nextRunAt),
-          schedule.cronExpression === null
-            ? isNull(workflowSchedule.cronExpression)
-            : eq(workflowSchedule.cronExpression, schedule.cronExpression),
-          schedule.timezone === null
-            ? isNull(workflowSchedule.timezone)
-            : eq(workflowSchedule.timezone, schedule.timezone),
-        ),
-      )
-      .returning();
-
-    // Timing must still match what we computed above. Execution metadata comes
-    // from the claimed row, so an intervening edit cannot run a stale workflow.
-    const claimedSchedule = result[0];
-    if (claimedSchedule) {
-      if (claimedSchedule.sourceDocumentId) {
-        const source = await one(
-          s.db
-            .select({ archived: document.archived })
-            .from(document)
-            .where(eq(document.id, claimedSchedule.sourceDocumentId)),
-        );
-        // Consume trashed documents' triggers so restoring them cannot fire late.
-        if (!source || source.archived) continue;
-      }
-      claimed.push(claimedSchedule);
-    }
-  }
-
-  return claimed;
+  // The core claims against its own clock; `now` is kept for the caller's shape.
+  const rows = await invoke<CoreWorkflowSchedule[]>(s, "schedules.claimDue");
+  return rows.map(toWorkflowSchedule);
 }
 
 export function parseWorkflowScheduleInputs(

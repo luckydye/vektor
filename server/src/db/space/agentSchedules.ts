@@ -1,9 +1,6 @@
-import { and, count, desc, eq, isNotNull } from "drizzle-orm";
-import { many } from "#db/client/query.ts";
+import { invoke } from "#core/client.ts";
 import { type SpaceStore, wakeSpaceAfterCommit } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import { type WorkflowSchedule, workflowSchedule } from "#db/schema/space.ts";
-import { computeNextRunAt } from "./workflowSchedules.ts";
+import type { WorkflowSchedule } from "#db/schema/space.ts";
 
 /**
  * Agent triggers are rows of the workflow schedule table that carry a prompt
@@ -18,48 +15,34 @@ export type EventTrigger = AgentSchedule & { topic: string; match: unknown };
 const isAgentSchedule = (schedule: WorkflowSchedule): schedule is AgentSchedule =>
   schedule.prompt !== null;
 
-/** Most event triggers one channel or thread may have; each event fans out to all of them. */
-const MAX_EVENT_TRIGGERS = 20;
-const MAX_TOPIC_CHARS = 200;
-const MAX_PROMPT_CHARS = 20_000;
-const MAX_MATCH_CHARS = 2_000;
+type CoreWorkflowSchedule = Omit<
+  WorkflowSchedule,
+  "nextRunAt" | "lastRunAt" | "createdAt" | "updatedAt"
+> & {
+  nextRunAt: number | null;
+  lastRunAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
+function toWorkflowSchedule(row: CoreWorkflowSchedule): WorkflowSchedule {
+  return {
+    ...row,
+    nextRunAt: row.nextRunAt === null ? null : new Date(row.nextRunAt * 1000),
+    lastRunAt: row.lastRunAt === null ? null : new Date(row.lastRunAt * 1000),
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+  };
+}
 
 export class InvalidEventTriggerError extends Error {}
 
-function checkedTopic(topic: string): string {
-  const value = topic.trim();
-  if (!value) throw new InvalidEventTriggerError("An event trigger needs a topic");
-  if (value.length > MAX_TOPIC_CHARS) {
-    throw new InvalidEventTriggerError(
-      `The topic must be at most ${MAX_TOPIC_CHARS} characters`,
-    );
+function invalidEventTrigger(error: unknown): never {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.startsWith("invalid: ")) {
+    throw new InvalidEventTriggerError(message.slice("invalid: ".length));
   }
-  if (/\s/.test(value)) {
-    throw new InvalidEventTriggerError("The topic cannot contain whitespace");
-  }
-  return value;
-}
-
-function checkedPrompt(prompt: string): string {
-  const value = prompt.trim();
-  if (!value) throw new InvalidEventTriggerError("An event trigger needs a prompt");
-  if (value.length > MAX_PROMPT_CHARS) {
-    throw new InvalidEventTriggerError(
-      `The prompt must be at most ${MAX_PROMPT_CHARS} characters`,
-    );
-  }
-  return value;
-}
-
-function checkedMatch(match: unknown): string | null {
-  if (match === undefined || match === null) return null;
-  const stored = JSON.stringify(match);
-  if (stored.length > MAX_MATCH_CHARS) {
-    throw new InvalidEventTriggerError(
-      `The match must be at most ${MAX_MATCH_CHARS} characters as JSON`,
-    );
-  }
-  return stored;
+  throw error;
 }
 
 /** A row's stored match pattern, parsed; null matches every event on its topic. */
@@ -80,64 +63,50 @@ export async function createAgentSchedule(
     createdBy: string;
   },
 ): Promise<AgentSchedule> {
-  const now = new Date();
-  const nextRunAt =
-    params.runAt ??
-    (params.cronExpression
-      ? computeNextRunAt(params.cronExpression, params.timezone, now)
-      : null);
-  if (!nextRunAt) throw new Error("A schedule needs runAt or cronExpression");
-
-  const [created] = await s.db
-    .insert(workflowSchedule)
-    .values({
-      id: createId("workflowSchedule"),
-      documentId: null,
+  const created = await invoke<CoreWorkflowSchedule>(
+    s,
+    "schedules.createAgent",
+    {
       prompt: params.prompt,
-      sessionId: params.sessionId ?? null,
-      cronExpression: params.cronExpression ?? null,
-      timezone: params.timezone ?? null,
-      // Match SQLite's whole-second precision.
-      nextRunAt: new Date(Math.floor(nextRunAt.getTime() / 1000) * 1000),
-      createdAt: now,
-      updatedAt: now,
-      createdBy: params.createdBy,
-    })
-    .returning();
-  if (!created || !isAgentSchedule(created)) {
+      sessionId: params.sessionId,
+      runAt: params.runAt,
+      cronExpression: params.cronExpression,
+      timezone: params.timezone,
+    },
+    { userId: params.createdBy },
+  );
+  const schedule = toWorkflowSchedule(created);
+  if (!isAgentSchedule(schedule)) {
     throw new Error("Failed to create agent schedule");
   }
   wakeSpaceAfterCommit(s);
-  return created;
+  return schedule;
 }
 
 export async function listAgentTriggers(
   s: SpaceStore,
   createdBy: string,
 ): Promise<AgentSchedule[]> {
-  const schedules = await many(
-    s.db
-      .select()
-      .from(workflowSchedule)
-      .where(
-        and(
-          isNotNull(workflowSchedule.prompt),
-          eq(workflowSchedule.createdBy, createdBy),
-        ),
-      )
-      .orderBy(desc(workflowSchedule.createdAt)),
-  );
-  return schedules.filter(isAgentSchedule);
+  const rows = await invoke<CoreWorkflowSchedule[]>(s, "schedules.listAgent", {
+    createdBy,
+  });
+  return rows.map(toWorkflowSchedule).filter(isAgentSchedule);
 }
 
 /** Every event trigger in the space, for the process that dispatches its realtime events. */
 export async function listEventTriggers(s: SpaceStore): Promise<EventTrigger[]> {
-  const rows = await many(
-    s.db.select().from(workflowSchedule).where(isNotNull(workflowSchedule.topic)),
-  );
+  const rows = await invoke<CoreWorkflowSchedule[]>(s, "schedules.listEventTriggers");
   return rows.map((row) => {
-    if (row.topic === null) throw new Error("An event trigger lost its topic");
-    return { ...row, topic: row.topic, match: eventMatchOf(row) };
+    const schedule = toWorkflowSchedule(row);
+    if (schedule.topic === null || schedule.prompt === null) {
+      throw new Error("An event trigger lost its topic or prompt");
+    }
+    return {
+      ...schedule,
+      prompt: schedule.prompt,
+      topic: schedule.topic,
+      match: eventMatchOf(schedule),
+    };
   });
 }
 
@@ -152,46 +121,34 @@ export async function createEventTrigger(
     createdBy: string;
   },
 ): Promise<EventTrigger> {
-  const [existing] = await many(
-    s.db
-      .select({ count: count() })
-      .from(workflowSchedule)
-      .where(
-        and(
-          eq(workflowSchedule.sessionId, params.sessionId),
-          isNotNull(workflowSchedule.topic),
-        ),
-      ),
-  );
-  if ((existing?.count ?? 0) >= MAX_EVENT_TRIGGERS) {
-    throw new InvalidEventTriggerError(
-      `This session already has ${MAX_EVENT_TRIGGERS} event triggers; delete one first`,
+  let created: CoreWorkflowSchedule;
+  try {
+    created = await invoke<CoreWorkflowSchedule>(
+      s,
+      "schedules.createEventTrigger",
+      {
+        sessionId: params.sessionId,
+        topic: params.topic,
+        prompt: params.prompt,
+        match: params.match,
+        quiet: params.quiet,
+      },
+      { userId: params.createdBy },
     );
+  } catch (error) {
+    invalidEventTrigger(error);
   }
 
-  const now = new Date();
-  const [created] = await s.db
-    .insert(workflowSchedule)
-    .values({
-      id: createId("workflowSchedule"),
-      documentId: null,
-      prompt: checkedPrompt(params.prompt),
-      sessionId: params.sessionId,
-      topic: checkedTopic(params.topic),
-      eventMatch: checkedMatch(params.match),
-      quiet: params.quiet,
-      cronExpression: null,
-      timezone: null,
-      nextRunAt: null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: params.createdBy,
-    })
-    .returning();
-  if (!created || created.topic === null || created.prompt === null) {
+  const schedule = toWorkflowSchedule(created);
+  if (schedule.topic === null || schedule.prompt === null) {
     throw new Error("Failed to create event trigger");
   }
-  return { ...created, topic: created.topic, match: eventMatchOf(created) };
+  return {
+    ...schedule,
+    prompt: schedule.prompt,
+    topic: schedule.topic,
+    match: eventMatchOf(schedule),
+  };
 }
 
 /** Deletes `id` if it is an agent trigger `createdBy` owns; false when there is none. */
@@ -200,15 +157,5 @@ export async function deleteAgentTrigger(
   id: string,
   createdBy: string,
 ): Promise<boolean> {
-  const deleted = await s.db
-    .delete(workflowSchedule)
-    .where(
-      and(
-        eq(workflowSchedule.id, id),
-        isNotNull(workflowSchedule.prompt),
-        eq(workflowSchedule.createdBy, createdBy),
-      ),
-    )
-    .returning({ id: workflowSchedule.id });
-  return deleted.length > 0;
+  return invoke<boolean>(s, "schedules.deleteAgent", { id }, { userId: createdBy });
 }

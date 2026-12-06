@@ -1,11 +1,7 @@
-import { eq } from "drizzle-orm";
 import { canAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { one } from "#db/client/query.ts";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import { spaceSecret } from "#db/schema/space.ts";
-import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
 
 export type SpaceSecretMetadata = {
   name: string;
@@ -53,21 +49,27 @@ export function sanitizeSecretName(value: string): string {
   return name;
 }
 
-export async function listSpaceSecrets(s: SpaceStore): Promise<SpaceSecretMetadata[]> {
-  const rows = await s.db
-    .select({
-      name: spaceSecret.name,
-      description: spaceSecret.description,
-      createdBy: spaceSecret.createdBy,
-      createdAt: spaceSecret.createdAt,
-      updatedAt: spaceSecret.updatedAt,
-      lastUsedAt: spaceSecret.lastUsedAt,
-    })
-    .from(spaceSecret);
+type CoreSpaceSecretMetadata = Omit<
+  SpaceSecretMetadata,
+  "createdAt" | "updatedAt" | "lastUsedAt"
+> & {
+  createdAt: number;
+  updatedAt: number;
+  lastUsedAt: number | null;
+};
 
-  return rows
-    .filter((row) => isUserManagedSecretName(row.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
+function toSpaceSecretMetadata(row: CoreSpaceSecretMetadata): SpaceSecretMetadata {
+  return {
+    ...row,
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+    lastUsedAt: row.lastUsedAt === null ? null : new Date(row.lastUsedAt * 1000),
+  };
+}
+
+export async function listSpaceSecrets(s: SpaceStore): Promise<SpaceSecretMetadata[]> {
+  const rows = await invoke<CoreSpaceSecretMetadata[]>(s, "secrets.list");
+  return rows.map(toSpaceSecretMetadata);
 }
 
 export async function upsertSpaceSecret(
@@ -81,82 +83,20 @@ export async function upsertSpaceSecret(
     throw new Error("Secret name is reserved for internal use");
   }
 
-  const existing = await one(
-    s.db.select().from(spaceSecret).where(eq(spaceSecret.name, name)).limit(1),
+  const row = await invoke<CoreSpaceSecretMetadata>(
+    s,
+    "secrets.set",
+    { name, value, description },
+    { userId: createdBy },
   );
-
-  const now = new Date();
-  const encrypted = encryptSecret(value);
-
-  if (existing) {
-    await s.db
-      .update(spaceSecret)
-      .set({
-        description: description ?? null,
-        ciphertext: encrypted.ciphertext,
-        iv: encrypted.iv,
-        authTag: encrypted.authTag,
-        updatedAt: now,
-      })
-      .where(eq(spaceSecret.id, existing.id));
-
-    return {
-      name,
-      description: description ?? null,
-      createdBy: existing.createdBy,
-      createdAt: existing.createdAt,
-      updatedAt: now,
-      lastUsedAt: existing.lastUsedAt,
-    };
-  }
-
-  await s.db.insert(spaceSecret).values({
-    id: createId("secret"),
-    name,
-    description: description ?? null,
-    ciphertext: encrypted.ciphertext,
-    iv: encrypted.iv,
-    authTag: encrypted.authTag,
-    createdBy,
-    createdAt: now,
-    updatedAt: now,
-    lastUsedAt: null,
-  });
-
-  return {
-    name,
-    description: description ?? null,
-    createdBy,
-    createdAt: now,
-    updatedAt: now,
-    lastUsedAt: null,
-  };
+  return toSpaceSecretMetadata(row);
 }
 
 export async function getSpaceSecretValue(
   s: SpaceStore,
   name: string,
 ): Promise<string | null> {
-  const row = await one(
-    s.db.select().from(spaceSecret).where(eq(spaceSecret.name, name)).limit(1),
-  );
-
-  if (!row) {
-    return null;
-  }
-
-  await s.db
-    .update(spaceSecret)
-    .set({
-      lastUsedAt: new Date(),
-    })
-    .where(eq(spaceSecret.id, row.id));
-
-  return decryptSecret({
-    ciphertext: row.ciphertext,
-    iv: row.iv,
-    authTag: row.authTag,
-  });
+  return invoke<string | null>(s, "secrets.value", { name });
 }
 
 export async function deleteSpaceSecret(s: SpaceStore, name: string): Promise<boolean> {
@@ -164,11 +104,7 @@ export async function deleteSpaceSecret(s: SpaceStore, name: string): Promise<bo
     return false;
   }
 
-  const result = await s.db
-    .delete(spaceSecret)
-    .where(eq(spaceSecret.name, name))
-    .returning({ id: spaceSecret.id });
-  return result.length > 0;
+  return invoke<boolean>(s, "secrets.delete", { name });
 }
 
 export async function userCanReadSpaceSecret(
@@ -207,15 +143,7 @@ export async function hasSpaceSecret(s: SpaceStore, name: string): Promise<boole
     return false;
   }
 
-  const row = await one(
-    s.db
-      .select({ name: spaceSecret.name })
-      .from(spaceSecret)
-      .where(eq(spaceSecret.name, name))
-      .limit(1),
-  );
-
-  return !!row;
+  return invoke<boolean>(s, "secrets.has", { name });
 }
 
 export async function getSpaceSecretMetadata(
@@ -226,20 +154,8 @@ export async function getSpaceSecretMetadata(
     return null;
   }
 
-  const row = await one(
-    s.db
-      .select({
-        name: spaceSecret.name,
-        description: spaceSecret.description,
-        createdBy: spaceSecret.createdBy,
-        createdAt: spaceSecret.createdAt,
-        updatedAt: spaceSecret.updatedAt,
-        lastUsedAt: spaceSecret.lastUsedAt,
-      })
-      .from(spaceSecret)
-      .where(eq(spaceSecret.name, name))
-      .limit(1),
-  );
-
-  return row ?? null;
+  const row = await invoke<CoreSpaceSecretMetadata | null>(s, "secrets.get", {
+    name,
+  });
+  return row ? toSpaceSecretMetadata(row) : null;
 }

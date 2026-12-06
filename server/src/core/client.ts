@@ -7,12 +7,13 @@
  * timestamps.
  */
 
+import { config } from "#config";
 import { CorePlatform } from "#core/native/addon.ts";
 import type {
   CorePlatform as CorePlatformHandle,
   CoreSpace as CoreSpaceHandle,
 } from "#core/native/index.d.ts";
-import { config } from "#config";
+import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
 
 export interface CoreActor {
@@ -85,25 +86,94 @@ export function reviveTimestamps(value: unknown): unknown {
 }
 
 /** The core handle for one space, bound to the acting user when there is one. */
+export interface CoreCreatedSpace {
+  id: string;
+  name: string;
+  slug: string;
+  createdBy: string;
+  preferences: Record<string, string>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Create a space through the core, including its metadata, preferences and owner grant. */
+export async function createCoreSpace(input: {
+  spaceId: string;
+  name: string;
+  slug: string;
+  location: string;
+  actor: CoreActor;
+  creatorName?: string | null;
+  preferences?: Record<string, string>;
+}): Promise<CoreCreatedSpace> {
+  const platform = await corePlatform();
+  const raw = await platform.createSpace(
+    input.spaceId,
+    input.name,
+    input.slug,
+    input.location,
+    JSON.stringify(input.actor),
+    input.creatorName ?? undefined,
+    input.preferences ? JSON.stringify(Object.entries(input.preferences)) : undefined,
+  );
+  return JSON.parse(raw) as CoreCreatedSpace;
+}
+
+export type CoreSpaceTarget = string | SpaceStore;
+
+/** The core handle for one space, using the platform's indexed location when given a store. */
 export async function coreSpace(
-  spaceId: string,
+  target: CoreSpaceTarget,
   actor?: CoreActor,
 ): Promise<CoreSpaceHandle> {
   const platform = await corePlatform();
-  return platform.space(spaceId, actor ? JSON.stringify(actor) : undefined);
+  const actorJson = actor ? JSON.stringify(actor) : undefined;
+  if (typeof target === "string") return platform.space(target, actorJson);
+
+  const location = await target.platform.spaceDatabase.coreLocation?.(target.spaceId);
+  return location
+    ? platform.spaceAt(target.spaceId, location, actorJson)
+    : platform.space(target.spaceId, actorJson);
 }
 
 /**
  * Run one domain call. `method` is `"<facade>.<verb>"`; `args` matches the core
  * handle method's parameters, camelCase.
  */
+function encode(args: Record<string, unknown>): string {
+  return JSON.stringify(args, dateReplacer);
+}
+
 export async function invoke<T = unknown>(
-  spaceId: string,
+  target: CoreSpaceTarget,
   method: string,
   args: Record<string, unknown> = {},
   actor?: CoreActor,
 ): Promise<T> {
-  const space = await coreSpace(spaceId, actor);
-  const raw = await space.invoke(method, JSON.stringify(args, dateReplacer));
+  const space = await coreSpace(target, actor);
+  const raw = await space.invoke(method, encode(args));
   return JSON.parse(raw) as T;
+}
+
+/**
+ * One core transaction around several calls. Use this where a data-layer
+ * function used to compose several statements under `s.tx`; a lone call already
+ * opens its own transaction inside the core.
+ */
+export async function coreTx<T>(
+  target: CoreSpaceTarget,
+  actor: CoreActor | undefined,
+  run: (
+    invoke: <R = unknown>(method: string, args?: Record<string, unknown>) => Promise<R>,
+  ) => Promise<T>,
+): Promise<T> {
+  const space = await coreSpace(target, actor);
+  let result: T | undefined;
+  await space.tx(async (id: number) => {
+    result = await run(async <R>(method: string, args: Record<string, unknown> = {}) => {
+      const raw = await space.txInvoke(id, method, encode(args));
+      return JSON.parse(raw) as R;
+    });
+  });
+  return result as T;
 }

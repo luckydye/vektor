@@ -1,10 +1,21 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
-import { many, one } from "#db/client/query.ts";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import { comment } from "#db/schema/space.ts";
+import type { comment } from "#db/schema/space.ts";
 
 export type Comment = typeof comment.$inferSelect;
+
+type CoreComment = Omit<Comment, "createdAt" | "updatedAt"> & {
+  createdAt: number;
+  updatedAt: number;
+};
+
+function toComment(row: CoreComment): Comment {
+  return {
+    ...row,
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+  };
+}
 
 export async function createComment(
   s: SpaceStore,
@@ -16,31 +27,13 @@ export async function createComment(
   type: string = "comment",
   reference?: string,
 ): Promise<Comment> {
-  const id = createId("comment");
-  const now = new Date();
-
-  const [newComment] = await s.db
-    .insert(comment)
-    .values({
-      id,
-      parentId,
-      type,
-      content,
-      createdAt: now,
-      updatedAt: now,
-      createdBy,
-      resourceType,
-      resourceId,
-      archived: false,
-      reference,
-    })
-    .returning();
-
-  if (!newComment) {
-    throw new Error("Failed to create comment");
-  }
-
-  return newComment;
+  const created = await invoke<CoreComment>(
+    s,
+    "comments.create",
+    { resourceType, resourceId, content, parentId, type, reference },
+    { userId: createdBy },
+  );
+  return toComment(created);
 }
 
 export async function listComments(
@@ -48,17 +41,11 @@ export async function listComments(
   resourceType: string,
   resourceId: string,
 ): Promise<Comment[]> {
-  return s.db
-    .select()
-    .from(comment)
-    .where(
-      and(
-        eq(comment.resourceType, resourceType),
-        eq(comment.resourceId, resourceId),
-        eq(comment.archived, false),
-      ),
-    )
-    .orderBy(asc(comment.createdAt));
+  const rows = await invoke<CoreComment[]>(s, "comments.list", {
+    resourceType,
+    resourceId,
+  });
+  return rows.map(toComment);
 }
 
 /**
@@ -72,20 +59,12 @@ export async function getComment(
   commentId: string,
   resource?: { type: string; id: string },
 ): Promise<Comment | undefined> {
-  const [foundComment] = await s.db
-    .select()
-    .from(comment)
-    .where(
-      resource
-        ? and(
-            eq(comment.id, commentId),
-            eq(comment.resourceType, resource.type),
-            eq(comment.resourceId, resource.id),
-          )
-        : eq(comment.id, commentId),
-    );
-
-  return foundComment;
+  const row = await invoke<CoreComment | null>(s, "comments.get", {
+    id: commentId,
+    resourceType: resource?.type,
+    resourceId: resource?.id,
+  });
+  return row ? toComment(row) : undefined;
 }
 
 export async function updateCommentReferences(
@@ -93,17 +72,12 @@ export async function updateCommentReferences(
   commentIds: string[],
   reference: string,
 ): Promise<void> {
-  await s.db
-    .update(comment)
-    .set({ reference, updatedAt: new Date() })
-    .where(inArray(comment.id, commentIds));
+  if (commentIds.length === 0) return;
+  await invoke(s, "comments.updateReferences", { ids: commentIds, reference });
 }
 
 export async function archiveComment(s: SpaceStore, commentId: string): Promise<void> {
-  await s.db
-    .update(comment)
-    .set({ archived: true, updatedAt: new Date() })
-    .where(eq(comment.id, commentId));
+  await invoke(s, "comments.archive", { id: commentId });
 }
 
 export async function archiveComments(
@@ -111,70 +85,18 @@ export async function archiveComments(
   commentIds: string[],
 ): Promise<void> {
   if (commentIds.length === 0) return;
-  await s.db
-    .update(comment)
-    .set({ archived: true, updatedAt: new Date() })
-    .where(inArray(comment.id, commentIds));
+  await invoke(s, "comments.archiveMany", { ids: commentIds });
 }
 
-/**
- * A comment's `reference` is a JSON blob whose `selector` identifies the
- * anchored text; two comments are in the same thread when their selectors
- * match. Falls back to the raw string for references that predate that shape.
- */
-function normalizeCommentReference(reference: string | null): string | null {
-  if (!reference) return null;
-  try {
-    const parsed = JSON.parse(reference) as { selector?: unknown };
-    return typeof parsed.selector === "string" ? parsed.selector : reference;
-  } catch {
-    return reference;
-  }
-}
-
-/** Authors of every non-archived comment anchored to the same thread. */
 export async function listThreadParticipantIds(
   s: SpaceStore,
   documentId: string,
   reference: string | null,
   parentId: string | null,
 ): Promise<string[]> {
-  const parent = parentId
-    ? await one(
-        s.db
-          .select({ createdBy: comment.createdBy, reference: comment.reference })
-          .from(comment)
-          .where(
-            and(
-              eq(comment.id, parentId),
-              eq(comment.resourceType, "document"),
-              eq(comment.resourceId, documentId),
-            ),
-          ),
-      )
-    : undefined;
-  const normalizedReference = normalizeCommentReference(
-    reference ?? parent?.reference ?? null,
-  );
-  if (!normalizedReference) return [];
-
-  const rows = await many(
-    s.db
-      .select({ createdBy: comment.createdBy, reference: comment.reference })
-      .from(comment)
-      .where(
-        and(
-          eq(comment.resourceType, "document"),
-          eq(comment.resourceId, documentId),
-          eq(comment.archived, false),
-        ),
-      ),
-  );
-
-  return [
-    ...(parent ? [parent.createdBy] : []),
-    ...rows
-      .filter((row) => normalizeCommentReference(row.reference) === normalizedReference)
-      .map(({ createdBy }) => createdBy),
-  ];
+  return invoke<string[]>(s, "comments.threadParticipants", {
+    documentId,
+    reference,
+    parentId,
+  });
 }

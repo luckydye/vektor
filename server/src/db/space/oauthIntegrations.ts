@@ -1,9 +1,5 @@
-import { and, eq, lt } from "drizzle-orm";
-import { one } from "#db/client/query.ts";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import { oauthIntegration, oauthIntegrationState } from "#db/schema/space.ts";
-import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
 
 /** Provider ids come from installed extension manifests, so any slug is valid. */
 export type OAuthIntegrationProvider = string;
@@ -37,23 +33,49 @@ export interface OAuthIntegrationCredential extends OAuthIntegrationConnection {
   refreshToken: string | null;
 }
 
-function rowToConnection(
-  row: typeof oauthIntegration.$inferSelect,
-): OAuthIntegrationConnection {
+type CoreConnection = Omit<
+  OAuthIntegrationConnection,
+  "accessTokenExpiresAt" | "createdAt" | "updatedAt" | "lastUsedAt"
+> & {
+  accessTokenExpiresAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  lastUsedAt: number | null;
+};
+
+type CoreCredential = Omit<
+  OAuthIntegrationCredential,
+  "accessTokenExpiresAt" | "createdAt" | "updatedAt" | "lastUsedAt"
+> & {
+  accessTokenExpiresAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  lastUsedAt: number | null;
+};
+
+function toConnection(row: CoreConnection): OAuthIntegrationConnection {
   return {
-    id: row.id,
-    provider: row.provider,
-    userId: row.userId,
-    externalAccountId: row.externalAccountId,
+    ...row,
     externalUsername: row.externalUsername ?? null,
     instanceUrl: row.instanceUrl ?? null,
     clientId: row.clientId ?? null,
     aiModel: row.aiModel ?? null,
     scope: row.scope ?? null,
-    accessTokenExpiresAt: row.accessTokenExpiresAt ?? null,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-    lastUsedAt: row.lastUsedAt ?? null,
+    accessTokenExpiresAt:
+      row.accessTokenExpiresAt === null
+        ? null
+        : new Date(row.accessTokenExpiresAt * 1000),
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+    lastUsedAt: row.lastUsedAt === null ? null : new Date(row.lastUsedAt * 1000),
+  };
+}
+
+function toCredential(row: CoreCredential): OAuthIntegrationCredential {
+  return {
+    ...toConnection(row),
+    accessToken: row.accessToken,
+    refreshToken: row.refreshToken,
   };
 }
 
@@ -61,12 +83,8 @@ export async function listOAuthIntegrationsForUser(
   s: SpaceStore,
   userId: string,
 ): Promise<OAuthIntegrationConnection[]> {
-  const rows = await s.db
-    .select()
-    .from(oauthIntegration)
-    .where(eq(oauthIntegration.userId, userId));
-
-  return rows.map(rowToConnection);
+  const rows = await invoke<CoreConnection[]>(s, "oauth.list", { userId });
+  return rows.map(toConnection);
 }
 
 export async function getOAuthIntegrationForUser(
@@ -74,17 +92,11 @@ export async function getOAuthIntegrationForUser(
   userId: string,
   provider: OAuthIntegrationProvider,
 ): Promise<OAuthIntegrationConnection | null> {
-  const row = await one(
-    s.db
-      .select()
-      .from(oauthIntegration)
-      .where(
-        and(eq(oauthIntegration.userId, userId), eq(oauthIntegration.provider, provider)),
-      )
-      .limit(1),
-  );
-
-  return row ? rowToConnection(row) : null;
+  const row = await invoke<CoreConnection | null>(s, "oauth.get", {
+    userId,
+    provider,
+  });
+  return row ? toConnection(row) : null;
 }
 
 export async function getOAuthIntegrationByExternalAccount(
@@ -92,23 +104,20 @@ export async function getOAuthIntegrationByExternalAccount(
   provider: OAuthIntegrationProvider,
   externalAccountId: string,
 ): Promise<OAuthIntegrationConnection | null> {
-  const rows = await s.db
-    .select()
-    .from(oauthIntegration)
-    .where(
-      and(
-        eq(oauthIntegration.provider, provider),
-        eq(oauthIntegration.externalAccountId, externalAccountId),
-      ),
-    );
-  // Nothing stops two users linking one external account; picking either would credit the wrong person.
-  if (rows.length > 1) {
-    throw new Error(
-      `${provider} account ${externalAccountId} is linked to several users`,
-    );
+  try {
+    const row = await invoke<CoreConnection | null>(s, "oauth.getByExternalAccount", {
+      provider,
+      externalAccountId,
+    });
+    return row ? toConnection(row) : null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // Nothing stops two users linking one external account; picking either would credit the wrong person.
+    if (message.startsWith("conflict: ")) {
+      throw new Error(message.slice("conflict: ".length));
+    }
+    throw error;
   }
-
-  return rows[0] ? rowToConnection(rows[0]) : null;
 }
 
 export async function getOAuthIntegrationCredentialForUser(
@@ -116,43 +125,11 @@ export async function getOAuthIntegrationCredentialForUser(
   userId: string,
   provider: OAuthIntegrationProvider,
 ): Promise<OAuthIntegrationCredential | null> {
-  const row = await one(
-    s.db
-      .select()
-      .from(oauthIntegration)
-      .where(
-        and(eq(oauthIntegration.userId, userId), eq(oauthIntegration.provider, provider)),
-      )
-      .limit(1),
-  );
-
-  if (!row) {
-    return null;
-  }
-
-  const now = new Date();
-  await s.db
-    .update(oauthIntegration)
-    .set({ lastUsedAt: now })
-    .where(eq(oauthIntegration.id, row.id));
-
-  return {
-    ...rowToConnection(row),
-    lastUsedAt: now,
-    accessToken: decryptSecret({
-      ciphertext: row.accessTokenCiphertext,
-      iv: row.accessTokenIv,
-      authTag: row.accessTokenAuthTag,
-    }),
-    refreshToken:
-      row.refreshTokenCiphertext && row.refreshTokenIv && row.refreshTokenAuthTag
-        ? decryptSecret({
-            ciphertext: row.refreshTokenCiphertext,
-            iv: row.refreshTokenIv,
-            authTag: row.refreshTokenAuthTag,
-          })
-        : null,
-  };
+  const row = await invoke<CoreCredential | null>(s, "oauth.credential", {
+    userId,
+    provider,
+  });
+  return row ? toCredential(row) : null;
 }
 
 export async function upsertOAuthIntegrationForUser(
@@ -165,101 +142,16 @@ export async function upsertOAuthIntegrationForUser(
   clientId: string | null,
   tokenSet: OAuthIntegrationTokenSet,
 ): Promise<OAuthIntegrationConnection> {
-  const existing = await one(
-    s.db
-      .select()
-      .from(oauthIntegration)
-      .where(
-        and(eq(oauthIntegration.userId, userId), eq(oauthIntegration.provider, provider)),
-      )
-      .limit(1),
-  );
-
-  const now = new Date();
-  const accessEncrypted = encryptSecret(tokenSet.accessToken);
-  const refreshEncrypted = tokenSet.refreshToken
-    ? encryptSecret(tokenSet.refreshToken)
-    : null;
-
-  const connectionBase = {
-    provider,
+  const row = await invoke<CoreConnection>(s, "oauth.upsert", {
     userId,
+    provider,
     externalAccountId,
     externalUsername,
     instanceUrl,
     clientId,
-    scope: tokenSet.scope,
-    accessTokenExpiresAt: tokenSet.expiresAt,
-    updatedAt: now,
-  };
-
-  if (existing) {
-    // Some providers issue a refresh token only on the first consent — Google
-    // is one — so re-connecting must not clear the one already stored.
-    const refreshColumns = refreshEncrypted
-      ? {
-          refreshTokenCiphertext: refreshEncrypted.ciphertext,
-          refreshTokenIv: refreshEncrypted.iv,
-          refreshTokenAuthTag: refreshEncrypted.authTag,
-        }
-      : {};
-
-    await s.db
-      .update(oauthIntegration)
-      .set({
-        externalAccountId,
-        externalUsername,
-        instanceUrl,
-        clientId,
-        scope: tokenSet.scope,
-        accessTokenCiphertext: accessEncrypted.ciphertext,
-        accessTokenIv: accessEncrypted.iv,
-        accessTokenAuthTag: accessEncrypted.authTag,
-        ...refreshColumns,
-        accessTokenExpiresAt: tokenSet.expiresAt,
-        updatedAt: now,
-      })
-      .where(eq(oauthIntegration.id, existing.id));
-
-    return {
-      ...connectionBase,
-      id: existing.id,
-      aiModel: existing.aiModel ?? null,
-      createdAt: existing.createdAt,
-      lastUsedAt: existing.lastUsedAt ?? null,
-    };
-  }
-
-  const id = createId("oauthIntegration");
-  await s.db.insert(oauthIntegration).values({
-    id,
-    provider,
-    userId,
-    externalAccountId,
-    externalUsername,
-    instanceUrl,
-    clientId,
-    aiModel: null,
-    scope: tokenSet.scope,
-    accessTokenCiphertext: accessEncrypted.ciphertext,
-    accessTokenIv: accessEncrypted.iv,
-    accessTokenAuthTag: accessEncrypted.authTag,
-    refreshTokenCiphertext: refreshEncrypted?.ciphertext ?? null,
-    refreshTokenIv: refreshEncrypted?.iv ?? null,
-    refreshTokenAuthTag: refreshEncrypted?.authTag ?? null,
-    accessTokenExpiresAt: tokenSet.expiresAt,
-    createdAt: now,
-    updatedAt: now,
-    lastUsedAt: null,
+    tokenSet,
   });
-
-  return {
-    ...connectionBase,
-    id,
-    aiModel: null,
-    createdAt: now,
-    lastUsedAt: null,
-  };
+  return toConnection(row);
 }
 
 export async function updateOAuthIntegrationTokenSet(
@@ -267,25 +159,7 @@ export async function updateOAuthIntegrationTokenSet(
   integrationId: string,
   tokenSet: OAuthIntegrationTokenSet,
 ): Promise<void> {
-  const accessEncrypted = encryptSecret(tokenSet.accessToken);
-  const refreshEncrypted = tokenSet.refreshToken
-    ? encryptSecret(tokenSet.refreshToken)
-    : null;
-
-  await s.db
-    .update(oauthIntegration)
-    .set({
-      accessTokenCiphertext: accessEncrypted.ciphertext,
-      accessTokenIv: accessEncrypted.iv,
-      accessTokenAuthTag: accessEncrypted.authTag,
-      refreshTokenCiphertext: refreshEncrypted?.ciphertext ?? null,
-      refreshTokenIv: refreshEncrypted?.iv ?? null,
-      refreshTokenAuthTag: refreshEncrypted?.authTag ?? null,
-      accessTokenExpiresAt: tokenSet.expiresAt,
-      scope: tokenSet.scope,
-      updatedAt: new Date(),
-    })
-    .where(eq(oauthIntegration.id, integrationId));
+  await invoke(s, "oauth.updateTokens", { integrationId, tokenSet });
 }
 
 /**
@@ -298,20 +172,7 @@ export async function setOAuthIntegrationAIModel(
   provider: OAuthIntegrationProvider,
   aiModel: string | null,
 ): Promise<void> {
-  await s.tx(async (tx) => {
-    if (aiModel !== null) {
-      await tx.db
-        .update(oauthIntegration)
-        .set({ aiModel: null })
-        .where(eq(oauthIntegration.userId, userId));
-    }
-    await tx.db
-      .update(oauthIntegration)
-      .set({ aiModel })
-      .where(
-        and(eq(oauthIntegration.userId, userId), eq(oauthIntegration.provider, provider)),
-      );
-  });
+  await invoke(s, "oauth.setAiModel", { userId, provider, aiModel });
 }
 
 export async function deleteOAuthIntegrationForUser(
@@ -319,13 +180,7 @@ export async function deleteOAuthIntegrationForUser(
   userId: string,
   provider: OAuthIntegrationProvider,
 ): Promise<boolean> {
-  const result = await s.db
-    .delete(oauthIntegration)
-    .where(
-      and(eq(oauthIntegration.userId, userId), eq(oauthIntegration.provider, provider)),
-    )
-    .returning({ id: oauthIntegration.id });
-  return result.length > 0;
+  return invoke<boolean>(s, "oauth.delete", { userId, provider });
 }
 
 export async function createOAuthIntegrationState(
@@ -338,31 +193,14 @@ export async function createOAuthIntegrationState(
   instanceUrl: string | null,
   ttlMs = 10 * 60 * 1000,
 ): Promise<void> {
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + ttlMs);
-
-  await s.db
-    .delete(oauthIntegrationState)
-    .where(
-      and(
-        eq(oauthIntegrationState.userId, userId),
-        eq(oauthIntegrationState.provider, provider),
-      ),
-    );
-  await s.db
-    .delete(oauthIntegrationState)
-    .where(lt(oauthIntegrationState.expiresAt, now));
-
-  await s.db.insert(oauthIntegrationState).values({
-    id: createId("oauthIntegrationState"),
-    state,
-    provider,
+  await invoke(s, "oauth.createState", {
     userId,
+    provider,
+    state,
     codeVerifier,
     redirectTo,
     instanceUrl,
-    createdAt: now,
-    expiresAt,
+    ttlSecs: Math.round(ttlMs / 1000),
   });
 }
 
@@ -376,35 +214,9 @@ export async function consumeOAuthIntegrationState(
   redirectTo: string | null;
   instanceUrl: string | null;
 } | null> {
-  const now = new Date();
-
-  const row = await one(
-    s.db
-      .select()
-      .from(oauthIntegrationState)
-      .where(
-        and(
-          eq(oauthIntegrationState.state, state),
-          eq(oauthIntegrationState.userId, userId),
-          eq(oauthIntegrationState.provider, provider),
-        ),
-      )
-      .limit(1),
-  );
-
-  if (!row) {
-    return null;
-  }
-
-  await s.db.delete(oauthIntegrationState).where(eq(oauthIntegrationState.id, row.id));
-
-  if (row.expiresAt.getTime() <= now.getTime()) {
-    return null;
-  }
-
-  return {
-    codeVerifier: row.codeVerifier,
-    redirectTo: row.redirectTo ?? null,
-    instanceUrl: row.instanceUrl ?? null,
-  };
+  return invoke<{
+    codeVerifier: string;
+    redirectTo: string | null;
+    instanceUrl: string | null;
+  } | null>(s, "oauth.consumeState", { userId, provider, state });
 }

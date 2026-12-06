@@ -26,6 +26,15 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 )
                 .await?,
         )?,
+        "secrets.has" => {
+            serde_json::json!(
+                vektor_core::space::space_secrets::has_space_secret(
+                    space.store(),
+                    args.str("name")?,
+                )
+                .await?
+            )
+        }
         "secrets.delete" => serde_json::json!(secrets().delete(args.str("name")?).await?),
         _ => return Ok(None),
     };

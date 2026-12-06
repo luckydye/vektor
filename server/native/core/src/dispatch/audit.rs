@@ -33,14 +33,31 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "audit.create" => {
             let mut params =
                 CreateAuditLogParams::new(args.str("docId")?, event(args.str("event")?)?);
-            params.space_id = Some(space.id().to_owned());
+            params.space_id = if args.bool("silent") {
+                None
+            } else {
+                Some(space.id().to_owned())
+            };
             params.revision_id = args.opt_i64("revisionId");
-            params.details = args.opt_json::<AuditDetails>("details")?.filter(|d| {
-                serde_json::to_value(d)
-                    .map(|v| v != Value::Object(Default::default()))
-                    .unwrap_or(true)
-            });
-            to_value(audit().create(params).await?)?
+            let created = match args.opt_str("detailsJson") {
+                Some(details) => {
+                    vektor_core::space::audit_logs::create_audit_log_raw(
+                        space.store(),
+                        params,
+                        Some(details.to_owned()),
+                    )
+                    .await?
+                }
+                None => {
+                    params.details = args.opt_json::<AuditDetails>("details")?.filter(|d| {
+                        serde_json::to_value(d)
+                            .map(|v| v != Value::Object(Default::default()))
+                            .unwrap_or(true)
+                    });
+                    audit().create(params).await?
+                }
+            };
+            to_value(created)?
         }
         "audit.document" => to_value(
             audit()
@@ -55,6 +72,13 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             audit()
                 .list(args.opt_usize("limit"), args.opt_str("cursor"))
                 .await?,
+        )?,
+        "audit.contributorIds" => to_value(
+            vektor_core::space::audit_logs::list_document_contributor_ids(
+                space.store(),
+                args.str("documentId")?,
+            )
+            .await?,
         )?,
         _ => return Ok(None),
     };

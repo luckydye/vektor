@@ -1,23 +1,10 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { many, one } from "#db/client/query.ts";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import { preference } from "#db/schema/space.ts";
-import { preferenceKey, spacePreferenceNamespaces } from "#utils/spacePreferences.ts";
 
 // Per-member preferences, so they live in the `user:` namespace of the space
 // preference store and are stored against the member's own `userId`. The keys
 // name the mute rather than the channel carrying it: email is what delivers a
 // notification today, not what the member asked to stop hearing about.
-const DOCUMENT_MUTED_KEY_PREFIX = preferenceKey(
-  spacePreferenceNamespaces.user,
-  "document_muted:",
-);
-const SPACE_MUTED_KEY = preferenceKey(spacePreferenceNamespaces.user, "space_muted");
-
-function emailMutedKey(documentId?: string): string {
-  return documentId ? `${DOCUMENT_MUTED_KEY_PREFIX}${documentId}` : SPACE_MUTED_KEY;
-}
 
 /**
  * A document-level preference overrides the space-wide default when set;
@@ -28,28 +15,7 @@ export async function isEmailMuted(
   userId: string,
   documentId?: string,
 ): Promise<boolean> {
-  if (documentId) {
-    const documentRow = await one(
-      s.db
-        .select({ value: preference.value })
-        .from(preference)
-        .where(
-          and(
-            eq(preference.key, emailMutedKey(documentId)),
-            eq(preference.userId, userId),
-          ),
-        ),
-    );
-    if (documentRow) return documentRow.value === "true";
-  }
-
-  const spaceRow = await one(
-    s.db
-      .select({ value: preference.value })
-      .from(preference)
-      .where(and(eq(preference.key, emailMutedKey()), eq(preference.userId, userId))),
-  );
-  return spaceRow?.value === "true";
+  return invoke<boolean>(s, "email.isMuted", { userId, documentId });
 }
 
 export async function getEmailMutedUserIds(
@@ -59,39 +25,11 @@ export async function getEmailMutedUserIds(
 ): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
 
-  const spaceRows = await many(
-    s.db
-      .select({ userId: preference.userId, value: preference.value })
-      .from(preference)
-      .where(
-        and(eq(preference.key, emailMutedKey()), inArray(preference.userId, userIds)),
-      ),
-  );
-  const resolved = new Map<string, boolean>();
-  for (const { userId, value } of spaceRows) {
-    if (userId) resolved.set(userId, value === "true");
-  }
-
-  if (documentId) {
-    const documentRows = await many(
-      s.db
-        .select({ userId: preference.userId, value: preference.value })
-        .from(preference)
-        .where(
-          and(
-            eq(preference.key, emailMutedKey(documentId)),
-            inArray(preference.userId, userIds),
-          ),
-        ),
-    );
-    for (const { userId, value } of documentRows) {
-      if (userId) resolved.set(userId, value === "true");
-    }
-  }
-
-  return new Set(
-    [...resolved.entries()].filter(([, muted]) => muted).map(([userId]) => userId),
-  );
+  const muted = await invoke<string[]>(s, "email.mutedUserIds", {
+    userIds,
+    documentId,
+  });
+  return new Set(muted);
 }
 
 export async function setEmailMuted(
@@ -100,37 +38,12 @@ export async function setEmailMuted(
   muted: boolean,
   documentId?: string,
 ): Promise<void> {
-  const key = emailMutedKey(documentId);
-
-  const existing = await one(
-    s.db
-      .select({ id: preference.id })
-      .from(preference)
-      .where(and(eq(preference.key, key), eq(preference.userId, userId))),
-  );
-  const now = new Date();
-
-  if (existing) {
-    await s.db
-      .update(preference)
-      .set({ value: muted ? "true" : "false", updatedAt: now })
-      .where(eq(preference.id, existing.id));
-    return;
-  }
-
-  await s.db.insert(preference).values({
-    id: createId("preference"),
-    key,
-    value: muted ? "true" : "false",
-    userId,
-    createdAt: now,
-    updatedAt: now,
-  });
+  await invoke(s, "email.setMuted", { userId, muted, documentId });
 }
 
 export async function deleteDocumentEmailPreferences(
   s: SpaceStore,
   documentId: string,
 ): Promise<void> {
-  await s.db.delete(preference).where(eq(preference.key, emailMutedKey(documentId)));
+  await invoke(s, "email.deleteDocumentPreferences", { documentId });
 }

@@ -26,6 +26,16 @@ fn writer_of(key: &str, user_id: Option<&str>) -> Result<String> {
     }
 }
 
+pub async fn trigger_keys(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
+    s.db
+        .query_all(
+            "SELECT key FROM property WHERE document_id = ? AND type = ?",
+            params![document_id, TRIGGER_PROPERTY_TYPE],
+            |r| r.string(0),
+        )
+        .await
+}
+
 pub async fn validate_trigger_writes(
     s: &SpaceStore,
     document_id: Option<&str>,

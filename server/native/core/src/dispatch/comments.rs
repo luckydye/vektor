@@ -35,7 +35,36 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 )
                 .await?,
         )?,
-        "comments.archive" => serde_json::json!(comments().archive(args.str("id")?).await?),
+        "comments.archive" => {
+            comments().archive(args.str("id")?).await?;
+            Value::Null
+        }
+        "comments.updateReferences" => {
+            vektor_core::documents::comments::update_comment_references(
+                space.store(),
+                &args.strings("ids")?,
+                args.str("reference")?,
+            )
+            .await?;
+            Value::Null
+        }
+        "comments.archiveMany" => {
+            vektor_core::documents::comments::archive_comments(
+                space.store(),
+                &args.strings("ids")?,
+            )
+            .await?;
+            Value::Null
+        }
+        "comments.threadParticipants" => to_value(
+            vektor_core::documents::comments::list_thread_participant_ids(
+                space.store(),
+                args.str("documentId")?,
+                args.opt_str("reference"),
+                args.opt_str("parentId"),
+            )
+            .await?,
+        )?,
         _ => return Ok(None),
     };
     Ok(Some(value))

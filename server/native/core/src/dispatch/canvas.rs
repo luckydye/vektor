@@ -1,5 +1,6 @@
 use serde_json::Value;
 
+use vektor_core::canvas::snapshot as canvas_snapshot;
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
@@ -9,6 +10,17 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
     let canvas = || space.canvas();
     let value = match method {
         "canvas.snapshot" => canvas().snapshot(args.str("documentId")?).await?,
+        "canvas.baseSnapshot" => {
+            canvas_snapshot::read_base_snapshot(space.store(), args.str("baseKey")?).await?
+        }
+        "canvas.storeContent" => to_value(
+            canvas_snapshot::store_canvas_content(
+                space.store(),
+                args.str("documentId")?,
+                args.str("content")?,
+            )
+            .await?,
+        )?,
         "canvas.setSnapshot" => to_value(
             canvas()
                 .set_snapshot(

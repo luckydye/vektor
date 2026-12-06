@@ -11,13 +11,8 @@ import {
   objectToItem,
   objectType,
 } from "#canvas/document/format/object.ts";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { writeBaseFromSnapshot } from "./canvasBase.ts";
-import {
-  canvasWorkingSet,
-  readAllCanvasObjects,
-  readBaseObjects,
-} from "./canvasStore.ts";
 import type { StoredDocumentContent } from "./documentContent.ts";
 
 export interface CanvasSnapshot {
@@ -44,9 +39,7 @@ export async function readCanvasSnapshot(
   s: SpaceStore,
   documentId: string,
 ): Promise<CanvasSnapshot> {
-  return objectsToSnapshot(
-    await readAllCanvasObjects(await canvasWorkingSet(s, documentId)),
-  );
+  return invoke<CanvasSnapshot>(s, "canvas.snapshot", { documentId });
 }
 
 /** A revision's canvas: its base alone. */
@@ -54,7 +47,7 @@ export async function readBaseSnapshot(
   s: SpaceStore,
   baseKey: string,
 ): Promise<CanvasSnapshot> {
-  return objectsToSnapshot(await readBaseObjects(s, baseKey));
+  return invoke<CanvasSnapshot>(s, "canvas.baseSnapshot", { baseKey });
 }
 
 export function parseCanvasSnapshot(content: string): {
@@ -75,6 +68,8 @@ export async function storeCanvasContent(
   documentId: string,
   content: string,
 ): Promise<StoredDocumentContent> {
-  const base = await writeBaseFromSnapshot(s, documentId, parseCanvasSnapshot(content));
-  return { documentId, content, contentKey: base.key };
+  return invoke<StoredDocumentContent>(s, "canvas.storeContent", {
+    documentId,
+    content,
+  });
 }

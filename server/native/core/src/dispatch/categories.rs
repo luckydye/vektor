@@ -34,6 +34,22 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Some(category) => to_value(category)?,
             None => Value::Null,
         },
+        "categories.getBySlug" => match vektor_core::documents::categories::get_category_by_slug(
+            space.store(),
+            args.str("slug")?,
+        )
+        .await?
+        {
+            Some(category) => to_value(category)?,
+            None => Value::Null,
+        },
+        "categories.reorder" => serde_json::json!(
+            vektor_core::documents::categories::reorder_categories(
+                space.store(),
+                &args.strings("categoryIds")?,
+            )
+            .await?
+        ),
         "categories.delete" => serde_json::json!(categories().delete(args.str("id")?).await?),
         _ => return Ok(None),
     };

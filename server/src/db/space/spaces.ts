@@ -9,6 +9,7 @@ import {
   listUserPermissions,
 } from "#acl/store.ts";
 import { config } from "#config";
+import { createCoreSpace, invoke } from "#core/client.ts";
 import {
   deletionTime,
   disableSpaceDatabase,
@@ -127,72 +128,55 @@ export async function createSpace(
   slug = await resolveSpaceSlug(platform, slug);
 
   const allocation = await platform.spaceDatabase.allocate(id);
-  let store: SpaceStore;
-  const defaultPreferences = {
-    brandColor: "#1e293b",
-    [spacePreferenceKeys.workflowCreationEnabled]: "false",
-    [spacePreferenceKeys.repositoryCreationEnabled]: "false",
-    ...preferences,
-  };
 
   try {
+    // TS still owns migrations: open the allocated database once so the
+    // current schema exists before the core writes its first rows.
     await createAllocatedSpaceDb(platform, id);
-    store = await openSpaceStore(platform, id);
-    await store.tx(async (tx) => {
-      await tx.db.insert(spaceMetadata).values({
-        id,
-        name,
-        slug,
-        createdBy,
-        createdAt: now,
-        updatedAt: now,
-      });
+    const location = await platform.spaceDatabase.coreLocation?.(id);
+    if (!location) {
+      throw new Error(`Space ${id} has no database location`);
+    }
 
-      for (const [key, value] of Object.entries(defaultPreferences)) {
-        await tx.db.insert(preference).values({
-          id: createId("preference"),
-          key,
-          value,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
+    const targetName = await resolveGranteeName(platform, createdBy);
+    const space = await createCoreSpace({
+      spaceId: id,
+      name,
+      slug,
+      location,
+      actor: { userId: createdBy },
+      creatorName: targetName,
+      preferences,
     });
 
     await upsertSpaceIndex(
       platform,
-      { id, name, slug, createdBy, createdAt: now, updatedAt: now },
+      {
+        id,
+        name: space.name,
+        slug: space.slug,
+        createdBy,
+        createdAt: now,
+        updatedAt: now,
+      },
       allocation.id,
       id,
     );
+
+    return {
+      id,
+      name: space.name,
+      slug: space.slug,
+      createdBy,
+      preferences: space.preferences,
+      createdAt: new Date(space.createdAt * 1000),
+      updatedAt: new Date(space.updatedAt * 1000),
+    };
   } catch (error) {
     closeSpaceDb(platform, id);
     await disableSpaceDatabase(platform, allocation.id, id);
     throw isSlugUniqueViolation(error) ? new SpaceSlugTakenError(slug) : error;
   }
-
-  // Reuse the allocated space's store for the initial owner grant.
-  const targetName = await resolveGranteeName(platform, createdBy);
-  await store.tx((tx) =>
-    grantPermission(
-      tx,
-      ResourceType.SPACE,
-      id,
-      { userId: createdBy, targetName },
-      Permission.OWNER,
-      createdBy,
-    ),
-  );
-
-  return {
-    id,
-    name,
-    slug,
-    createdBy: createdBy,
-    preferences: defaultPreferences,
-    createdAt: now,
-    updatedAt: now,
-  };
 }
 
 export async function getSpace(platform: Platform, id: string): Promise<Space | null> {
@@ -203,55 +187,36 @@ export async function getSpace(platform: Platform, id: string): Promise<Space | 
 
 /** The space's own metadata and preferences, for a space already known to be indexed. */
 async function readSpace(store: SpaceStore): Promise<Space | null> {
-  const { platform, spaceId: id, db: spaceDb } = store;
+  const { platform, spaceId: id } = store;
+  const row = await invoke<{
+    id: string;
+    name: string;
+    slug: string;
+    createdBy: string;
+    preferences: Record<string, string>;
+    createdAt: number;
+    updatedAt: number;
+  } | null>(store, "spaces.read");
 
-  const result = await one(
-    spaceDb.select().from(spaceMetadata).where(eq(spaceMetadata.id, id)),
-  );
+  if (!row) return null;
 
-  if (!result) {
-    return null;
+  // Legacy spaces predate the defaults; the core reads what is stored, and a
+  // read still fills in the brand colour the sidebar expects.
+  const preferences = { ...row.preferences };
+  if (!("brandColor" in preferences)) {
+    preferences.brandColor = "#1e293b";
+    await invoke(store, "preferences.set", { key: "brandColor", value: "#1e293b" });
   }
-
-  // Load preferences
-  const prefs = await many(
-    spaceDb.select().from(preference).where(isNull(preference.userId)),
-  );
-
-  // Collected in a `Map`: preference keys are user-supplied, and
-  // `preferences["__proto__"] = value` on an object literal is a silent no-op for
-  // a string value, so a stored `__proto__` preference could never be read back
-  // — and, being invisible, made the emptiness check below insert a default
-  // brandColor row on what is supposed to be a read. `Object.fromEntries` defines
-  // own keys, so every stored preference round-trips.
-  const preferenceEntries = new Map(prefs.map((pref) => [pref.key, pref.value]));
-
-  // Set default preferences if none exist
-  if (preferenceEntries.size === 0) {
-    const now = new Date();
-    await spaceDb.insert(preference).values({
-      id: createId("preference"),
-      key: "brandColor",
-      value: "#1e293b",
-      createdAt: now,
-      updatedAt: now,
-    });
-    preferenceEntries.set("brandColor", "#1e293b");
-  }
-
-  const preferences: Record<string, string> = Object.fromEntries(preferenceEntries);
-
-  const memberCount = await countSpaceMembers(platform, id);
 
   return {
-    id: result.id,
-    name: result.name,
-    slug: result.slug,
-    createdBy: result.createdBy,
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    createdBy: row.createdBy,
     preferences,
-    createdAt: new Date(result.createdAt),
-    updatedAt: new Date(result.updatedAt),
-    memberCount,
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+    memberCount: await countSpaceMembers(platform, id),
   };
 }
 
@@ -473,56 +438,36 @@ export async function updateSpace(
   // The index is written before the space's transaction, so a taken slug fails
   // before the space changes, and it is restored if that transaction then fails.
   await writeIndexedSpaceMetadata(store.platform, id, { name, slug, updatedAt: now });
-  const updatedPreferences = new Map(Object.entries(existing.preferences));
-  await store
-    .tx(async (tx) => {
-      await tx.db
-        .update(spaceMetadata)
-        .set({ name, slug, updatedAt: now })
-        .where(eq(spaceMetadata.id, id));
-
-      if (preferences) {
-        for (const [key, value] of Object.entries(preferences)) {
-          const existingPref = await one(
-            tx.db
-              .select()
-              .from(preference)
-              .where(and(eq(preference.key, key), isNull(preference.userId))),
-          );
-
-          if (existingPref) {
-            await tx.db
-              .update(preference)
-              .set({ value, updatedAt: now })
-              .where(eq(preference.id, existingPref.id));
-          } else {
-            await tx.db.insert(preference).values({
-              id: createId("preference"),
-              key,
-              value,
-              createdAt: now,
-              updatedAt: now,
-            });
-          }
-          updatedPreferences.set(key, value);
-        }
-      }
-    })
-    .catch(async (error) => {
-      await updateIndexedSpaceMetadata(store.platform, id, {
-        name: existing.name,
-        slug: existing.slug,
-        updatedAt: existing.updatedAt,
-      });
-      throw error;
+  let updated: { name: string; slug: string; preferences: Record<string, string> } | null;
+  try {
+    updated = await invoke<{
+      name: string;
+      slug: string;
+      preferences: Record<string, string>;
+    } | null>(store, "spaces.update", { name, slug, preferences });
+  } catch (error) {
+    await updateIndexedSpaceMetadata(store.platform, id, {
+      name: existing.name,
+      slug: existing.slug,
+      updatedAt: existing.updatedAt,
     });
+    throw error;
+  }
+  if (!updated) {
+    await updateIndexedSpaceMetadata(store.platform, id, {
+      name: existing.name,
+      slug: existing.slug,
+      updatedAt: existing.updatedAt,
+    });
+    return null;
+  }
 
   return {
     id,
-    name,
-    slug,
+    name: updated.name,
+    slug: updated.slug,
     createdBy: existing.createdBy,
-    preferences: Object.fromEntries(updatedPreferences),
+    preferences: { ...existing.preferences, ...updated.preferences },
     createdAt: existing.createdAt,
     updatedAt: now,
     // Carried over: the client caches spaces by id, so a response without it
