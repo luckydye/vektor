@@ -112,5 +112,3 @@ export function createImageProcessing(options: {
     },
   };
 }
-
-export type CanvasImageProcessing = ReturnType<typeof createImageProcessing>;

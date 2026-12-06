@@ -176,12 +176,6 @@ export function parseQueryInt(
   return value;
 }
 
-export interface PaginatedResult<T> {
-  data: T[];
-  limit: number;
-  nextCursor: string | null;
-}
-
 export function parsePaginationParams(
   searchParams: URLSearchParams,
   options: { defaultLimit?: number; maxLimit?: number } = {},

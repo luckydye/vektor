@@ -35,8 +35,6 @@ export function slugify(text: string) {
     .replace(/^-+|-+$/g, "");
 }
 
-export const reservedDocumentSlugs: readonly string[] = ["new"];
-
 export const reservedSpaceSlugs: readonly string[] = [
   "404",
   "desktop-login",

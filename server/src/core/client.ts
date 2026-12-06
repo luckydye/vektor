@@ -89,21 +89,6 @@ function encodeValue(value: unknown): unknown {
   return value;
 }
 
-function reviveTimestamps(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(reviveTimestamps);
-  if (value === null || typeof value !== "object") return value;
-
-  const out: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    const revived = reviveTimestamps(entry);
-    out[key] =
-      /At$/.test(key) && typeof revived === "number" && revived > 0
-        ? new Date(revived < 1e11 ? revived * 1000 : revived)
-        : revived;
-  }
-  return out;
-}
-
 interface CoreCreatedSpace {
   id: string;
   name: string;

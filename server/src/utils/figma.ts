@@ -6,17 +6,6 @@ interface FigmaMeta {
   selectedNodeData: string;
 }
 
-export interface FigmaNode {
-  type: string;
-  name: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  fill?: string;
-  text?: string;
-}
-
 const int32 = new Int32Array(1);
 const float32 = new Float32Array(int32.buffer);
 

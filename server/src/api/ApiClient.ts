@@ -123,15 +123,6 @@ export interface DocumentWithProperties extends Document {
   locked?: boolean;
 }
 
-export interface DocumentMember {
-  documentId: string;
-  userId: string;
-  role: string;
-  grantedAt: Date | string;
-  grantedBy: string;
-  user?: User;
-}
-
 interface DocumentContributor {
   userId: string;
   name: string;

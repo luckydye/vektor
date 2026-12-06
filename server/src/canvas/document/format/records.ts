@@ -314,19 +314,6 @@ export function recordPayload(record: Uint8Array): Uint8Array {
   return reader.bytesField();
 }
 
-interface RawRecord {
-  kind: number;
-  payload: Uint8Array;
-}
-
-export function* readRecords(bytes: Uint8Array): Generator<RawRecord> {
-  const reader = new ByteReader(bytes);
-  while (!reader.done) {
-    const kind = reader.u8();
-    yield { kind, payload: reader.bytesField() };
-  }
-}
-
 function writeValue(writer: ByteWriter, value: PropertyValue): void {
   if (value === null) writer.u8(ValueTag.null);
   else if (value === false) writer.u8(ValueTag.false);
