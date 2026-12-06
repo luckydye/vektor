@@ -8,7 +8,6 @@ import { filterReadableResources, listAccessibleResources } from "#acl/store.ts"
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { decodeSeekCursor, encodeSeekCursor } from "#db/cursor.ts";
-import { document } from "#db/schema/space.ts";
 import {
   assertWritableDocumentPropertyKey,
   type DocumentProperties,
@@ -132,27 +131,6 @@ export async function createDocument(
 
 /** Document fields excluding its content. */
 export type DocumentMeta = Omit<DocumentWithProperties, "content">;
-
-/** The columns every metadata read selects: everything but the content and the search index. */
-export const documentMetaColumns = {
-  id: document.id,
-  slug: document.slug,
-  type: document.type,
-  currentRev: document.currentRev,
-  publishedRev: document.publishedRev,
-  changeSeq: document.changeSeq,
-  parentId: document.parentId,
-  createdAt: document.createdAt,
-  updatedAt: document.updatedAt,
-  createdBy: document.createdBy,
-  readonly: document.readonly,
-  archived: document.archived,
-};
-
-export type DocumentMetaRow = Pick<
-  typeof document.$inferSelect,
-  keyof typeof documentMetaColumns
->;
 
 type CoreDocumentMeta = Omit<DocumentMeta, "createdAt" | "updatedAt"> & {
   createdAt: number;
@@ -503,27 +481,6 @@ export async function listPinnedDocuments(
     readable,
   });
   return docs.map(toDocumentMeta);
-}
-
-/**
- * Cache for mention counts
- * Key format: `${documentId}:${publishedRev}:${userEmail}`
- */
-const mentionCountCache = new Map<string, number>();
-
-/**
- * Invalidate mention count cache for a specific document
- */
-export function invalidateMentionCache(documentId: string) {
-  const keysToDelete: string[] = [];
-  for (const key of mentionCountCache.keys()) {
-    if (key.startsWith(`${documentId}:`)) {
-      keysToDelete.push(key);
-    }
-  }
-  for (const key of keysToDelete) {
-    mentionCountCache.delete(key);
-  }
 }
 
 /**

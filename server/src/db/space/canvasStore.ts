@@ -846,23 +846,6 @@ export async function readAllCanvasObjects(
   return objects;
 }
 
-/** Every object of a base alone, as a revision holds it; segments never apply. */
-export async function readBaseObjects(
-  s: SpaceStore,
-  key: string,
-): Promise<CanvasObject[]> {
-  const base = await readCanvasBase(s, key);
-  const objects: CanvasObject[] = [];
-  const offsets = base.tree.offsets;
-  if (offsets.length === 0) return objects;
-  for await (const record of blobRecords(s, key, offsets[0], base.size)) {
-    objects.push(
-      mergeRecords(decodeObjectSummary(record.payload).id, [record.bytes]).object,
-    );
-  }
-  return objects;
-}
-
 /** Runs `work` after every compaction already queued, never two at once. */
 function compactionStep<T>(ws: CanvasWorkingSet, work: () => Promise<T>): Promise<T> {
   const run = ws.compacting.then(work);
@@ -882,13 +865,6 @@ export function compactCanvas(ws: CanvasWorkingSet): Promise<void> {
       await rewriteBase(ws);
     }
   });
-}
-
-/** Flushes and rewrites the base so it covers every broadcast op; returns its key. */
-export async function canvasRevisionBase(ws: CanvasWorkingSet): Promise<string> {
-  await flushCanvas(ws);
-  await compactionStep(ws, () => rewriteBase(ws));
-  return ws.base.key;
 }
 
 function hilbertOrder<T extends { id: string; bbox: BBox }>(

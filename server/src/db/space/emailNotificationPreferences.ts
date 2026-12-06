@@ -40,10 +40,3 @@ export async function setEmailMuted(
 ): Promise<void> {
   await invoke(s, "email.setMuted", { userId, muted, documentId });
 }
-
-export async function deleteDocumentEmailPreferences(
-  s: SpaceStore,
-  documentId: string,
-): Promise<void> {
-  await invoke(s, "email.deleteDocumentPreferences", { documentId });
-}

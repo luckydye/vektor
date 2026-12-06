@@ -1,6 +1,5 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { deletePrefix } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
 import { isCanvasBaseKey } from "./canvasBase.ts";
 import { readCanvasSnapshot } from "./canvasSnapshot.ts";
@@ -10,21 +9,6 @@ export interface StoredDocumentContent {
   documentId: string;
   content: string;
   contentKey: string | null;
-}
-
-/** The row's `content` and `content_key` columns for `stored`. */
-export function contentColumns(stored: StoredDocumentContent): {
-  content: string;
-  contentKey: string | null;
-} {
-  return {
-    content: stored.contentKey === null ? stored.content : "",
-    contentKey: stored.contentKey,
-  };
-}
-
-function documentContentPrefix(documentId: string): string {
-  return `documents/${documentId}/`;
 }
 
 /**
@@ -71,12 +55,4 @@ export function deleteSpilledContent(s: SpaceStore, contentKey: string): Promise
       contentKey,
     });
   });
-}
-
-/** Remove every spilled content blob of a document whose row is gone, including ones a failed write left behind. */
-export async function deleteDocumentContents(
-  s: SpaceStore,
-  documentId: string,
-): Promise<void> {
-  await deletePrefix(s.platform.blobStore, s.spaceId, documentContentPrefix(documentId));
 }

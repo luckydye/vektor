@@ -50,14 +50,6 @@ function toRevisionMetadata(row: CoreRevisionMetadata): Omit<Revision, "snapshot
   return { ...row, createdAt: new Date(row.createdAt * 1000) };
 }
 
-/** Remove the spilled snapshots of a document whose rows are gone. */
-export async function deleteRevisionSnapshots(
-  s: SpaceStore,
-  documentId: string,
-): Promise<void> {
-  await invoke(s, "revisions.deleteSnapshots", { documentId });
-}
-
 /** Returns when the most recent revision was created without loading its snapshot. */
 export async function getLatestRevisionCreatedAt(
   s: SpaceStore,

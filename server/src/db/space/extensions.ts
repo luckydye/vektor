@@ -11,7 +11,6 @@ import {
   type JobIOField,
 } from "#extensions/manifest.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
-import { appLogger } from "#observability/logger.ts";
 
 export type {
   ExtensionManifest,
@@ -176,22 +175,6 @@ export async function setExtensionEnabled(
     enabled,
   });
   return updated ? toExtension(updated) : null;
-}
-
-export function safeExtractManifest(
-  zipBuffer: Buffer,
-  extensionIdForLog?: string,
-): { manifest: ExtensionManifest | null; error?: string } {
-  try {
-    return { manifest: extractManifest(zipBuffer) };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Invalid extension package";
-    appLogger.warn(
-      `Skipping invalid extension manifest${extensionIdForLog ? ` for '${extensionIdForLog}'` : ""}`,
-      { error: err },
-    );
-    return { manifest: null, error: message };
-  }
 }
 
 export async function deleteExtension(

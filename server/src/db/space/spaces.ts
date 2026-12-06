@@ -30,7 +30,6 @@ import { getUserPreferences } from "#db/space/userPreferences.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";
-import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 
 /** Default retention for a deleted space, in days. */
 const DEFAULT_SPACE_RETENTION_DAYS = 30;
@@ -222,10 +221,6 @@ export async function getSpaceBySlug(
     (await getIndexedSpaceBySlug(platform, slug)) ??
     (await getIndexedSpace(platform, slug));
   return indexed ? readSpace(await openSpaceStore(platform, indexed.spaceId)) : null;
-}
-
-export async function listAllSpaces(platform: Platform): Promise<Space[]> {
-  return await readIndexedSpaces(platform, readSpace);
 }
 
 /**

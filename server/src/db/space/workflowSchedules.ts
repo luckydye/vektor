@@ -2,19 +2,8 @@ import { parseCronExpression } from "cron-schedule";
 import { invoke } from "#core/client.ts";
 import { type SpaceStore, wakeSpaceAfterCommit } from "#db/client/store.ts";
 import type { WorkflowSchedule } from "#db/schema/space.ts";
-import { InvalidDocumentPropertyPatchError } from "#documents/properties.ts";
 
 export type { WorkflowSchedule };
-
-/** A resolved property trigger; the scheduler never reads its definition. */
-export interface PropertyWorkflowSchedule {
-  propertyKey: string;
-  workflowId: string;
-  runAt: Date | null;
-  /** Only an explicit trigger write changes its execution identity. */
-  triggerWritten: boolean;
-  changed: boolean;
-}
 
 type CoreWorkflowSchedule = Omit<
   WorkflowSchedule,
@@ -45,52 +34,6 @@ function toDocumentSchedule(row: CoreWorkflowSchedule): WorkflowDocumentSchedule
     throw new Error("Workflow schedule lost its workflow document");
   }
   return { ...schedule, documentId: schedule.documentId };
-}
-
-function invalidPropertyTrigger(error: unknown): never {
-  const message = error instanceof Error ? error.message : String(error);
-  const stripped = message.replace(/^invalid: /, "");
-  if (stripped.includes("needs a user to run its workflow as")) {
-    throw new InvalidDocumentPropertyPatchError(stripped);
-  }
-  throw error;
-}
-
-/**
- * Reconcile a document's complete set of property-owned schedules. The caller
- * supplies the transaction that writes the properties, so both commit together.
- */
-export async function syncPropertyWorkflowSchedules(
-  s: SpaceStore,
-  sourceDocumentId: string,
-  desired: PropertyWorkflowSchedule[],
-  userId: string | undefined,
-): Promise<void> {
-  try {
-    await invoke(
-      s,
-      "schedules.syncProperty",
-      { sourceDocumentId, desired },
-      userId ? { userId } : undefined,
-    );
-  } catch (error) {
-    invalidPropertyTrigger(error);
-  }
-  wakeSpaceAfterCommit(s);
-}
-
-/** Move a schedule's source without changing its due time or consumed state. */
-export async function renamePropertyWorkflowSchedule(
-  s: SpaceStore,
-  sourceDocumentId: string,
-  from: string,
-  to: string,
-): Promise<void> {
-  await invoke(s, "schedules.renameProperty", {
-    sourceDocumentId,
-    from,
-    to,
-  });
 }
 
 /**

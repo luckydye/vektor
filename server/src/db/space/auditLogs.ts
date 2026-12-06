@@ -2,7 +2,6 @@ import type { Attribution } from "#acl/apps.ts";
 import { currentAttribution } from "#acl/attribution.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { decodeSeekCursor, encodeSeekCursor } from "#db/cursor.ts";
 import type { AuditLog } from "#db/schema/space.ts";
 
 /**
@@ -26,13 +25,6 @@ export type AuditEvent =
   | "unlock"
   | "property_update"
   | "property_delete";
-
-export const DOCUMENT_CONTRIBUTION_AUDIT_EVENTS: AuditEvent[] = [
-  "create",
-  "save",
-  "restore",
-  "publish",
-];
 
 /**
  * Optional details attached to an audit log entry. Which fields are populated
@@ -109,19 +101,6 @@ export async function createAuditLog(
     },
   );
   return toAuditLog(created);
-}
-
-// Cursor encodes the (createdAt, id) position of the last returned row.
-export function encodeAuditCursor(createdAt: Date, id: number): string {
-  return encodeSeekCursor(createdAt.getTime(), id);
-}
-
-export function decodeAuditCursor(
-  cursor: string,
-): { createdAt: Date; id: number } | null {
-  const pos = decodeSeekCursor(cursor, "number");
-  if (!pos) return null;
-  return { createdAt: new Date(pos.t), id: pos.id as number };
 }
 
 export async function getAuditLogsForDocument(

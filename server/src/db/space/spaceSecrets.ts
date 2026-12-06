@@ -14,15 +14,6 @@ export type SpaceSecretMetadata = {
 
 const SPACE_SECRET_NAMESPACE_SEPARATOR = ":";
 
-export const spaceSecretNamespaces = {
-  secrets: "secrets",
-} as const;
-
-/** A key owned by application code rather than the user-facing secret store. */
-export function spaceSecretKey(namespace: string, name: string): string {
-  return `${namespace}${SPACE_SECRET_NAMESPACE_SEPARATOR}${name}`;
-}
-
 /**
  * Namespaced secrets are application-owned and must never be addressable through
  * the generic secrets API. Double-underscore names were the old internal-secret

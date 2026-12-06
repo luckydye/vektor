@@ -33,12 +33,6 @@ export interface PropertyRangeFilter {
 
 export type PropertyFilter = PropertyValueFilter | PropertyRangeFilter;
 
-export function isPropertyRangeFilter(
-  filter: PropertyFilter,
-): filter is PropertyRangeFilter {
-  return !("value" in filter);
-}
-
 const FILTER_DATE_PATTERN =
   /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
@@ -50,35 +44,6 @@ export function parseFilterDate(value: string): number | null {
 }
 
 export type FileRow = typeof fileTable.$inferSelect;
-
-/** The file columns a document listing needs; `extractedText` is not one. */
-export type FileDocumentRow = Pick<
-  FileRow,
-  "path" | "documentId" | "originalName" | "mimeType" | "size" | "url" | "updatedAt"
->;
-
-export function fileRowToDocument(f: FileDocumentRow): DocumentMeta {
-  return {
-    id: f.path,
-    slug: f.path,
-    type: "file",
-    currentRev: 0,
-    publishedRev: null,
-    changeSeq: 0,
-    properties: {
-      ...(f.originalName ? { title: f.originalName } : {}),
-      ...(f.mimeType ? { mimeType: f.mimeType } : {}),
-    },
-    createdAt: f.updatedAt ?? new Date(0),
-    updatedAt: f.updatedAt ?? new Date(0),
-    createdBy: "",
-    parentId: null,
-    readonly: true,
-    archived: false,
-    fileUrl: f.url ?? undefined,
-    fileSize: f.size ?? undefined,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Search index rows
@@ -177,26 +142,6 @@ export async function readStaleIndexDocumentIds(
   return invoke<string[]>(s, "search.readStaleIndexDocumentIds", {
     embeddingModel,
   });
-}
-
-// ---------------------------------------------------------------------------
-// Search
-// ---------------------------------------------------------------------------
-
-// Cursor encodes the index into the deterministically-ordered in-memory
-// result set (relevance-ranked, then filtered) of the last returned result.
-export function encodeSearchCursor(index: number): string {
-  return Buffer.from(JSON.stringify({ i: index })).toString("base64url");
-}
-
-export function decodeSearchCursor(cursor: string): { index: number } | null {
-  try {
-    const { i } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (typeof i !== "number") return null;
-    return { index: i };
-  } catch {
-    return null;
-  }
 }
 
 export interface SearchDocumentsOptions {
