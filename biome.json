@@ -94,6 +94,46 @@
     },
     {
       "includes": [
+        "server/src/agent/**",
+        "server/src/api/**",
+        "server/src/cli/**",
+        "server/src/components/**",
+        "server/src/editor/**",
+        "server/src/extensions/**",
+        "server/src/integrations/**",
+        "server/src/notifications/**",
+        "server/src/realtime/**",
+        "server/src/runners/**",
+        "server/src/web/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../**"
+                    ],
+                    "message": "Relative parent imports (\"../\") are not allowed. Use an alias or an absolute/root-relative import instead."
+                  },
+                  {
+                    "group": [
+                      "#db/schema/space.ts"
+                    ],
+                    "message": "Space tables are the data layer's (db/space, acl/store, series, jobs/runStore): call its functions, the seam vektor-core plugs into."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
         "server/src/assets/icons/**/*.svg"
       ],
       "linter": {

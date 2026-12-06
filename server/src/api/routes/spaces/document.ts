@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import {
   authenticateDocumentAccess,
   authenticateJobTokenOrSpaceRole,
@@ -31,9 +30,7 @@ import {
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
-import { one } from "#db/client/query.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import { document as documentTable } from "#db/schema/space.ts";
 import { createAuditLog } from "#db/space/auditLogs.ts";
 import { touchDocument } from "#db/space/changeSeq.ts";
 import { storeDocumentContent } from "#db/space/documentContent.ts";
@@ -183,12 +180,7 @@ async function handlePublishedRevisionPatch(
   const { spaceId } = store;
   const revToPublish = publishedRev === null ? null : publishedRev;
 
-  const existing = await one(
-    store.db
-      .select({ publishedRev: documentTable.publishedRev, type: documentTable.type })
-      .from(documentTable)
-      .where(eq(documentTable.id, documentId)),
-  );
+  const existing = await getDocument(store, documentId);
   if (existing?.publishedRev === revToPublish) {
     return { ok: true, next: expected };
   }

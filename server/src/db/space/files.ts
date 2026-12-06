@@ -5,12 +5,12 @@
  * was uploaded to, and that document decides who may read it.
  */
 
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { type AclViewer, ResourceType } from "#acl/permissions.ts";
 import { filterReadableResources } from "#acl/store.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { many, one } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { file as fileTable } from "#db/schema/space.ts";
 import { uploadKeyFromUrl } from "#files/uploads.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -96,6 +96,51 @@ export async function getFileIndexEntries(
     }
   }
   return byPath;
+}
+
+/** What an upload records about the bytes it stored under `path`. */
+export interface FileIndexWrite {
+  path: string;
+  documentId: string | null;
+  originalName: string;
+  mimeType: string | null;
+  size: number;
+  width: number | null;
+  height: number | null;
+  url: string;
+  extractedText: string | null;
+}
+
+/**
+ * Record an upload in the index. Keys are content hashes, so the same bytes
+ * uploaded again land on an existing row: everything is refreshed except the
+ * document, which the first claim keeps (see the `COALESCE`).
+ */
+export async function upsertFileIndexEntry(
+  store: SpaceStore,
+  entry: FileIndexWrite,
+): Promise<void> {
+  const { path, documentId, ...fields } = entry;
+  const updatedAt = new Date();
+  await store.db
+    .insert(fileTable)
+    .values({ path, documentId, ...fields, updatedAt })
+    .onConflictDoUpdate({
+      target: fileTable.path,
+      set: {
+        // That document's ACL is what serves the file, and a later upload must
+        // not be able to move an image out from under the document already
+        // showing it. Only an unclaimed row takes the new parent.
+        documentId: sql`COALESCE(${fileTable.documentId}, ${documentId})`,
+        ...fields,
+        updatedAt,
+      },
+    });
+}
+
+/** Drop the index row for `path`. The bytes and transform variants are the caller's. */
+export async function deleteFileIndexEntry(store: SpaceStore, path: string): Promise<void> {
+  await store.db.delete(fileTable).where(eq(fileTable.path, path));
 }
 
 /**

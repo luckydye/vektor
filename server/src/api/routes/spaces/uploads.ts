@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import {
   authenticateJobTokenOrSpaceRole,
   authenticateSpaceAccess,
@@ -14,8 +13,11 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import { file as fileTable } from "#db/schema/space.ts";
-import { filterAccessibleFiles, getFileIndexEntries } from "#db/space/files.ts";
+import {
+  filterAccessibleFiles,
+  getFileIndexEntries,
+  upsertFileIndexEntry,
+} from "#db/space/files.ts";
 import { extractFileTextFromBuffer } from "#files/extractText.ts";
 import {
   readImageDimensions,
@@ -201,41 +203,18 @@ export const POST: ApiRouteHandler = (context) =>
         ? readImageDimensions(stored)
         : await readStoredImageDimensions(storage, spaceId, key);
 
-      // Insert full metadata to file table for all uploads
       const store = await openSpaceStore(context.var.platform, spaceId);
-      await store.db
-        .insert(fileTable)
-        .values({
-          path: key,
-          documentId: documentId ?? null,
-          originalName,
-          mimeType: contentType ?? null,
-          size,
-          width: dimensions?.width ?? null,
-          height: dimensions?.height ?? null,
-          url,
-          updatedAt: new Date(),
-          extractedText,
-        })
-        .onConflictDoUpdate({
-          target: fileTable.path,
-          set: {
-            // Keys are content hashes, so uploading the same bytes again lands
-            // on someone else's row. The first document to claim it keeps it:
-            // that document's ACL is what serves the file, and a later upload
-            // must not be able to move an image out from under the document
-            // already showing it. Only an unclaimed row takes the new parent.
-            documentId: sql`COALESCE(${fileTable.documentId}, ${documentId ?? null})`,
-            originalName,
-            mimeType: contentType ?? null,
-            size,
-            width: dimensions?.width ?? null,
-            height: dimensions?.height ?? null,
-            url,
-            updatedAt: new Date(),
-            extractedText,
-          },
-        });
+      await upsertFileIndexEntry(store, {
+        path: key,
+        documentId: documentId ?? null,
+        originalName,
+        mimeType: contentType ?? null,
+        size,
+        width: dimensions?.width ?? null,
+        height: dimensions?.height ?? null,
+        url,
+        extractedText,
+      });
 
       if (documentId) {
         // Re-index the parent document (reads from file table, no FS scan)

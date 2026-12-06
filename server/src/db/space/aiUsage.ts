@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { ChatMessage } from "#api/provider/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
+import { createId } from "#db/ids.ts";
 import { aiWeeklyUsage, preference } from "#db/schema/space.ts";
 import { maxWeeklyAITokens } from "./aiConfig.ts";
 
@@ -63,6 +64,32 @@ export async function getAIUsage(store: SpaceStore) {
     .where(eq(aiWeeklyUsage.weekStart, week))
     .limit(1);
   return { weekStart: week, used: row?.tokens ?? 0, limit, maxLimit };
+}
+
+/** Store the space's weekly token budget. The caller checks it against {@link maxWeeklyAITokens}. */
+export async function setAIWeeklyTokenLimit(store: SpaceStore, limit: number): Promise<void> {
+  const now = new Date();
+  await store.tx(async (tx) => {
+    const [existing] = await tx.db
+      .select({ id: preference.id })
+      .from(preference)
+      .where(eq(preference.key, LIMIT_KEY))
+      .limit(1);
+    if (existing) {
+      await tx.db
+        .update(preference)
+        .set({ value: String(limit), updatedAt: now })
+        .where(eq(preference.id, existing.id));
+    } else {
+      await tx.db.insert(preference).values({
+        id: createId("preference"),
+        key: LIMIT_KEY,
+        value: String(limit),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  });
 }
 
 export async function reserveAITokens(

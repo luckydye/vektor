@@ -4,6 +4,8 @@ import { type SpaceStore, wakeSpaceAfterCommit } from "#db/client/store.ts";
 import { createId } from "#db/ids.ts";
 import { emailNotificationOutbox } from "#db/schema/space.ts";
 
+export type { EmailNotificationOutbox } from "#db/schema/space.ts";
+
 export type EmailNotificationKind =
   | "document_published"
   | "document_mention"

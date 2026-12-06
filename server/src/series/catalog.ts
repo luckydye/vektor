@@ -13,7 +13,9 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { SERIES_CLAIM_TTL_MS, SeriesInputError, seriesLimits } from "./limits.ts";
 
-export const seriesKinds = ["gps", "log", "metric"] as const;
+export type { SeriesRow };
+
+export const seriesKinds =["gps", "log", "metric"] as const;
 export type SeriesKind = (typeof seriesKinds)[number];
 
 export interface SeriesDeclaration {
