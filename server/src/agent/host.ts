@@ -1,5 +1,5 @@
 import type { AgentHost } from "#agent/core.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { reserveAITokens } from "#db/space/aiUsage.ts";
 import { getExtensionPackage } from "#db/space/extensions.ts";
 import { runJob } from "#jobs/scheduler.ts";
@@ -17,12 +17,12 @@ function textOutput(outputs: Record<string, unknown>, key: string): string {
 export function createAgentHost(platform: Platform): AgentHost {
   return {
     async reserveAITokens(spaceId, inputTokens) {
-      return reserveAITokens(await openSpaceStore(platform, spaceId), inputTokens);
+      return reserveAITokens({ platform: platform, spaceId: spaceId }, inputTokens);
     },
 
     async runIntegrationCommand({ command, spaceId, userId, args }) {
       const zipBuffer = await getExtensionPackage(
-        await openSpaceStore(platform, spaceId),
+        { platform: platform, spaceId: spaceId },
         command.extensionId,
       );
       if (!zipBuffer) {

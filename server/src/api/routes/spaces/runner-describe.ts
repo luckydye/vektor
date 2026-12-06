@@ -9,7 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   listSpaceRunnersWithSecrets,
   setSpaceRunnerDescription,
@@ -27,7 +27,7 @@ export const POST: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const runnerId = requireParam(context.var.params, "runnerId");
     const runner = (await listSpaceRunnersWithSecrets(store)).find(
       (r) => r.id === runnerId,

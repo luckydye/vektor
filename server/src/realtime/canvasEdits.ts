@@ -25,7 +25,7 @@ import {
   type PropertyGroup,
   type PropertyValue,
 } from "#canvas/document/format/records.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   canvasWorkingSet,
   readAllCanvasObjects,
@@ -46,7 +46,7 @@ export async function writeCanvasSnapshot(
   documentId: string,
   next: { shapes?: unknown; strokes?: unknown },
 ): Promise<string[]> {
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
   const ws = await canvasWorkingSet(store, documentId);
   const current = new Map(
     (await readAllCanvasObjects(ws))

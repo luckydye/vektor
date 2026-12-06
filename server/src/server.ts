@@ -20,7 +20,6 @@ import type { ApiBindings } from "./api/server/types.ts";
 import { config, isTrustProxyEnabled } from "./config.ts";
 import { listActiveSpaceIds } from "./db/auth/spaceIndex.ts";
 import { initializeDatabases } from "./db/client/db.ts";
-import { openSpaceStore } from "./db/client/store.ts";
 import { migrateCanvases } from "./db/space/canvasMigration.ts";
 import { restoreInterruptedChatTurns } from "./db/space/chatSessions.ts";
 import { purgeExpiredSpaces } from "./db/space/spaces.ts";
@@ -163,7 +162,7 @@ export async function startServer(platform: Platform): Promise<void> {
     interruptedTurns.set(
       spaceId,
       await restoreInterruptedChatTurns(
-        await openSpaceStore(platform, spaceId),
+        { platform: platform, spaceId: spaceId },
         RESUME_NOTE,
       ),
     );

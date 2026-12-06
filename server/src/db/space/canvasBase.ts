@@ -64,10 +64,6 @@ export function parseCanvasBlobKey(key: string): CanvasBlobName | null {
   return null;
 }
 
-export function isCanvasBaseKey(key: string | null): key is string {
-  return key !== null && parseCanvasBlobKey(key)?.kind === "base";
-}
-
 async function streamBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let length = 0;

@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { documentIsReadonlyById } from "#db/space/documents.ts";
 import { appLogger } from "#observability/logger.ts";
 import { tracedSync } from "#observability/trace.ts";
@@ -81,7 +81,7 @@ async function documentRoomAccess(
   if (asEditor === "held") {
     try {
       return (await documentIsReadonlyById(
-        await openSpaceStore(platform, spaceId),
+        { platform: platform, spaceId: spaceId },
         documentId,
       ))
         ? "view"

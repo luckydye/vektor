@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EmailNotificationOutbox } from "#db/schema/space.ts";
+import type { EmailNotificationOutbox } from "#db/space/rows.ts";
 import { renderNotificationEmail } from "#notifications/render.ts";
 import { generateColorPalette } from "#utils/color.ts";
 import { type HtmlNode, htmlToPlainText, parseHtml, SyntaxKind } from "#utils/html.ts";

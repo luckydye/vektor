@@ -12,7 +12,7 @@ import {
 } from "#api/http.ts";
 import { authorizeExtensionInstall } from "#api/routes/spaces/extensionAuth.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   createExtension,
   type ExtensionManifest,
@@ -36,7 +36,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const { extensions: allExtensions, errors: manifestErrors } =
       await listExtensionsWithErrors(store, { includeDisabled: true });
 
@@ -112,7 +112,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       const extensionId = manifest.id;
 
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
       const existing = await getExtension(store, extensionId, {
         includeDisabled: true,
       });

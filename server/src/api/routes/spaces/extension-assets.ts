@@ -7,7 +7,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { extractFile, getExtension, getExtensionPackage } from "#db/space/extensions.ts";
 import {
   cacheExtensionArchive,
@@ -37,7 +37,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const extension = await getExtension(store, extensionId);
     if (!extension) {
       return notFoundResponse("Extension");

@@ -4,8 +4,8 @@ import { config } from "#config";
 import { invoke } from "#core/client.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import type { AclEntry } from "#db/schema/space.ts";
+import type { SpaceStore } from "#db/client/store.ts";
+import type { AclEntry } from "./rows.ts";
 import type { Platform } from "#platform/platform.ts";
 
 interface CreateShareLinkOptions {
@@ -134,7 +134,7 @@ export async function findShareLink(
   if (!space) return null;
 
   const result = await validateShareLink(
-    await openSpaceStore(platform, space.spaceId),
+    { platform: platform, spaceId: space.spaceId },
     linkId,
   );
   return result ? { link: result, spaceId: space.spaceId } : null;

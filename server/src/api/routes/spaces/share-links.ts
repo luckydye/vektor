@@ -10,7 +10,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getDocumentsByIds } from "#db/space/documents.ts";
 import { createShareLink, listShareLinks } from "#db/space/shareLinks.ts";
 import { propertyValueToText } from "#documents/properties.ts";
@@ -66,7 +66,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const links = await listShareLinks(
       store,
       documentId
@@ -137,7 +137,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const link = await createShareLink(
-      await openSpaceStore(context.var.platform, spaceId),
+      { platform: context.var.platform, spaceId: spaceId },
       {
         ...resource,
         name: name.trim(),

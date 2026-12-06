@@ -9,7 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { declareSeries, listSeries, type SeriesKind } from "#series/catalog.ts";
 import {
   authenticateSeriesRole,
@@ -26,7 +26,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
       null,
     );
-    const rows = await listSeries(await openSpaceStore(context.var.platform, spaceId));
+    const rows = await listSeries({ platform: context.var.platform, spaceId: spaceId });
     const documentIds = rows.flatMap((row) => (row.documentId ? [row.documentId] : []));
     const readable = aclUserId
       ? await filterReadableResources(
@@ -73,7 +73,7 @@ export const POST: ApiRouteHandler = (context) =>
         documentId,
       );
       const { series, created } = await declareSeries(
-        await openSpaceStore(context.var.platform, spaceId),
+        { platform: context.var.platform, spaceId: spaceId },
         {
           name: body.name,
           kind: body.kind as SeriesKind,

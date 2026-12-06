@@ -1,5 +1,5 @@
 import { invoke } from "#core/client.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
@@ -195,9 +195,7 @@ export function setRunStatus(platform: Platform, runId: string, status: RunStatu
   if (run.status === "cancelled" && status === "failed") return;
   run.status = status;
   if (status === "running" && !run.startedAt) run.startedAt = new Date();
-  void resolveStore(platform, run.spaceId).then((store) =>
-    persistStatus(store, runId, run),
-  );
+  void persistStatus(resolveStore(platform, run.spaceId), runId, run);
   emitRunChanged(runId, run);
 }
 
@@ -211,9 +209,10 @@ export function setRunError(platform: Platform, runId: string, error: string): v
   if (!run) return;
   run.error = summarizeString(error);
   track(
-    resolveStore(platform, run.spaceId).then((store) =>
-      invoke(store, "runs.error", { runId, error: run.error }),
-    ),
+    invoke(resolveStore(platform, run.spaceId), "runs.error", {
+      runId,
+      error: run.error,
+    }),
   );
   emitRunChanged(runId, run);
 }
@@ -227,13 +226,11 @@ export function appendRunLog(
   const run = activeRuns.get(runId);
   if (!run) return;
   track(
-    resolveStore(platform, run.spaceId).then((store) =>
-      invoke(store, "runs.log", {
-        runId,
-        message: summarizeString(message),
-        level,
-      }),
-    ),
+    invoke(resolveStore(platform, run.spaceId), "runs.log", {
+      runId,
+      message: summarizeString(message),
+      level,
+    }),
   );
 }
 
@@ -244,7 +241,7 @@ export async function writeRunResult(
 ): Promise<void> {
   const run = activeRuns.get(runId);
   if (!run) return;
-  const store = await resolveStore(platform, run.spaceId);
+  const store = resolveStore(platform, run.spaceId);
   await invoke(store, "runs.writeResult", { runId, output });
   const persisted = await invoke<CoreRunState | null>(store, "runs.get", { runId });
   if (persisted) {
@@ -257,7 +254,7 @@ export async function drainRunLogs(platform: Platform, runId: string): Promise<v
   const run = activeRuns.get(runId);
   if (!run) return;
   await Promise.all([...pendingWrites]);
-  const store = await resolveStore(platform, run.spaceId);
+  const store = resolveStore(platform, run.spaceId);
   await invoke(store, "runs.drainLogs", { runId });
 }
 
@@ -267,7 +264,7 @@ export async function finalizeRun(platform: Platform, runId: string): Promise<vo
   await drainRunLogs(platform, runId);
   if (run.status === "pending" || run.status === "running") run.status = "completed";
   run.completedAt ??= new Date();
-  const store = await resolveStore(platform, run.spaceId);
+  const store = resolveStore(platform, run.spaceId);
   await invoke(store, "runs.finalize", { runId });
   emitRunChanged(runId, run);
   await Promise.all([...pendingWrites]);
@@ -280,7 +277,7 @@ export async function cancelRun(platform: Platform, runId: string): Promise<void
   if (!run || (run.status !== "pending" && run.status !== "running")) return;
   run.status = "cancelled";
   run.completedAt = new Date();
-  const store = await resolveStore(platform, run.spaceId);
+  const store = resolveStore(platform, run.spaceId);
   await invoke(store, "runs.cancel", { runId });
   emitRunChanged(runId, run);
 
@@ -293,8 +290,8 @@ export async function cancelRun(platform: Platform, runId: string): Promise<void
   settledRuns.dispatchEvent(new Event(runId));
 }
 
-async function resolveStore(platform: Platform, spaceId: string): Promise<SpaceStore> {
-  return openSpaceStore(platform, spaceId);
+function resolveStore(platform: Platform, spaceId: string): SpaceStore {
+  return { platform, spaceId };
 }
 
 export async function getRunForRead(
@@ -379,7 +376,7 @@ export async function clearRunStoreForTests(
   await flushRunStoreForTests();
   resetRunStoreMemoryForTests();
   try {
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     const page = await invoke<{ runs: Array<{ id: string }> }>(store, "runs.list", {
       limit: 10_000,
     });

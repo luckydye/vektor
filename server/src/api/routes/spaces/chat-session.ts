@@ -12,7 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   type ChatAccess,
   deleteChatSession,
@@ -90,7 +90,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
     if (archived !== undefined) assertMayManage(userId, session);
 
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     await updateChannel(
       store,
       sessionId,
@@ -132,7 +132,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     assertMayManage(userId, session);
 
     const deleted = await deleteChatSession(
-      await openSpaceStore(platform, spaceId),
+      { platform: platform, spaceId: spaceId },
       sessionId,
       userId,
     );

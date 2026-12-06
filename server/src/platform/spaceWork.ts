@@ -1,4 +1,4 @@
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { workflowScheduleWork } from "#jobs/cronScheduler.ts";
 import { emailNotificationWork } from "#notifications/worker.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -22,7 +22,7 @@ export async function runSpaceWork(
   spaceId: string,
   now: Date,
 ): Promise<Date | null> {
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
   for (const entry of work) {
     try {
       await entry.run(store, now);

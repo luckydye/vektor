@@ -1,4 +1,3 @@
-import { openSpaceStore } from "#db/client/store.ts";
 import { getExtension, getExtensionPackage } from "#db/space/extensions.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
@@ -91,7 +90,7 @@ export async function executeWorkflowScript(
     }
 
     const extension = await getExtension(
-      await openSpaceStore(platform, spaceId),
+      { platform: platform, spaceId: spaceId },
       extensionId,
     );
     if (!extension) throw new Error(`Extension not found: ${extensionId}`);
@@ -105,7 +104,7 @@ export async function executeWorkflowScript(
     }
 
     const zipBuffer = await getExtensionPackage(
-      await openSpaceStore(platform, spaceId),
+      { platform: platform, spaceId: spaceId },
       extensionId,
     );
     if (!zipBuffer) throw new Error(`Extension package not found: ${extensionId}`);

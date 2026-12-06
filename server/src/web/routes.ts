@@ -19,7 +19,7 @@ import { withSetCookie } from "#api/http.ts";
 import { checkRateLimit, SHARE_LINK_ROUTE_PATTERN } from "#api/rateLimit.ts";
 import type { ApiBindings, ApiContext } from "#api/server/types.ts";
 import { getPublicEnv, isHeadlessAuth, isHttpsSite } from "#config";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   getDocument,
   getDocumentBySlug,
@@ -308,7 +308,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       throw error;
     }
 
-    const store = await openSpaceStore(platform, link.spaceId);
+    const store = { platform: platform, spaceId: link.spaceId };
     const documentId = requestedDocumentId || link.resourceId;
 
     if (link.resourceType === ResourceType.DOCUMENT && documentId !== link.resourceId) {
@@ -399,7 +399,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const space = await getSpaceBySlug(platform, spaceSlug);
     if (!space) return spaceUnavailableResponse();
 
-    const store = await openSpaceStore(platform, space.id);
+    const store = { platform: platform, spaceId: space.id };
 
     const docSlugMatch = url.pathname.match(/\/doc\/(.+)$/);
     const settingsPath =

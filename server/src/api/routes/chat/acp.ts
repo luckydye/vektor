@@ -21,7 +21,7 @@ import {
 } from "#api/http.ts";
 import type { ChatImageAttachment } from "#api/provider/types.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   type ChatAccess,
   type ChatAttachment,
@@ -372,7 +372,7 @@ async function newSession(
   params: Record<string, unknown>,
 ): Promise<string> {
   const { userId, source } = await authenticateChatCaller(platform, credentials, spaceId);
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
   const visibility = oneOf<ChatVisibility>(
     params,
     "visibility",
@@ -565,7 +565,7 @@ export const POST: ApiRouteHandler = (context) =>
           return badRequestResponse("Chats on a node take no image attachments");
         }
         if (
-          await isChatSessionArchived(await openSpaceStore(platform, spaceId), session)
+          await isChatSessionArchived({ platform: platform, spaceId: spaceId }, session)
         ) {
           return badRequestResponse("This bot is archived; restore it before posting");
         }

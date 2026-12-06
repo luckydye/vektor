@@ -10,7 +10,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { isEmailMuted } from "#db/space/emailNotificationPreferences.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -39,7 +39,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     return jsonResponse({
       muted: await isEmailMuted(store, user.id, documentId),
     });
@@ -75,7 +75,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("muted must be a boolean");
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     await invoke(store, "email.setMuted", {
       userId: user.id,
       muted: body.muted,

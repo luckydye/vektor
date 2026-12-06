@@ -2,8 +2,8 @@ import { resolveIdentity } from "#acl/identity.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { hasPermission } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import type { AccessToken } from "#db/schema/space.ts";
+import type { SpaceStore } from "#db/client/store.ts";
+import type { AccessToken } from "./rows.ts";
 import type { Platform } from "#platform/platform.ts";
 import { listUserSpaces } from "./spaces.ts";
 
@@ -237,7 +237,7 @@ export async function listPersonalAccessTokens(
   const tokens: PersonalAccessToken[] = [];
 
   for (const space of await listUserSpaces(platform, userId)) {
-    const store = await openSpaceStore(platform, space.id);
+    const store = { platform: platform, spaceId: space.id };
     for (const token of await listAccessTokensCreatedBy(store, userId)) {
       tokens.push({
         ...token,

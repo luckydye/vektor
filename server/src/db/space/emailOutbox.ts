@@ -1,8 +1,8 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { emailNotificationOutbox } from "#db/schema/space.ts";
+import type { EmailNotificationOutbox } from "./rows.ts";
 
-export type { EmailNotificationOutbox } from "#db/schema/space.ts";
+export type { EmailNotificationOutbox };
 
 type EmailNotificationKind =
   | "document_published"
@@ -20,7 +20,7 @@ export interface EmailNotificationInit {
   actorId: string;
 }
 
-type EmailNotificationRow = typeof emailNotificationOutbox.$inferSelect;
+type EmailNotificationRow = EmailNotificationOutbox;
 
 type CoreEmailNotificationRow = Omit<
   EmailNotificationRow,
@@ -62,7 +62,7 @@ export async function nextEmailNotificationAt(s: SpaceStore): Promise<Date | nul
 export async function claimDueEmailNotifications(
   s: SpaceStore,
   limit = 50,
-): Promise<(typeof emailNotificationOutbox.$inferSelect)[]> {
+): Promise<EmailNotificationOutbox[]> {
   const rows = await invoke<CoreEmailNotificationRow[]>(s, "email.claimDue", {
     limit,
   });
@@ -71,7 +71,7 @@ export async function claimDueEmailNotifications(
 
 export async function retryEmailNotification(
   s: SpaceStore,
-  row: typeof emailNotificationOutbox.$inferSelect,
+  row: EmailNotificationOutbox,
   error: unknown,
 ): Promise<void> {
   await invoke(s, "email.retry", {

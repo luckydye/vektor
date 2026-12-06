@@ -5,7 +5,7 @@ import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { user } from "#db/schema/auth.ts";
 import { getComment } from "#db/space/comments.ts";
 import { getDocument } from "#db/space/documents.ts";
@@ -50,7 +50,7 @@ async function deliver(
   spaceId: string,
   notification: EmailNotificationOutbox,
 ): Promise<void> {
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
   if (await isEmailMuted(store, notification.recipientUserId, notification.documentId)) {
     await invoke(store, "email.markSkipped", {
       id: notification.id,
@@ -89,7 +89,7 @@ async function deliver(
         .from(user)
         .where(eq(user.id, notification.actorId)),
     ),
-    getDocument(await openSpaceStore(platform, spaceId), notification.documentId),
+    getDocument({ platform: platform, spaceId: spaceId }, notification.documentId),
     getSpace(platform, spaceId),
   ]);
 

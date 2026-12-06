@@ -10,7 +10,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { maxWeeklyAITokens } from "#db/space/aiConfig.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -26,7 +26,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
     return jsonResponse(
-      await invoke(await openSpaceStore(context.var.platform, spaceId), "ai.usage"),
+      await invoke({ platform: context.var.platform, spaceId: spaceId }, "ai.usage"),
     );
   }, "Failed to read AI usage");
 
@@ -56,7 +56,7 @@ export const PUT: ApiRouteHandler = (context) =>
           : `limit must be a positive integer at most ${maxLimit}`,
       );
     }
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     await invoke(store, "ai.setWeeklyTokenLimit", { limit });
     return jsonResponse(await invoke(store, "ai.usage"));
   }, "Failed to update AI limit");

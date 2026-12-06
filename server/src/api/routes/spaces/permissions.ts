@@ -32,7 +32,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -47,7 +47,7 @@ export const GET: ApiRouteHandler = (context) =>
       (searchParams.get("resourceType") as ResourceType) || ResourceType.SPACE;
     const resourceId = searchParams.get("resourceId") || spaceId;
     const allResources = searchParams.get("allResources") === "true";
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
 
     await verifyAccess(
       store.platform,

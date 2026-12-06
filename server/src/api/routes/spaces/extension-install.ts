@@ -9,7 +9,7 @@ import {
 import { registryErrorResponse } from "#api/routes/marketplace/errors.ts";
 import { authorizeExtensionInstall } from "#api/routes/spaces/extensionAuth.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   createExtension,
   getExtension,
@@ -60,7 +60,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     const { detail, version, buffer } = resolved;
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const existing = await getExtension(store, detail.id, { includeDisabled: true });
 
     const source = {

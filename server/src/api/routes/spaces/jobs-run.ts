@@ -11,7 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getExtensionPackage, listExtensions } from "#db/space/extensions.ts";
 import { runJob } from "#jobs/scheduler.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -40,7 +40,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!jobId) return badRequestResponse("jobId is required");
 
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
       const extensions = await listExtensions(store);
       let extensionId: string | undefined;
       let entry: string | undefined;

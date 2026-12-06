@@ -11,7 +11,7 @@ import {
 } from "#api/http.ts";
 import { resolveProviderUrl } from "#api/provider/ollama.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getOAuthIntegrationCredentialForUser } from "#db/space/oauthIntegrations.ts";
 import {
   getOAuthProviderConfiguration,
@@ -178,7 +178,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const credential = await getOAuthIntegrationCredentialForUser(
       store,
       userId,

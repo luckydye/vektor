@@ -16,7 +16,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import {
   countChannelsCreatedBy,
   countManagedBots,
@@ -42,7 +42,7 @@ export const GET: ApiRouteHandler = (context) =>
     const { platform, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const parent = new URL(context.req.url).searchParams.get("parent");
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
 
     if (parent) {
       await requireChatSession(platform, credentials, spaceId, parent, "read");
@@ -103,7 +103,7 @@ async function requireBotManager(
     throw badRequestResponse("Only a bot can manage bots");
   }
   const jobToken = credentials.jobToken;
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
 
   const parentId = channelOfBotPrincipal(principal);
   if (!parentId) {

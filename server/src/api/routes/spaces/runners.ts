@@ -11,7 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { createSpaceRunner, listSpaceRunners } from "#db/space/runners.ts";
 
 export const GET: ApiRouteHandler = (context) =>
@@ -25,7 +25,7 @@ export const GET: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     return jsonResponse({
       runners: await listSpaceRunners(store),
       nodes: nodeRegistry.listNodes({ spaceId, userId: user.id }),
@@ -52,7 +52,7 @@ export const POST: ApiRouteHandler = (context) =>
     if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
       throw badRequestResponse("url must be an http(s) URL");
     }
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     return createdResponse(
       await createSpaceRunner(store, { name, url: url.href, createdBy: user.id }),
     );

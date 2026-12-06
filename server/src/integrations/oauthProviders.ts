@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { resolveProviderUrl } from "#api/provider/ollama.ts";
 import { config, integrationOAuthEnv } from "#config";
 import { invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { listExtensions } from "#db/space/extensions.ts";
 import {
   getOAuthIntegrationCredentialForUser,
@@ -83,7 +83,7 @@ export async function listOAuthProviderDefinitions(
   platform: Platform,
   spaceId: string,
 ): Promise<OAuthProviderDefinition[]> {
-  const extensions = await listExtensions(await openSpaceStore(platform, spaceId));
+  const extensions = await listExtensions({ platform: platform, spaceId: spaceId });
   const byId = new Map<string, OAuthProviderDefinition>();
 
   for (const extension of extensions) {
@@ -409,7 +409,7 @@ export async function resolveIntegrationAccessToken(
   if (inFlight) return inFlight;
 
   const refresh = (async () => {
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     const current = await getOAuthIntegrationCredentialForUser(
       store,
       credential.userId,

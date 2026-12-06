@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { SeriesRow } from "#db/schema/space.ts";
+import type { SeriesRow } from "#db/space/rows.ts";
 import { listAllFiles } from "#files/storage.ts";
 import type { Platform } from "#platform/platform.ts";
 import { recordAppend, requireSeries, seriesPrefix } from "./catalog.ts";

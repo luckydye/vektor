@@ -7,7 +7,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { listOAuthIntegrationsForUser } from "#db/space/oauthIntegrations.ts";
 
 import {
@@ -28,7 +28,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const existing = await listOAuthIntegrationsForUser(store, user.id);
     const definitions = await listOAuthProviderDefinitions(context.var.platform, spaceId);
 

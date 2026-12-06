@@ -1,7 +1,7 @@
 import { badRequestResponse, notFoundResponse } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { isPersonalToken } from "#db/space/accessTokens.ts";
 
 export function requireSpaceQuery(context: ApiContext): string {
@@ -23,7 +23,7 @@ export async function openPersonalTokenStore(
   if (!(await isActiveSpace(context.var.platform, spaceId))) {
     throw notFoundResponse("Access token");
   }
-  const store = await openSpaceStore(context.var.platform, spaceId);
+  const store = { platform: context.var.platform, spaceId: spaceId };
   if (!(await isPersonalToken(store, userId, tokenId))) {
     throw notFoundResponse("Access token");
   }

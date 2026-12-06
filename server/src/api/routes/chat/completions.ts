@@ -13,7 +13,7 @@ import {
   getOpenAICompatibleHeaders,
 } from "#api/provider/openaiCompatible.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getAIProvider } from "#db/space/aiConfig.ts";
 import {
   AIWeeklyLimitError,
@@ -43,7 +43,7 @@ export const POST: ApiRouteHandler = (context) =>
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
       const settle = await reserveAITokens(
-        await openSpaceStore(context.var.platform, spaceId),
+        { platform: context.var.platform, spaceId: spaceId },
         inputTokens,
       );
 

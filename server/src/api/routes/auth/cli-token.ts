@@ -7,7 +7,7 @@ import {
 } from "#api/http.ts";
 import { pendingCliCodes } from "#api/routes/auth/cli.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { createAccessToken } from "#db/space/accessTokens.ts";
 import { getSpace, getUserSpaceRole } from "#db/space/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -51,7 +51,7 @@ export const POST: ApiRouteHandler = (context) =>
     const expiresAt = new Date(Date.now() + CLI_TOKEN_TTL_DAYS * DAY_MS);
 
     const result = await createAccessToken(
-      await openSpaceStore(context.var.platform, spaceId),
+      { platform: context.var.platform, spaceId: spaceId },
       {
         name: `CLI (${new Date().toISOString().slice(0, 10)})`,
         resourceType: ResourceType.SPACE,

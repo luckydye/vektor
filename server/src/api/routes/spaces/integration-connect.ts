@@ -10,7 +10,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   createOAuthIntegrationState,
   getOAuthIntegrationForUser,
@@ -73,7 +73,7 @@ export const POST: ApiRouteHandler = (context) =>
     const codeChallenge = createPkceCodeChallenge(codeVerifier);
     const redirectUri = getOAuthRedirectUri(spaceId, configured.config);
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const existing = await getOAuthIntegrationForUser(store, user.id, providerParam);
     await createOAuthIntegrationState(
       store,

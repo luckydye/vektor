@@ -1,4 +1,3 @@
-import { openSpaceStore } from "#db/client/store.ts";
 import { type EventTrigger, listEventTriggers } from "#db/space/agentSchedules.ts";
 import { getChatSession } from "#db/space/chatSessions.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -53,7 +52,7 @@ function matchesTriggerPattern(value: unknown, pattern: unknown): boolean {
 async function triggersOf(platform: Platform, spaceId: string): Promise<EventTrigger[]> {
   const cached = triggersBySpace.get(spaceId);
   if (cached) return cached;
-  const triggers = await listEventTriggers(await openSpaceStore(platform, spaceId));
+  const triggers = await listEventTriggers({ platform: platform, spaceId: spaceId });
   triggersBySpace.set(spaceId, triggers);
   return triggers;
 }
@@ -122,7 +121,7 @@ async function flush(platform: Platform, spaceId: string, key: string): Promise<
   pendingBatches.delete(key);
 
   const session = await getChatSession(
-    await openSpaceStore(platform, spaceId),
+    { platform: platform, spaceId: spaceId },
     batch.sessionId,
   );
   if (!session || session.visibility !== "space" || session.archived) {

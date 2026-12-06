@@ -16,7 +16,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx, invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { createId } from "#db/ids.ts";
 import { storeCanvasContent } from "#db/space/canvasSnapshot.ts";
 import {
@@ -130,7 +130,7 @@ export const GET: ApiRouteHandler = (context) =>
           .filter(Boolean)
       : [];
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
 
     if (archived) {
       const { documents, nextCursor } = await listArchivedDocuments(store, viewer, {
@@ -313,7 +313,7 @@ export const POST: ApiRouteHandler = (context) =>
         ? requireIdentityKey(identityKeyField, properties)
         : null;
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const triggers = Object.entries(properties ?? {}).filter(
       ([, init]) =>
         typeof init === "object" &&

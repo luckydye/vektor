@@ -1,6 +1,6 @@
 import type { AIProvider } from "#api/provider/types.ts";
 import { buildIntegrationApiUrl } from "#api/routes/spaces/integration-proxy.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getAIProvider } from "#db/space/aiConfig.ts";
 import {
   getOAuthIntegrationCredentialForUser,
@@ -17,7 +17,7 @@ export async function resolveUserAIProvider(
   spaceId: string,
   userId: string,
 ): Promise<AIProvider> {
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
   const connections = await listOAuthIntegrationsForUser(store, userId);
   const selected = connections.find((connection) => connection.aiModel);
   if (!selected?.aiModel) return getAIProvider();

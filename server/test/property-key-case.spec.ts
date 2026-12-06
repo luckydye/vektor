@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openSpaceStore } from "#db/client/store.ts";
-import { property } from "#db/schema/space.ts";
+
+import { invoke } from "#core/client.ts";
 import { deleteSpace } from "#db/space/spaces.ts";
 import {
   aggregateStoredProperties,
@@ -253,15 +253,10 @@ describe("a document holds one property per key, whatever the case", () => {
 
   it("collapses a pair an older release stored, on the next write", async () => {
     const documentId = await createDocument({ title: "Legacy pair", date: "old" });
-    const store = await openSpaceStore(platform, spaceId);
-    await store.db.insert(property).values({
-      id: `property-legacy-${Date.now()}`,
+    await invoke({ platform, spaceId }, "properties.insertUnique", {
       documentId,
       key: "Date",
       value: "older",
-      type: null,
-      createdAt: new Date(0),
-      updatedAt: new Date(0),
     });
     expect(Object.keys(await documentProperties(documentId))).toContain("Date");
 

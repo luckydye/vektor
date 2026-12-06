@@ -20,7 +20,7 @@ import {
   upsertSpaceIndex,
 } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { createId } from "#db/ids.ts";
 import { getUserPreferences } from "#db/space/userPreferences.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -147,7 +147,7 @@ export async function createSpace(
 export async function getSpace(platform: Platform, id: string): Promise<Space | null> {
   await initializeDatabases(platform);
   if (!(await isActiveSpace(platform, id))) return null;
-  return await readSpace(await openSpaceStore(platform, id));
+  return await readSpace({ platform: platform, spaceId: id });
 }
 
 async function readSpace(store: SpaceStore): Promise<Space | null> {
@@ -190,7 +190,7 @@ export async function getSpaceBySlug(
   const indexed =
     (await getIndexedSpaceBySlug(platform, slug)) ??
     (await getIndexedSpace(platform, slug));
-  return indexed ? readSpace(await openSpaceStore(platform, indexed.spaceId)) : null;
+  return indexed ? readSpace({ platform: platform, spaceId: indexed.spaceId }) : null;
 }
 
 async function readIndexedSpaces(
@@ -200,7 +200,7 @@ async function readIndexedSpaces(
   await initializeDatabases(platform);
   const spaces = await Promise.all(
     (await listIndexedSpaces(platform)).map(async ({ spaceId }) =>
-      read(await openSpaceStore(platform, spaceId)),
+      read({ platform: platform, spaceId: spaceId }),
     ),
   );
   return spaces.filter((space): space is Space => space !== null);
@@ -304,7 +304,7 @@ export async function findUserSpaceBySlug(
   const indexed = await getIndexedSpaceBySlug(platform, slug);
   if (!indexed) return null;
   return await describeSpaceFor(
-    await openSpaceStore(platform, indexed.spaceId),
+    { platform: platform, spaceId: indexed.spaceId },
     await resolveIdentity(platform, userId),
   );
 }

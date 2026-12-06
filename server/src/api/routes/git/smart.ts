@@ -3,7 +3,7 @@ import { canAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type BasicAuthUser, verifyBasicAuthUser } from "#api/basicAuth.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getSpaceBySlug } from "#db/space/spaces.ts";
 import { ensureCache, invalidateCache, withRepoLock } from "#git/cache.ts";
 import { runHttpBackend } from "#git/httpBackend.ts";
@@ -168,7 +168,7 @@ export const ALL: ApiRouteHandler = async (context) => {
   if (!space) return notFound();
 
   const repository = await resolveRepository(
-    await openSpaceStore(context.var.platform, space.id),
+    { platform: context.var.platform, spaceId: space.id },
     slug,
   );
   if (!repository) return notFound();

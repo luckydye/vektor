@@ -11,7 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getDocument, updateDocument } from "#db/space/documents.ts";
 import { listRevisionMetadata, restoreRevision } from "#db/space/revisions.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -35,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     await verifyRevisionAccess(context.var.platform, spaceId, documentId, user.id);
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const revisions = await listRevisionMetadata(store, documentId);
 
     return jsonResponse({ revisions });
@@ -63,7 +63,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     const body = await parseJsonBodyOrEmpty<{ message?: string }>(context.req.raw);
     const message = typeof body.message === "string" ? body.message : undefined;
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const restored = await restoreRevision(store, documentId, rev, user.id, message);
     if (!restored) {
       throw notFoundResponse("Revision");

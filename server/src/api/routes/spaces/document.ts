@@ -31,7 +31,7 @@ import {
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx, invoke } from "#core/client.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import {
   archiveDocument,
   type DocumentMeta,
@@ -352,7 +352,7 @@ export const GET: ApiRouteHandler = (context) =>
       throw notFoundResponse("Space");
     }
     const spaceId = space.spaceId;
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
 
     let id = rawId;
     let meta = await getDocument(store, rawId);
@@ -502,7 +502,7 @@ export const PUT: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const id = requireParam(context.var.params, "documentId");
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const existingDoc = await getDocument(store, id);
     if (!existingDoc) {
       throw notFoundResponse("Document");
@@ -658,7 +658,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
       const id = requireParam(context.var.params, "documentId");
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
       const existingDoc = await getDocument(store, id);
       if (!existingDoc) {
         throw notFoundResponse("Document");
@@ -830,7 +830,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw forbiddenResponse("Job token is missing user context");
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const expected = requestedCondition(context);
     if (expected && !(await getDocument(store, id))) {
       throw notFoundResponse("Document");
@@ -876,7 +876,7 @@ export const POST: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const document = await getDocument(store, documentId);
     if (!document) {
       throw badRequestResponse("Document not found");

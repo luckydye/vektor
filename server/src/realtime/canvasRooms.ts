@@ -1,5 +1,5 @@
 import type { BBox } from "#canvas/document/format/records.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   appendCanvasRecords,
   type CanvasWorkingSet,
@@ -64,7 +64,7 @@ export async function roomWorkingSet(
   platform: Platform,
   room: CanvasRoom,
 ): Promise<CanvasWorkingSet> {
-  return canvasWorkingSet(await openSpaceStore(platform, room.spaceId), room.documentId);
+  return canvasWorkingSet({ platform: platform, spaceId: room.spaceId }, room.documentId);
 }
 
 function frame(room: CanvasRoom, type: WsMsgType, payload: Uint8Array): Uint8Array {

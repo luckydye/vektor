@@ -9,7 +9,7 @@ import { matchesWeak } from "#api/conditional.ts";
 import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getFileIndexEntry } from "#db/space/files.ts";
 import { isMediaExtension, mimeTypeForExtension } from "#files/fileTypes.ts";
 import {
@@ -201,7 +201,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       );
 
       await context.var.platform.blobStore.delete(spaceId, path);
-      await invoke(await openSpaceStore(context.var.platform, spaceId), "files.delete", {
+      await invoke({ platform: context.var.platform, spaceId: spaceId }, "files.delete", {
         path,
       });
       queueTransformPurge(context.var.platform, spaceId, path);

@@ -9,7 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getExtension } from "#db/space/extensions.ts";
 import { getOAuthIntegrationForUser } from "#db/space/oauthIntegrations.ts";
 import { getSpaceSecretValue } from "#db/space/spaceSecrets.ts";
@@ -46,7 +46,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     if (!(await getExtension(store, DISCORD_EXTENSION_ID))) {
       throw badRequestResponse("The Discord extension is not enabled in this space");
     }

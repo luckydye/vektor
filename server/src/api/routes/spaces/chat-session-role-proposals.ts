@@ -9,7 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   appendChatMessages,
   listChatMessagesForToolCall,
@@ -42,7 +42,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("callId is required");
     }
 
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     const rows = await listChatMessagesForToolCall(store, sessionId, callId);
     const call = rows
       .flatMap((row) => row.metadata.tool_calls ?? [])

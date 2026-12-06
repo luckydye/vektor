@@ -8,7 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { deleteSpaceRunner } from "#db/space/runners.ts";
 
 export const DELETE: ApiRouteHandler = (context) =>
@@ -22,7 +22,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const deleted = await deleteSpaceRunner(
       store,
       requireParam(context.var.params, "runnerId"),

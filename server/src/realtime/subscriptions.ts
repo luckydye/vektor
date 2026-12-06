@@ -1,6 +1,6 @@
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { getSeries } from "#series/catalog.ts";
@@ -155,7 +155,7 @@ export class TopicSubscriptions {
     }
 
     if (isSeriesRealtimeTopic(topic)) {
-      const store = await openSpaceStore(this.platform, this.spaceId);
+      const store = { platform: this.platform, spaceId: this.spaceId };
       const series = await getSeries(store, topic.slice("series:".length));
       return series?.documentId
         ? this.documentAccess(series.documentId)

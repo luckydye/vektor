@@ -12,7 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   filterAccessibleFiles,
   getFileIndexEntries,
@@ -157,7 +157,7 @@ export const POST: ApiRouteHandler = (context) =>
         ? readImageDimensions(stored)
         : await readStoredImageDimensions(storage, spaceId, key);
 
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
       await upsertFileIndexEntry(store, {
         path: key,
         documentId: documentId ?? null,

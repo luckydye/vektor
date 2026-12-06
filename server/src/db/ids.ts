@@ -18,7 +18,7 @@ const idPrefixes = {
   workflowSchedule: "sched",
 } as const;
 
-export type IdType = keyof typeof idPrefixes;
+type IdType = keyof typeof idPrefixes;
 
 export function createId(type: IdType): string {
   return `${idPrefixes[type]}_${crypto.randomUUID()}`;

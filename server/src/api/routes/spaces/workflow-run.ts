@@ -11,7 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   cancelRun,
   ensureSpaceRecovered,
@@ -38,7 +38,7 @@ export const GET: ApiRouteHandler = (context) =>
       return errorResponse("wait must be between 0 and 50 seconds", 400);
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     await ensureSpaceRecovered(store);
     const found = await getRunForRead(store, runId);
     if (!found || found.spaceId !== spaceId) return notFoundResponse("Run");
@@ -91,7 +91,7 @@ function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandl
         user.id,
         Permission.EDITOR,
       );
-      const store = await openSpaceStore(platform, spaceId);
+      const store = { platform: platform, spaceId: spaceId };
       await ensureSpaceRecovered(store);
       const run = await getRunForRead(store, runId);
       if (!run || run.spaceId !== spaceId) return notFoundResponse("Run");

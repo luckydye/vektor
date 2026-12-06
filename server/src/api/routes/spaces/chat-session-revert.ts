@@ -12,7 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getChatMessage, listChatMessagesAfter } from "#db/space/chatSessions.ts";
 
 export const POST: ApiRouteHandler = (context) =>
@@ -33,7 +33,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("seq must be a message's sequence number");
     }
 
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     const message = await getChatMessage(store, sessionId, seq);
     if (!message || message.role !== "user" || !message.visible) {
       throw notFoundResponse("Message");

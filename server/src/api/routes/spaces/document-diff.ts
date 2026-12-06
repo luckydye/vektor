@@ -9,7 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getDocument } from "#db/space/documents.ts";
 import { getRevisionContent, getRevisionMetadata } from "#db/space/revisions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
@@ -19,7 +19,7 @@ import { escapeHtml, prettyPrintHtml } from "#utils/html.ts";
 
 async function getRevision(platform: Platform, rev: number, spaceId: string, id: string) {
   const metadata = await getRevisionMetadata(
-    await openSpaceStore(platform, spaceId),
+    { platform: platform, spaceId: spaceId },
     id,
     rev,
   );
@@ -28,7 +28,7 @@ async function getRevision(platform: Platform, rev: number, spaceId: string, id:
   }
 
   const content = await getRevisionContent(
-    await openSpaceStore(platform, spaceId),
+    { platform: platform, spaceId: spaceId },
     id,
     rev,
   );
@@ -66,7 +66,7 @@ export const GET: ApiRouteHandler = (context) =>
     await verifyRevisionAccess(context.var.platform, spaceId, id, aclUserId, [rev]);
 
     const revisionContent = await getRevision(context.var.platform, rev, spaceId, id);
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const document = await getDocument(store, id);
     if (!document) {
       throw notFoundResponse("Document");

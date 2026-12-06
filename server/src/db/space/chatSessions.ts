@@ -1,7 +1,7 @@
 import type { ChatImage, ChatImageAttachment } from "#api/provider/types.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { ChatMessageRow, ChatSessionRow } from "#db/schema/space.ts";
+import type { ChatMessageRow, ChatSessionRow } from "./rows.ts";
 import { mentionsToText } from "#utils/markdown.ts";
 
 export type ChatSessionSource = ChatSessionRow["source"];
@@ -23,7 +23,7 @@ export type ChatAttachment = {
   isImage: boolean;
 };
 
-export type ChatMessageMetadata = {
+type ChatMessageMetadata = {
   tool_calls?: Array<{
     id: string;
     type: "function";

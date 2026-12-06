@@ -10,7 +10,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   countConsecutiveBotMessages,
   isChatSessionArchived,
@@ -43,7 +43,7 @@ export const GET: ApiRouteHandler = (context) =>
     const url = new URL(context.req.url);
     const limit = Math.min(intParam(url, "limit") ?? DEFAULT_LIMIT, MAX_LIMIT);
     const messages = await listVisibleChatMessages(
-      await openSpaceStore(platform, spaceId),
+      { platform: platform, spaceId: spaceId },
       sessionId,
       { beforeSeq: intParam(url, "before"), limit },
     );
@@ -79,7 +79,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     if (await isChatSessionArchived(store, session)) {
       throw badRequestResponse("This bot is archived; restore it before posting");
     }

@@ -10,7 +10,7 @@ import {
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   type AgentSchedule,
   createAgentSchedule,
@@ -58,7 +58,7 @@ export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const userId = await requireTriggerOwner(context, spaceId);
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const triggers = await listAgentTriggers(store, userId);
     return jsonResponse({ triggers: triggers.map(toAgentTriggerDto) });
   }, "Failed to list agent triggers");
@@ -102,7 +102,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
       try {
         const trigger = await createEventTrigger(
-          await openSpaceStore(context.var.platform, spaceId),
+          { platform: context.var.platform, spaceId: spaceId },
           {
             sessionId,
             topic,
@@ -150,7 +150,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const trigger = await createAgentSchedule(store, {
       prompt,
       sessionId,

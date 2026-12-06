@@ -19,7 +19,7 @@ import {
 import type { StoredSnapshot } from "#canvas/agent/model.ts";
 import type { BBox } from "#canvas/document/format/records.ts";
 import { serverFonts } from "#canvas/raster/text.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
 import {
   assertCanCatchUp,
@@ -36,7 +36,7 @@ import { showAgentOnCanvas } from "#realtime/yjsRooms.ts";
 export async function canvasRequest(context: ApiContext, permission: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const id = requireParam(context.var.params, "documentId");
-  const store = await openSpaceStore(context.var.platform, spaceId);
+  const store = { platform: context.var.platform, spaceId: spaceId };
   const document = await getDocument(store, id);
   if (!document) throw notFoundResponse("Document");
   if (document.type !== "canvas") throw badRequestResponse("Not a canvas document");

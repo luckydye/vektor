@@ -9,7 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getDocument } from "#db/space/documents.ts";
 import {
   createWorkflowSchedule,
@@ -32,7 +32,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const schedules = await listWorkflowSchedules(store);
 
     return jsonResponse({ schedules: schedules.map(toWorkflowScheduleDto) });
@@ -83,7 +83,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`Invalid cron expression: ${validation.message}`);
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const doc = await getDocument(store, documentId);
     if (!doc) {
       throw badRequestResponse(`Document "${documentId}" not found`);

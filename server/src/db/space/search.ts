@@ -1,6 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { file as fileTable, property } from "#db/schema/space.ts";
+import type { FileRow, PropertyRow } from "./rows.ts";
 import type { DocumentMeta } from "./documents.ts";
 
 export type SearchResult = DocumentMeta & {
@@ -30,15 +30,13 @@ export function parseFilterDate(value: string): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-type FileRow = typeof fileTable.$inferSelect;
-
 interface DocumentIndexSource {
   content: string;
-  properties: (typeof property.$inferSelect)[];
+  properties: PropertyRow[];
   files: FileRow[];
 }
 
-type CorePropertyRow = Omit<typeof property.$inferSelect, "createdAt" | "updatedAt"> & {
+type CorePropertyRow = Omit<PropertyRow, "createdAt" | "updatedAt"> & {
   createdAt: number;
   updatedAt: number;
 };

@@ -11,7 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { maxWeeklyAITokens } from "#db/space/aiConfig.ts";
 import {
   deleteSpace,
@@ -56,7 +56,7 @@ export const GET: ApiRouteHandler = (context) =>
       ...space,
       userRole: await getUserSpaceRole(context.var.platform, space, user.id),
       userPreferences: await getUserPreferences(
-        await openSpaceStore(context.var.platform, spaceId),
+        { platform: context.var.platform, spaceId: spaceId },
         user.id,
       ),
     });
@@ -116,7 +116,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       if (!space) {
         throw badRequestResponse("Space not found");
       }
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
 
       const writesSpace = updatesMetadata || Object.keys(spacePreferences).length > 0;
       const updated = writesSpace

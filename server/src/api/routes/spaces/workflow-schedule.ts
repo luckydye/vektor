@@ -11,7 +11,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   getWorkflowSchedule,
   toWorkflowScheduleDto,
@@ -34,7 +34,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const schedule = await getWorkflowSchedule(store, scheduleId);
 
     if (!schedule) {
@@ -58,7 +58,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const existing = await getWorkflowSchedule(store, scheduleId);
 
     if (!existing) {
@@ -122,7 +122,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const schedule = await getWorkflowSchedule(store, scheduleId);
 
     if (!schedule) {

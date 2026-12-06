@@ -12,7 +12,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
@@ -39,7 +39,7 @@ export const GET: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
 
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
       const permissions = await listPermissions(store, ResourceType.SPACE, spaceId);
       const { directUserIds, groupMembers } = await getSpaceMembersWithGroups(
         context.var.platform,

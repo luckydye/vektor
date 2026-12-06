@@ -1,5 +1,5 @@
 import { invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { reserveAITokens } from "#db/space/aiUsage.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -48,7 +48,7 @@ async function runProfileUpdate(
     session: { id: string; title: string; messages: unknown[] };
   },
 ): Promise<void> {
-  const store = await openSpaceStore(platform, options.spaceId);
+  const store = { platform: platform, spaceId: options.spaceId };
   const provider = await resolveUserAIProvider(platform, options.spaceId, options.userId);
   const currentProfile = await invoke<string | null>(store, "preferences.profile", {
     userId: options.userId,

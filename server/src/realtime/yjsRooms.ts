@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import * as Y from "yjs";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { parseCanvasSnapshot, readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
 import { getDocument, getDocumentContent, updateDocument } from "#db/space/documents.ts";
 import { createRevision, getLatestRevisionCreatedAt } from "#db/space/revisions.ts";
@@ -77,11 +77,11 @@ export async function loadYDoc(
   spaceId: string,
   documentId: string,
 ): Promise<Y.Doc> {
-  const meta = await getDocument(await openSpaceStore(platform, spaceId), documentId);
+  const meta = await getDocument({ platform: platform, spaceId: spaceId }, documentId);
   if (!meta) return new Y.Doc();
   if (meta.type === "canvas") throw new Error("A canvas has no Yjs room");
   const content = await getDocumentContent(
-    await openSpaceStore(platform, spaceId),
+    { platform: platform, spaceId: spaceId },
     documentId,
   );
   if (!content) return new Y.Doc();
@@ -231,7 +231,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   room.lastPersistAt = Date.now();
 
   const meta = await getDocument(
-    await openSpaceStore(platform, ids.spaceId),
+    { platform: platform, spaceId: ids.spaceId },
     ids.documentId,
   );
   if (!meta) return;
@@ -250,7 +250,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
     platform.docSerializer.serialize(format, doc, { sanitize: format === "html" }),
   );
 
-  const store = await openSpaceStore(platform, ids.spaceId);
+  const store = { platform: platform, spaceId: ids.spaceId };
   await traced("persist.write", () =>
     updateDocument(store, ids.documentId, content, meta.type),
   );
@@ -258,7 +258,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   if (format !== "html" || !room.lastEditorId) return;
 
   const latestRevisionCreatedAt = await getLatestRevisionCreatedAt(
-    await openSpaceStore(platform, ids.spaceId),
+    { platform: platform, spaceId: ids.spaceId },
     ids.documentId,
   );
   const revisionIsDue =
@@ -267,7 +267,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   if (!revisionIsDue) return;
 
   await createRevision(
-    await openSpaceStore(platform, ids.spaceId),
+    { platform: platform, spaceId: ids.spaceId },
     ids.documentId,
     content,
     room.lastEditorId,
@@ -617,7 +617,7 @@ export async function transformDocumentContent(
   transform: (content: string) => string,
   operations?: EditOperation[],
 ): Promise<{ content: string; live: boolean } | null> {
-  const dbDoc = await getDocument(await openSpaceStore(platform, spaceId), documentId);
+  const dbDoc = await getDocument({ platform: platform, spaceId: spaceId }, documentId);
   if (!dbDoc) {
     return null;
   }
@@ -627,7 +627,7 @@ export async function transformDocumentContent(
   }
 
   if (dbDoc.type === "canvas") {
-    const store = await openSpaceStore(platform, spaceId);
+    const store = { platform: platform, spaceId: spaceId };
     const before = await readCanvasSnapshot(store, documentId);
     let next: { shapes?: unknown; strokes?: unknown };
     try {
@@ -653,7 +653,7 @@ export async function transformDocumentContent(
   const room = yRooms.get(roomKey(spaceId, documentId));
   if (!room?.doc) {
     const persisted =
-      (await getDocumentContent(await openSpaceStore(platform, spaceId), documentId)) ??
+      (await getDocumentContent({ platform: platform, spaceId: spaceId }, documentId)) ??
       "";
     const skipNormalize =
       format !== "html" ||

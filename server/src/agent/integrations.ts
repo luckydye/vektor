@@ -1,4 +1,3 @@
-import { openSpaceStore } from "#db/client/store.ts";
 import { listExtensions } from "#db/space/extensions.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -22,7 +21,7 @@ export async function getIntegrationAgentSurface(
 ): Promise<IntegrationAgentSurface> {
   if (connectedProviders.length === 0) return { instructions: [], commands: [] };
 
-  const extensions = await listExtensions(await openSpaceStore(platform, spaceId));
+  const extensions = await listExtensions({ platform: platform, spaceId: spaceId });
   const surface: IntegrationAgentSurface = { instructions: [], commands: [] };
   const claimed = new Set<string>();
 

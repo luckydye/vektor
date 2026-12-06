@@ -33,7 +33,7 @@ import {
 import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import type { ValidateTokenResult } from "#db/space/accessTokens.ts";
 import { hasCredentialGrant, validateAccessToken } from "#db/space/accessTokens.ts";
 import {
@@ -146,7 +146,7 @@ async function denialFailure(
     return new ResourceUnavailableError(resource);
   }
   if (
-    await hasCredentialGrant(await openSpaceStore(platform, spaceId), identity.userId)
+    await hasCredentialGrant({ platform: platform, spaceId: spaceId }, identity.userId)
   ) {
     return new PermissionDeniedError(
       `This credential does not have ${decided.requiredRole} permission for this ${target.type}`,
@@ -275,7 +275,7 @@ export async function requireChatSession(
   jobToken: string;
 }> {
   const caller = await authenticateChatCaller(platform, credentials, spaceId);
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
   const session = await getChatSession(store, sessionId);
   if (!session) throw new ResourceUnavailableError("Chat session");
   if (session.visibility === "private") {
@@ -533,7 +533,7 @@ async function requiredRoleForDocument(
   requiredRole: Permission,
 ): Promise<{ exists: boolean; requiredRole: Permission }> {
   const state = await getDocumentAuthState(
-    await openSpaceStore(platform, spaceId),
+    { platform: platform, spaceId: spaceId },
     documentId,
   );
   if (!state?.archived) {
@@ -586,7 +586,7 @@ export async function verifyRevisionAccess(
   let publishedRev: number | null = null;
   if (requested.length > 0) {
     const document = await getDocument(
-      await openSpaceStore(platform, spaceId),
+      { platform: platform, spaceId: spaceId },
       documentId,
     );
     if (!document) {
@@ -673,7 +673,7 @@ export async function authenticateWithToken(
   }
 
   const result = await validateAccessToken(
-    await openSpaceStore(platform, spaceId),
+    { platform: platform, spaceId: spaceId },
     token,
   );
   if (!result) {
@@ -736,7 +736,7 @@ async function shareLinkPrincipals(
   const carried = shareLinksFromCookie(credentials.cookie);
   if (carried.length === 0) return [];
 
-  const store = await openSpaceStore(platform, spaceId);
+  const store = { platform: platform, spaceId: spaceId };
   const principals: string[] = [];
   for (const { id, proof } of carried) {
     const link = await validateShareLink(store, id);
@@ -772,7 +772,7 @@ export async function authenticateShareLink(
   }
 
   await invoke(
-    await openSpaceStore(platform, found.spaceId),
+    { platform: platform, spaceId: found.spaceId },
     "access.markShareLinkUsed",
     {
       linkId: found.link.userId,

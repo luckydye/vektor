@@ -1,8 +1,8 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { comment } from "#db/schema/space.ts";
+import type { Comment } from "./rows.ts";
 
-export type Comment = typeof comment.$inferSelect;
+export type { Comment };
 
 type CoreComment = Omit<Comment, "createdAt" | "updatedAt"> & {
   createdAt: number;

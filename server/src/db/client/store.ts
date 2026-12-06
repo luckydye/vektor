@@ -8,10 +8,3 @@ export interface SpaceStore {
 export function wakeSpaceAfterCommit(s: SpaceStore): void {
   s.platform.spaceHost.at(s.spaceId, new Date());
 }
-
-export async function openSpaceStore(
-  platform: Platform,
-  spaceId: string,
-): Promise<SpaceStore> {
-  return { platform, spaceId };
-}

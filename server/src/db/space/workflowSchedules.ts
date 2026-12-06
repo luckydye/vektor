@@ -1,7 +1,7 @@
 import { parseCronExpression } from "cron-schedule";
 import { invoke } from "#core/client.ts";
 import { type SpaceStore, wakeSpaceAfterCommit } from "#db/client/store.ts";
-import type { WorkflowSchedule } from "#db/schema/space.ts";
+import type { WorkflowSchedule } from "./rows.ts";
 
 export type { WorkflowSchedule };
 

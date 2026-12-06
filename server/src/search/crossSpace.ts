@@ -1,5 +1,5 @@
 import { canView } from "#acl/permissions.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   type PropertyFilter,
   type SearchResult,
@@ -32,7 +32,7 @@ async function searchSpace(
   queryEmbedding: number[] | null,
   filters: PropertyFilter[],
 ): Promise<CrossSpaceSearchResult[]> {
-  const store = await openSpaceStore(platform, space.id);
+  const store = { platform: platform, spaceId: space.id };
   const { results } = await searchDocuments(store, null, query, {
     limit: MAX_PER_SPACE,
     filters,

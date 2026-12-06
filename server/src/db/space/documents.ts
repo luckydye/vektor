@@ -21,7 +21,7 @@ export interface StoredDocumentContent {
   contentKey: string | null;
 }
 
-export type DocumentWriteResult = { ok: true; changeSeq: number } | { ok: false };
+type DocumentWriteResult = { ok: true; changeSeq: number } | { ok: false };
 
 type DocumentWriteOutcome<T> =
   | { ok: true; document: T }

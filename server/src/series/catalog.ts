@@ -1,6 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { SeriesRow } from "#db/schema/space.ts";
+import type { SeriesRow } from "#db/space/rows.ts";
 import { SeriesInputError, seriesLimits } from "./limits.ts";
 
 export type { SeriesRow };

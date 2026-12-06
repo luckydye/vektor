@@ -3,7 +3,7 @@ import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
 import { isNoAuthMode } from "#config";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getExtension } from "#db/space/extensions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -40,7 +40,7 @@ async function authorizePresenceRoom(
   if (extensionId !== null) {
     if (!extensionId) return "denied";
     try {
-      const store = await openSpaceStore(platform, spaceId);
+      const store = { platform: platform, spaceId: spaceId };
       if (!(await getExtension(store, extensionId))) return "denied";
       if (isNoAuthMode()) return "allowed";
       await verifyAccess(

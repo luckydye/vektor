@@ -14,7 +14,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   deleteExtension,
   getExtension,
@@ -44,7 +44,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const ext = await getExtension(store, extensionId, { includeDisabled: true });
     if (!ext) {
       return notFoundResponse("Extension");
@@ -71,7 +71,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       return jsonResponse({ error: "enabled must be a boolean" }, 400);
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const ext = await setExtensionEnabled(store, extensionId, body.enabled);
     if (!ext) {
       return notFoundResponse("Extension");
@@ -93,7 +93,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       user.id,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const deleted = await deleteExtension(store, extensionId);
     if (!deleted) {
       return notFoundResponse("Extension");

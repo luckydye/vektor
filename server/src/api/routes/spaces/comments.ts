@@ -20,7 +20,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { user as userTable } from "#db/schema/auth.ts";
 import { createAuditLog } from "#db/space/auditLogs.ts";
 import { createComment, getComment, listComments } from "#db/space/comments.ts";
@@ -47,7 +47,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
 
     const authDb = getAuthDb(context.var.platform);
@@ -122,7 +122,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Reference is required for top-level comments");
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const comment = await createComment(
       store,
       ResourceType.DOCUMENT,
@@ -215,7 +215,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment IDs are required");
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
     const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
     const validIds = [...new Set(commentIds)];
@@ -293,7 +293,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment ID is required");
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const comment = await getComment(store, commentId, {
       type: ResourceType.DOCUMENT,
       id: documentId,

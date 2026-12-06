@@ -9,7 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   deleteAccessToken,
   getAccessToken,
@@ -33,7 +33,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const token = await getAccessToken(
-      await openSpaceStore(context.var.platform, spaceId),
+      { platform: context.var.platform, spaceId: spaceId },
       tokenId,
     );
     if (!token) {
@@ -41,7 +41,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const resources = await listTokenResources(
-      await openSpaceStore(context.var.platform, spaceId),
+      { platform: context.var.platform, spaceId: spaceId },
       tokenId,
     );
 
@@ -63,7 +63,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     );
 
     const success = await revokeAccessToken(
-      await openSpaceStore(context.var.platform, spaceId),
+      { platform: context.var.platform, spaceId: spaceId },
       tokenId,
       user.id,
     );
@@ -89,7 +89,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const success = await deleteAccessToken(
-      await openSpaceStore(context.var.platform, spaceId),
+      { platform: context.var.platform, spaceId: spaceId },
       tokenId,
       user.id,
     );

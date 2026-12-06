@@ -19,7 +19,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import {
   createAccessToken,
   listAccessTokens,
@@ -42,14 +42,15 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const tokens = await listAccessTokens(
-      await openSpaceStore(context.var.platform, spaceId),
-    );
+    const tokens = await listAccessTokens({
+      platform: context.var.platform,
+      spaceId: spaceId,
+    });
 
     const tokensWithResources = await Promise.all(
       tokens.map(async (token) => {
         const resources = await listTokenResources(
-          await openSpaceStore(context.var.platform, spaceId),
+          { platform: context.var.platform, spaceId: spaceId },
           token.id,
         );
         return {
@@ -139,7 +140,7 @@ export const POST: ApiRouteHandler = (context) =>
       expiresAt = addPositiveDays(new Date(), expiresInDays);
     }
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const result = await createAccessToken(store, {
       ...grant,
       name: name.trim(),

@@ -4,7 +4,7 @@ import { isNoAuthMode, LOCAL_USER, LOCAL_USER_ID } from "#config";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { user } from "#db/schema/auth.ts";
 import { type ValidateTokenResult, validateAccessToken } from "#db/space/accessTokens.ts";
 import { parseJobToken } from "#jobs/jobToken.ts";
@@ -64,7 +64,7 @@ export async function verifyBasicAuth(
   if (!foundUser) return null;
 
   const result = await validateAccessToken(
-    await openSpaceStore(platform, spaceId),
+    { platform: platform, spaceId: spaceId },
     token,
   );
   if (!result || result.token.createdBy !== foundUser.id) return null;

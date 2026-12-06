@@ -12,7 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getDocument, getDocumentsByIds } from "#db/space/documents.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import {
@@ -35,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
       spaceId,
       Permission.VIEWER,
     );
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     const viewerGroups = aclUserId
       ? (await resolveIdentity(context.var.platform, aclUserId)).groups
@@ -123,7 +123,7 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
       const initiatedByUserId = auth.type === "user" ? auth.user.id : auth.userId;
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
 
       const body = await parseJsonBody<{
         documentId?: string;

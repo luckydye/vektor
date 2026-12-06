@@ -11,7 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { searchDocuments } from "#db/space/search.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -48,7 +48,7 @@ export const GET: ApiRouteHandler = (context) =>
         return jsonResponse({ results: [], nextCursor: null, query: "", filters: [] });
       }
 
-      const store = await openSpaceStore(context.var.platform, spaceId);
+      const store = { platform: context.var.platform, spaceId: spaceId };
       const docIds =
         access.resourceScope ??
         (userId?.startsWith("token_")

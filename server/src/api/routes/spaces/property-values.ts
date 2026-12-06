@@ -8,7 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { listPropertyValues } from "#db/space/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -31,7 +31,7 @@ export const GET: ApiRouteHandler = (context) =>
       max: 500,
     });
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const result = await listPropertyValues(store, key, {
       prefix: searchParams.get("prefix") ?? "",
       limit,

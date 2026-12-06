@@ -8,7 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { listAccessTokens } from "#db/space/accessTokens.ts";
 import {
   getAuditLogsForDocument,
@@ -27,7 +27,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     await requireSpace(context.var.platform, spaceId);
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const document = documentId ? await getDocument(store, documentId) : null;
 
     if (documentId && document) {

@@ -12,7 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { getChatSession } from "#db/space/chatSessions.ts";
 import { getDocument } from "#db/space/documents.ts";
 import { optionalPropertyValueToText } from "#documents/properties.ts";
@@ -50,7 +50,7 @@ async function authorizeRepository(context: ApiContext, role: Permission) {
     role,
     { type: ResourceType.DOCUMENT, id: documentId },
   );
-  const store = await openSpaceStore(context.var.platform, spaceId);
+  const store = { platform: context.var.platform, spaceId: spaceId };
   const document = await getDocument(store, documentId);
   if (!document || document.type !== repositoryDocumentType) {
     throw notFoundResponse("Repository");

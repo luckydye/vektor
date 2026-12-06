@@ -10,7 +10,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { user } from "#db/schema/auth.ts";
 import { listDocumentContributorIds } from "#db/space/auditLogs.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -29,7 +29,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const userIdsArray = [
       ...new Set(await listDocumentContributorIds(store, documentId)),
     ];

@@ -9,7 +9,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import { openSpaceStore } from "#db/client/store.ts";
+
 import { getShareLink } from "#db/space/shareLinks.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -27,7 +27,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = await openSpaceStore(context.var.platform, spaceId);
+    const store = { platform: context.var.platform, spaceId: spaceId };
     const link = await getShareLink(store, linkId);
     if (!link || !isResourceType(link.resourceType)) {
       throw notFoundResponse("Share link");
