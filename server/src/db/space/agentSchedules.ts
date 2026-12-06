@@ -10,7 +10,11 @@ import type { WorkflowSchedule } from "#db/schema/space.ts";
 export type AgentSchedule = WorkflowSchedule & { prompt: string };
 
 /** An agent trigger that watches a realtime topic, with its stored pattern parsed. */
-export type EventTrigger = AgentSchedule & { topic: string; match: unknown };
+export type EventTrigger = AgentSchedule & {
+  topic: string;
+  match: unknown;
+  sessionId: string;
+};
 
 const isAgentSchedule = (schedule: WorkflowSchedule): schedule is AgentSchedule =>
   schedule.prompt !== null;
@@ -98,13 +102,18 @@ export async function listEventTriggers(s: SpaceStore): Promise<EventTrigger[]> 
   const rows = await invoke<CoreWorkflowSchedule[]>(s, "schedules.listEventTriggers");
   return rows.map((row) => {
     const schedule = toWorkflowSchedule(row);
-    if (schedule.topic === null || schedule.prompt === null) {
-      throw new Error("An event trigger lost its topic or prompt");
+    if (
+      schedule.topic === null ||
+      schedule.prompt === null ||
+      schedule.sessionId === null
+    ) {
+      throw new Error("An event trigger lost its topic, prompt or session");
     }
     return {
       ...schedule,
       prompt: schedule.prompt,
       topic: schedule.topic,
+      sessionId: schedule.sessionId,
       match: eventMatchOf(schedule),
     };
   });
@@ -140,13 +149,18 @@ export async function createEventTrigger(
   }
 
   const schedule = toWorkflowSchedule(created);
-  if (schedule.topic === null || schedule.prompt === null) {
+  if (
+    schedule.topic === null ||
+    schedule.prompt === null ||
+    schedule.sessionId === null
+  ) {
     throw new Error("Failed to create event trigger");
   }
   return {
     ...schedule,
     prompt: schedule.prompt,
     topic: schedule.topic,
+    sessionId: schedule.sessionId,
     match: eventMatchOf(schedule),
   };
 }
