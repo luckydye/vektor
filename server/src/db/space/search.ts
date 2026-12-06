@@ -117,18 +117,6 @@ export async function readDocumentIndexSource(
   return source ? toDocumentIndexSource(source) : null;
 }
 
-/**
- * The one document write that deliberately does not move `change_seq`: none of
- * these columns is served, and the refresh repeats after every save.
- */
-export async function writeDocumentIndex(
-  s: SpaceStore,
-  documentId: string,
-  index: DocumentIndex,
-): Promise<void> {
-  await invoke(s, "search.writeDocumentIndex", { id: documentId, index });
-}
-
 /** Every document can carry an index of its title, properties, and attached files. */
 export async function readIndexableDocumentIds(s: SpaceStore): Promise<string[]> {
   return invoke<string[]>(s, "search.readIndexableDocumentIds");

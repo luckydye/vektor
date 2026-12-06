@@ -31,12 +31,3 @@ export async function getEmailMutedUserIds(
   });
   return new Set(muted);
 }
-
-export async function setEmailMuted(
-  s: SpaceStore,
-  userId: string,
-  muted: boolean,
-  documentId?: string,
-): Promise<void> {
-  await invoke(s, "email.setMuted", { userId, muted, documentId });
-}

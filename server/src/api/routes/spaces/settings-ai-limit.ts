@@ -9,9 +9,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { maxWeeklyAITokens } from "#db/space/aiConfig.ts";
-import { getAIUsage, setAIWeeklyTokenLimit } from "#db/space/aiUsage.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /** Read this space's current UTC-week estimated token usage and limits.
@@ -29,7 +29,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
     return jsonResponse(
-      await getAIUsage(await openSpaceStore(context.var.platform, spaceId)),
+      await invoke(await openSpaceStore(context.var.platform, spaceId), "ai.usage"),
     );
   }, "Failed to read AI usage");
 
@@ -63,6 +63,6 @@ export const PUT: ApiRouteHandler = (context) =>
       );
     }
     const store = await openSpaceStore(context.var.platform, spaceId);
-    await setAIWeeklyTokenLimit(store, limit);
-    return jsonResponse(await getAIUsage(store));
+    await invoke(store, "ai.setWeeklyTokenLimit", { limit });
+    return jsonResponse(await invoke(store, "ai.usage"));
   }, "Failed to update AI limit");

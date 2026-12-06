@@ -8,8 +8,9 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { matchesWeak } from "#api/conditional.ts";
 import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import { deleteFileIndexEntry, getFileIndexEntry } from "#db/space/files.ts";
+import { getFileIndexEntry } from "#db/space/files.ts";
 import { isMediaExtension, mimeTypeForExtension } from "#files/fileTypes.ts";
 import {
   parseTransformParams,
@@ -253,10 +254,9 @@ export const DELETE: ApiRouteHandler = (context) =>
       // The original and index row go now; the variant purge runs on the next
       // event-loop turn, so this path never lists the transform cache.
       await context.var.platform.blobStore.delete(spaceId, path);
-      await deleteFileIndexEntry(
-        await openSpaceStore(context.var.platform, spaceId),
+      await invoke(await openSpaceStore(context.var.platform, spaceId), "files.delete", {
         path,
-      );
+      });
       queueTransformPurge(context.var.platform, spaceId, path);
 
       return new Response(null, { status: 204 });

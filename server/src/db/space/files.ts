@@ -94,14 +94,6 @@ export async function upsertFileIndexEntry(
   await invoke(store.spaceId, "files.set", { ...entry });
 }
 
-/** Drop the index row for `path`. The bytes and transform variants are the caller's. */
-export async function deleteFileIndexEntry(
-  store: SpaceStore,
-  path: string,
-): Promise<void> {
-  await invoke(store.spaceId, "files.delete", { path });
-}
-
 /**
  * Keep only the files `viewer` may read, each authorized through the document
  * it is attached to. A `null` viewer is a trusted system caller.

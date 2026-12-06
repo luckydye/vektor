@@ -21,7 +21,7 @@ import {
 } from "#acl/permissions.ts";
 import type { ChatImage, ChatMessage } from "#api/provider/types.ts";
 import { getLocalOrigin } from "#config";
-import { coreTx } from "#core/client.ts";
+import { coreTx, invoke } from "#core/client.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#db/space/aiUsage.ts";
 import {
@@ -34,13 +34,11 @@ import {
   lastUserSeq,
   listChatMessagesAfter,
   type NewChatMessage,
-  revertChatMessages,
   type StoredChatMessage,
   type StoredChatSession,
   updateChatSessionState,
 } from "#db/space/chatSessions.ts";
 import { listOAuthIntegrationsForUser } from "#db/space/oauthIntegrations.ts";
-import { getUserProfile } from "#db/space/userProfiles.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { createJobToken } from "#jobs/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -163,7 +161,7 @@ export async function revertChat(
   const current = await getChatSession(store, session.id);
   if (!current) throw new Error(`Chat session ${session.id} was deleted`);
   if (seq <= current.memoryThroughSeq) return { ok: false, reason: "in-memory" };
-  await revertChatMessages(store, session.id, seq);
+  await invoke(store, "chat.revert", { sessionId: session.id, seq });
   // A node agent's own session remembers the rewound turns; the next round opens a fresh one.
   if (session.node) closeChat({ spaceId: store.spaceId, chatId: session.id });
   announce(session, "reverted");
@@ -981,7 +979,11 @@ async function runRound(
     } else {
       const isPrivate = session.visibility === "private";
       const [userProfile, integrations, provider, sections] = await Promise.all([
-        isPrivate ? getUserProfile(store, context.ownerId) : null,
+        isPrivate
+          ? invoke<string | null>(store, "preferences.profile", {
+              userId: context.ownerId,
+            })
+          : null,
         isPrivate ? listOAuthIntegrationsForUser(store, context.ownerId) : [],
         resolveUserAIProvider(platform, spaceId, context.ownerId),
         sessionSections(store, session, context, names),

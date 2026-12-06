@@ -10,11 +10,11 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import {
   deleteOAuthIntegrationForUser,
   getOAuthIntegrationForUser,
-  setOAuthIntegrationAIModel,
 } from "#db/space/oauthIntegrations.ts";
 
 import {
@@ -103,7 +103,11 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse(`${providerParam} is not connected for this user`);
     }
 
-    await setOAuthIntegrationAIModel(store, user.id, providerParam, aiModel);
+    await invoke(store, "oauth.setAiModel", {
+      userId: user.id,
+      provider: providerParam,
+      aiModel,
+    });
     const updated = await getOAuthIntegrationForUser(store, user.id, providerParam);
     return jsonResponse({ connection: buildIntegrationView(definition, updated) });
   }, "Failed to update integration");

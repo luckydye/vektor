@@ -262,10 +262,6 @@ export async function nextWorkflowScheduleAt(s: SpaceStore): Promise<Date | null
   return next === null ? null : new Date(next * 1000);
 }
 
-export async function deleteWorkflowSchedule(s: SpaceStore, id: string): Promise<void> {
-  await invoke(s, "schedules.delete", { id });
-}
-
 /**
  * Claim due schedules with a guarded update: advance recurring schedules,
  * disable one-shots, and record last_run_at. Missed recurring occurrences

@@ -38,25 +38,6 @@ export function weekStart(date = new Date()): string {
   return utc.toISOString().slice(0, 10);
 }
 
-interface AIUsage {
-  weekStart: string;
-  used: number;
-  limit: number | null;
-  maxLimit: number | null;
-}
-
-export async function getAIUsage(store: SpaceStore): Promise<AIUsage> {
-  return invoke<AIUsage>(store, "ai.usage");
-}
-
-/** Store the space's weekly token budget. The caller checks it against {@link maxWeeklyAITokens}. */
-export async function setAIWeeklyTokenLimit(
-  store: SpaceStore,
-  limit: number,
-): Promise<void> {
-  await invoke(store, "ai.setWeeklyTokenLimit", { limit });
-}
-
 const LIMIT_REACHED = /limit reached \(([\d,]+) \/ ([\d,]+) estimated tokens\)/i;
 
 function weeklyLimitError(error: unknown): never {

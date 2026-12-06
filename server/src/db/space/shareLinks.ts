@@ -166,10 +166,6 @@ export function verifyShareLinkProof(link: AclEntry, proof: string | null): bool
   return timingSafeEqual(Buffer.from(proof), Buffer.from(expected));
 }
 
-export async function markShareLinkUsed(s: SpaceStore, linkId: string): Promise<void> {
-  await invoke(s, "access.markShareLinkUsed", { linkId });
-}
-
 export async function listShareLinks(
   s: SpaceStore,
   resource?: { resourceId: string; resourceTypes: ResourceType[] },
@@ -189,12 +185,4 @@ export async function getShareLink(
     linkId,
   });
   return row ? toSummary(row) : null;
-}
-
-export async function revokeShareLink(
-  s: SpaceStore,
-  link: ShareLinkSummary,
-  actorUserId: string,
-): Promise<void> {
-  await invoke(s, "access.revokeShareLink", { linkId: link.id }, { userId: actorUserId });
 }

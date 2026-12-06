@@ -16,7 +16,7 @@ import {
   upsertSpaceIndex,
 } from "#db/auth/spaceIndex.ts";
 import { getAuthDb } from "#db/client/connection.ts";
-import { exec, many, one } from "#db/client/query.ts";
+import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/auth.ts";
 import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
 import { appLogger } from "#observability/logger.ts";

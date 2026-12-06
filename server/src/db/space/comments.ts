@@ -67,27 +67,6 @@ export async function getComment(
   return row ? toComment(row) : undefined;
 }
 
-export async function updateCommentReferences(
-  s: SpaceStore,
-  commentIds: string[],
-  reference: string,
-): Promise<void> {
-  if (commentIds.length === 0) return;
-  await invoke(s, "comments.updateReferences", { ids: commentIds, reference });
-}
-
-export async function archiveComment(s: SpaceStore, commentId: string): Promise<void> {
-  await invoke(s, "comments.archive", { id: commentId });
-}
-
-export async function archiveComments(
-  s: SpaceStore,
-  commentIds: string[],
-): Promise<void> {
-  if (commentIds.length === 0) return;
-  await invoke(s, "comments.archiveMany", { ids: commentIds });
-}
-
 export async function listThreadParticipantIds(
   s: SpaceStore,
   documentId: string,

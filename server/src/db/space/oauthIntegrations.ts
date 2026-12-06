@@ -154,27 +154,6 @@ export async function upsertOAuthIntegrationForUser(
   return toConnection(row);
 }
 
-export async function updateOAuthIntegrationTokenSet(
-  s: SpaceStore,
-  integrationId: string,
-  tokenSet: OAuthIntegrationTokenSet,
-): Promise<void> {
-  await invoke(s, "oauth.updateTokens", { integrationId, tokenSet });
-}
-
-/**
- * Picks the model the user's agent chats run on. One integration provides the
- * agent at a time, so picking a model on one clears it on the others.
- */
-export async function setOAuthIntegrationAIModel(
-  s: SpaceStore,
-  userId: string,
-  provider: OAuthIntegrationProvider,
-  aiModel: string | null,
-): Promise<void> {
-  await invoke(s, "oauth.setAiModel", { userId, provider, aiModel });
-}
-
 export async function deleteOAuthIntegrationForUser(
   s: SpaceStore,
   userId: string,

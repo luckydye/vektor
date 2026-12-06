@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import * as authSchema from "#db/schema/auth.ts";
-import type { Platform } from "#platform/platform.ts";
 import type { Database } from "./connection.ts";
 import { exec } from "./query.ts";
 import {

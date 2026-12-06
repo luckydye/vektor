@@ -75,21 +75,6 @@ export async function claimDueEmailNotifications(
   return rows.map(toEmailNotificationRow);
 }
 
-export async function markEmailNotificationSent(
-  s: SpaceStore,
-  id: string,
-): Promise<void> {
-  await invoke(s, "email.markSent", { id });
-}
-
-export async function markEmailNotificationSkipped(
-  s: SpaceStore,
-  id: string,
-  reason: string,
-): Promise<void> {
-  await invoke(s, "email.markSkipped", { id, reason });
-}
-
 export async function retryEmailNotification(
   s: SpaceStore,
   row: typeof emailNotificationOutbox.$inferSelect,

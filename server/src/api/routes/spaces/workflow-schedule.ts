@@ -18,9 +18,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import {
-  deleteWorkflowSchedule,
   getWorkflowSchedule,
   toWorkflowScheduleDto,
   updateWorkflowSchedule,
@@ -153,7 +153,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw notFoundResponse("Workflow schedule");
     }
 
-    await deleteWorkflowSchedule(store, scheduleId);
+    await invoke(store, "schedules.delete", { id: scheduleId });
 
     return jsonResponse({ success: true });
   }, "Failed to delete workflow schedule");

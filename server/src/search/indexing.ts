@@ -3,16 +3,14 @@
  * embedding. The rows are read and written by `#db/space/search.ts`.
  */
 
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import {
   readDocumentIndexSource,
   readDocumentType,
   readIndexableDocumentIds,
   readStaleIndexDocumentIds,
-  writeDocumentIndex,
 } from "#db/space/search.ts";
-import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import {
   buildDocumentSearchText,
   embedText,
@@ -60,11 +58,14 @@ export async function updateDocumentEmbedding(
     fileText || undefined,
   );
 
-  await writeDocumentIndex(s, documentId, {
-    searchText,
-    searchEmbedding: serializeEmbedding(await embedText(s.platform, searchText)),
-    searchEmbeddingModel: s.platform.embedder.model,
-    searchUpdatedAt: new Date(),
+  await invoke(s, "search.writeDocumentIndex", {
+    id: documentId,
+    index: {
+      searchText,
+      searchEmbedding: serializeEmbedding(await embedText(s.platform, searchText)),
+      searchEmbeddingModel: s.platform.embedder.model,
+      searchUpdatedAt: new Date(),
+    },
   });
 }
 

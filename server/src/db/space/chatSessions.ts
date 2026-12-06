@@ -324,30 +324,6 @@ export async function getChatMessage(
   });
 }
 
-/**
- * Rewinds a session to just before row `seq`: it and every row after it leave
- * the transcript and the model's context, but stay in the table. The caller
- * has stopped the session's round.
- */
-export async function revertChatMessages(
-  s: SpaceStore,
-  sessionId: string,
-  seq: number,
-): Promise<void> {
-  await invoke(s, "chat.revert", { sessionId, seq });
-}
-
-/**
- * The round's pending steps join the session: called as the round ends, in
- * the transaction that writes its last rows.
- */
-export async function settlePendingChatMessages(
-  s: SpaceStore,
-  sessionId: string,
-): Promise<void> {
-  await invoke(s, "chat.settlePending", { sessionId });
-}
-
 /** The newest row a round must answer, or 0 when there is none. */
 export async function lastUserSeq(s: SpaceStore, sessionId: string): Promise<number> {
   return invoke<number>(s, "chat.lastUserSeq", { sessionId });
