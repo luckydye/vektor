@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use vektor_core::blob::LocalBlobStore;
 use vektor_core::db::migrate::{applied_version, ensure_space_schema, LATEST_SPACE_MIGRATION};
-use vektor_core::db::{Source, SpaceStore};
+use vektor_core::db::{NoopSink, Source, SpaceStore};
 use vektor_core::params;
 
 async fn open(path: &Path) -> SpaceStore {
@@ -11,7 +11,7 @@ async fn open(path: &Path) -> SpaceStore {
         "space_test",
         Source::open_local(path).await.unwrap(),
         Arc::new(LocalBlobStore::new(path.parent().unwrap().join("blobs"))),
-        Default::default(),
+        Arc::new(NoopSink),
         Default::default(),
     )
     .await

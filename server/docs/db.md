@@ -48,10 +48,10 @@ each token to its one database when you issue it.
 
 Each space database records the highest migration it has applied in its own
 `schema_migration` table, so opening one that is already current costs a single
-version read rather than the whole schema. `src/db/client/migrations.ts` holds
-the ordered list; because a database is stamped, adding a table to
-`src/db/schema/space.ts` reaches new databases only — an existing one needs a
-new entry appended with the next id.
+version read rather than the whole schema. `core/src/db/migrate.rs` holds the
+ordered list and applies any pending steps when the database is opened; because
+a database is stamped, adding a table reaches new databases only — an existing
+one needs a new entry appended with the next id.
 
 A server migrates a space the first time it opens it. On a hosted deployment
 that spreads the cost over the first request to each space and surfaces a bad

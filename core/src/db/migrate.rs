@@ -213,14 +213,14 @@ async fn apply_pending(db: &Db, from: i64) -> Result<()> {
 }
 
 async fn migrate_space(db: &Db, from: i64) -> Result<()> {
-    db.execute("PRAGMA foreign_keys = OFF", params![]).await?;
+    db.execute_batch("PRAGMA foreign_keys = OFF").await?;
     let result = apply_pending(db, from).await;
-    db.execute("PRAGMA foreign_keys = ON", params![]).await?;
+    db.execute_batch("PRAGMA foreign_keys = ON").await?;
     result
 }
 
 async fn create_space_schema(db: &Db) -> Result<()> {
-    db.execute("PRAGMA foreign_keys = OFF", params![]).await?;
+    db.execute_batch("PRAGMA foreign_keys = OFF").await?;
     for statement in schema::SPACE_SCHEMA {
         db.execute(statement, params![]).await?;
     }
@@ -232,7 +232,7 @@ async fn create_space_schema(db: &Db) -> Result<()> {
     for (id, name) in SPACE_MIGRATIONS {
         stamp(db, *id, *name).await?;
     }
-    db.execute("PRAGMA foreign_keys = ON", params![]).await?;
+    db.execute_batch("PRAGMA foreign_keys = ON").await?;
     Ok(())
 }
 
