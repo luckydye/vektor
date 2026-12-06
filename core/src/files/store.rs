@@ -109,6 +109,59 @@ pub async fn get_file_index_entries(
     Ok(rows.into_iter().collect())
 }
 
+/// What an upload records about the bytes it stored under `path` (`FileIndexWrite`).
+#[derive(Debug, Clone)]
+pub struct FileIndexWrite {
+    pub path: String,
+    pub document_id: Option<String>,
+    pub original_name: String,
+    pub mime_type: Option<String>,
+    pub size: i64,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub url: String,
+    pub extracted_text: Option<String>,
+}
+
+/// Record an upload in the index (`upsertFileIndexEntry`). Keys are content
+/// hashes, so the same bytes uploaded again land on an existing row: everything
+/// is refreshed except the document, which the first claim keeps. That
+/// document's ACL serves the file, so a later upload must not move it.
+pub async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> Result<()> {
+    s.db
+        .execute(
+            "INSERT INTO file (path, document_id, original_name, mime_type, size, width, height, \
+             url, updated_at, extracted_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+             ON CONFLICT(path) DO UPDATE SET \
+             document_id = COALESCE(file.document_id, excluded.document_id), \
+             original_name = excluded.original_name, mime_type = excluded.mime_type, \
+             size = excluded.size, width = excluded.width, height = excluded.height, \
+             url = excluded.url, updated_at = excluded.updated_at, \
+             extracted_text = excluded.extracted_text",
+            params![
+                entry.path,
+                entry.document_id,
+                entry.original_name,
+                entry.mime_type,
+                entry.size,
+                entry.width,
+                entry.height,
+                entry.url,
+                crate::time::now_secs(),
+                entry.extracted_text
+            ],
+        )
+        .await?;
+    Ok(())
+}
+
+/// Drop the index row for `path` (`deleteFileIndexEntry`). The bytes and
+/// transform variants are the caller's.
+pub async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Result<()> {
+    s.db.execute("DELETE FROM file WHERE path = ?", params![path]).await?;
+    Ok(())
+}
+
 /// The distinct documents the files are attached to, for the caller's readable-set lookup.
 pub fn file_parent_ids(files: &[FileRow]) -> Vec<String> {
     let mut seen: HashSet<&str> = HashSet::new();

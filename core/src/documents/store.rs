@@ -64,8 +64,7 @@ use crate::documents::types::{
 use crate::{params, Error, Result};
 use crate::time;
 
-/// A condition with its `?` parameters.
-
+/// A document's metadata and properties: everything but the content.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentMeta {
