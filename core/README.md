@@ -1,0 +1,112 @@
+# vektor-core
+
+Headless Rust data layer of vektor: everything between a space's database /
+object storage and the API routes. It reads and writes the same space SQLite
+files and blob layout as the TypeScript server (`server/`), and is meant to
+replace that layer later (as a napi addon). For now it is a standalone crate
+plus a CLI harness.
+
+**Status:** compiles warning-free (rustc 1.92, `yrs` 0.26, `libsql` 0.9); `cargo test`
+runs the unit tests and an in-memory end-to-end test (`tests/platform_wiring.rs`).
+`tests/ts_space.rs` reads and writes a space the TS server wrote; it runs only
+with `VEKTOR_TS_SPACE_DIR` (a TS data directory, use a copy: it writes) and
+`VEKTOR_TS_SPACE_ID` set, and dumps what it read to `core-read.json` there.
+Checked that way so far: documents, content, properties, revisions, comments,
+audit log, uploads and the file index, in both directions. Not yet: Yjs
+collaboration state, canvas, jobs, secrets (see the risks below).
+
+## Design rules
+
+- **Space databases only.** The global (auth) database — users, sessions,
+  groups, the space index — belongs to the consumer (today the TS server with
+  better-auth). The core is told where a space's database is through a
+  `platform::locator::SpaceLocator` and never opens anything else. Slug
+  uniqueness, allocation, listing spaces, member counts and retention are the
+  consumer's too.
+- **No authorization.** The crate stores and returns ACL rows, grant chains and
+  ancestry; it never takes a principal to refuse a call. Where a query and a
+  decision were mixed, the query is exposed and the decision is a consumer
+  closure/parameter (e.g. `role_writes::write_role_permission(.., gate)`).
+  Group membership is the consumer's: `acl::directory::space_grantees` returns
+  the user and group ids a space grants to.
+- **Headless.** Writes `emit` `SpaceChange`s to a `ChangeSink`; the consumer maps
+  them to topics. No HTTP, sessions, realtime rooms or job VM. After-commit work
+  is a change as well: `Wake` (run `platform::space_work::run_space_work`),
+  `SearchRefresh` (`search::indexing::update_document_embedding` with the
+  consumer's embedder), `Series` (points ingested).
+- **TS owns migrations** until cutover. `db/migrate.rs` creates the final schema
+  on an empty database and otherwise requires exactly migration 22. Data from
+  older TS versions is expected to have been migrated; the core reads only the
+  current formats.
+
+## Entry point
+
+```rust
+let platform = Platform::open(Config::from_env()).await?;   // locator from config
+let space = platform.open_space_store("space_…").await?;
+let doc = vektor_core::documents::store::get_document(&space, "doc_…").await?;
+```
+
+`Platform::open` uses `<data>/spaces/<id>.db` files (or memory with
+`VEKTOR_IN_MEMORY_DB=1`); a consumer with its own index passes its locator to
+`Platform::open_with`.
+
+Harness: `cargo run -- spaces | docs <space> | doc <space> <id|slug> --content |
+roundtrip <file.html> | blob put|get|stat|ls|rm …`
+
+## Layout
+
+| Module | What |
+| --- | --- |
+| `db`, `schema` | libsql wrapper, `SpaceStore` (tx, emit), ids, cursors; space DDL |
+| `blob`, `platform::s3_blob_store` | keyed byte storage, local and S3 |
+| `platform` | config, `SpaceLocator`, the `Platform` cache of open spaces, space lifecycle, background `space_work`, job cache |
+| `space` | space-wide tables: metadata, preferences, profiles, secrets, extensions, integrations, audit log, email outbox, change sequence |
+| `documents` | document rows, content, revisions, properties and triggers, filters, categories, comments; the editor schema and HTML <-> Y.Doc codec (`yrs`) |
+| `canvas` | canvas base format, working set, snapshot JSON |
+| `search` | query language, ranking, embeddings, search index, document search |
+| `files` | file rows, uploads, image transforms, text extraction |
+| `jobs` | runs and logs, workflow/agent schedules, runners, job tokens, step caches, artifacts |
+| `series` | time series storage, queries, maintenance |
+| `acl` | grants, roles, access tokens, share links, apps, attribution |
+| `ai` | chat sessions, AI config, system prompt, usage |
+| `wire`, `time`, `digest`, `secrets` | value formatting/parsing, canonical JSON, UTF-16 offsets, URI components, base64; clock, calendar and ISO dates; SHA-256/HMAC; AES-GCM secrets |
+
+## Conventions
+
+- Timestamps: row timestamps are Unix seconds, runs/jobs/series and parsed
+  dates are milliseconds (`crate::time`). Both are plain `i64`.
+- Where stored text, a hash or a frontend offset depends on how values are
+  formatted (number to text, value to text, canonical JSON, UTF-16 lengths,
+  base64), use `crate::wire`; never re-derive it.
+- `SELECT` with explicit column lists; row structs have `COLUMNS` and `from_row`.
+- Shared building blocks, before writing another: `db::and_conditions` (WHERE
+  clauses), `Db::query_all_in` (long `IN` lists), `db::cursor::{seek_before,
+  split_page}` (keyset pages), `space::preferences` (preference rows),
+  `acl::credentials` (token/link rows), `crate::static_regex!`, `Error::invalid`.
+- Row structs serialize camelCase, matching the objects the API returns.
+- Anything that must be atomic runs in `s.tx(..)`.
+
+## Known fidelity risks (verify with TS-generated golden fixtures)
+
+1. **HTML parser** (`documents/schema/element.rs`) is written from memory of
+   `html5parser`: no implicit tag closing. Malformed HTML may parse differently.
+2. **Yjs byte parity**: `yrs` maps are unordered, so object-valued attributes /
+   marks with >1 key encode in a different key order than Yjs (same content).
+3. **Markdown**: `pulldown-cmark` instead of `marked` (task lists, whitespace).
+   Canvas body text is still plain paragraphs (`canvas::base::body_from_markdown`,
+   `canvas::store::body_text_update`), not the document schema.
+4. **Canvas line bounds** approximate connector routes; R-tree bboxes in
+   `.vcanvas` bases written by Rust can differ from TS-written ones.
+5. **Cron** is a hand-written evaluator (DOM/DOW AND-ed; unconfirmed vs `cron-schedule`).
+6. Dates without an offset are read as UTC everywhere (TS uses process-local time).
+7. Series string values sort by UTF-8 bytes, JS by UTF-16 units.
+
+## Left to the consumer
+
+- The global database: users, groups, sessions, the space index and slug
+  uniqueness, allocating and reclaiming space databases, retention.
+- Access decisions (`acl/guards.ts` and the listings built on them).
+- The `SpaceWork` for workflow schedules and email delivery (they need the job
+  executor and the mailer); the crate supplies `SeriesMaintenanceWork`.
+- Realtime fan-out of `SpaceChange`s, and the canvas room reload after a revision restore.

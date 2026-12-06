@@ -1,0 +1,62 @@
+[package]
+name = "vektor-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Headless data layer for vektor: the database client and object storage adapter, wire compatible with the TypeScript server."
+
+[lib]
+name = "vektor_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vektor-core"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+bytes = "1"
+clap = { version = "4", features = ["derive"] }
+futures = "0.3"
+hex = "0.4"
+libsql = "0.9"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
+uuid = { version = "1", features = ["v4"] }
+# Crypto used by secrets, share links and token hashing.
+aes-gcm = "0.10"
+argon2 = "0.5"
+rand = "0.8"
+# Collaborative documents.
+yrs = "0.26"
+# --- Ports append their own dependencies below this line, one comment per port. ---
+# port: platform (S3 adapter with SigV4, remote libSQL URL handling)
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+url = "2"
+# port: acl/share links (HMAC proof bound to the stored verifier)
+hmac = "0.12"
+# port canvas: brotli decompression of legacy canvas revision snapshots
+brotli = "7"
+# port documents codec: markdown -> HTML for prepare_document_content
+pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
+# port space-documents: NFKD folding for slugs
+unicode-normalization = "0.1"
+# port: workflow_schedules cron evaluation in IANA time zones
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"
+# port files+jobs: DOCX/PPTX/XLSX text extraction (zip), job cache gzip entries (flate2)
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+opt-level = 3
+strip = true
