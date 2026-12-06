@@ -18,14 +18,14 @@ const EXTENSION_BY_MIME_TYPE = new Map(
   Object.entries(MIME_TYPES).map(([extension, mimeType]) => [mimeType, extension]),
 );
 
-export interface BlobMeta {
+interface BlobMeta {
   spaceId: string;
   mimeType: string;
   name: string | null;
   size: number;
 }
 
-export interface StoredBlob extends BlobMeta {
+interface StoredBlob extends BlobMeta {
   bytes: Buffer;
   extension: string | undefined;
 }
@@ -34,11 +34,11 @@ function metaKey(id: string): string {
   return `${id}.meta`;
 }
 
-export function blobUrl(spaceId: string, id: string): string {
+function blobUrl(spaceId: string, id: string): string {
   return `/api/v1/spaces/${encodeURIComponent(spaceId)}/jobs/blobs/${id}`;
 }
 
-export async function putBlob(
+async function putBlob(
   platform: Platform,
   spaceId: string,
   bytes: Buffer,

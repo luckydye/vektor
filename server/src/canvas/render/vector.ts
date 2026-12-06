@@ -7,8 +7,8 @@ export interface VectorNode {
   out?: CanvasPoint;
 }
 
-export type StrokeJoin = "miter" | "round";
-export type StrokeCap = "butt" | "round";
+type StrokeJoin = "miter" | "round";
+type StrokeCap = "butt" | "round";
 
 export interface FillPath {
   rings: CanvasPoint[][];
@@ -69,7 +69,7 @@ function dedupe(points: CanvasPoint[]): CanvasPoint[] {
   );
 }
 
-export function circlePolygon(
+function circlePolygon(
   center: CanvasPoint,
   radius: number,
   tolerance: number,
@@ -85,7 +85,7 @@ export function circlePolygon(
   });
 }
 
-export function strokePolygons(
+function strokePolygons(
   points: readonly CanvasPoint[],
   options: {
     closed: boolean;
@@ -157,7 +157,7 @@ export function strokePolygons(
   return pieces;
 }
 
-export function dashPolyline(
+function dashPolyline(
   points: readonly CanvasPoint[],
   closed: boolean,
   pattern: readonly [number, number],

@@ -4,7 +4,7 @@ export type CategoryDocumentSort = (typeof CATEGORY_DOCUMENT_SORTS)[number];
 
 export const DEFAULT_CATEGORY_DOCUMENT_SORT: CategoryDocumentSort = "alphanumeric";
 
-export function isCategoryDocumentSort(value: unknown): value is CategoryDocumentSort {
+function isCategoryDocumentSort(value: unknown): value is CategoryDocumentSort {
   return (
     typeof value === "string" &&
     (CATEGORY_DOCUMENT_SORTS as readonly string[]).includes(value)

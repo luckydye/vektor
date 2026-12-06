@@ -10,7 +10,7 @@ import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import type { EmailMessage } from "#notifications/email.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
-export interface GlobalDatabase {
+interface GlobalDatabase {
   open(): Database;
 }
 
@@ -28,25 +28,25 @@ export interface JobCacheStore {
   delete(scope: string, key: string): Promise<void>;
 }
 
-export interface ImageTransformOptions {
+interface ImageTransformOptions {
   w: number;
   h: number;
   format: string;
   quality: number;
 }
 
-export interface ImageMetadata {
+interface ImageMetadata {
   width: number;
   height: number;
   format: string;
 }
 
-export interface ImageTransformer {
+interface ImageTransformer {
   transform(input: Buffer, options: ImageTransformOptions): Promise<Buffer | null>;
   metadata(input: Buffer): Promise<ImageMetadata>;
 }
 
-export interface Embedder {
+interface Embedder {
   readonly model: string;
   embed(texts: string[]): Promise<number[][]>;
 }
@@ -79,7 +79,7 @@ export interface DocSerializer {
   deserialize(format: CollaborationContentFormat, content: string): Promise<Y.Doc>;
 }
 
-export interface PasswordHasher {
+interface PasswordHasher {
   hash(password: string): Promise<string>;
   verify(password: string, hash: string): Promise<boolean>;
 }
@@ -93,7 +93,7 @@ export interface SpaceHost {
   at(spaceId: string, time: Date): void;
 }
 
-export interface GitHost {
+interface GitHost {
   routes: ApiRoute[];
   forget(spaceId: string, documentId: string): Promise<void>;
 }

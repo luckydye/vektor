@@ -8,7 +8,7 @@ import { user } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
-export interface GroupPeer {
+interface GroupPeer {
   id: string;
   name: string;
   email: string;

@@ -4,7 +4,7 @@ import type { Connection } from "#api/client.ts";
 import { detectAppType } from "#utils/utils.ts";
 import { markFromSpec } from "./specSchema.ts";
 
-export interface TicketLinkOptions {
+interface TicketLinkOptions {
   connections: Connection[];
 }
 

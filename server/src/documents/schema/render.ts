@@ -158,7 +158,7 @@ function contribution(name: string, attr: AttrSpec, attrs: Attrs): HtmlAttrs {
   return { [name]: value as string };
 }
 
-export function mergeHtmlAttrs(...sets: HtmlAttrs[]): HtmlAttrs {
+function mergeHtmlAttrs(...sets: HtmlAttrs[]): HtmlAttrs {
   const merged: HtmlAttrs = {};
   for (const set of sets) {
     for (const [name, value] of Object.entries(set)) {

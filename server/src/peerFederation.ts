@@ -11,13 +11,13 @@ import { oauthClient } from "./db/schema/auth.ts";
 
 type AppConfig = ReturnType<typeof config>;
 
-export interface Peer {
+interface Peer {
   origin: string;
   issuer: string;
   providerId: string;
 }
 
-export interface Federation {
+interface Federation {
   self: Peer;
   peers: Peer[];
 }

@@ -125,7 +125,7 @@ const MAX_MODEL_LOG_CHARS = 4_000;
 const EVAL_TIMEOUT_MS = 60_000;
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
-export type CodeResult = { logs: string[]; result: unknown; hint?: string };
+type CodeResult = { logs: string[]; result: unknown; hint?: string };
 
 type PendingEval = {
   logs: string[];

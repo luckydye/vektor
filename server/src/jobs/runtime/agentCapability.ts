@@ -16,7 +16,7 @@ interface AcpFrame {
   params?: { update?: AcpUpdate };
 }
 
-export interface AgentPromptOptions {
+interface AgentPromptOptions {
   origin: string;
   spaceId: string;
   token: string;

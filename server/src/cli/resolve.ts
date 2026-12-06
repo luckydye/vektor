@@ -5,7 +5,7 @@ import { config } from "#config";
 
 export const DEFAULT_HOST = "http://localhost:8080";
 
-export interface StoredConfig {
+interface StoredConfig {
   spaceId?: string;
   accessToken?: string;
 }

@@ -5,10 +5,10 @@ import { SeriesInputError, seriesLimits } from "./limits.ts";
 
 export type { SeriesRow };
 
-export const seriesKinds = ["gps", "log", "metric"] as const;
+const seriesKinds = ["gps", "log", "metric"] as const;
 export type SeriesKind = (typeof seriesKinds)[number];
 
-export interface SeriesDeclaration {
+interface SeriesDeclaration {
   name: string;
   kind: SeriesKind;
   documentId: string | null;
@@ -18,7 +18,7 @@ export interface SeriesDeclaration {
   createdBy: string;
 }
 
-export interface SeriesPatch {
+interface SeriesPatch {
   retentionDays?: number | null;
   compactAfterSegments?: number;
 }

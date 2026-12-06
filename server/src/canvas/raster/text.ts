@@ -37,7 +37,7 @@ export async function serverFonts(): Promise<ReadonlyMap<FontFace, Font>> {
   return loaded;
 }
 
-export interface MarkdownTheme {
+interface MarkdownTheme {
   size: number;
   color: string;
   align?: "start" | "center" | "end";
@@ -98,7 +98,7 @@ function inlineRuns(tokens: readonly Token[], style: TextStyle, runs: TextRun[])
   }
 }
 
-export function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBlock[] {
+function markdownBlocks(markdown: string, theme: MarkdownTheme): TextBlock[] {
   const blocks: TextBlock[] = [];
   const base: TextStyle = { face: "regular", size: theme.size, color: theme.color };
   const spacing = (indent: number, lineHeight = LINE_HEIGHT): BlockSpacing => ({

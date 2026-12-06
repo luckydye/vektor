@@ -26,7 +26,7 @@ import {
   wsEncodeDocumentFrame,
 } from "./protocol.ts";
 
-export interface CanvasRoom {
+interface CanvasRoom {
   spaceId: string;
   documentId: string;
   clients: Set<RealtimeSocket>;
@@ -135,10 +135,7 @@ function scheduleFlush(platform: Platform, room: CanvasRoom, ws: CanvasWorkingSe
   room.flushTimer.unref?.();
 }
 
-export async function flushCanvasRoom(
-  platform: Platform,
-  room: CanvasRoom,
-): Promise<number> {
+async function flushCanvasRoom(platform: Platform, room: CanvasRoom): Promise<number> {
   if (room.flushTimer) {
     clearTimeout(room.flushTimer);
     room.flushTimer = null;
@@ -202,7 +199,7 @@ export async function settleCanvasRoom(
   await flushCanvasRoom(platform, room);
 }
 
-export function broadcastCanvasReload(room: CanvasRoom, ws: CanvasWorkingSet): void {
+function broadcastCanvasReload(room: CanvasRoom, ws: CanvasWorkingSet): void {
   broadcast(
     room,
     frame(
@@ -243,10 +240,7 @@ export function leaveCanvasRoom(
 const ROOM_GRACE_MS = 10 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
-export async function sweepCanvasRooms(
-  platform: Platform,
-  now = Date.now(),
-): Promise<void> {
+async function sweepCanvasRooms(platform: Platform, now = Date.now()): Promise<void> {
   for (const key of openCanvasWorkingSetKeys()) {
     const separator = key.indexOf(":");
     const spaceId = key.slice(0, separator);

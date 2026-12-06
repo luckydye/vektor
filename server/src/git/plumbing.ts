@@ -5,7 +5,7 @@ import { git, gitBytes } from "./run.ts";
 
 const UNIT = "\x1f";
 
-export interface TreeEntry {
+interface TreeEntry {
   name: string;
   path: string;
   type: "blob" | "tree";
@@ -21,7 +21,7 @@ export interface Commit {
   parents: string[];
 }
 
-export interface RepositoryOverview {
+interface RepositoryOverview {
   empty: boolean;
   branch: string;
   branches: string[];

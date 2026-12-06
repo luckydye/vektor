@@ -9,7 +9,7 @@ export type EditOperation =
   | { op: "unset"; path: string }
   | { op: "push"; path: string; value: unknown };
 
-export type JsonPathSegment = string | number;
+type JsonPathSegment = string | number;
 
 export function parseJsonPath(path: string): JsonPathSegment[] | null {
   if (!path.startsWith(".") && !path.startsWith("[")) return null;

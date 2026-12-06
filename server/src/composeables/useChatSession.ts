@@ -260,7 +260,7 @@ function changedDocumentsIn(
   return changed;
 }
 
-export function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
+function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
   const proposals = new Map<string, NonNullable<AIChatMessage["proposal"]>>();
   const changed = changedDocumentsIn(rows);
   return rows.flatMap((row): AIChatMessage[] => {

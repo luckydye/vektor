@@ -217,7 +217,7 @@ export interface CanvasTextEdit {
   commit: (value: string) => void;
 }
 
-export interface CanvasTextEditState {
+interface CanvasTextEditState {
   field: string;
   value: string;
   selectionStart: number;

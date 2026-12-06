@@ -1,10 +1,10 @@
-export interface IndexConfig {
+interface IndexConfig {
   name: string;
   keyPath: string | string[];
   unique?: boolean;
 }
 
-export interface StoreConfig {
+interface StoreConfig {
   dbName: string;
   storeName: string;
   keyPath: string | string[];
@@ -12,13 +12,13 @@ export interface StoreConfig {
   version?: number;
 }
 
-export interface DatabaseStoreConfig {
+interface DatabaseStoreConfig {
   name: string;
   keyPath: string | string[];
   indexes?: IndexConfig[];
 }
 
-export interface DatabaseConfig {
+interface DatabaseConfig {
   name: string;
   stores: DatabaseStoreConfig[];
 }
@@ -66,7 +66,7 @@ function schemaIsCurrent(db: IDBDatabase, stores: DatabaseStoreConfig[]): boolea
   }
 }
 
-export interface DatabaseWrite {
+interface DatabaseWrite {
   store: string;
   put?: object;
   delete?: IDBValidKey;

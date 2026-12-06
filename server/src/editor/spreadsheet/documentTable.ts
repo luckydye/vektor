@@ -8,7 +8,7 @@ import {
 
 export const SPREADSHEET_TABLE_KIND = "spreadsheet";
 
-export interface SpreadsheetTableData {
+interface SpreadsheetTableData {
   cells: TableCell[][];
   layout: TableLayout;
 }

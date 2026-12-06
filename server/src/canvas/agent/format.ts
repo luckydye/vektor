@@ -30,7 +30,7 @@ import {
 import { layoutMarkdown } from "#canvas/raster/text.ts";
 import type { SceneShape } from "#canvas/raster/scene.ts";
 
-export type AgentElement = Record<string, unknown> & { id: string; type: string };
+type AgentElement = Record<string, unknown> & { id: string; type: string };
 
 const SLIDE = { width: 1920, height: 1080, gap: 200 };
 const SLIDE_TITLE = { x: 120, y: 90, w: 1680, fontSize: 64 };
@@ -868,7 +868,7 @@ function distributeElements(state: EditState, spec: Record<string, unknown>, at:
   }
 }
 
-export interface CanvasEditResult {
+interface CanvasEditResult {
   created: string[];
   warnings: string[];
   placed?: Record<string, { x: number; y: number; w: number; h: number }>;

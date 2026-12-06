@@ -5,9 +5,9 @@ import {
   outwardBBox,
 } from "#canvas/document/format/records.ts";
 
-export const NODE_SIZE = 16;
+const NODE_SIZE = 16;
 
-export interface IndexLeaf {
+interface IndexLeaf {
   bbox: BBox;
   offset: number;
   key: bigint;

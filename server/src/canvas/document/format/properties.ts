@@ -5,27 +5,27 @@ export interface Timestamp {
   writer: string;
 }
 
-export interface PropertyEntry extends Timestamp {
+interface PropertyEntry extends Timestamp {
   value: PropertyValue;
 }
 
 export type PropertyState = Map<string, PropertyEntry>;
 
-export const MIGRATION_WRITER = "0000000000000000";
+const MIGRATION_WRITER = "0000000000000000";
 
 export function compareTimestamps(a: Timestamp, b: Timestamp): number {
   if (a.counter !== b.counter) return a.counter - b.counter;
   return a.writer < b.writer ? -1 : a.writer > b.writer ? 1 : 0;
 }
 
-export function randomWriterId(): string {
+function randomWriterId(): string {
   const bytes = new Uint8Array(8);
   crypto.getRandomValues(bytes);
   const id = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return id === MIGRATION_WRITER ? randomWriterId() : id;
 }
 
-export function applyWrite(
+function applyWrite(
   state: PropertyState,
   key: string,
   value: PropertyValue,
@@ -79,7 +79,7 @@ export function sameValue(
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
-export function maxCounter(state: PropertyState): number {
+function maxCounter(state: PropertyState): number {
   let max = 0;
   for (const entry of state.values()) max = Math.max(max, entry.counter);
   return max;

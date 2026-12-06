@@ -1,7 +1,7 @@
 import { parseAcpUpdate } from "#agent/acpUpdates.ts";
 import type { AgentEvent } from "#agent/core.ts";
 
-export async function* parseSSEStream(
+async function* parseSSEStream(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<Record<string, unknown>> {
   const reader = body.getReader();

@@ -9,7 +9,7 @@ import type { MaybeAccessor } from "./query.ts";
 import { useQuery } from "./query.ts";
 import { type QueryKey, queryHash } from "./queryCore.ts";
 
-export interface CursorPagedListOptions<T> {
+interface CursorPagedListOptions<T> {
   queryKey: MaybeAccessor<QueryKey>;
 
   fetcher: (params: {
@@ -22,7 +22,7 @@ export interface CursorPagedListOptions<T> {
   enabled?: MaybeAccessor<boolean>;
 }
 
-export interface CursorPagedListResult<T> {
+interface CursorPagedListResult<T> {
   items: Accessor<T[]>;
   isLoading: Accessor<boolean>;
   isFetching: Accessor<boolean>;

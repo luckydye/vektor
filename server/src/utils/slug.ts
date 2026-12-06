@@ -18,7 +18,7 @@ const latinLetterExpansionPattern = new RegExp(
   "gu",
 );
 
-export function foldToAscii(text: string): string {
+function foldToAscii(text: string): string {
   return text
     .normalize("NFKD")
     .replace(/\p{Diacritic}/gu, "")

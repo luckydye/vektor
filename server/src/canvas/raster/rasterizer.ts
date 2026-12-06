@@ -236,7 +236,7 @@ export function fillWorldPath(
     fillPixelRings(raster, rings, color, path.rule === "union");
 }
 
-export interface RasterTextPlacement {
+interface RasterTextPlacement {
   origin: CanvasPoint;
   scale: number;
   rotation: number;

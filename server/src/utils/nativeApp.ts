@@ -18,7 +18,7 @@ export interface NativeMountsPayload {
   error?: string;
 }
 
-export type NativeAppMessage =
+type NativeAppMessage =
   | { type: "mountsRequest" }
   | {
       type: "mount";

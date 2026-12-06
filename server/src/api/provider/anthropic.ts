@@ -2,7 +2,7 @@ import { getOpenCodeSessionHeaders } from "./openaiCompatible.ts";
 import type { ChatMessage } from "./types.ts";
 import { type PartialToolCall, parseSSE } from "./utils.ts";
 
-export type AnthropicCompatibleProvider = {
+type AnthropicCompatibleProvider = {
   provider: "anthropic" | "opencode-zen" | "opencode-go";
   apiKey: string;
   model: string;

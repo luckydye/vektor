@@ -12,7 +12,7 @@ import {
   type RealtimeConnection,
 } from "#realtime/websocket.ts";
 
-export interface RealtimeWebSocketServer {
+interface RealtimeWebSocketServer {
   close(): void;
 }
 

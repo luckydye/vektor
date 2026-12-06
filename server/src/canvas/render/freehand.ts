@@ -62,7 +62,7 @@ function clamp01(value: number): number {
 
 type Reading = FreehandSample & { travelled: number; width: number | undefined };
 
-export interface FreehandRecorder {
+interface FreehandRecorder {
   add(samples: Iterable<FreehandSample>): void;
   stroke(): FreehandStroke | null;
   finish(): FreehandStroke | null;

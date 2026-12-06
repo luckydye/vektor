@@ -12,7 +12,7 @@ export function dataDirectory(): string {
   return path.resolve(config().DATA_DIR?.trim() || "data");
 }
 
-export function getDatabaseFilePath(databaseUrl: string): string | null {
+function getDatabaseFilePath(databaseUrl: string): string | null {
   if (!databaseUrl.startsWith("file:") || databaseUrl.startsWith("file::memory:")) {
     return null;
   }
@@ -67,7 +67,7 @@ export function getLocalSpaceDatabaseUrl(spaceId: string): string {
   return pathToFileURL(path.join(getLocalSpacesDirectory(), `${spaceId}.db`)).href;
 }
 
-export type ResolvedSpaceLocation = {
+type ResolvedSpaceLocation = {
   url: string;
   filePath: string | null;
   localFile: boolean;

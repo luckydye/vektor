@@ -18,7 +18,7 @@ import { type SaveStatus, useDocument } from "./useDocument.ts";
 import { usePropertyMutations } from "./useProperties.ts";
 import { useToast } from "./useToast.ts";
 
-export type SaveMode = "revision" | "template";
+type SaveMode = "revision" | "template";
 
 export const [editing, setEditing] = createSignal(false);
 

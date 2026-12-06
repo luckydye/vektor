@@ -1,10 +1,10 @@
 import { config, positiveIntSetting } from "#config";
 
 export const SERIES_WRITE_DEADLINE_MS = 30_000;
-export const SERIES_SETTLE_MS = 60_000;
+const SERIES_SETTLE_MS = 60_000;
 export const SERIES_READ_DEADLINE_MS = 60_000;
-export const SERIES_SUPERSEDED_GRACE_MS = 300_000;
-export const SERIES_CLAIM_TTL_MS = 90_000;
+const SERIES_SUPERSEDED_GRACE_MS = 300_000;
+const SERIES_CLAIM_TTL_MS = 90_000;
 
 if (SERIES_CLAIM_TTL_MS <= SERIES_WRITE_DEADLINE_MS) {
   throw new Error("SERIES_CLAIM_TTL_MS must exceed SERIES_WRITE_DEADLINE_MS");

@@ -14,7 +14,7 @@ export function documentIsReadonly(document: { readonly?: boolean }): boolean {
   return Boolean(document.readonly);
 }
 
-export const allowedChildDocumentTypes: ReadonlyMap<string, readonly string[]> = new Map<
+const allowedChildDocumentTypes: ReadonlyMap<string, readonly string[]> = new Map<
   string,
   readonly string[]
 >([
@@ -32,8 +32,8 @@ export function allowsChildDocumentType(
   return allowedTypes === undefined || allowedTypes.includes(childType ?? "document");
 }
 
-export const commentableDocumentTypes: readonly string[] = ["document"];
-export const documentEditorTypes: readonly string[] = ["document", "workflow", "record"];
+const commentableDocumentTypes: readonly string[] = ["document"];
+const documentEditorTypes: readonly string[] = ["document", "workflow", "record"];
 
 export function supportsComments(type: string | null | undefined): boolean {
   return commentableDocumentTypes.includes(type ?? "document");

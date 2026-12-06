@@ -35,7 +35,7 @@ export async function readRefs(dir: string): Promise<Record<string, string>> {
   return refs;
 }
 
-export function diffRefs(
+function diffRefs(
   before: Record<string, string>,
   after: Record<string, string>,
 ): RefUpdate[] {
@@ -123,7 +123,7 @@ async function repack(
   return { state: next, etag };
 }
 
-export interface PublishResult {
+interface PublishResult {
   published: boolean;
   refUpdates: RefUpdate[];
 }

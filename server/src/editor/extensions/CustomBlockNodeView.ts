@@ -6,7 +6,7 @@ import { CustomBlock } from "./CustomBlock.ts";
 
 const t = createTranslator(browserLang());
 
-export const htmlBlockType: BlockType = {
+const htmlBlockType: BlockType = {
   title: t("HTML Block"),
   description: t("Insert raw HTML markup"),
   defaults: { html: "<p>Enter HTML content here</p>" },

@@ -15,7 +15,7 @@ import {
   type StoredUpload,
 } from "#files/storage.ts";
 
-export interface S3StorageOptions {
+interface S3StorageOptions {
   bucket: string;
   endpoint?: string;
   region?: string;

@@ -7,12 +7,12 @@ import {
 
 export { type Unzipped, type Zippable, zipSync };
 
-export interface UnzipLimits {
+interface UnzipLimits {
   maxTotalBytes?: number;
   maxEntryBytes?: number;
 }
 
-export const DEFAULT_MAX_UNZIPPED_BYTES = 64 * 1024 * 1024;
+const DEFAULT_MAX_UNZIPPED_BYTES = 64 * 1024 * 1024;
 
 export interface ZipEntry {
   name: string;

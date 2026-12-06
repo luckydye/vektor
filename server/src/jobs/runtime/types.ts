@@ -1,7 +1,7 @@
 import type { Attribution } from "#acl/apps.ts";
 import type { Platform } from "#platform/platform.ts";
 
-export type Capability = (...args: never[]) => unknown;
+type Capability = (...args: never[]) => unknown;
 
 export type CapabilityTable = Record<string, Capability>;
 

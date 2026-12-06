@@ -3,7 +3,7 @@ import { api, isUploadAborted } from "#api/client.ts";
 import { type ToastAction, useToast } from "./useToast.ts";
 import { useOptionalTranslation } from "./useTranslation.ts";
 
-export type UploadStatus = "uploading" | "done" | "error";
+type UploadStatus = "uploading" | "done" | "error";
 
 export interface UploadResult {
   url: string;
@@ -11,14 +11,14 @@ export interface UploadResult {
   [key: string]: unknown;
 }
 
-export interface ActiveUpload {
+interface ActiveUpload {
   id: string;
   filename: string;
   progress: number;
   status: UploadStatus;
 }
 
-export interface UploadOptions {
+interface UploadOptions {
   spaceId: string;
   documentId?: string;
   label?: string;
@@ -27,7 +27,7 @@ export interface UploadOptions {
   onProgress?: (progress: number) => void;
 }
 
-export interface UploadFileOptions extends UploadOptions {
+interface UploadFileOptions extends UploadOptions {
   successToast?: {
     message?: string;
     duration?: number;

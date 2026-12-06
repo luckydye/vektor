@@ -1,9 +1,9 @@
 import type { Editor } from "@tiptap/core";
 import { MAX_INDENT, nodesWithAttr } from "#documents/schema/specs.ts";
 
-export const INDENT_TYPES = nodesWithAttr("indent");
+const INDENT_TYPES = nodesWithAttr("indent");
 
-export function shiftBlockIndent(editor: Editor, delta: number): boolean {
+function shiftBlockIndent(editor: Editor, delta: number): boolean {
   const { state } = editor.view;
   const { from, to } = state.selection;
   const tr = state.tr;

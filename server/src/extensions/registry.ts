@@ -29,13 +29,13 @@ export class RegistryError extends Error {
   }
 }
 
-export interface RegistryCapabilities {
+interface RegistryCapabilities {
   views: boolean;
   jobs: boolean;
   integrations: boolean;
 }
 
-export interface RegistryExtensionSummary {
+interface RegistryExtensionSummary {
   id: string;
   name: string;
   description?: string;
@@ -55,7 +55,7 @@ export interface RegistryExtensionSummary {
   detailUrl: string;
 }
 
-export interface RegistryExtensionVersion {
+interface RegistryExtensionVersion {
   version: string;
   downloadUrl: string;
   size: number;
@@ -68,14 +68,14 @@ export interface RegistryExtensionVersion {
   };
 }
 
-export interface RegistryExtensionDetail extends RegistryExtensionSummary {
+interface RegistryExtensionDetail extends RegistryExtensionSummary {
   latest: string;
   about: string | null;
   screenshots: string[];
   versions: RegistryExtensionVersion[];
 }
 
-export interface RegistryIndex {
+interface RegistryIndex {
   schemaVersion: number;
   generatedAt: string;
   extensions: RegistryExtensionSummary[];
@@ -242,7 +242,7 @@ export async function fetchRegistryExtension(
   return detail;
 }
 
-export interface ResolvedRegistryPackage {
+interface ResolvedRegistryPackage {
   detail: RegistryExtensionDetail;
   version: RegistryExtensionVersion;
   buffer: Buffer;

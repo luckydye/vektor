@@ -60,7 +60,7 @@ export interface CallerCredentials {
   cookie?: string | null;
 }
 
-export interface AclTarget {
+interface AclTarget {
   type: ResourceType;
   id: string;
   anyGrantInSpace?: boolean;
@@ -77,9 +77,9 @@ export async function requireSpace(platform: Platform, spaceId: string): Promise
   }
 }
 
-export type AccessDecision = "ok" | "no-space" | "no-document" | "denied";
+type AccessDecision = "ok" | "no-space" | "no-document" | "denied";
 
-export async function decideAccess(
+async function decideAccess(
   platform: Platform,
   spaceId: string,
   target: AclTarget,
@@ -351,7 +351,7 @@ export async function authenticateDocumentAccess(
   return { aclUserId: "" };
 }
 
-export interface SpaceAccess {
+interface SpaceAccess {
   user?: NonNullable<App.Locals["user"]>;
   aclUserId: string | null;
   aclGroups?: string[];
@@ -371,7 +371,7 @@ export function spaceAccessToViewer(access: SpaceAccess): AclViewer | null {
   };
 }
 
-export interface SpaceAccessOptions {
+interface SpaceAccessOptions {
   allowResourceGrants?: boolean;
   scopeType?: ResourceType;
 }
@@ -563,7 +563,7 @@ export async function verifyFeatureAccess(
   }
 }
 
-export interface RevisionAccess {
+interface RevisionAccess {
   metadata: boolean;
 }
 

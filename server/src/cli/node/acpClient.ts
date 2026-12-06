@@ -2,7 +2,7 @@ import type { PromptResult } from "#runners/contract.ts";
 import { answerPermission } from "./policy.ts";
 import type { AdapterSession, SessionInit } from "./types.ts";
 
-export type StdioTransport = {
+type StdioTransport = {
   write(line: string): void;
   lines: AsyncIterable<string>;
   stop(): void;

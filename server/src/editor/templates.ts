@@ -4,7 +4,7 @@ function parseBody(html: string): HTMLElement {
   return new DOMParser().parseFromString(html, "text/html").body;
 }
 
-export function stripDocumentScopedMarks(html: string): string {
+function stripDocumentScopedMarks(html: string): string {
   const body = parseBody(html);
   for (const anchor of body.querySelectorAll("[data-comment-id]")) {
     anchor.replaceWith(...anchor.childNodes);

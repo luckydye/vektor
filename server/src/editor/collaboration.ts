@@ -14,7 +14,7 @@ import { getAvatarColor } from "#utils/avatarColor.ts";
 
 type ProsemirrorMapping = Map<Y.AbstractType<unknown>, unknown>;
 
-export type EditorPresenceState = {
+type EditorPresenceState = {
   kind: "editor";
   focused?: boolean;
   selection?: {
@@ -25,7 +25,7 @@ export type EditorPresenceState = {
   } | null;
 };
 
-export type SpreadsheetPresenceState = {
+type SpreadsheetPresenceState = {
   kind: "spreadsheet";
   table: {
     relativePosition?: unknown;
@@ -57,7 +57,7 @@ export type DocumentPresenceProfile = {
   state: DocumentPresenceState | null;
 };
 
-export type YSyncState = {
+type YSyncState = {
   doc: Y.Doc;
   type: Y.XmlFragment;
   binding: { mapping: ProsemirrorMapping };

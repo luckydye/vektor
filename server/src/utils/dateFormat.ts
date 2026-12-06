@@ -1,6 +1,6 @@
 import { normalizeTimestamp } from "#utils/datetime.ts";
 
-export type RelativeTimeOptions = {
+type RelativeTimeOptions = {
   style?: "long" | "short" | "narrow";
   maxDays?: number;
   dayOnly?: boolean;

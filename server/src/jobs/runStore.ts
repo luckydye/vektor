@@ -66,7 +66,7 @@ function isSecretKey(key: string): boolean {
   );
 }
 
-export function summarizeString(value: string): string {
+function summarizeString(value: string): string {
   if (value.length <= MAX_STRING_CHARS) return value;
   return `${value.slice(0, MAX_STRING_CHARS)}…(truncated ${
     value.length - MAX_STRING_CHARS

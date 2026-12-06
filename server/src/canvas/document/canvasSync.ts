@@ -94,7 +94,7 @@ interface SentFrame {
   records: SentRecord[];
 }
 
-export interface CanvasSyncOptions {
+interface CanvasSyncOptions {
   transport: CanvasTransport;
   store: CanvasObjectStore;
   pinned(): ReadonlySet<string>;

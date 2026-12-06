@@ -670,7 +670,7 @@ function accessibilityTree(view: CanvasView) {
   </ul>`;
 }
 
-export function canvasTemplate(view: CanvasView, dom: CanvasDomRefs): TemplateResult {
+function canvasTemplate(view: CanvasView, dom: CanvasDomRefs): TemplateResult {
   const transform = view.transform();
   const lockPosition = view.hoveredLockedElementPosition();
   const localPointer = view.state.localPointerScreen;

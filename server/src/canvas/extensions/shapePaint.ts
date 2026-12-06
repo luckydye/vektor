@@ -31,7 +31,7 @@ export function editorTheme(size: number, color: string): RichTextTheme {
 
 const markdownHtml = new Map<string, string>();
 
-export function shapeMarkdownHtml(shape: CanvasShape): string {
+function shapeMarkdownHtml(shape: CanvasShape): string {
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
   return remembered(markdownHtml, text, 4096, () => renderMessageMarkdown(text));
 }

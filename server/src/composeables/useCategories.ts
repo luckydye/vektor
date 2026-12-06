@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 import { useSync } from "./useSync.ts";
 
-export type CategoryFields = Pick<
+type CategoryFields = Pick<
   Category,
   "name" | "slug" | "description" | "color" | "icon" | "documentSort" | "documentLimit"
 >;

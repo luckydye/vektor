@@ -160,7 +160,7 @@ import "#editor/elements/rich-text-editor.ts";
 import "#editor/elements/toolbar.ts";
 import "@atrium-ui/elements/popover";
 
-export interface CanvasToolDef {
+interface CanvasToolDef {
   id: CanvasToolId;
   label: TranslationKey;
   shortcut: string;
@@ -206,7 +206,7 @@ function shapeIsContainer(
   return Boolean(shape && extensions.get(shape.type).behavior.container);
 }
 
-export interface CanvasHost {
+interface CanvasHost {
   readonly spaceId: string;
   readonly documentId: string | undefined;
   readonly transport: CanvasTransport;

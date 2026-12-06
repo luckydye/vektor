@@ -12,7 +12,7 @@ type ReferenceElement = {
   getBoundingClientRect(): DOMRect | ClientRect;
 };
 
-export type DragHandleOptions = {
+type DragHandleOptions = {
   render: () => HTMLElement;
   computePositionConfig?: {
     strategy?: PositionStrategy;

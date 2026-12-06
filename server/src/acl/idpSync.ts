@@ -13,7 +13,7 @@ const GROUPS_CLAIM = "wiki_groups";
 
 const USERINFO_TIMEOUT_MS = 5_000;
 
-export interface IdpSyncDeps {
+interface IdpSyncDeps {
   auth: Pick<Auth, "api">;
   authDb: Database;
   appConfig: ReturnType<typeof config>;

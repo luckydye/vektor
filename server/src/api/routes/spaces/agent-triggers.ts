@@ -38,7 +38,7 @@ export async function requireTriggerOwner(
   return userId;
 }
 
-export function toAgentTriggerDto(trigger: AgentSchedule) {
+function toAgentTriggerDto(trigger: AgentSchedule) {
   return {
     id: trigger.id,
     prompt: trigger.prompt,

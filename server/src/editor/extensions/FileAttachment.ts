@@ -6,7 +6,7 @@ import { reportUploadFailure, useUploads } from "#composeables/useUploads.ts";
 import { nodeFromSpec } from "./specSchema.ts";
 import { useToast } from "#composeables/useToast.ts";
 
-export interface FileAttachmentOptions {
+interface FileAttachmentOptions {
   spaceId: string;
   documentId?: string;
 }

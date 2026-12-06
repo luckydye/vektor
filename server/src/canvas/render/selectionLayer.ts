@@ -11,7 +11,7 @@ interface OutlineBounds {
   rotation?: number;
 }
 
-export interface CanvasSelectionSnapshot {
+interface CanvasSelectionSnapshot {
   strokes: ReadonlyMap<string, FreehandStroke>;
   moved: InkOffset | null;
   selectedIds: Set<string>;

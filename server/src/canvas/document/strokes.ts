@@ -20,7 +20,7 @@ export function cloneFreehandPoint(point: FreehandPoint): FreehandPoint {
   return { x: point.x, y: point.y, width: point.width };
 }
 
-export function strokeStyleFromUnknown(value: unknown): FreehandStrokeStyle {
+function strokeStyleFromUnknown(value: unknown): FreehandStrokeStyle {
   return typeof value === "object" && value !== null
     ? { ...FREEHAND_STYLE, ...(value as Partial<FreehandStrokeStyle>) }
     : { ...FREEHAND_STYLE };

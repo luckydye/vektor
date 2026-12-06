@@ -1,5 +1,5 @@
-export const MAGIC = new Uint8Array([0x56, 0x43, 0x4e, 0x56]);
-export const FORMAT_VERSION = 1;
+const MAGIC = new Uint8Array([0x56, 0x43, 0x4e, 0x56]);
+const FORMAT_VERSION = 1;
 export const PREAMBLE_BYTES = MAGIC.length + 1;
 
 export const RecordKind = {
@@ -276,7 +276,7 @@ export function peekVarint(
   return null;
 }
 
-export function writePreamble(writer: ByteWriter): void {
+function writePreamble(writer: ByteWriter): void {
   writer.raw(MAGIC);
   writer.u8(FORMAT_VERSION);
 }
@@ -296,11 +296,7 @@ export function assertPreamble(bytes: Uint8Array): void {
   }
 }
 
-export function writeRecord(
-  writer: ByteWriter,
-  kind: RecordKind,
-  payload: Uint8Array,
-): void {
+function writeRecord(writer: ByteWriter, kind: RecordKind, payload: Uint8Array): void {
   writer.u8(kind);
   writer.varint(payload.length);
   writer.raw(payload);
@@ -318,7 +314,7 @@ export function recordPayload(record: Uint8Array): Uint8Array {
   return reader.bytesField();
 }
 
-export interface RawRecord {
+interface RawRecord {
   kind: number;
   payload: Uint8Array;
 }
@@ -410,7 +406,7 @@ export function assertBBox(bbox: BBox): void {
   }
 }
 
-export function encodeObjectPayload(record: ObjectRecord): Uint8Array {
+function encodeObjectPayload(record: ObjectRecord): Uint8Array {
   const writer = new ByteWriter();
   writer.string(record.id);
   writer.varint(record.seq);
@@ -507,7 +503,7 @@ export function decodeObjectSummary(payload: Uint8Array): ObjectSummary {
   };
 }
 
-export const HEADER_PAYLOAD_BYTES = 4 + 8 + 16 + 6 * 8;
+const HEADER_PAYLOAD_BYTES = 4 + 8 + 16 + 6 * 8;
 
 export function encodeHeaderPayload(header: BaseHeader): Uint8Array {
   const writer = new ByteWriter();

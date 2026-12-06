@@ -10,7 +10,7 @@ import { extensions as extensionRuntime } from "#extensions/manager.ts";
 import { useMutation, useQuery, useQueryClient } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 
-export interface StoreListing {
+interface StoreListing {
   extension: StoreExtension;
   installed: ExtensionInfo | null;
   updateAvailable: boolean;

@@ -33,7 +33,7 @@ const INLINE_SAFE_EXTENSIONS = new Set([
   "json",
 ]);
 
-export const SERVED_FILE_CSP = "default-src 'none'; sandbox; base-uri 'none'";
+const SERVED_FILE_CSP = "default-src 'none'; sandbox; base-uri 'none'";
 
 function filenameParams(filename: string): string {
   const cleaned = filename.replace(/[\r\n\0]/g, "").trim();
@@ -44,7 +44,7 @@ function filenameParams(filename: string): string {
   return `; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
-export function contentDisposition(
+function contentDisposition(
   extension: string | undefined,
   filename?: string | null,
 ): string {

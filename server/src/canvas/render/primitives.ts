@@ -222,7 +222,7 @@ void main() {
 }
 `;
 
-export interface TextureCrop {
+interface TextureCrop {
   x0: number;
   y0: number;
   x1: number;

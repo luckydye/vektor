@@ -2,7 +2,7 @@ import type { Accessor } from "solid-js";
 import { PINNED_SPACES_CODEC, PINNED_SPACES_KEY } from "#utils/pinnedSpaces.ts";
 import { usePersistedState } from "./usePersistedState.ts";
 
-export interface PinnedSpaces {
+interface PinnedSpaces {
   pinnedSpaceIds: Accessor<ReadonlySet<string>>;
   isPinned: (spaceId: string) => boolean;
   togglePin: (spaceId: string) => void;

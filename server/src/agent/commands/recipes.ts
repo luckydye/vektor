@@ -10,7 +10,7 @@ import headerImageRaw from "./recipes/header-image.txt" with { type: "text" };
 import uploadRaw from "./recipes/upload.txt" with { type: "text" };
 import workflowRaw from "./recipes/workflow.txt" with { type: "text" };
 
-export type Recipe = {
+type Recipe = {
   title: string;
   keywords: string[];
   body: string;

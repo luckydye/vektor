@@ -5,7 +5,7 @@ export interface OutlineEntry {
   text: string;
 }
 
-export interface DocsNavProps {
+interface DocsNavProps {
   title: string;
   links: { href: string; label: string }[];
   currentPath: string;

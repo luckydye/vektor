@@ -414,7 +414,7 @@ function createEditor(
   return editor;
 }
 
-export class DocumentView extends HTMLElement {
+class DocumentView extends HTMLElement {
   element: HTMLElement = document.createElement("div");
   private tiptapEditor?: Editor;
   private ydoc?: Y.Doc;

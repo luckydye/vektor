@@ -88,7 +88,7 @@ export function chatRound(spaceId: string, sessionId: string): ChatRound | null 
   return loops.get(loopKey(spaceId, sessionId))?.round ?? null;
 }
 
-export function isChatRunning(spaceId: string, sessionId: string): boolean {
+function isChatRunning(spaceId: string, sessionId: string): boolean {
   const loop = loops.get(loopKey(spaceId, sessionId));
   return !!loop && !loop.done;
 }
@@ -131,7 +131,7 @@ function emitRoundEvent(round: ChatRound, event: AgentEvent) {
   for (const listener of round.listeners) listener(event);
 }
 
-export type ChatPost = {
+type ChatPost = {
   authorId: string;
   text: string;
   attachments: NonNullable<NewChatMessage["metadata"]>["attachments"];
@@ -209,7 +209,7 @@ async function appendPost(
   return waitForRound(platform, session, seq, jobToken);
 }
 
-export type ChatEvent = {
+type ChatEvent = {
   source: string;
   text: string;
   data?: unknown;

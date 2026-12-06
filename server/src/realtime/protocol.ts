@@ -269,7 +269,7 @@ export interface CanvasReloadPayload {
   seq: number;
 }
 
-export interface CanvasOpsPayload {
+interface CanvasOpsPayload {
   epoch?: string;
   opId: string;
   records: Uint8Array[];

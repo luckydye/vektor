@@ -4,7 +4,7 @@ export type ThemePreference = "system" | "light" | "dark";
 
 export const THEME_STORAGE_KEY = "user-theme-preference";
 
-export function isThemePreference(value: string | null): value is ThemePreference {
+function isThemePreference(value: string | null): value is ThemePreference {
   return value === "system" || value === "light" || value === "dark";
 }
 

@@ -70,11 +70,11 @@ function resetImageSize(editor: Editor) {
   });
 }
 
-export function isImageSelected(editor: Editor): boolean {
+function isImageSelected(editor: Editor): boolean {
   return getSelectedImageNode(editor) !== null;
 }
 
-export function getImageAttributes(editor: Editor) {
+function getImageAttributes(editor: Editor) {
   return getSelectedImageNode(editor)?.attrs ?? null;
 }
 

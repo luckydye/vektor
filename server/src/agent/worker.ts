@@ -25,7 +25,7 @@ export type AgentWorkerProvider =
   | InstanceAIProvider
   | Omit<IntegrationAIProvider, "accessToken">;
 
-export type AgentTurnRequest = {
+type AgentTurnRequest = {
   chatId: string;
   messages: ChatMessage[];
   apiUrl: string;

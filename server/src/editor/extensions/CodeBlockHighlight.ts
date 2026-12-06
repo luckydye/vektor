@@ -10,7 +10,7 @@ import {
   tokenRanges,
 } from "#editor/prism.ts";
 
-export const codeBlockHighlightKey = new PluginKey<DecorationSet>("codeBlockHighlight");
+const codeBlockHighlightKey = new PluginKey<DecorationSet>("codeBlockHighlight");
 
 type CachedTokens = { language: string; ranges: CodeTokenRange[] };
 const tokenCache = new WeakMap<ProseMirrorNode, CachedTokens>();
@@ -27,7 +27,7 @@ function rangesFor(node: ProseMirrorNode, language: string): CodeTokenRange[] {
   return ranges;
 }
 
-export function buildCodeBlockDecorations(
+function buildCodeBlockDecorations(
   doc: ProseMirrorNode,
   requestLanguage: (language: string) => void,
 ): Decoration[] {

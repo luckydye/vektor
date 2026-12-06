@@ -41,7 +41,7 @@ function presenceColor(user: { id: string }): string {
 export type CollaborationSession<TPresenceState = unknown> = ReturnType<
   typeof useCollaboration<TPresenceState>
 >;
-export const CollaborationContext = createContext<CollaborationSession | null>(null);
+const CollaborationContext = createContext<CollaborationSession | null>(null);
 const [activeCollaboration, setActiveCollaboration] =
   createSignal<CollaborationSession | null>(null);
 
@@ -126,7 +126,7 @@ function getBrowserClientId() {
   return next;
 }
 
-export const browserClientId = getBrowserClientId();
+const browserClientId = getBrowserClientId();
 
 export function provideCollaboration<TPresenceState>(
   collaboration: CollaborationSession<TPresenceState>,

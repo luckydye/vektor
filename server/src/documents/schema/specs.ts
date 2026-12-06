@@ -39,7 +39,7 @@ export interface Matcher {
   priority?: number;
 }
 
-export interface StyleMatcher {
+interface StyleMatcher {
   property: string;
   value: string;
 }
@@ -85,7 +85,7 @@ export interface NodeSpec extends CommonSpec {
   verbatim?: boolean;
 }
 
-export interface MarkSpec extends CommonSpec {
+interface MarkSpec extends CommonSpec {
   kind: "mark";
   excludes?: string;
   code?: boolean;
@@ -94,11 +94,11 @@ export interface MarkSpec extends CommonSpec {
 
 export type Spec = NodeSpec | MarkSpec;
 
-export const INDENT_STEP_EM = 2;
+const INDENT_STEP_EM = 2;
 export const MAX_INDENT = 10;
 export const HEADING_LEVELS = [1, 2, 3, 4];
 export const DEFAULT_COL_WIDTH = 200;
-export const CELL_MIN_WIDTH = 25;
+const CELL_MIN_WIDTH = 25;
 
 const indentAttr: AttrSpec = {
   default: 0,
@@ -863,7 +863,7 @@ export function textOf(node: DocNode | undefined): string {
   return (node.content ?? []).map(textOf).join("");
 }
 
-export const HTML_BLOCK_TAGS = new Set([
+const HTML_BLOCK_TAGS = new Set([
   "address",
   "article",
   "aside",
@@ -923,7 +923,7 @@ export function isHtmlBlockTag(tag: string): boolean {
   return HTML_BLOCK_TAGS.has(tag) || tag.includes("-");
 }
 
-export const SPECS: Spec[] = [...MARKS, ...NODES];
+const SPECS: Spec[] = [...MARKS, ...NODES];
 
 const byName = new Map<string, Spec>(SPECS.map((spec) => [spec.name, spec]));
 
@@ -963,11 +963,11 @@ export function nodesWithAttr(attr: string): string[] {
 
 const markRanks = new Map(MARKS.map((mark, index) => [mark.name, index]));
 
-export function markRank(name: string): number {
+function markRank(name: string): number {
   return markRanks.get(name) ?? Number.MAX_SAFE_INTEGER;
 }
 
-export interface ResolvedMatcher {
+interface ResolvedMatcher {
   spec: Spec;
   matcher: Matcher;
 }
@@ -1039,7 +1039,7 @@ function assertSelfExcluding(): void {
 
 assertSelfExcluding();
 
-export function excludedMarks(name: string): Set<string> {
+function excludedMarks(name: string): Set<string> {
   const spec = markSpec(name);
   if (!spec) return new Set();
   if (spec.excludes === undefined) return new Set([name]);

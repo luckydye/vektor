@@ -1,6 +1,6 @@
 import type { Platform } from "#platform/platform.ts";
 
-export type WorkflowArtifactKind = "result" | "resume";
+type WorkflowArtifactKind = "result" | "resume";
 
 export type WorkflowArtifact = {
   key: string;

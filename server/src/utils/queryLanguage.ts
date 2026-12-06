@@ -6,7 +6,7 @@ type QueryClauseBody =
   | { op: "contains"; value: string }
   | { op: "exists" };
 
-export type QueryClause = { term: string; key: string } & QueryClauseBody;
+type QueryClause = { term: string; key: string } & QueryClauseBody;
 
 export interface QuerySegment {
   text: string;
@@ -14,7 +14,7 @@ export interface QuerySegment {
   clause?: number;
 }
 
-export interface ParsedQueryLanguage {
+interface ParsedQueryLanguage {
   clauses: QueryClause[];
   text: string;
   segments: QuerySegment[];

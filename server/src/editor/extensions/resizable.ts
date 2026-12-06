@@ -2,13 +2,13 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
 
-export interface ResizableAttrs {
+interface ResizableAttrs {
   width?: number | null;
   height?: number | null;
   display?: "full" | null;
 }
 
-export type ResizeMode = "width" | "height";
+type ResizeMode = "width" | "height";
 
 export abstract class ResizableNodeView implements NodeView {
   dom: HTMLElement;

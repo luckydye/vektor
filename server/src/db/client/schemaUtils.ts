@@ -96,7 +96,7 @@ function columnConstraints(col: ColumnInfo): string {
   return constraints;
 }
 
-export async function columnExists(
+async function columnExists(
   db: Database,
   table: string,
   column: string,

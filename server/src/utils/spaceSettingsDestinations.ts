@@ -6,9 +6,9 @@ export const SPACE_SETTINGS_TABS = [
   { id: "archive", label: "Archive" },
 ] as const;
 
-export type SpaceSettingsTab = (typeof SPACE_SETTINGS_TABS)[number]["id"];
+type SpaceSettingsTab = (typeof SPACE_SETTINGS_TABS)[number]["id"];
 
-export interface SpaceSettingsDestination {
+interface SpaceSettingsDestination {
   id: string;
   tab: SpaceSettingsTab;
   title: string;

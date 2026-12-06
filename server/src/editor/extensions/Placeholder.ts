@@ -3,14 +3,14 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
-export type PlaceholderContext = {
+type PlaceholderContext = {
   editor: Editor;
   node: ProseMirrorNode;
   pos: number;
   hasAnchor: boolean;
 };
 
-export type PlaceholderOptions = {
+type PlaceholderOptions = {
   emptyEditorClass: string;
   emptyNodeClass: string;
   placeholder: string | ((context: PlaceholderContext) => string);

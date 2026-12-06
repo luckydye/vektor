@@ -49,7 +49,7 @@ export interface AgentHost {
   }): Promise<{ stdout: string; stderr: string; exitCode: number }>;
 }
 
-export type AgentShellBootstrap = {
+type AgentShellBootstrap = {
   cwd?: string;
   env?: Record<string, string>;
   integrationCommands?: IntegrationAgentCommand[];

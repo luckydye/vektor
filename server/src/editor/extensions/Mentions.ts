@@ -2,7 +2,7 @@ import { Node } from "@tiptap/core";
 import { type SuggestionConfig, suggestionPlugin } from "#editor/suggestion.ts";
 import { nodeFromSpec } from "./specSchema.ts";
 
-export type MentionAttributes = { id: string; label: string };
+type MentionAttributes = { id: string; label: string };
 
 export interface MentionOptions {
   suggestion: SuggestionConfig<MentionAttributes>;

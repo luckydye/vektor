@@ -5,7 +5,7 @@ import { realtimeTopics } from "#realtime/protocol.ts";
 import { matchesAll, type SeriesPredicate } from "#series/predicates.ts";
 import { appendPoints } from "#series/store.ts";
 
-export interface SpaceEvent {
+interface SpaceEvent {
   ts: number;
   series: string;
   type: string;

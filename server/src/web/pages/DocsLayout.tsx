@@ -2,7 +2,7 @@ import { For, type JSX } from "solid-js";
 import { DOCS_NAVIGATION } from "../docs/navigation.ts";
 import { DocsNav, type OutlineEntry } from "./DocsNav.tsx";
 
-export interface DocsLayoutProps {
+interface DocsLayoutProps {
   currentPath: string;
   outline?: OutlineEntry[];
   children: JSX.Element;

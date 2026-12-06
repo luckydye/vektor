@@ -70,7 +70,7 @@ const SEMANTIC_RANKING_WEIGHT = 0.4;
 const STRICT_SEMANTIC_MARGIN = 0.2;
 const STRICT_MIN_KEYWORD_SCORE = 1;
 
-export interface RankingOptions {
+interface RankingOptions {
   strict?: boolean;
 }
 
@@ -131,14 +131,14 @@ function buildSearchSnippet(query: string, text: string): string {
   return highlighted;
 }
 
-export interface SearchCandidate {
+interface SearchCandidate {
   title: string;
   scoringText: string;
   searchEmbedding: string | null;
   searchEmbeddingModel: string | null;
 }
 
-export interface RankedCandidate<T> {
+interface RankedCandidate<T> {
   candidate: T;
   rank: number;
   snippet: string;

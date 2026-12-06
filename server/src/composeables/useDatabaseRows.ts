@@ -22,7 +22,7 @@ export interface DatabaseSort {
   order: "asc" | "desc";
 }
 
-export interface DatabaseSchema {
+interface DatabaseSchema {
   columns: DatabaseColumn[];
 }
 

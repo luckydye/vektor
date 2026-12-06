@@ -15,7 +15,7 @@ import { promptDialog } from "#composeables/useDialogs.ts";
 
 const t = createTranslator(browserLang());
 
-export interface TrailingNodePlusOptions {
+interface TrailingNodePlusOptions {
   spaceId: string;
   documentId?: string;
 }

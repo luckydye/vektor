@@ -10,7 +10,7 @@ const ARCHIVE_EXTENSIONS = ["zip"];
 const TEXT_EXTENSIONS = ["md", "txt"];
 const MODEL_EXTENSIONS = ["obj", "gltf", "glb"];
 
-export type FileType =
+type FileType =
   | "image"
   | "document"
   | "presentation"

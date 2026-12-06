@@ -3,7 +3,7 @@ import type { Plugin } from "@tiptap/pm/state";
 import { redo, undo, ySyncPlugin, yUndoPlugin, yUndoPluginKey } from "y-prosemirror";
 import type * as Y from "yjs";
 
-export interface CollaborationOptions {
+interface CollaborationOptions {
   document: Y.Doc | null;
   field: string;
   fragment: Y.XmlFragment | null;

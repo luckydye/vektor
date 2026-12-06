@@ -5,7 +5,7 @@ import { SpaceLogo } from "./SpaceLogo.tsx";
 import "@atrium-ui/elements/popover";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 
-export interface SelectorSpace {
+interface SelectorSpace {
   id: string;
   name: string;
   members?: number;

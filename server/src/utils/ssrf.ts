@@ -133,7 +133,7 @@ export function isLoopbackIp(ip: string): boolean {
   );
 }
 
-export function isBlockedHostname(hostname: string): boolean {
+function isBlockedHostname(hostname: string): boolean {
   const host = hostname.toLowerCase();
   return BLOCKED_HOSTNAMES.has(host) || host.endsWith(".internal");
 }

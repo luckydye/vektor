@@ -8,7 +8,7 @@ import {
   SyntaxKind,
 } from "#utils/html.ts";
 
-export interface ExtractedMention {
+interface ExtractedMention {
   email: string;
   label?: string;
 }

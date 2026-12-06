@@ -1,6 +1,6 @@
 import { type Accessor, createSignal } from "solid-js";
 
-export interface DialogOptions {
+interface DialogOptions {
   title?: string;
   confirmLabel?: string;
   tone?: "default" | "danger";

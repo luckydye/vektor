@@ -19,7 +19,7 @@ import type {
 
 export type { AgentEvent, AgentResult, AgentTurnSetup, ChatMessage };
 
-export type AgentStepHandler = (step: {
+type AgentStepHandler = (step: {
   messages: ChatMessage[];
   shellSnapshot?: string;
 }) => void;

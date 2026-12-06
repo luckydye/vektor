@@ -20,7 +20,7 @@ interface Term {
 
 const termCache = new Map<string, Term[]>();
 
-export function contentTerms(expression: string | undefined): Term[] {
+function contentTerms(expression: string | undefined): Term[] {
   if (!expression) return [];
   const cached = termCache.get(expression);
   if (cached) return cached;

@@ -29,7 +29,7 @@ export interface QueryEntry<T = unknown> {
   updatedAt: number;
 }
 
-export function normalizeForKey(value: unknown): unknown {
+function normalizeForKey(value: unknown): unknown {
   if (value === undefined) {
     return { __type: "undefined" };
   }
@@ -53,7 +53,7 @@ export function stableStringify(value: unknown): string {
   return JSON.stringify(normalizeForKey(value));
 }
 
-export function resolveQueryKey(queryKey: QueryKey): unknown[] {
+function resolveQueryKey(queryKey: QueryKey): unknown[] {
   return [...queryKey].map(normalizeForKey);
 }
 
@@ -65,7 +65,7 @@ export function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-export function keysMatch(key: unknown[], prefix: unknown[]): boolean {
+function keysMatch(key: unknown[], prefix: unknown[]): boolean {
   if (prefix.length > key.length) return false;
 
   return prefix.every(
@@ -79,7 +79,7 @@ export function notify(entry: QueryEntry): void {
   }
 }
 
-export function isFresh(entry: QueryEntry): boolean {
+function isFresh(entry: QueryEntry): boolean {
   return entry.hasData && Date.now() - entry.updatedAt < entry.staleTime;
 }
 

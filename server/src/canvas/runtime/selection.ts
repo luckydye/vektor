@@ -2,7 +2,7 @@ import type { CanvasElementTransform } from "#canvas/runtime/extensionApi.ts";
 import type { Rect } from "#canvas/runtime/geometry.ts";
 import { unionBounds } from "#canvas/runtime/geometry.ts";
 
-export type CanvasElementKind = "shape" | "stroke";
+type CanvasElementKind = "shape" | "stroke";
 
 export interface CanvasElementHandle {
   id: string;

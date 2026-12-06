@@ -22,7 +22,7 @@ import { t } from "#utils/lang.ts";
 
 type HistoryEntry = { url: string; lastVisited: number };
 // biome-ignore lint/suspicious/noExplicitAny: documents are untyped at this layer.
-export type QuickSearchDocument = any;
+type QuickSearchDocument = any;
 
 export type QuickSearchResult =
   | { type: "document"; data: QuickSearchDocument; id?: undefined }

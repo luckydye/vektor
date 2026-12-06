@@ -10,7 +10,7 @@ import { type ValidateTokenResult, validateAccessToken } from "#db/space/accessT
 import { parseJobToken } from "#jobs/jobToken.ts";
 import type { Platform } from "#platform/platform.ts";
 
-export interface BasicAuthToken {
+interface BasicAuthToken {
   spaceId: string;
   result: ValidateTokenResult;
 }
@@ -23,7 +23,7 @@ export interface BasicAuthUser {
   job?: { userId: string | null };
 }
 
-export async function verifyBasicAuth(
+async function verifyBasicAuth(
   platform: Platform,
   authHeader: string | null,
   spaceId: string,

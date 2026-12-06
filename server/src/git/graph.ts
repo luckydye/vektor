@@ -3,7 +3,7 @@ export interface GraphCommit {
   parents: string[];
 }
 
-export interface GraphEdge {
+interface GraphEdge {
   from: number;
   to: number;
 }

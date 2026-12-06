@@ -20,9 +20,9 @@ export type AgentRequest = {
   host: RunnerHost;
 };
 
-export type AgentCloseRequest = { kind: "agent.close"; sessionId: string };
+type AgentCloseRequest = { kind: "agent.close"; sessionId: string };
 
-export type DescribeRequest = { kind: "describe" };
+type DescribeRequest = { kind: "describe" };
 
 export type RunnerRequest =
   | JobRequest
@@ -36,6 +36,6 @@ export const NO_AGENTS: RunnerDescription = { agents: [] };
 
 export type JobResult = { output?: unknown; error?: string };
 
-export type SessionStopReason = "end_turn" | "cancelled" | "error";
+type SessionStopReason = "end_turn" | "cancelled" | "error";
 
 export type PromptResult = { stopReason: SessionStopReason; error?: string };

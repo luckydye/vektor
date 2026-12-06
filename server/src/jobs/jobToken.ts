@@ -12,13 +12,13 @@ import type { Attribution } from "#acl/apps.ts";
 import { noteRequestAttribution } from "#acl/attribution.ts";
 import { config, getLocalOrigin } from "#config";
 
-export const JOB_TOKEN_TTL_SECONDS = 24 * 60 * 60;
+const JOB_TOKEN_TTL_SECONDS = 24 * 60 * 60;
 
 const AUDIENCE = "vektor-api";
 
 const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
-export interface JobTokenClaims {
+interface JobTokenClaims {
   iss: string;
   aud: string;
   sub: string;
@@ -62,7 +62,7 @@ function currentSigningKey(): SigningKey {
   return signingKey.key;
 }
 
-export function jobTokenIssuer(): string {
+function jobTokenIssuer(): string {
   return config().SITE_URL?.trim().replace(/\/$/, "") || getLocalOrigin();
 }
 

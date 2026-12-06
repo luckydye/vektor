@@ -2,7 +2,7 @@ import type { CommandProps } from "@tiptap/core";
 import { Node } from "@tiptap/core";
 import { nodeFromSpec } from "./specSchema.ts";
 
-export interface ColumnLayoutOptions {
+interface ColumnLayoutOptions {
   columns: number;
 }
 

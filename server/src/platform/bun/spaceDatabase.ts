@@ -78,7 +78,7 @@ type EncryptedSpaceDatabaseToken = Pick<
   "authTokenCiphertext" | "authTokenIv" | "authTokenAuthTag"
 >;
 
-export function encryptSpaceDatabaseToken(token: string): EncryptedSpaceDatabaseToken {
+function encryptSpaceDatabaseToken(token: string): EncryptedSpaceDatabaseToken {
   const encrypted = encryptSecret(token);
   return {
     authTokenCiphertext: encrypted.ciphertext,
@@ -98,7 +98,7 @@ function decryptSpaceDatabaseToken(row: EncryptedSpaceDatabaseToken): string | u
   });
 }
 
-export function spaceDatabaseCredentials(
+function spaceDatabaseCredentials(
   record: Pick<
     SpaceIndexRecord,
     "id" | "location" | "authTokenCiphertext" | "authTokenIv" | "authTokenAuthTag"
@@ -397,7 +397,7 @@ export async function enableSpaceDatabase(
   return enabled;
 }
 
-export async function allocateSpaceDatabase(
+async function allocateSpaceDatabase(
   platform: Platform,
   spaceId: string,
 ): Promise<SpaceIndexRecord> {
@@ -488,7 +488,7 @@ export async function setSpaceDatabaseAuthToken(
   return updated;
 }
 
-export async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void> {
+async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void> {
   const location = resolveSpaceLocation(record.location);
   const credentials = spaceDatabaseCredentials(record);
   const target = location.filePath
@@ -498,10 +498,7 @@ export async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void>
   await core.wipeSpace(JSON.stringify(target));
 }
 
-export async function recycleSpaceDatabase(
-  platform: Platform,
-  recordId: string,
-): Promise<void> {
+async function recycleSpaceDatabase(platform: Platform, recordId: string): Promise<void> {
   const now = new Date();
   await getAuthDb(platform)
     .update(spaceIndex)
@@ -551,7 +548,7 @@ async function indexLocalSpace(
   }
 }
 
-export async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
+async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
   if (!isLocalDatabaseMode() || isInMemoryDb()) return;
 
   const spacesDirectory = getLocalSpacesDirectory();

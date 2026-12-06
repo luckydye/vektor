@@ -88,7 +88,7 @@ function isBlock(node: Node): node is Element {
   return node instanceof Element && BLOCK_TAGS.has(node.tagName);
 }
 
-export function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
+function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
   const root = new DOMParser().parseFromString(html, "text/html").body;
   const blocks: TextBlock[] = [];
   let taskIndex = 0;

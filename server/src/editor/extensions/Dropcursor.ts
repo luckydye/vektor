@@ -1,7 +1,7 @@
 import { Extension } from "@tiptap/core";
 import { dropCursor } from "@tiptap/pm/dropcursor";
 
-export type DropcursorOptions = {
+type DropcursorOptions = {
   color?: string | false;
   width?: number;
   class?: string;

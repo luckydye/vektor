@@ -2,15 +2,15 @@ import { escapeHtml } from "#utils/html.ts";
 import { CLIENT_ENTRY, PAGE_META, type PageName } from "./pages.ts";
 import type { WebRuntimeSource } from "./runtime.ts";
 
-export interface ClientManifestEntry {
+interface ClientManifestEntry {
   file: string;
   css?: string[];
   imports?: string[];
 }
 
-export type ClientManifest = Record<string, ClientManifestEntry>;
+type ClientManifest = Record<string, ClientManifestEntry>;
 
-export function pageAssetTags(manifest: ClientManifest, page: PageName): string {
+function pageAssetTags(manifest: ClientManifest, page: PageName): string {
   const root = manifest[CLIENT_ENTRY];
   if (!root) throw new Error("The browser entry is missing from the client build");
 

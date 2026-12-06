@@ -1,6 +1,6 @@
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
-export const VIDEO_EXTENSIONS = ["mp4", "webm", "mov", "m4v", "avi", "mkv", "ogv", "ogg"];
-export const VIDEO_MIME_TYPES = [
+const VIDEO_EXTENSIONS = ["mp4", "webm", "mov", "m4v", "avi", "mkv", "ogv", "ogg"];
+const VIDEO_MIME_TYPES = [
   "video/mp4",
   "video/webm",
   "video/quicktime",
@@ -8,8 +8,8 @@ export const VIDEO_MIME_TYPES = [
   "video/x-matroska",
   "video/ogg",
 ];
-export const AUDIO_EXTENSIONS = ["mp3", "wav", "m4a", "aac", "flac", "oga", "opus"];
-export const AUDIO_MIME_TYPES = [
+const AUDIO_EXTENSIONS = ["mp3", "wav", "m4a", "aac", "flac", "oga", "opus"];
+const AUDIO_MIME_TYPES = [
   "audio/mpeg",
   "audio/wav",
   "audio/x-wav",
@@ -41,7 +41,7 @@ export function isVideoFile(file: File): boolean {
   return VIDEO_EXTENSIONS.includes(extensionOf(file));
 }
 
-export function isAudioFile(file: File): boolean {
+function isAudioFile(file: File): boolean {
   if (file.type.startsWith("audio/")) return true;
   if (AUDIO_MIME_TYPES.includes(file.type)) return true;
   return AUDIO_EXTENSIONS.includes(extensionOf(file));

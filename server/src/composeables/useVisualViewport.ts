@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 
-export interface Viewport {
+interface Viewport {
   width: number;
   height: number;
   offsetLeft: number;

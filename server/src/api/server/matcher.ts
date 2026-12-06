@@ -58,7 +58,7 @@ export function sortRoutes(routes: CompiledRoute[]): CompiledRoute[] {
   });
 }
 
-export interface RouteMatch {
+interface RouteMatch {
   module: ApiRouteModule;
   params: Record<string, string | undefined>;
   pattern: string;

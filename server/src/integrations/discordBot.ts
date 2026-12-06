@@ -68,7 +68,7 @@ interface GatewayPayload {
   t: string | null;
 }
 
-export function splitDiscordMessage(text: string): string[] {
+function splitDiscordMessage(text: string): string[] {
   const parts: string[] = [];
   let rest = text;
   while (rest.length > MAX_MESSAGE_LENGTH) {
@@ -148,7 +148,7 @@ function isBefore(a: string, b: string): boolean {
   return BigInt(a) < BigInt(b);
 }
 
-export function mergeMessages(
+function mergeMessages(
   older: DiscordMessage[],
   fresher: DiscordMessage[],
 ): DiscordMessage[] {
@@ -158,7 +158,7 @@ export function mergeMessages(
     .slice(-2 * HISTORY_LIMIT);
 }
 
-export function toolFooter(messages: ChatMessage[], spaces: AgentSpace[]): string | null {
+function toolFooter(messages: ChatMessage[], spaces: AgentSpace[]): string | null {
   const calls = messages.flatMap((message) =>
     (message.tool_calls ?? []).map((call) => {
       const args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
@@ -198,7 +198,7 @@ function discordContext(spaces: AgentSpace[]): string {
   return `${where} You work in these Vektor spaces; pass a tool's \`space\` to pick one, the first is the default:\n${list}`;
 }
 
-export function connectDiscordBot(
+function connectDiscordBot(
   platform: Platform,
   botToken: string,
   spaces: () => string[],

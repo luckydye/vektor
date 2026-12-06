@@ -4,7 +4,7 @@ import {
   peekVarint,
 } from "#canvas/document/format/records.ts";
 
-export interface StreamedRecord {
+interface StreamedRecord {
   kind: number;
   payload: Uint8Array;
   offset: number;

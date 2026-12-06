@@ -42,7 +42,7 @@ export type TextBlock =
   | { kind: "image"; src: string; spacing: BlockSpacing }
   | { kind: "row"; cells: TextRun[][]; border: string; spacing: BlockSpacing };
 
-export interface LaidGlyph {
+interface LaidGlyph {
   face: FontFace;
   index: number;
   x: number;
@@ -72,7 +72,7 @@ export interface TextLayout {
   links: { href: string; x: number; y: number; width: number; height: number }[];
 }
 
-export interface LayoutOptions {
+interface LayoutOptions {
   width: number;
   imageAspect: (src: string) => number | null;
   align?: "start" | "center" | "end";

@@ -11,7 +11,7 @@ export interface QuerySegment {
   kind: "text" | "key" | "separator" | "value" | "unsupported";
 }
 
-export interface ParsedQuery {
+interface ParsedQuery {
   text: string;
   filters: PropertyFilter[];
   segments: QuerySegment[];

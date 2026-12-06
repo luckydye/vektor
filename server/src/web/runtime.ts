@@ -8,7 +8,7 @@ export interface WebRuntimeSource {
   dev: boolean;
 }
 
-export interface PageContext {
+interface PageContext {
   lang: string;
   title: string;
   publicEnv: App.PublicEnv;

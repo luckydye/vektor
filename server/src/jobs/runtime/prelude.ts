@@ -1,4 +1,4 @@
-export const JOB_SCOPE = String.raw`
+const JOB_SCOPE = String.raw`
 (call) => {
   const g = {};
 

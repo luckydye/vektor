@@ -10,7 +10,7 @@ const MAX_OUTPUT_CHARS = 200_000;
 const CHAT_IDLE_MS = 30 * 60_000;
 const TURN_TIMEOUT_MS = 15 * 60_000;
 
-export type AgentSessionStatus = "running" | "idle" | "done" | "failed" | "cancelled";
+type AgentSessionStatus = "running" | "idle" | "done" | "failed" | "cancelled";
 
 type Turn = {
   onUpdate(update: Record<string, unknown>): void;

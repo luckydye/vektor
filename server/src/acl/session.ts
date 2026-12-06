@@ -3,7 +3,7 @@ import { getAuth } from "#auth";
 import { isHeadlessAuth, isNoAuthMode, LOCAL_SESSION, LOCAL_USER } from "#config";
 import type { Platform } from "#platform/platform.ts";
 
-export interface RequestIdentity {
+interface RequestIdentity {
   user: App.Locals["user"];
   session: App.Locals["session"];
   setCookie?: string;

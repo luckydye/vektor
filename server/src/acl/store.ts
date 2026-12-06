@@ -92,7 +92,7 @@ export function aclEntryFromCore(row: CoreAclEntry): AclEntry {
   };
 }
 
-export interface AclGrantee {
+interface AclGrantee {
   userId?: string;
   groupId?: string;
   targetName?: string;
@@ -466,7 +466,7 @@ export async function hasAnyResourceScopedAccess(
   return true;
 }
 
-export function getDocumentPermission(
+function getDocumentPermission(
   platform: Platform,
   spaceId: string,
   documentId: string,

@@ -66,7 +66,7 @@ export type EditorContext = {
   documentId?: string;
 };
 
-export type BaseEditorOptions = Partial<EditorOptions> & Pick<EditorOptions, "element">;
+type BaseEditorOptions = Partial<EditorOptions> & Pick<EditorOptions, "element">;
 
 const LIST_ITEM_CLIPBOARD_MIME = "application/x-vektor-list-item";
 const LIST_ITEM_CLIPBOARD_ATTRIBUTE = "data-vektor-list-item";

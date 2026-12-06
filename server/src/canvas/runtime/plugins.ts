@@ -74,7 +74,7 @@ export interface CanvasInspector {
   render: (container: HTMLElement, handle: CanvasInspectorHandle) => () => void;
 }
 
-export interface CanvasImageProcessInput {
+interface CanvasImageProcessInput {
   shape: CanvasShape;
   params: unknown;
   source: ImageBitmap;

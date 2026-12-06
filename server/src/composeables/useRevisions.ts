@@ -3,7 +3,7 @@ import { api, type RevisionMetadata, type RevisionWithContent } from "#api/clien
 import { access, type MaybeAccessor } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 
-export type RevisionStatus = "idle" | "saving" | "saved" | "error";
+type RevisionStatus = "idle" | "saving" | "saved" | "error";
 
 export function useRevisions(documentIdInput: MaybeAccessor<string | undefined>) {
   const documentId = () => access(documentIdInput);

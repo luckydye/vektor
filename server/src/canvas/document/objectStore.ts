@@ -26,9 +26,9 @@ import type {
   PropertyValue,
 } from "#canvas/document/format/records.ts";
 
-export type ChangeOrigin = "local" | "undo" | "remote" | "internal";
+type ChangeOrigin = "local" | "undo" | "remote" | "internal";
 
-export interface CanvasStoreOptions {
+interface CanvasStoreOptions {
   bounds(id: string): BBox | null;
   send(records: ObjectRecord[]): void;
 }

@@ -57,7 +57,7 @@ function parseHeader(file: Buffer): { header: EntryHeader; payload: Buffer } | n
   }
 }
 
-export type JobCacheScope =
+type JobCacheScope =
   | { kind: "job"; spaceId: string; jobId: string }
   | { kind: "internal"; name: string };
 

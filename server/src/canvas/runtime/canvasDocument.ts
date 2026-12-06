@@ -34,7 +34,7 @@ import type {
 } from "#canvas/runtime/extensionApi.ts";
 import type { CanvasExtensionManager } from "#canvas/runtime/registry.ts";
 
-export interface CanvasDocumentOptions {
+interface CanvasDocumentOptions {
   transport: CanvasTransport;
   extensions: CanvasExtensionManager;
   bounds(id: string): BBox | null;

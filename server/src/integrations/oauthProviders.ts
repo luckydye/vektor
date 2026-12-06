@@ -34,7 +34,7 @@ export interface OAuthProviderConfiguration {
   profile: ExtensionIntegration["profile"];
 }
 
-export interface OAuthTokenExchangeResult {
+interface OAuthTokenExchangeResult {
   accessToken: string;
   refreshToken: string | null;
   expiresAt: Date | null;
@@ -42,7 +42,7 @@ export interface OAuthTokenExchangeResult {
   idToken: string | null;
 }
 
-export interface OAuthExternalUser {
+interface OAuthExternalUser {
   accountId: string;
   username: string | null;
 }
@@ -52,11 +52,11 @@ export interface OAuthProviderDefinition {
   integration: ExtensionIntegration;
 }
 
-export type OAuthProviderResolution =
+type OAuthProviderResolution =
   | { configured: true; config: OAuthProviderConfiguration }
   | { configured: false; missing: string[] };
 
-export function normalizeInstanceUrl(value: string | null | undefined): string | null {
+function normalizeInstanceUrl(value: string | null | undefined): string | null {
   if (!value) return null;
 
   const raw = value.trim();
@@ -197,7 +197,7 @@ export async function getOAuthProviderConfiguration(
   return definition ? resolveOAuthProviderConfiguration(definition) : null;
 }
 
-export function getOAuthCallbackUrl(spaceId: string, provider: string): string {
+function getOAuthCallbackUrl(spaceId: string, provider: string): string {
   return `${config().SITE_URL}/api/v1/spaces/${spaceId}/integrations/${provider}/callback`;
 }
 
@@ -208,7 +208,7 @@ export function getOAuthRedirectUri(
   return providerConfig.redirectUri ?? getOAuthCallbackUrl(spaceId, providerConfig.id);
 }
 
-export function getIntegrationHostId(providerId: string): string {
+function getIntegrationHostId(providerId: string): string {
   const secret = config().AUTH_SECRET?.trim();
   if (!secret) throw new Error("AUTH_SECRET must be configured");
   const hex = createHmac("sha256", secret)
@@ -347,7 +347,7 @@ export async function exchangeOAuthCode(options: {
   return parseTokenExchangeResponse(json);
 }
 
-export async function refreshOAuthToken(options: {
+async function refreshOAuthToken(options: {
   fetch: SafeFetch;
   providerConfig: OAuthProviderConfiguration;
   clientId: string;
@@ -523,7 +523,7 @@ export async function fetchOAuthExternalUser(
   };
 }
 
-export interface OAuthIntegrationView {
+interface OAuthIntegrationView {
   provider: string;
   label: string;
   description: string | null;

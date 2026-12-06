@@ -19,12 +19,12 @@ import type { Platform } from "#platform/platform.ts";
 
 type AclTx = <R = unknown>(method: string, args?: Record<string, unknown>) => Promise<R>;
 
-export interface RoleGrantee {
+interface RoleGrantee {
   userId?: string;
   groupId?: string;
 }
 
-export interface RoleWrite {
+interface RoleWrite {
   spaceId: string;
   resourceType: ResourceType;
   resourceId: string;
@@ -34,7 +34,7 @@ export interface RoleWrite {
   actorIsOwner: boolean;
 }
 
-export type RoleWriteResult =
+type RoleWriteResult =
   | { outcome: "granted"; entry: AclEntry }
   | { outcome: "revoked" }
   | { outcome: "needs-owner" }
@@ -197,7 +197,7 @@ export async function writeRolePermission(
   );
 }
 
-export type LeaveSpaceResult =
+type LeaveSpaceResult =
   | { outcome: "left" }
   | { outcome: "owner" }
   | { outcome: "group-member" }

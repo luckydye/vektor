@@ -10,7 +10,7 @@ import {
   type ServerToNodeFrame,
 } from "./protocol.ts";
 
-export interface NodeTransport {
+interface NodeTransport {
   send(frame: ServerToNodeFrame): void;
   close(): void;
 }
@@ -20,7 +20,7 @@ export interface ScreenViewer {
   close(error?: string): void;
 }
 
-export type ScreenHandle = {
+type ScreenHandle = {
   input(events: ScreenInputEvent[]): void;
   close(error?: string): void;
 };
@@ -43,7 +43,7 @@ type ConnectedNode = {
 const nodeKey = (spaceId: string, userId: string, name: string) =>
   `${spaceId}\0${userId}\0${name}`;
 
-export class NodeRegistry {
+class NodeRegistry {
   private nodes = new Map<string, ConnectedNode>();
   private screens = new Map<string, OpenScreen>();
   private screenWatchers = new Set<(sessionId: string, runnerKey: string) => void>();

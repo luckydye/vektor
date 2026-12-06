@@ -12,13 +12,13 @@ import markdown from "shiki/langs/markdown.mjs";
 import typescript from "shiki/langs/typescript.mjs";
 import githubDark from "shiki/themes/github-dark.mjs";
 
-export interface DocsHeading {
+interface DocsHeading {
   depth: number;
   slug: string;
   text: string;
 }
 
-export interface RenderedMarkdown {
+interface RenderedMarkdown {
   html: string;
   headings: DocsHeading[];
 }

@@ -8,7 +8,7 @@ export interface CanvasView {
   dpr: number;
 }
 
-export interface CanvasGpuResources {
+interface CanvasGpuResources {
   programs: Map<string, CanvasProgram>;
   objects: WeakMap<object, unknown>;
   named: Map<string, unknown>;
@@ -30,7 +30,7 @@ export interface CanvasGpu {
 
 type ScreenRect = { x: number; y: number; width: number; height: number };
 
-export interface CanvasProgram {
+interface CanvasProgram {
   program: WebGLProgram;
   view: CanvasView | null;
   uniform: (name: string) => WebGLUniformLocation | null;
@@ -252,7 +252,7 @@ export function resolvePass(gpu: CanvasGpu) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
-export const GLSL_PRELUDE = `#version 300 es
+const GLSL_PRELUDE = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec3 u_view;

@@ -10,7 +10,7 @@ import {
 
 export type WorkflowStepCache = Record<string, Record<string, unknown>>;
 
-export type WorkflowResumeState = {
+type WorkflowResumeState = {
   inputs: Record<string, unknown>;
   steps: WorkflowStepCache;
 };
@@ -53,7 +53,7 @@ export function coerceStepCache(value: unknown): WorkflowStepCache {
   return out;
 }
 
-export type StepCacheWriter = {
+type StepCacheWriter = {
   record(key: string, value: Record<string, unknown>): void;
   snapshot(): WorkflowStepCache;
   droppedSteps(): number;

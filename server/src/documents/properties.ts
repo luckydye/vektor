@@ -52,7 +52,7 @@ export function storedPropertyKey(key: string): string {
 export const DOCUMENT_TYPE_FILTER_KEY = "_type";
 export const DATE_FILTER_KEY = "_date";
 
-export const HIDDEN_DOCUMENT_PROPERTY_KEYS = [
+const HIDDEN_DOCUMENT_PROPERTY_KEYS = [
   "title",
   "category",
   "layout",
@@ -67,7 +67,7 @@ export function isHiddenDocumentPropertyKey(key: string): boolean {
   return HIDDEN_DOCUMENT_PROPERTY_KEYS.includes(key.toLowerCase()) || key.startsWith("_");
 }
 
-export const RESERVED_DOCUMENT_PROPERTY_KEYS = ["__proto__", "constructor", "prototype"];
+const RESERVED_DOCUMENT_PROPERTY_KEYS = ["__proto__", "constructor", "prototype"];
 
 export function isReservedDocumentPropertyKey(key: string): boolean {
   return RESERVED_DOCUMENT_PROPERTY_KEYS.includes(key);
@@ -85,7 +85,7 @@ export function assertWritableDocumentPropertyKey(key: string): void {
   }
 }
 
-export function parseStoredPropertyValue(value: string): DocumentPropertyValue {
+function parseStoredPropertyValue(value: string): DocumentPropertyValue {
   if (!value.startsWith("[")) return value;
   try {
     const parsed = JSON.parse(value);
@@ -216,7 +216,7 @@ export function parseTriggerSpec(key: string, value: DocumentPropertyValue): Tri
   return { workflow, from: storedPropertyKey(from), offsetMinutes };
 }
 
-export function serializeTriggerValue(key: string, value: unknown): string {
+function serializeTriggerValue(key: string, value: unknown): string {
   const stored =
     typeof value === "object" && value !== null
       ? JSON.stringify(value)
@@ -289,7 +289,7 @@ export function propertyValueIncludes(
   return values.some((item) => item === expected);
 }
 
-export type PropertyType =
+type PropertyType =
   | "text"
   | "select"
   | "multi-select"
@@ -310,7 +310,7 @@ export interface SpaceProperty {
   type: string | null;
 }
 
-export interface StoredPropertyKeyRow {
+interface StoredPropertyKeyRow {
   key: string;
   type: string | null;
   count: number;

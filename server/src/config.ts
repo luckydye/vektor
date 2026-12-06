@@ -220,7 +220,7 @@ export function getPublicEnv(): App.PublicEnv {
   };
 }
 
-export const DEFAULT_MARKETPLACE_URL = "https://www.vektorapp.org";
+const DEFAULT_MARKETPLACE_URL = "https://www.vektorapp.org";
 
 export function marketplaceOrigin(): string | null {
   const value = (config().MARKETPLACE_URL ?? DEFAULT_MARKETPLACE_URL).trim();

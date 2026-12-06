@@ -4,7 +4,7 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 import { PRESET_COLORS, TRANSPARENT_COLOR } from "#utils/color.ts";
 import { Button } from "./Button.tsx";
 
-export const COLOR_PICKER_CLASS =
+const COLOR_PICKER_CLASS =
   "w-[220px] [--color-picker-border:var(--control-border)] [--color-picker-focus-outline:var(--color-neutral-900)] [--color-picker-swatch-size:1.25rem] [&::part(palette-swatch)]:rounded-full";
 
 interface Props {

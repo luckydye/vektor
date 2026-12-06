@@ -3,9 +3,9 @@ import type * as NativeExec from "#native/exec/index.d.ts";
 import type * as NativeImage from "#native/image/generated/index.d.ts";
 import { appLogger } from "#observability/logger.ts";
 
-export type NativeImageAddon = typeof NativeImage;
+type NativeImageAddon = typeof NativeImage;
 export type NativeExecAddon = typeof NativeExec;
-export type NativeEmbeddingAddon = typeof NativeEmbedding;
+type NativeEmbeddingAddon = typeof NativeEmbedding;
 
 function valueType(value: unknown): string {
   return value === null ? "null" : typeof value;

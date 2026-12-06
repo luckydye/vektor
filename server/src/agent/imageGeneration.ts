@@ -22,7 +22,7 @@ export const generateImageTool = {
   },
 };
 
-export type ImageGenerationProvider = {
+type ImageGenerationProvider = {
   url: string;
   model: string;
   accessToken: () => Promise<string>;

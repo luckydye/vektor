@@ -28,7 +28,7 @@ function platformOptions(): string {
   });
 }
 
-export interface CoreChangeEvent {
+interface CoreChangeEvent {
   spaceId: string;
   changes: unknown[];
 }
@@ -89,7 +89,7 @@ function encodeValue(value: unknown): unknown {
   return value;
 }
 
-export function reviveTimestamps(value: unknown): unknown {
+function reviveTimestamps(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(reviveTimestamps);
   if (value === null || typeof value !== "object") return value;
 
@@ -104,7 +104,7 @@ export function reviveTimestamps(value: unknown): unknown {
   return out;
 }
 
-export interface CoreCreatedSpace {
+interface CoreCreatedSpace {
   id: string;
   name: string;
   slug: string;
@@ -136,9 +136,9 @@ export async function createCoreSpace(input: {
   return JSON.parse(raw) as CoreCreatedSpace;
 }
 
-export type CoreSpaceTarget = string | SpaceStore;
+type CoreSpaceTarget = string | SpaceStore;
 
-export async function coreSpace(
+async function coreSpace(
   target: CoreSpaceTarget,
   actor?: CoreActor,
 ): Promise<CoreSpaceHandle> {

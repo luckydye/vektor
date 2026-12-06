@@ -29,7 +29,7 @@ import type { CapabilityTable } from "./types.ts";
 
 const IMAGE_OUTPUT_FORMATS = new Set(["webp", "jpeg", "png"]);
 
-export interface CapabilityContext {
+interface CapabilityContext {
   spaceId: string;
   jobId: string;
   initiatedByUserId: string | null;

@@ -47,7 +47,7 @@ type RunSummary = {
   runtimeInputs: Record<string, unknown>;
 };
 
-export type WorkflowResultViewData = {
+type WorkflowResultViewData = {
   runId: string;
   status: string;
   title: string | null;

@@ -2,11 +2,11 @@ import { parseGltf } from "./loaders/gltf.ts";
 import { parseObj } from "./loaders/obj.ts";
 import type { Mesh } from "./mesh.ts";
 
-export type ModelFormat = "obj" | "gltf" | "glb";
+type ModelFormat = "obj" | "gltf" | "glb";
 
 const GLB_MAGIC = 0x46546c67;
 
-export function formatFromUrl(src: string): ModelFormat | null {
+function formatFromUrl(src: string): ModelFormat | null {
   let pathname = src;
   try {
     pathname = new URL(src, "http://x").pathname;

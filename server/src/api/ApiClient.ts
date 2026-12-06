@@ -132,7 +132,7 @@ export interface DocumentMember {
   user?: User;
 }
 
-export interface DocumentContributor {
+interface DocumentContributor {
   userId: string;
   name: string;
   image?: string | null;
@@ -206,12 +206,7 @@ export interface WorkflowSchedule {
   createdBy: string;
 }
 
-export type WorkflowRunState =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled";
+type WorkflowRunState = "pending" | "running" | "completed" | "failed" | "cancelled";
 
 export interface WorkflowArtifact {
   key: string;
@@ -231,7 +226,7 @@ export interface WorkflowRunStatus {
   resultArtifact: WorkflowArtifact | null;
 }
 
-export interface SeriesInfo {
+interface SeriesInfo {
   id: string;
   name: string;
   kind: "gps" | "log" | "metric";
@@ -269,12 +264,12 @@ export interface ExtensionRoute {
   >;
 }
 
-export interface ExtensionJobField {
+interface ExtensionJobField {
   type: string;
   required?: boolean;
 }
 
-export interface ExtensionJobInfo {
+interface ExtensionJobInfo {
   id: string;
   name: string;
   inputs?: Record<string, ExtensionJobField>;
@@ -303,7 +298,7 @@ export interface ExtensionInfo {
   createdBy: string;
 }
 
-export interface StoreCapabilities {
+interface StoreCapabilities {
   views: boolean;
   jobs: boolean;
   integrations: boolean;
@@ -327,7 +322,7 @@ export interface StoreExtension {
   publishedAt: string;
 }
 
-export interface StoreExtensionVersion {
+interface StoreExtensionVersion {
   version: string;
   size: number;
   sha256: string;
@@ -339,7 +334,7 @@ export interface StoreExtensionVersion {
   };
 }
 
-export interface StoreExtensionDetail extends StoreExtension {
+interface StoreExtensionDetail extends StoreExtension {
   latest: string;
   about: string | null;
   screenshots: string[];
@@ -427,7 +422,7 @@ export interface DocumentAccessEntry {
   grants: DocumentAccessGrant[];
 }
 
-export type PermissionResourceType =
+type PermissionResourceType =
   | "space"
   | "document"
   | "document_tree"
@@ -453,7 +448,7 @@ export interface AIUsage {
 
 export type OAuthIntegrationProvider = string;
 
-export interface IntegrationProxyResponse {
+interface IntegrationProxyResponse {
   ok: boolean;
   status: number;
   statusText: string;
@@ -527,7 +522,7 @@ export interface GitTreeEntry {
   size: number | null;
 }
 
-export interface GitCommit {
+interface GitCommit {
   oid: string;
   shortOid: string;
   subject: string;
@@ -703,7 +698,7 @@ export interface ChatMessageRow {
   createdAt: number;
 }
 
-export type NewChatSession =
+type NewChatSession =
   | {
       visibility: "space";
       title: string;

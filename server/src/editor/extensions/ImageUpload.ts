@@ -8,13 +8,13 @@ import { ResizableNodeView } from "./resizable.ts";
 import { nodeFromSpec } from "./specSchema.ts";
 import { useToast } from "#composeables/useToast.ts";
 
-export interface ImageUploadOptions {
+interface ImageUploadOptions {
   spaceId: string;
   documentId?: string;
   uploadUrl?: string;
 }
 
-export interface ImageAttributes {
+interface ImageAttributes {
   src: string;
   alt?: string;
   title?: string;

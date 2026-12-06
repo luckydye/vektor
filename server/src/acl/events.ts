@@ -1,4 +1,4 @@
-export type AuthorizationChange =
+type AuthorizationChange =
   | { spaceId: string; userId?: never }
   | { userId: string; spaceId?: never };
 

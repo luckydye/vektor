@@ -25,7 +25,7 @@ import { DialogHost } from "./DialogHost.tsx";
 import { UserProfile } from "./UserProfile.tsx";
 import { UsersOverview } from "./UsersOverview.tsx";
 
-export type SpacesTab = "spaces" | "users";
+type SpacesTab = "spaces" | "users";
 
 interface RailTab {
   id: SpacesTab;

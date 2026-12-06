@@ -13,7 +13,7 @@ const workflowFilter = JSON.stringify([
 
 const workflowLimit = 100;
 
-export interface WorkflowSummary {
+interface WorkflowSummary {
   id: string;
   title: string;
 }

@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { config } from "#config";
 import { verifyJobToken } from "#jobs/jobToken.ts";
 
-export interface RateLimitRule {
+interface RateLimitRule {
   max: number;
   windowMs: number;
 }
 
-export interface RateLimitDecision {
+interface RateLimitDecision {
   allowed: boolean;
   remaining: number;
   retryAfterSeconds: number;
@@ -79,12 +79,12 @@ function positiveInt(raw: string | undefined, fallback: number): number {
   return value > 0 ? value : fallback;
 }
 
-export function isRateLimitEnabled(): boolean {
+function isRateLimitEnabled(): boolean {
   const raw = config().RATE_LIMIT;
   return !(raw === "0" || raw === "false");
 }
 
-export function defaultRateLimitRule(authenticated = false): RateLimitRule {
+function defaultRateLimitRule(authenticated = false): RateLimitRule {
   const max = positiveInt(config().RATE_LIMIT_MAX, DEFAULT_MAX);
   return {
     max: authenticated ? max * AUTHENTICATED_WINDOW_FACTOR : max,
@@ -120,7 +120,7 @@ export function ruleForRoute(
   return { max, windowMs: rule.windowMs };
 }
 
-export function windowKey(
+function windowKey(
   callerKey: string,
   pattern: string,
   method: string,
@@ -139,7 +139,7 @@ export function rateLimitKey(ip: string, caller: ResolvedCaller = {}): string {
   return `ip:${ip || "unknown"}`;
 }
 
-export interface ResolvedCaller {
+interface ResolvedCaller {
   jobToken?: string | null;
   userId?: string | null;
 }
@@ -160,7 +160,7 @@ function shortHash(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 16);
 }
 
-export function blockedKeys(): ReadonlySet<string> {
+function blockedKeys(): ReadonlySet<string> {
   const raw = config().RATE_LIMIT_BLOCK;
   if (!raw) return new Set();
   return new Set(
@@ -242,7 +242,7 @@ export class RateLimiter {
   }
 }
 
-export const apiRateLimiter = new RateLimiter();
+const apiRateLimiter = new RateLimiter();
 
 export interface RateLimitCheck extends RateLimitDecision {
   key: string;

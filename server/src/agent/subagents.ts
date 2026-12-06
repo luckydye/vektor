@@ -7,7 +7,7 @@ export type AgentLink = {
   drain: () => string | undefined;
 };
 
-export type SubagentRun = (
+type SubagentRun = (
   task: string,
   signal: AbortSignal,
   link: AgentLink,

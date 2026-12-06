@@ -34,7 +34,7 @@ export const Feature = {
 
 export type Feature = (typeof Feature)[keyof typeof Feature];
 
-export type FeatureOverrides = Partial<Record<FeatureName, boolean>>;
+type FeatureOverrides = Partial<Record<FeatureName, boolean>>;
 
 export const PUBLIC_GROUP = "public";
 

@@ -3,7 +3,7 @@ import { config } from "#config";
 
 const PREVIEW_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
-export interface PreviewGrant {
+interface PreviewGrant {
   spaceId: string;
   documentId: string;
   commit: string;

@@ -26,7 +26,7 @@ export const GEO_KINDS = [
 ] as const;
 export type GeoKind = (typeof GEO_KINDS)[number];
 
-export type StrokeDash = "solid" | "dashed" | "dotted";
+type StrokeDash = "solid" | "dashed" | "dotted";
 
 export const GEO_PARAGRAPH_GAP = 0.6;
 
@@ -145,7 +145,7 @@ export function storedPathPoints(data: Record<string, unknown>): StoredPathPoint
   });
 }
 
-export interface GeoOutline {
+interface GeoOutline {
   nodes: VectorNode[];
   closed: boolean;
   details: { nodes: VectorNode[]; closed: boolean }[];
@@ -299,9 +299,9 @@ export function contrastText(fill: string, themeText: string): string {
 }
 
 export const LINE_ROUTES = ["straight", "elbow", "curve"] as const;
-export type LineRoute = (typeof LINE_ROUTES)[number];
+type LineRoute = (typeof LINE_ROUTES)[number];
 export const LINE_HEADS = ["none", "arrow", "triangle", "circle", "diamond"] as const;
-export type LineHead = (typeof LINE_HEADS)[number];
+type LineHead = (typeof LINE_HEADS)[number];
 
 export interface LineEnd {
   x: number;
@@ -310,7 +310,7 @@ export interface LineEnd {
   anchor?: CanvasPoint;
 }
 
-export interface LineStyle {
+interface LineStyle {
   color: string;
   route: LineRoute;
   start: LineHead;
@@ -364,7 +364,7 @@ export interface LineGeometry {
   end: { at: CanvasPoint; direction: CanvasPoint };
 }
 
-export function shapeOutline(shape: ShapeLike, tolerance: number): CanvasPoint[] {
+function shapeOutline(shape: ShapeLike, tolerance: number): CanvasPoint[] {
   if (shape.type === "geo") {
     const style = geoStyle(shape.data);
     const outline = geoOutline(style.kind, shape.frame, shape.data);
@@ -684,7 +684,7 @@ export function insetPolyline(
   return result;
 }
 
-export function polylinePointAt(points: readonly CanvasPoint[], t: number): CanvasPoint {
+function polylinePointAt(points: readonly CanvasPoint[], t: number): CanvasPoint {
   let total = 0;
   for (let i = 1; i < points.length; i++) {
     total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);

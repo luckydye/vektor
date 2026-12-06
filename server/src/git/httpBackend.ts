@@ -1,7 +1,7 @@
 import { basename, dirname, join } from "node:path";
 import { gitExecPath } from "./run.ts";
 
-export interface BackendRequest {
+interface BackendRequest {
   dir: string;
   path: string;
   method: string;
@@ -11,7 +11,7 @@ export interface BackendRequest {
   remoteUser: string;
 }
 
-export interface BackendResponse {
+interface BackendResponse {
   status: number;
   headers: Headers;
   body: ReadableStream<Uint8Array>;

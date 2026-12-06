@@ -18,7 +18,7 @@ type McpTool = {
   };
 };
 
-export type ToolImage = {
+type ToolImage = {
   kind: "image";
   mediaType: "image/png";
   data: string;

@@ -10,7 +10,7 @@ export type CommitFile =
   | { path: string; content: Uint8Array }
   | { path: string; delete: true };
 
-export interface CommitRequest {
+interface CommitRequest {
   branch: string;
   parent?: string;
   message: string;
@@ -19,7 +19,7 @@ export interface CommitRequest {
   files: CommitFile[];
 }
 
-export interface CommitResult {
+interface CommitResult {
   commit: string;
   branch: string;
   parent: string | null;

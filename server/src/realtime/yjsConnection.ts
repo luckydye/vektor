@@ -27,7 +27,7 @@ import {
   yRooms,
 } from "./yjsRooms.ts";
 
-export type RoomAccess = "edit" | "view" | "none" | "unknown";
+type RoomAccess = "edit" | "view" | "none" | "unknown";
 
 interface JoinedRoom {
   canEdit: boolean;

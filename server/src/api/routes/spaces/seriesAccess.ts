@@ -7,7 +7,7 @@ import type { SeriesRow } from "#series/catalog.ts";
 import { getSeries } from "#series/catalog.ts";
 import { SeriesInputError } from "#series/limits.ts";
 
-export interface SeriesAccess {
+interface SeriesAccess {
   spaceId: string;
   store: SpaceStore;
   series: SeriesRow;

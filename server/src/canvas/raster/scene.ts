@@ -374,7 +374,7 @@ function paintStroke(raster: Raster, view: RasterView, stroke: SceneStroke) {
   );
 }
 
-export function typeLayer(type: string) {
+function typeLayer(type: string) {
   return type === "section" ? -1 : 0;
 }
 

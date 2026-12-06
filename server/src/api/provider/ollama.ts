@@ -29,9 +29,7 @@ export function ollamaChatUrl(baseUrl: string): string {
   return url.href;
 }
 
-export function toOllamaMessages(
-  messages: ChatMessage[],
-): Array<Record<string, unknown>> {
+function toOllamaMessages(messages: ChatMessage[]): Array<Record<string, unknown>> {
   const toolNames = new Map<string, string>();
 
   return messages.map((message) => {

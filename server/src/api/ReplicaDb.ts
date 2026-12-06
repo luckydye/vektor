@@ -9,7 +9,7 @@ export const replicaStores = {
   collection: "collection",
 } as const;
 
-export type ReplicaStore = (typeof replicaStores)[keyof typeof replicaStores];
+type ReplicaStore = (typeof replicaStores)[keyof typeof replicaStores];
 
 const REPLICA_SCHEMA: Array<{
   name: ReplicaStore;
@@ -46,7 +46,7 @@ export type ReplicaWrite<T extends ReplicaRecord = ReplicaRecord> =
   | { store: ReplicaStore; put: T }
   | { store: ReplicaStore; remove: IDBValidKey[] };
 
-export type ReplicaWrites = ReplicaWrite[] | (() => Promise<ReplicaWrite[]>);
+type ReplicaWrites = ReplicaWrite[] | (() => Promise<ReplicaWrite[]>);
 
 export interface ReplicaOperation {
   id: string;

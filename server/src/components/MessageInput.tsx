@@ -21,7 +21,7 @@ import type {
 import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
 
-export type PendingAttachment = {
+type PendingAttachment = {
   id: string;
   file: File;
   name: string;

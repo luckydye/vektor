@@ -8,7 +8,7 @@ import { ResizableNodeView } from "./resizable.ts";
 import { nodeFromSpec } from "./specSchema.ts";
 import { useToast } from "#composeables/useToast.ts";
 
-export interface VideoUploadOptions {
+interface VideoUploadOptions {
   spaceId: string;
   documentId?: string;
 }

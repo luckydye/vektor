@@ -38,9 +38,7 @@ export interface CanvasChrome {
 
 export const swallowPointer = (event: PointerEvent) => event.stopPropagation();
 
-export function createCanvasChrome(
-  host: () => CanvasHostElement | undefined,
-): CanvasChrome {
+function createCanvasChrome(host: () => CanvasHostElement | undefined): CanvasChrome {
   const [painted, setPainted] = createSignal(0, { equals: false });
 
   const view = createMemo(

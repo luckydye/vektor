@@ -62,7 +62,7 @@ function attributeFor(name: string, attr: AttrSpec): Attributes[string] {
   };
 }
 
-export function specAttributes(name: string): Attributes {
+function specAttributes(name: string): Attributes {
   const spec = specFor(name);
   const attributes: Attributes = {};
   for (const [attr, definition] of Object.entries(spec?.attrs ?? {})) {
@@ -127,7 +127,7 @@ function render(spec: Spec, attrs: Attrs, html: HtmlAttrs, node?: Node): DOMOutp
   return toOutputSpec(tree);
 }
 
-export function specRenderNode(
+function specRenderNode(
   name: string,
   props: { node: Node; HTMLAttributes: Record<string, unknown> },
   optionAttributes?: Record<string, unknown>,
@@ -138,7 +138,7 @@ export function specRenderNode(
   return render(spec, props.node.attrs, html, props.node);
 }
 
-export function specRenderMark(
+function specRenderMark(
   name: string,
   props: { mark: Mark; HTMLAttributes: Record<string, unknown> },
   optionAttributes?: Record<string, unknown>,

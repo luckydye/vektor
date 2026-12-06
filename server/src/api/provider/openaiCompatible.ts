@@ -3,7 +3,7 @@ import { resolveProviderUrl } from "./ollama.ts";
 import type { ChatMessage } from "./types.ts";
 import { type PartialToolCall, parseSSE } from "./utils.ts";
 
-export type OpenAICompatibleProvider = {
+type OpenAICompatibleProvider = {
   provider: "openai" | "openrouter" | "opencode-zen" | "opencode-go";
   apiKey: string;
   model: string;
@@ -112,7 +112,7 @@ function toOpenAIResponsesTools(tools: unknown[]): unknown[] {
   });
 }
 
-export function toOpenAICompatibleMessages(
+function toOpenAICompatibleMessages(
   messages: ChatMessage[],
 ): Array<Record<string, unknown>> {
   return messages.map(({ images, imageAttachments: _imageAttachments, ...message }) => {

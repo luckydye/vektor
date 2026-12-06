@@ -8,7 +8,7 @@ export interface RefUpdate {
   to: string | null;
 }
 
-export interface LogEntry {
+interface LogEntry {
   seq: number;
   at: string;
   packs: string[];
@@ -35,7 +35,7 @@ export function repoPrefix(documentId: string): string {
   return `git/${documentId}`;
 }
 
-export function statePath(documentId: string): string {
+function statePath(documentId: string): string {
   return `${repoPrefix(documentId)}/state.json`;
 }
 

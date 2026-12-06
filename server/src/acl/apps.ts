@@ -1,6 +1,6 @@
 export const SERVER_APPS = [{ id: "discord", label: "Discord bot" }] as const;
 
-export type ServerApp = (typeof SERVER_APPS)[number];
+type ServerApp = (typeof SERVER_APPS)[number];
 
 const DELEGATE_APP_LABELS: Record<string, string> = {
   agent: "Agent",

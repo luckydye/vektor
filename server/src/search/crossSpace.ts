@@ -20,7 +20,7 @@ export type CrossSpaceSearchResult = SearchResult & {
   spaceSlug: string;
 };
 
-export interface CrossSpaceSearchOptions {
+interface CrossSpaceSearchOptions {
   excludeSpaceId?: string;
   filters?: PropertyFilter[];
 }

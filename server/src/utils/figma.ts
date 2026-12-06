@@ -1,4 +1,4 @@
-export interface FigmaMeta {
+interface FigmaMeta {
   fileKey: string;
   pasteID: number;
   dataType: string;
@@ -566,7 +566,7 @@ function vectorNetworkToPath(
   return parts.join(" ");
 }
 
-export interface FigmaFrame {
+interface FigmaFrame {
   svg: string;
   name: string;
   x: number;

@@ -6,7 +6,7 @@ import type {
 import { escapeHtml } from "#utils/html.ts";
 import { htmlToMarkdown, renderMessageMarkdown } from "./markdown.ts";
 
-export const CANVAS_CLIPBOARD_MARKER = "vektor-canvas-clipboard";
+const CANVAS_CLIPBOARD_MARKER = "vektor-canvas-clipboard";
 export const CANVAS_CLIPBOARD_MIME = "application/x-vektor-canvas";
 
 export type CanvasClipboard = {
@@ -64,7 +64,7 @@ export function serializeCanvasClipboard(payload: CanvasClipboard): string {
   return JSON.stringify(payload);
 }
 
-export function parseCanvasClipboardJson(
+function parseCanvasClipboardJson(
   text: string | null | undefined,
 ): CanvasClipboard | null {
   if (!text) return null;
@@ -78,7 +78,7 @@ export function parseCanvasClipboardJson(
   }
 }
 
-export function parseCanvasClipboardHtml(
+function parseCanvasClipboardHtml(
   html: string | null | undefined,
 ): CanvasClipboard | null {
   if (!html || typeof DOMParser === "undefined") return null;
@@ -408,7 +408,7 @@ export function documentClipboardToCanvasShapes(params: {
   return shapes;
 }
 
-export interface SystemClipboardPayload {
+interface SystemClipboardPayload {
   canvasJson: string;
   html: string;
   text: string;

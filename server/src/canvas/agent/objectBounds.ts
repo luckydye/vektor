@@ -18,7 +18,7 @@ const DEFAULT_SIZES: Record<string, { width: number; height: number }> = {
   text: { width: 1, height: 1 },
 };
 
-export function sceneShapeOf(object: CanvasObject): SceneShape {
+function sceneShapeOf(object: CanvasObject): SceneShape {
   const { item } = objectToItem(object, undefined);
   const frame = item.frame as Record<string, number | undefined>;
   const fallback = DEFAULT_SIZES[item.type as string] ?? { width: 320, height: 200 };

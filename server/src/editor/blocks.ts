@@ -3,7 +3,7 @@ export type BlockInstance = {
   destroy?: () => void;
 } | void;
 
-export type BlockRenderContext = {
+type BlockRenderContext = {
   props: unknown;
   update: (props: unknown) => void;
 };
@@ -17,7 +17,7 @@ export type BlockType = {
   view?: (container: HTMLElement, props: unknown) => BlockInstance;
 };
 
-export type RegisteredBlockType = BlockType & { id: string };
+type RegisteredBlockType = BlockType & { id: string };
 
 export function createBlockTypes() {
   const types = new Map<string, RegisteredBlockType>();

@@ -1,17 +1,11 @@
-export interface ImageDimensions {
+interface ImageDimensions {
   width: number;
   height: number;
 }
 
 import type { BlobStore } from "./storage.ts";
 
-export const DIMENSION_READABLE_EXTENSIONS = new Set([
-  "png",
-  "gif",
-  "jpg",
-  "jpeg",
-  "webp",
-]);
+const DIMENSION_READABLE_EXTENSIONS = new Set(["png", "gif", "jpg", "jpeg", "webp"]);
 
 export function readImageDimensions(buffer: Buffer): ImageDimensions | null {
   if (

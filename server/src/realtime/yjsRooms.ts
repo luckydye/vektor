@@ -72,7 +72,7 @@ function splitRoomKey(key: string): { spaceId: string; documentId: string } | nu
   };
 }
 
-export async function loadYDoc(
+async function loadYDoc(
   platform: Platform,
   spaceId: string,
   documentId: string,

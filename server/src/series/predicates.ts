@@ -75,10 +75,7 @@ function compare(
   }
 }
 
-export function matchesPredicate(
-  point: SeriesPoint,
-  predicate: SeriesPredicate,
-): boolean {
+function matchesPredicate(point: SeriesPoint, predicate: SeriesPredicate): boolean {
   const actual = pointValue(point, predicate.column);
   switch (predicate.op) {
     case "exists":

@@ -27,7 +27,7 @@ export function access<T>(value: MaybeAccessor<T>): T {
   return typeof value === "function" ? (value as Accessor<T>)() : value;
 }
 
-export interface UseQueryOptions<TData> {
+interface UseQueryOptions<TData> {
   enabled?: MaybeAccessor<boolean>;
   initialData?: () => Promise<TData | undefined>;
   placeholderData?: (previousData: TData | undefined) => TData | undefined;
@@ -37,7 +37,7 @@ export interface UseQueryOptions<TData> {
   staleTime?: number;
 }
 
-export interface UseMutationOptions<TData, TVariables, TContext> {
+interface UseMutationOptions<TData, TVariables, TContext> {
   mutationFn: (variables: TVariables) => Promise<TData>;
   onError?: (
     error: Error,
@@ -58,7 +58,7 @@ export interface UseMutationOptions<TData, TVariables, TContext> {
   ) => void | Promise<void>;
 }
 
-export interface UseInfiniteQueryOptions<TPage, TPageParam> {
+interface UseInfiniteQueryOptions<TPage, TPageParam> {
   enabled?: MaybeAccessor<boolean>;
   getNextPageParam: (lastPage: TPage, allPages: TPage[]) => TPageParam | undefined;
   initialPageParam: TPageParam;
@@ -68,7 +68,7 @@ export interface UseInfiniteQueryOptions<TPage, TPageParam> {
   staleTime?: number;
 }
 
-export interface InfiniteData<TPage, TPageParam = unknown> {
+interface InfiniteData<TPage, TPageParam = unknown> {
   pages: TPage[];
   pageParams: TPageParam[];
 }

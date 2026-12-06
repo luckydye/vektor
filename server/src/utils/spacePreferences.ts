@@ -99,7 +99,7 @@ const PREFERENCE_NAMESPACE_PATTERN = /^[a-z\d_-]{1,32}$/i;
 
 const PREFERENCE_NAME_PATTERN = /^[a-z\d_.:-]{1,96}$/i;
 
-export interface PreferenceKey {
+interface PreferenceKey {
   readonly namespace: string | null;
   readonly name: string;
 }
@@ -122,7 +122,7 @@ export function preferenceKey(namespace: string, name: string): string {
   return `${namespace}${PREFERENCE_NAMESPACE_SEPARATOR}${name}`;
 }
 
-export type PreferenceScope = "space" | "user";
+type PreferenceScope = "space" | "user";
 
 interface PreferenceNamespaceRules {
   readonly scope: PreferenceScope;

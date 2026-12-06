@@ -39,7 +39,7 @@ export interface SeriesQuery {
   select: SeriesAggregate[];
 }
 
-export type SeriesAggregate =
+type SeriesAggregate =
   | { fn: "count" }
   | { fn: "sum" | "avg" | "min" | "max" | "first" | "last"; column: string };
 

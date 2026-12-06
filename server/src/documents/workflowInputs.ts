@@ -1,4 +1,4 @@
-export type WorkflowInputKind = "text" | "file" | "document";
+type WorkflowInputKind = "text" | "file" | "document";
 
 export interface WorkflowInputField {
   name: string;
@@ -9,7 +9,7 @@ export interface WorkflowInputField {
 const DOCUMENT_INPUT = /doc(ument)?id$/i;
 const FILE_INPUT = /^file$|[_-]file$|[a-z0-9]File$/;
 
-export function workflowInputKind(name: string): WorkflowInputKind {
+function workflowInputKind(name: string): WorkflowInputKind {
   if (DOCUMENT_INPUT.test(name)) return "document";
   if (FILE_INPUT.test(name)) return "file";
   return "text";

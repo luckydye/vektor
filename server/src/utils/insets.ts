@@ -63,7 +63,7 @@ export function onInsets(cb: (insets: Insets) => void): () => void {
   };
 }
 
-export function bindInsets(el: HTMLElement): () => void {
+function bindInsets(el: HTMLElement): () => void {
   return onInsets((s) => {
     el.style.setProperty("--inset-left", `${s.left}px`);
     el.style.setProperty("--inset-right", `${s.right}px`);

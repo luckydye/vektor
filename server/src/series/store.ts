@@ -30,7 +30,7 @@ import { matchesAll, type SeriesPredicate } from "./predicates.ts";
 
 const OBJECT_SUFFIX = ".tsc.br";
 const LISTING_TTL_MS = 1000;
-export const SERIES_MAX_WINDOWS = 10_000;
+const SERIES_MAX_WINDOWS = 10_000;
 const WINDOW_CONCURRENCY = 8;
 const MAX_FIELDS = 64;
 const MAX_STRING_LENGTH = 16 * 1024;
@@ -48,15 +48,15 @@ export function windowOf(row: SeriesRow, ts: number): number {
   return Math.floor(ts / windowMs(row)) * windowMs(row);
 }
 
-export function windowPrefix(seriesId: string, window: number): string {
+function windowPrefix(seriesId: string, window: number): string {
   return `${seriesPrefix(seriesId)}${pad(window)}/`;
 }
 
-export function objectName(key: string): string {
+function objectName(key: string): string {
   return key.slice(key.lastIndexOf("/") + 1, -OBJECT_SUFFIX.length);
 }
 
-export function isChunk(key: string): boolean {
+function isChunk(key: string): boolean {
   return objectName(key).startsWith("c-");
 }
 
@@ -121,7 +121,7 @@ async function cached<T extends DecodedObject | ObjectHeader>(
   }
 }
 
-export function forgetListing(spaceId: string, seriesId: string, window: number): void {
+function forgetListing(spaceId: string, seriesId: string, window: number): void {
   listings.delete(`${spaceId}/${windowPrefix(seriesId, window)}`);
 }
 
@@ -187,7 +187,7 @@ export async function listWindow(
   return keys;
 }
 
-export interface ResolvedWindow {
+interface ResolvedWindow {
   keys: string[];
   chunk: { key: string; header: ObjectHeader } | null;
 }
@@ -206,7 +206,7 @@ export async function resolveWindow(
   return { keys: [newest, ...live], chunk: { key: newest, header } };
 }
 
-export async function windowPoints(
+async function windowPoints(
   platform: Platform,
   spaceId: string,
   seriesId: string,
@@ -268,7 +268,7 @@ function validatePoint(point: unknown): SeriesPoint {
   return { ts: ts as number, type, fields: clean };
 }
 
-export interface AppendResult {
+interface AppendResult {
   series: SeriesRow;
   points: SeriesPoint[];
   latestTs: number;
@@ -353,7 +353,7 @@ export async function appendPoints(
   };
 }
 
-export interface ReadOptions {
+interface ReadOptions {
   from: number;
   to: number;
   where?: SeriesPredicate[];
@@ -362,7 +362,7 @@ export interface ReadOptions {
   order?: "asc" | "desc";
 }
 
-export interface ReadResult {
+interface ReadResult {
   points: SeriesPoint[];
   nextCursor: string | null;
 }

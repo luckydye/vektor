@@ -4,14 +4,14 @@ import { repoPrefix } from "./state.ts";
 
 const LFS_TYPE = "application/vnd.git-lfs+json";
 
-export type LfsOperation = "upload" | "download";
+type LfsOperation = "upload" | "download";
 
-export interface LfsPointer {
+interface LfsPointer {
   oid: string;
   size: number;
 }
 
-export interface LfsBatchRequest {
+interface LfsBatchRequest {
   operation: LfsOperation;
   objects: LfsPointer[];
 }

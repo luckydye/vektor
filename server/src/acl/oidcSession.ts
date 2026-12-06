@@ -61,7 +61,7 @@ interface SignInFlow {
 
 type CachedUser = typeof user.$inferSelect;
 
-export interface HeadlessIdentity {
+interface HeadlessIdentity {
   user: User | null;
   session: Session | null;
   setCookie?: string;

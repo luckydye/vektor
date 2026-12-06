@@ -9,7 +9,7 @@ type RunResponse = {
   resultArtifact: { key: string; url: string } | null;
 };
 
-export type CliOptions = {
+type CliOptions = {
   documentId: string;
   inputs: Record<string, unknown>;
   filePaths: Record<string, string>;

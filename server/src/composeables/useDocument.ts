@@ -16,7 +16,7 @@ import { useToast } from "./useToast.ts";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
-export type DocumentContext = {
+type DocumentContext = {
   documentId?: string;
   documentType: string;
   readonly: boolean;
@@ -24,7 +24,7 @@ export type DocumentContext = {
   userCanEdit: boolean;
 };
 
-export type DocumentContextInput = Partial<DocumentContext>;
+type DocumentContextInput = Partial<DocumentContext>;
 
 const DEFAULT_DOCUMENT_CONTEXT: DocumentContext = {
   documentId: undefined,

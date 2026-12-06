@@ -573,16 +573,16 @@ function serialToDate(serial: number, date1904: boolean): Date {
   return new Date(Math.round(epoch + serial * MS_PER_DAY));
 }
 
-export type XlsxValue = string | number | boolean | Date | null;
+type XlsxValue = string | number | boolean | Date | null;
 
-export interface ReadXlsxOptions {
+interface ReadXlsxOptions {
   sheet?: string | number;
   raw?: boolean;
   cellDates?: boolean;
   blankRows?: boolean;
 }
 
-export interface XlsxRows {
+interface XlsxRows {
   sheet: string;
   sheets: string[];
   rows: XlsxValue[][];

@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 
-export type EmbeddedClientAssets = Map<string, string>;
+type EmbeddedClientAssets = Map<string, string>;
 
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 

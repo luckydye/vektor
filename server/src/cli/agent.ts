@@ -11,7 +11,7 @@ const c = {
   bold: (s: string) => (useColor ? `\x1b[1m${s}\x1b[0m` : s),
 };
 
-export type AgentCliOptions = {
+type AgentCliOptions = {
   prompt?: string;
   doc?: string;
   once?: boolean;

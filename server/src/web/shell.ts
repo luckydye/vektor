@@ -3,7 +3,7 @@ import { escapeHtml } from "#utils/html.ts";
 import { THEME_COLORS } from "#utils/themePreference.ts";
 import { PAGE_DATA_ID, PAGE_ROOT_ID, type PageName } from "./pages.ts";
 
-export interface DocumentOptions {
+interface DocumentOptions {
   variant: "app" | "landing";
   lang: string;
   title: string;
@@ -18,7 +18,7 @@ export interface DocumentOptions {
   dev: boolean;
 }
 
-export function jsonForScript(value: unknown): string {
+function jsonForScript(value: unknown): string {
   return JSON.stringify(value)
     .replaceAll("<", "\\u003c")
     .replaceAll(" ", "\\u2028")

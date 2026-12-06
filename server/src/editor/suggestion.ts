@@ -3,7 +3,7 @@ import type { ResolvedPos } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
-export type SuggestionRange = { from: number; to: number };
+type SuggestionRange = { from: number; to: number };
 
 export interface SuggestionProps<Item = unknown> {
   editor: Editor;
@@ -22,7 +22,7 @@ export interface SuggestionKeyDownProps {
   range: SuggestionRange;
 }
 
-export interface SuggestionRenderer<Item = unknown> {
+interface SuggestionRenderer<Item = unknown> {
   onStart?(props: SuggestionProps<Item>): void;
   onUpdate?(props: SuggestionProps<Item>): void;
   onKeyDown?(props: SuggestionKeyDownProps): boolean;
@@ -38,7 +38,7 @@ export interface SuggestionConfig<Item = unknown> {
   allow?(props: { editor: Editor; state: EditorState; range: SuggestionRange }): boolean;
 }
 
-export type SuggestionOptions<Item = unknown> = SuggestionConfig<Item> & {
+type SuggestionOptions<Item = unknown> = SuggestionConfig<Item> & {
   editor: Editor;
 };
 

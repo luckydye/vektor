@@ -9,7 +9,7 @@ import { TRANSFORMABLE_EXTENSIONS } from "./transformUrl.ts";
 
 export { TRANSFORMABLE_EXTENSIONS };
 
-export interface TransformParams {
+interface TransformParams {
   w: number;
   h: number;
   format: "webp" | "jpeg" | "png" | null;

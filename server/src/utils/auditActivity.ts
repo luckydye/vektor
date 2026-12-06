@@ -56,7 +56,7 @@ export function hasPropertyChange(activity: AuditLog): boolean {
   );
 }
 
-export function formatPropertyKey(key: string | undefined, lang: string): string {
+function formatPropertyKey(key: string | undefined, lang: string): string {
   if (!key) return t("Property", lang);
   return key
     .replace(/_/g, " ")
@@ -68,7 +68,7 @@ export function isPermissionEvent(event: string): boolean {
   return event === "acl_grant" || event === "acl_revoke";
 }
 
-export function getPermissionTargetName(activity: AuditLog, lang: string): string {
+function getPermissionTargetName(activity: AuditLog, lang: string): string {
   const details = activity.details;
   return (
     details?.targetName ||
@@ -78,10 +78,7 @@ export function getPermissionTargetName(activity: AuditLog, lang: string): strin
   );
 }
 
-export function getPermissionChangeLabel(
-  activity: AuditLog,
-  lang: string,
-): string | null {
+function getPermissionChangeLabel(activity: AuditLog, lang: string): string | null {
   if (!isPermissionEvent(activity.event)) return null;
 
   const details = activity.details ?? {};
@@ -129,7 +126,7 @@ export function getEntryChangeLabel(entry: AuditLog, lang: string): string | nul
   return labels[entry.event] ?? null;
 }
 
-export function getActivityDate(dateString: string | Date, lang: string): string {
+function getActivityDate(dateString: string | Date, lang: string): string {
   return normalizeTimestamp(dateString as string).toLocaleDateString(lang, {
     weekday: "long",
     year: "numeric",
@@ -138,7 +135,7 @@ export function getActivityDate(dateString: string | Date, lang: string): string
   });
 }
 
-export function getActivityBucketLabel(dateString: string | Date, lang: string): string {
+function getActivityBucketLabel(dateString: string | Date, lang: string): string {
   try {
     const date = normalizeTimestamp(dateString as string);
     const now = new Date();
@@ -161,14 +158,14 @@ export function getActivityBucketLabel(dateString: string | Date, lang: string):
   }
 }
 
-export interface ActivityActor {
+interface ActivityActor {
   userId: string | null;
   name: string | null;
   app: string | null;
   via: string | null;
 }
 
-export function activityActor(entry: AuditLog): ActivityActor {
+function activityActor(entry: AuditLog): ActivityActor {
   const attribution = entry.attribution;
   const onBehalfOf = attribution?.onBehalfOf;
   if (onBehalfOf) {

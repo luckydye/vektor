@@ -3,7 +3,7 @@ export type Material = {
   image: ImageBitmap | null;
 };
 
-export type MeshGroup = { start: number; count: number; material: Material };
+type MeshGroup = { start: number; count: number; material: Material };
 
 export type Mesh = {
   positions: Float32Array;
@@ -23,7 +23,7 @@ export type MeshPart = {
   material?: Material;
 };
 
-export const DEFAULT_MATERIAL: Material = { color: [0.6, 0.65, 0.72, 1], image: null };
+const DEFAULT_MATERIAL: Material = { color: [0.6, 0.65, 0.72, 1], image: null };
 
 export function computeNormals(
   positions: Float32Array,
