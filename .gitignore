@@ -10,6 +10,7 @@ env
 # merely says "credentials" in its name — a silently untracked module fails as
 # "Cannot find module" on the next clone, not at the commit that dropped it.
 !server/src/**/*credentials*
+!core/src/**/*credentials*
 
 .claude
 .zed
