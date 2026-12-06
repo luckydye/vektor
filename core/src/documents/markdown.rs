@@ -75,6 +75,12 @@ pub fn render_message_markdown(content: &str) -> String {
     // pulldown-cmark breaks the line between an item's text and its nested
     // list; that newline would become a trailing space in the item's text.
     let out = crate::static_regex!(r"\n(<(?:ul|ol)[ >])").replace_all(&out, "$1");
+    // A table is the one block that can be wider than the column that holds it:
+    // wrapped, it scrolls sideways without stretching every chat message. Raw
+    // HTML was escaped above, so every `<table>` here is a markdown table.
+    let out = out
+        .replace("<table>", "<div class=\"markdown-table-scroll\"><table>")
+        .replace("</table>", "</table></div>");
     sanitize_message_html(&out)
 }
 
@@ -202,4 +208,20 @@ pub fn nodes_to_markdown(nodes: Vec<DocNode>) -> String {
     let mut doc = DocNode::new("doc");
     doc.content = Some(nodes);
     serialize_node(&doc, 0).trim().to_owned()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tables_are_wrapped_to_scroll() {
+        let html = render_message_markdown("| a | b |\n|---|---|\n| 1 | 2 |");
+        assert!(html.contains("<div class=\"markdown-table-scroll\"><table>"), "{html}");
+        assert!(html.contains("</table></div>"), "{html}");
+        // Inline HTML is escaped, so a literal table tag is not wrapped.
+        let raw = render_message_markdown("<table></table>");
+        assert!(!raw.contains("markdown-table-scroll"), "{raw}");
+    }
 }

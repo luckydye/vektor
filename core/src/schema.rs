@@ -1,14 +1,16 @@
 //! Final-state DDL of a space database.
 //!
-//! `SPACE_SCHEMA` is statement-for-statement what a fresh TS space database ends
-//! up with after migrations 1..=22: tables as `generateCreateTableSQL`
-//! (`db/client/schemaUtils.ts`) renders them from `db/schema/space.ts` (the
-//! baseline creates every table from the *current* schema, so later add-column
-//! migrations are no-ops on a fresh database), plus every index the migrations
-//! create. Tables the migrations drop (`job_run`, `access_token`,
-//! `transform_tombstone`, `property_trigger`) are not created. Indexes that exist
-//! only as drizzle declarations (`space_secret_name_unique`,
-//! `oauth_integration_provider_user_unique`, ...) are never created by TS either.
+//! `SPACE_SCHEMA` is what a fresh TS space database ends up with after
+//! migrations 23..=29 (`db/client/migrations.ts`): the baseline creates every
+//! table as `generateCreateTableSQL` (`db/client/schemaUtils.ts`) renders it from
+//! `db/schema/space.ts`, so later add-column migrations are no-ops on it;
+//! `chat_message` comes from migration 24's own DDL. Checked against
+//! `sqlite_master` of a database TS created at migration 29.
+//!
+//! A database migrated from before the squash (ids 1..=22 then 23..=29) has the
+//! same tables and indexes, except: `workflow_schedule`'s columns added by 24 and
+//! 28 come last, and it keeps the `acl_secret_unique` index (the fresh table has
+//! `secret` UNIQUE inline instead). Queries name their columns, so neither matters.
 
 pub const SPACE_SCHEMA: &[&str] = &[
     r#"CREATE TABLE IF NOT EXISTS space_metadata (
@@ -154,18 +156,40 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "sent_at" INTEGER,
   FOREIGN KEY ("document_id") REFERENCES "document"("id") ON DELETE CASCADE
 )"#,
-    r#"CREATE TABLE IF NOT EXISTS ai_chat_session (
+    r#"CREATE TABLE IF NOT EXISTS chat_session (
   "id" TEXT PRIMARY KEY NOT NULL,
   "title" TEXT NOT NULL,
   "created_by" TEXT NOT NULL,
   "created_at" INTEGER NOT NULL,
   "updated_at" INTEGER NOT NULL,
-  "messages" TEXT NOT NULL,
-  "conversation_history" TEXT NOT NULL,
   "shell_snapshot" TEXT,
-  "last_message_role" TEXT,
   "source" TEXT NOT NULL DEFAULT 'chat',
-  "node" TEXT
+  "node" TEXT,
+  "visibility" TEXT NOT NULL DEFAULT 'private',
+  "access" TEXT NOT NULL DEFAULT 'editor',
+  "role_prompt" TEXT,
+  "avatar" TEXT,
+  "memory" TEXT NOT NULL DEFAULT '',
+  "memory_through_seq" INTEGER NOT NULL DEFAULT 0,
+  "replied_through_seq" INTEGER NOT NULL DEFAULT 0,
+  "parent_session_id" TEXT,
+  "thread_root_seq" INTEGER,
+  "node_agent" TEXT,
+  "managed_by" TEXT,
+  "archived" INTEGER NOT NULL DEFAULT 0
+)"#,
+    // Created by migration 24 rather than the baseline; 26 appends the last two columns.
+    r#"CREATE TABLE IF NOT EXISTS chat_message (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  author_id TEXT,
+  content TEXT NOT NULL,
+  visible INTEGER NOT NULL DEFAULT 1,
+  metadata TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  "reverted" INTEGER NOT NULL DEFAULT 0,
+  "pending" INTEGER NOT NULL DEFAULT 0
 )"#,
     r#"CREATE TABLE IF NOT EXISTS ai_weekly_usage (
   "week_start" TEXT PRIMARY KEY NOT NULL,
@@ -175,9 +199,13 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "id" TEXT PRIMARY KEY NOT NULL,
   "document_id" TEXT,
   "prompt" TEXT,
+  "session_id" TEXT,
   "cron_expression" TEXT,
   "source_document_id" TEXT,
   "property_key" TEXT,
+  "topic" TEXT,
+  "event_match" TEXT,
+  "quiet" INTEGER NOT NULL DEFAULT 0,
   "timezone" TEXT,
   "inputs" TEXT,
   "enabled" INTEGER NOT NULL DEFAULT 1,
@@ -282,27 +310,35 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "created_by" TEXT NOT NULL,
   "created_at" INTEGER NOT NULL
 )"#,
-    // --- indexes, every one from `db/client/migrations.ts` ---
+    // --- indexes: the baseline's (migration 23), then migrations 24 and 25 ---
     "CREATE INDEX IF NOT EXISTS document_updated_at_idx ON document (updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS document_parent_id_idx ON document (parent_id)",
-    "CREATE INDEX IF NOT EXISTS document_workflow_run_parent_created_idx ON document (parent_id, created_at DESC) WHERE type = 'workflow-run'",
     "CREATE INDEX IF NOT EXISTS document_slug_idx ON document (slug)",
+    "CREATE INDEX IF NOT EXISTS document_workflow_run_parent_created_idx ON document (parent_id, created_at DESC) WHERE type = 'workflow-run'",
     "CREATE INDEX IF NOT EXISTS document_live_updated_idx ON document (updated_at DESC, id) WHERE CAST(archived AS INTEGER) = 0",
     "CREATE INDEX IF NOT EXISTS document_live_type_updated_idx ON document ((lower(coalesce(nullif(type, ''), 'document'))), updated_at DESC, id) WHERE CAST(archived AS INTEGER) = 0",
+    "CREATE INDEX IF NOT EXISTS document_live_parent_updated_idx ON document (parent_id, updated_at DESC, id) WHERE CAST(archived AS INTEGER) = 0",
+    "CREATE UNIQUE INDEX IF NOT EXISTS revision_document_id_rev_unique ON revision (document_id, rev)",
     "CREATE UNIQUE INDEX IF NOT EXISTS property_document_id_key_unique ON property (document_id, key)",
     "CREATE INDEX IF NOT EXISTS property_key_value_idx ON property (key, value)",
     "CREATE INDEX IF NOT EXISTS property_key_type_idx ON property (key, type)",
-    "CREATE UNIQUE INDEX IF NOT EXISTS revision_document_id_rev_unique ON revision (document_id, rev)",
+    // Must mirror `canonical_property_key`.
+    "CREATE INDEX IF NOT EXISTS property_key_canonical_idx ON property (CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END)",
     "CREATE INDEX IF NOT EXISTS audit_log_doc_id_created_at_idx ON audit_log (doc_id, created_at DESC, id DESC)",
     "CREATE INDEX IF NOT EXISTS audit_log_created_at_idx ON audit_log (created_at DESC, id DESC)",
     "CREATE UNIQUE INDEX IF NOT EXISTS email_notification_outbox_event_recipient_unique ON email_notification_outbox (kind, source_id, recipient_user_id)",
     "CREATE INDEX IF NOT EXISTS email_notification_outbox_due_idx ON email_notification_outbox (status, available_at)",
-    "CREATE UNIQUE INDEX IF NOT EXISTS acl_secret_unique ON acl (secret)",
     "CREATE UNIQUE INDEX IF NOT EXISTS workflow_schedule_source_property_unique ON workflow_schedule (source_document_id, property_key)",
     "CREATE INDEX IF NOT EXISTS workflow_schedule_next_run_at_idx ON workflow_schedule (enabled, next_run_at)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS space_secret_name_unique ON space_secret (name)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS runner_name_unique ON runner (name)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS oauth_integration_provider_user_unique ON oauth_integration (provider, user_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS oauth_integration_state_unique ON oauth_integration_state (state)",
     "CREATE UNIQUE INDEX IF NOT EXISTS series_name_unique ON series (name)",
     "CREATE INDEX IF NOT EXISTS series_document_id_idx ON series (document_id)",
-    "CREATE UNIQUE INDEX IF NOT EXISTS runner_name_unique ON runner (name)",
+    "CREATE INDEX IF NOT EXISTS chat_message_session_seq_idx ON chat_message (session_id, seq)",
+    "CREATE INDEX IF NOT EXISTS chat_session_parent_idx ON chat_session (parent_session_id)",
+    "CREATE INDEX IF NOT EXISTS chat_session_managed_by_idx ON chat_session (managed_by)",
 ];
 
 
@@ -316,6 +352,7 @@ mod tests {
             assert!(!statement.contains("job_run"));
             assert!(!statement.contains("transform_tombstone"));
             assert!(!statement.contains("property_trigger"));
+            assert!(!statement.contains("ai_chat_session"));
         }
     }
 }

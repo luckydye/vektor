@@ -131,6 +131,8 @@ pub type FeatureOverrides = HashMap<Feature, bool>;
 pub enum AclKind {
     Token,
     Link,
+    /// A bot's own grant on the space; it carries no secret, its job tokens are signed.
+    Bot,
 }
 
 impl AclKind {
@@ -138,8 +140,42 @@ impl AclKind {
         match self {
             AclKind::Token => "token",
             AclKind::Link => "link",
+            AclKind::Bot => "bot",
         }
     }
+}
+
+/// The ACL principal a bot channel's turns run as, `bot:<channelId>`.
+pub fn bot_principal(channel_id: &str) -> String {
+    format!("bot:{channel_id}")
+}
+
+/// The channel a bot principal runs, or `None` for any other principal.
+pub fn channel_of_bot_principal(principal: &str) -> Option<&str> {
+    principal.strip_prefix("bot:")
+}
+
+/// The author of an event posted to a chat session, e.g. `event:github`. Not an
+/// ACL principal: nothing is granted to it, it only names where a message came from.
+pub fn event_author(source: &str) -> String {
+    format!("event:{source}")
+}
+
+/// The source an event author names, or `None` for any other author.
+pub fn source_of_event_author(author: &str) -> Option<&str> {
+    author.strip_prefix("event:")
+}
+
+/// What an event source may be called: short, and safe in a name or a prompt
+/// (`EVENT_SOURCE_PATTERN`, `^[a-z0-9][a-z0-9_.-]{0,63}$`, case-insensitive).
+pub fn is_valid_event_source(source: &str) -> bool {
+    let mut chars = source.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    source.len() <= 64
+        && first.is_ascii_alphanumeric()
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
 }
 
 /// The `permission` value that records an explicit feature deny.
@@ -352,6 +388,29 @@ mod tests {
         assert!(!is_valid_group_name("a%"));
         assert!(!is_valid_group_name(&"a".repeat(65)));
         assert!(is_valid_group_name(&"a".repeat(64)));
+    }
+
+    #[test]
+    fn bot_and_event_names() {
+        assert_eq!(AclKind::Bot.as_str(), "bot");
+        assert_eq!(serde_json::to_string(&AclKind::Bot).unwrap(), r#""bot""#);
+        assert_eq!(bot_principal("ch_1"), "bot:ch_1");
+        assert_eq!(channel_of_bot_principal("bot:ch_1"), Some("ch_1"));
+        assert_eq!(channel_of_bot_principal("bot:"), Some(""));
+        assert_eq!(channel_of_bot_principal("user_1"), None);
+        assert_eq!(event_author("github"), "event:github");
+        assert_eq!(source_of_event_author("event:github"), Some("github"));
+        assert_eq!(source_of_event_author("bot:x"), None);
+
+        assert!(is_valid_event_source("GitHub"));
+        assert!(is_valid_event_source("a.b_c-1"));
+        assert!(is_valid_event_source(&"a".repeat(64)));
+        assert!(!is_valid_event_source(&"a".repeat(65)));
+        assert!(!is_valid_event_source(""));
+        assert!(!is_valid_event_source("-a"));
+        assert!(!is_valid_event_source("a b"));
+        assert!(!is_valid_event_source("a:b"));
+        assert!(!is_valid_event_source("é"));
     }
 
     #[test]

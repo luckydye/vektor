@@ -258,9 +258,17 @@ pub struct WorkflowSchedule {
     pub id: String,
     pub document_id: Option<String>,
     pub prompt: Option<String>,
+    /// The chat session an agent schedule posts into; `None` opens a new one each time.
+    pub session_id: Option<String>,
     pub cron_expression: Option<String>,
     pub source_document_id: Option<String>,
     pub property_key: Option<String>,
+    /// A realtime topic an event trigger watches; `None` for time-based triggers.
+    pub topic: Option<String>,
+    /// JSON pattern over the watched event's data; `None` matches every event on the topic.
+    pub event_match: Option<String>,
+    /// Note the event for the next round instead of starting one.
+    pub quiet: bool,
     pub timezone: Option<String>,
     pub inputs: Option<String>,
     pub enabled: bool,
@@ -272,24 +280,28 @@ pub struct WorkflowSchedule {
 }
 
 impl WorkflowSchedule {
-    pub const COLUMNS: &'static str = "id, document_id, prompt, cron_expression, source_document_id, property_key, timezone, inputs, enabled, next_run_at, last_run_at, created_at, updated_at, created_by";
+    pub const COLUMNS: &'static str = "id, document_id, prompt, session_id, cron_expression, source_document_id, property_key, topic, event_match, quiet, timezone, inputs, enabled, next_run_at, last_run_at, created_at, updated_at, created_by";
 
     pub fn from_row(r: &crate::db::Row) -> Result<Self> {
         Ok(Self {
             id: r.string(0)?,
             document_id: r.opt_string(1)?,
             prompt: r.opt_string(2)?,
-            cron_expression: r.opt_string(3)?,
-            source_document_id: r.opt_string(4)?,
-            property_key: r.opt_string(5)?,
-            timezone: r.opt_string(6)?,
-            inputs: r.opt_string(7)?,
-            enabled: r.bool(8)?,
-            next_run_at: r.opt_ts(9)?,
-            last_run_at: r.opt_ts(10)?,
-            created_at: r.ts(11)?,
-            updated_at: r.ts(12)?,
-            created_by: r.string(13)?,
+            session_id: r.opt_string(3)?,
+            cron_expression: r.opt_string(4)?,
+            source_document_id: r.opt_string(5)?,
+            property_key: r.opt_string(6)?,
+            topic: r.opt_string(7)?,
+            event_match: r.opt_string(8)?,
+            quiet: r.bool(9)?,
+            timezone: r.opt_string(10)?,
+            inputs: r.opt_string(11)?,
+            enabled: r.bool(12)?,
+            next_run_at: r.opt_ts(13)?,
+            last_run_at: r.opt_ts(14)?,
+            created_at: r.ts(15)?,
+            updated_at: r.ts(16)?,
+            created_by: r.string(17)?,
         })
     }
 }

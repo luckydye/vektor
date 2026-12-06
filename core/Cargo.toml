@@ -52,6 +52,8 @@ chrono-tz = "0.10"
 # port files+jobs: DOCX/PPTX/XLSX text extraction (zip), job cache gzip entries (flate2)
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
+# port jobs: Ed25519 (EdDSA) signed JWT job tokens; already in the tree via rustls
+ring = "0.17"
 
 [dev-dependencies]
 tempfile = "3"

@@ -382,6 +382,10 @@ fn index_record(state: &mut CanvasState, summary: ObjectSummary, location: Recor
 }
 
 /// Builds a working set: reads the base's tables and streams the live segments once.
+///
+/// The TS pins the space database here (`pinSpaceDb`) so its idle sweep does not
+/// close it while the room is open. Not needed here: the working set holds its own
+/// `SpaceStore` clone, which stays valid after the platform cache evicts the space.
 pub async fn open_canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<CanvasWorkingSet> {
     let key = canvas_base_key(s, document_id).await?;
     let base = read_canvas_base(s, &key).await?;

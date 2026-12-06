@@ -26,8 +26,8 @@ use serde_json::{Map, Value};
 
 use crate::db::{and_conditions, Row, SpaceStore};
 use crate::documents::store::{
-    fetch_meta_rows, fetch_properties_by_document as read_properties, file_row_to_document,
-    DocumentMetaRow,
+    fetch_metas_with_properties, fetch_properties_by_document as read_properties,
+    file_row_to_document, DocumentMetaRow,
 };
 use crate::files::store::filter_accessible_files;
 use crate::params;
@@ -105,7 +105,11 @@ fn parse_filter_bound(value: &Option<String>, unbounded: f64) -> Result<f64> {
 
 // The filter SQL and `_date` windows are `filterConditions.ts`, shared with listings.
 pub use crate::documents::filters::{date_filter_window, in_date_windows, is_sql_comparable, DateWindow};
-use crate::documents::filters::{document_filter_conditions, DocumentFilters, PropertyRange};
+use crate::documents::filters::{
+    document_filter_conditions, DocumentFilters, PropertyRange, PROPERTY_KEY_SQL,
+};
+use crate::documents::properties::to_document_properties_by_document;
+use crate::db::IntoValue;
 
 // ---------------------------------------------------------------------------
 // Rows
@@ -300,12 +304,20 @@ pub fn decode_search_cursor(cursor: &str) -> Option<usize> {
 /// How much of a document's text ranking scores.
 const SCORING_TEXT_LIMIT: i64 = 8000;
 
-/// The document rows behind a page of results, keyed by id.
-async fn read_documents(
-    s: &SpaceStore,
-    document_ids: &[String],
-) -> Result<HashMap<String, DocumentMetaRow>> {
-    Ok(fetch_meta_rows(s, document_ids).await?.into_iter().map(|row| (row.id.clone(), row)).collect())
+/// A page's document rows and properties, read together.
+#[derive(Default)]
+struct PageData {
+    documents: HashMap<String, DocumentMetaRow>,
+    properties: HashMap<String, DocumentProperties>,
+}
+
+/// Reads a page's document rows and properties in one query (a left join).
+async fn read_page_data(s: &SpaceStore, document_ids: &[String]) -> Result<PageData> {
+    let (rows, properties) = fetch_metas_with_properties(s, document_ids).await?;
+    Ok(PageData {
+        documents: rows.into_iter().map(|row| (row.id.clone(), row)).collect(),
+        properties,
+    })
 }
 
 #[derive(Debug, Clone, Default)]
@@ -366,7 +378,25 @@ impl FilterRule {
                 }
             }
         }
-        for filter in &self.property_filters {
+        Self::matches_properties(properties, self.property_filters.iter(), &self.range_filters)
+    }
+
+    /// Only the filters SQL leaves to memory: ranges and non-ASCII values. SQL
+    /// already decided type and comparable-value filters.
+    fn matches_residual(&self, properties: &DocumentProperties) -> bool {
+        Self::matches_properties(
+            properties,
+            self.property_filters.iter().filter(|f| !is_sql_comparable(f)),
+            &self.range_filters,
+        )
+    }
+
+    fn matches_properties<'a>(
+        properties: &DocumentProperties,
+        value_filters: impl Iterator<Item = &'a PropertyValueFilter>,
+        range_filters: &[PropertyRange],
+    ) -> bool {
+        for filter in value_filters {
             let value = read_document_property(properties, &filter.key);
             match &filter.value {
                 None => match value {
@@ -394,7 +424,7 @@ impl FilterRule {
                 }
             }
         }
-        for filter in &self.range_filters {
+        for filter in range_filters {
             let value = read_document_property(properties, &filter.key);
             let texts: Vec<&str> = match value {
                 None => Vec::new(),
@@ -429,8 +459,8 @@ struct FilterSearch<'a> {
 struct FilterPage {
     rows: Vec<RawResult>,
     total: usize,
-    /// Candidate properties already read to settle the filters, for the page that follows.
-    properties: Option<HashMap<String, DocumentProperties>>,
+    /// The page's document rows and properties, already read.
+    page: PageData,
 }
 
 fn filter_raw_row(r: &Row) -> Result<RawResult> {
@@ -472,66 +502,145 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
     });
     let (where_sql, where_params) = and_conditions(conditions);
 
+    let include_files = !search.exclude_files && search.parent_id.is_none();
+
+    const DOCUMENT_COLUMNS: &str = "d.id, d.type, d.created_by, d.parent_id, d.created_at, d.updated_at, substr(d.content, 1, 200)";
     let select = format!(
-        "SELECT d.id, d.type, d.created_by, d.parent_id, d.created_at, d.updated_at, substr(d.content, 1, 200) FROM document d WHERE {} ORDER BY d.updated_at DESC, d.id",
-        where_sql
+        "SELECT {DOCUMENT_COLUMNS} FROM document d WHERE {where_sql} ORDER BY d.updated_at DESC, d.id"
     );
 
     let documents: Vec<RawResult>;
     let document_total: usize;
-    let mut properties: Option<HashMap<String, DocumentProperties>> = None;
+    let page: PageData;
     if settled_here {
-        let candidates = s.db.query_all(&select, where_params.clone(), filter_raw_row).await?;
-        let ids: Vec<String> = candidates.iter().map(|row| row.id.clone()).collect();
-        let candidate_properties = read_properties(s, &ids).await?;
+        // Only the properties the in-memory rule reads, joined to the candidates,
+        // so settling a wide candidate set does not pull every document's full
+        // property set in a second query.
+        let mut needed_keys: Vec<String> = Vec::new();
+        for key in search
+            .rule
+            .range_filters
+            .iter()
+            .map(|f| &f.key)
+            .chain(residual_filters.iter().map(|f| &f.key))
+        {
+            let key = canonical_property_key(key);
+            if !needed_keys.contains(&key) {
+                needed_keys.push(key);
+            }
+        }
+        let key_filter = if needed_keys.is_empty() {
+            "1 = 0".to_owned()
+        } else {
+            format!("{PROPERTY_KEY_SQL} IN ({})", crate::db::placeholders(needed_keys.len()))
+        };
+        let mut candidate_params: crate::db::Params =
+            needed_keys.iter().map(|key| key.clone().into_value()).collect();
+        candidate_params.extend(where_params);
+
+        let candidates = s
+            .db
+            .query_all(
+                &format!(
+                    "SELECT {DOCUMENT_COLUMNS}, p.key, p.value FROM document d \
+                     LEFT JOIN property p INDEXED BY property_document_id_key_unique \
+                       ON p.document_id = d.id AND {key_filter} \
+                     WHERE {where_sql} ORDER BY d.updated_at DESC, d.id"
+                ),
+                candidate_params,
+                |r| Ok((filter_raw_row(r)?, r.opt_string(7)?, r.opt_string(8)?)),
+            )
+            .await?;
+
+        let mut ordered: Vec<RawResult> = Vec::new();
+        let mut property_rows: Vec<(String, String, String)> = Vec::new();
+        for (row, key, value) in candidates {
+            if let Some(key) = key {
+                property_rows.push((row.id.clone(), key, value.unwrap_or_default()));
+            }
+            if ordered.last().map(|last| last.id != row.id).unwrap_or(true) {
+                ordered.push(row);
+            }
+        }
+        let candidate_properties = to_document_properties_by_document(
+            property_rows.iter().map(|(id, key, value)| (id.as_str(), key.as_str(), value.as_str())),
+        );
         let empty = DocumentProperties::new();
-        let settled: Vec<RawResult> = candidates
+        let settled: Vec<RawResult> = ordered
             .into_iter()
             .filter(|row| {
-                search.rule.matches(
-                    candidate_properties.get(&row.id).unwrap_or(&empty),
-                    row.doc_type.as_deref(),
-                )
+                search.rule.matches_residual(candidate_properties.get(&row.id).unwrap_or(&empty))
             })
             .collect();
         document_total = settled.len();
         documents = settled.into_iter().skip(search.start_index).take(search.limit).collect();
-        properties = Some(candidate_properties);
+        let page_ids: Vec<String> = documents.iter().map(|row| row.id.clone()).collect();
+        page = read_page_data(s, &page_ids).await?;
     } else {
-        let counted = s
-            .db
-            .query_scalar_i64(
-                &format!("SELECT count(*) FROM document d WHERE {}", where_sql),
-                where_params.clone(),
-            )
-            .await?;
-        document_total = counted.unwrap_or(0).max(0) as usize;
-        documents = if search.start_index < document_total {
-            let mut page_params = where_params.clone();
-            page_params.extend(params![search.limit, search.start_index]);
-            s.db.query_all(&format!("{} LIMIT ? OFFSET ?", select), page_params, filter_raw_row)
-                .await?
+        if include_files {
+            let counted = s
+                .db
+                .query_scalar_i64(
+                    &format!("SELECT count(*) FROM document d WHERE {}", where_sql),
+                    where_params.clone(),
+                )
+                .await?;
+            document_total = counted.unwrap_or(0).max(0) as usize;
+            documents = if search.start_index < document_total {
+                let mut page_params = where_params;
+                page_params.extend(params![search.limit, search.start_index]);
+                s.db.query_all(&format!("{} LIMIT ? OFFSET ?", select), page_params, filter_raw_row)
+                    .await?
+            } else {
+                Vec::new()
+            };
         } else {
-            Vec::new()
-        };
+            // One row past the page says whether a next page exists, without a
+            // second count query over the same conditions.
+            let mut page_params = where_params;
+            page_params.extend(params![search.limit + 1, search.start_index]);
+            let mut rows = s
+                .db
+                .query_all(&format!("{} LIMIT ? OFFSET ?", select), page_params, filter_raw_row)
+                .await?;
+            document_total = search.start_index + rows.len();
+            rows.truncate(search.limit);
+            documents = rows;
+        }
+        let page_ids: Vec<String> = documents.iter().map(|row| row.id.clone()).collect();
+        page = read_page_data(s, &page_ids).await?;
     }
 
-    let files = filter_files(s, search).await?;
+    let files = if include_files { filter_files(s, search).await? } else { Vec::new() };
     let files_start = search.start_index.saturating_sub(document_total);
     let files_end = files.len().min(files_start + search.limit.saturating_sub(documents.len()));
-    let files_total = files.len();
+    // Without files, `document_total` includes the one row read past the page,
+    // which is exactly what tells the caller a next cursor exists.
+    let total = document_total + files.len();
     let file_page: Vec<RawResult> =
         files.into_iter().skip(files_start).take(files_end.saturating_sub(files_start)).collect();
 
     let mut rows = documents;
     rows.extend(file_page);
-    Ok(FilterPage { rows, total: document_total + files_total, properties })
+    Ok(FilterPage { rows, total, page })
 }
 
 /// The files a filter-only search returns, after the documents.
 async fn filter_files(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<Vec<RawResult>> {
     // A file has no parent, so a parent filter leaves none.
     if search.exclude_files || search.parent_id.is_some() {
+        return Ok(Vec::new());
+    }
+    // A file's only properties are its title and MIME type (see
+    // `file_row_to_document`), so a filter on anything else leaves no file either.
+    let unfilterable = search
+        .rule
+        .property_filters
+        .iter()
+        .map(|f| &f.key)
+        .chain(search.rule.range_filters.iter().map(|f| &f.key))
+        .any(|key| !matches!(canonical_property_key(key).as_str(), "title" | "mimetype"));
+    if unfilterable {
         return Ok(Vec::new());
     }
     // Extracted text is not read: a filter-only hit never scores it.
@@ -701,9 +810,7 @@ pub async fn search_documents(
             },
         )
         .await?;
-        // The rows were settled from the candidate properties, so the page needs
-        // no second read of the same rows.
-        let results = to_search_results(s, page.rows, page.properties).await?;
+        let results = to_search_results(s, page.rows, Some(page.page)).await?;
         let next_cursor = if start_index + limit < page.total {
             Some(encode_search_cursor(start_index + limit))
         } else {
@@ -838,25 +945,21 @@ pub async fn search_documents(
 }
 
 /// Reads what a page of rows needs (properties and the document rows) and
-/// shapes the results. `known_properties`: properties the caller already read.
+/// shapes the results. `known_page`: the page data the caller already read.
 async fn to_search_results(
     s: &SpaceStore,
     raw_results: Vec<RawResult>,
-    known_properties: Option<HashMap<String, DocumentProperties>>,
+    known_page: Option<PageData>,
 ) -> Result<Vec<SearchResult>> {
-    let page_ids: Vec<String> =
-        raw_results.iter().filter(|r| r.file.is_none()).map(|r| r.id.clone()).collect();
-    let (properties_by_document, documents_by_id) = futures::join!(
-        async {
-            match known_properties {
-                Some(known) => Ok(known),
-                None => read_properties(s, &page_ids).await,
-            }
-        },
-        read_documents(s, &page_ids)
-    );
-    let mut properties_by_document = properties_by_document?;
-    let documents_by_id = documents_by_id?;
+    let page = match known_page {
+        Some(page) => page,
+        None => {
+            let page_ids: Vec<String> =
+                raw_results.iter().filter(|r| r.file.is_none()).map(|r| r.id.clone()).collect();
+            read_page_data(s, &page_ids).await?
+        }
+    };
+    let PageData { documents: documents_by_id, properties: mut properties_by_document } = page;
 
     let mut results: Vec<SearchResult> = Vec::with_capacity(raw_results.len());
     for row in raw_results {
@@ -980,6 +1083,124 @@ mod tests {
             ("due", Value::String("1970-01-03".into())),
         ]);
         assert!(!rule.matches(&late, Some("record")));
+    }
+
+    struct NoEmbedder;
+    #[async_trait::async_trait]
+    impl Embedder for NoEmbedder {
+        fn model(&self) -> &str {
+            "none"
+        }
+        async fn embed(&self, _texts: &[String]) -> Result<Vec<Vec<f32>>> {
+            Ok(Vec::new())
+        }
+    }
+
+    fn value_filter(key: &str, value: Option<&str>) -> PropertyFilter {
+        PropertyFilter::Value(PropertyValueFilter { key: key.into(), value: value.map(Into::into) })
+    }
+
+    fn ids(page: &SearchPage) -> Vec<&str> {
+        page.results.iter().map(|r| r.id.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn parent_listing_pages_without_a_count() {
+        use crate::documents::store::test_support::*;
+        let (_dir, s) = temp_space_store().await;
+        insert_document(&s, "parent", None, 1).await;
+        for (id, updated) in [("c1", 30), ("c2", 20), ("c3", 10)] {
+            insert_document(&s, id, Some("parent"), updated).await;
+            insert_property(&s, id, "title", id, None).await;
+        }
+        let options = SearchDocumentsOptions {
+            limit: Some(2),
+            parent_id: Some("parent".into()),
+            ..Default::default()
+        };
+        let first = search_documents(&s, &NoEmbedder, None, "", &options).await.unwrap();
+        assert_eq!(ids(&first), vec!["c1", "c2"]);
+        assert_eq!(first.results[0].properties.get("title").and_then(Value::as_str), Some("c1"));
+        assert_eq!(first.results[0].slug, "slug-c1");
+        let cursor = first.next_cursor.clone().expect("a next page");
+
+        let second = search_documents(
+            &s,
+            &NoEmbedder,
+            None,
+            "",
+            &SearchDocumentsOptions { cursor: Some(cursor), ..options.clone() },
+        )
+        .await
+        .unwrap();
+        assert_eq!(ids(&second), vec!["c3"]);
+        assert_eq!(second.next_cursor, None);
+
+        // Exactly a page's worth: the row read past the page is not there.
+        let exact = search_documents(
+            &s,
+            &NoEmbedder,
+            None,
+            "",
+            &SearchDocumentsOptions { limit: Some(3), ..options },
+        )
+        .await
+        .unwrap();
+        assert_eq!(exact.results.len(), 3);
+        assert_eq!(exact.next_cursor, None);
+    }
+
+    #[tokio::test]
+    async fn residual_filters_settle_over_joined_candidate_properties() {
+        use crate::documents::store::test_support::*;
+        let (_dir, s) = temp_space_store().await;
+        insert_document(&s, "a", None, 30).await;
+        insert_document(&s, "b", None, 20).await;
+        insert_document(&s, "c", None, 10).await;
+        insert_property(&s, "a", "Status", "Über", None).await;
+        insert_property(&s, "a", "title", "A", None).await;
+        insert_property(&s, "b", "status", "über", None).await;
+        insert_property(&s, "b", "due", "2024-01-05", None).await;
+        insert_property(&s, "c", "status", "other", None).await;
+        s.db.execute(
+            "INSERT INTO file (path, original_name, mime_type, updated_at) VALUES ('ab/x.png', 'x.png', 'image/png', 5)",
+            params![],
+        )
+        .await
+        .unwrap();
+
+        // Non-ASCII: SQL only requires the key, memory compares the value.
+        let options = SearchDocumentsOptions {
+            filters: vec![value_filter("status", Some("ÜBER"))],
+            ..Default::default()
+        };
+        let page = search_documents(&s, &NoEmbedder, None, "", &options).await.unwrap();
+        // The file has no `status`, so it is not listed.
+        assert_eq!(ids(&page), vec!["a", "b"]);
+        // The page carries every property, not just the settled keys.
+        assert_eq!(page.results[0].properties.get("title").and_then(Value::as_str), Some("A"));
+
+        let ranged = SearchDocumentsOptions {
+            filters: vec![
+                value_filter("status", Some("ÜBER")),
+                PropertyFilter::Range(PropertyRangeFilter {
+                    key: "due".into(),
+                    from: Some("2024-01-05".into()),
+                    before: Some("2024-01-06".into()),
+                }),
+            ],
+            ..Default::default()
+        };
+        let page = search_documents(&s, &NoEmbedder, None, "", &ranged).await.unwrap();
+        assert_eq!(ids(&page), vec!["b"]);
+
+        // A title filter can still list the file.
+        let titled = SearchDocumentsOptions {
+            filters: vec![value_filter("title", Some("x.png"))],
+            ..Default::default()
+        };
+        let page = search_documents(&s, &NoEmbedder, None, "", &titled).await.unwrap();
+        assert_eq!(ids(&page), vec!["ab/x.png"]);
     }
 
     #[test]

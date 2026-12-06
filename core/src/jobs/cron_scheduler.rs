@@ -20,8 +20,9 @@ use crate::{Error, Result};
 /// What firing a claimed schedule means.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScheduledRun {
-    /// Give the agent `prompt` as a new chat session of `user_id`.
-    AgentPrompt { prompt: String, user_id: String },
+    /// Post `prompt` as `user_id`: into `session_id`, which they must still be
+    /// allowed to post to (the caller's check), or into a new chat session of theirs.
+    AgentPrompt { prompt: String, user_id: String, session_id: Option<String> },
     /// A recurring schedule's previous run is still pending or running; skip this fire.
     SkippedOverlap { document_id: String, run_id: String },
     /// Start the workflow. `source_document_id` is set for property-trigger
@@ -40,6 +41,7 @@ pub async fn plan_scheduled_run(s: &SpaceStore, schedule: &WorkflowSchedule) -> 
         return Ok(ScheduledRun::AgentPrompt {
             prompt: prompt.clone(),
             user_id: schedule.created_by.clone(),
+            session_id: schedule.session_id.clone(),
         });
     }
     let document_id = schedule

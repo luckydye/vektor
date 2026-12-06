@@ -74,15 +74,20 @@ pub fn is_sql_comparable(filter: &PropertyValueFilter) -> bool {
     }
 }
 
-/// Stored property keys compare by `canonical_property_key`, which this mirrors.
-const PROPERTY_KEY_SQL: &str =
+/// Stored property keys compare by `canonical_property_key`, which this mirrors
+/// (and which `property_key_canonical_idx` indexes).
+pub(crate) const PROPERTY_KEY_SQL: &str =
     "CASE WHEN substr(trim(p.key), 1, 1) = '_' THEN trim(p.key) ELSE lower(trim(p.key)) END";
 
 /// Whether the document has a property under `key` (any value).
+///
+/// An `IN` subquery over `document_id`, not a correlated `EXISTS`: the
+/// `property_key_canonical_idx` index finds the few rows carrying the key and
+/// joins back to the document, instead of probing every candidate's properties.
 fn has_property_condition(key: &str) -> SqlCondition {
     (
         format!(
-            "EXISTS (\n    SELECT 1 FROM property p\n    WHERE p.document_id = d.id AND {PROPERTY_KEY_SQL} = ?\n  )"
+            "d.id IN (\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ?\n  )"
         ),
         params![canonical_property_key(key)],
     )
@@ -96,7 +101,7 @@ fn property_value_condition(filter: &PropertyValueFilter) -> SqlCondition {
     match &filter.value {
         None => (
             format!(
-                "EXISTS (\n    SELECT 1 FROM property p\n    WHERE p.document_id = d.id AND {PROPERTY_KEY_SQL} = ?\n      AND p.value != '' AND p.value != '[]'\n  )"
+                "d.id IN (\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ?\n      AND p.value != '' AND p.value != '[]'\n  )"
             ),
             params![key],
         ),
@@ -104,7 +109,7 @@ fn property_value_condition(filter: &PropertyValueFilter) -> SqlCondition {
             let expected = value.to_lowercase();
             (
                 format!(
-                    "EXISTS (\n    SELECT 1 FROM property p\n    WHERE p.document_id = d.id AND {PROPERTY_KEY_SQL} = ?\n      AND CASE\n        WHEN {STORED_ARRAY_SQL}\n          THEN EXISTS (\n            SELECT 1 FROM json_each(p.value) WHERE lower(CAST(value AS TEXT)) = ?\n          )\n        ELSE lower(p.value) = ?\n      END\n  )"
+                    "d.id IN (\n    SELECT p.document_id FROM property p\n    WHERE {PROPERTY_KEY_SQL} = ?\n      AND CASE\n        WHEN {STORED_ARRAY_SQL}\n          THEN EXISTS (\n            SELECT 1 FROM json_each(p.value) WHERE lower(CAST(value AS TEXT)) = ?\n          )\n        ELSE lower(p.value) = ?\n      END\n  )"
                 ),
                 params![key, &expected, &expected],
             )
@@ -159,9 +164,12 @@ fn property_range_condition(key: &str, from: f64, before: f64) -> Option<SqlCond
     if bounds.is_empty() {
         return None;
     }
+    // The document index, not the canonical-key one: this is a correlated lookup
+    // for one candidate's properties, and a planner without statistics would
+    // otherwise scan every property carrying the key per candidate.
     Some((
         format!(
-            "EXISTS (\n    SELECT 1 FROM property p\n    WHERE p.document_id = d.id AND {PROPERTY_KEY_SQL} = ?\n      AND ({STORED_ARRAY_SQL} OR ({}))\n  )",
+            "EXISTS (\n    SELECT 1 FROM property p INDEXED BY property_document_id_key_unique\n    WHERE p.document_id = d.id AND {PROPERTY_KEY_SQL} = ?\n      AND ({STORED_ARRAY_SQL} OR ({}))\n  )",
             bounds.join(" AND ")
         ),
         values,

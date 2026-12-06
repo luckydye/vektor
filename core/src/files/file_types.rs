@@ -38,7 +38,6 @@ pub enum MediaType {
 
 /// `name.split(".").pop()?.toLowerCase()`: the text after the last dot, or the
 /// whole name when it has none.
-/// The lowercase text after the last `.` (the whole name when there is none).
 pub fn extension_of(name: &str) -> String {
     name.rsplit('.').next().unwrap_or("").to_lowercase()
 }
@@ -191,6 +190,38 @@ pub fn mime_type_for_extension(extension: Option<&str>) -> &'static str {
     }
 }
 
+/// Content types for files a browser loads as parts of a page (an extension's
+/// assets, a repository previewed as a website), on top of [`MIME_TYPES`]. Kept
+/// apart from it: an upload must never be served as something a page would run.
+pub const WEB_MIME_TYPES: &[(&str, &str)] = &[
+    ("html", "text/html"),
+    ("htm", "text/html"),
+    ("css", "text/css"),
+    ("js", "application/javascript"),
+    ("mjs", "application/javascript"),
+    ("woff", "font/woff"),
+    ("woff2", "font/woff2"),
+    ("ttf", "font/ttf"),
+    ("wasm", "application/wasm"),
+];
+
+/// The content type a page's asset at `path` is served as (`webMimeTypeForPath`):
+/// by the extension of its last segment, `application/octet-stream` when it has
+/// none or an unknown one.
+pub fn web_mime_type_for_path(path: &str) -> &'static str {
+    let name = path.rsplit('/').next().unwrap_or("");
+    if !name.contains('.') {
+        return "application/octet-stream";
+    }
+    let extension = extension_of(name);
+    WEB_MIME_TYPES
+        .iter()
+        .find(|(e, _)| *e == extension)
+        .map(|(_, m)| *m)
+        .or_else(|| MIME_TYPES.iter().find(|(e, _)| *e == extension).map(|(_, m)| *m))
+        .unwrap_or("application/octet-stream")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,6 +254,20 @@ mod tests {
         assert!(is_media_extension(Some("MP3")));
         assert!(!is_media_extension(Some("pdf")));
         assert!(!is_media_extension(None));
+    }
+
+    #[test]
+    fn web_mime_lookup() {
+        assert_eq!(web_mime_type_for_path("site/index.HTML"), "text/html");
+        assert_eq!(web_mime_type_for_path("a/b.c/app.mjs"), "application/javascript");
+        assert_eq!(web_mime_type_for_path("fonts/x.woff2"), "font/woff2");
+        assert_eq!(web_mime_type_for_path("img/logo.png"), "image/png");
+        assert_eq!(web_mime_type_for_path("a.b/README"), "application/octet-stream");
+        assert_eq!(web_mime_type_for_path("x."), "application/octet-stream");
+        assert_eq!(web_mime_type_for_path("x.zzz"), "application/octet-stream");
+        // Uploads never get a type a page would run.
+        assert_eq!(mime_type_for_extension(Some("html")), "application/octet-stream");
+        assert_eq!(mime_type_for_extension(Some("js")), "application/octet-stream");
     }
 
     #[test]

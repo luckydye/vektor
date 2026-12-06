@@ -3,6 +3,7 @@
 //! Skipped unless `VEKTOR_TS_SPACE2_DIR` (a TS data directory; use a copy, the
 //! test writes), `VEKTOR_TS_SPACE2_ID` and `VEKTOR_TS_USER_ID` are set. The
 //! secrets key comes from the usual env (`VEKTOR_AUTH_SECRET` / `AUTH_SECRET`).
+//! With `VEKTOR_TS_CHAT_SESSION_ID` it also reads that session and its messages.
 //! What it read goes to `core-read2.json`, what it wrote to `core-wrote2.json`.
 
 use serde_json::{json, Map, Value};
@@ -12,7 +13,8 @@ use vektor_core::acl::access_tokens::{
 use vektor_core::acl::permissions::ResourceType;
 use vektor_core::acl::share_links::list_share_links;
 use vektor_core::ai::chat_sessions::{
-    create_ai_chat_session, list_ai_chat_session_summaries, AiChatSessionSource, NewAiChatSession,
+    append_chat_messages, create_chat_session, get_chat_session, list_channels, list_visible_chat_messages, ChatAccess,
+    ChatRole, ChatSessionSource, ChatVisibility, NewChatMessage, NewChatSession,
 };
 use vektor_core::canvas::snapshot::{read_canvas_snapshot, store_canvas_content};
 use vektor_core::db::{create_id, IdType};
@@ -181,7 +183,11 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         let package = get_extension_package(&s, &id).await.expect("package");
         read.insert("extensionPackageBytes".into(), json!(package.map(|p| p.len())));
     }
-    record(&mut read, "chatSessions", list_ai_chat_session_summaries(&s, &user_id).await);
+    record(&mut read, "chatChannels", list_channels(&s).await);
+    if let Ok(chat_id) = std::env::var("VEKTOR_TS_CHAT_SESSION_ID") {
+        record(&mut read, "chatSession", get_chat_session(&s, &chat_id).await);
+        record(&mut read, "chatMessages", list_visible_chat_messages(&s, &chat_id, None, 50).await);
+    }
     record(&mut read, "preferences", list_space_preferences(&s).await);
 
     std::fs::write(
@@ -196,10 +202,11 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     let snapshot = json!({
         "version": 1,
         "shapes": [
-            { "id": "core-note", "type": "note", "frame": { "x": 0, "y": 0, "width": 200, "height": 100, "rotation": 0 },
-              "style": { "color": "#fde68a" }, "data": { "text": "From **core**\n\n- a\n- b" }, "updatedAt": 10 },
+            { "id": "core-rect", "type": "geo", "frame": { "x": 0, "y": 0, "width": 200, "height": 100, "rotation": 0 },
+              "style": { "color": "#fde68a" },
+              "data": { "kind": "rect", "radius": 8, "strokeWidth": 0, "text": "From **core**\n\n- a\n- b" }, "updatedAt": 10 },
             { "id": "core-line", "type": "line", "frame": { "x": 0, "y": 0, "rotation": 0 }, "style": { "color": "#000" },
-              "data": { "start": { "shape": "core-note", "x": 0, "y": 0 }, "end": { "x": 300, "y": 300 } }, "updatedAt": 11 }
+              "data": { "start": { "shape": "core-rect", "x": 0, "y": 0 }, "end": { "x": 300, "y": 300 } }, "updatedAt": 11 }
         ],
         "strokes": [
             { "id": "core-stroke", "kind": "freehand", "rotation": 0, "style": { "color": "#111", "width": 2 },
@@ -286,17 +293,31 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         .map(|i| json!({ "ts": base + 30 * 60_000 + i * 60_000, "type": "m", "fields": { "v": i * 10, "host": "core" } }))
         .collect();
     record(&mut wrote, "seriesAppend", append_points(&s, "core-metric", &points).await.map(|r| format!("{r:?}")));
-    record(
-        &mut wrote,
-        "chatSession",
-        create_ai_chat_session(
-            &s,
-            &user_id,
-            NewAiChatSession { title: "Core chat".into(), source: AiChatSessionSource::Chat, node: None },
-        )
-        .await
-        .map(|session| format!("{session:?}")),
-    );
+    let session = create_chat_session(
+        &s,
+        NewChatSession {
+            title: "Core chat".into(),
+            created_by: user_id.clone(),
+            source: ChatSessionSource::Chat,
+            visibility: ChatVisibility::Private,
+            access: ChatAccess::Editor,
+            role_prompt: None,
+            avatar: None,
+            node: None,
+            node_agent: None,
+            managed_by: None,
+            parent_session_id: None,
+            thread_root_seq: None,
+        },
+    )
+    .await;
+    if let Ok(session) = &session {
+        let mut message = NewChatMessage::new(ChatRole::User, "Hello from the core");
+        message.author_id = Some(user_id.clone());
+        record(&mut wrote, "chatMessage", append_chat_messages(&s, &session.id, vec![message]).await);
+        record(&mut wrote, "chatMessages", list_visible_chat_messages(&s, &session.id, None, 10).await);
+    }
+    record(&mut wrote, "chatSession", session);
 
     std::fs::write(
         std::path::Path::new(&dir).join("core-wrote2.json"),

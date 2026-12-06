@@ -13,31 +13,19 @@ use crate::{params, schema, Error, Result};
 use crate::time;
 
 /// The highest id in `spaceMigrations` (`db/client/migrations.ts`). Keep in sync.
-pub const LATEST_SPACE_MIGRATION: i64 = 22;
+pub const LATEST_SPACE_MIGRATION: i64 = 29;
 
-/// `(id, name)` of every space migration, in order; id 11 does not exist.
+/// `(id, name)` of every space migration, in order. Ids 1..=22 were squashed
+/// into the 23 baseline: a database from before the squash still lists them,
+/// a fresh one starts at 23.
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
-    (1, "baseline"),
-    (2, "document-change-seq"),
-    (3, "document-slug-index"),
-    (4, "drop-job-runs"),
-    (5, "ai-weekly-usage"),
-    (6, "time-series"),
-    (7, "property-key-type-index"),
-    (8, "oauth-integration-client-and-model"),
-    (9, "audit-log-attribution"),
-    (10, "ai-chat-session-source"),
-    (12, "one-shot-workflow-schedules"),
-    (13, "document-content-key"),
-    (14, "agent-schedules"),
-    (15, "ai-chat-session-node"),
-    (16, "runners"),
-    (17, "repair-agent-schedules"),
-    (18, "live-document-indexes"),
-    (19, "category-document-listing"),
-    (20, "transform-tombstones"),
-    (21, "drop-transform-tombstones"),
-    (22, "document-column-order"),
+    (23, "baseline"),
+    (24, "chat sessions"),
+    (25, "managed bots"),
+    (26, "chat rounds"),
+    (27, "hot read indexes"),
+    (28, "event triggers"),
+    (29, "archived bots"),
 ];
 
 /// Highest applied migration, or `None` when the database was never migrated.

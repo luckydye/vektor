@@ -6,7 +6,9 @@
 //!   callers that want the TS behaviour spawn the call. Ordering is the caller's await order.
 //! * Log lines are flushed when `log_flush_lines` is reached and by an explicit
 //!   [`flush_run_logs`] / [`drain_run_logs`]; the interval timer belongs to the executor.
-//! * No `emitRunChanged` (realtime). No `ensureSpaceRecovered` in-flight promise
+//! * No `emitRunChanged` (realtime; the TS sends `{ kind: "workflow_run_changed",
+//!   runId, documentId, status }` on the run's and the runs topic, which a
+//!   consumer can build from [`RunState`]). No `ensureSpaceRecovered` in-flight promise
 //!   sharing (recovery is idempotent).
 //! * Series operations (`declareSeries`, `ingestPoints`) are behind [`RunLogSeries`];
 //!   [`CatalogRunLogSeries`] is the real one, over `crate::series`.

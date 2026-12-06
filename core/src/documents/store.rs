@@ -176,6 +176,65 @@ fn non_archived() -> Condition {
     (NON_ARCHIVED_DOCUMENT_CONDITION.to_owned(), params![])
 }
 
+/// The metadata columns of a document aliased `d`, then its joined property's
+/// `key, value, type` (`p`): one row per property, or one with a NULL key for
+/// a document without any. The left join is what makes a document read one
+/// round trip rather than two.
+fn meta_property_select() -> String {
+    let columns: Vec<String> =
+        DOCUMENT_META_COLUMNS.split(',').map(|column| format!("d.{}", column.trim())).collect();
+    format!(
+        "SELECT {}, p.key, p.value, p.type FROM document d LEFT JOIN property p ON p.document_id = d.id",
+        columns.join(", ")
+    )
+}
+
+/// A [`meta_property_select`] row: the document, and its property if the row has one.
+struct MetaPropertyRow {
+    document: DocumentMetaRow,
+    /// `(key, value, type)`.
+    property: Option<(String, String, Option<String>)>,
+}
+
+impl MetaPropertyRow {
+    fn from_row(r: &Row) -> Result<MetaPropertyRow> {
+        let property = match r.opt_string(12)? {
+            Some(key) => Some((key, r.opt_string(13)?.unwrap_or_default(), r.opt_string(14)?)),
+            None => None,
+        };
+        Ok(MetaPropertyRow { document: DocumentMetaRow::from_row(r)?, property })
+    }
+}
+
+/// Metadata rows (in the order the query met them, one per document) and the
+/// properties of each, for `ids`, in one query rather than two.
+pub(crate) async fn fetch_metas_with_properties(
+    s: &SpaceStore,
+    ids: &[String],
+) -> Result<(Vec<DocumentMetaRow>, HashMap<String, DocumentProperties>)> {
+    if ids.is_empty() {
+        return Ok((Vec::new(), HashMap::new()));
+    }
+    let sql = format!("{} WHERE d.id IN ({{ids}})", meta_property_select());
+    let rows = s.db.query_all_in(&sql, ids, MetaPropertyRow::from_row).await?;
+
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut documents: Vec<DocumentMetaRow> = Vec::new();
+    let mut property_rows: Vec<(String, String, String)> = Vec::new();
+    for row in rows {
+        if let Some((key, value, _)) = row.property {
+            property_rows.push((row.document.id.clone(), key, value));
+        }
+        if seen.insert(row.document.id.clone()) {
+            documents.push(row.document);
+        }
+    }
+    let properties = to_document_properties_by_document(
+        property_rows.iter().map(|(id, key, value)| (id.as_str(), key.as_str(), value.as_str())),
+    );
+    Ok((documents, properties))
+}
+
 pub(crate) async fn fetch_meta_rows(s: &SpaceStore, ids: &[String]) -> Result<Vec<DocumentMetaRow>> {
     let sql = format!("SELECT {} FROM document WHERE id IN ({{ids}})", DocumentMetaRow::COLUMNS);
     s.db.query_all_in(&sql, ids, DocumentMetaRow::from_row).await
@@ -479,20 +538,27 @@ pub async fn create_document(
 }
 
 /// Loads a document's metadata; callers that need the body call [`get_document_content`].
+///
+/// Metadata, properties and property types in one read (`readDocumentById`).
 pub async fn get_document(s: &SpaceStore, id: &str) -> Result<Option<DocumentMeta>> {
-    let sql = format!("SELECT {} FROM document WHERE id = ?", DocumentMetaRow::COLUMNS);
-    let Some(row) = s.db.query_opt(&sql, params![id], DocumentMetaRow::from_row).await? else {
+    let sql = format!("{} WHERE d.id = ?", meta_property_select());
+    let rows = s.db.query_all(&sql, params![id], MetaPropertyRow::from_row).await?;
+    let mut rows = rows.into_iter();
+    let Some(first) = rows.next() else {
         return Ok(None);
     };
-    let sql = format!("SELECT {} FROM property WHERE document_id = ?", PropertyRow::COLUMNS);
-    let props = s.db.query_all(&sql, params![id], PropertyRow::from_row).await?;
+    let props: Vec<(String, String, Option<String>)> = first
+        .property
+        .into_iter()
+        .chain(rows.filter_map(|row| row.property))
+        .collect();
 
     let properties =
-        to_document_properties(props.iter().map(|row| (row.key.as_str(), row.value.as_str())));
-    let mut meta = to_document_meta(row, properties);
+        to_document_properties(props.iter().map(|(key, value, _)| (key.as_str(), value.as_str())));
+    let mut meta = to_document_meta(first.document, properties);
     let mut types = Map::new();
-    for row in &props {
-        types.insert(row.key.clone(), serde_json::json!(row.property_type));
+    for (key, _, property_type) in &props {
+        types.insert(key.clone(), serde_json::json!(property_type));
     }
     meta.property_types = Some(types);
     Ok(Some(meta))
@@ -518,22 +584,21 @@ pub async fn find_document_by_property(
     }
 }
 
-/// [`get_document`] for many ids: two queries instead of two per document.
+/// [`get_document`] for many ids: one query instead of two per document.
 pub async fn get_documents_by_ids(
     s: &SpaceStore,
     ids: &[String],
 ) -> Result<HashMap<String, DocumentMeta>> {
     let mut seen: HashSet<&String> = HashSet::new();
     let unique: Vec<String> = ids.iter().filter(|id| seen.insert(*id)).cloned().collect();
-    let mut by_id: HashMap<String, DocumentMeta> = HashMap::new();
-    if unique.is_empty() {
-        return Ok(by_id);
-    }
-    let rows = fetch_meta_rows(s, &unique).await?;
-    for meta in attach_properties(s, rows).await? {
-        by_id.insert(meta.id.clone(), meta);
-    }
-    Ok(by_id)
+    let (rows, mut properties) = fetch_metas_with_properties(s, &unique).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let props = properties.remove(&row.id).unwrap_or_default();
+            (row.id.clone(), to_document_meta(row, props))
+        })
+        .collect())
 }
 
 /// Loads only a document's content. Pair with [`get_document`] when both are needed.
@@ -1722,57 +1787,191 @@ pub async fn get_document_breadcrumbs(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Vec<BreadcrumbItem>> {
-    let mut breadcrumbs: Vec<BreadcrumbItem> = Vec::new();
-    let mut current_id: Option<String> = Some(document_id.to_owned());
-    let mut visited: HashSet<String> = HashSet::new();
+    // One query for the whole chain, rather than two per ancestor. The CTE carries
+    // only the tree columns, so a cyclic `parent_id` collapses (`UNION`) instead of
+    // gaining depth forever; the title/category rows are joined in the same statement.
+    let rows: Vec<(String, String, Option<String>, Option<String>, Option<String>)> = s
+        .db
+        .query_all(
+            "WITH RECURSIVE ancestors(id, slug, parent_id) AS ( \
+               SELECT id, slug, parent_id FROM document WHERE id = ? \
+               UNION \
+               SELECT d.id, d.slug, d.parent_id FROM document d JOIN ancestors a ON d.id = a.parent_id \
+             ) \
+             SELECT a.id, a.slug, a.parent_id, p.key, p.value \
+             FROM ancestors a \
+             LEFT JOIN property p ON p.document_id = a.id AND p.key IN ('title', 'category')",
+            params![document_id],
+            |r| {
+                Ok((r.string(0)?, r.string(1)?, r.opt_string(2)?, r.opt_string(3)?, r.opt_string(4)?))
+            },
+        )
+        .await?;
 
-    while let Some(id) = current_id {
-        if visited.contains(&id) {
-            break;
+    struct Node {
+        slug: String,
+        parent_id: Option<String>,
+        title: Option<String>,
+        category: Option<String>,
+    }
+    let mut nodes: HashMap<String, Node> = HashMap::new();
+    for (id, slug, parent_id, key, value) in rows {
+        let node = nodes
+            .entry(id)
+            .or_insert_with(|| Node { slug, parent_id, title: None, category: None });
+        match (key.as_deref(), value) {
+            (Some("title"), Some(value)) => node.title = Some(value),
+            (Some("category"), Some(value)) => node.category = Some(value),
+            _ => {}
         }
-        visited.insert(id.clone());
+    }
 
-        let doc: Option<(String, String, Option<String>)> = s
-            .db
-            .query_opt(
-                "SELECT id, slug, parent_id FROM document WHERE id = ?",
-                params![&id],
-                |r| Ok((r.string(0)?, r.string(1)?, r.opt_string(2)?)),
-            )
-            .await?;
-        let Some((doc_id, slug, parent_id)) = doc else {
+    let mut breadcrumbs: Vec<BreadcrumbItem> = Vec::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut current_id: Option<String> = Some(document_id.to_owned());
+    while let Some(id) = current_id.filter(|id| !id.is_empty() && !visited.contains(id)) {
+        visited.insert(id.clone());
+        let Some(node) = nodes.remove(&id) else {
             break;
         };
 
-        let props: Vec<(String, String)> = s
-            .db
-            .query_all(
-                "SELECT key, value FROM property WHERE document_id = ? AND key IN ('title', 'category')",
-                params![&doc_id],
-                |r| Ok((r.string(0)?, r.string(1)?)),
-            )
-            .await?;
-        let title_value = props.iter().find(|(key, _)| key == "title").map(|(_, v)| v.clone());
-        let category_value = props.iter().find(|(key, _)| key == "category").map(|(_, v)| v.clone());
-        let title = match title_value.filter(|v| !v.is_empty()) {
+        let title = match node.title.filter(|v| !v.is_empty()) {
             Some(value) => stored_value_to_text(&value),
             None => "Untitled".to_owned(),
         };
-        let category_slug = category_value
+        let category_slug = node
+            .category
             .filter(|v| !v.is_empty())
             .and_then(|value| property_value_to_scalar(Some(&parse_stored_property_value(&value))))
             .filter(|slug| !slug.is_empty());
 
-        breadcrumbs.insert(0, BreadcrumbItem { id: doc_id, slug, title, category_slug });
-        current_id = parent_id.filter(|p| !p.is_empty());
+        breadcrumbs.insert(0, BreadcrumbItem { id, slug: node.slug, title, category_slug });
+        current_id = node.parent_id;
     }
 
     Ok(breadcrumbs)
 }
 
+/// A migrated space database in a temp dir, and raw row inserts, for tests that
+/// check the SQL a repository runs.
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::sync::Arc;
+
+    use crate::blob::LocalBlobStore;
+    use crate::db::migrate::ensure_space_schema;
+    use crate::db::{NoopSink, Source, SpaceStore};
+    use crate::params;
+
+    pub(crate) async fn temp_space_store() -> (tempfile::TempDir, SpaceStore) {
+        let dir = tempfile::tempdir().unwrap();
+        let source = Source::open_local(dir.path().join("space.db")).await.unwrap();
+        let blobs = Arc::new(LocalBlobStore::new(dir.path().join("blobs")));
+        let s = SpaceStore::open("space_test", source, blobs, Arc::new(NoopSink)).await.unwrap();
+        ensure_space_schema(&s.db).await.unwrap();
+        (dir, s)
+    }
+
+    pub(crate) async fn insert_document(
+        s: &SpaceStore,
+        id: &str,
+        parent_id: Option<&str>,
+        updated_at: i64,
+    ) {
+        s.db.execute(
+            "INSERT INTO document (id, slug, parent_id, created_at, updated_at, created_by, content) \
+             VALUES (?, ?, ?, ?, ?, 'user_1', '')",
+            params![id, format!("slug-{id}"), parent_id, updated_at, updated_at],
+        )
+        .await
+        .unwrap();
+    }
+
+    pub(crate) async fn insert_property(
+        s: &SpaceStore,
+        document_id: &str,
+        key: &str,
+        value: &str,
+        property_type: Option<&str>,
+    ) {
+        s.db.execute(
+            "INSERT INTO property (id, document_id, key, value, type, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, 0, 0)",
+            params![format!("{document_id}-{key}"), document_id, key, value, property_type],
+        )
+        .await
+        .unwrap();
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::test_support::{insert_document, insert_property, temp_space_store};
     use super::*;
+
+    #[tokio::test]
+    async fn get_document_reads_properties_and_types_in_one_join() {
+        let (_dir, s) = temp_space_store().await;
+        insert_document(&s, "a", None, 10).await;
+        insert_document(&s, "b", None, 10).await;
+        insert_property(&s, "a", "title", "Alpha", None).await;
+        insert_property(&s, "a", "due", "2024-01-05", Some("date")).await;
+
+        let a = get_document(&s, "a").await.unwrap().unwrap();
+        assert_eq!(a.slug, "slug-a");
+        assert_eq!(a.properties.get("title").and_then(Value::as_str), Some("Alpha"));
+        assert_eq!(a.properties.len(), 2);
+        let types = a.property_types.unwrap();
+        assert_eq!(types.get("due"), Some(&serde_json::json!("date")));
+        assert_eq!(types.get("title"), Some(&Value::Null));
+
+        // No properties: the left join still yields the document.
+        let b = get_document(&s, "b").await.unwrap().unwrap();
+        assert!(b.properties.is_empty());
+        assert_eq!(b.property_types, Some(Map::new()));
+
+        assert!(get_document(&s, "missing").await.unwrap().is_none());
+
+        let ids = ["a", "b", "a", "missing"].map(String::from);
+        let by_id = get_documents_by_ids(&s, &ids).await.unwrap();
+        assert_eq!(by_id.len(), 2);
+        assert_eq!(by_id["a"].properties.len(), 2);
+        assert!(by_id["b"].properties.is_empty());
+        assert!(get_documents_by_ids(&s, &[]).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn breadcrumbs_walk_the_chain_in_one_query_and_stop_on_cycles() {
+        let (_dir, s) = temp_space_store().await;
+        insert_document(&s, "root", None, 1).await;
+        insert_document(&s, "mid", Some("root"), 1).await;
+        insert_document(&s, "leaf", Some("mid"), 1).await;
+        insert_property(&s, "root", "title", "Root", None).await;
+        insert_property(&s, "root", "category", "notes", None).await;
+        insert_property(&s, "leaf", "title", "Leaf", None).await;
+        insert_property(&s, "leaf", "status", "ignored", None).await;
+
+        let crumbs = get_document_breadcrumbs(&s, "leaf").await.unwrap();
+        let summary: Vec<(&str, &str, Option<&str>)> = crumbs
+            .iter()
+            .map(|c| (c.id.as_str(), c.title.as_str(), c.category_slug.as_deref()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![("root", "Root", Some("notes")), ("mid", "Untitled", None), ("leaf", "Leaf", None)]
+        );
+        assert_eq!(crumbs[1].slug, "slug-mid");
+
+        // A cycle collapses in the CTE and the walk stops at the repeat.
+        s.db.execute("UPDATE document SET parent_id = 'leaf' WHERE id = 'root'", params![])
+            .await
+            .unwrap();
+        let cyclic = get_document_breadcrumbs(&s, "leaf").await.unwrap();
+        let ids: Vec<&str> = cyclic.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["root", "mid", "leaf"]);
+
+        assert!(get_document_breadcrumbs(&s, "missing").await.unwrap().is_empty());
+    }
 
     #[test]
     fn list_cursor_round_trip_and_ordering() {

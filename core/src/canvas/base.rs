@@ -1303,7 +1303,7 @@ pub fn flatten_shape(shape: &Map<String, Value>) -> Result<FlattenedItem> {
     };
     let item_type = match shape.get("type") {
         Some(Value::String(t)) => t.clone(),
-        _ => "note".to_owned(),
+        _ => "geo".to_owned(),
     };
     let mut entries: Vec<(String, PropertyValue)> =
         vec![("type".to_owned(), PropertyValue::String(item_type.clone()))];
@@ -1403,6 +1403,22 @@ fn unflatten(properties: &PropertyState, prefix: &str) -> Map<String, Value> {
     result
 }
 
+/// Notes are rounded rectangles now. A note stored before that reads as one,
+/// keeping its text, fill and corner radius (`noteAsGeo`).
+#[deprecated(note = "only for reading canvases written before notes were removed")]
+fn note_as_geo(data: &mut Map<String, Value>) {
+    if !matches!(data.get("kind"), Some(Value::String(_))) {
+        data.insert("kind".to_owned(), Value::String("rect".to_owned()));
+    }
+    if !matches!(data.get("radius"), Some(Value::Number(_))) {
+        data.insert("radius".to_owned(), Value::from(8));
+    }
+    // Notes were a flat fill; a rectangle's default outline would change that.
+    if !matches!(data.get("strokeWidth"), Some(Value::Number(_))) {
+        data.insert("strokeWidth".to_owned(), Value::from(0));
+    }
+}
+
 /// The object as a shape or stroke of the snapshot JSON, `text` being its
 /// body's decoded text. The inverse of [`flatten_shape`] and [`flatten_stroke`].
 /// Returns `(is_stroke, item)`.
@@ -1444,15 +1460,23 @@ pub fn object_to_item(object: &CanvasObject, text: Option<String>) -> Result<(bo
         }
         return Ok((true, item));
     }
-    item.insert(
-        "type".to_owned(),
-        Value::String(item_type.unwrap_or_else(|| "note".to_owned())),
-    );
+    // Deprecated: notes were an element of their own; anything stored as one
+    // reads as the rectangle that replaced them.
+    let is_note = item_type.as_deref() == Some("note");
+    let item_type = match item_type {
+        Some(t) if t != "note" => t,
+        _ => "geo".to_owned(),
+    };
+    item.insert("type".to_owned(), Value::String(item_type));
     item.insert("frame".to_owned(), Value::Object(unflatten(properties, "frame.")));
     item.insert("style".to_owned(), Value::Object(unflatten(properties, "style.")));
     let mut data = unflatten(properties, "data.");
     if let Some(text) = text {
         data.insert("text".to_owned(), Value::String(text));
+    }
+    if is_note {
+        #[allow(deprecated)]
+        note_as_geo(&mut data);
     }
     item.insert("data".to_owned(), Value::Object(data));
     for key in ["z", "updatedAt", "authorId"] {
@@ -1533,10 +1557,10 @@ struct Frame {
 }
 
 fn frame_of(object: &CanvasObject) -> Frame {
-    let (default_width, default_height) = match object_type(object).as_deref().unwrap_or("note") {
-        "note" => (180.0, 120.0),
+    // As `objectToItem` reads it: no type, or a deprecated note, is a geo.
+    let (default_width, default_height) = match object_type(object).as_deref().unwrap_or("geo") {
         "section" => (560.0, 340.0),
-        "geo" => (200.0, 120.0),
+        "geo" | "note" => (200.0, 120.0),
         "text" => (1.0, 1.0),
         _ => (320.0, 200.0),
     };
@@ -2389,15 +2413,21 @@ mod tests {
     #[test]
     fn shapes_flatten_and_unflatten() {
         let shape: Value = serde_json::json!({
-            "id": "s1", "type": "note",
+            "id": "s1", "type": "geo",
             "frame": {"x": 1, "y": 2, "width": 3, "height": 4, "rotation": 0},
             "style": {"color": "#fff"},
-            "data": {"text": "hi", "k": [1]},
+            "data": {"text": "hi", "kind": "rect", "radius": 16, "k": [1]},
             "z": 3, "updatedAt": 9
         });
+        let object = object_from_shape(&shape);
+        let (stroke, item) = object_to_item(&object, Some("hi".to_owned())).unwrap();
+        assert!(!stroke);
+        assert_eq!(Value::Object(item), shape);
+    }
+
+    fn object_from_shape(shape: &Value) -> CanvasObject {
         let flat = flatten_shape(shape.as_object().unwrap()).unwrap();
-        assert_eq!(flat.text.as_deref(), Some("hi"));
-        let mut object = create_object("s1");
+        let mut object = create_object(&flat.id);
         apply_record(
             &mut object,
             &[PropertyGroup {
@@ -2408,9 +2438,49 @@ mod tests {
             &[],
         )
         .unwrap();
-        let (stroke, item) = object_to_item(&object, Some("hi".to_owned())).unwrap();
-        assert!(!stroke);
-        assert_eq!(Value::Object(item), shape);
+        object
+    }
+
+    #[test]
+    fn a_shape_without_a_type_is_a_geo() {
+        let flat = flatten_shape(serde_json::json!({"id": "s1"}).as_object().unwrap()).unwrap();
+        assert_eq!(flat.entries[0], ("type".to_owned(), PropertyValue::String("geo".to_owned())));
+        let object = create_object("s1");
+        let (_, item) = object_to_item(&object, None).unwrap();
+        assert_eq!(item["type"], "geo");
+        assert_eq!(frame_of(&object).width, 200.0);
+    }
+
+    #[test]
+    fn a_stored_note_reads_as_a_rounded_rectangle() {
+        let note = serde_json::json!({
+            "id": "n1", "type": "note",
+            "frame": {"x": 0, "y": 0, "width": 180, "height": 120, "rotation": 0},
+            "style": {"color": "#fef3c7"},
+            "data": {"text": "Note", "fontSize": 15},
+            "updatedAt": 1
+        });
+        let object = object_from_shape(&note);
+        let (_, item) = object_to_item(&object, Some("Note".to_owned())).unwrap();
+        assert_eq!(
+            Value::Object(item),
+            serde_json::json!({
+                "id": "n1", "type": "geo",
+                "frame": {"x": 0, "y": 0, "width": 180, "height": 120, "rotation": 0},
+                "style": {"color": "#fef3c7"},
+                "data": {"text": "Note", "fontSize": 15, "kind": "rect", "radius": 8, "strokeWidth": 0},
+                "updatedAt": 1
+            })
+        );
+
+        // What a note already carried wins over the defaults.
+        let styled = serde_json::json!({
+            "id": "n2", "type": "note",
+            "data": {"kind": "ellipse", "radius": 2, "strokeWidth": 3}
+        });
+        let (_, item) = object_to_item(&object_from_shape(&styled), None).unwrap();
+        assert_eq!(item["data"], serde_json::json!({"kind": "ellipse", "radius": 2, "strokeWidth": 3}));
+        assert_eq!(frame_of(&object_from_shape(&styled)).width, 200.0);
     }
 
 }

@@ -14,7 +14,10 @@
 //! * [`list_live_grants`]: the live grants a user and its groups hold on given
 //!   resources of one type (`readPermission`, `getBestPermissionForResourceIds`);
 //! * [`list_document_grant_chain`]: direct, tree (ancestors), category and space
-//!   grants that reach a document (`readDocumentPermission`);
+//!   grants that reach a document (`readDocumentPermission`). `hasPermission`
+//!   on a document first resolves the space grant ([`list_live_grants_on`] for
+//!   the space) and skips the chain when that role already suffices: a narrower
+//!   grant can only add to it;
 //! * [`token_issuer_id`]: the user a token acts for, so the consumer can resolve
 //!   the issuer's own grants and cap the token (`tokenIssuer`);
 //! * [`list_live_feature_grants`], [`list_grant_levels`], [`find_resource_scoped_grant`],
@@ -522,8 +525,8 @@ pub async fn revoke_feature(
 // ---------------------------------------------------------------------------
 
 /// The live grants a user (directly) and its groups (an empty list reads as
-/// `[public]`) hold on any of `resource_ids` of one type. Group grants come
-/// first, then the user's, like the TS. No issuer cap and no ranking: pick the
+/// `[public]`) hold on any of `resource_ids` of one type, in one read, rows in
+/// the database's order like the TS. No issuer cap and no ranking: pick the
 /// strongest with `strongest_grant`, and for a token cap it at what
 /// [`token_issuer_id`]'s user holds.
 pub async fn list_live_grants(
@@ -537,49 +540,29 @@ pub async fn list_live_grants(
         return Ok(Vec::new());
     }
     let groups = effective_groups(groups);
-    let now = time::now_secs();
 
-    let mut gp: Params = crate::params![resource_type.as_str()];
-    push_all(&mut gp, resource_ids);
-    push_all(&mut gp, &groups);
-    gp.push(now.into_value());
-    let mut rows = s
-        .db
+    let mut params: Params = crate::params![resource_type.as_str()];
+    push_all(&mut params, resource_ids);
+    params.push(user_id.into_value());
+    push_all(&mut params, &groups);
+    params.push(time::now_secs().into_value());
+    s.db
         .query_all(
             &format!(
-                "SELECT {} FROM acl WHERE resource_type = ? AND resource_id IN ({}) AND user_id IS NULL AND group_id IN ({}) AND {}",
+                "SELECT {} FROM acl WHERE resource_type = ? AND resource_id IN ({}) \
+                 AND ((user_id = ? AND group_id IS NULL) OR (user_id IS NULL AND group_id IN ({}))) AND {}",
                 AclRow::COLUMNS,
                 placeholders(resource_ids.len()),
                 placeholders(groups.len()),
                 LIVE_SQL
             ),
-            gp,
+            params,
             AclRow::from_row,
         )
-        .await?;
-
-    let mut up: Params = crate::params![resource_type.as_str()];
-    push_all(&mut up, resource_ids);
-    up.push(user_id.into_value());
-    up.push(now.into_value());
-    let user_rows = s
-        .db
-        .query_all(
-            &format!(
-                "SELECT {} FROM acl WHERE resource_type = ? AND resource_id IN ({}) AND user_id = ? AND group_id IS NULL AND {}",
-                AclRow::COLUMNS,
-                placeholders(resource_ids.len()),
-                LIVE_SQL
-            ),
-            up,
-            AclRow::from_row,
-        )
-        .await?;
-    rows.extend(user_rows);
-    Ok(rows)
+        .await
 }
 
-/// [`list_live_grants`] for one resource (`readPermission`'s two reads).
+/// [`list_live_grants`] for one resource (`readPermission`'s read).
 pub async fn list_live_grants_on(
     s: &SpaceStore,
     resource_type: ResourceType,

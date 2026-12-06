@@ -46,7 +46,7 @@ matched except `data-style` key order (risk 2 below).
   `SearchRefresh` (`search::indexing::update_document_embedding` with the
   consumer's embedder), `Series` (points ingested).
 - **TS owns migrations** until cutover. `db/migrate.rs` creates the final schema
-  on an empty database and otherwise requires exactly migration 22. Data from
+  on an empty database and otherwise requires exactly migration 29. Data from
   older TS versions is expected to have been migrated; the core reads only the
   current formats.
 
@@ -86,7 +86,9 @@ roundtrip <file.html> | blob put|get|stat|ls|rm …`
 ## Conventions
 
 - Timestamps: row timestamps are Unix seconds, runs/jobs/series and parsed
-  dates are milliseconds (`crate::time`). Both are plain `i64`.
+  dates are milliseconds (`crate::time`). Both are plain `i64`. Chat sessions
+  and messages return milliseconds although their columns hold seconds, as the
+  TS chat API does.
 - Where stored text, a hash or a frontend offset depends on how values are
   formatted (number to text, value to text, canonical JSON, UTF-16 lengths,
   base64), use `crate::wire`; never re-derive it.
