@@ -14,6 +14,8 @@ import {
   InvalidDocumentPropertyPatchError,
 } from "#documents/properties.ts";
 
+export type { WorkflowSchedule };
+
 /** A resolved property trigger; the scheduler never reads its definition. */
 export interface PropertyWorkflowSchedule {
   propertyKey: string;

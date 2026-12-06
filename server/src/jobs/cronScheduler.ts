@@ -1,7 +1,7 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { WorkflowSchedule } from "#db/schema/space.ts";
+import type { WorkflowSchedule } from "#db/space/workflowSchedules.ts";
 import { getLocalOrigin } from "#config";
 import { createJobToken } from "#jobs/jobToken.ts";
 import { agentPrompt } from "#jobs/runtime/agentCapability.ts";

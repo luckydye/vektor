@@ -188,6 +188,23 @@ async function hotReadIndexes(db: Database): Promise<void> {
   ]);
 }
 
+/**
+ * Filters match a property by canonical key and lowercased value. With the key
+ * alone indexed, `category = x` read every row carrying the key and its table
+ * row. The property index answers a filter by itself (it carries
+ * `document_id`); its expressions must mirror the core's filter SQL. The
+ * document index lets a filtered page look up each match's `archived` and
+ * `updated_at` without reading the table row. `property_key_canonical_idx` stays:
+ * `filterConditions.ts` constrains only the key, and with the wider index alone
+ * its filtered pages got slower (192 to 349 ms on the 100k-document bench space).
+ */
+async function propertyValueIndex(db: Database): Promise<void> {
+  await run(db, [
+    "CREATE INDEX IF NOT EXISTS property_key_canonical_value_idx ON property ((CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END), lower(value), document_id)",
+    "CREATE INDEX IF NOT EXISTS document_id_archived_updated_idx ON document (id, archived, updated_at)",
+  ]);
+}
+
 export const spaceMigrations: Migration[] = [
   { id: 23, name: "baseline", up: baseline },
   { id: 24, name: "chat sessions", up: chatSessions },
@@ -196,4 +213,5 @@ export const spaceMigrations: Migration[] = [
   { id: 27, name: "hot read indexes", up: hotReadIndexes },
   { id: 28, name: "event triggers", up: eventTriggers },
   { id: 29, name: "archived bots", up: archivedBots },
+  { id: 30, name: "property value index", up: propertyValueIndex },
 ];

@@ -3,7 +3,7 @@ import { type Permission, ResourceType } from "#acl/permissions.ts";
 import { errorResponse, notFoundResponse, requireParam } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import type { SeriesRow } from "#db/schema/space.ts";
+import type { SeriesRow } from "#series/catalog.ts";
 import { getSeries } from "#series/catalog.ts";
 import { SeriesInputError } from "#series/limits.ts";
 

@@ -1,0 +1,124 @@
+use futures::StreamExt;
+use serde::Serialize;
+
+use crate::platform::state::Platform;
+use crate::search::embedding::embed_search_query;
+use crate::search::documents::{search_documents, PropertyFilter, SearchDocumentsOptions, SearchResult};
+use crate::Result;
+
+const MAX_RESULTS: usize = 5;
+const MAX_PER_SPACE: usize = 2;
+const SPACE_CONCURRENCY: usize = 4;
+
+#[derive(Debug, Clone)]
+pub struct SpaceRef {
+    pub id: String,
+    pub name: String,
+    pub slug: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrossSpaceSearchResult {
+    #[serde(flatten)]
+    pub result: SearchResult,
+    pub space_id: String,
+    pub space_name: String,
+    pub space_slug: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CrossSpaceSearchOptions {
+    pub exclude_space_id: Option<String>,
+    pub filters: Vec<PropertyFilter>,
+}
+
+async fn search_space(
+    platform: &Platform,
+    space: &SpaceRef,
+    query: &str,
+    query_embedding: &Option<Vec<f64>>,
+    filters: &[PropertyFilter],
+) -> Result<Vec<CrossSpaceSearchResult>> {
+    let store = platform.open_space_store(&space.id).await?;
+    let page = search_documents(
+        &store,
+        None,
+        query,
+        &SearchDocumentsOptions {
+            limit: Some(MAX_PER_SPACE),
+            filters: filters.to_vec(),
+            strict: true,
+            query_embedding: Some(query_embedding.clone()),
+            ..SearchDocumentsOptions::default()
+        },
+    )
+    .await?;
+
+    Ok(page
+        .results
+        .into_iter()
+        .map(|result| CrossSpaceSearchResult {
+            result,
+            space_id: space.id.clone(),
+            space_name: space.name.clone(),
+            space_slug: space.slug.clone(),
+        })
+        .collect())
+}
+
+pub async fn search_other_spaces(
+    platform: &Platform,
+    spaces: &[SpaceRef],
+    query: &str,
+    options: &CrossSpaceSearchOptions,
+) -> Result<Vec<CrossSpaceSearchResult>> {
+    if query.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let spaces: Vec<&SpaceRef> = spaces
+        .iter()
+        .filter(|space| options.exclude_space_id.as_deref() != Some(space.id.as_str()))
+        .collect();
+    if spaces.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let query_embedding = match &platform.deps().embedder {
+        Some(embedder) => embed_search_query(embedder.as_ref(), query).await,
+        None => None,
+    };
+
+    let per_space: Vec<Vec<CrossSpaceSearchResult>> = futures::stream::iter(spaces)
+        .map(|space| {
+            let query_embedding = &query_embedding;
+            async move {
+                match search_space(
+                    platform,
+                    space,
+                    query,
+                    query_embedding,
+                    &options.filters,
+                )
+                .await
+                {
+                    Ok(found) => found,
+                    Err(error) => {
+                        eprintln!("Cross-space search skipped a space ({}): {}", space.id, error);
+                        Vec::new()
+                    }
+                }
+            }
+        })
+        .buffer_unordered(SPACE_CONCURRENCY)
+        .collect()
+        .await;
+
+    let mut found: Vec<CrossSpaceSearchResult> = per_space.into_iter().flatten().collect();
+    found.sort_by(|left, right| {
+        left.result.rank.partial_cmp(&right.result.rank).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    found.truncate(MAX_RESULTS);
+    Ok(found)
+}

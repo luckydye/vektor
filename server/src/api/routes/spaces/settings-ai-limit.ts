@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -11,13 +10,9 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import { preference } from "#db/schema/space.ts";
 import { maxWeeklyAITokens } from "#db/space/aiConfig.ts";
-import { getAIUsage } from "#db/space/aiUsage.ts";
+import { getAIUsage, setAIWeeklyTokenLimit } from "#db/space/aiUsage.ts";
 import type { Platform } from "#platform/platform.ts";
-
-const KEY = "aiWeeklyTokenLimit";
 
 /** Read this space's current UTC-week estimated token usage and limits.
  * @tag AI
@@ -68,27 +63,6 @@ export const PUT: ApiRouteHandler = (context) =>
       );
     }
     const store = await openSpaceStore(context.var.platform, spaceId);
-    const now = new Date();
-    await store.tx(async (tx) => {
-      const [existing] = await tx.db
-        .select({ id: preference.id })
-        .from(preference)
-        .where(eq(preference.key, KEY))
-        .limit(1);
-      if (existing) {
-        await tx.db
-          .update(preference)
-          .set({ value: String(limit), updatedAt: now })
-          .where(eq(preference.id, existing.id));
-      } else {
-        await tx.db.insert(preference).values({
-          id: createId("preference"),
-          key: KEY,
-          value: String(limit),
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-    });
+    await setAIWeeklyTokenLimit(store, limit);
     return jsonResponse(await getAIUsage(store));
   }, "Failed to update AI limit");

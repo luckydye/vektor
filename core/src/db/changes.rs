@@ -1,0 +1,41 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SpaceChange {
+    Category {
+        action: CategoryAction,
+        data: Map<String, Value>,
+    },
+    #[serde(rename_all = "camelCase")]
+    DocumentProperties {
+        document_id: String,
+        affects_tree: bool,
+        data: Map<String, Value>,
+    },
+    Extensions,
+    #[serde(rename_all = "camelCase")]
+    Audit { event: String, document_id: String },
+    Wake,
+    #[serde(rename_all = "camelCase")]
+    SearchRefresh { document_id: String },
+    #[serde(rename_all = "camelCase")]
+    Series {
+        name: String,
+        document_id: Option<String>,
+        latest_ts: i64,
+        count: usize,
+        points: Vec<Value>,
+    },
+    Reloaded,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CategoryAction {
+    Created,
+    Updated,
+    Deleted,
+    Reordered,
+}
