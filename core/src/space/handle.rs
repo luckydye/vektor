@@ -13,7 +13,9 @@
 //! The facades are thin: every method calls the module function of the same
 //! operation with the handle's store, and the verbs are fixed (`get`, `list`,
 //! `create`, `update`, `patch`, `set`, `delete`, plus domain verbs like
-//! `archive`). A module function a facade covers is crate-private, so each
+//! `archive`). A target that does not exist is not an error: `delete` and the
+//! other verbs without a result return `false`, `update`, `patch` and the
+//! other verbs with one return `None`. A module function a facade covers is crate-private, so each
 //! operation has one public path; the rest stay public and take
 //! [`SpaceHandle::store`].
 
@@ -310,7 +312,7 @@ impl Comments<'_> {
         )
         .await
     }
-    pub async fn archive(&self, id: &str) -> Result<()> {
+    pub async fn archive(&self, id: &str) -> Result<bool> {
         comments::archive_comment(self.s, id).await
     }
 }
@@ -376,7 +378,7 @@ impl Files<'_> {
     pub async fn set(&self, entry: files::FileIndexWrite) -> Result<()> {
         files::upsert_file_index_entry(self.s, entry).await
     }
-    pub async fn delete(&self, path: &str) -> Result<()> {
+    pub async fn delete(&self, path: &str) -> Result<bool> {
         files::delete_file_index_entry(self.s, path).await
     }
 }
@@ -466,10 +468,10 @@ impl Schedules<'_> {
         &self,
         id: &str,
         update: schedules::UpdateWorkflowSchedule,
-    ) -> Result<schedules::WorkflowDocumentSchedule> {
+    ) -> Result<Option<schedules::WorkflowDocumentSchedule>> {
         schedules::update_workflow_schedule(self.s, id, update).await
     }
-    pub async fn delete(&self, id: &str) -> Result<()> {
+    pub async fn delete(&self, id: &str) -> Result<bool> {
         schedules::delete_workflow_schedule(self.s, id).await
     }
 }
@@ -482,8 +484,8 @@ impl Runners<'_> {
     pub async fn list(&self) -> Result<Vec<runners::SpaceRunner>> {
         runners::list_space_runners(self.s).await
     }
-    /// Returns the runner and its token, shown once.
-    pub async fn create(&self, input: runners::NewSpaceRunner) -> Result<(runners::SpaceRunner, String)> {
+    /// The runner and its secret, shown only here.
+    pub async fn create(&self, input: runners::NewSpaceRunner) -> Result<runners::SpaceRunnerWithSecret> {
         runners::create_space_runner(self.s, input).await
     }
     pub async fn delete(&self, id: &str) -> Result<bool> {
@@ -502,11 +504,11 @@ impl Series<'_> {
     pub async fn get(&self, name: &str) -> Result<Option<catalog::SeriesRow>> {
         catalog::get_series(self.s, name).await
     }
-    /// Declares the series, or returns the existing one; the flag says whether it was created.
-    pub async fn declare(&self, declaration: &catalog::SeriesDeclaration) -> Result<(catalog::SeriesRow, bool)> {
+    /// Declares the series, or returns the existing one.
+    pub async fn declare(&self, declaration: &catalog::SeriesDeclaration) -> Result<catalog::DeclaredSeries> {
         catalog::declare_series(self.s, declaration).await
     }
-    pub async fn patch(&self, name: &str, patch: &catalog::SeriesPatch) -> Result<catalog::SeriesRow> {
+    pub async fn patch(&self, name: &str, patch: &catalog::SeriesPatch) -> Result<Option<catalog::SeriesRow>> {
         catalog::patch_series(self.s, name, patch).await
     }
     pub async fn delete(&self, name: &str) -> Result<bool> {
@@ -566,12 +568,11 @@ impl Access<'_> {
     ) -> Result<Vec<share_links::ShareLinkSummary>> {
         share_links::list_share_links(self.s, resource).await
     }
-    /// Returns the link id and its token.
     pub async fn create_share_link(
         &self,
         options: &share_links::CreateShareLinkOptions,
         space_slug: &str,
-    ) -> Result<(String, String)> {
+    ) -> Result<share_links::CreatedShareLink> {
         share_links::create_share_link(self.s, options, space_slug).await
     }
     pub async fn revoke_share_link(&self, link_id: &str, actor_user_id: &str) -> Result<bool> {
@@ -580,8 +581,10 @@ impl Access<'_> {
     pub async fn tokens(&self) -> Result<Vec<access_tokens::AccessTokenSummary>> {
         access_tokens::list_access_tokens(self.s).await
     }
-    /// Returns the token id and the token, shown once.
-    pub async fn create_token(&self, options: &access_tokens::CreateAccessTokenOptions) -> Result<(String, String)> {
+    pub async fn create_token(
+        &self,
+        options: &access_tokens::CreateAccessTokenOptions,
+    ) -> Result<access_tokens::CreatedAccessToken> {
         access_tokens::create_access_token(self.s, options).await
     }
     pub async fn revoke_token(&self, token_id: &str, actor_user_id: Option<&str>) -> Result<bool> {
@@ -711,21 +714,17 @@ impl Audit<'_> {
     pub async fn create(&self, params: audit_logs::CreateAuditLogParams) -> Result<audit_logs::AuditLog> {
         audit_logs::create_audit_log(self.s, params).await
     }
-    /// A page of the document's entries and the cursor of the next.
+    /// A page of the document's entries, newest first.
     pub async fn document(
         &self,
         document_id: &str,
         limit: Option<usize>,
         cursor: Option<&str>,
-    ) -> Result<(Vec<audit_logs::AuditLog>, Option<String>)> {
+    ) -> Result<audit_logs::AuditLogPage> {
         audit_logs::get_audit_logs_for_document(self.s, document_id, limit, cursor).await
     }
-    /// A page of the space's entries, newest first, and the cursor of the next.
-    pub async fn list(
-        &self,
-        limit: Option<usize>,
-        cursor: Option<&str>,
-    ) -> Result<(Vec<audit_logs::AuditLog>, Option<String>)> {
+    /// A page of the space's entries, newest first.
+    pub async fn list(&self, limit: Option<usize>, cursor: Option<&str>) -> Result<audit_logs::AuditLogPage> {
         audit_logs::get_recent_audit_logs(self.s, limit, cursor).await
     }
 }

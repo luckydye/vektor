@@ -140,14 +140,16 @@ pub async fn update_comment_references(
     Ok(())
 }
 
-pub(crate) async fn archive_comment(s: &SpaceStore, comment_id: &str) -> Result<()> {
-    s.db
+/// `false` when there is no such comment.
+pub(crate) async fn archive_comment(s: &SpaceStore, comment_id: &str) -> Result<bool> {
+    let changed = s
+        .db
         .execute(
             "UPDATE comment SET archived = 1, updated_at = ? WHERE id = ?",
             params![s.now_secs(), comment_id],
         )
         .await?;
-    Ok(())
+    Ok(changed > 0)
 }
 
 pub async fn archive_comments(s: &SpaceStore, comment_ids: &[String]) -> Result<()> {

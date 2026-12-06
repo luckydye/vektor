@@ -25,9 +25,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// List the spaces of the local data directory (`<data>/spaces/*.db`).
+    #[command(about = "List the spaces of the local data directory (<data>/spaces/*.db)")]
     Spaces,
-    /// List a space's live documents, newest first, as JSON lines.
+    #[command(about = "List a space's live documents, newest first, as JSON lines")]
     Docs {
         space: String,
         #[arg(long, default_value_t = 50)]
@@ -35,16 +35,16 @@ enum Command {
         #[arg(long = "type")]
         document_type: Option<String>,
     },
-    /// Print one document (by id or slug) as JSON, with `--content` its stored content.
+    #[command(about = "Print one document (by id or slug) as JSON, with --content its stored content")]
     Doc {
         space: String,
         id_or_slug: String,
         #[arg(long)]
         content: bool,
     },
-    /// Run stored HTML through the codec (HTML -> Y.Doc -> HTML) and print the result.
+    #[command(about = "Run stored HTML through the codec (HTML -> Y.Doc -> HTML) and print the result")]
     Roundtrip { file: PathBuf },
-    /// Blob store operations on a space.
+    #[command(about = "Blob store operations on a space")]
     Blob {
         #[command(subcommand)]
         command: BlobCommand,

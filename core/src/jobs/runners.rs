@@ -87,10 +87,7 @@ pub async fn list_space_runners_with_secrets(
 
 /// Registers a runner; its secret is returned only here. It runs jobs only
 /// until it is described, which it can answer once it holds the secret.
-pub(crate) async fn create_space_runner(
-    s: &SpaceStore,
-    input: NewSpaceRunner,
-) -> Result<(SpaceRunner, String)> {
+pub(crate) async fn create_space_runner(s: &SpaceStore, input: NewSpaceRunner) -> Result<SpaceRunnerWithSecret> {
     let key = s.deps().secrets_key()?;
     let mut bytes = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
@@ -120,7 +117,7 @@ pub(crate) async fn create_space_runner(
         ],
     )
     .await?;
-    Ok((runner, secret))
+    Ok(SpaceRunnerWithSecret { runner, secret })
 }
 
 pub async fn set_space_runner_description(s: &SpaceStore, id: &str, description: &Value) -> Result<()> {

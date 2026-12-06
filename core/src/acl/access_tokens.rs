@@ -111,12 +111,20 @@ fn to_summary(row: &AclRow) -> AccessTokenSummary {
     }
 }
 
+/// A minted token: its id, and the secret, shown only here.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedAccessToken {
+    pub id: String,
+    pub token: String,
+}
+
 /// Mint a token scoped to one resource. The secret is returned once and only its
-/// hash is stored. Returns `(id, token)`.
+/// hash is stored.
 pub(crate) async fn create_access_token(
     s: &SpaceStore,
     options: &CreateAccessTokenOptions,
-) -> Result<(String, String)> {
+) -> Result<CreatedAccessToken> {
     let token = generate_token();
     let id = create_id(IdType::AccessToken);
     let hash = sha256_hex(&token);
@@ -136,7 +144,7 @@ pub(crate) async fn create_access_token(
         },
     )
     .await?;
-    Ok((id, token))
+    Ok(CreatedAccessToken { id, token })
 }
 
 /// Re-scope a token, or change what it grants. `false` when there is no such token.

@@ -245,10 +245,10 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         },
     )
     .await;
-    if let Ok((_, secret)) = &token {
-        record(&mut wrote, "tokenLookup", lookup_access_token(s, secret).await.map(|t| t.is_some()));
+    if let Ok(created) = &token {
+        record(&mut wrote, "tokenLookup", lookup_access_token(s, &created.token).await.map(|t| t.is_some()));
     }
-    record(&mut wrote, "token", token.map(|(id, _)| id));
+    record(&mut wrote, "token", token.map(|created| created.id));
     record(
         &mut wrote,
         "category",
@@ -272,7 +272,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
             },
         )
         .await
-        .map(|(row, _)| row),
+        .map(|declared| declared.series),
     );
     let points: Vec<Value> = (0..10)
         .map(|i| json!({ "ts": base + 30 * 60_000 + i * 60_000, "type": "m", "fields": { "v": i * 10, "host": "core" } }))

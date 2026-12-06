@@ -156,10 +156,9 @@ pub(crate) async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrit
 }
 
 /// Drop the index row for `path` (`deleteFileIndexEntry`). The bytes and
-/// transform variants are the caller's.
-pub(crate) async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Result<()> {
-    s.db.execute("DELETE FROM file WHERE path = ?", params![path]).await?;
-    Ok(())
+/// transform variants are the caller's. `false` when there was no row.
+pub(crate) async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Result<bool> {
+    Ok(s.db.execute("DELETE FROM file WHERE path = ?", params![path]).await? > 0)
 }
 
 /// The distinct documents the files are attached to, for the caller's readable-set lookup.

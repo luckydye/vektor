@@ -288,8 +288,6 @@ method from becoming a plain `Query` or `Write` value.
 | --- | --- | --- |
 | The acting user has no single shape | `created_by: &str`, `user_id: Option<&str>`, `actor_user_id: Option<&str>` or `&str`; absent from `categories().create`, `files().set`, `schedules()`, `secrets().delete`, `extensions().delete` | One `Actor` on every write. |
 | Live process state among data operations | `canvas().open/close/working_set` (hands out an `Arc<CanvasWorkingSet>`), `runs().active/set_abort` | A facade of its own, outside the batch catalogue. |
-| A missing target is reported three ways | `delete` returns `bool` (documents, categories, secrets) or `()` (files, schedules); `update` returns `Option` (categories) or the value (schedules) | One "not found" outcome. |
-| Results are unnamed tuples | `runners().create`, `access().create_share_link/create_token` return pairs; `series().declare` returns `(SeriesRow, bool)`; the audit listings return `(Vec<AuditLog>, Option<String>)` | Named outcome types, so they serialize as fields. |
 
 None of this needs the in-memory model. It can go in before phase 3 and makes
 phase 5 mostly mechanical. The cached key list (6.9 µs per hit against TS's
@@ -334,8 +332,7 @@ both.
   violation) after a few thousand transactions while each opened its own
   connection, which one write connection now avoids rather than fixes.
 - **Phase 2: Interface cleanup.** The adjustments above: one actor shape, live
-  state apart, one not-found outcome, named outcomes, caches that hand out
-  `Arc`s instead of clones.
+  state apart, caches that hand out `Arc`s instead of clones.
 - **Phase 3: Documents and tree in memory.** Interner, document columns,
   children CSR, snapshots, loaded once on open. Tree, breadcrumbs and listings
   stop querying. The measured gain on its own is moderate (200 µs → ~µs per tree

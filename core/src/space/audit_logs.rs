@@ -258,12 +258,20 @@ pub fn decode_audit_cursor(cursor: &str) -> Option<AuditCursor> {
     }
 }
 
+/// A page of audit entries, newest first, and the cursor of the next page.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditLogPage {
+    pub logs: Vec<AuditLog>,
+    pub next_cursor: Option<String>,
+}
+
 async fn audit_page(
     s: &SpaceStore,
     base: Option<(String, Params)>,
     limit: usize,
     cursor: Option<&str>,
-) -> Result<(Vec<AuditLog>, Option<String>)> {
+) -> Result<AuditLogPage> {
     let pos = cursor.and_then(decode_audit_cursor);
     let mut conditions: Vec<Condition> = base.into_iter().collect();
     if let Some(pos) = pos {
@@ -277,7 +285,8 @@ async fn audit_page(
         limit + 1
     );
     let rows = s.db.query_all(&sql, values, AuditLog::from_row).await?;
-    Ok(split_page(rows, limit, |last| encode_audit_cursor(last.created_at, last.id)))
+    let (logs, next_cursor) = split_page(rows, limit, |last| encode_audit_cursor(last.created_at, last.id));
+    Ok(AuditLogPage { logs, next_cursor })
 }
 
 /// A document's audit entries, newest first. `limit` defaults to 50 in the TS.
@@ -286,7 +295,7 @@ pub(crate) async fn get_audit_logs_for_document(
     doc_id: &str,
     limit: Option<usize>,
     cursor: Option<&str>,
-) -> Result<(Vec<AuditLog>, Option<String>)> {
+) -> Result<AuditLogPage> {
     audit_page(
         s,
         Some(("doc_id = ?".to_owned(), params![doc_id])),
@@ -301,7 +310,7 @@ pub(crate) async fn get_recent_audit_logs(
     s: &SpaceStore,
     limit: Option<usize>,
     cursor: Option<&str>,
-) -> Result<(Vec<AuditLog>, Option<String>)> {
+) -> Result<AuditLogPage> {
     audit_page(s, None, limit.unwrap_or(DEFAULT_PAGE_LIMIT), cursor).await
 }
 

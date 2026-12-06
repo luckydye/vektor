@@ -141,13 +141,21 @@ pub fn verify_password_blocking(password: &str, verifier: &str) -> bool {
     }
 }
 
+/// A created link: its id and the path it is reached at.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedShareLink {
+    pub id: String,
+    pub path: String,
+}
+
 /// Create a link scoped to one resource. `space_slug` is the space's slug (the
-/// path is `/<slug>/s/<id>`). Returns `(id, path)`.
+/// path is `/<slug>/s/<id>`).
 pub(crate) async fn create_share_link(
     s: &SpaceStore,
     options: &CreateShareLinkOptions,
     space_slug: &str,
-) -> Result<(String, String)> {
+) -> Result<CreatedShareLink> {
     let id = create_id(IdType::ShareLink);
     let now = s.now_secs();
 
@@ -174,7 +182,7 @@ pub(crate) async fn create_share_link(
     .await?;
 
     let path = format!("/{space_slug}/s/{id}");
-    Ok((id, path))
+    Ok(CreatedShareLink { id, path })
 }
 
 /// The link row, if it exists, is not revoked and has not expired.

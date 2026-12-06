@@ -148,13 +148,18 @@ pub(crate) async fn list_series(store: &SpaceStore) -> Result<Vec<SeriesRow>> {
         .await
 }
 
+/// A declared series, and whether this declaration created it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeclaredSeries {
+    pub series: SeriesRow,
+    pub created: bool,
+}
+
 /// Declare a series, or return the existing one when it matches (`created`
 /// false). A redeclaration that changes what the stored layout depends on is a
 /// conflict (409).
-pub(crate) async fn declare_series(
-    store: &SpaceStore,
-    declaration: &SeriesDeclaration,
-) -> Result<(SeriesRow, bool)> {
+pub(crate) async fn declare_series(store: &SpaceStore, declaration: &SeriesDeclaration) -> Result<DeclaredSeries> {
     if !name_re().is_match(&declaration.name) {
         return Err(input_error(
             "Series names are 1-128 letters, digits, ':', '.', '_' or '-', starting alphanumeric",
@@ -191,8 +196,8 @@ pub(crate) async fn declare_series(
             SeriesRow::from_row,
         )
         .await?;
-    if let Some(row) = inserted {
-        return Ok((row, true));
+    if let Some(series) = inserted {
+        return Ok(DeclaredSeries { series, created: true });
     }
 
     let existing = require_series(store, &declaration.name).await?;
@@ -209,10 +214,11 @@ pub(crate) async fn declare_series(
             409,
         ));
     }
-    Ok((existing, false))
+    Ok(DeclaredSeries { series: existing, created: false })
 }
 
-pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesPatch) -> Result<SeriesRow> {
+/// `None` when the series is not declared.
+pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesPatch) -> Result<Option<SeriesRow>> {
     assert_patch(patch.retention_days, patch.compact_after_segments)?;
     let mut sets: Vec<&str> = Vec::new();
     let mut values = params![];
@@ -226,7 +232,7 @@ pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesP
     }
     sets.push("updated_at = ?");
     values.extend(params![store.now_ms(), name]);
-    let row = store
+    store
         .db
         .query_opt(
             &format!(
@@ -237,11 +243,7 @@ pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesP
             values,
             SeriesRow::from_row,
         )
-        .await?;
-    match row {
-        Some(row) => Ok(row),
-        None => Err(input_error_status(format!("Series \"{}\" is not declared", name), 404)),
-    }
+        .await
 }
 
 /// Delete every object under each series' prefix. Their rows must already be gone.

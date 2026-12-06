@@ -98,7 +98,7 @@ async fn reads_and_writes_a_ts_written_space() {
         );
     }
 
-    let (audit, _) = handle.audit().list(Some(100), None).await.expect("audit");
+    let audit = handle.audit().list(Some(100), None).await.expect("audit").logs;
     let properties = handle.documents().properties(None).await.expect("space properties");
     let uploads = vektor_core::blob::list_all_files(platform.blobs.as_ref(), &space_id, None)
         .await

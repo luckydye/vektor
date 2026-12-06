@@ -591,14 +591,15 @@ pub struct UpdateWorkflowSchedule {
     pub enabled: Option<bool>,
 }
 
+/// `None` when there is no such schedule.
 pub(crate) async fn update_workflow_schedule(
     s: &SpaceStore,
     id: &str,
     update: UpdateWorkflowSchedule,
-) -> Result<WorkflowDocumentSchedule> {
-    let existing = get_workflow_schedule(s, id)
-        .await?
-        .ok_or_else(|| Error::NotFound("Workflow schedule not found".into()))?;
+) -> Result<Option<WorkflowDocumentSchedule>> {
+    let Some(existing) = get_workflow_schedule(s, id).await? else {
+        return Ok(None);
+    };
     let existing_cron = existing.cron_expression.clone().unwrap_or_default();
 
     let mut sets: Vec<&str> = vec!["updated_at = ?"];
@@ -644,13 +645,11 @@ pub(crate) async fn update_workflow_schedule(
     let sql = format!("UPDATE workflow_schedule SET {} WHERE id = ?", sets.join(", "));
     let changed = s.db.execute(&sql, values).await?;
     if changed == 0 {
-        return Err(Error::NotFound("Workflow schedule not found".into()));
+        return Ok(None);
     }
 
     s.wake_after_commit();
-    read_schedule(s, id)
-        .await?
-        .ok_or_else(|| Error::NotFound("Workflow schedule not found".into()))
+    read_schedule(s, id).await
 }
 
 /// The earliest time (Unix seconds) an enabled schedule is due, or `None` when none is.
@@ -664,13 +663,14 @@ pub async fn next_workflow_schedule_at(s: &SpaceStore) -> Result<Option<i64>> {
     .map(Option::flatten)
 }
 
-pub(crate) async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result<()> {
-    s.db.execute(
+/// `false` when there is no such schedule.
+pub(crate) async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result<bool> {
+    let deleted = s.db.execute(
         "DELETE FROM workflow_schedule WHERE id = ? AND cron_expression IS NOT NULL AND document_id IS NOT NULL",
         params![id],
     )
     .await?;
-    Ok(())
+    Ok(deleted > 0)
 }
 
 /// Claim due schedules with a guarded update: advance recurring schedules,
