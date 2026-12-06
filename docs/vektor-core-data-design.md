@@ -291,9 +291,7 @@ let outcomes = space.write(actor, vec![
 
 Read from the interface map at 8b6de40e: 1133 public functions, of which the
 handle's facades cover 123. These are the shapes that still stop a facade method
-from becoming a plain `Query` or `Write` value. Done and dropped from the list
-(1e78805f): one clock, cache plumbing `pub(crate)`, space operations on the
-platform and handle, covered module functions `pub(crate)`, name clashes.
+from becoming a plain `Query` or `Write` value.
 
 | Finding | Where | Adjustment |
 | --- | --- | --- |
@@ -320,8 +318,6 @@ of a call. So:
 
 ## Plan: remove costs in order of size
 
-Already done and no longer listed: the benchmark harness (22e05850) and
-per-space state with foreign-write detection (8b6de40e, 06763889, 75ee08cd).
 Rerun `core/benches/space.rs` and `core/benches/ts_baseline.ts` after every
 phase and record the numbers in the Measured section.
 
