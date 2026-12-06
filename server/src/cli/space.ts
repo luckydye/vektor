@@ -1,22 +1,17 @@
+import { corePlatform } from "#core/client.ts";
 import {
   getAssignedSpaceDatabase,
   listActiveSpaceIds,
   listSpaceDatabaseRecords,
 } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
-import { initSpaceDbSchema } from "#db/client/init.ts";
 import { purgeExpiredSpaces, purgeSpace } from "#db/space/spaces.ts";
-import {
-  closeDatabase,
-  createDatabase,
-  resolveSpaceLocation,
-} from "#platform/bun/database.ts";
+import { resolveSpaceLocation } from "#platform/bun/database.ts";
 import {
   attachExistingSpaceDatabase,
   enableSpaceDatabase,
   registerAvailableSpaceDatabase,
   setSpaceDatabaseAuthToken,
-  spaceDatabaseCredentials,
 } from "#platform/bun/spaceDatabase.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -96,6 +91,7 @@ export async function commandSpaceMigrate(
 ): Promise<void> {
   await initializeDatabases(platform);
   const spaceIds = spaceId ? [spaceId] : await listActiveSpaceIds(platform);
+  const core = await corePlatform();
 
   let failed = 0;
   for (const id of spaceIds) {
@@ -107,27 +103,23 @@ export async function commandSpaceMigrate(
     }
 
     const location = resolveSpaceLocation(record.location);
-    // An in-memory space is the connection that holds it; a second one here
-    // would migrate a private empty database.
     if (location.url.startsWith("file::memory:")) {
       process.stdout.write(`${id}\tskipped\tin-memory\n`);
       continue;
     }
+    const target = location.filePath
+      ? { kind: "file", path: location.filePath }
+      : { kind: "remote", url: location.url, authToken: "" };
 
-    const spaceDb = createDatabase(location.url, spaceDatabaseCredentials(record));
     try {
-      const applied = await initSpaceDbSchema(platform, spaceDb, {
-        local: location.localFile,
-      });
-      const detail = applied.length ? applied.join(",") : "-";
-      process.stdout.write(
-        `${id}\t${applied.length ? "migrated" : "current"}\t${detail}\n`,
-      );
+      const handle = await core.spaceAt(id, JSON.stringify(target));
+      const space = await handle.read();
+      if (!space) throw new Error("space metadata is missing");
+      process.stdout.write(`${id}\tcurrent\t-\n`);
+      core.closeSpace(id);
     } catch (error) {
       failed++;
       process.stdout.write(`${id}\terror\t${(error as Error).message}\n`);
-    } finally {
-      closeDatabase(spaceDb);
     }
   }
 

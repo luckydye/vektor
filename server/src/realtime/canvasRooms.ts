@@ -5,7 +5,6 @@
  */
 
 import type { BBox } from "#canvas/document/format/records.ts";
-import { unpinSpaceDb } from "#db/client/db.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import {
   appendCanvasRecords,
@@ -304,7 +303,6 @@ export async function sweepCanvasRooms(
       try {
         await collectCanvasGarbage(ws.store, documentId);
       } finally {
-        unpinSpaceDb(ws.store.platform, spaceId);
       }
     } catch (error) {
       appLogger.warn("Failed to evict a canvas working set", {

@@ -32,8 +32,6 @@ import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx } from "#core/client.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import { createAuditLog } from "#db/space/auditLogs.ts";
-import { touchDocument } from "#db/space/changeSeq.ts";
 import { storeDocumentContent } from "#db/space/documentContent.ts";
 import {
   archiveDocument,

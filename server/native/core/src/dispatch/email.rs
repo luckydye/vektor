@@ -140,6 +140,13 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             .await?;
             Value::Null
         }
+        "email.outboxForDocument" => to_value(
+            vektor_core::space::email_outbox::list_email_notifications_for_document(
+                space.store(),
+                args.str("documentId")?,
+            )
+            .await?,
+        )?,
         _ => return Ok(None),
     };
     Ok(Some(value))

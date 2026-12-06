@@ -19,11 +19,7 @@ import {
   updateIndexedSpaceMetadata,
   upsertSpaceIndex,
 } from "#db/auth/spaceIndex.ts";
-import {
-  closeSpaceDb,
-  createAllocatedSpaceDb,
-  initializeDatabases,
-} from "#db/client/db.ts";
+import { initializeDatabases } from "#db/client/db.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { createId } from "#db/ids.ts";
 import { getUserPreferences } from "#db/space/userPreferences.ts";
@@ -122,9 +118,6 @@ export async function createSpace(
   const allocation = await platform.spaceDatabase.allocate(id);
 
   try {
-    // TS still owns migrations: open the allocated database once so the
-    // current schema exists before the core writes its first rows.
-    await createAllocatedSpaceDb(platform, id);
     const location = await platform.spaceDatabase.coreLocation?.(id);
     if (!location) {
       throw new Error(`Space ${id} has no database location`);
@@ -165,7 +158,6 @@ export async function createSpace(
       updatedAt: new Date(space.updatedAt * 1000),
     };
   } catch (error) {
-    closeSpaceDb(platform, id);
     await disableSpaceDatabase(platform, allocation.id, id);
     throw isSlugUniqueViolation(error) ? new SpaceSlugTakenError(slug) : error;
   }
@@ -500,7 +492,6 @@ export async function deleteSpace(
   const databaseRecord = await getAssignedSpaceDatabase(platform, id);
   if (!databaseRecord) return false;
 
-  closeSpaceDb(platform, id);
   const databaseExisted = await platform.spaceDatabase.archive(id);
 
   await markSpaceDeleted(platform, id);
@@ -534,7 +525,6 @@ export async function purgeSpace(platform: Platform, spaceId: string): Promise<v
   if (record && record.status !== "deleted") {
     throw new Error(`Space ${spaceId} is ${record.status}, not deleted; delete it first`);
   }
-  closeSpaceDb(platform, spaceId);
 
   // Every prefix, not just the uploads layout: a space also stores git
   // repositories and extension bundles under its own id.

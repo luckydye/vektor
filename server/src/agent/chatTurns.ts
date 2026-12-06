@@ -37,7 +37,6 @@ import {
   revertChatMessages,
   type StoredChatMessage,
   type StoredChatSession,
-  settlePendingChatMessages,
   updateChatSessionState,
 } from "#db/space/chatSessions.ts";
 import { listOAuthIntegrationsForUser } from "#db/space/oauthIntegrations.ts";

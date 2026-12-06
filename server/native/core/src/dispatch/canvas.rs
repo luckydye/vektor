@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use vektor_core::canvas::snapshot as canvas_snapshot;
+use vektor_core::canvas::{migrate, snapshot as canvas_snapshot, store as canvas_store};
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
@@ -29,6 +29,25 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 )
                 .await?,
         )?,
+        "canvas.migrate" => {
+            migrate::migrate_canvases(space.store()).await?;
+            Value::Null
+        }
+        "canvas.baseKey" => to_value(
+            canvas_store::canvas_base_key(space.store(), args.str("documentId")?).await?,
+        )?,
+        "canvas.commitBaseKey" => serde_json::json!(
+            canvas_store::commit_base_key(
+                space.store(),
+                args.str("documentId")?,
+                args.str("from")?,
+                args.str("to")?,
+            )
+            .await?
+        ),
+        "canvas.garbage" => serde_json::json!(
+            canvas_store::collect_canvas_garbage(space.store(), args.str("documentId")?).await?
+        ),
         "canvas.open" => to_value(canvas().open())?,
         "canvas.close" => {
             canvas().close(args.str("documentId")?);

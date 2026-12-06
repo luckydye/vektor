@@ -1208,7 +1208,7 @@ async fn merge_segments(ws: &CanvasWorkingSet) -> Result<bool> {
     Ok(true)
 }
 
-async fn commit_base_key(
+pub async fn commit_base_key(
     s: &SpaceStore,
     document_id: &str,
     from: &str,

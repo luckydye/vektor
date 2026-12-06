@@ -4,6 +4,7 @@ use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
 
 mod access;
+mod acl;
 mod ai;
 mod audit;
 mod canvas;
@@ -173,6 +174,9 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         return Ok(value);
     }
     if let Some(value) = access::dispatch(space, method, args).await? {
+        return Ok(value);
+    }
+    if let Some(value) = acl::dispatch(space, method, args).await? {
         return Ok(value);
     }
     if let Some(value) = schedules::dispatch(space, method, args).await? {

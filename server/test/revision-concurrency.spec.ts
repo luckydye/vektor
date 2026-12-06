@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "#platform/bun/database.ts";
-import { initSpaceDbSchema } from "#db/client/init.ts";
+import { initSpaceDbSchema } from "#db/client/spaceMigrations.ts";
 import { many } from "#db/client/query.ts";
 import { deleteSpace } from "#db/space/spaces.ts";
 import {

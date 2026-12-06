@@ -68,22 +68,6 @@ export async function updateDocumentEmbedding(
   });
 }
 
-/**
- * Start a search refresh without delaying or failing the document write. It
- * waits for the commit: embedding is external I/O and must not run inside one.
- */
-export function scheduleDocumentSearchRefresh(s: SpaceStore, documentId: string): void {
-  s.afterCommit((committed) => {
-    void updateDocumentEmbedding(committed, documentId).catch((error) => {
-      appLogger.warn("Failed to refresh document search", {
-        error,
-        spaceId: committed.spaceId,
-        documentId,
-      });
-    });
-  });
-}
-
 export async function rebuildSearchIndex(s: SpaceStore): Promise<void> {
   for (const documentId of await readIndexableDocumentIds(s)) {
     await updateDocumentEmbedding(s, documentId);

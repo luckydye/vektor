@@ -21,7 +21,6 @@ import { createId } from "#db/ids.ts";
 import { storeCanvasContent } from "#db/space/canvasSnapshot.ts";
 import { deleteSpilledContent, storeDocumentContent } from "#db/space/documentContent.ts";
 import {
-  createDocument,
   findDocumentByProperty,
   getDocument,
   getDocumentChildren,
@@ -33,7 +32,6 @@ import {
   listPinnedDocuments,
   type PropertyInit,
 } from "#db/space/documents.ts";
-import { insertUniqueProperty } from "#db/space/properties.ts";
 import { authorizeTriggerWrites } from "#db/space/propertyTriggers.ts";
 import { getSpace } from "#db/space/spaces.ts";
 import {
@@ -44,7 +42,6 @@ import {
 import {
   InvalidDocumentPropertyPatchError,
   normalizeDocumentPropertyPatch,
-  parseStoredPropertyValue,
   propertyValueToText,
   ReservedDocumentPropertyKeyError,
   serializePropertyValue,

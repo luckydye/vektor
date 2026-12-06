@@ -5,7 +5,6 @@
  * the objects themselves.
  */
 
-import { and, eq } from "drizzle-orm";
 import { bboxIntersects, objectBounds, unionBBox } from "#canvas/agent/objectBounds.ts";
 import { compareHilbert, hilbertKey } from "#canvas/document/format/hilbert.ts";
 import { idHash, lookupOffsets } from "#canvas/document/format/lookup.ts";
@@ -38,17 +37,14 @@ import {
 } from "#canvas/document/format/records.ts";
 import { queryRTree } from "#canvas/document/format/rtree.ts";
 import { streamRecords } from "#canvas/document/format/stream.ts";
-import { pinSpaceDb, unpinSpaceDb } from "#db/client/db.ts";
-import { many, one } from "#db/client/query.ts";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { document, revision } from "#db/schema/space.ts";
 import { appLogger } from "#observability/logger.ts";
 import {
   type BaseEntry,
   baseRecordLength,
   type CanvasBase,
   canvasPrefix,
-  isCanvasBaseKey,
   newBaseKey,
   newFoldKey,
   parseCanvasBlobKey,
@@ -58,7 +54,6 @@ import {
   segmentKey,
   writeCanvasBase,
 } from "./canvasBase.ts";
-import { nextChangeSeq } from "./changeSeq.ts";
 
 /** Where one record lives: a blob, or the pending buffer while `bytes` is set. */
 export interface RecordLocation {
@@ -158,17 +153,7 @@ export function openCanvasWorkingSetKeys(): string[] {
 }
 
 export async function canvasBaseKey(s: SpaceStore, documentId: string): Promise<string> {
-  const row = await one(
-    s.db
-      .select({ contentKey: document.contentKey })
-      .from(document)
-      .where(eq(document.id, documentId)),
-  );
-  if (!row) throw new Error(`Canvas ${documentId} does not exist`);
-  if (!isCanvasBaseKey(row.contentKey)) {
-    throw new Error(`Canvas ${documentId} has no base; it was never migrated`);
-  }
-  return row.contentKey;
+  return invoke<string>(s, "canvas.baseKey", { documentId });
 }
 
 async function listSegments(s: SpaceStore, documentId: string): Promise<SegmentInfo[]> {
@@ -288,12 +273,10 @@ export async function openCanvasWorkingSet(
 ): Promise<CanvasWorkingSet> {
   // The working set keeps this store for as long as the room is open, so the
   // idle-connection sweep must not close it between edits.
-  pinSpaceDb(s.platform, s.spaceId);
   try {
     const base = await readCanvasBase(s, await canvasBaseKey(s, documentId));
     return await workingSetOver(s, documentId, base, await listSegments(s, documentId));
   } catch (error) {
-    unpinSpaceDb(s.platform, s.spaceId);
     throw error;
   }
 }
@@ -994,17 +977,7 @@ async function commitBaseKey(
   from: string,
   to: string,
 ): Promise<boolean> {
-  return s.tx(async (tx) => {
-    const changeSeq = await nextChangeSeq(tx);
-    const rows = await many(
-      tx.db
-        .update(document)
-        .set({ contentKey: to, content: "", changeSeq, updatedAt: new Date() })
-        .where(and(eq(document.id, documentId), eq(document.contentKey, from)))
-        .returning({ id: document.id }),
-    );
-    return rows.length > 0;
-  });
+  return invoke<boolean>(s, "canvas.commitBaseKey", { documentId, from, to });
 }
 
 /**
@@ -1305,56 +1278,5 @@ export async function collectCanvasGarbage(
   s: SpaceStore,
   documentId: string,
 ): Promise<number> {
-  const current = await canvasBaseKey(s, documentId);
-  const base = await readCanvasBase(s, current);
-  const revisions = await many(
-    s.db
-      .select({ snapshot: revision.snapshot })
-      .from(revision)
-      .where(eq(revision.documentId, documentId)),
-  );
-  const named = new Set([
-    current,
-    ...revisions.map((row) => row.snapshot.toString("utf-8")),
-  ]);
-  const listed: { key: string; updatedAt: Date; size: number }[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await s.platform.blobStore.list(s.spaceId, {
-      prefix: canvasPrefix(documentId),
-      cursor,
-    });
-    listed.push(...page.files);
-    cursor = page.cursor;
-  } while (cursor);
-  const segments = listed.flatMap((file) => {
-    const name = parseCanvasBlobKey(file.key);
-    return name?.kind === "segment"
-      ? [
-          {
-            key: file.key,
-            firstSeq: name.firstSeq,
-            lastSeq: name.lastSeq,
-            size: file.size,
-          },
-        ]
-      : [];
-  });
-  const live = new Set(
-    liveSegments(segments, base.header.coveredSeq).map((segment) => segment.key),
-  );
-  const now = Date.now();
-  let deleted = 0;
-  for (const file of listed) {
-    if (now - file.updatedAt.getTime() < GC_AGE_MS) continue;
-    const name = parseCanvasBlobKey(file.key);
-    const garbage =
-      (name?.kind === "base" && !named.has(file.key)) ||
-      name?.kind === "fold" ||
-      (name?.kind === "segment" && !live.has(file.key));
-    if (!garbage) continue;
-    await s.platform.blobStore.delete(s.spaceId, file.key);
-    deleted++;
-  }
-  return deleted;
+  return invoke<number>(s, "canvas.garbage", { documentId });
 }
