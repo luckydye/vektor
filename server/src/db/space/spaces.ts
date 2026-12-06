@@ -1,13 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { countSpaceMembers, resolveGranteeName } from "#acl/directory.ts";
 import { canAccess } from "#acl/guards.ts";
 import { principalOf, type ResolvedIdentity, resolveIdentity } from "#acl/identity.ts";
 import { highestPermission, Permission, ResourceType } from "#acl/permissions.ts";
-import {
-  grantPermission,
-  hasAnyResourceScopedAccess,
-  listUserPermissions,
-} from "#acl/store.ts";
+import { hasAnyResourceScopedAccess, listUserPermissions } from "#acl/store.ts";
 import { config } from "#config";
 import { createCoreSpace, invoke } from "#core/client.ts";
 import {
@@ -29,10 +24,8 @@ import {
   createAllocatedSpaceDb,
   initializeDatabases,
 } from "#db/client/db.ts";
-import { many, one } from "#db/client/query.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
 import { createId } from "#db/ids.ts";
-import { preference, spaceMetadata } from "#db/schema/space.ts";
 import { getUserPreferences } from "#db/space/userPreferences.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
