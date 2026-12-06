@@ -82,13 +82,13 @@ the same one for as long as any store of the space is alive.
 
 **Foreign writes are detected.** The core is meant to be a space's only
 writer, but a CLI or migration run, a restored backup or a manual edit can
-still commit to a local file. `PRAGMA data_version` on a watch connection
-notices them (the core's own commits, on whichever connection, are accounted
-for); the space's caches are dropped and `SpaceChange::Reloaded` goes to the
-sink. Transactions and the cached reads (document tree, property keys) check
-first; the consumer runs `Platform::check_foreign_writes()` on an idle timer.
-A foreign commit landing while one of the core's own writes is in flight is
-noticed only at the next one. Remote databases are not watched;
+still commit to a local file. Each space writes through one connection (reads
+use a small pool), so `PRAGMA data_version` on that connection moves only for
+such foreign commits; the space's caches are then dropped and
+`SpaceChange::Reloaded` goes to the sink. Writes, transactions and the cached
+reads (document tree, property keys) check first; the consumer runs
+`Platform::check_foreign_writes()` on an idle timer. Remote databases are not
+watched;
 `Platform::invalidate(space_id)` does the same by hand, `Reloaded` included.
 On `Reloaded` the consumer tells realtime clients to refetch and runs
 `search::indexing::refresh_stale_document_indexes`.
