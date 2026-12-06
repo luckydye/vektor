@@ -7,7 +7,7 @@
 
 use serde_json::{Map, Value};
 
-use super::run_store::{create_run, RunLogSeries, RunStoreConfig};
+use super::run_store::create_run;
 use super::workflow_step_cache::WorkflowStepCache;
 use crate::db::SpaceStore;
 use crate::documents::store::get_document_content;
@@ -41,8 +41,6 @@ pub struct StartedWorkflowRun {
 /// published version. Errors: document missing, not a workflow, or an empty script.
 pub(crate) async fn start_workflow_run(
     s: &SpaceStore,
-    series: &dyn RunLogSeries,
-    config: &RunStoreConfig,
     document_id: &str,
     live_content: Option<String>,
     options: StartWorkflowRunOptions,
@@ -73,8 +71,6 @@ pub(crate) async fn start_workflow_run(
     let empty = Map::new();
     let run_id = create_run(
         s,
-        series,
-        config,
         document_id,
         &created_by,
         options.initiated_by_user_id.as_deref(),

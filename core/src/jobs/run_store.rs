@@ -10,8 +10,10 @@
 //!   runId, documentId, status }` on the run's and the runs topic, which a
 //!   consumer can build from [`RunState`]). No `ensureSpaceRecovered` in-flight promise
 //!   sharing (recovery is idempotent).
-//! * Series operations (`declareSeries`, `ingestPoints`) are behind [`RunLogSeries`];
-//!   [`CatalogRunLogSeries`] is the real one, over `crate::series`.
+//! * How logs are flushed and kept is the platform's [`RunStoreConfig`]
+//!   (`SpaceDeps::run_logs`), not an argument.
+//! * Persisting a run returns its error instead of warning: the in-memory run
+//!   is updated either way, and the caller decides whether to log or retry.
 //! * `clearRunStoreForTests` (uses `deleteDocument`) is not ported.
 
 use std::collections::HashMap;
@@ -19,7 +21,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -150,60 +151,30 @@ impl Default for RunStoreConfig {
     }
 }
 
-/// The run log series: `declareSeries` and `ingestPoints` of the series port.
-#[async_trait]
-pub trait RunLogSeries: Send + Sync {
-    /// Declare the `log` series `name` of `document_id` (idempotent).
-    async fn declare_log_series(
-        &self,
-        s: &SpaceStore,
-        name: &str,
-        document_id: &str,
-        retention_days: i64,
-        created_by: &str,
-    ) -> Result<()>;
-
-    async fn ingest_points(&self, s: &SpaceStore, name: &str, points: &[RunLogPoint])
-        -> Result<()>;
+/// Declare the run's `log` series under `document_id` (idempotent), as the TS
+/// run store calls `declareSeries`.
+async fn declare_log_series(s: &SpaceStore, name: &str, document_id: &str, created_by: &str) -> Result<()> {
+    crate::series::catalog::declare_series(
+        s,
+        &crate::series::catalog::SeriesDeclaration {
+            name: name.to_owned(),
+            kind: "log".to_owned(),
+            document_id: Some(document_id.to_owned()),
+            window_seconds: None,
+            retention_days: Some(s.deps().run_logs.log_retention_days),
+            compact_after_segments: None,
+            created_by: created_by.to_owned(),
+        },
+    )
+    .await?;
+    Ok(())
 }
 
-/// [`RunLogSeries`] over the series port: `declareSeries` of `series/catalog.ts`
-/// and `ingestPoints` of `events/events.ts`, as the TS run store calls them.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct CatalogRunLogSeries;
-
-#[async_trait]
-impl RunLogSeries for CatalogRunLogSeries {
-    async fn declare_log_series(
-        &self,
-        s: &SpaceStore,
-        name: &str,
-        document_id: &str,
-        retention_days: i64,
-        created_by: &str,
-    ) -> Result<()> {
-        crate::series::catalog::declare_series(
-            s,
-            &crate::series::catalog::SeriesDeclaration {
-                name: name.to_owned(),
-                kind: "log".to_owned(),
-                document_id: Some(document_id.to_owned()),
-                window_seconds: None,
-                retention_days: Some(retention_days),
-                compact_after_segments: None,
-                created_by: created_by.to_owned(),
-            },
-        )
-        .await?;
-        Ok(())
-    }
-
-    async fn ingest_points(&self, s: &SpaceStore, name: &str, points: &[RunLogPoint]) -> Result<()> {
-        let points: Vec<Value> =
-            points.iter().map(serde_json::to_value).collect::<std::result::Result<_, _>>()?;
-        crate::series::events::ingest_points(s, name, &points).await?;
-        Ok(())
-    }
+/// Append log lines to the run's series (`ingestPoints`).
+async fn ingest_log_points(s: &SpaceStore, name: &str, points: &[RunLogPoint]) -> Result<()> {
+    let points: Vec<Value> = points.iter().map(serde_json::to_value).collect::<std::result::Result<_, _>>()?;
+    crate::series::events::ingest_points(s, name, &points).await?;
+    Ok(())
 }
 
 /// `workflowRunSeriesName`.
@@ -229,15 +200,18 @@ fn runs(s: &SpaceStore) -> Arc<RunRegistry> {
     s.state().live::<RunRegistry>()
 }
 
-/// Resolves once the run is no longer active, or after `timeout_ms`.
-/// The TS waits on an event; this polls.
-pub async fn wait_for_run_settled(s: &SpaceStore, run_id: &str, timeout_ms: u64) {
+/// Resolves once the run is no longer active (`true`), or after `timeout_ms`
+/// (`false`). The TS waits on an event; this polls.
+pub async fn wait_for_run_settled(s: &SpaceStore, run_id: &str, timeout_ms: u64) -> bool {
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     loop {
         let registry = runs(s);
         let active = registry.active.lock().expect("runs poisoned").contains_key(run_id);
-        if !active || Instant::now() >= deadline {
-            return;
+        if !active {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -451,11 +425,11 @@ async fn write_run_to_document(s: &SpaceStore, run_id: &str, run: &RunState) -> 
     Ok(())
 }
 
-/// Persist, logging nothing on failure (the TS warns and carries on).
-async fn persist_run_to_document(s: &SpaceStore, run_id: &str, run: &RunState) {
+/// Persist a run in its own transaction.
+async fn persist_run_to_document(s: &SpaceStore, run_id: &str, run: &RunState) -> Result<()> {
     let id = run_id.to_owned();
     let run = run.clone();
-    let _ = s.tx(|tx| async move { write_run_to_document(&tx, &id, &run).await }).await;
+    s.tx(|tx| async move { write_run_to_document(&tx, &id, &run).await }).await
 }
 
 // ---------------------------------------------------------------------------
@@ -632,7 +606,7 @@ async fn recover_space(s: &SpaceStore) -> Result<()> {
             run.status = RunStatus::Failed;
             run.error = Some(RUN_STORE_RECOVERY_ERROR.to_owned());
             run.completed_at = Some(recovered_at);
-            persist_run_to_document(s, &run_id, &run).await;
+            persist_run_to_document(s, &run_id, &run).await?;
         }
         cursor = page.next_cursor;
         if cursor.is_none() {
@@ -643,14 +617,14 @@ async fn recover_space(s: &SpaceStore) -> Result<()> {
 }
 
 /// Repair interrupted script runs for a space once, before serving reads.
-/// A failed pass is retried on the next call.
-pub async fn ensure_space_recovered(s: &SpaceStore) {
+/// A failed pass returns its error and is retried on the next call.
+pub async fn ensure_space_recovered(s: &SpaceStore) -> Result<()> {
     if runs(s).recovered.load(Ordering::SeqCst) {
-        return;
+        return Ok(());
     }
-    if recover_space(s).await.is_ok() {
-        runs(s).recovered.store(true, Ordering::SeqCst);
-    }
+    recover_space(s).await?;
+    runs(s).recovered.store(true, Ordering::SeqCst);
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -660,8 +634,6 @@ pub async fn ensure_space_recovered(s: &SpaceStore) {
 /// Create a run document under `document_id` and track it as active. Returns the run id.
 pub(crate) async fn create_run(
     s: &SpaceStore,
-    series: &dyn RunLogSeries,
-    config: &RunStoreConfig,
     document_id: &str,
     created_by: &str,
     initiated_by_user_id: Option<&str>,
@@ -685,7 +657,6 @@ pub(crate) async fn create_run(
         abort: None,
     };
 
-    let retention_days = config.log_retention_days;
     s.tx(|tx| {
         let run_id = run_id.clone();
         let run = run.clone();
@@ -702,15 +673,7 @@ pub(crate) async fn create_run(
                 )
                 .await?;
             write_run_to_document(&tx, &run_id, &run).await?;
-            series
-                .declare_log_series(
-                    &tx,
-                    &workflow_run_series_name(&run_id),
-                    &run_id,
-                    retention_days,
-                    created_by,
-                )
-                .await?;
+            declare_log_series(&tx, &workflow_run_series_name(&run_id), &run_id, created_by).await?;
             Ok(())
         }
     })
@@ -720,36 +683,38 @@ pub(crate) async fn create_run(
     Ok(run_id)
 }
 
-/// Apply `change` to an active run and persist the result; `None` if it is not active.
+/// Apply `change` to an active run and persist the result; `None` if it is not
+/// active. The in-memory run keeps the change when persisting fails.
 async fn update_active<F: FnOnce(&mut RunState)>(
     s: &SpaceStore,
     run_id: &str,
     change: F,
-) -> Option<RunState> {
+) -> Result<Option<RunState>> {
     let snapshot = {
         let registry = runs(s);
         let mut active = registry.active.lock().expect("runs poisoned");
-        let run = active.get_mut(run_id)?;
+        let Some(run) = active.get_mut(run_id) else { return Ok(None) };
         change(run);
         run.clone()
     };
-    persist_run_to_document(s, run_id, &snapshot).await;
-    Some(snapshot)
+    persist_run_to_document(s, run_id, &snapshot).await?;
+    Ok(Some(snapshot))
 }
 
-pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) {
+/// Move an active run to `status`; nothing for a run that is not active.
+pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) -> Result<()> {
     // "cancelled" is the truth about why a run ended, and the executor reports the
     // cancellation to itself as an error, so never let that overwrite it.
     let blocked = {
         let registry = runs(s);
         let active = registry.active.lock().expect("runs poisoned");
         match active.get(run_id) {
-            None => return,
+            None => return Ok(()),
             Some(run) => run.status == RunStatus::Cancelled && status == RunStatus::Failed,
         }
     };
     if blocked {
-        return;
+        return Ok(());
     }
     update_active(s, run_id, |run| {
         run.status = status;
@@ -757,7 +722,8 @@ pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) {
             run.started_at = Some(s.now_ms());
         }
     })
-    .await;
+    .await?;
+    Ok(())
 }
 
 pub(crate) fn set_run_abort(s: &SpaceStore, run_id: &str, abort: RunAbort) {
@@ -766,23 +732,18 @@ pub(crate) fn set_run_abort(s: &SpaceStore, run_id: &str, abort: RunAbort) {
     }
 }
 
-pub async fn set_run_error(s: &SpaceStore, run_id: &str, error: &str) {
+/// Record an active run's error; nothing for a run that is not active.
+pub async fn set_run_error(s: &SpaceStore, run_id: &str, error: &str) -> Result<()> {
     let error = summarize_string(error);
-    update_active(s, run_id, |run| run.error = Some(error)).await;
+    update_active(s, run_id, |run| run.error = Some(error)).await?;
+    Ok(())
 }
 
 /// Buffer a log line; the buffer is flushed by count here, and by the executor's
 /// timer / [`drain_run_logs`] otherwise.
-pub async fn append_run_log(
-    s: &SpaceStore,
-    series: &dyn RunLogSeries,
-    config: &RunStoreConfig,
-    run_id: &str,
-    message: &str,
-    level: RunLogLevel,
-) {
+pub async fn append_run_log(s: &SpaceStore, run_id: &str, message: &str, level: RunLogLevel) -> Result<()> {
     if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
-        return;
+        return Ok(());
     }
     let count = {
         let registry = runs(s);
@@ -802,28 +763,24 @@ pub async fn append_run_log(
         });
         lines.len()
     };
-    if count >= config.log_flush_lines {
-        flush_run_logs(s, series, config, run_id).await;
+    if count >= s.deps().run_logs.log_flush_lines {
+        flush_run_logs(s, run_id).await?;
     }
+    Ok(())
 }
 
-/// Write whatever lines are pending to the run's series. Failures are swallowed.
-pub async fn flush_run_logs(
-    s: &SpaceStore,
-    series: &dyn RunLogSeries,
-    config: &RunStoreConfig,
-    run_id: &str,
-) {
+/// Write whatever lines are pending to the run's series. On an error the lines
+/// of the failed batch and after it are dropped, as in the TS.
+pub async fn flush_run_logs(s: &SpaceStore, run_id: &str) -> Result<()> {
     let registry = runs(s);
     let lines = registry.pending_logs.lock().expect("logs poisoned").remove(run_id);
-    let Some(lines) = lines else { return };
+    let Some(lines) = lines else { return Ok(()) };
     let name = workflow_run_series_name(run_id);
-    let batch = config.log_flush_lines.max(1);
+    let batch = s.deps().run_logs.log_flush_lines.max(1);
     for chunk in lines.chunks(batch) {
-        if series.ingest_points(s, &name, chunk).await.is_err() {
-            return;
-        }
+        ingest_log_points(s, &name, chunk).await?;
     }
+    Ok(())
 }
 
 pub async fn write_run_result(
@@ -837,35 +794,28 @@ pub async fn write_run_result(
     let artifact =
         write_workflow_artifact(s, run_id, WorkflowArtifactKind::Result, &Value::Object(output.clone()))
             .await?;
-    update_active(s, run_id, |run| run.result_artifact_path = Some(artifact.key)).await;
+    update_active(s, run_id, |run| run.result_artifact_path = Some(artifact.key)).await?;
     Ok(())
 }
 
 /// Wait until every buffered log line is in the run's series.
-pub async fn drain_run_logs(
-    s: &SpaceStore,
-    series: &dyn RunLogSeries,
-    config: &RunStoreConfig,
-    run_id: &str,
-) {
+pub async fn drain_run_logs(s: &SpaceStore, run_id: &str) -> Result<()> {
     if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
-        return;
+        return Ok(());
     }
-    flush_run_logs(s, series, config, run_id).await;
+    flush_run_logs(s, run_id).await
 }
 
-pub async fn finalize_run(
-    s: &SpaceStore,
-    series: &dyn RunLogSeries,
-    config: &RunStoreConfig,
-    run_id: &str,
-) {
+/// Settle a run the executor finished: drain its logs, mark it completed
+/// unless it already ended otherwise, and stop tracking it. The run stops
+/// being active even when a step fails; the first error is returned.
+pub async fn finalize_run(s: &SpaceStore, run_id: &str) -> Result<()> {
     if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
-        return;
+        return Ok(());
     }
     // Before the terminal status shows, so a reader that sees it sees every line.
-    drain_run_logs(s, series, config, run_id).await;
-    update_active(s, run_id, |run| {
+    let drained = drain_run_logs(s, run_id).await;
+    let persisted = update_active(s, run_id, |run| {
         if run.status.is_active() {
             run.status = RunStatus::Completed;
         }
@@ -874,23 +824,23 @@ pub async fn finalize_run(
         }
     })
     .await;
-    flush_run_logs(s, series, config, run_id).await;
+    let flushed = flush_run_logs(s, run_id).await;
     runs(s).active.lock().expect("runs poisoned").remove(run_id);
+    drained?;
+    persisted?;
+    flushed
 }
 
-pub(crate) async fn cancel_run(
-    s: &SpaceStore,
-    series: &dyn RunLogSeries,
-    config: &RunStoreConfig,
-    run_id: &str,
-) {
+/// Cancel an active run: ask its executor to stop, or, when nothing executes
+/// it, settle it here. Nothing for a run that is not active.
+pub(crate) async fn cancel_run(s: &SpaceStore, run_id: &str) -> Result<()> {
     let eligible = {
         let registry = runs(s);
         let active = registry.active.lock().expect("runs poisoned");
         matches!(active.get(run_id), Some(run) if run.status.is_active())
     };
     if !eligible {
-        return;
+        return Ok(());
     }
     let snapshot = update_active(s, run_id, |run| {
         run.status = RunStatus::Cancelled;
@@ -900,16 +850,21 @@ pub(crate) async fn cancel_run(
 
     // With an executor attached, cancelling is a request, not a teardown: the
     // script still has to unwind and the executor finishes and finalizes.
-    if let Some(abort) = snapshot.and_then(|run| run.abort) {
+    let abort = match &snapshot {
+        Ok(run) => run.as_ref().and_then(|run| run.abort.clone()),
+        Err(_) => get_run(s, run_id).and_then(|run| run.abort),
+    };
+    if let Some(abort) = abort {
         (abort.0)();
-        return;
+        return snapshot.map(|_| ());
     }
 
     // Nothing is executing this run (it never started), so nobody else will finish it.
-    flush_run_logs(s, series, config, run_id).await;
+    let flushed = flush_run_logs(s, run_id).await;
     runs(s).active.lock().expect("runs poisoned").remove(run_id);
+    snapshot?;
+    flushed
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;

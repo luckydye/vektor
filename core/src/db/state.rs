@@ -26,6 +26,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
+use crate::platform::deps::SpaceDeps;
 use crate::time::{Clock, SystemClock};
 
 type Slots = Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>;
@@ -109,19 +110,29 @@ impl SpaceState {
 }
 
 /// What one platform shares across its spaces: caches bounded across all of
-/// them, and per-process identities.
+/// them, per-process identities, and the consumer's services.
 pub struct SharedState {
     slots: Slots,
     clock: RwLock<Arc<dyn Clock>>,
+    deps: SpaceDeps,
 }
 
 impl Default for SharedState {
     fn default() -> Self {
-        Self { slots: Slots::default(), clock: RwLock::new(Arc::new(SystemClock)) }
+        Self::new(SpaceDeps::default())
     }
 }
 
 impl SharedState {
+    pub fn new(deps: SpaceDeps) -> Self {
+        Self { slots: Slots::default(), clock: RwLock::new(Arc::new(SystemClock)), deps }
+    }
+
+    /// The consumer's services; see [SpaceDeps].
+    pub(crate) fn deps(&self) -> &SpaceDeps {
+        &self.deps
+    }
+
     /// The platform's clock.
     pub(crate) fn clock(&self) -> Arc<dyn Clock> {
         self.clock.read().expect("clock poisoned").clone()

@@ -43,17 +43,19 @@ matched except `data-style` key order (risk 2 below).
 - **Headless.** Writes `emit` `SpaceChange`s to a `ChangeSink`; the consumer maps
   them to topics. No HTTP, sessions, realtime rooms or job VM. After-commit work
   is a change as well: `Wake` (run `SpaceHandle::run_work`),
-  `SearchRefresh` (`search::indexing::update_document_embedding` with the
-  consumer's embedder), `Series` (points ingested).
+  `SearchRefresh` (`search::indexing::update_document_embedding`), `Series`
+  (points ingested).
 - **TS owns migrations** until cutover. `db/migrate.rs` creates the final schema
-  on an empty database and otherwise requires exactly migration 29. Data from
+  on an empty database and otherwise requires exactly migration 30. Data from
   older TS versions is expected to have been migrated; the core reads only the
   current formats.
 
 ## Entry point
 
 ```rust
-let platform = Platform::open(Config::from_env()).await?;   // locator from config
+let config = Config::from_env();
+let deps = SpaceDeps::from_config(&config)?.with_embedder(embedder);
+let platform = Platform::open(deps, config).await?;        // locator from config
 let space = platform.space("space_…").await?;               // SpaceHandle
 let doc = space.documents().get("doc_…").await?;
 let messages = space.chat().messages(&session_id, None, 50).await?;
@@ -63,13 +65,20 @@ let created = platform.create_space(&location, new_space).await?;
 `SpaceHandle` groups the common operations by domain (`documents`,
 `revisions`, `comments`, `categories`, `canvas`, `files`, `search`, `runs`,
 `schedules`, `runners`, `series`, `access`, `chat`, `secrets`, `extensions`,
-`audit`, `ai`, `preferences`), plus the space's own `read`, `update`,`nrun_work` and `tx`. Each facade method calls the module function of the same
+`audit`, `ai`, `preferences`), plus the space's own `read`, `update`,
+`run_work` and `tx`. Each facade method calls the module function of the same
 operation, and that function is crate-private: one public path per operation.
 What the facades do not cover stays a public module function taking
 `handle.store()`. Operations over a whole space that need no open store sit on
 `Platform` (`create_space`, `get_space`, `purge_space`, `invalidate`).
 
-**One clock.** Store code reads the time from the store (`s.now_ms()`,`n`s.now_secs()`), which reads the platform's `time::Clock` (`SystemClock` by
+**Services are bound once.** The consumer's services (secrets key, embedder,
+run-log settings, manifest reader) are a `platform::deps::SpaceDeps` handed to
+`Platform::open`; store code reads them as `s.deps()`, so operations take
+only data. Without an embedder, search ranks by keywords.
+
+**One clock.** Store code reads the time from the store (`s.now_ms()`,
+`s.now_secs()`), which reads the platform's `time::Clock` (`SystemClock` by
 default; tests swap it with `Platform::set_clock`). Pure helpers take the time
 as a `now_ms` / `now_secs` argument; `time::now_*` is for code without a store.
 

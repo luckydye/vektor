@@ -1,7 +1,7 @@
 //! OAuth integrations per user: port of `server/src/db/space/oauthIntegrations.ts`.
 //!
-//! `user_id` here is the integration owner as data. Tokens are encrypted with a
-//! [`SecretsKey`] the caller supplies. Timestamps are Unix seconds; the
+//! `user_id` here is the integration owner as data. Tokens are encrypted with the
+//! platform's key (`SpaceDeps::secrets_key`). Timestamps are Unix seconds; the
 //! state TTL is in seconds (TS default 10 minutes).
 
 use serde::Serialize;
@@ -166,10 +166,10 @@ pub async fn get_oauth_integration_by_external_account(
 /// The decrypted credential; stamps `last_used_at`.
 pub async fn get_oauth_integration_credential_for_user(
     s: &SpaceStore,
-    key: &SecretsKey,
     user_id: &str,
     provider: &str,
 ) -> Result<Option<OAuthIntegrationCredential>> {
+    let key = s.deps().secrets_key()?;
     let Some(row) = row_for_user(s, user_id, provider).await? else {
         return Ok(None);
     };
@@ -194,7 +194,6 @@ pub async fn get_oauth_integration_credential_for_user(
 #[allow(clippy::too_many_arguments)]
 pub async fn upsert_oauth_integration_for_user(
     s: &SpaceStore,
-    key: &SecretsKey,
     user_id: &str,
     provider: &str,
     external_account_id: &str,
@@ -203,6 +202,7 @@ pub async fn upsert_oauth_integration_for_user(
     client_id: Option<&str>,
     token_set: &OAuthIntegrationTokenSet,
 ) -> Result<OAuthIntegrationConnection> {
+    let key = s.deps().secrets_key()?;
     let existing = row_for_user(s, user_id, provider).await?;
 
     let now = s.now_secs();
@@ -290,10 +290,10 @@ pub async fn upsert_oauth_integration_for_user(
 
 pub async fn update_oauth_integration_token_set(
     s: &SpaceStore,
-    key: &SecretsKey,
     integration_id: &str,
     token_set: &OAuthIntegrationTokenSet,
 ) -> Result<()> {
+    let key = s.deps().secrets_key()?;
     let (access, refresh) = encrypt_token_set(key, token_set)?;
 
     s.db.execute(

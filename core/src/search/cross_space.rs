@@ -7,12 +7,11 @@
 //! where they hold a space-wide viewer role (`canView`). The caller does that
 //! and passes the resulting `spaces`; this module only searches them.
 
-use async_trait::async_trait;
 use futures::StreamExt;
 use serde::Serialize;
 
-use crate::db::SpaceStore;
-use crate::search::embedding::{embed_search_query, Embedder};
+use crate::platform::state::Platform;
+use crate::search::embedding::embed_search_query;
 use crate::search::documents::{search_documents, PropertyFilter, SearchDocumentsOptions, SearchResult};
 use crate::Result;
 
@@ -29,12 +28,6 @@ pub struct SpaceRef {
     pub id: String,
     pub name: String,
     pub slug: String,
-}
-
-/// Opens another space's store (the TS `openSpaceStore(platform, spaceId)`).
-#[async_trait]
-pub trait SpaceOpener: Send + Sync {
-    async fn open_space_store(&self, space_id: &str) -> Result<SpaceStore>;
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -55,19 +48,17 @@ pub struct CrossSpaceSearchOptions {
 }
 
 async fn search_space(
-    opener: &dyn SpaceOpener,
-    embedder: &dyn Embedder,
+    platform: &Platform,
     space: &SpaceRef,
     query: &str,
     query_embedding: &Option<Vec<f64>>,
     filters: &[PropertyFilter],
 ) -> Result<Vec<CrossSpaceSearchResult>> {
-    let store = opener.open_space_store(&space.id).await?;
+    let store = platform.open_space_store(&space.id).await?;
     // No stale-index catch-up: embedding another space's documents is work the
     // searcher did not ask for, and writes there refresh their own index anyway.
     let page = search_documents(
         &store,
-        embedder,
         None,
         query,
         &SearchDocumentsOptions {
@@ -98,8 +89,7 @@ async fn search_space(
 /// real query: with filters alone there is nothing to rank a foreign document
 /// by, and every space would answer with its newest documents.
 pub async fn search_other_spaces(
-    opener: &dyn SpaceOpener,
-    embedder: &dyn Embedder,
+    platform: &Platform,
     spaces: &[SpaceRef],
     query: &str,
     options: &CrossSpaceSearchOptions,
@@ -117,15 +107,17 @@ pub async fn search_other_spaces(
     }
 
     // One vector for every space, and embedding is native compute.
-    let query_embedding = embed_search_query(embedder, query).await;
+    let query_embedding = match &platform.deps().embedder {
+        Some(embedder) => embed_search_query(embedder.as_ref(), query).await,
+        None => None,
+    };
 
     let per_space: Vec<Vec<CrossSpaceSearchResult>> = futures::stream::iter(spaces)
         .map(|space| {
             let query_embedding = &query_embedding;
             async move {
                 match search_space(
-                    opener,
-                    embedder,
+                    platform,
                     space,
                     query,
                     query_embedding,

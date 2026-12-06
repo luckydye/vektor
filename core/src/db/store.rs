@@ -12,6 +12,7 @@ use super::changes::SpaceChange;
 use super::conn::{Db, Source};
 use super::state::SpaceState;
 use crate::blob::BlobStore;
+use crate::platform::deps::SpaceDeps;
 use crate::Result;
 
 /// Who hears about committed changes. The consumer maps `SpaceChange` to its own
@@ -77,6 +78,11 @@ impl SpaceStore {
     /// What the space keeps in memory.
     pub fn state(&self) -> &Arc<SpaceState> {
         &self.state
+    }
+
+    /// The consumer's services, bound when the platform opened.
+    pub fn deps(&self) -> &SpaceDeps {
+        self.state.shared().deps()
     }
 
     /// Unix milliseconds now, from the platform's clock.

@@ -11,6 +11,7 @@ use vektor_core::documents::serialization::{
     content_from_doc, doc_from_content, CollaborationContentFormat,
 };
 use vektor_core::platform::config::Config;
+use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::LocalSpaces;
 use vektor_core::platform::state::Platform;
 use vektor_core::documents::store::ListDocumentsOptions;
@@ -82,7 +83,8 @@ async fn main() -> AnyResult<()> {
         return Ok(());
     }
 
-    let platform = Platform::open(Config::from_env()).await?;
+    let config = Config::from_env();
+    let platform = Platform::open(SpaceDeps::from_config(&config)?, config).await?;
 
     match cli.command {
         Command::Roundtrip { .. } => unreachable!(),

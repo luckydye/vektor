@@ -280,14 +280,16 @@ let outcomes = space.write(actor, vec![
 
 ## The interface map shows what still blocks commands as data
 
-Read from the interface map at 8b6de40e: 1133 public functions, of which the
-handle's facades cover 123. These are the shapes that still stop a facade method
-from becoming a plain `Query` or `Write` value.
+Read from the interface map of the current branch: 1035 public functions, of which
+the handle's facades cover 127. These are the shapes that still stop a facade
+method from becoming a plain `Query` or `Write` value.
 
 | Finding | Where | Adjustment |
 | --- | --- | --- |
-| Dependencies passed on every call | `runs().create(series, config, ..)`, `search().query(embedder, ..)`, `secrets().set(key, ..)`, `runners().create(key, ..)`, `extensions().list(.., extract)` | Bind them once: the consumer hands `SpaceDeps` (secrets key, embedder, run-log series, run config, manifest extractor) to `Platform::open`, and `SpaceState` holds them. Commands then carry only data, which napi can pass and a queue can hold. |
-| Writes that cannot fail | 13 functions return `()`: run status, errors, logs, finalize, cancel, resume state, stale-index refresh | Return `Result`. Every `Write` needs its own outcome in the batch. |
+| The acting user has no single shape | `created_by: &str`, `user_id: Option<&str>`, `actor_user_id: Option<&str>` or `&str`; absent from `categories().create`, `files().set`, `schedules()`, `secrets().delete`, `extensions().delete` | One `Actor` on every write. |
+| Live process state among data operations | `canvas().open/close/working_set` (hands out an `Arc<CanvasWorkingSet>`), `runs().active/set_abort` | A facade of its own, outside the batch catalogue. |
+| A missing target is reported three ways | `delete` returns `bool` (documents, categories, secrets) or `()` (files, schedules); `update` returns `Option` (categories) or the value (schedules) | One "not found" outcome. |
+| Results are unnamed tuples | `runners().create`, `access().create_share_link/create_token` return pairs; `series().declare` returns `(SeriesRow, bool)`; the audit listings return `(Vec<AuditLog>, Option<String>)` | Named outcome types, so they serialize as fields. |
 
 None of this needs the in-memory model. It can go in before phase 3 and makes
 phase 5 mostly mechanical. The cached key list (6.9 µs per hit against TS's
@@ -331,8 +333,9 @@ both.
   2.5 times the floor per point read, and it crashed natively (access
   violation) after a few thousand transactions while each opened its own
   connection, which one write connection now avoids rather than fixes.
-- **Phase 2: Interface cleanup.** The adjustments above: bound dependencies,
-  `Result` everywhere, caches that hand out `Arc`s instead of clones.
+- **Phase 2: Interface cleanup.** The adjustments above: one actor shape, live
+  state apart, one not-found outcome, named outcomes, caches that hand out
+  `Arc`s instead of clones.
 - **Phase 3: Documents and tree in memory.** Interner, document columns,
   children CSR, snapshots, loaded once on open. Tree, breadcrumbs and listings
   stop querying. The measured gain on its own is moderate (200 µs → ~µs per tree

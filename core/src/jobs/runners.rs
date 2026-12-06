@@ -2,7 +2,7 @@
 //!
 //! A runner is an HTTP endpoint a space owner registered to run jobs (and
 //! agents when it offers them). The server authenticates to it with the
-//! encrypted secret; encryption takes a [`SecretsKey`] the caller supplies.
+//! encrypted secret; encryption uses the platform's key (`SpaceDeps::secrets_key`).
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 
 use crate::wire::locale_compare;
 use crate::db::{create_id, IdType, Row, SpaceStore};
-use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret, SecretsKey};
+use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret};
 use crate::{params, Result};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -74,8 +74,8 @@ pub(crate) async fn list_space_runners(s: &SpaceStore) -> Result<Vec<SpaceRunner
 /// Unlike [`list_space_runners`] the TS leaves this unsorted (table order).
 pub async fn list_space_runners_with_secrets(
     s: &SpaceStore,
-    key: &SecretsKey,
 ) -> Result<Vec<SpaceRunnerWithSecret>> {
+    let key = s.deps().secrets_key()?;
     let rows = s
         .db
         .query_all(&format!("SELECT {COLUMNS} FROM runner"), params![], from_row)
@@ -89,9 +89,9 @@ pub async fn list_space_runners_with_secrets(
 /// until it is described, which it can answer once it holds the secret.
 pub(crate) async fn create_space_runner(
     s: &SpaceStore,
-    key: &SecretsKey,
     input: NewSpaceRunner,
 ) -> Result<(SpaceRunner, String)> {
+    let key = s.deps().secrets_key()?;
     let mut bytes = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
     let secret = URL_SAFE_NO_PAD.encode(bytes);

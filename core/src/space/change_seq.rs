@@ -264,7 +264,13 @@ pub async fn touch_document(
             tx.after_commit(move |store| {
                 let store = store.clone();
                 tokio::spawn(async move {
-                    delete_spilled_content(&store, &key).await;
+                    // The TS warns and carries on: an orphaned blob only costs storage.
+                    if let Err(error) = delete_spilled_content(&store, &key).await {
+                        eprintln!(
+                            "warn: failed to delete spilled document content {key} in space {}: {error}",
+                            store.space_id
+                        );
+                    }
                 });
             });
         }

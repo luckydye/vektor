@@ -1,9 +1,10 @@
-﻿//! The process-wide entry point of the crate: [`Platform`] owns the blob stores,
+//! The process-wide entry point of the crate: [`Platform`] owns the blob stores,
 //! the job cache and the cache of open per-space stores. Where a space's
 //! database is comes from the consumer's [`SpaceLocator`].
 //!
 //! ```ignore
-//! let platform = Platform::open(Config::from_env()).await?;
+//! let config = Config::from_env();
+//! let platform = Platform::open(SpaceDeps::from_config(&config)?, config).await?;
 //! let space = platform.space("space_...").await?;
 //! let doc = space.documents().get("doc_...").await?;
 //! ```
@@ -22,6 +23,7 @@ use crate::blob::{BlobStore, LocalBlobStore};
 use crate::db::migrate::ensure_space_schema;
 use crate::db::{ChangeSink, NoopSink, SharedState, SpaceState, SpaceStore};
 use crate::platform::config::Config;
+use crate::platform::deps::SpaceDeps;
 use crate::platform::job_cache_store::{DiskJobCacheStore, JobCacheStore};
 use crate::platform::locator::{ConnectionKind, LocalSpaces, MemorySpaces, SpaceLocation, SpaceLocator};
 use crate::platform::s3_blob_store::{create_s3_blob_store, S3StorageOptions};
@@ -151,17 +153,18 @@ pub struct Platform {
 
 impl Platform {
     /// Open the platform for `config` with the default locator and blob stores,
-    /// and a sink that drops every change.
-    pub async fn open(config: Config) -> Result<Self> {
+    /// and a sink that drops every change. `deps` are bound for every space.
+    pub async fn open(deps: SpaceDeps, config: Config) -> Result<Self> {
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config)?;
         let transform_cache: Arc<dyn BlobStore> =
             Arc::new(LocalBlobStore::new(config.transform_cache_directory()));
-        Ok(Self::open_with(config, locator, Arc::new(NoopSink), blobs, transform_cache))
+        Ok(Self::open_with(deps, config, locator, Arc::new(NoopSink), blobs, transform_cache))
     }
 
     /// Full control over where spaces live, where changes go and the stores.
     pub fn open_with(
+        deps: SpaceDeps,
         config: Config,
         locator: Arc<dyn SpaceLocator>,
         sink: Arc<dyn ChangeSink>,
@@ -178,7 +181,7 @@ impl Platform {
             sink,
             locator,
             state: PlatformState::default(),
-            shared: Arc::default(),
+            shared: Arc::new(SharedState::new(deps)),
         }
     }
 
@@ -255,6 +258,11 @@ impl Platform {
         let state = Arc::new(SpaceState::new(self.shared.clone()));
         inner.states.insert(space_id.to_owned(), Arc::downgrade(&state));
         state
+    }
+
+    /// The consumer's services every space of this platform uses.
+    pub fn deps(&self) -> &SpaceDeps {
+        self.shared.deps()
     }
 
     /// Replace the clock every store of this platform reads (tests). The

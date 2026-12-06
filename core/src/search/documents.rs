@@ -13,8 +13,8 @@
 //!   day boundaries (`today`, `week`, ...) are read in UTC, not the server's
 //!   local zone: the crate has no timezone database.
 //! * `SearchResult` is a flat struct instead of `DocumentMeta & {...}`.
-//! * Embedding is a platform capability, so `search_documents` takes the
-//!   [`Embedder`] explicitly (the TS reaches it as `s.platform.embedder`).
+//! * Embedding is a platform capability: `search_documents` reads the
+//!   embedder from `SpaceDeps` (the TS reaches it as `s.platform.embedder`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -34,7 +34,7 @@ use crate::params;
 use crate::documents::properties::{DocumentProperties, DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY};
 use crate::documents::stored_content::read_document_content;
 use crate::documents::sql::non_archived_column_condition;
-use crate::search::embedding::{embed_search_query, Embedder};
+use crate::search::embedding::embed_search_query;
 use crate::search::ranking::{
     rank_keyword_match, rank_search_candidates, RankingOptions, SearchCandidate,
 };
@@ -750,7 +750,6 @@ async fn read_candidates(s: &SpaceStore) -> Result<Vec<Candidate>> {
 /// as it stands; callers refresh it first through `crate::search::indexing`.
 pub(crate) async fn search_documents(
     s: &SpaceStore,
-    embedder: &dyn Embedder,
     doc_ids: Option<&[String]>,
     query: &str,
     options: &SearchDocumentsOptions,
@@ -832,16 +831,18 @@ pub(crate) async fn search_documents(
     }
 
     // The vector and the rows are independent; embedding is native compute.
+    let embedder = s.deps().embedder.as_deref();
     let (candidates, query_embedding) = futures::join!(read_candidates(s), async {
-        match &options.query_embedding {
-            Some(given) => given.clone(),
-            None => embed_search_query(embedder, query).await,
+        match (&options.query_embedding, embedder) {
+            (Some(given), _) => given.clone(),
+            (None, Some(embedder)) => embed_search_query(embedder, query).await,
+            (None, None) => None,
         }
     });
     let candidates = candidates?;
 
     let ranked = rank_search_candidates(
-        embedder.model(),
+        embedder.map_or("", |embedder| embedder.model()),
         query,
         query_embedding.as_deref(),
         candidates,
@@ -1097,17 +1098,6 @@ mod tests {
         assert!(!rule.matches(&late, Some("record")));
     }
 
-    struct NoEmbedder;
-    #[async_trait::async_trait]
-    impl Embedder for NoEmbedder {
-        fn model(&self) -> &str {
-            "none"
-        }
-        async fn embed(&self, _texts: &[String]) -> Result<Vec<Vec<f32>>> {
-            Ok(Vec::new())
-        }
-    }
-
     fn value_filter(key: &str, value: Option<&str>) -> PropertyFilter {
         PropertyFilter::Value(PropertyValueFilter { key: key.into(), value: value.map(Into::into) })
     }
@@ -1130,7 +1120,7 @@ mod tests {
             parent_id: Some("parent".into()),
             ..Default::default()
         };
-        let first = search_documents(&s, &NoEmbedder, None, "", &options).await.unwrap();
+        let first = search_documents(&s, None, "", &options).await.unwrap();
         assert_eq!(ids(&first), vec!["c1", "c2"]);
         assert_eq!(first.results[0].properties.get("title").and_then(Value::as_str), Some("c1"));
         assert_eq!(first.results[0].slug, "slug-c1");
@@ -1138,7 +1128,6 @@ mod tests {
 
         let second = search_documents(
             &s,
-            &NoEmbedder,
             None,
             "",
             &SearchDocumentsOptions { cursor: Some(cursor), ..options.clone() },
@@ -1151,7 +1140,6 @@ mod tests {
         // Exactly a page's worth: the row read past the page is not there.
         let exact = search_documents(
             &s,
-            &NoEmbedder,
             None,
             "",
             &SearchDocumentsOptions { limit: Some(3), ..options },
@@ -1186,7 +1174,7 @@ mod tests {
             filters: vec![value_filter("status", Some("ÜBER"))],
             ..Default::default()
         };
-        let page = search_documents(&s, &NoEmbedder, None, "", &options).await.unwrap();
+        let page = search_documents(&s, None, "", &options).await.unwrap();
         // The file has no `status`, so it is not listed.
         assert_eq!(ids(&page), vec!["a", "b"]);
         // The page carries every property, not just the settled keys.
@@ -1203,7 +1191,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let page = search_documents(&s, &NoEmbedder, None, "", &ranged).await.unwrap();
+        let page = search_documents(&s, None, "", &ranged).await.unwrap();
         assert_eq!(ids(&page), vec!["b"]);
 
         // A title filter can still list the file.
@@ -1211,7 +1199,7 @@ mod tests {
             filters: vec![value_filter("title", Some("x.png"))],
             ..Default::default()
         };
-        let page = search_documents(&s, &NoEmbedder, None, "", &titled).await.unwrap();
+        let page = search_documents(&s, None, "", &titled).await.unwrap();
         assert_eq!(ids(&page), vec!["ab/x.png"]);
     }
 

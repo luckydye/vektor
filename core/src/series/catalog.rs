@@ -276,13 +276,6 @@ pub async fn series_ids_for_document(store: &SpaceStore, document_id: &str) -> R
         .await
 }
 
-/// After a document's row is gone: its cascaded series' objects. Failures are logged.
-pub async fn delete_document_series_objects(store: &SpaceStore, ids: &[String]) {
-    if let Err(error) = delete_series_objects(store, ids).await {
-        eprintln!("Failed to delete series objects (space {}): {}", store.space_id, error);
-    }
-}
-
 /// Account for segments that landed: they mark their windows dirty and move the
 /// cosmetic totals. Called only after the objects are durable.
 pub async fn record_append(

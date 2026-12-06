@@ -19,7 +19,7 @@ use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::Platform;
 use vektor_core::search::documents::{PropertyFilter, PropertyValueFilter, SearchDocumentsOptions};
-use vektor_core::search::embedding::Embedder;
+use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::space::SpaceHandle;
 
 const SPACE_ID: &str = "space_bench";
@@ -31,18 +31,6 @@ const DEEP_DOC: &str = "doc_chain_63";
 /// A document in the middle of the fan-out tree (depth 4).
 const MID_DOC: &str = "doc_b5000";
 const CHAT_SESSION: &str = "chat_bench";
-
-struct NoEmbedder;
-
-#[async_trait::async_trait]
-impl Embedder for NoEmbedder {
-    fn model(&self) -> &str {
-        "none"
-    }
-    async fn embed(&self, _texts: &[String]) -> vektor_core::Result<Vec<Vec<f32>>> {
-        Ok(Vec::new())
-    }
-}
 
 fn bench_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("bench-space")
@@ -96,11 +84,11 @@ const GENERATE: &[&str] = &[
 
 async fn open_space() -> (Platform, SpaceHandle) {
     let marker = bench_dir().join("generated");
-    let platform = Platform::open(config()).await.expect("platform");
+    let platform = Platform::open(SpaceDeps::default(), config()).await.expect("platform");
     if !marker.exists() {
         let _ = std::fs::remove_dir_all(bench_dir());
         std::fs::create_dir_all(bench_dir()).unwrap();
-        let platform = Platform::open(config()).await.expect("platform");
+        let platform = Platform::open(SpaceDeps::default(), config()).await.expect("platform");
         let file = config().local_spaces_directory().join(format!("{SPACE_ID}.db"));
         let new = NewSpace { id: SPACE_ID, name: "Bench", slug: "bench", created_by: USER, ..Default::default() };
         platform.create_space(&SpaceLocation::File(file), new).await.expect("create space");
@@ -153,7 +141,7 @@ fn reads(c: &mut Criterion) {
     g.bench_function("list_category_page", |b| {
         let options =
             SearchDocumentsOptions { limit: Some(50), filters: vec![filter("category", "cat-3")], ..Default::default() };
-        b.to_async(&rt).iter(|| async { space.search().query(&NoEmbedder, None, "", &options).await.unwrap() })
+        b.to_async(&rt).iter(|| async { space.search().query(None, "", &options).await.unwrap() })
     });
     g.bench_function("filter_two_props_sorted_page", |b| {
         let options = SearchDocumentsOptions {
@@ -161,7 +149,7 @@ fn reads(c: &mut Criterion) {
             filters: vec![filter("status", "done"), filter("priority", "2")],
             ..Default::default()
         };
-        b.to_async(&rt).iter(|| async { space.search().query(&NoEmbedder, None, "", &options).await.unwrap() })
+        b.to_async(&rt).iter(|| async { space.search().query(None, "", &options).await.unwrap() })
     });
     g.bench_function("property_keys", |b| {
         b.to_async(&rt).iter(|| async { space.documents().properties(None).await.unwrap() })

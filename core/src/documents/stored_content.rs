@@ -84,18 +84,13 @@ pub async fn read_document_content(
 }
 
 /// Remove a spilled content blob no row points at any more. A canvas base is
-/// left to the canvas GC, which keeps it while a revision names it. A failure is
-/// logged to stderr and otherwise ignored, as in the TS.
-pub async fn delete_spilled_content(s: &SpaceStore, content_key: &str) {
+/// left to the canvas GC, which keeps it while a revision names it.
+pub async fn delete_spilled_content(s: &SpaceStore, content_key: &str) -> Result<()> {
     if is_canvas_base_key(content_key) {
-        return;
+        return Ok(());
     }
-    if let Err(error) = s.blobs.delete(&s.space_id, content_key).await {
-        eprintln!(
-            "warn: failed to delete spilled document content {content_key} in space {}: {error}",
-            s.space_id
-        );
-    }
+    s.blobs.delete(&s.space_id, content_key).await?;
+    Ok(())
 }
 
 /// Remove every spilled content blob of a document whose row is gone, including

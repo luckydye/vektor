@@ -1,11 +1,12 @@
 //! Content-addressed memoization for workflow `runJob` calls, and the encrypted
 //! resume state of a run. Port of `server/src/jobs/workflowStepCache.ts`.
 //!
-//! Wire compatibility: [`step_cache_key`] hashes the canonical key-sorted JSON of\n//! [`wire::stringify_sorted`], and
+//! Wire compatibility: [`step_cache_key`] hashes the canonical key-sorted JSON of
+//! [`wire::stringify_sorted`], and
 //! the resume artifact is the `{ v: 1, ciphertext, iv, authTag }` AES-256-GCM
 //! envelope of `secretsCrypto.ts`.
 //!
-//! The encryption key is the caller's [`SecretsKey`] (`Config::secrets_key`).
+//! The encryption key is the platform's (`SpaceDeps::secrets_key`).
 
 use serde_json::{json, Map, Value};
 
@@ -109,7 +110,7 @@ impl StepCacheWriter {
 }
 
 // ---------------------------------------------------------------------------
-// Encryption: `crate::secrets` (secretsCrypto.ts), keyed by `Config::secrets_key`
+// Encryption: `crate::secrets` (secretsCrypto.ts), keyed by `SpaceDeps::secrets_key`
 // ---------------------------------------------------------------------------
 
 /// Encrypt a resume state for storage: `{ v: 1, ciphertext, iv, authTag }`.
@@ -162,26 +163,19 @@ pub fn open_resume_state(key: &SecretsKey, value: &Value) -> Option<WorkflowResu
 /// Keyed only by (space, run id): the artifact path is derived, not stored on the
 /// run, so this works even after the run has left the active map (which is what
 /// happens when a run is cancelled). Losing the resume state costs a full re-run
-/// on retry, never correctness, so failures are swallowed.
-pub async fn write_run_resume_state(
-    s: &SpaceStore,
-    key: &SecretsKey,
-    run_id: &str,
-    state: &WorkflowResumeState,
-) {
-    let sealed = match seal_resume_state(key, state) {
-        Ok(sealed) => sealed,
-        Err(_) => return,
-    };
-    let _ = write_workflow_artifact(s, run_id, WorkflowArtifactKind::Resume, &sealed).await;
+/// on retry, never correctness, so callers may ignore the error.
+pub async fn write_run_resume_state(s: &SpaceStore, run_id: &str, state: &WorkflowResumeState) -> Result<()> {
+    let sealed = seal_resume_state(s.deps().secrets_key()?, state)?;
+    write_workflow_artifact(s, run_id, WorkflowArtifactKind::Resume, &sealed).await?;
+    Ok(())
 }
 
 /// Load a run's resume state, or `None` if it has none.
 pub async fn read_run_resume_state(
     s: &SpaceStore,
-    key: &SecretsKey,
     run_id: &str,
 ) -> Result<Option<WorkflowResumeState>> {
+    let key = s.deps().secrets_key()?;
     let value = read_workflow_artifact::<Value>(
         s,
         &workflow_artifact_key(run_id, WorkflowArtifactKind::Resume),

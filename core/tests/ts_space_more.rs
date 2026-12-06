@@ -21,6 +21,8 @@ use vektor_core::jobs::run_store::{workflow_run_series_name, ListRunsOptions};
 use vektor_core::jobs::workflow_schedules::CreateWorkflowSchedule;
 use vektor_core::jobs::workflow_step_cache::read_run_resume_state;
 use vektor_core::platform::config::Config;
+use vektor_core::platform::deps::SpaceDeps;
+use std::sync::Arc;
 use vektor_core::platform::state::Platform;
 use vektor_core::series::catalog::SeriesDeclaration;
 use vektor_core::series::query::{AggregateFn, SeriesAggregate, SeriesQuery};
@@ -47,8 +49,10 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         return;
     };
     let config = Config { data_dir: Some(dir.clone()), ..Config::from_env() };
-    let key = config.secrets_key().expect("secrets key");
-    let platform = Platform::open(config).await.expect("platform");
+    let deps = SpaceDeps::from_config(&config)
+        .expect("deps")
+        .with_manifests(Arc::new(|_: &[u8]| -> std::result::Result<Value, String> { Ok(json!({})) }));
+    let platform = Platform::open(deps, config).await.expect("platform");
     let h = platform.space(&space_id).await.expect("open space");
     let s = h.store();
     let mut read = Map::new();
@@ -104,7 +108,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         let artifact: Option<String> =
             state.as_ref().ok().and_then(|r| r.as_ref()).and_then(|r| r.result_artifact_path.clone());
         record(&mut one, "state", state);
-        record(&mut one, "resume", read_run_resume_state(s, &key, run_id).await.map(|r| format!("{r:?}")));
+        record(&mut one, "resume", read_run_resume_state(s, run_id).await.map(|r| format!("{r:?}")));
         if let Some(path) = artifact {
             let bytes = platform.blobs.read(&space_id, &path).await;
             record(&mut one, "result", bytes.map(|b| b.map(|b| String::from_utf8_lossy(&b).into_owned())));
@@ -122,7 +126,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
 
     // Secrets, credentials.
     record(&mut read, "secrets", h.secrets().list().await);
-    record(&mut read, "secret:API_KEY", h.secrets().value(&key, "API_KEY").await);
+    record(&mut read, "secret:API_KEY", h.secrets().value("API_KEY").await);
     record(&mut read, "accessTokens", h.access().tokens().await);
     record(&mut read, "shareLinks", h.access().share_links(None).await);
 
@@ -162,8 +166,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
 
     // The rest.
     record(&mut read, "categories", h.categories().list().await);
-    let extract = |_: &[u8]| -> std::result::Result<Value, String> { Ok(json!({})) };
-    let extensions = h.extensions().list(true, &extract).await;
+    let extensions = h.extensions().list(true).await;
     let extension_id = extensions.as_ref().ok().and_then(|list| list.first().map(|e| e.id.clone()));
     record(&mut read, "extensions", extensions);
     if let Some(id) = extension_id {
@@ -215,7 +218,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     record(&mut wrote, "canvasReadBack", h.canvas().snapshot(&created.meta.id).await);
     record(&mut wrote, "canvasMeta", h.documents().get(&created.meta.id).await);
 
-    record(&mut wrote, "secret", h.secrets().set(&key, "CORE_SECRET", "from core ✓", &user_id, Some("core")).await);
+    record(&mut wrote, "secret", h.secrets().set("CORE_SECRET", "from core ✓", &user_id, Some("core")).await);
     record(
         &mut wrote,
         "schedule",

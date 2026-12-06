@@ -2,9 +2,9 @@
 //!
 //! Extension packages are zip blobs in the `extension.snapshot` column. Reading
 //! a manifest out of the zip (`extractManifest` in `extensions/manifest.ts`) is
-//! not part of this crate's data layer yet, so every function that needs a
-//! manifest takes a [`ManifestExtractor`]: bytes in, manifest JSON (or the error
-//! message) out. The manifest stays a `serde_json::Value` shaped like the TS
+//! not part of this crate's data layer yet, so the platform holds a
+//! [`ManifestExtractor`] (`SpaceDeps::manifests`): bytes in, manifest JSON (or
+//! the error message) out. The manifest stays a `serde_json::Value` shaped like the TS
 //! `ExtensionManifest` (`id`, `jobs[].id`, `routes[].path/placements`, ...).
 //!
 //! Not ported:
@@ -21,8 +21,7 @@ use serde_json::Value;
 use crate::db::{SpaceChange, SpaceStore};
 use crate::{params, Error, Result};
 
-/// Reads the manifest out of an extension package, or says why it cannot.
-pub type ManifestExtractor<'a> = &'a dyn Fn(&[u8]) -> std::result::Result<Value, String>;
+pub use crate::platform::deps::ManifestExtractor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -144,10 +143,9 @@ async fn read_package(s: &SpaceStore, id: &str) -> Result<Option<Vec<u8>>> {
 async fn load_manifest(
     s: &SpaceStore,
     row: &RowMeta,
-    extract: ManifestExtractor<'_>,
 ) -> Result<LoadedManifest> {
     Ok(match read_package(s, &row.id).await? {
-        Some(package) => safe_extract_manifest(&package, extract),
+        Some(package) => safe_extract_manifest(&package, &s.deps().manifests),
         None => LoadedManifest {
             manifest: None,
             error: Some("Extension package is missing".to_owned()),
@@ -155,7 +153,7 @@ async fn load_manifest(
     })
 }
 
-pub fn safe_extract_manifest(package: &[u8], extract: ManifestExtractor<'_>) -> LoadedManifest {
+pub fn safe_extract_manifest(package: &[u8], extract: &ManifestExtractor) -> LoadedManifest {
     match extract(package) {
         Ok(manifest) => LoadedManifest { manifest: Some(manifest), error: None },
         Err(message) => LoadedManifest { manifest: None, error: Some(message) },
@@ -165,9 +163,8 @@ pub fn safe_extract_manifest(package: &[u8], extract: ManifestExtractor<'_>) -> 
 pub(crate) async fn list_extensions(
     s: &SpaceStore,
     include_disabled: bool,
-    extract: ManifestExtractor<'_>,
 ) -> Result<Vec<Extension>> {
-    Ok(list_extensions_with_errors(s, include_disabled, extract).await?.0)
+    Ok(list_extensions_with_errors(s, include_disabled).await?.0)
 }
 
 /// Installed extensions plus the ones whose package could not be read.
@@ -175,7 +172,6 @@ pub(crate) async fn list_extensions(
 pub async fn list_extensions_with_errors(
     s: &SpaceStore,
     include_disabled: bool,
-    extract: ManifestExtractor<'_>,
 ) -> Result<(Vec<Extension>, Vec<ExtensionManifestLoadError>)> {
     let rows = s
         .db
@@ -188,7 +184,7 @@ pub async fn list_extensions_with_errors(
         if !include_disabled && !row.enabled {
             continue;
         }
-        let loaded = load_manifest(s, &row, extract).await?;
+        let loaded = load_manifest(s, &row).await?;
         match loaded.manifest {
             Some(manifest) => extensions.push(to_extension(row, manifest)),
             None => errors.push(ExtensionManifestLoadError {
@@ -204,7 +200,6 @@ pub(crate) async fn get_extension(
     s: &SpaceStore,
     extension_id: &str,
     include_disabled: bool,
-    extract: ManifestExtractor<'_>,
 ) -> Result<Option<Extension>> {
     let mut sql = format!("SELECT {META_COLUMNS} FROM extension WHERE id = ?");
     if !include_disabled {
@@ -213,7 +208,7 @@ pub(crate) async fn get_extension(
     let Some(row) = s.db.query_opt(&sql, params![extension_id], meta_from_row).await? else {
         return Ok(None);
     };
-    let loaded = load_manifest(s, &row, extract).await?;
+    let loaded = load_manifest(s, &row).await?;
     Ok(loaded.manifest.map(|manifest| to_extension(row, manifest)))
 }
 
@@ -231,9 +226,8 @@ async fn validate_for_install(
     s: &SpaceStore,
     extension_id: &str,
     package: &[u8],
-    extract: ManifestExtractor<'_>,
 ) -> Result<Value> {
-    let manifest = extract(package).map_err(Error::Invalid)?;
+    let manifest = (s.deps().manifests)(package).map_err(Error::Invalid)?;
     let manifest_id = manifest.get("id").and_then(Value::as_str).unwrap_or("");
     if manifest_id != extension_id {
         return Err(Error::invalid(format!(
@@ -241,7 +235,7 @@ async fn validate_for_install(
         )));
     }
 
-    let (extensions, _) = list_extensions_with_errors(s, true, extract).await?;
+    let (extensions, _) = list_extensions_with_errors(s, true).await?;
     for job in manifest_array(&manifest, "jobs") {
         let Some(job_id) = job.get("id").and_then(Value::as_str) else { continue };
         let owner = extensions.iter().find(|other| {
@@ -270,10 +264,9 @@ pub(crate) async fn create_extension(
     package: &[u8],
     user_id: &str,
     options: &CreateExtensionOptions,
-    extract: ManifestExtractor<'_>,
 ) -> Result<Extension> {
     let now = s.now_secs();
-    let manifest = validate_for_install(s, extension_id, package, extract).await?;
+    let manifest = validate_for_install(s, extension_id, package).await?;
     let source = options.source.unwrap_or(ExtensionSource::Upload);
 
     s.db.execute(
@@ -313,12 +306,11 @@ pub(crate) async fn update_extension(
     extension_id: &str,
     package: &[u8],
     options: &CreateExtensionOptions,
-    extract: ManifestExtractor<'_>,
 ) -> Result<Option<Extension>> {
     let now = s.now_secs();
 
     // Validate before the write: a bad package must not replace a working one.
-    let manifest = validate_for_install(s, extension_id, package, extract).await?;
+    let manifest = validate_for_install(s, extension_id, package).await?;
 
     let existing = s
         .db
@@ -374,7 +366,6 @@ pub(crate) async fn set_extension_enabled(
     s: &SpaceStore,
     extension_id: &str,
     enabled: bool,
-    extract: ManifestExtractor<'_>,
 ) -> Result<Option<Extension>> {
     let now = s.now_secs();
     let existing = s
@@ -408,7 +399,7 @@ pub(crate) async fn set_extension_enabled(
     s.emit([SpaceChange::Extensions]);
 
     let loaded = match package {
-        Some(package) => safe_extract_manifest(&package, extract),
+        Some(package) => safe_extract_manifest(&package, &s.deps().manifests),
         None => return Ok(None),
     };
     let Some(manifest) = loaded.manifest else {
@@ -441,9 +432,8 @@ pub(crate) async fn delete_extension(s: &SpaceStore, extension_id: &str) -> Resu
 pub async fn find_extension_for_route(
     s: &SpaceStore,
     route_path: &str,
-    extract: ManifestExtractor<'_>,
 ) -> Result<Option<(Extension, Value)>> {
-    let extensions = list_extensions(s, false, extract).await?;
+    let extensions = list_extensions(s, false).await?;
     for ext in extensions {
         let found = manifest_array(&ext.manifest, "routes").into_iter().find(|route| {
             let standalone = match route.get("placements").and_then(Value::as_array) {

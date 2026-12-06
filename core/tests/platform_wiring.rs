@@ -6,16 +6,16 @@ use std::sync::{Arc, Mutex};
 
 use vektor_core::blob::LocalBlobStore;
 use vektor_core::db::{ChangeSink, SpaceChange};
-use vektor_core::jobs::run_store::{
-    workflow_run_series_name, CatalogRunLogSeries, RunLogFields, RunLogPoint, RunLogSeries,
-};
+use vektor_core::jobs::run_store::{workflow_run_series_name, RunLogFields, RunLogPoint};
 use vektor_core::platform::config::Config;
+use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::space_work::{SeriesMaintenanceWork, SpaceWork};
 use vektor_core::platform::locator::{MemorySpaces, SpaceLocation};
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::Platform;
 use vektor_core::documents::stored_content::store_document_content;
 use vektor_core::documents::store::CreateDocumentOptions;
+use vektor_core::series::catalog::SeriesDeclaration;
 use vektor_core::Error;
 
 #[derive(Default)]
@@ -46,6 +46,7 @@ async fn space_lifecycle_hooks_and_run_logs() {
     let cache_dir = tempfile::tempdir().unwrap();
     let sink = Arc::new(RecordingSink::default());
     let platform = Platform::open_with(
+        SpaceDeps::default(),
         Config::in_memory(),
         Arc::new(MemorySpaces),
         sink.clone(),
@@ -93,15 +94,25 @@ async fn space_lifecycle_hooks_and_run_logs() {
 
     // Run logs land in the series catalog, announce themselves, and wake the space.
     let run_id = document.meta.id.clone();
-    let series = CatalogRunLogSeries;
     let name = workflow_run_series_name(&run_id);
-    series.declare_log_series(store, &name, &run_id, 30, "user_1").await.unwrap();
+    team.series()
+        .declare(&SeriesDeclaration {
+            name: name.clone(),
+            kind: "log".into(),
+            document_id: Some(run_id.clone()),
+            window_seconds: None,
+            retention_days: Some(30),
+            compact_after_segments: None,
+            created_by: "user_1".into(),
+        })
+        .await
+        .unwrap();
     let point = RunLogPoint {
         ts: now_ms(),
         kind: "log",
         fields: RunLogFields { level: "info".into(), message: "hi".into(), run_id: run_id.clone() },
     };
-    series.ingest_points(store, &name, &[point]).await.unwrap();
+    team.series().ingest(&name, &[serde_json::to_value(point).unwrap()]).await.unwrap();
     let changes = sink.take();
     assert!(changes.iter().any(|change| matches!(
         change,

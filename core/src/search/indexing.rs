@@ -2,19 +2,15 @@
 //! embedding. The rows are read and written by `crate::search::documents`.
 //! Port of `server/src/search/indexing.ts`.
 
-use std::sync::Arc;
-
 use serde_json::{Map, Value};
 
 use crate::db::SpaceStore;
-use crate::search::embedding::{
-    build_document_search_text, embed_text, serialize_embedding, Embedder,
-};
+use crate::search::embedding::{build_document_search_text, embed_text, serialize_embedding, Embedder};
 use crate::search::documents::{
     read_document_index_source, read_document_type, read_indexable_document_ids,
     read_stale_index_document_ids, write_document_index, DocumentIndex,
 };
-use crate::Result;
+use crate::{Error, Result};
 
 fn content_is_indexed(doc_type: Option<&str>) -> bool {
     match doc_type {
@@ -24,11 +20,13 @@ fn content_is_indexed(doc_type: Option<&str>) -> bool {
 }
 
 /// Rebuild one document's index row from its content, properties and files.
-pub async fn update_document_embedding(
-    s: &SpaceStore,
-    embedder: &dyn Embedder,
-    document_id: &str,
-) -> Result<()> {
+/// Nothing without an embedder: the row would have no vector.
+pub async fn update_document_embedding(s: &SpaceStore, document_id: &str) -> Result<()> {
+    let Some(embedder) = s.deps().embedder.clone() else { return Ok(()) };
+    index_document(s, embedder.as_ref(), document_id).await
+}
+
+async fn index_document(s: &SpaceStore, embedder: &dyn Embedder, document_id: &str) -> Result<()> {
     let meta = match read_document_type(s, document_id).await? {
         Some(meta) => meta,
         None => return Ok(()),
@@ -89,18 +87,15 @@ pub async fn update_document_embedding(
 /// Start a search refresh without delaying or failing the document write. It
 /// waits for the commit: embedding is external I/O and must not run inside one.
 /// Spawns onto the ambient tokio runtime; a failure is logged, never raised.
-pub fn schedule_document_search_refresh(
-    s: &SpaceStore,
-    embedder: Arc<dyn Embedder>,
-    document_id: &str,
-) {
+pub fn schedule_document_search_refresh(s: &SpaceStore, document_id: &str) {
+    if s.deps().embedder.is_none() {
+        return;
+    }
     let document_id = document_id.to_string();
     s.after_commit(move |committed: &SpaceStore| {
         let committed = committed.clone();
         tokio::spawn(async move {
-            if let Err(error) =
-                update_document_embedding(&committed, embedder.as_ref(), &document_id).await
-            {
+            if let Err(error) = update_document_embedding(&committed, &document_id).await {
                 eprintln!(
                     "Failed to refresh document search (space {}, document {}): {}",
                     committed.space_id, document_id, error
@@ -110,24 +105,24 @@ pub fn schedule_document_search_refresh(
     });
 }
 
-pub(crate) async fn rebuild_search_index(s: &SpaceStore, embedder: &dyn Embedder) -> Result<()> {
+/// Re-embed every indexable document. An error without an embedder.
+pub(crate) async fn rebuild_search_index(s: &SpaceStore) -> Result<()> {
+    let Some(embedder) = s.deps().embedder.clone() else {
+        return Err(Error::other("No embedding runtime is configured"));
+    };
     for document_id in read_indexable_document_ids(s).await? {
-        update_document_embedding(s, embedder, &document_id).await?;
+        index_document(s, embedder.as_ref(), &document_id).await?;
     }
     Ok(())
 }
 
-/// Catch up documents that are unindexed or indexed by an older model. Silent
-/// when the embedding runtime is unavailable: search falls back to keywords.
-pub async fn refresh_stale_document_indexes(s: &SpaceStore, embedder: &dyn Embedder) {
-    let outcome: Result<()> = async {
-        let stale_ids = read_stale_index_document_ids(s, embedder.model()).await?;
-        for document_id in stale_ids {
-            update_document_embedding(s, embedder, &document_id).await?;
-        }
-        Ok(())
+/// Catch up documents that are unindexed or indexed by an older model. Nothing
+/// without an embedder; an embedder that fails returns its error, and search
+/// keeps falling back to keywords meanwhile.
+pub async fn refresh_stale_document_indexes(s: &SpaceStore) -> Result<()> {
+    let Some(embedder) = s.deps().embedder.clone() else { return Ok(()) };
+    for document_id in read_stale_index_document_ids(s, embedder.model()).await? {
+        index_document(s, embedder.as_ref(), &document_id).await?;
     }
-    .await;
-    // Embedding runtime unavailable: skip catch-up indexing.
-    let _ = outcome;
+    Ok(())
 }

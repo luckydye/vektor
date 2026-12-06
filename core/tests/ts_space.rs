@@ -9,6 +9,7 @@ use vektor_core::documents::revisions::get_revision_content;
 use vektor_core::documents::store::{CreateDocumentOptions, ListDocumentsOptions};
 use vektor_core::documents::stored_content::store_document_content;
 use vektor_core::platform::config::Config;
+use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::state::Platform;
 
 /// The core side of the codec cross-check. Skipped unless `VEKTOR_CODEC_DIR`
@@ -64,7 +65,8 @@ async fn reads_and_writes_a_ts_written_space() {
         return;
     };
     let config = Config { data_dir: Some(dir.clone()), ..Config::from_env() };
-    let platform = Platform::open(config).await.expect("platform");
+    let deps = SpaceDeps::from_config(&config).expect("deps");
+    let platform = Platform::open(deps, config).await.expect("platform");
     let space = platform.get_space(&space_id).await.expect("get_space").expect("space exists");
     let handle = platform.space(&space_id).await.expect("open space");
     let s = handle.store();

@@ -13,7 +13,7 @@
 //! `scheduleDocumentSearchRefresh` is `SpaceStore::schedule_search_refresh`: the
 //! consumer re-indexes on the committed `SpaceChange::SearchRefresh`.
 //! Cross calls by snake_case convention: `canvas_store::write_canvas_snapshot`,
-//! `series::catalog::{series_ids_for_document, delete_document_series_objects}`,
+//! `series::catalog::{series_ids_for_document, delete_series_objects}`,
 //! `files::transforms::queue_transform_purge`, `documents::mentions::
 //! extract_mentions_from_html`.
 
@@ -875,7 +875,9 @@ pub(crate) async fn delete_document(
         return Ok(false);
     };
 
-    crate::series::catalog::delete_document_series_objects(s, &series_ids).await;
+    if let Err(error) = crate::series::catalog::delete_series_objects(s, &series_ids).await {
+        eprintln!("warn: failed to delete series objects of {id}: {error}");
+    }
     if let Err(error) = delete_revision_snapshots(s, id).await {
         eprintln!("warn: failed to delete revision snapshots of {id}: {error}");
     }

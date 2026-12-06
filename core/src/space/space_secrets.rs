@@ -1,7 +1,7 @@
 //! Space secrets: port of `server/src/db/space/spaceSecrets.ts`.
 //!
-//! Encryption needs a [`SecretsKey`], which callers pass in (the TS reads a
-//! global config). Authorization is not ported: the TS `userCanReadSpaceSecret`
+//! Encryption uses the platform's key (`SpaceDeps::secrets_key`; the TS reads
+//! a global config). Authorization is not ported: the TS `userCanReadSpaceSecret`
 //! / `getSpaceSecretValueForUser` decide with an owner check; here the decision
 //! is the caller's. Use [`is_user_managed_secret_name`] for the name rule they
 //! apply and [`get_space_secret_value`] to read.
@@ -11,7 +11,7 @@ use crate::wire::locale_compare;
 use serde::Serialize;
 
 use crate::db::{create_id, IdType, SpaceStore};
-use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret, SecretsKey};
+use crate::secrets::{decrypt_secret, encrypt_secret, EncryptedSecret};
 use crate::{params, Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -93,12 +93,12 @@ pub(crate) async fn list_space_secrets(s: &SpaceStore) -> Result<Vec<SpaceSecret
 
 pub(crate) async fn upsert_space_secret(
     s: &SpaceStore,
-    key: &SecretsKey,
     name: &str,
     value: &str,
     created_by: &str,
     description: Option<&str>,
 ) -> Result<SpaceSecretMetadata> {
+    let key = s.deps().secrets_key()?;
     if !is_user_managed_secret_name(name) {
         return Err(Error::invalid("Secret name is reserved for internal use"));
     }
@@ -160,9 +160,9 @@ pub(crate) async fn upsert_space_secret(
 /// Decrypt a secret by exact name (internal names included) and stamp `last_used_at`.
 pub(crate) async fn get_space_secret_value(
     s: &SpaceStore,
-    key: &SecretsKey,
     name: &str,
 ) -> Result<Option<String>> {
+    let key = s.deps().secrets_key()?;
     let row = s
         .db
         .query_opt(

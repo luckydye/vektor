@@ -34,8 +34,7 @@ use crate::documents::{
 };
 use crate::files::store as files;
 use crate::jobs::{run_store as runs, runners, workflow_runs, workflow_schedules as schedules};
-use crate::search::{documents as search, embedding::Embedder, indexing};
-use crate::secrets::SecretsKey;
+use crate::search::{documents as search, indexing};
 use crate::series::{catalog, events, query as series_query, store as series_store};
 use crate::space::change_seq::{DocumentWriteOutcome, DocumentWriteResult};
 use crate::space::{
@@ -389,15 +388,15 @@ pub struct Search<'a> {
 impl Search<'_> {
     pub async fn query(
         &self,
-        embedder: &dyn Embedder,
         doc_ids: Option<&[String]>,
         query: &str,
         options: &search::SearchDocumentsOptions,
     ) -> Result<search::SearchPage> {
-        search::search_documents(self.s, embedder, doc_ids, query, options).await
+        search::search_documents(self.s, doc_ids, query, options).await
     }
-    pub async fn rebuild(&self, embedder: &dyn Embedder) -> Result<()> {
-        indexing::rebuild_search_index(self.s, embedder).await
+    /// Re-embed every document; an error without an embedder.
+    pub async fn rebuild(&self) -> Result<()> {
+        indexing::rebuild_search_index(self.s).await
     }
 }
 
@@ -412,42 +411,29 @@ impl Runs<'_> {
     pub async fn get(&self, run_id: &str) -> Result<Option<runs::RunState>> {
         runs::get_run_for_read(self.s, run_id).await
     }
-    #[allow(clippy::too_many_arguments)]
     pub async fn create(
         &self,
-        series: &dyn runs::RunLogSeries,
-        config: &runs::RunStoreConfig,
         document_id: &str,
         created_by: &str,
         initiated_by_user_id: Option<&str>,
         source_extension_id: Option<&str>,
         runtime_inputs: &Map<String, Value>,
     ) -> Result<String> {
-        runs::create_run(
-            self.s,
-            series,
-            config,
-            document_id,
-            created_by,
-            initiated_by_user_id,
-            source_extension_id,
-            runtime_inputs,
-        )
-        .await
+        runs::create_run(self.s, document_id, created_by, initiated_by_user_id, source_extension_id, runtime_inputs)
+            .await
     }
     /// Start a workflow document's run.
     pub async fn start(
         &self,
-        series: &dyn runs::RunLogSeries,
-        config: &runs::RunStoreConfig,
         document_id: &str,
         live_content: Option<String>,
         options: workflow_runs::StartWorkflowRunOptions,
     ) -> Result<workflow_runs::StartedWorkflowRun> {
-        workflow_runs::start_workflow_run(self.s, series, config, document_id, live_content, options).await
+        workflow_runs::start_workflow_run(self.s, document_id, live_content, options).await
     }
-    pub async fn cancel(&self, series: &dyn runs::RunLogSeries, config: &runs::RunStoreConfig, run_id: &str) {
-        runs::cancel_run(self.s, series, config, run_id).await
+    /// Ask an active run's executor to stop, or settle a run nothing executes.
+    pub async fn cancel(&self, run_id: &str) -> Result<()> {
+        runs::cancel_run(self.s, run_id).await
     }
     /// An active run as the executor sees it, synchronously; `None` once it settled.
     pub fn active(&self, run_id: &str) -> Option<runs::RunState> {
@@ -497,12 +483,8 @@ impl Runners<'_> {
         runners::list_space_runners(self.s).await
     }
     /// Returns the runner and its token, shown once.
-    pub async fn create(
-        &self,
-        key: &SecretsKey,
-        input: runners::NewSpaceRunner,
-    ) -> Result<(runners::SpaceRunner, String)> {
-        runners::create_space_runner(self.s, key, input).await
+    pub async fn create(&self, input: runners::NewSpaceRunner) -> Result<(runners::SpaceRunner, String)> {
+        runners::create_space_runner(self.s, input).await
     }
     pub async fn delete(&self, id: &str) -> Result<bool> {
         runners::delete_space_runner(self.s, id).await
@@ -657,18 +639,17 @@ impl Secrets<'_> {
         secrets::get_space_secret_metadata(self.s, name).await
     }
     /// The decrypted value.
-    pub async fn value(&self, key: &SecretsKey, name: &str) -> Result<Option<String>> {
-        secrets::get_space_secret_value(self.s, key, name).await
+    pub async fn value(&self, name: &str) -> Result<Option<String>> {
+        secrets::get_space_secret_value(self.s, name).await
     }
     pub async fn set(
         &self,
-        key: &SecretsKey,
         name: &str,
         value: &str,
         created_by: &str,
         description: Option<&str>,
     ) -> Result<secrets::SpaceSecretMetadata> {
-        secrets::upsert_space_secret(self.s, key, name, value, created_by, description).await
+        secrets::upsert_space_secret(self.s, name, value, created_by, description).await
     }
     pub async fn delete(&self, name: &str) -> Result<bool> {
         secrets::delete_space_secret(self.s, name).await
@@ -683,17 +664,15 @@ impl Extensions<'_> {
     pub async fn list(
         &self,
         include_disabled: bool,
-        extract: extensions::ManifestExtractor<'_>,
     ) -> Result<Vec<extensions::Extension>> {
-        extensions::list_extensions(self.s, include_disabled, extract).await
+        extensions::list_extensions(self.s, include_disabled).await
     }
     pub async fn get(
         &self,
         id: &str,
         include_disabled: bool,
-        extract: extensions::ManifestExtractor<'_>,
     ) -> Result<Option<extensions::Extension>> {
-        extensions::get_extension(self.s, id, include_disabled, extract).await
+        extensions::get_extension(self.s, id, include_disabled).await
     }
     pub async fn create(
         &self,
@@ -701,26 +680,23 @@ impl Extensions<'_> {
         package: &[u8],
         user_id: &str,
         options: &extensions::CreateExtensionOptions,
-        extract: extensions::ManifestExtractor<'_>,
     ) -> Result<extensions::Extension> {
-        extensions::create_extension(self.s, id, package, user_id, options, extract).await
+        extensions::create_extension(self.s, id, package, user_id, options).await
     }
     pub async fn update(
         &self,
         id: &str,
         package: &[u8],
         options: &extensions::CreateExtensionOptions,
-        extract: extensions::ManifestExtractor<'_>,
     ) -> Result<Option<extensions::Extension>> {
-        extensions::update_extension(self.s, id, package, options, extract).await
+        extensions::update_extension(self.s, id, package, options).await
     }
     pub async fn set_enabled(
         &self,
         id: &str,
         enabled: bool,
-        extract: extensions::ManifestExtractor<'_>,
     ) -> Result<Option<extensions::Extension>> {
-        extensions::set_extension_enabled(self.s, id, enabled, extract).await
+        extensions::set_extension_enabled(self.s, id, enabled).await
     }
     pub async fn delete(&self, id: &str) -> Result<bool> {
         extensions::delete_extension(self.s, id).await
