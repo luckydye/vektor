@@ -4,7 +4,9 @@ use std::time::{Duration, Instant};
 
 use crate::blob::{BlobStore, LocalBlobStore};
 use crate::db::migrate::ensure_space_schema;
-use crate::db::{ChangeSink, NoopSink, SharedState, SpaceState, SpaceStore};
+use crate::space::spaces::Space;
+use crate::db::{ChangeSink, Db, NoopSink, SharedState, SpaceState, SpaceStore};
+use crate::params;
 use crate::platform::config::Config;
 use crate::platform::deps::SpaceDeps;
 use crate::platform::job_cache_store::{DiskJobCacheStore, JobCacheStore};
@@ -106,6 +108,12 @@ pub fn configured_locator(config: &Config) -> Arc<dyn SpaceLocator> {
     }
 }
 
+pub enum SpaceInspection {
+    Empty,
+    Space(Space),
+    Foreign,
+}
+
 pub struct Platform {
     pub config: Arc<Config>,
     pub blobs: Arc<dyn BlobStore>,
@@ -167,6 +175,84 @@ impl Platform {
             .await?
             .ok_or_else(|| Error::NotFound(format!("Space database not found: {space_id}")))?;
         self.open_at(space_id, &location).await
+    }
+
+    /// Drop every object in a space database, releasing its storage.
+    pub async fn wipe_space_at(&self, location: &SpaceLocation) -> Result<()> {
+        let source = location.open().await?;
+        let db = Db::pool(source);
+        db.execute("PRAGMA foreign_keys = OFF", params![]).await?;
+        let objects: Vec<(String, String)> = db
+            .query_all(
+                "SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND type IN ('table', 'view')",
+                params![],
+                |r| Ok((r.string(0)?, r.string(1)?)),
+            )
+            .await?;
+        for (kind, name) in objects {
+            let quoted = format!("\"{}\"", name.replace('"', "\"\""));
+            let sql = if kind == "view" {
+                format!("DROP VIEW IF EXISTS {quoted}")
+            } else {
+                format!("DROP TABLE IF EXISTS {quoted}")
+            };
+            db.execute(&sql, params![]).await?;
+        }
+        let _ = db.execute("VACUUM", params![]).await;
+        Ok(())
+    }
+
+    /// Read a space's metadata without creating or migrating the database.
+    pub async fn inspect_space_at(&self, location: &SpaceLocation) -> Result<SpaceInspection> {
+        let source = location.open().await?;
+        let db = Db::pool(source);
+        let tables: Vec<String> = db
+            .query_all(
+                "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+                params![],
+                |r| r.string(0),
+            )
+            .await?;
+        if tables.is_empty() {
+            return Ok(SpaceInspection::Empty);
+        }
+        if !tables.iter().any(|table| table == "space_metadata") {
+            return Ok(SpaceInspection::Foreign);
+        }
+        let row = db
+            .query_opt(
+                "SELECT id, name, slug, created_by, created_at, updated_at FROM space_metadata LIMIT 1",
+                params![],
+                |r| {
+                    Ok((
+                        r.string(0)?,
+                        r.string(1)?,
+                        r.string(2)?,
+                        r.string(3)?,
+                        r.i64(4)?,
+                        r.i64(5)?,
+                    ))
+                },
+            )
+            .await?;
+        Ok(match row {
+            Some((id, name, slug, created_by, created_at, updated_at)) => {
+                SpaceInspection::Space(Space {
+                    id,
+                    name,
+                    slug,
+                    created_by,
+                    preferences: Default::default(),
+                    created_at,
+                    updated_at,
+                    user_role: None,
+                    member_count: None,
+                    admin_access: None,
+                    user_preferences: None,
+                })
+            }
+            None => SpaceInspection::Foreign,
+        })
     }
 
     pub async fn open_space_at(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceStore> {

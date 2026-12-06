@@ -56,7 +56,9 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 filters: filters(args)?,
                 parent_id: args.opt_string("parentId"),
                 strict: args.bool("strict"),
-                query_embedding: match args.get("queryEmbedding") {
+                // `Args::get` treats null as absent, but a null embedding is
+                // how a caller asks for a keyword-only search.
+                query_embedding: match args.0.get("queryEmbedding") {
                     Some(Value::Array(_)) => Some(args.opt_json("queryEmbedding")?),
                     Some(Value::Null) => Some(None),
                     _ => None,
@@ -79,10 +81,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         }
         "search.readDocumentType" => {
             match search_documents::read_document_type(space.store(), args.str("id")?).await? {
-                Some(document_type) => match document_type {
-                    Some(value) => Value::String(value),
-                    None => Value::Null,
-                },
+                Some(document_type) => serde_json::json!({ "type": document_type }),
                 None => Value::Null,
             }
         }

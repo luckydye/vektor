@@ -11,11 +11,11 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { resolveLocalSpaceSlugCollision } from "#db/auth/spaceIndex.ts";
 import { closeDatabase, createDatabase } from "#platform/bun/database.ts";
-import { initSpaceDbSchema, prepareAuthDb } from "#db/client/init.ts";
+import { prepareAuthDb } from "#db/client/init.ts";
 import { one } from "#db/client/query.ts";
 import { generateCreateTableSQL } from "#db/client/schemaUtils.ts";
 import { account, spaceIndex, user } from "#db/schema/auth.ts";
-import { revision, spaceMetadata, workflowSchedule } from "#db/schema/space.ts";
+import { revision, workflowSchedule } from "#db/schema/space.ts";
 import { platform } from "./helpers/platform.ts";
 
 let authDb: ReturnType<typeof createDatabase>;
@@ -110,9 +110,7 @@ describe("active space slug uniqueness", () => {
 
   it("renames a discovered local space when its slug is already active", async () => {
     const database = createDatabase("file::memory:");
-    const localSpace = createDatabase("file::memory:");
     await prepareAuthDb(database);
-    await initSpaceDbSchema(platform, localSpace, { local: false });
 
     const now = new Date();
     await database.insert(spaceIndex).values([
@@ -127,18 +125,18 @@ describe("active space slug uniqueness", () => {
       createdAt: now,
       updatedAt: now,
     };
-    await localSpace.insert(spaceMetadata).values(metadata);
+    const renamed: string[] = [];
 
     const resolved = await resolveLocalSpaceSlugCollision(
       database,
-      localSpace,
       metadata,
+      async (slug) => {
+        renamed.push(slug);
+      },
     );
-    const stored = await one(localSpace.select().from(spaceMetadata));
 
     expect(resolved.slug).toBe("demo-3");
-    expect(stored?.slug).toBe("demo-3");
+    expect(renamed).toEqual(["demo-3"]);
     closeDatabase(database);
-    closeDatabase(localSpace);
   });
 });

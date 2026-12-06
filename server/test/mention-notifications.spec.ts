@@ -10,11 +10,8 @@
  * an in-memory one would live only inside the child.
  */
 
-import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { many } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
-import { emailNotificationOutbox } from "#db/schema/space.ts";
+import { invoke } from "#core/client.ts";
 import { deleteSpace } from "#db/space/spaces.ts";
 import {
   createSessionApiRequest,
@@ -47,17 +44,7 @@ interface OutboxRow {
 }
 
 async function outbox(): Promise<OutboxRow[]> {
-  const store = await openSpaceStore(platform, spaceId);
-  return many(
-    store.db
-      .select({
-        kind: emailNotificationOutbox.kind,
-        sourceId: emailNotificationOutbox.sourceId,
-        recipientUserId: emailNotificationOutbox.recipientUserId,
-      })
-      .from(emailNotificationOutbox)
-      .where(eq(emailNotificationOutbox.documentId, documentId)),
-  );
+  return invoke<OutboxRow[]>(spaceId, "email.outboxForDocument", { documentId });
 }
 
 function kindsFor(rows: OutboxRow[], recipient: TestUserSession): string[] {

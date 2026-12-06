@@ -9,8 +9,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import { isEmailMuted, setEmailMuted } from "#db/space/emailNotificationPreferences.ts";
+import { isEmailMuted } from "#db/space/emailNotificationPreferences.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /**
@@ -86,6 +87,10 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
 
     const store = await openSpaceStore(context.var.platform, spaceId);
-    await setEmailMuted(store, user.id, body.muted, documentId);
+    await invoke(store, "email.setMuted", {
+      userId: user.id,
+      muted: body.muted,
+      documentId,
+    });
     return jsonResponse({ muted: body.muted });
   }, "Failed to update notification preference");

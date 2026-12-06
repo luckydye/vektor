@@ -100,12 +100,12 @@ describe("resolveSpaceLocation", () => {
     expect(resolved.localFile).toBe(true);
   });
 
-  it("reads an in-memory location as a private database", () => {
+  it("reads an in-memory location as a process-private temporary file", () => {
     const resolved = resolveSpaceLocation("memory:space_1");
-    expect(resolved.url).toBe("file::memory:");
-    expect(resolved.filePath).toBeNull();
-    // Not a durable file, so it gets none of the file pragmas.
-    expect(resolved.localFile).toBe(false);
+    expect(resolved.url.startsWith("file:")).toBe(true);
+    expect(resolved.filePath?.endsWith("/space_1.db")).toBe(true);
+    // A file the process owns, so it gets the file pragmas.
+    expect(resolved.localFile).toBe(true);
   });
 
   it("passes a remote location through untouched", () => {

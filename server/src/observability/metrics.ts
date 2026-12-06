@@ -8,6 +8,7 @@
  */
 
 import { eq, sql } from "drizzle-orm";
+import { corePlatform } from "#core/client.ts";
 import { getAuthDb } from "#db/client/connection.ts";
 import { one } from "#db/client/query.ts";
 import { spaceIndex, user } from "#db/schema/auth.ts";
@@ -339,7 +340,7 @@ async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
       name: "vektor_space_databases_open",
       help: "Space database connections held open. Each local one owns worker threads.",
       type: "gauge",
-      value: platform.state.spaceDbs.size,
+      value: (await corePlatform()).openSpaceCount(),
     },
     {
       name: "vektor_job_queue_active",

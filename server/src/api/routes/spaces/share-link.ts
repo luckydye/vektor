@@ -8,8 +8,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import { getShareLink, revokeShareLink } from "#db/space/shareLinks.ts";
+import { getShareLink } from "#db/space/shareLinks.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /**
@@ -37,6 +38,11 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw notFoundResponse("Share link");
     }
 
-    await revokeShareLink(store, link, user.id);
+    await invoke(
+      store,
+      "access.revokeShareLink",
+      { linkId: link.id },
+      { userId: user.id },
+    );
     return successResponse({ message: "Share link revoked" });
   }, "Failed to revoke share link");

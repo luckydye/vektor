@@ -1,4 +1,3 @@
-import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { principalOf, type ResolvedIdentity, resolveIdentity } from "#acl/identity.ts";
 import {
   AclKind,
@@ -17,11 +16,9 @@ import {
   weakerPermission,
 } from "#acl/permissions.ts";
 import { isNoAuthMode, LOCAL_USER_ID } from "#config";
-import { many, one } from "#db/client/query.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import { acl, category, document, property } from "#db/schema/space.ts";
+import { type CoreActor, invoke } from "#core/client.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { createAuditLog } from "#db/space/auditLogs.ts";
-import { parseStoredPropertyValue, propertyValueToText } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
@@ -53,16 +50,55 @@ type AclRow = {
   kind?: string | null;
 };
 
-/** An `acl` row as every caller outside the store sees it. */
-function toAclEntry(row: AclRow): AclEntry {
+/** An `acl` row as the core serialises it: timestamps are Unix seconds. */
+type CoreAclRow = {
+  resourceType: string;
+  resourceId: string;
+  userId: string | null;
+  groupId: string | null;
+  permission: string;
+  createdAt: number;
+  updatedAt: number;
+  kind?: string | null;
+  createdBy?: string | null;
+};
+
+/** An `acl` entry as the core serialises it: timestamps are Unix seconds. */
+export type CoreAclEntry = {
+  resourceType: string;
+  resourceId: string;
+  userId?: string;
+  groupId?: string;
+  permission: string;
+  createdAt: number;
+  updatedAt: number;
+  kind?: string | null;
+};
+
+/** The actor a core write is attributed to in the audit trail. */
+function actorOf(userId?: string): CoreActor | undefined {
+  return userId ? { userId } : undefined;
+}
+
+function fromCoreRow(row: CoreAclRow): AclRow {
+  return {
+    ...row,
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
+    kind: row.kind ?? null,
+  };
+}
+
+/** Revive an entry the core returned, whose dates are Unix seconds. */
+export function aclEntryFromCore(row: CoreAclEntry): AclEntry {
   return {
     resourceType: row.resourceType,
     resourceId: row.resourceId,
     userId: row.userId || undefined,
     groupId: row.groupId || undefined,
     permission: row.permission,
-    createdAt: new Date(row.createdAt),
-    updatedAt: new Date(row.updatedAt),
+    createdAt: new Date(row.createdAt * 1000),
+    updatedAt: new Date(row.updatedAt * 1000),
     kind: row.kind ?? null,
   };
 }
@@ -165,73 +201,15 @@ export async function grantPermission(
     throw new Error("Invalid group name");
   }
 
-  const { db, spaceId } = store;
-  const now = new Date();
-
-  // Check if permission already exists
-  const conditions = [eq(acl.resourceType, resourceType), eq(acl.resourceId, resourceId)];
-
-  if (userId) {
-    conditions.push(eq(acl.userId, userId));
-    conditions.push(isNull(acl.groupId));
-  } else if (groupId) {
-    conditions.push(isNull(acl.userId));
-    conditions.push(eq(acl.groupId, groupId));
-  }
-
-  const existing = await one(
-    db
-      .select()
-      .from(acl)
-      .where(and(...conditions)),
+  const entry = await invoke<CoreAclEntry>(
+    store,
+    "acl.grant",
+    { resourceType, resourceId, userId, groupId, permission, targetName },
+    actorOf(actorUserId),
   );
 
-  if (existing) {
-    // Update existing permission
-    await db
-      .update(acl)
-      .set({ permission, updatedAt: now })
-      .where(and(...conditions));
-  } else {
-    // Insert new permission
-    await db.insert(acl).values({
-      resourceType,
-      resourceId,
-      userId: userId || null,
-      groupId: groupId || null,
-      permission,
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
-
   forgetPermissions();
-
-  // Re-granting the same permission is a no-op; only log real changes.
-  if (existing?.permission !== permission) {
-    await logAclChange(store, spaceId, {
-      event: "acl_grant",
-      kind: existing?.kind,
-      resourceType,
-      resourceId,
-      userId,
-      groupId,
-      permission,
-      previousPermission: existing?.permission,
-      actorUserId,
-      targetName,
-    });
-  }
-
-  return {
-    resourceType,
-    resourceId,
-    userId,
-    groupId,
-    permission,
-    createdAt: now,
-    updatedAt: now,
-  };
+  return aclEntryFromCore(entry);
 }
 
 /**
@@ -244,29 +222,15 @@ export async function revokeAllUserGrants(
   actorUserId?: string,
   targetName?: string,
 ): Promise<AclEntry[]> {
-  const { db, spaceId } = store;
-  const conditions = [eq(acl.userId, userId), isNull(acl.groupId), isNull(acl.kind)];
+  const removed = await invoke<CoreAclEntry[]>(
+    store,
+    "acl.revokeAllUserGrants",
+    { userId, targetName },
+    actorOf(actorUserId),
+  );
 
-  const removed = await many(db.select().from(acl).where(and(...conditions)));
-  if (removed.length === 0) return [];
-
-  await db.delete(acl).where(and(...conditions));
   forgetPermissions();
-
-  for (const entry of removed) {
-    await logAclChange(store, spaceId, {
-      event: "acl_revoke",
-      kind: entry.kind,
-      resourceType: entry.resourceType as ResourceType,
-      resourceId: entry.resourceId,
-      userId: entry.userId ?? undefined,
-      previousPermission: entry.permission,
-      actorUserId,
-      targetName,
-    });
-  }
-
-  return removed.map(toAclEntry);
+  return removed.map(aclEntryFromCore);
 }
 
 /** An empty `grantee` revokes every grant on the resource. */
@@ -278,55 +242,16 @@ export async function revokePermission(
   actorUserId?: string,
 ): Promise<boolean> {
   const { userId, groupId, targetName } = grantee;
-  const { db, spaceId } = store;
 
-  const conditions = [eq(acl.resourceType, resourceType), eq(acl.resourceId, resourceId)];
-
-  if (userId) {
-    conditions.push(eq(acl.userId, userId));
-  }
-  if (groupId) {
-    conditions.push(eq(acl.groupId, groupId));
-  }
-
-  // Read first so the audit entry can record what was actually removed, and
-  // so revoking a permission that does not exist does not log anything.
-  const removed = await many(
-    db
-      .select()
-      .from(acl)
-      .where(and(...conditions)),
+  await invoke(
+    store,
+    "acl.revoke",
+    { resourceType, resourceId, userId, groupId, targetName },
+    actorOf(actorUserId),
   );
 
-  await db.delete(acl).where(and(...conditions));
   forgetPermissions();
-
-  for (const entry of removed) {
-    await logAclChange(store, spaceId, {
-      event: "acl_revoke",
-      kind: entry.kind,
-      resourceType,
-      resourceId,
-      userId: entry.userId ?? undefined,
-      groupId: entry.groupId ?? undefined,
-      previousPermission: entry.permission,
-      actorUserId,
-      targetName,
-    });
-  }
-
   return true;
-}
-
-/**
- * A revoked or expired grant keeps its row but stops authorizing; every read of
- * `acl` carries this. A function, so `now` is the request's and not the boot's.
- */
-function live() {
-  return and(
-    isNull(acl.revokedAt),
-    or(isNull(acl.expiresAt), gt(acl.expiresAt, new Date())),
-  );
 }
 
 /**
@@ -349,16 +274,12 @@ async function tokenIssuer(
   // decision a person makes.
   if (!principalId.startsWith("token_")) return null;
 
-  const { db } = await openSpaceStore(platform, spaceId);
-  const row = await one(
-    db
-      .select({ createdBy: acl.createdBy })
-      .from(acl)
-      .where(and(eq(acl.userId, principalId), eq(acl.kind, AclKind.TOKEN))),
-  );
+  const createdBy = await invoke<string | null>(spaceId, "acl.tokenIssuerId", {
+    principalId,
+  });
 
-  if (!row?.createdBy) return null;
-  return await resolveIdentity(platform, row.createdBy);
+  if (!createdBy) return null;
+  return await resolveIdentity(platform, createdBy);
 }
 
 /**
@@ -489,7 +410,15 @@ export function getPermission(
   // for the request rather than paying a remote round trip again.
   return requestScope.memoize(
     permissionKey(spaceId, resourceType, resourceId, userId, effectiveGroups),
-    () => readPermission(platform, spaceId, resourceType, resourceId, userId, effectiveGroups),
+    () =>
+      readPermission(
+        platform,
+        spaceId,
+        resourceType,
+        resourceId,
+        userId,
+        effectiveGroups,
+      ),
   );
 }
 
@@ -501,29 +430,17 @@ async function readPermission(
   userId: string,
   effectiveGroups: string[],
 ): Promise<AclEntry | null> {
-  const { db } = await openSpaceStore(platform, spaceId);
-
   // One read for both the user's own grant and the grants held by the groups
-  // they are in: two queries halve nothing when they share a connection.
-  const rows = await many(
-    db
-      .select()
-      .from(acl)
-      .where(
-        and(
-          eq(acl.resourceType, resourceType),
-          eq(acl.resourceId, resourceId),
-          or(
-            and(eq(acl.userId, userId), isNull(acl.groupId)),
-            and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
-          ),
-          live(),
-        ),
-      ),
-  );
+  // they are in.
+  const rows = await invoke<CoreAclRow[]>(spaceId, "acl.listLiveGrantsOn", {
+    resourceType,
+    resourceId,
+    userId,
+    groups: effectiveGroups,
+  });
 
   return bestAclEntry(
-    await capRowsToIssuer(platform, spaceId, resourceType, rows as AclRow[]),
+    await capRowsToIssuer(platform, spaceId, resourceType, rows.map(fromCoreRow)),
   );
 }
 
@@ -553,29 +470,18 @@ async function getBestPermissionForResourceIds(
 ): Promise<AclEntry | null> {
   if (resourceIds.length === 0) return null;
 
-  const { db } = await openSpaceStore(platform, spaceId);
   const effectiveGroups =
     userGroups && userGroups.length > 0 ? userGroups : [PUBLIC_GROUP];
 
-  const rows = await many(
-    db
-      .select()
-      .from(acl)
-      .where(
-        and(
-          eq(acl.resourceType, resourceType),
-          inArray(acl.resourceId, resourceIds),
-          or(
-            and(eq(acl.userId, userId), isNull(acl.groupId)),
-            and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
-          ),
-          live(),
-        ),
-      ),
-  );
+  const rows = await invoke<CoreAclRow[]>(spaceId, "acl.listLiveGrants", {
+    resourceType,
+    resourceIds,
+    userId,
+    groups: effectiveGroups,
+  });
 
   return bestAclEntry(
-    await capRowsToIssuer(platform, spaceId, resourceType, rows as AclRow[]),
+    await capRowsToIssuer(platform, spaceId, resourceType, rows.map(fromCoreRow)),
   );
 }
 
@@ -598,22 +504,7 @@ async function getDocumentAncestorIds(
   spaceId: string,
   documentId: string,
 ): Promise<string[]> {
-  const { db } = await openSpaceStore(platform, spaceId);
-  const rows = await many<{ id: string }>(
-    db,
-    sql`
-      WITH RECURSIVE ancestor(id, parent_id) AS (
-        SELECT ${document.id}, ${document.parentId}
-          FROM ${document} WHERE ${eq(document.id, documentId)}
-        UNION
-        SELECT d.id, d.parent_id
-          FROM ${document} d JOIN ancestor a ON d.id = a.parent_id
-      )
-      SELECT id FROM ancestor WHERE id <> ${documentId}
-    `,
-  );
-
-  return rows.map((row) => row.id);
+  return await invoke<string[]>(spaceId, "acl.documentAncestorIds", { documentId });
 }
 
 /**
@@ -632,24 +523,9 @@ async function getDocumentDescendantIds(
   const descendants = new Set(rootIds);
   if (rootIds.length === 0) return descendants;
 
-  const { db } = await openSpaceStore(platform, spaceId);
-  const roots = sql.join(
-    rootIds.map((id) => sql`${id}`),
-    sql`, `,
-  );
-  const rows = await many<{ id: string }>(
-    db,
-    sql`
-      WITH RECURSIVE descendant(id) AS (
-        SELECT ${document.id} FROM ${document} WHERE ${document.id} IN (${roots})
-        UNION
-        SELECT d.id FROM ${document} d JOIN descendant ON d.parent_id = descendant.id
-      )
-      SELECT id FROM descendant
-    `,
-  );
+  const rows = await invoke<string[]>(spaceId, "acl.documentDescendantIds", { rootIds });
 
-  for (const row of rows) descendants.add(row.id);
+  for (const id of rows) descendants.add(id);
   return descendants;
 }
 
@@ -663,32 +539,9 @@ async function getCategoryIdsForDocumentIds(
   spaceId: string,
   documentIds: string[],
 ): Promise<string[]> {
-  const { db } = await openSpaceStore(platform, spaceId);
-  const rows = await many(
-    db
-      .selectDistinct({ id: category.id })
-      .from(property)
-      .innerJoin(category, eq(category.slug, property.value))
-      .where(
-        and(
-          inArray(property.documentId, documentIds),
-          inArray(property.key, ["category", "collection"]),
-        ),
-      ),
-  );
-
-  return rows.map((row) => row.id);
-}
-
-async function getDocumentCategoryResourceIds(
-  platform: Platform,
-  spaceId: string,
-  documentId: string,
-): Promise<string[]> {
-  return await getCategoryIdsForDocumentIds(platform, spaceId, [
-    documentId,
-    ...(await getDocumentAncestorIds(platform, spaceId, documentId)),
-  ]);
+  return await invoke<string[]>(spaceId, "acl.categoryIdsForDocumentIds", {
+    documentIds,
+  });
 }
 
 async function getDocumentIdsForCategoryRoots(
@@ -696,34 +549,13 @@ async function getDocumentIdsForCategoryRoots(
   spaceId: string,
   categoryIds: string[],
 ): Promise<Set<string>> {
-  const { db } = await openSpaceStore(platform, spaceId);
   const ids = new Set<string>();
   if (categoryIds.length === 0) return ids;
 
-  const categories = await many(
-    db
-      .select({ slug: category.slug })
-      .from(category)
-      .where(inArray(category.id, categoryIds)),
-  );
-  const slugs = categories.map((row) => row.slug);
-  if (slugs.length === 0) return ids;
-
-  const directRows = await many(
-    db
-      .select({ documentId: property.documentId })
-      .from(property)
-      .where(
-        and(
-          inArray(property.key, ["category", "collection"]),
-          inArray(property.value, slugs),
-        ),
-      ),
-  );
-
-  const rootIds = directRows.map((row) => row.documentId);
-  const descendantIds = await getDocumentDescendantIds(platform, spaceId, rootIds);
-  for (const id of descendantIds) ids.add(id);
+  const documentIds = await invoke<string[]>(spaceId, "acl.documentIdsForCategoryRoots", {
+    categoryIds,
+  });
+  for (const id of documentIds) ids.add(id);
   return ids;
 }
 
@@ -732,16 +564,12 @@ export async function listPermissions(
   resourceType: ResourceType,
   resourceId: string,
 ): Promise<AclEntry[]> {
-  const { db } = store;
+  const results = await invoke<CoreAclEntry[]>(store, "access.list", {
+    resourceType,
+    resourceId,
+  });
 
-  const results = await many(
-    db
-      .select()
-      .from(acl)
-      .where(and(eq(acl.resourceType, resourceType), eq(acl.resourceId, resourceId))),
-  );
-
-  return results.map(toAclEntry);
+  return results.map(aclEntryFromCore);
 }
 
 /** One grant that reaches a document, and how it gets there. */
@@ -779,156 +607,37 @@ export async function listDocumentAccess(
   spaceId: string,
   documentId: string,
 ): Promise<DocumentAccessEntry[]> {
-  const { db } = await openSpaceStore(platform, spaceId);
-
-  const treeIds = [
+  const results = await invoke<CoreDocumentAccessEntry[]>(spaceId, "access.document", {
     documentId,
-    ...(await getDocumentAncestorIds(platform, spaceId, documentId)),
-  ];
-  const categoryIds = await getDocumentCategoryResourceIds(platform, spaceId, documentId);
-
-  const scopes = [
-    and(eq(acl.resourceType, ResourceType.DOCUMENT), eq(acl.resourceId, documentId)),
-    and(
-      eq(acl.resourceType, ResourceType.DOCUMENT_TREE),
-      inArray(acl.resourceId, treeIds),
-    ),
-    and(eq(acl.resourceType, ResourceType.SPACE), eq(acl.resourceId, spaceId)),
-  ];
-  if (categoryIds.length > 0) {
-    scopes.push(
-      and(
-        eq(acl.resourceType, ResourceType.CATEGORY),
-        inArray(acl.resourceId, categoryIds),
-      ),
-    );
-  }
-
-  const rows = await many(
-    db
-      .select()
-      .from(acl)
-      .where(or(...scopes)),
-  );
-
-  const labels = await getAclResourceLabels(platform, spaceId, rows);
-
-  const grantees = new Map<
-    string,
-    { userId?: string; groupId?: string; grants: DocumentAccessGrant[] }
-  >();
-  for (const row of rows) {
-    // People and groups holding a role, and nothing else. A token or share link
-    // sits in this table under its own id and would read as a person, and a
-    // feature — or the legacy "extensions" pseudo-permission — is not a level of
-    // access to report as one.
-    if (row.kind || !isPermission(row.permission)) continue;
-
-    const grantee = row.userId
-      ? { key: `user:${row.userId}`, userId: row.userId }
-      : row.groupId
-        ? { key: `group:${row.groupId}`, groupId: row.groupId }
-        : undefined;
-    if (!grantee) continue;
-
-    const existing = grantees.get(grantee.key) ?? { ...grantee, grants: [] };
-    existing.grants.push({
-      resourceType: row.resourceType,
-      resourceId: row.resourceId,
-      inherited: row.resourceId !== documentId,
-      resourceLabel: labels.get(`${row.resourceType}:${row.resourceId}`),
-      permission: row.permission,
-      createdAt: new Date(row.createdAt),
-    });
-    grantees.set(grantee.key, existing);
-  }
-
-  return [...grantees.values()].map(({ userId, groupId, grants }) => {
-    // Mirrors hasPermission: the strongest grant wins, space role included, so
-    // a narrower grant never reads as a downgrade of it.
-    const via = strongestGrant(grants, (grant) => grant.permission) ?? grants[0];
-    return { userId, groupId, permission: via.permission, via, grants };
   });
+
+  return results.map((entry) => ({
+    ...entry,
+    via: fromCoreGrant(entry.via),
+    grants: entry.grants.map(fromCoreGrant),
+  }));
 }
 
-/** Page titles and category names for the resources these grants sit on. */
-async function getAclResourceLabels(
-  platform: Platform,
-  spaceId: string,
-  rows: Array<{ resourceType: string; resourceId: string }>,
-): Promise<Map<string, string>> {
-  const { db } = await openSpaceStore(platform, spaceId);
-  const labels = new Map<string, string>();
+/** A grant as the core serialises it: its timestamp is Unix seconds. */
+type CoreDocumentAccessGrant = Omit<DocumentAccessGrant, "createdAt"> & {
+  createdAt: number;
+};
 
-  const documentIds = [
-    ...new Set(
-      rows
-        .filter(
-          (row) =>
-            row.resourceType === ResourceType.DOCUMENT ||
-            row.resourceType === ResourceType.DOCUMENT_TREE,
-        )
-        .map((row) => row.resourceId),
-    ),
-  ];
-  const categoryIds = [
-    ...new Set(
-      rows
-        .filter((row) => row.resourceType === ResourceType.CATEGORY)
-        .map((row) => row.resourceId),
-    ),
-  ];
+/** An access entry as the core serialises it. */
+type CoreDocumentAccessEntry = Omit<DocumentAccessEntry, "via" | "grants"> & {
+  via: CoreDocumentAccessGrant;
+  grants: CoreDocumentAccessGrant[];
+};
 
-  if (documentIds.length > 0) {
-    const titles = await many(
-      db
-        .select({ documentId: property.documentId, value: property.value })
-        .from(property)
-        .where(and(inArray(property.documentId, documentIds), eq(property.key, "title"))),
-    );
-    const slugs = await many(
-      db
-        .select({ id: document.id, slug: document.slug })
-        .from(document)
-        .where(inArray(document.id, documentIds)),
-    );
-
-    const titleById = new Map(
-      titles.map((row) => [
-        row.documentId,
-        propertyValueToText(parseStoredPropertyValue(row.value)),
-      ]),
-    );
-    for (const row of slugs) {
-      const label = titleById.get(row.id) || row.slug;
-      labels.set(`${ResourceType.DOCUMENT}:${row.id}`, label);
-      labels.set(`${ResourceType.DOCUMENT_TREE}:${row.id}`, label);
-    }
-  }
-
-  if (categoryIds.length > 0) {
-    const categories = await many(
-      db
-        .select({ id: category.id, name: category.name })
-        .from(category)
-        .where(inArray(category.id, categoryIds)),
-    );
-    for (const row of categories) {
-      labels.set(`${ResourceType.CATEGORY}:${row.id}`, row.name);
-    }
-  }
-
-  return labels;
+function fromCoreGrant(grant: CoreDocumentAccessGrant): DocumentAccessGrant {
+  return { ...grant, createdAt: new Date(grant.createdAt * 1000) };
 }
 
 /** List every role grant in a space, including resource-scoped grants. */
 export async function listAllRolePermissions(store: SpaceStore): Promise<AclEntry[]> {
-  const { db } = store;
-  const results = await many(db.select().from(acl));
+  const results = await invoke<CoreAclEntry[]>(store, "acl.listAllRolePermissions");
 
-  return results
-    .filter((row) => row.resourceType !== ResourceType.FEATURE)
-    .map(toAclEntry);
+  return results.map(aclEntryFromCore);
 }
 
 export async function listUserPermissions(
@@ -938,38 +647,13 @@ export async function listUserPermissions(
   userGroups?: string[],
   resourceType?: ResourceType,
 ): Promise<AclEntry[]> {
-  const { db } = await openSpaceStore(platform, spaceId);
+  const results = await invoke<CoreAclEntry[]>(spaceId, "acl.listUserPermissions", {
+    userId,
+    groups: userGroups ?? [],
+    resourceType,
+  });
 
-  const conditions = [eq(acl.userId, userId)];
-  if (resourceType) {
-    conditions.push(eq(acl.resourceType, resourceType));
-  }
-
-  const results = await many(
-    db
-      .select()
-      .from(acl)
-      .where(and(...conditions)),
-  );
-
-  // Also get group-based permissions
-  if (userGroups && userGroups.length > 0) {
-    const groupConditions = [isNull(acl.userId), inArray(acl.groupId, userGroups)];
-    if (resourceType) {
-      groupConditions.push(eq(acl.resourceType, resourceType));
-    }
-
-    const groupResults = await many(
-      db
-        .select()
-        .from(acl)
-        .where(and(...groupConditions)),
-    );
-
-    results.push(...groupResults);
-  }
-
-  return results.map(toAclEntry);
+  return results.map(aclEntryFromCore);
 }
 
 /**
@@ -984,25 +668,10 @@ export async function hasAnyResourceScopedAccess(
   userId: string,
   userGroups?: string[],
 ): Promise<boolean> {
-  const { db } = await openSpaceStore(platform, spaceId);
-
-  const resourceTypeCondition = inArray(acl.resourceType, [
-    ResourceType.DOCUMENT,
-    ResourceType.DOCUMENT_TREE,
-    ResourceType.CATEGORY,
-  ]);
-
-  const granteeConditions = [eq(acl.userId, userId)];
-  if (userGroups && userGroups.length > 0) {
-    granteeConditions.push(and(isNull(acl.userId), inArray(acl.groupId, userGroups))!);
-  }
-
-  const row = await one(
-    db
-      .select({ resourceType: acl.resourceType, resourceId: acl.resourceId })
-      .from(acl)
-      .where(and(resourceTypeCondition, live(), or(...granteeConditions)))
-      .limit(1),
+  const row = await invoke<{ resourceType: string; resourceId: string } | null>(
+    spaceId,
+    "acl.findResourceScopedGrant",
+    { userId, groups: userGroups ?? [] },
   );
 
   if (!row) return false;
@@ -1048,14 +717,7 @@ export function getDocumentPermission(
       .slice()
       .sort()
       .join("\0")}`,
-    () =>
-      readDocumentPermission(
-        platform,
-        spaceId,
-        documentId,
-        userId,
-        effectiveGroups,
-      ),
+    () => readDocumentPermission(platform, spaceId, documentId, userId, effectiveGroups),
   );
 }
 
@@ -1102,14 +764,7 @@ async function readDocumentPermission(
           userGroups,
         ),
       ),
-      getPermission(
-        platform,
-        spaceId,
-        ResourceType.SPACE,
-        spaceId,
-        userId,
-        userGroups,
-      ),
+      getPermission(platform, spaceId, ResourceType.SPACE, spaceId, userId, userGroups),
     ]);
 
   return bestAclEntry(
@@ -1250,47 +905,21 @@ export async function hasFeature(
     return false;
   }
 
-  const { db } = await openSpaceStore(platform, spaceId);
+  const grants = await invoke<{
+    user: CoreAclRow | null;
+    group: CoreAclRow | null;
+  }>(spaceId, "acl.listLiveFeatureGrants", {
+    feature,
+    userId,
+    groups: identity.groups,
+  });
 
-  // Check for explicit feature ACL entry (user-specific)
-  const userEntry = await one(
-    db
-      .select()
-      .from(acl)
-      .where(
-        and(
-          eq(acl.resourceType, ResourceType.FEATURE),
-          eq(acl.resourceId, feature),
-          eq(acl.userId, userId),
-          isNull(acl.groupId),
-          live(),
-        ),
-      ),
-  );
-
-  if (userEntry) {
-    return userEntry.permission !== "denied";
+  if (grants.user) {
+    return grants.user.permission !== "denied";
   }
 
-  // Check for explicit feature ACL entry (group-based)
-  const effectiveGroups = identity.groups.length > 0 ? identity.groups : [PUBLIC_GROUP];
-  const groupEntry = await one(
-    db
-      .select()
-      .from(acl)
-      .where(
-        and(
-          eq(acl.resourceType, ResourceType.FEATURE),
-          eq(acl.resourceId, feature),
-          isNull(acl.userId),
-          inArray(acl.groupId, effectiveGroups),
-          live(),
-        ),
-      ),
-  );
-
-  if (groupEntry) {
-    return groupEntry.permission !== "denied";
+  if (grants.group) {
+    return grants.group.permission !== "denied";
   }
 
   // Fall back to defaults based on permission level
@@ -1324,15 +953,14 @@ export async function grantFeature(
   grantee: AclGrantee,
   actorUserId?: string,
 ): Promise<AclEntry> {
-  const store = await openSpaceStore(platform, spaceId);
-  return grantPermission(
-    store,
-    ResourceType.FEATURE,
-    feature,
-    grantee,
-    Permission.VIEWER,
-    actorUserId,
+  const entry = await invoke<CoreAclEntry>(
+    spaceId,
+    "acl.grantFeature",
+    { feature, ...grantee },
+    actorOf(actorUserId),
   );
+  forgetPermissions();
+  return aclEntryFromCore(entry);
 }
 
 /**
@@ -1349,15 +977,14 @@ export async function denyFeature(
   grantee: AclGrantee,
   actorUserId?: string,
 ): Promise<AclEntry> {
-  const store = await openSpaceStore(platform, spaceId);
-  return grantPermission(
-    store,
-    ResourceType.FEATURE,
-    feature,
-    grantee,
-    "denied",
-    actorUserId,
+  const entry = await invoke<CoreAclEntry>(
+    spaceId,
+    "acl.denyFeature",
+    { feature, ...grantee },
+    actorOf(actorUserId),
   );
+  forgetPermissions();
+  return aclEntryFromCore(entry);
 }
 
 /**
@@ -1373,21 +1000,33 @@ export async function revokeFeature(
   grantee: AclGrantee,
   actorUserId?: string,
 ): Promise<boolean> {
-  const store = await openSpaceStore(platform, spaceId);
-  return revokePermission(store, ResourceType.FEATURE, feature, grantee, actorUserId);
+  const revoked = await invoke<boolean>(
+    spaceId,
+    "acl.revokeFeature",
+    { feature, ...grantee },
+    actorOf(actorUserId),
+  );
+  forgetPermissions();
+  return revoked;
 }
 
 /**
  * List all feature permissions for a space.
  */
 export async function listFeaturePermissions(store: SpaceStore): Promise<AclEntry[]> {
-  const { db } = store;
+  const results = await invoke<CoreAclEntry[]>(store, "acl.listFeaturePermissions");
 
-  const results = await many(
-    db.select().from(acl).where(eq(acl.resourceType, ResourceType.FEATURE)),
-  );
+  return results.map(aclEntryFromCore);
+}
 
-  return results.map(toAclEntry);
+/** Live grants of one resource type for a principal and the groups it carries. */
+function listGrantLevels(
+  spaceId: string,
+  resourceType: ResourceType,
+  userId: string,
+  groups: string[],
+): Promise<Array<{ resourceId: string; permission: string }>> {
+  return invoke(spaceId, "acl.listGrantLevels", { resourceType, userId, groups });
 }
 
 /** As below, before a token's issuer is applied. */
@@ -1405,7 +1044,6 @@ async function resolveAccessibleResources(
     return null;
   }
 
-  const { db } = await openSpaceStore(platform, spaceId);
   // Same rule as every other group query here: no groups resolves against the
   // public group, so a credential reaches world-readable resources in a listing
   // exactly as it does in a direct read.
@@ -1435,97 +1073,36 @@ async function resolveAccessibleResources(
     return null;
   }
 
-  const conditions = [eq(acl.userId, userId), eq(acl.resourceType, resourceType), live()];
+  const allowed = (row: { permission: string }) =>
+    !validPermissions || validPermissions.includes(row.permission);
 
-  if (validPermissions) {
-    conditions.push(inArray(acl.permission, validPermissions));
-  }
-
-  const results = await many(
-    db
-      .select({ resourceId: acl.resourceId })
-      .from(acl)
-      .where(and(...conditions)),
-  );
-
-  // Also get group-based accessible resources
-  if (effectiveGroups.length > 0) {
-    const groupConditions = [
-      isNull(acl.userId),
-      inArray(acl.groupId, effectiveGroups),
-      eq(acl.resourceType, resourceType),
-      live(),
-    ];
-
-    if (validPermissions) {
-      groupConditions.push(inArray(acl.permission, validPermissions));
-    }
-
-    const groupResults = await many(
-      db
-        .select({ resourceId: acl.resourceId })
-        .from(acl)
-        .where(and(...groupConditions)),
-    );
-
-    results.push(...groupResults);
-  }
+  const results = (await listGrantLevels(spaceId, resourceType, userId, effectiveGroups))
+    .filter(allowed)
+    .map((row) => ({ resourceId: row.resourceId }));
 
   if (resourceType === ResourceType.DOCUMENT) {
-    const treeConditions = [
-      eq(acl.resourceType, ResourceType.DOCUMENT_TREE),
-      or(
-        and(eq(acl.userId, userId), isNull(acl.groupId)),
-        and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
-      ),
-      live(),
-    ];
+    const treeRoots = (
+      await listGrantLevels(spaceId, ResourceType.DOCUMENT_TREE, userId, effectiveGroups)
+    )
+      .filter(allowed)
+      .map((row) => row.resourceId);
 
-    if (validPermissions) {
-      treeConditions.push(inArray(acl.permission, validPermissions));
-    }
-
-    const treeRoots = await many(
-      db
-        .select({ resourceId: acl.resourceId })
-        .from(acl)
-        .where(and(...treeConditions)),
-    );
-
-    const descendantIds = await getDocumentDescendantIds(
-      platform,
-      spaceId,
-      treeRoots.map((row) => row.resourceId),
-    );
+    const descendantIds = await getDocumentDescendantIds(platform, spaceId, treeRoots);
 
     results.push(...Array.from(descendantIds).map((resourceId) => ({ resourceId })));
   }
 
   if (resourceType === ResourceType.DOCUMENT) {
-    const categoryConditions = [
-      eq(acl.resourceType, ResourceType.CATEGORY),
-      or(
-        and(eq(acl.userId, userId), isNull(acl.groupId)),
-        and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
-      ),
-      live(),
-    ];
-
-    if (validPermissions) {
-      categoryConditions.push(inArray(acl.permission, validPermissions));
-    }
-
-    const categoryRoots = await many(
-      db
-        .select({ resourceId: acl.resourceId })
-        .from(acl)
-        .where(and(...categoryConditions)),
-    );
+    const categoryRoots = (
+      await listGrantLevels(spaceId, ResourceType.CATEGORY, userId, effectiveGroups)
+    )
+      .filter(allowed)
+      .map((row) => row.resourceId);
 
     const categoryDocumentIds = await getDocumentIdsForCategoryRoots(
       platform,
       spaceId,
-      categoryRoots.map((row) => row.resourceId),
+      categoryRoots,
     );
 
     results.push(
@@ -1611,25 +1188,10 @@ async function resolveReadableResources(
       ? new Set(viewer.documentScope)
       : null;
 
-  const { db } = await openSpaceStore(platform, spaceId);
   const effectiveGroups =
     userGroups && userGroups.length > 0 ? userGroups : [PUBLIC_GROUP];
 
-  const rows = await many(
-    db
-      .select({ resourceId: acl.resourceId, permission: acl.permission })
-      .from(acl)
-      .where(
-        and(
-          eq(acl.resourceType, resourceType),
-          or(
-            and(eq(acl.userId, userId), isNull(acl.groupId)),
-            and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
-          ),
-          live(),
-        ),
-      ),
-  );
+  const rows = await listGrantLevels(spaceId, resourceType, userId, effectiveGroups);
 
   const bestLevel = new Map<string, number>();
   for (const row of rows) {
@@ -1645,20 +1207,11 @@ async function resolveReadableResources(
   let categoryDocumentBestLevel: Map<string, number> | null = null;
 
   if (resourceType === ResourceType.DOCUMENT) {
-    const treeRows = await many(
-      db
-        .select({ resourceId: acl.resourceId, permission: acl.permission })
-        .from(acl)
-        .where(
-          and(
-            eq(acl.resourceType, ResourceType.DOCUMENT_TREE),
-            or(
-              and(eq(acl.userId, userId), isNull(acl.groupId)),
-              and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
-            ),
-            live(),
-          ),
-        ),
+    const treeRows = await listGrantLevels(
+      spaceId,
+      ResourceType.DOCUMENT_TREE,
+      userId,
+      effectiveGroups,
     );
 
     treeBestLevel = new Map<string, number>();
@@ -1672,26 +1225,18 @@ async function resolveReadableResources(
 
     // Only a tree grant is inherited by walking up, so without one the walk is skipped.
     if (treeBestLevel.size > 0) {
-      const docRows = await many(
-        db.select({ id: document.id, parentId: document.parentId }).from(document),
+      const parents = await invoke<Record<string, string | null>>(
+        spaceId,
+        "acl.documentParentMap",
       );
-      parentById = new Map(docRows.map((row) => [row.id, row.parentId]));
+      parentById = new Map(Object.entries(parents));
     }
 
-    const categoryRows = await many(
-      db
-        .select({ resourceId: acl.resourceId, permission: acl.permission })
-        .from(acl)
-        .where(
-          and(
-            eq(acl.resourceType, ResourceType.CATEGORY),
-            or(
-              and(eq(acl.userId, userId), isNull(acl.groupId)),
-              and(isNull(acl.userId), inArray(acl.groupId, effectiveGroups)),
-            ),
-            live(),
-          ),
-        ),
+    const categoryRows = await listGrantLevels(
+      spaceId,
+      ResourceType.CATEGORY,
+      userId,
+      effectiveGroups,
     );
 
     // Expanded per permission level rather than per grant: the expansion walks
@@ -1809,26 +1354,13 @@ export async function getResourceScopedGrantees(
   platform: Platform,
   spaceId: string,
 ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
-  const { db } = await openSpaceStore(platform, spaceId);
-
-  const rows = await many(
-    db
-      .selectDistinct({ userId: acl.userId, groupId: acl.groupId })
-      .from(acl)
-      .where(
-        inArray(acl.resourceType, [
-          ResourceType.DOCUMENT,
-          ResourceType.DOCUMENT_TREE,
-          ResourceType.CATEGORY,
-        ]),
-      ),
+  const grantees = await invoke<{ userIds: string[]; groupIds: string[] }>(
+    spaceId,
+    "acl.getResourceScopedGrantees",
   );
 
-  const userIds = new Set<string>();
-  const groupIds = new Set<string>();
-  for (const row of rows) {
-    if (row.groupId) groupIds.add(row.groupId);
-    else if (row.userId) userIds.add(row.userId);
-  }
-  return { userIds, groupIds };
+  return {
+    userIds: new Set(grantees.userIds),
+    groupIds: new Set(grantees.groupIds),
+  };
 }

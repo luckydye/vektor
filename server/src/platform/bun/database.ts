@@ -1,4 +1,5 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Client, createClient } from "@libsql/client";
@@ -23,6 +24,25 @@ export function getDatabaseFilePath(databaseUrl: string): string | null {
   }
 
   return path.resolve(decodeURIComponent(urlWithoutQuery.slice("file:".length)));
+}
+
+/**
+ * In-memory spaces used to be private `:memory:` databases, one per
+ * connection. The core opens its own connection, so an in-memory space now
+ * lives in a per-process temporary file both sides can open; it is removed when
+ * the process exits.
+ */
+let memorySpacesDirectory: string | undefined;
+
+function memorySpaceUrl(spaceId: string): string {
+  if (!memorySpacesDirectory) {
+    memorySpacesDirectory = mkdtempSync(path.join(tmpdir(), "vektor-spaces-"));
+    process.once("exit", () => {
+      rmSync(memorySpacesDirectory!, { recursive: true, force: true });
+    });
+  }
+  const safeId = spaceId.replace(/[^A-Za-z0-9_-]/g, "_");
+  return `file:${path.join(memorySpacesDirectory, `${safeId}.db`)}`;
 }
 
 /** The `?authToken=` a connection string carries, if any. */
@@ -83,12 +103,12 @@ export function resolveSpaceLocation(location: string): ResolvedSpaceLocation {
   // Every `:memory:` connection gets its own private database, so the space ID
   // in the locator identifies the record rather than anything to connect to.
   const inMemory = location.startsWith("memory:");
-  const url = inMemory ? "file::memory:" : location;
+  const url = inMemory ? memorySpaceUrl(location.slice("memory:".length)) : location;
 
   return {
     url,
     filePath: getDatabaseFilePath(url),
-    localFile: !inMemory && url.startsWith("file:"),
+    localFile: url.startsWith("file:"),
   };
 }
 
@@ -147,11 +167,6 @@ export function closeDatabase(database: Database): void {
 }
 
 /** Whether the connection has nothing in flight, so closing it cannot cut off a query. */
-export function databaseIsIdle(database: Database): boolean {
-  const { client } = connectionOf(database);
-  return client instanceof WorkerClient ? client.idle() : true;
-}
-
 /**
  * libsql gives every `:memory:` connection its own private database and tears it
  * down when a transaction ends, so there `fn` runs directly and is not atomic.

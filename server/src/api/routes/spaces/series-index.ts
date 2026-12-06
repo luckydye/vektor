@@ -10,7 +10,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import type { Platform } from "#platform/platform.ts";
 import { declareSeries, listSeries, type SeriesKind } from "#series/catalog.ts";
 import {
   authenticateSeriesRole,

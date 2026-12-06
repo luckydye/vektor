@@ -8,15 +8,12 @@
  * `createdBy` can still do (see `capRowsToIssuer`).
  */
 
-import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { resolveIdentity } from "#acl/identity.ts";
-import { AclKind, Permission, ResourceType } from "#acl/permissions.ts";
-import { hasPermission, logAclChange } from "#acl/store.ts";
+import { Permission, ResourceType } from "#acl/permissions.ts";
+import { hasPermission } from "#acl/store.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
-import type { AccessToken, AclEntry } from "#db/schema/space.ts";
-import { acl } from "#db/schema/space.ts";
+import type { AccessToken } from "#db/schema/space.ts";
 import type { Platform } from "#platform/platform.ts";
 import { listUserSpaces } from "./spaces.ts";
 
@@ -65,37 +62,78 @@ export interface ValidateTokenResult {
   tokenId: string;
 }
 
-/**
- * Generate a cryptographically secure token
- * Format: at_<32 random hex characters>
- */
-function generateToken(): string {
-  const randomHex = randomBytes(32).toString("hex");
-  return `at_${randomHex}`;
-}
+/** A core `acl` row: Unix seconds, and the credential verifier included. */
+type CoreAclRow = {
+  resourceType: string;
+  resourceId: string;
+  userId: string | null;
+  groupId: string | null;
+  permission: string;
+  createdAt: number;
+  updatedAt: number;
+  name: string | null;
+  secret: string | null;
+  kind: string | null;
+  expiresAt: number | null;
+  lastUsedAt: number | null;
+  createdBy: string | null;
+  revokedAt: number | null;
+};
 
-/** Hash a token's string for storage. */
-function hashSecret(secret: string): string {
-  return createHash("sha256").update(secret).digest("hex");
-}
+type CoreAccessTokenSummary = {
+  id: string;
+  name: string | null;
+  expiresAt: number | null;
+  lastUsedAt: number | null;
+  createdAt: number;
+  createdBy: string | null;
+  revokedAt: number | null;
+};
 
-/**
- * Matches the one row that is this token, and never a share link — whose
- * endpoints are open to editors rather than owners.
- */
-function tokenRow(tokenId: string) {
-  return and(eq(acl.userId, tokenId), eq(acl.kind, AclKind.TOKEN));
-}
+type CoreTokenResource = {
+  resourceType: string;
+  resourceId: string;
+  userId: string | null;
+  permission: string;
+  createdAt: number;
+  updatedAt: number;
+};
 
-function toSummary(row: AclEntry): AccessTokenSummary {
+const fromSeconds = (value: number): Date => new Date(value * 1000);
+const fromOptionalSeconds = (value: number | null): Date | null =>
+  value === null ? null : fromSeconds(value);
+
+function toSummary(row: CoreAccessTokenSummary): AccessTokenSummary {
   return {
-    id: row.userId ?? "",
-    name: row.name,
-    expiresAt: row.expiresAt,
-    lastUsedAt: row.lastUsedAt,
-    createdAt: row.createdAt,
+    ...row,
+    expiresAt: fromOptionalSeconds(row.expiresAt),
+    lastUsedAt: fromOptionalSeconds(row.lastUsedAt),
+    createdAt: fromSeconds(row.createdAt),
+    revokedAt: fromOptionalSeconds(row.revokedAt),
+  };
+}
+
+function toTokenResource(row: CoreTokenResource): TokenResource {
+  return {
+    ...row,
+    createdAt: fromSeconds(row.createdAt),
+    updatedAt: fromSeconds(row.updatedAt),
+  };
+}
+
+function toAccessToken(row: CoreAclRow): AccessToken {
+  if (row.secret === null || row.createdBy === null) {
+    throw new Error("Validated access token is missing its credential");
+  }
+  return {
+    ...row,
+    secret: row.secret,
     createdBy: row.createdBy,
-    revokedAt: row.revokedAt,
+    createdAt: fromSeconds(row.createdAt),
+    updatedAt: fromSeconds(row.updatedAt),
+    expiresAt: fromOptionalSeconds(row.expiresAt),
+    lastUsedAt: fromOptionalSeconds(row.lastUsedAt),
+    revokedAt: fromOptionalSeconds(row.revokedAt),
   };
 }
 
@@ -118,38 +156,18 @@ export async function createAccessToken(
   s: SpaceStore,
   options: CreateAccessTokenOptions,
 ): Promise<{ id: string; token: string }> {
-  const token = generateToken();
-  const id = createId("accessToken");
-  const now = new Date();
-
-  await s.db.insert(acl).values({
-    resourceType: options.resourceType,
-    resourceId: options.resourceId,
-    userId: id,
-    groupId: null,
-    permission: options.permission,
-    createdAt: now,
-    updatedAt: now,
-    name: options.name,
-    secret: hashSecret(token),
-    kind: AclKind.TOKEN,
-    expiresAt: options.expiresAt,
-    lastUsedAt: null,
-    createdBy: options.createdBy,
-    revokedAt: null,
-  });
-
-  await logAclChange(s, s.spaceId, {
-    event: "acl_grant",
-    kind: AclKind.TOKEN,
-    resourceType: options.resourceType,
-    resourceId: options.resourceId,
-    userId: id,
-    permission: options.permission,
-    actorUserId: options.createdBy,
-  });
-
-  return { id, token };
+  return invoke<{ id: string; token: string }>(
+    s,
+    "access.createToken",
+    {
+      name: options.name,
+      resourceType: options.resourceType,
+      resourceId: options.resourceId,
+      permission: options.permission,
+      expiresAt: options.expiresAt,
+    },
+    { userId: options.createdBy },
+  );
 }
 
 /**
@@ -168,46 +186,12 @@ export async function grantTokenAccess(
   permission: string,
   actorUserId?: string,
 ): Promise<boolean> {
-  // Read first so the audit entry can say what the grant moved away from.
-  const [previous] = await s.db.select().from(acl).where(tokenRow(tokenId)).limit(1);
-  if (!previous) return false;
-
-  await s.db
-    .update(acl)
-    .set({ resourceType, resourceId, permission, updatedAt: new Date() })
-    .where(tokenRow(tokenId));
-
-  const rescoped =
-    previous.resourceType !== resourceType || previous.resourceId !== resourceId;
-
-  // A re-scope takes access away from the old resource, so log it there too —
-  // otherwise the document that lost the token shows no trace of it.
-  if (rescoped) {
-    await logAclChange(s, s.spaceId, {
-      event: "acl_revoke",
-      kind: AclKind.TOKEN,
-      resourceType: previous.resourceType as ResourceType,
-      resourceId: previous.resourceId,
-      userId: tokenId,
-      previousPermission: previous.permission,
-      actorUserId,
-    });
-  }
-
-  if (rescoped || previous.permission !== permission) {
-    await logAclChange(s, s.spaceId, {
-      event: "acl_grant",
-      kind: AclKind.TOKEN,
-      resourceType,
-      resourceId,
-      userId: tokenId,
-      permission,
-      previousPermission: rescoped ? undefined : previous.permission,
-      actorUserId,
-    });
-  }
-
-  return true;
+  return invoke<boolean>(
+    s,
+    "access.grantTokenAccess",
+    { tokenId, resourceType, resourceId, permission },
+    actorUserId ? { userId: actorUserId } : undefined,
+  );
 }
 
 /**
@@ -219,21 +203,11 @@ export async function listTokenResources(
   tokenId: string,
   resourceType?: ResourceType,
 ): Promise<TokenResource[]> {
-  // Selected column by column: the row also carries the secret's hash, which
-  // must not travel with the grant it is attached to.
-  const rows = await s.db
-    .select({
-      resourceType: acl.resourceType,
-      resourceId: acl.resourceId,
-      userId: acl.userId,
-      permission: acl.permission,
-      createdAt: acl.createdAt,
-      updatedAt: acl.updatedAt,
-    })
-    .from(acl)
-    .where(tokenRow(tokenId));
-
-  return rows.filter((row) => !resourceType || row.resourceType === resourceType);
+  const rows = await invoke<CoreTokenResource[]>(s, "access.listTokenResources", {
+    tokenId,
+    resourceType,
+  });
+  return rows.map(toTokenResource);
 }
 
 /**
@@ -249,28 +223,15 @@ export async function validateAccessToken(
   s: SpaceStore,
   token: string,
 ): Promise<ValidateTokenResult | null> {
-  const [result] = await s.db
-    .select()
-    .from(acl)
-    .where(
-      and(
-        eq(acl.secret, hashSecret(token)),
-        eq(acl.kind, AclKind.TOKEN),
-        isNull(acl.revokedAt),
-      ),
-    )
-    .limit(1);
-
-  if (!result?.secret || !result.createdBy || !result.userId) {
-    return null;
+  const result = await invoke<{ token: CoreAclRow; tokenId: string } | null>(
+    s,
+    "access.validateToken",
+    { token },
+  );
+  if (!result) return null;
+  if (!result.token.createdBy) {
+    throw new Error("Validated access token has no issuer");
   }
-
-  // Check expiration
-  if (result.expiresAt && result.expiresAt < new Date()) {
-    return null;
-  }
-
-  const tokenId = result.userId;
 
   // Access tokens are delegations made by a space member, not independent
   // service accounts. If the creator no longer belongs to the space, revoke
@@ -281,21 +242,18 @@ export async function validateAccessToken(
     s.spaceId,
     ResourceType.SPACE,
     s.spaceId,
-    result.createdBy,
+    result.token.createdBy,
     Permission.VIEWER,
-    (await resolveIdentity(s.platform, result.createdBy)).groups,
+    (await resolveIdentity(s.platform, result.token.createdBy)).groups,
   );
   if (!creatorStillBelongsToSpace) {
-    await revokeAccessToken(s, tokenId);
+    await revokeAccessToken(s, result.tokenId);
     return null;
   }
 
-  await s.db.update(acl).set({ lastUsedAt: new Date() }).where(tokenRow(tokenId));
+  await invoke(s, "access.touchToken", { tokenId: result.tokenId });
 
-  return {
-    token: { ...result, secret: result.secret, createdBy: result.createdBy },
-    tokenId,
-  };
+  return { token: toAccessToken(result.token), tokenId: result.tokenId };
 }
 
 /**
@@ -312,30 +270,12 @@ export async function revokeAccessToken(
   tokenId: string,
   actorUserId?: string,
 ): Promise<boolean> {
-  // Read first: `returning()` hands back the row after the update, which cannot
-  // tell an already-revoked token from a freshly revoked one. Re-revoking stays
-  // a success for the caller, but must not write a second audit entry.
-  const [previous] = await s.db.select().from(acl).where(tokenRow(tokenId)).limit(1);
-  if (!previous) return false;
-
-  await s.db
-    .update(acl)
-    .set({ revokedAt: new Date(), updatedAt: new Date() })
-    .where(tokenRow(tokenId));
-
-  if (!previous.revokedAt) {
-    await logAclChange(s, s.spaceId, {
-      event: "acl_revoke",
-      kind: AclKind.TOKEN,
-      resourceType: previous.resourceType as ResourceType,
-      resourceId: previous.resourceId,
-      userId: tokenId,
-      previousPermission: previous.permission,
-      actorUserId,
-    });
-  }
-
-  return true;
+  return invoke<boolean>(
+    s,
+    "access.revokeToken",
+    { tokenId },
+    actorUserId ? { userId: actorUserId } : undefined,
+  );
 }
 
 /**
@@ -343,7 +283,7 @@ export async function revokeAccessToken(
  * Returns tokens without the actual token value (only metadata)
  */
 export async function listAccessTokens(s: SpaceStore): Promise<AccessTokenSummary[]> {
-  const rows = await s.db.select().from(acl).where(eq(acl.kind, AclKind.TOKEN));
+  const rows = await invoke<CoreAccessTokenSummary[]>(s, "access.tokens");
   return rows.map(toSummary);
 }
 
@@ -355,7 +295,9 @@ export async function getAccessToken(
   s: SpaceStore,
   tokenId: string,
 ): Promise<AccessTokenSummary | null> {
-  const [row] = await s.db.select().from(acl).where(tokenRow(tokenId)).limit(1);
+  const row = await invoke<CoreAccessTokenSummary | null>(s, "access.getToken", {
+    tokenId,
+  });
   return row ? toSummary(row) : null;
 }
 
@@ -368,13 +310,7 @@ export async function hasCredentialGrant(
   s: SpaceStore,
   principalId: string,
 ): Promise<boolean> {
-  const [row] = await s.db
-    .select({ kind: acl.kind })
-    .from(acl)
-    .where(and(eq(acl.userId, principalId), isNotNull(acl.kind)))
-    .limit(1);
-
-  return row !== undefined;
+  return invoke<boolean>(s, "access.hasCredentialGrant", { principalId });
 }
 
 /**
@@ -385,10 +321,9 @@ export async function listAccessTokensCreatedBy(
   s: SpaceStore,
   userId: string,
 ): Promise<AccessTokenSummary[]> {
-  const rows = await s.db
-    .select()
-    .from(acl)
-    .where(and(eq(acl.kind, AclKind.TOKEN), eq(acl.createdBy, userId)));
+  const rows = await invoke<CoreAccessTokenSummary[]>(s, "access.tokensCreatedBy", {
+    userId,
+  });
   return rows.map(toSummary);
 }
 
@@ -444,22 +379,10 @@ export async function deleteAccessToken(
   tokenId: string,
   actorUserId?: string,
 ): Promise<boolean> {
-  const [deleted] = await s.db.delete(acl).where(tokenRow(tokenId)).returning();
-  if (!deleted) return false;
-
-  // Already-revoked tokens logged their revoke when it happened; deleting one
-  // removes the grant that is no longer there to remove.
-  if (!deleted.revokedAt) {
-    await logAclChange(s, s.spaceId, {
-      event: "acl_revoke",
-      kind: AclKind.TOKEN,
-      resourceType: deleted.resourceType as ResourceType,
-      resourceId: deleted.resourceId,
-      userId: tokenId,
-      previousPermission: deleted.permission,
-      actorUserId,
-    });
-  }
-
-  return true;
+  return invoke<boolean>(
+    s,
+    "access.deleteToken",
+    { tokenId },
+    actorUserId ? { userId: actorUserId } : undefined,
+  );
 }

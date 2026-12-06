@@ -9,6 +9,7 @@ description = "N-API bindings for the vektor Rust data layer."
 crate-type = ["cdylib"]
 
 [dependencies]
+async-trait = "0.1"
 napi = { version = "2", default-features = false, features = ["napi4", "tokio_rt"] }
 napi-derive = "2"
 serde = { version = "1", features = ["derive"] }

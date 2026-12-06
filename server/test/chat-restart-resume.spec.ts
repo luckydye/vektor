@@ -209,7 +209,7 @@ describe("cut-short chat rounds", () => {
     expect(toolRows.some((row) => row.metadata.interrupted)).toBe(false);
     expect(rows.at(-1)).toMatchObject({
       content: "Response stopped.",
-      metadata: { isError: true },
+      metadata: { stopped: true },
     });
     // Stopping answers the round; nothing resumes or asks the model again.
     await Bun.sleep(500);

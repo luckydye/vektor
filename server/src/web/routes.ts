@@ -376,6 +376,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
           })
         : [];
 
+    const childDocuments = Array.isArray(children) ? children : children.documents;
     const title = documentTitle(record, lang);
     const response = await web.html(
       "share",
@@ -385,7 +386,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         documentId,
         publishedContent: rendersAsHtml ? publishedContent : null,
         documentType: record.type ?? "document",
-        children: children.map((child) => ({
+        children: childDocuments.map((child) => ({
           href: `/${spaceSlug}/s/${linkId}/${child.id}`,
           title: documentTitle(child, lang),
         })),
@@ -475,7 +476,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       try {
         await verifyAccess(
           platform,
-          space.id,
+          space!.id,
           { type: ResourceType.DOCUMENT, id: documentId },
           user?.id ?? null,
           Permission.VIEWER,

@@ -2,18 +2,17 @@ import { eq } from "drizzle-orm";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { config, getLocalOrigin } from "#config";
+import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { user } from "#db/schema/auth.ts";
-import type { EmailNotificationOutbox } from "#db/space/emailOutbox.ts";
 import { getComment } from "#db/space/comments.ts";
 import { getDocument } from "#db/space/documents.ts";
 import { isEmailMuted } from "#db/space/emailNotificationPreferences.ts";
+import type { EmailNotificationOutbox } from "#db/space/emailOutbox.ts";
 import {
   claimDueEmailNotifications,
-  markEmailNotificationSent,
-  markEmailNotificationSkipped,
   nextEmailNotificationAt,
   retryEmailNotification,
 } from "#db/space/emailOutbox.ts";
@@ -53,7 +52,10 @@ async function deliver(
 ): Promise<void> {
   const store = await openSpaceStore(platform, spaceId);
   if (await isEmailMuted(store, notification.recipientUserId, notification.documentId)) {
-    await markEmailNotificationSkipped(store, notification.id, "Document muted");
+    await invoke(store, "email.markSkipped", {
+      id: notification.id,
+      reason: "Document muted",
+    });
     return;
   }
 
@@ -66,7 +68,10 @@ async function deliver(
       Permission.VIEWER,
     );
   } catch {
-    await markEmailNotificationSkipped(store, notification.id, "Document access revoked");
+    await invoke(store, "email.markSkipped", {
+      id: notification.id,
+      reason: "Document access revoked",
+    });
     return;
   }
 
@@ -89,11 +94,17 @@ async function deliver(
   ]);
 
   if (!recipient?.email || !recipient.emailVerified) {
-    await markEmailNotificationSkipped(store, notification.id, "No verified email");
+    await invoke(store, "email.markSkipped", {
+      id: notification.id,
+      reason: "No verified email",
+    });
     return;
   }
   if (!doc || !space) {
-    await markEmailNotificationSkipped(store, notification.id, "Document unavailable");
+    await invoke(store, "email.markSkipped", {
+      id: notification.id,
+      reason: "Document unavailable",
+    });
     return;
   }
 
@@ -125,7 +136,10 @@ async function deliver(
       : undefined,
   ]);
   if (aboutComment && !commentRecord) {
-    await markEmailNotificationSkipped(store, notification.id, "Comment unavailable");
+    await invoke(store, "email.markSkipped", {
+      id: notification.id,
+      reason: "Comment unavailable",
+    });
     return;
   }
 
@@ -143,7 +157,7 @@ async function deliver(
     brandColor: space.preferences?.brandColor,
   });
   await sendEmail(platform, { to: recipient.email, ...rendered });
-  await markEmailNotificationSent(store, notification.id);
+  await invoke(store, "email.markSent", { id: notification.id });
 }
 
 /** Deliver the space's due outbox rows; idle while delivery is not configured. */

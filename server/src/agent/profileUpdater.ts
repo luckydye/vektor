@@ -1,6 +1,6 @@
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#db/space/aiUsage.ts";
-import { getUserProfile, setUserProfile } from "#db/space/userProfiles.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -58,7 +58,9 @@ async function runProfileUpdate(
 ): Promise<void> {
   const store = await openSpaceStore(platform, options.spaceId);
   const provider = await resolveUserAIProvider(platform, options.spaceId, options.userId);
-  const currentProfile = await getUserProfile(store, options.userId);
+  const currentProfile = await invoke<string | null>(store, "preferences.profile", {
+    userId: options.userId,
+  });
 
   type DisplayMsg = { role: string; content?: string | null };
   const transcript = (options.session.messages as DisplayMsg[])
@@ -95,7 +97,12 @@ async function runProfileUpdate(
   const content = typeof message.content === "string" ? message.content.trim() : "";
   if (!content) return;
 
-  await setUserProfile(store, options.userId, content);
+  await invoke(
+    store,
+    "preferences.setProfile",
+    { userId: options.userId, profile: content },
+    { userId: options.userId },
+  );
   appLogger.info("User profile updated", {
     spaceId: options.spaceId,
     userId: options.userId,

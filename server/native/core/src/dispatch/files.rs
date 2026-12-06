@@ -36,6 +36,17 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "files.delete" => serde_json::json!(files().delete(args.str("path")?).await?),
+        "files.imageDimensions" => {
+            match vektor_core::files::store::get_upload_image_dimensions(
+                space.store(),
+                args.opt_str("url"),
+            )
+            .await?
+            {
+                Some(dimensions) => to_value(dimensions)?,
+                None => Value::Null,
+            }
+        }
         _ => return Ok(None),
     };
     Ok(Some(value))

@@ -1,6 +1,7 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use napi::bindgen_prelude::*;
+use async_trait::async_trait;
+use napi::bindgen_prelude::{Promise, *};
 use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
@@ -11,19 +12,36 @@ use vektor_core::platform::config::{Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::platform::spaces::NewSpace;
-use vektor_core::platform::state::{configured_blob_store, configured_locator, Platform};
+use vektor_core::platform::state::{
+    configured_blob_store, configured_locator, Platform, SpaceInspection,
+};
+use vektor_core::search::embedding::Embedder;
 
 use crate::napi_err;
 use crate::reservations::{Reservations, Transactions};
 use crate::space::CoreSpace;
 
 struct JsSink {
-    on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
+    on_change: Mutex<Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>>,
+}
+
+impl JsSink {
+    fn abort(&self) {
+        if let Some(callback) = self.on_change.lock().expect("sink poisoned").take() {
+            let _ = callback.abort();
+        }
+    }
 }
 
 impl ChangeSink for JsSink {
     fn publish(&self, space_id: &str, changes: &[SpaceChange]) {
-        let Some(on_change) = &self.on_change else {
+        let Some(on_change) = self
+            .on_change
+            .lock()
+            .expect("sink poisoned")
+            .as_ref()
+            .cloned()
+        else {
             return;
         };
         #[derive(Serialize)]
@@ -48,6 +66,7 @@ pub struct PlatformOptions {
     max_open_space_dbs: Option<String>,
     job_cache_max_bytes: Option<String>,
     s3: Option<S3Options>,
+    embedding_model: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -76,6 +95,55 @@ impl S3Options {
             prefix: self.prefix,
         }
     }
+}
+
+struct JsEmbedder {
+    callback: Mutex<Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>>,
+    model: String,
+}
+
+impl JsEmbedder {
+    fn abort(&self) {
+        if let Some(callback) = self.callback.lock().expect("embedder poisoned").take() {
+            let _ = callback.abort();
+        }
+    }
+}
+
+#[async_trait]
+impl Embedder for JsEmbedder {
+    fn model(&self) -> &str {
+        &self.model
+    }
+
+    async fn embed(&self, texts: &[String]) -> vektor_core::Result<Vec<Vec<f32>>> {
+        let callback = self
+            .callback
+            .lock()
+            .expect("embedder poisoned")
+            .as_ref()
+            .cloned()
+            .ok_or_else(|| vektor_core::Error::other("embedding callback closed"))?;
+        let promise = callback
+            .call_async::<Promise<Vec<Vec<f64>>>>(texts.to_vec())
+            .await
+            .map_err(|error| vektor_core::Error::other(format!("embedding callback: {error}")))?;
+        let embeddings = promise
+            .await
+            .map_err(|error| vektor_core::Error::other(format!("embedding callback: {error}")))?;
+        Ok(embeddings
+            .into_iter()
+            .map(|row| row.into_iter().map(|value| value as f32).collect())
+            .collect())
+    }
+}
+
+fn embedding_model(options: &Option<String>) -> Option<String> {
+    let raw = options.as_deref()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    serde_json::from_str::<PlatformOptions>(raw).ok()?.embedding_model
 }
 
 fn config_from(options: Option<String>) -> Result<Config> {
@@ -137,6 +205,8 @@ fn actor_from(raw: Option<String>) -> Result<Actor> {
 #[napi]
 pub struct CorePlatform {
     inner: Platform,
+    sink: Arc<JsSink>,
+    embedder: Option<Arc<JsEmbedder>>,
     reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
 }
@@ -147,20 +217,42 @@ impl CorePlatform {
     pub async fn open(
         on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
         options: Option<String>,
+        on_embed: Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>,
     ) -> Result<Self> {
+        let model = embedding_model(&options);
         let config = config_from(options)?;
-        let deps = SpaceDeps::from_config(&config).map_err(napi_err)?;
+        let mut deps = SpaceDeps::from_config(&config).map_err(napi_err)?;
+        let mut embedder: Option<Arc<JsEmbedder>> = None;
+        if let Some(callback) = on_embed {
+            let js_embedder = Arc::new(JsEmbedder {
+                callback: Mutex::new(Some(callback)),
+                model: model.unwrap_or_else(|| "vektor-core".to_owned()),
+            });
+            deps = deps.with_embedder(js_embedder.clone());
+            embedder = Some(js_embedder);
+        }
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config).map_err(napi_err)?;
         let transform_cache: Arc<dyn vektor_core::blob::BlobStore> = Arc::new(
             vektor_core::blob::LocalBlobStore::new(config.transform_cache_directory()),
         );
-        let sink = Arc::new(JsSink { on_change });
+        let sink = Arc::new(JsSink { on_change: Mutex::new(on_change) });
         Ok(Self {
-            inner: Platform::open_with(deps, config, locator, sink, blobs, transform_cache),
+            inner: Platform::open_with(deps, config, locator, sink.clone(), blobs, transform_cache),
+            sink,
+            embedder,
             reservations: Arc::new(Reservations::default()),
             transactions: Arc::new(Transactions::default()),
         })
+    }
+
+    /// Release JS callbacks before the JS environment tears down.
+    #[napi]
+    pub fn shutdown(&self) {
+        self.sink.abort();
+        if let Some(embedder) = &self.embedder {
+            embedder.abort();
+        }
     }
 
     #[napi]
@@ -192,6 +284,38 @@ impl CorePlatform {
             self.reservations.clone(),
             self.transactions.clone(),
         ))
+    }
+
+    /// Drop every object in a space database, releasing its storage.
+    #[napi]
+    pub async fn wipe_space(&self, location: String) -> Result<()> {
+        let location: LocationInput = serde_json::from_str(&location)
+            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        self.inner
+            .wipe_space_at(&location.into_location())
+            .await
+            .map_err(napi_err)
+    }
+
+    /// Inspect a database's metadata without creating or migrating it.
+    /// Returns `{ status: "empty" | "space" | "foreign", space?: Space }`.
+    #[napi]
+    pub async fn inspect_space(&self, location: String) -> Result<String> {
+        let location: LocationInput = serde_json::from_str(&location)
+            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        let inspected = self
+            .inner
+            .inspect_space_at(&location.into_location())
+            .await
+            .map_err(napi_err)?;
+        let payload = match inspected {
+            SpaceInspection::Empty => serde_json::json!({ "status": "empty" }),
+            SpaceInspection::Foreign => serde_json::json!({ "status": "foreign" }),
+            SpaceInspection::Space(space) => {
+                serde_json::json!({ "status": "space", "space": space })
+            }
+        };
+        serde_json::to_string(&payload).map_err(|error| Error::from_reason(error.to_string()))
     }
 
     #[napi]

@@ -1,6 +1,9 @@
 use serde_json::{json, Value};
 
-use vektor_core::series::catalog::{SeriesDeclaration, SeriesPatch};
+use vektor_core::series::catalog::{
+    record_append, require_series, SeriesDeclaration, SeriesPatch,
+};
+use vektor_core::series::maintenance::{maintain_space_series, next_series_maintenance_at};
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
@@ -60,6 +63,25 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 .unwrap_or_default();
             let result = series().ingest(args.str("name")?, &points).await?;
             json!({ "latestTs": result.latest_ts, "count": result.count })
+        }
+        "series.require" => to_value(require_series(space.store(), args.str("name")?).await?)?,
+        "series.recordAppend" => {
+            record_append(
+                space.store(),
+                args.str("seriesId")?,
+                &args.json::<Vec<i64>>("windows")?,
+                args.i64("points")?,
+                args.i64("bytes")?,
+            )
+            .await?;
+            Value::Null
+        }
+        "series.maintain" => {
+            maintain_space_series(space.store()).await?;
+            Value::Null
+        }
+        "series.nextMaintenanceAt" => {
+            to_value(next_series_maintenance_at(space.store()).await?)?
         }
         "series.query" => {
             let query = args

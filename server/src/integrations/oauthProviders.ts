@@ -1,13 +1,13 @@
 import { createHmac } from "node:crypto";
 import { resolveProviderUrl } from "#api/provider/ollama.ts";
 import { config, integrationOAuthEnv } from "#config";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { listExtensions } from "#db/space/extensions.ts";
 import {
   getOAuthIntegrationCredentialForUser,
   type OAuthIntegrationConnection,
   type OAuthIntegrationCredential,
-  updateOAuthIntegrationTokenSet,
 } from "#db/space/oauthIntegrations.ts";
 import type { ExtensionIntegration } from "#extensions/manifest.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -476,11 +476,14 @@ export async function resolveIntegrationAccessToken(
       refreshToken,
     });
 
-    await updateOAuthIntegrationTokenSet(store, current.id, {
-      accessToken: refreshed.accessToken,
-      refreshToken: refreshed.refreshToken ?? refreshToken, // keep old refresh token if provider didn't return a new one
-      expiresAt: refreshed.expiresAt,
-      scope: refreshed.scope ?? current.scope,
+    await invoke(store, "oauth.updateTokens", {
+      integrationId: current.id,
+      tokenSet: {
+        accessToken: refreshed.accessToken,
+        refreshToken: refreshed.refreshToken ?? refreshToken,
+        expiresAt: refreshed.expiresAt,
+        scope: refreshed.scope ?? current.scope,
+      },
     });
 
     return refreshed.accessToken;

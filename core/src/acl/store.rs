@@ -228,7 +228,7 @@ pub async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()>
     Ok(())
 }
 
-pub(crate) async fn grant_permission(
+pub async fn grant_permission(
     s: &SpaceStore,
     resource_type: ResourceType,
     resource_id: &str,
@@ -351,7 +351,7 @@ pub async fn revoke_all_user_grants(
     Ok(removed.iter().map(AclRow::to_entry).collect())
 }
 
-pub(crate) async fn revoke_permission(
+pub async fn revoke_permission(
     s: &SpaceStore,
     resource_type: ResourceType,
     resource_id: &str,

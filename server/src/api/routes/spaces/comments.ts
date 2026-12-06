@@ -17,19 +17,13 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { user as userTable } from "#db/schema/auth.ts";
 import { createAuditLog } from "#db/space/auditLogs.ts";
-import {
-  archiveComment,
-  archiveComments,
-  createComment,
-  getComment,
-  listComments,
-  updateCommentReferences,
-} from "#db/space/comments.ts";
+import { createComment, getComment, listComments } from "#db/space/comments.ts";
 import { enqueueCommentCreatedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -280,7 +274,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
 
     if (archived === true) {
-      await archiveComments(store, validIds);
+      await invoke(store, "comments.archiveMany", { ids: validIds });
 
       sendSyncEvent(spaceId, {
         topic: realtimeTopics.document(documentId),
@@ -291,7 +285,7 @@ export const PATCH: ApiRouteHandler = (context) =>
         throw badRequestResponse("Reference is required");
       }
 
-      await updateCommentReferences(store, validIds, reference);
+      await invoke(store, "comments.updateReferences", { ids: validIds, reference });
 
       sendSyncEvent(spaceId, {
         topic: realtimeTopics.document(documentId),
@@ -358,7 +352,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw forbiddenResponse("You can only delete your own comments");
     }
 
-    await archiveComment(store, commentId);
+    await invoke(store, "comments.archive", { id: commentId });
 
     sendSyncEvent(spaceId, {
       topic: realtimeTopics.document(documentId),

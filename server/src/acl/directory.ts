@@ -8,14 +8,13 @@
  * those ids.
  */
 
-import { and, eq, like, or } from "drizzle-orm";
+import { eq, like, or } from "drizzle-orm";
 import { GROUP_NAME_PATTERN, PUBLIC_GROUP, ResourceType } from "#acl/permissions.ts";
 import { getUserGroups } from "#acl/userGroups.ts";
+import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many, one } from "#db/client/query.ts";
-import { openSpaceStore } from "#db/client/store.ts";
 import { user } from "#db/schema/auth.ts";
-import { acl } from "#db/schema/space.ts";
 import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
@@ -174,30 +173,14 @@ export async function getSpaceMemberIds(
   platform: Platform,
   spaceId: string,
 ): Promise<Set<string>> {
-  const { db } = await openSpaceStore(platform, spaceId);
-
-  const results = await many(
-    db
-      .select()
-      .from(acl)
-      .where(and(eq(acl.resourceType, ResourceType.SPACE), eq(acl.resourceId, spaceId))),
+  const grantees = await invoke<{ userIds: string[]; groupIds: string[] }>(
+    spaceId,
+    "acl.spaceGrantees",
   );
 
-  const memberIds = new Set<string>();
-  const groupsToCheck: string[] = [];
+  const memberIds = new Set<string>(grantees.userIds);
 
-  for (const entry of results) {
-    // A token holds a grant but is not a member — it is a credential one of
-    // them issued, and counting it would inflate the space's membership.
-    if (entry.userId && !entry.kind) {
-      memberIds.add(entry.userId);
-    }
-    if (entry.groupId) {
-      groupsToCheck.push(entry.groupId);
-    }
-  }
-
-  for (const memberId of await getGroupMemberIds(platform, groupsToCheck)) {
+  for (const memberId of await getGroupMemberIds(platform, grantees.groupIds)) {
     memberIds.add(memberId);
   }
 
@@ -219,13 +202,10 @@ export async function getSpaceMembersWithGroups(
   groupMembers: Map<string, string[]>; // userId -> groupIds
   groupsToCheck: string[];
 }> {
-  const { db } = await openSpaceStore(platform, spaceId);
-
-  const results = await many(
-    db
-      .select()
-      .from(acl)
-      .where(and(eq(acl.resourceType, ResourceType.SPACE), eq(acl.resourceId, spaceId))),
+  const results = await invoke<Array<{ userId?: string; groupId?: string }>>(
+    spaceId,
+    "access.list",
+    { resourceType: ResourceType.SPACE, resourceId: spaceId },
   );
 
   const directUserIds = new Set<string>();

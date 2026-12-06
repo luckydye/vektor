@@ -83,6 +83,22 @@ const SENDING_STALE_SECS: i64 = 5 * 60;
 
 const INSERT_CHUNK: usize = 500;
 
+pub async fn list_email_notifications_for_document(
+    s: &SpaceStore,
+    document_id: &str,
+) -> Result<Vec<EmailNotificationOutbox>> {
+    s.db
+        .query_all(
+            &format!(
+                "SELECT {} FROM email_notification_outbox WHERE document_id = ? ORDER BY created_at",
+                EmailNotificationOutbox::COLUMNS
+            ),
+            params![document_id],
+            EmailNotificationOutbox::from_row,
+        )
+        .await
+}
+
 pub async fn insert_email_notifications(
     s: &SpaceStore,
     notification: &EmailNotificationInit,

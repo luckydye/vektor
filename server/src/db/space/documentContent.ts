@@ -1,32 +1,14 @@
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { deletePrefix } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
 import { isCanvasBaseKey } from "./canvasBase.ts";
 import { readCanvasSnapshot } from "./canvasSnapshot.ts";
-
-/** Content over this many UTF-8 bytes lives in the blob store, and the row's `content` is empty. */
-const INLINE_CONTENT_BYTES = 1024 * 1024;
 
 /** A document's content, with the blob key `storeDocumentContent` spilled it under, if any. */
 export interface StoredDocumentContent {
   documentId: string;
   content: string;
   contentKey: string | null;
-}
-
-/** The row's `content` and `content_key` columns for `stored`. */
-export function contentColumns(stored: StoredDocumentContent): {
-  content: string;
-  contentKey: string | null;
-} {
-  return {
-    content: stored.contentKey === null ? stored.content : "",
-    contentKey: stored.contentKey,
-  };
-}
-
-function documentContentPrefix(documentId: string): string {
-  return `documents/${documentId}/`;
 }
 
 /**
@@ -38,12 +20,10 @@ export async function storeDocumentContent(
   documentId: string,
   content: string,
 ): Promise<StoredDocumentContent> {
-  if (Buffer.byteLength(content, "utf-8") <= INLINE_CONTENT_BYTES) {
-    return { documentId, content, contentKey: null };
-  }
-  const contentKey = `${documentContentPrefix(documentId)}${crypto.randomUUID()}`;
-  await s.platform.blobStore.put(s.spaceId, contentKey, Buffer.from(content, "utf-8"));
-  return { documentId, content, contentKey };
+  return invoke<StoredDocumentContent>(s, "documents.storeContent", {
+    id: documentId,
+    content,
+  });
 }
 
 export async function readDocumentContent(
@@ -71,16 +51,8 @@ export function deleteSpilledContent(s: SpaceStore, contentKey: string): Promise
   return s.platform.blobStore.delete(s.spaceId, contentKey).catch((error) => {
     appLogger.warn("Failed to delete spilled document content", {
       error,
-      spaceId: s.spaceId,
+      spaceId: s,
       contentKey,
     });
   });
-}
-
-/** Remove every spilled content blob of a document whose row is gone, including ones a failed write left behind. */
-export async function deleteDocumentContents(
-  s: SpaceStore,
-  documentId: string,
-): Promise<void> {
-  await deletePrefix(s.platform.blobStore, s.spaceId, documentContentPrefix(documentId));
 }

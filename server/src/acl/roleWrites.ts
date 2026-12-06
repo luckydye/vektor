@@ -11,20 +11,21 @@ import {
   highestPermission,
   meetsPermissionLevel,
   Permission,
-  permissionLevel,
   PUBLIC_GROUP,
+  permissionLevel,
   ResourceType,
 } from "#acl/permissions.ts";
 import {
   type AclEntry,
-  grantPermission,
-  listPermissions,
+  aclEntryFromCore,
+  type CoreAclEntry,
   listUserPermissions,
-  revokeAllUserGrants,
-  revokePermission,
 } from "#acl/store.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
+import { coreTx } from "#core/client.ts";
 import type { Platform } from "#platform/platform.ts";
+
+/** One call inside a core transaction. */
+type AclTx = <R = unknown>(method: string, args?: Record<string, unknown>) => Promise<R>;
 
 /** Who a role is being written for: exactly one of the two. */
 export interface RoleGrantee {
@@ -70,12 +71,12 @@ const EDITOR_WITHDRAWABLE_SCOPES: readonly ResourceType[] = [
 ];
 
 async function currentRoleOnResource(
+  tx: AclTx,
   resourceType: ResourceType,
   resourceId: string,
   grantee: RoleGrantee,
-  store: SpaceStore,
 ): Promise<Permission | undefined> {
-  const entries = await listPermissions(store, resourceType, resourceId);
+  const entries = await tx<CoreAclEntry[]>("access.list", { resourceType, resourceId });
   return highestPermission(
     entries
       .filter(
@@ -88,11 +89,11 @@ async function currentRoleOnResource(
 }
 
 async function requiredRoleForRoleWrite(
+  tx: AclTx,
   resourceType: ResourceType,
   resourceId: string,
   grantee: RoleGrantee,
   role: Permission | undefined,
-  store: SpaceStore,
 ): Promise<Permission> {
   if (meetsPermissionLevel(role, Permission.OWNER)) {
     return Permission.OWNER;
@@ -108,7 +109,7 @@ async function requiredRoleForRoleWrite(
     return Permission.OWNER;
   }
 
-  const displaced = await currentRoleOnResource(resourceType, resourceId, grantee, store);
+  const displaced = await currentRoleOnResource(tx, resourceType, resourceId, grantee);
 
   if (meetsPermissionLevel(displaced, Permission.OWNER)) {
     return Permission.OWNER;
@@ -126,12 +127,12 @@ async function requiredRoleForRoleWrite(
 
 /** Whether this write would leave the space without an owner. */
 async function removesLastOwner(
+  tx: AclTx,
   spaceId: string,
   resourceType: ResourceType,
   resourceId: string,
   grantee: RoleGrantee,
   resultingRole: Permission | undefined,
-  store: SpaceStore,
 ): Promise<boolean> {
   if (
     resourceType !== ResourceType.SPACE ||
@@ -141,9 +142,12 @@ async function removesLastOwner(
     return false;
   }
 
-  const ownerEntries = (await listPermissions(store, ResourceType.SPACE, spaceId)).filter(
-    (entry) => entry.permission === Permission.OWNER && !entry.kind,
-  );
+  const ownerEntries = (
+    await tx<CoreAclEntry[]>("access.list", {
+      resourceType: ResourceType.SPACE,
+      resourceId: spaceId,
+    })
+  ).filter((entry) => entry.permission === Permission.OWNER && !entry.kind);
   const targetsOwner = (entry: (typeof ownerEntries)[number]) => {
     if (resultingRole === undefined) {
       return (
@@ -169,57 +173,57 @@ export async function writeRolePermission(
   platform: Platform,
   write: RoleWrite,
 ): Promise<RoleWriteResult> {
-  const store = await openSpaceStore(platform, write.spaceId);
   // Ahead of the transaction: a display name for the audit trail decides
   // nothing, and it reads the auth database rather than this space.
   const targetName = await resolveGranteeName(platform, write.grantee.userId);
 
-  return store.tx(async (transaction) => {
-    const requiredRole = await requiredRoleForRoleWrite(
-      write.resourceType,
-      write.resourceId,
-      write.grantee,
-      write.role,
-      transaction,
-    );
-    if (requiredRole === Permission.OWNER && !write.actorIsOwner) {
-      return { outcome: "needs-owner" };
-    }
-
-    if (
-      await removesLastOwner(
-        write.spaceId,
+  return coreTx<RoleWriteResult>(
+    write.spaceId,
+    { userId: write.actorUserId },
+    async (tx) => {
+      const requiredRole = await requiredRoleForRoleWrite(
+        tx,
         write.resourceType,
         write.resourceId,
         write.grantee,
         write.role,
-        transaction,
-      )
-    ) {
-      return { outcome: "last-owner" };
-    }
-
-    if (write.role) {
-      const entry = await grantPermission(
-        transaction,
-        write.resourceType,
-        write.resourceId,
-        { ...write.grantee, targetName },
-        write.role,
-        write.actorUserId,
       );
-      return { outcome: "granted", entry };
-    }
+      if (requiredRole === Permission.OWNER && !write.actorIsOwner) {
+        return { outcome: "needs-owner" };
+      }
 
-    await revokePermission(
-      transaction,
-      write.resourceType,
-      write.resourceId,
-      { ...write.grantee, targetName },
-      write.actorUserId,
-    );
-    return { outcome: "revoked" };
-  });
+      if (
+        await removesLastOwner(
+          tx,
+          write.spaceId,
+          write.resourceType,
+          write.resourceId,
+          write.grantee,
+          write.role,
+        )
+      ) {
+        return { outcome: "last-owner" };
+      }
+
+      const grantee = { ...write.grantee, targetName };
+      if (write.role) {
+        const entry = await tx<CoreAclEntry>("acl.grant", {
+          resourceType: write.resourceType,
+          resourceId: write.resourceId,
+          ...grantee,
+          permission: write.role,
+        });
+        return { outcome: "granted", entry: aclEntryFromCore(entry) };
+      }
+
+      await tx("acl.revoke", {
+        resourceType: write.resourceType,
+        resourceId: write.resourceId,
+        ...grantee,
+      });
+      return { outcome: "revoked" };
+    },
+  );
 }
 
 /** What {@link leaveSpace} did, and why it did nothing when it did not. */
@@ -240,7 +244,6 @@ export async function leaveSpace(
   spaceId: string,
   userId: string,
 ): Promise<LeaveSpaceResult> {
-  const store = await openSpaceStore(platform, spaceId);
   const identity = await resolveIdentity(platform, userId);
   const targetName = await resolveGranteeName(platform, userId);
   const grants = (
@@ -267,8 +270,8 @@ export async function leaveSpace(
     return { outcome: "not-a-member" };
   }
 
-  await store.tx(async (transaction) => {
-    await revokeAllUserGrants(transaction, userId, userId, targetName);
+  await coreTx(spaceId, { userId }, async (tx) => {
+    await tx("acl.revokeAllUserGrants", { userId, targetName });
   });
   return { outcome: "left" };
 }

@@ -15,14 +15,16 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { coreTx } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { createId } from "#db/ids.ts";
 import { storeCanvasContent } from "#db/space/canvasSnapshot.ts";
 import { deleteSpilledContent, storeDocumentContent } from "#db/space/documentContent.ts";
 import {
-  createDocument,
   findDocumentByProperty,
+  getDocument,
   getDocumentChildren,
+  getDocumentContent,
   InvalidDocumentParentError,
   listAllDocumentsByCategories,
   listArchivedDocuments,
@@ -30,7 +32,6 @@ import {
   listPinnedDocuments,
   type PropertyInit,
 } from "#db/space/documents.ts";
-import { insertUniqueProperty } from "#db/space/properties.ts";
 import { authorizeTriggerWrites } from "#db/space/propertyTriggers.ts";
 import { getSpace } from "#db/space/spaces.ts";
 import {
@@ -41,7 +42,6 @@ import {
 import {
   InvalidDocumentPropertyPatchError,
   normalizeDocumentPropertyPatch,
-  parseStoredPropertyValue,
   propertyValueToText,
   ReservedDocumentPropertyKeyError,
   serializePropertyValue,
@@ -391,8 +391,10 @@ export const POST: ApiRouteHandler = (context) =>
       type === "canvas"
         ? await storeCanvasContent(store, documentId, content)
         : await storeDocumentContent(store, documentId, content);
-    const created = await store
-      .tx(async (tx) => {
+    const createdId = await coreTx<string | IdentityTakenError>(
+      store,
+      { userId },
+      async (tx) => {
         // Held back from the create so a refusal rolls the document back.
         const withheld = identityKey
           ? Object.fromEntries(
@@ -400,7 +402,9 @@ export const POST: ApiRouteHandler = (context) =>
             )
           : properties;
 
-        const document = await createDocument(tx, userId, slugBase, stored, {
+        const document = await tx<{ id: string }>("documents.create", {
+          slug: slugBase,
+          stored,
           properties: withheld,
           parentId,
           type,
@@ -409,47 +413,68 @@ export const POST: ApiRouteHandler = (context) =>
           updatedAt,
         });
 
-        if (!identityKey) return document;
+        if (!identityKey) return document.id;
 
         const value = serializePropertyValue(
           propertyInitValue(properties?.[identityKey]),
         );
-        if (!(await insertUniqueProperty(tx, document.id, identityKey, value))) {
+        if (
+          !(await tx<boolean>("properties.insertUnique", {
+            documentId: document.id,
+            key: identityKey,
+            value,
+          }))
+        ) {
           throw new IdentityTakenError(identityKey, value);
         }
         // Outside `touchDocument`, but it commits with the sequence
         // `createDocument` allocated, so no reader sees one without the other.
-        return {
-          ...document,
-          properties: {
-            ...document.properties,
-            [identityKey]: parseStoredPropertyValue(value),
-          },
-        };
-      })
-      .catch(async (error) => {
-        // The row never landed, so nothing else will remove its blob.
-        if (stored.contentKey) await deleteSpilledContent(store, stored.contentKey);
-        if (
-          error instanceof InvalidDocumentParentError ||
-          error instanceof InvalidDocumentPropertyPatchError ||
-          error instanceof ReservedDocumentPropertyKeyError
-        ) {
-          throw badRequestResponse(error.message);
-        }
-        if (error instanceof IdentityTakenError) return error;
-        throw error;
-      });
+        return document.id;
+      },
+    ).catch(async (error) => {
+      // The row never landed, so nothing else will remove its blob.
+      if (stored.contentKey) await deleteSpilledContent(store, stored.contentKey);
+      if (
+        error instanceof InvalidDocumentParentError ||
+        error instanceof InvalidDocumentPropertyPatchError ||
+        error instanceof ReservedDocumentPropertyKeyError
+      ) {
+        throw badRequestResponse(error.message);
+      }
+      if (error instanceof IdentityTakenError) return error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (
+        message.includes("Parent document not found") ||
+        message.includes("cannot contain documents")
+      ) {
+        throw badRequestResponse(message.replace(/^invalid:\s*/, ""));
+      }
+      if (message.includes("reserved") || message.includes("Cannot write")) {
+        throw badRequestResponse(message.replace(/^invalid:\s*/, ""));
+      }
+      throw error;
+    });
 
-    if (created instanceof IdentityTakenError) {
-      const holder = await findDocumentByProperty(store, created.key, created.value);
+    if (createdId instanceof IdentityTakenError) {
+      const holder = await findDocumentByProperty(store, createdId.key, createdId.value);
       if (!holder) throw new Error("Identity is taken but no document holds it");
       return preconditionFailed(holder, documentEtag(holder.changeSeq));
     }
 
-    return jsonResponse({ document: created }, 201, {
-      ETag: documentEtag(created.changeSeq),
-    });
+    const created = await getDocument(store, createdId);
+    if (!created) throw new Error("Created document is missing");
+    const createdContent = await getDocumentContent(store, createdId);
+
+    return jsonResponse(
+      {
+        document:
+          createdContent === null ? created : { ...created, content: createdContent },
+      },
+      201,
+      {
+        ETag: documentEtag(created.changeSeq),
+      },
+    );
   }, "Failed to create document");
 
 class IdentityTakenError extends Error {

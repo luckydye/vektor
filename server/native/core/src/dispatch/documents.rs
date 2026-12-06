@@ -2,14 +2,19 @@ use std::collections::HashSet;
 
 use serde_json::{json, Map, Value};
 
-use vektor_core::documents::property_store::PatchDocumentPropertiesResult;
+use vektor_core::documents::property_store::{
+    self, ListPropertyValuesOptions, PatchDocumentPropertiesResult,
+};
 use vektor_core::documents::store as documents;
 use vektor_core::documents::store::{
     CreateDocumentOptions, DocumentChildrenOptions, DocumentListing, DocumentParentChange,
     DocumentSort, ListDocumentsOptions,
 };
 use vektor_core::documents::stored_content::StoredDocumentContent;
-use vektor_core::space::change_seq::{DocumentWriteOutcome, DocumentWriteResult};
+use vektor_core::space::change_seq::{
+    delete_document_row, next_change_seq, touch_document, touch_documents, DocumentWriteOutcome,
+    DocumentWriteResult, DocumentWriteValues, RevWrite,
+};
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
 
@@ -54,6 +59,45 @@ fn create_options(args: &Args) -> CreateDocumentOptions {
         created_at: args.opt_i64("createdAt"),
         updated_at: args.opt_i64("updatedAt"),
     }
+}
+
+fn write_values(args: &Args) -> Result<DocumentWriteValues> {
+    let content = match args.get("content") {
+        Some(value) => Some(StoredDocumentContent {
+            document_id: value
+                .get("documentId")
+                .and_then(Value::as_str)
+                .ok_or_else(|| Error::invalid("missing content.documentId"))?
+                .to_owned(),
+            content: value
+                .get("content")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            content_key: value
+                .get("contentKey")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        }),
+        None => None,
+    };
+    Ok(DocumentWriteValues {
+        slug: args.opt_string("slug"),
+        document_type: args
+            .raw("type")
+            .or_else(|| args.raw("documentType"))
+            .map(|value| value.as_str().map(str::to_owned)),
+        archived: args.opt_bool("archived"),
+        readonly: args.opt_bool("readonly"),
+        parent_id: args
+            .raw("parentId")
+            .map(|value| value.as_str().map(str::to_owned)),
+        created_at: args.opt_i64("createdAt"),
+        updated_at: args.opt_i64("updatedAt"),
+        current_rev: args.opt_i64("currentRev").map(RevWrite::Set),
+        published_rev: args.raw("publishedRev").map(|value| value.as_i64()),
+        content,
+    })
 }
 
 fn stored_content(args: &Args) -> Result<StoredDocumentContent> {
@@ -175,6 +219,50 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "documents.properties" => {
             to_value(documents().properties(args.opt_str("parentId")).await?)?
         }
+        "properties.triggerKeys" => to_value(
+            vektor_core::documents::property_triggers::trigger_keys(
+                space.store(),
+                args.str("documentId")?,
+            )
+            .await?
+            .into_iter()
+            .map(|key| vektor_core::documents::properties::canonical_property_key(&key))
+            .collect::<Vec<_>>(),
+        )?,
+        "properties.insertUnique" => {
+            json!(
+                property_store::insert_unique_property(
+                    space.store(),
+                    args.str("documentId")?,
+                    args.str("key")?,
+                    args.str("value")?,
+                )
+                .await?
+            )
+        }
+        "properties.renameColumn" => {
+            let renamed = property_store::rename_database_column(
+                space.store(),
+                args.str("databaseId")?,
+                args.str("from")?,
+                args.str("to")?,
+            )
+            .await?;
+            to_value(renamed.schema_json)?
+        }
+        "properties.listValues" => {
+            let (values, has_more) = property_store::list_property_values(
+                space.store(),
+                args.str("key")?,
+                &ListPropertyValuesOptions {
+                    prefix: args.opt_string("prefix").unwrap_or_default(),
+                    limit: args.opt_usize("limit").unwrap_or(50),
+                    min_documents: args.opt_i64("minDocuments").unwrap_or(0),
+                },
+            )
+            .await?;
+            json!({ "values": values, "hasMore": has_more })
+        }
         "documents.archive" => written(
             documents()
                 .archive(args.str("id")?, expected(args)?.as_deref())
@@ -254,6 +342,32 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 .await?,
             )?
         }
+        "documents.touch" => {
+            let guard = args.opt_str("guardType").map(|document_type| {
+                (
+                    "document.type = ?".to_owned(),
+                    vektor_core::params![document_type],
+                )
+            });
+            written(
+                touch_document(
+                    space.store(),
+                    args.str("id")?,
+                    write_values(args)?,
+                    expected(args)?.as_deref(),
+                    guard,
+                )
+                .await?,
+            )
+        }
+        "documents.touchMany" => {
+            touch_documents(space.store(), &args.strings("ids")?, write_values(args)?).await?;
+            Value::Null
+        }
+        "documents.nextChangeSeq" => json!(next_change_seq(space.store()).await?),
+        "documents.deleteRow" => json!(
+            delete_document_row(space.store(), args.str("id")?, expected(args)?.as_deref()).await?
+        ),
         "documents.generateUniqueSlug" => {
             json!(
                 documents::generate_unique_slug(

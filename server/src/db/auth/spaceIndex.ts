@@ -2,7 +2,6 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { type Database, getAuthDb } from "#db/client/connection.ts";
 import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/auth.ts";
-import { spaceMetadata } from "#db/schema/space.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
@@ -305,8 +304,8 @@ export async function getSpaceDatabaseRecord(
  */
 export async function resolveLocalSpaceSlugCollision(
   authDb: Database,
-  spaceDb: Database,
   metadata: IndexedSpaceMetadata,
+  rename: (slug: string) => Promise<void>,
 ): Promise<IndexedSpaceMetadata> {
   const owner = await one(
     authDb
@@ -331,10 +330,7 @@ export async function resolveLocalSpaceSlugCollision(
   }
 
   const updatedAt = new Date();
-  await spaceDb
-    .update(spaceMetadata)
-    .set({ slug, updatedAt })
-    .where(eq(spaceMetadata.id, metadata.id));
+  await rename(slug);
   appLogger.warn("Renamed a local space whose slug was already in use", {
     spaceId: metadata.id,
     previousSlug: metadata.slug,

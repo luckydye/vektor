@@ -5,18 +5,13 @@
  * was uploaded to, and that document decides who may read it.
  */
 
-import { eq, inArray, sql } from "drizzle-orm";
 import { type AclViewer, ResourceType } from "#acl/permissions.ts";
 import { filterReadableResources } from "#acl/store.ts";
+import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
-import { many, one } from "#db/client/query.ts";
-import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import { file as fileTable } from "#db/schema/space.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { uploadKeyFromUrl } from "#files/uploads.ts";
 import type { Platform } from "#platform/platform.ts";
-
-/** Ceiling on the ids per `IN (...)`, keeping the statement under SQLite's limit. */
-const ID_CHUNK = 500;
 
 /**
  * What the index knows about a stored file, beyond the bytes on disk.
@@ -28,6 +23,14 @@ export interface FileIndexEntry {
   documentId: string | null;
   originalName: string | null;
   mimeType: string | null;
+}
+
+function toFileIndexEntry(row: FileIndexEntry): FileIndexEntry {
+  return {
+    documentId: row.documentId ?? null,
+    originalName: row.originalName ?? null,
+    mimeType: row.mimeType ?? null,
+  };
 }
 
 /**
@@ -44,23 +47,8 @@ export async function getFileIndexEntry(
 ): Promise<FileIndexEntry | null> {
   if (!(await isActiveSpace(platform, spaceId))) return null;
 
-  const { db } = await openSpaceStore(platform, spaceId);
-  const row = await one(
-    db
-      .select({
-        documentId: fileTable.documentId,
-        originalName: fileTable.originalName,
-        mimeType: fileTable.mimeType,
-      })
-      .from(fileTable)
-      .where(eq(fileTable.path, path)),
-  );
-  if (!row) return null;
-  return {
-    documentId: row.documentId ?? null,
-    originalName: row.originalName ?? null,
-    mimeType: row.mimeType ?? null,
-  };
+  const row = await invoke<FileIndexEntry | null>(spaceId, "files.get", { path });
+  return row ? toFileIndexEntry(row) : null;
 }
 
 /**
@@ -69,33 +57,16 @@ export async function getFileIndexEntry(
  * "a row that records nothing".
  */
 export async function getFileIndexEntries(
-  platform: Platform,
+  _platform: Platform,
   spaceId: string,
   paths: string[],
 ): Promise<Map<string, FileIndexEntry>> {
-  const { db } = await openSpaceStore(platform, spaceId);
-  const byPath = new Map<string, FileIndexEntry>();
-  for (let i = 0; i < paths.length; i += ID_CHUNK) {
-    const rows = await many(
-      db
-        .select({
-          path: fileTable.path,
-          documentId: fileTable.documentId,
-          originalName: fileTable.originalName,
-          mimeType: fileTable.mimeType,
-        })
-        .from(fileTable)
-        .where(inArray(fileTable.path, paths.slice(i, i + ID_CHUNK))),
-    );
-    for (const row of rows) {
-      byPath.set(row.path, {
-        documentId: row.documentId ?? null,
-        originalName: row.originalName ?? null,
-        mimeType: row.mimeType ?? null,
-      });
-    }
-  }
-  return byPath;
+  const rows = await invoke<Record<string, FileIndexEntry>>(spaceId, "files.getMany", {
+    paths,
+  });
+  return new Map(
+    Object.entries(rows).map(([path, row]) => [path, toFileIndexEntry(row)]),
+  );
 }
 
 /** What an upload records about the bytes it stored under `path`. */
@@ -120,27 +91,7 @@ export async function upsertFileIndexEntry(
   store: SpaceStore,
   entry: FileIndexWrite,
 ): Promise<void> {
-  const { path, documentId, ...fields } = entry;
-  const updatedAt = new Date();
-  await store.db
-    .insert(fileTable)
-    .values({ path, documentId, ...fields, updatedAt })
-    .onConflictDoUpdate({
-      target: fileTable.path,
-      set: {
-        // That document's ACL is what serves the file, and a later upload must
-        // not be able to move an image out from under the document already
-        // showing it. Only an unclaimed row takes the new parent.
-        documentId: sql`COALESCE(${fileTable.documentId}, ${documentId})`,
-        ...fields,
-        updatedAt,
-      },
-    });
-}
-
-/** Drop the index row for `path`. The bytes and transform variants are the caller's. */
-export async function deleteFileIndexEntry(store: SpaceStore, path: string): Promise<void> {
-  await store.db.delete(fileTable).where(eq(fileTable.path, path));
+  await invoke(store.spaceId, "files.set", { ...entry });
 }
 
 /**
@@ -196,20 +147,19 @@ export async function getUploadImageDimensions(
   spaceId: string,
   url: string | string[] | undefined,
 ): Promise<{ width: number; height: number } | null> {
-  const key = uploadKeyFromUrl(spaceId, Array.isArray(url) ? url[0] : url);
+  const path = Array.isArray(url) ? url[0] : url;
+  const key = uploadKeyFromUrl(spaceId, path);
   if (!key) return null;
   if (!(await isActiveSpace(platform, spaceId))) return null;
 
-  const { db } = await openSpaceStore(platform, spaceId);
-  const row = await one(
-    db
-      .select({ width: fileTable.width, height: fileTable.height })
-      .from(fileTable)
-      .where(eq(fileTable.path, key)),
+  const dimensions = await invoke<{ width: number; height: number } | null>(
+    spaceId,
+    "files.imageDimensions",
+    { url: path },
   );
 
-  if (!row?.width || !row.height) return null;
-  return { width: row.width, height: row.height };
+  if (!dimensions?.width || !dimensions.height) return null;
+  return { width: dimensions.width, height: dimensions.height };
 }
 
 /** Width/height ratio of an uploaded image, or null when it is not known. */

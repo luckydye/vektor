@@ -5,7 +5,6 @@
  */
 
 import type { SpaceStore } from "#db/client/store.ts";
-import type { Platform } from "#platform/platform.ts";
 import { requireSeries } from "./catalog.ts";
 import { parseSeriesFilter } from "./filter.ts";
 import {

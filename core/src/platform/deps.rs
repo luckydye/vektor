@@ -1,3 +1,4 @@
+use std::io::{Cursor, Read};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -9,6 +10,56 @@ use crate::secrets::SecretsKey;
 use crate::{Error, Result};
 
 pub type ManifestExtractor = Arc<dyn Fn(&[u8]) -> std::result::Result<Value, String> + Send + Sync>;
+
+const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Read `manifest.json` from an extension package. The apply/consumer still
+/// normalises icons and integration details; this is the common floor the core
+/// needs to store and validate a package.
+pub fn extract_manifest(package: &[u8]) -> std::result::Result<Value, String> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(package))
+        .map_err(|error| format!("Invalid extension package: {error}"))?;
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|error| format!("Invalid extension package: {error}"))?;
+        let name = entry.name().trim_start_matches("./").trim();
+        if name != "manifest.json" {
+            continue;
+        }
+        if entry.size() > MAX_MANIFEST_BYTES {
+            return Err("Extension manifest is too large".to_owned());
+        }
+        let mut text = String::new();
+        entry
+            .read_to_string(&mut text)
+            .map_err(|error| format!("Invalid extension manifest: {error}"))?;
+        let manifest: Value = serde_json::from_str(&text)
+            .map_err(|error| format!("Invalid extension manifest: {error}"))?;
+        let Some(manifest) = manifest.as_object() else {
+            return Err("Extension manifest must be a JSON object".to_owned());
+        };
+        let id = manifest.get("id").and_then(Value::as_str).unwrap_or("");
+        if !(1..=64).contains(&id.len())
+            || !id
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        {
+            return Err("Extension manifest 'id' must be lowercase alphanumeric with hyphens (max 64 characters)".to_owned());
+        }
+        if manifest.get("name").and_then(Value::as_str).unwrap_or("").is_empty() {
+            return Err("Extension manifest missing required 'name' field".to_owned());
+        }
+        if manifest.get("version").and_then(Value::as_str).unwrap_or("").is_empty() {
+            return Err("Extension manifest missing required 'version' field".to_owned());
+        }
+        if !manifest.get("entries").is_some_and(Value::is_object) {
+            return Err("Extension manifest missing required 'entries' field".to_owned());
+        }
+        return Ok(Value::Object(manifest.clone()));
+    }
+    Err("Extension package missing manifest.json".to_owned())
+}
 
 #[derive(Clone)]
 pub struct SpaceDeps {
@@ -24,7 +75,7 @@ impl Default for SpaceDeps {
             secrets_key: None,
             embedder: None,
             run_logs: RunStoreConfig::default(),
-            manifests: Arc::new(|_| Err("No manifest extractor is configured".to_owned())),
+            manifests: Arc::new(extract_manifest),
         }
     }
 }

@@ -48,6 +48,7 @@ import {
   hasPermission,
   listAccessibleResources,
 } from "#acl/store.ts";
+import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import { openSpaceStore } from "#db/client/store.ts";
@@ -61,7 +62,6 @@ import {
 import { getDocument, getDocumentAuthState } from "#db/space/documents.ts";
 import {
   findShareLink,
-  markShareLinkUsed,
   shareLinkProof,
   validateShareLink,
   verifyShareLinkProof,
@@ -1062,9 +1062,12 @@ export async function authenticateShareLink(
     }
   }
 
-  await markShareLinkUsed(
+  await invoke(
     await openSpaceStore(platform, found.spaceId),
-    found.link.userId,
+    "access.markShareLinkUsed",
+    {
+      linkId: found.link.userId,
+    },
   );
 
   return {
