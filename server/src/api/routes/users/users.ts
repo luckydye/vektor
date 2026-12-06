@@ -29,10 +29,6 @@ const KNOWN_PARAMS = new Set(["id", "spaceId", "limit", "cursor"]);
 const REGISTER_DEFAULT_LIMIT = 50;
 const REGISTER_MAX_LIMIT = 500;
 
-function encodeRegisterCursor(createdAt: Date, id: string): string {
-  return encodeSeekCursor(createdAt.getTime(), id);
-}
-
 function decodeRegisterCursor(cursor: string): { createdAt: Date; id: string } | null {
   const pos = decodeSeekCursor(cursor, "string");
   return pos ? { createdAt: new Date(pos.t), id: pos.id as string } : null;
@@ -177,6 +173,6 @@ export const GET: ApiRouteHandler = (context) =>
         createdAt: row.createdAt,
       })),
       limit,
-      nextCursor: last ? encodeRegisterCursor(last.createdAt, last.id) : null,
+      nextCursor: last ? encodeSeekCursor(last.createdAt.getTime(), last.id) : null,
     });
   }, "Failed to list users");

@@ -330,10 +330,6 @@ export async function deleteDocument(
   );
 }
 
-function encodeListCursor(updatedAt: Date, id: string): string {
-  return encodeSeekCursor(updatedAt.getTime(), id);
-}
-
 function decodeListCursor(cursor: string): { updatedAt: Date; id: string } | null {
   const pos = decodeSeekCursor(cursor, "string");
   if (!pos) return null;
@@ -413,7 +409,7 @@ export async function listArchivedDocuments(
   const last = page[page.length - 1];
   const nextCursor =
     start + limit < docs.length && last
-      ? encodeListCursor(last.updatedAt, last.id)
+      ? encodeSeekCursor(last.updatedAt.getTime(), last.id)
       : null;
   return { documents: page, nextCursor };
 }
