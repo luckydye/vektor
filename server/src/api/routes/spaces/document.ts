@@ -29,10 +29,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { coreTx } from "#core/client.ts";
+import { coreTx, invoke } from "#core/client.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { openSpaceStore, type SpaceStore } from "#db/client/store.ts";
-import { storeDocumentContent } from "#db/space/documentContent.ts";
 import {
   archiveDocument,
   type DocumentMeta,
@@ -199,7 +198,14 @@ async function handlePublishedRevisionPatch(
   const storedContent =
     revisionContent === null || canvasKey !== null
       ? null
-      : await storeDocumentContent(store, documentId, revisionContent);
+      : await invoke<{
+          documentId: string;
+          content: string;
+          contentKey: string | null;
+        }>(store, "documents.storeContent", {
+          id: documentId,
+          content: revisionContent,
+        });
 
   const published = await coreTx<{ entry: { id: number }; changeSeq: number } | null>(
     store,

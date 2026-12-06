@@ -3,7 +3,7 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 
-export type SpaceSecretMetadata = {
+type SpaceSecretMetadata = {
   name: string;
   description: string | null;
   createdBy: string;
@@ -98,7 +98,7 @@ export async function deleteSpaceSecret(s: SpaceStore, name: string): Promise<bo
   return invoke<boolean>(s, "secrets.delete", { name });
 }
 
-export async function userCanReadSpaceSecret(
+async function userCanReadSpaceSecret(
   s: SpaceStore,
   name: string,
   userId: string,

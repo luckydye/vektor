@@ -7,7 +7,7 @@ import {
 } from "#documents/properties.ts";
 import { authorizeTriggerWrites } from "./propertyTriggers.ts";
 
-export interface PatchDocumentPropertiesResult {
+interface PatchDocumentPropertiesResult {
   slug?: string;
   /** The condition named a sequence the document had already moved past. */
   conflict?: true;
@@ -26,28 +26,6 @@ function toPatchResult(result: CorePatchResult): PatchDocumentPropertiesResult {
     ...(result.slug ? { slug: result.slug } : {}),
     ...(result.changeSeq != null ? { changeSeq: result.changeSeq } : {}),
   };
-}
-
-/**
- * Insert a property only while no document in the space carries that key and
- * value. Returns whether it landed.
- *
- * The `NOT EXISTS` is inside the insert: one statement, and SQLite admits one
- * writer at a time, so the loser's subquery sees the winner's committed row.
- * Checking and then inserting would leave a gap. Call inside the transaction
- * that creates the document, so a refusal rolls it back.
- */
-export async function insertUniqueProperty(
-  s: SpaceStore,
-  documentId: string,
-  key: string,
-  value: string,
-): Promise<boolean> {
-  return invoke<boolean>(s, "properties.insertUnique", {
-    documentId,
-    key,
-    value,
-  });
 }
 
 /**

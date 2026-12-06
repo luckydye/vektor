@@ -19,13 +19,13 @@ export type SearchResult = DocumentMeta & {
 };
 
 /** A string matches that exact value; null matches any document that has the property. */
-export interface PropertyValueFilter {
+interface PropertyValueFilter {
   key: string;
   value: string | null;
 }
 
 /** Matches a property whose value, read as a date, is at or after `from` and before `before`. */
-export interface PropertyRangeFilter {
+interface PropertyRangeFilter {
   key: string;
   from?: string;
   before?: string;
@@ -43,24 +43,18 @@ export function parseFilterDate(value: string): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-export type FileRow = typeof fileTable.$inferSelect;
+type FileRow = typeof fileTable.$inferSelect;
 
 // ---------------------------------------------------------------------------
 // Search index rows
 // ---------------------------------------------------------------------------
 
-export interface DocumentIndexSource {
+interface DocumentIndexSource {
   content: string;
   properties: (typeof property.$inferSelect)[];
   files: FileRow[];
 }
 
-export interface DocumentIndex {
-  searchText: string;
-  searchEmbedding: string;
-  searchEmbeddingModel: string;
-  searchUpdatedAt: Date;
-}
 
 type CorePropertyRow = Omit<typeof property.$inferSelect, "createdAt" | "updatedAt"> & {
   createdAt: number;
@@ -132,7 +126,7 @@ export async function readStaleIndexDocumentIds(
   });
 }
 
-export interface SearchDocumentsOptions {
+interface SearchDocumentsOptions {
   limit?: number;
   cursor?: string;
   filters?: PropertyFilter[];

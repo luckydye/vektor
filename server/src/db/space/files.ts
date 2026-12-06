@@ -19,7 +19,7 @@ import type { Platform } from "#platform/platform.ts";
  * A key alone says nothing a person recognises: it is a content hash. The name
  * the file was uploaded under, and the document it belongs to, live only here.
  */
-export interface FileIndexEntry {
+interface FileIndexEntry {
   documentId: string | null;
   originalName: string | null;
   mimeType: string | null;
@@ -70,7 +70,7 @@ export async function getFileIndexEntries(
 }
 
 /** What an upload records about the bytes it stored under `path`. */
-export interface FileIndexWrite {
+interface FileIndexWrite {
   path: string;
   documentId: string | null;
   originalName: string;

@@ -18,7 +18,7 @@ export interface Category {
   updatedAt: Date;
 }
 
-export interface CategoryInput {
+interface CategoryInput {
   name: string;
   slug: string;
   description?: string;

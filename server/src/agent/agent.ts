@@ -1,9 +1,10 @@
 import type { AgentSpace } from "#agent/tools.ts";
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
+import { invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
-import { getSpaceSystemPrompt } from "#db/space/aiSystemPrompt.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 import type { AgentEvent, AgentHost, AgentResult, AgentTurnSetup } from "./core.ts";
 import { createAgentHost } from "./host.ts";
 import { getIntegrationAgentSurface } from "./integrations.ts";
@@ -209,7 +210,9 @@ export async function runAgentInWorker(
   const { signal, onEvent, onSetup, onStep, provider, ...request } = options;
   const [integrationSurface, spaceSystemPrompt] = await Promise.all([
     getIntegrationAgentSurface(platform, options.spaceId, options.connectedProviders),
-    getSpaceSystemPrompt(await openSpaceStore(platform, options.spaceId)),
+    invoke<string | null>(await openSpaceStore(platform, options.spaceId), "preferences.get", {
+      key: spacePreferenceKeys.aiSystemPrompt,
+    }).then((value) => value?.trim() || undefined),
   ]);
   signal?.throwIfAborted();
 

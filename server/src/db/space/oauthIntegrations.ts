@@ -21,7 +21,7 @@ export interface OAuthIntegrationConnection {
   lastUsedAt: Date | null;
 }
 
-export interface OAuthIntegrationTokenSet {
+interface OAuthIntegrationTokenSet {
   accessToken: string;
   refreshToken: string | null;
   expiresAt: Date | null;

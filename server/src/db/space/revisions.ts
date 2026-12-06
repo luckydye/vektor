@@ -14,9 +14,9 @@ export interface Revision {
   createdBy: string;
 }
 
-export type RevisionKind = "save" | "checkpoint" | "restore";
+type RevisionKind = "save" | "checkpoint" | "restore";
 
-export interface CreateRevisionOptions {
+interface CreateRevisionOptions {
   message?: string;
   parentRev?: number | null;
   kind?: RevisionKind;

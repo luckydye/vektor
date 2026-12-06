@@ -35,7 +35,7 @@ export interface Extension {
   createdBy: string;
 }
 
-export interface ExtensionManifestLoadError {
+interface ExtensionManifestLoadError {
   id: string;
   error: string;
 }
@@ -109,7 +109,7 @@ export async function getExtensionPackage(
   return encoded ? Buffer.from(encoded, "base64") : null;
 }
 
-export interface CreateExtensionOptions {
+interface CreateExtensionOptions {
   source?: ExtensionSource;
   sourceRef?: string | null;
   sourcePublisher?: string | null;
@@ -198,7 +198,7 @@ export async function findExtensionForRoute(
   return found ? { ...found, extension: toExtension(found.extension) } : null;
 }
 
-export const ALL_EXTENSION_SOURCES: ExtensionSource[] = [
+const ALL_EXTENSION_SOURCES: ExtensionSource[] = [
   "upload",
   "marketplace",
   "system",

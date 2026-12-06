@@ -15,11 +15,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { coreTx } from "#core/client.ts";
+import { coreTx, invoke } from "#core/client.ts";
 import { openSpaceStore } from "#db/client/store.ts";
 import { createId } from "#db/ids.ts";
 import { storeCanvasContent } from "#db/space/canvasSnapshot.ts";
-import { deleteSpilledContent, storeDocumentContent } from "#db/space/documentContent.ts";
 import {
   findDocumentByProperty,
   getDocument,
@@ -390,7 +389,11 @@ export const POST: ApiRouteHandler = (context) =>
     const stored =
       type === "canvas"
         ? await storeCanvasContent(store, documentId, content)
-        : await storeDocumentContent(store, documentId, content);
+        : await invoke<{
+            documentId: string;
+            content: string;
+            contentKey: string | null;
+          }>(store, "documents.storeContent", { id: documentId, content });
     const createdId = await coreTx<string | IdentityTakenError>(
       store,
       { userId },
@@ -433,7 +436,11 @@ export const POST: ApiRouteHandler = (context) =>
       },
     ).catch(async (error) => {
       // The row never landed, so nothing else will remove its blob.
-      if (stored.contentKey) await deleteSpilledContent(store, stored.contentKey);
+      if (stored.contentKey) {
+        await invoke(store, "documents.deleteSpilledContent", {
+          contentKey: stored.contentKey,
+        });
+      }
       if (
         error instanceof InvalidDocumentParentError ||
         error instanceof InvalidDocumentPropertyPatchError ||
