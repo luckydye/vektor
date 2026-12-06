@@ -18,6 +18,7 @@ use vektor_core::platform::spaces::{
 use vektor_core::platform::state::Platform;
 use vektor_core::documents::stored_content::store_document_content;
 use vektor_core::documents::store::{create_document, CreateDocumentOptions};
+use vektor_core::space::change_seq::document_tree_version;
 use vektor_core::Error;
 
 #[derive(Default)]
@@ -122,6 +123,26 @@ async fn space_lifecycle_hooks_and_run_logs() {
     let work: [&dyn SpaceWork; 1] = [&SeriesMaintenanceWork];
     let next = run_space_work(&platform, &space.id, &work, now_ms()).await.unwrap();
     assert!(next.is_some(), "a dirty window is pending maintenance");
+
+    // One in-memory state per space: the handle, its transactions and a store
+    // opened again all see the same counters.
+    let handle = platform.space(&space.id).await.unwrap();
+    let before = document_tree_version(handle.store());
+    let doc_id = document.meta.id.clone();
+    handle
+        .tx(|tx| async move { tx.documents().archive(&doc_id, Some("user_1"), None).await.map(|_| ()) })
+        .await
+        .unwrap();
+    assert!(handle.documents().get(&document.meta.id).await.unwrap().unwrap().archived);
+    let reopened = platform.open_space_store(&space.id).await.unwrap();
+    assert_eq!(document_tree_version(&reopened), before + 1);
+    assert!(Arc::ptr_eq(reopened.state(), handle.store().state()));
+
+    // A foreign write is announced with `invalidate`: the counters move.
+    platform.invalidate(&space.id);
+    assert_eq!(document_tree_version(&reopened), before + 2);
+
+    drop((handle, reopened));
 
     // Purge: closed and gone from the blob store.
     purge_space(&platform, &space.id).await.unwrap();

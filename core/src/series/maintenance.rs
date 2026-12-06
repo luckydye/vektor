@@ -4,9 +4,9 @@
 //!
 //! `seriesMaintenanceWork` is `crate::platform::space_work::SeriesMaintenanceWork`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::future::Future;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use bytes::Bytes;
 
@@ -32,13 +32,12 @@ const PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// Windows one prune pass may delete per series; the rest wait for the next.
 const PRUNE_WINDOWS_PER_PASS: i64 = 1000;
 
-fn last_prune_at() -> &'static Mutex<HashMap<String, i64>> {
-    static M: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
-    M.get_or_init(|| Mutex::new(HashMap::new()))
-}
+/// When this process last pruned the space (live state).
+#[derive(Default)]
+struct LastPrune(AtomicI64);
 
-fn last_prune_for(space_id: &str) -> i64 {
-    last_prune_at().lock().expect("prune map poisoned").get(space_id).copied().unwrap_or(0)
+fn last_prune_for(store: &SpaceStore) -> i64 {
+    store.state().live::<LastPrune>().0.load(Ordering::SeqCst)
 }
 
 /// Run `work` under the series' compaction claim; `false` when someone else holds it.
@@ -128,7 +127,7 @@ pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
             "Series compaction",
         )
         .await?;
-        forget_listing(&store.space_id, &row.id, window);
+        forget_listing(store, &row.id, window);
         if let ConditionalPut::Conflict = written {
             return Ok(());
         }
@@ -169,7 +168,7 @@ pub async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
             for key in superseded {
                 store.blobs.delete(&store.space_id, key).await?;
             }
-            forget_listing(&store.space_id, &row.id, window);
+            forget_listing(store, &row.id, window);
             break;
         }
         settle_dirty_window(store, &row.id, window, 0, Some(next_collect_at)).await
@@ -196,7 +195,7 @@ pub async fn prune_series(store: &SpaceStore, row: &SeriesRow, now: i64) -> Resu
         for file in list_all_files(store.blobs.as_ref(), &store.space_id, Some(prefix)).await? {
             store.blobs.delete(&store.space_id, &file.key).await?;
         }
-        forget_listing(&store.space_id, &row.id, window);
+        forget_listing(store, &row.id, window);
         window += window_ms(row);
         pass += 1;
     }
@@ -247,10 +246,10 @@ pub async fn maintain_space_series(store: &SpaceStore, now: i64) -> Result<()> {
         }
     }
 
-    if now - last_prune_for(&store.space_id) < PRUNE_INTERVAL_MS {
+    if now - last_prune_for(store) < PRUNE_INTERVAL_MS {
         return Ok(());
     }
-    last_prune_at().lock().expect("prune map poisoned").insert(store.space_id.clone(), now);
+    store.state().live::<LastPrune>().0.store(now, Ordering::SeqCst);
     for row in list_series(store).await? {
         if let Err(error) = prune_series(store, &row, now).await {
             eprintln!(
@@ -275,7 +274,7 @@ pub async fn next_series_maintenance_at(store: &SpaceStore, now: i64) -> Result<
         }
     }
     if !list_series(store).await?.is_empty() {
-        times.push(last_prune_for(&store.space_id) + PRUNE_INTERVAL_MS);
+        times.push(last_prune_for(store) + PRUNE_INTERVAL_MS);
     }
     Ok(times.into_iter().min())
 }

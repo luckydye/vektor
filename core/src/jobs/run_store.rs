@@ -14,8 +14,9 @@
 //!   [`CatalogRunLogSeries`] is the real one, over `crate::series`.
 //! * `clearRunStoreForTests` (uses `deleteDocument`) is not ported.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -214,27 +215,27 @@ pub fn workflow_run_series_name(run_id: &str) -> String {
 // In-memory state
 // ---------------------------------------------------------------------------
 
-fn active_runs() -> &'static Mutex<HashMap<String, RunState>> {
-    static ACTIVE: OnceLock<Mutex<HashMap<String, RunState>>> = OnceLock::new();
-    ACTIVE.get_or_init(|| Mutex::new(HashMap::new()))
+/// The space's runs in this process (live state). It lives as long as some
+/// store of the space does, so an executor keeps a store for the whole run.
+#[derive(Default)]
+struct RunRegistry {
+    active: Mutex<HashMap<String, RunState>>,
+    pending_logs: Mutex<HashMap<String, Vec<RunLogPoint>>>,
+    /// Interrupted runs were repaired (see [`ensure_space_recovered`]).
+    recovered: AtomicBool,
 }
 
-fn pending_logs() -> &'static Mutex<HashMap<String, Vec<RunLogPoint>>> {
-    static PENDING: OnceLock<Mutex<HashMap<String, Vec<RunLogPoint>>>> = OnceLock::new();
-    PENDING.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn recovered_spaces() -> &'static Mutex<HashSet<String>> {
-    static RECOVERED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    RECOVERED.get_or_init(|| Mutex::new(HashSet::new()))
+fn runs(s: &SpaceStore) -> Arc<RunRegistry> {
+    s.state().live::<RunRegistry>()
 }
 
 /// Resolves once the run is no longer active, or after `timeout_ms`.
 /// The TS waits on an event; this polls.
-pub async fn wait_for_run_settled(run_id: &str, timeout_ms: u64) {
+pub async fn wait_for_run_settled(s: &SpaceStore, run_id: &str, timeout_ms: u64) {
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     loop {
-        let active = active_runs().lock().expect("runs poisoned").contains_key(run_id);
+        let registry = runs(s);
+        let active = registry.active.lock().expect("runs poisoned").contains_key(run_id);
         if !active || Instant::now() >= deadline {
             return;
         }
@@ -446,7 +447,7 @@ async fn write_run_to_document(s: &SpaceStore, run_id: &str, run: &RunState) -> 
         )
         .await?;
     }
-    property_keys_changed(&s.space_id);
+    property_keys_changed(s);
     Ok(())
 }
 
@@ -532,7 +533,8 @@ pub async fn list_runs(s: &SpaceStore, options: &ListRunsOptions) -> Result<RunP
     .await?;
 
     let merged: Vec<(String, RunState)> = {
-        let active = active_runs().lock().expect("runs poisoned");
+        let registry = runs(s);
+        let active = registry.active.lock().expect("runs poisoned");
         stored
             .runs
             .into_iter()
@@ -566,7 +568,8 @@ pub async fn get_latest_run_id_for_doc(s: &SpaceStore, document_id: &str) -> Res
     let mut latest_id = stored.runs.first().map(|(id, _)| id.clone());
     let mut latest_created_at = stored.runs.first().map(|(_, run)| run.created_at);
 
-    let active = active_runs().lock().expect("runs poisoned");
+    let registry = runs(s);
+    let active = registry.active.lock().expect("runs poisoned");
     for (run_id, run) in active.iter() {
         if run.space_id != s.space_id || run.document_id != document_id {
             continue;
@@ -581,7 +584,8 @@ pub async fn get_latest_run_id_for_doc(s: &SpaceStore, document_id: &str) -> Res
 
 pub async fn get_run_for_read(s: &SpaceStore, run_id: &str) -> Result<Option<RunState>> {
     {
-        let active = active_runs().lock().expect("runs poisoned");
+        let registry = runs(s);
+        let active = registry.active.lock().expect("runs poisoned");
         if let Some(run) = active.get(run_id) {
             if run.space_id == s.space_id {
                 return Ok(Some(run.clone()));
@@ -598,8 +602,8 @@ pub async fn get_run_for_read(s: &SpaceStore, run_id: &str) -> Result<Option<Run
 }
 
 /// Synchronous read of an active run, used exclusively by the executor.
-pub fn get_run(run_id: &str) -> Option<RunState> {
-    active_runs().lock().expect("runs poisoned").get(run_id).cloned()
+pub fn get_run(s: &SpaceStore, run_id: &str) -> Option<RunState> {
+    runs(s).active.lock().expect("runs poisoned").get(run_id).cloned()
 }
 
 // ---------------------------------------------------------------------------
@@ -620,7 +624,8 @@ async fn recover_space(s: &SpaceStore) -> Result<()> {
         )
         .await?;
         for (run_id, mut run) in page.runs {
-            let is_active = active_runs().lock().expect("runs poisoned").contains_key(&run_id);
+            let registry = runs(s);
+            let is_active = registry.active.lock().expect("runs poisoned").contains_key(&run_id);
             if is_active || !run.status.is_active() {
                 continue;
             }
@@ -640,11 +645,11 @@ async fn recover_space(s: &SpaceStore) -> Result<()> {
 /// Repair interrupted script runs for a space once, before serving reads.
 /// A failed pass is retried on the next call.
 pub async fn ensure_space_recovered(s: &SpaceStore) {
-    if recovered_spaces().lock().expect("recovered poisoned").contains(&s.space_id) {
+    if runs(s).recovered.load(Ordering::SeqCst) {
         return;
     }
     if recover_space(s).await.is_ok() {
-        recovered_spaces().lock().expect("recovered poisoned").insert(s.space_id.clone());
+        runs(s).recovered.store(true, Ordering::SeqCst);
     }
 }
 
@@ -711,7 +716,7 @@ pub async fn create_run(
     })
     .await?;
 
-    active_runs().lock().expect("runs poisoned").insert(run_id.clone(), run);
+    runs(s).active.lock().expect("runs poisoned").insert(run_id.clone(), run);
     Ok(run_id)
 }
 
@@ -722,7 +727,8 @@ async fn update_active<F: FnOnce(&mut RunState)>(
     change: F,
 ) -> Option<RunState> {
     let snapshot = {
-        let mut active = active_runs().lock().expect("runs poisoned");
+        let registry = runs(s);
+        let mut active = registry.active.lock().expect("runs poisoned");
         let run = active.get_mut(run_id)?;
         change(run);
         run.clone()
@@ -735,7 +741,8 @@ pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) {
     // "cancelled" is the truth about why a run ended, and the executor reports the
     // cancellation to itself as an error, so never let that overwrite it.
     let blocked = {
-        let active = active_runs().lock().expect("runs poisoned");
+        let registry = runs(s);
+        let active = registry.active.lock().expect("runs poisoned");
         match active.get(run_id) {
             None => return,
             Some(run) => run.status == RunStatus::Cancelled && status == RunStatus::Failed,
@@ -753,8 +760,8 @@ pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) {
     .await;
 }
 
-pub fn set_run_abort(run_id: &str, abort: RunAbort) {
-    if let Some(run) = active_runs().lock().expect("runs poisoned").get_mut(run_id) {
+pub fn set_run_abort(s: &SpaceStore, run_id: &str, abort: RunAbort) {
+    if let Some(run) = runs(s).active.lock().expect("runs poisoned").get_mut(run_id) {
         run.abort = Some(abort);
     }
 }
@@ -774,11 +781,12 @@ pub async fn append_run_log(
     message: &str,
     level: RunLogLevel,
 ) {
-    if !active_runs().lock().expect("runs poisoned").contains_key(run_id) {
+    if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
         return;
     }
     let count = {
-        let mut pending = pending_logs().lock().expect("logs poisoned");
+        let registry = runs(s);
+        let mut pending = registry.pending_logs.lock().expect("logs poisoned");
         let lines = pending.entry(run_id.to_owned()).or_default();
         lines.push(RunLogPoint {
             ts: time::now_ms(),
@@ -806,7 +814,8 @@ pub async fn flush_run_logs(
     config: &RunStoreConfig,
     run_id: &str,
 ) {
-    let lines = pending_logs().lock().expect("logs poisoned").remove(run_id);
+    let registry = runs(s);
+    let lines = registry.pending_logs.lock().expect("logs poisoned").remove(run_id);
     let Some(lines) = lines else { return };
     let name = workflow_run_series_name(run_id);
     let batch = config.log_flush_lines.max(1);
@@ -822,7 +831,7 @@ pub async fn write_run_result(
     run_id: &str,
     output: &Map<String, Value>,
 ) -> Result<()> {
-    if !active_runs().lock().expect("runs poisoned").contains_key(run_id) {
+    if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
         return Ok(());
     }
     let artifact =
@@ -839,7 +848,7 @@ pub async fn drain_run_logs(
     config: &RunStoreConfig,
     run_id: &str,
 ) {
-    if !active_runs().lock().expect("runs poisoned").contains_key(run_id) {
+    if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
         return;
     }
     flush_run_logs(s, series, config, run_id).await;
@@ -851,7 +860,7 @@ pub async fn finalize_run(
     config: &RunStoreConfig,
     run_id: &str,
 ) {
-    if !active_runs().lock().expect("runs poisoned").contains_key(run_id) {
+    if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
         return;
     }
     // Before the terminal status shows, so a reader that sees it sees every line.
@@ -866,7 +875,7 @@ pub async fn finalize_run(
     })
     .await;
     flush_run_logs(s, series, config, run_id).await;
-    active_runs().lock().expect("runs poisoned").remove(run_id);
+    runs(s).active.lock().expect("runs poisoned").remove(run_id);
 }
 
 pub async fn cancel_run(
@@ -876,7 +885,8 @@ pub async fn cancel_run(
     run_id: &str,
 ) {
     let eligible = {
-        let active = active_runs().lock().expect("runs poisoned");
+        let registry = runs(s);
+        let active = registry.active.lock().expect("runs poisoned");
         matches!(active.get(run_id), Some(run) if run.status.is_active())
     };
     if !eligible {
@@ -897,14 +907,7 @@ pub async fn cancel_run(
 
     // Nothing is executing this run (it never started), so nobody else will finish it.
     flush_run_logs(s, series, config, run_id).await;
-    active_runs().lock().expect("runs poisoned").remove(run_id);
-}
-
-/// Drop in-memory state, simulating a fresh process (documents are untouched).
-pub fn reset_run_store_memory_for_tests() {
-    active_runs().lock().expect("runs poisoned").clear();
-    pending_logs().lock().expect("logs poisoned").clear();
-    recovered_spaces().lock().expect("recovered poisoned").clear();
+    runs(s).active.lock().expect("runs poisoned").remove(run_id);
 }
 
 #[cfg(test)]

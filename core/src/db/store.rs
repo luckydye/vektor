@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use super::changes::SpaceChange;
 use super::conn::{Db, Source};
+use super::state::SpaceState;
 use crate::blob::BlobStore;
 use crate::Result;
 
@@ -42,18 +43,28 @@ pub struct SpaceStore {
     pub blobs: Arc<dyn BlobStore>,
     source: Arc<Source>,
     sink: Arc<dyn ChangeSink>,
+    /// What the space keeps in memory; shared by every store of the space.
+    state: Arc<SpaceState>,
     pending: Option<Arc<Mutex<Pending>>>,
 }
 
 impl SpaceStore {
+    /// Opens a store on `source`. Every store of one space must share one
+    /// `state`, or their caches drift apart; the platform takes care of that.
     pub async fn open(
         space_id: impl Into<String>,
         source: Arc<Source>,
         blobs: Arc<dyn BlobStore>,
         sink: Arc<dyn ChangeSink>,
+        state: Arc<SpaceState>,
     ) -> Result<Self> {
         let db = source.connect().await?;
-        Ok(Self { space_id: space_id.into(), db, blobs, source, sink, pending: None })
+        Ok(Self { space_id: space_id.into(), db, blobs, source, sink, state, pending: None })
+    }
+
+    /// What the space keeps in memory.
+    pub fn state(&self) -> &Arc<SpaceState> {
+        &self.state
     }
 
     pub fn in_transaction(&self) -> bool {

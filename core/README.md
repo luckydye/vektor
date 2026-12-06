@@ -54,9 +54,27 @@ matched except `data-style` key order (risk 2 below).
 
 ```rust
 let platform = Platform::open(Config::from_env()).await?;   // locator from config
-let space = platform.open_space_store("space_…").await?;
-let doc = vektor_core::documents::store::get_document(&space, "doc_…").await?;
+let space = platform.space("space_…").await?;               // SpaceHandle
+let doc = space.documents().get("doc_…").await?;
+let messages = space.chat().messages(&session_id, None, 50).await?;
 ```
+
+`SpaceHandle` groups the common operations by domain (`documents`,
+`revisions`, `comments`, `categories`, `canvas`, `files`, `search`, `runs`,
+`schedules`, `runners`, `series`, `access`, `chat`, `secrets`, `extensions`,
+`audit`, `ai`, `preferences`); each facade method calls the module function of
+the same operation. The module functions take `handle.store()` for everything
+the facades do not cover yet.
+
+**In-memory state is per space.** Caches (document tree, property keys,
+mention counts, series listings) and live state (change counters, canvas
+working sets, active runs, maintenance times) sit in a `db::SpaceState` that
+every store of the space shares, transactions included; the platform hands out
+the same one for as long as any store of the space is alive.
+`Platform::invalidate(space_id)` drops the caches after a foreign write (a CLI
+run, a restored backup); `Platform::close_space` also clears the live state.
+What spans spaces (the series object cache and its byte budget) is in the
+platform's `db::SharedState`.
 
 `Platform::open` uses `<data>/spaces/<id>.db` files (or memory with
 `VEKTOR_IN_MEMORY_DB=1`); a consumer with its own index passes its locator to

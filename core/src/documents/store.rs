@@ -18,7 +18,7 @@
 //! extract_mentions_from_html`.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -453,7 +453,7 @@ pub async fn create_document(
         })
         .await?
     };
-    document_tree_changed(&s.space_id);
+    document_tree_changed(s);
 
     // Later spellings of one canonical key win; the first keeps its position.
     let mut entry_positions: HashMap<String, usize> = HashMap::new();
@@ -499,7 +499,7 @@ pub async fn create_document(
     }
 
     if !stored_properties.is_empty() {
-        property_keys_changed(&s.space_id);
+        property_keys_changed(s);
     }
     let written_keys: HashSet<String> =
         initial_entries.iter().map(|(canonical, _, _)| canonical.clone()).collect();
@@ -1351,16 +1351,18 @@ pub async fn list_pinned_documents(
 // Mentions
 // ---------------------------------------------------------------------------
 
-/// Cache for mention counts. Key format: `{documentId}:{publishedRev}:{userEmail}`.
-fn mention_count_cache() -> &'static Mutex<HashMap<String, i64>> {
-    static CELL: OnceLock<Mutex<HashMap<String, i64>>> = OnceLock::new();
-    CELL.get_or_init(|| Mutex::new(HashMap::new()))
+/// The space's mention counts. Key format: `{documentId}:{publishedRev}:{userEmail}`.
+#[derive(Default)]
+struct MentionCounts(Mutex<HashMap<String, i64>>);
+
+fn mention_count_cache(s: &SpaceStore) -> std::sync::Arc<MentionCounts> {
+    s.state().cache::<MentionCounts>()
 }
 
 /// Invalidate the mention count cache for a specific document.
-pub fn invalidate_mention_cache(document_id: &str) {
+pub fn invalidate_mention_cache(s: &SpaceStore, document_id: &str) {
     let prefix = format!("{document_id}:");
-    mention_count_cache().lock().expect("cache poisoned").retain(|key, _| !key.starts_with(&prefix));
+    mention_count_cache(s).0.lock().expect("cache poisoned").retain(|key, _| !key.starts_with(&prefix));
 }
 
 /// Count mentions of a user's email in a document's published revision. Results
@@ -1382,7 +1384,8 @@ async fn count_mentions_for_user(s: &SpaceStore, document_id: &str, user_email: 
     }
 
     let cache_key = format!("{document_id}:{published_rev}:{user_email}");
-    if let Some(cached) = mention_count_cache().lock().expect("cache poisoned").get(&cache_key) {
+    let cache = mention_count_cache(s);
+    if let Some(cached) = cache.0.lock().expect("cache poisoned").get(&cache_key) {
         return Ok(*cached);
     }
 
@@ -1391,7 +1394,7 @@ async fn count_mentions_for_user(s: &SpaceStore, document_id: &str, user_email: 
     };
     let mentions = crate::documents::mentions::extract_mentions_from_html(&html);
     let count = mentions.iter().filter(|mention| mention.email == user_email).count() as i64;
-    mention_count_cache().lock().expect("cache poisoned").insert(cache_key, count);
+    cache.0.lock().expect("cache poisoned").insert(cache_key, count);
     Ok(count)
 }
 
@@ -1407,27 +1410,17 @@ struct LiveDocumentNode {
     document_type: Option<String>,
 }
 
-/// How many spaces keep their document tree in memory.
-const MAX_CACHED_TREES: usize = 16;
-
+/// The space's live document nodes, stamped with the tree version they were read at.
 #[derive(Default)]
-struct TreeCache {
-    entries: HashMap<String, (u64, std::sync::Arc<Vec<LiveDocumentNode>>)>,
-    order: Vec<String>,
-}
-
-fn live_tree_cache() -> &'static Mutex<TreeCache> {
-    static CELL: OnceLock<Mutex<TreeCache>> = OnceLock::new();
-    CELL.get_or_init(|| Mutex::new(TreeCache::default()))
-}
+struct TreeCache(Mutex<Option<(u64, std::sync::Arc<Vec<LiveDocumentNode>>)>>);
 
 /// Every live document's id, parent and type, cached until a write changes what
 /// the tree walk reads (see `document_tree_version`).
 async fn live_document_nodes(s: &SpaceStore) -> Result<std::sync::Arc<Vec<LiveDocumentNode>>> {
-    let version = document_tree_version(&s.space_id);
-    if let Some((cached_version, nodes)) =
-        live_tree_cache().lock().expect("cache poisoned").entries.get(&s.space_id)
-    {
+    let cache = s.state().cache::<TreeCache>();
+    // Read before the query: a write landing in between leaves the entry stale.
+    let version = document_tree_version(s);
+    if let Some((cached_version, nodes)) = &*cache.0.lock().expect("cache poisoned") {
         if *cached_version == version {
             return Ok(nodes.clone());
         }
@@ -1447,15 +1440,7 @@ async fn live_document_nodes(s: &SpaceStore) -> Result<std::sync::Arc<Vec<LiveDo
             })
             .await?,
     );
-    let mut cache = live_tree_cache().lock().expect("cache poisoned");
-    cache.entries.remove(&s.space_id);
-    cache.order.retain(|key| *key != s.space_id);
-    cache.entries.insert(s.space_id.clone(), (document_tree_version(&s.space_id), nodes.clone()));
-    cache.order.push(s.space_id.clone());
-    while cache.order.len() > MAX_CACHED_TREES {
-        let oldest = cache.order.remove(0);
-        cache.entries.remove(&oldest);
-    }
+    *cache.0.lock().expect("cache poisoned") = Some((version, nodes.clone()));
     Ok(nodes)
 }
 
@@ -1867,7 +1852,9 @@ pub(crate) mod test_support {
         let dir = tempfile::tempdir().unwrap();
         let source = Source::open_local(dir.path().join("space.db")).await.unwrap();
         let blobs = Arc::new(LocalBlobStore::new(dir.path().join("blobs")));
-        let s = SpaceStore::open("space_test", source, blobs, Arc::new(NoopSink)).await.unwrap();
+        let s = SpaceStore::open("space_test", source, blobs, Arc::new(NoopSink), Default::default())
+            .await
+            .unwrap();
         ensure_space_schema(&s.db).await.unwrap();
         (dir, s)
     }

@@ -4,8 +4,7 @@
 //! `document.change_seq` is the document's entity tag. It only works while every
 //! write moves it, so writers call [`touch_document`] rather than updating the row.
 
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::documents::stored_content::{
     content_columns, delete_spilled_content, StoredDocumentContent,
@@ -131,44 +130,38 @@ impl DocumentWriteValues {
     }
 }
 
-fn counters() -> &'static Mutex<HashMap<String, u64>> {
-    static CELL: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
-    CELL.get_or_init(|| Mutex::new(HashMap::new()))
+/// The space's in-memory write counters (live state: they must only grow, or a
+/// cache stamped with an old value could match again).
+#[derive(Default)]
+struct ChangeCounters {
+    tree: AtomicU64,
+    properties: AtomicU64,
 }
 
-fn read_counter(namespace: &str, space_id: &str) -> u64 {
-    counters()
-        .lock()
-        .expect("counters poisoned")
-        .get(&format!("{namespace}\u{0}{space_id}"))
-        .copied()
-        .unwrap_or(0)
-}
-
-fn bump_counter(namespace: &str, space_id: &str) {
-    let mut map = counters().lock().expect("counters poisoned");
-    *map.entry(format!("{namespace}\u{0}{space_id}")).or_insert(0) += 1;
+fn counters(s: &SpaceStore) -> std::sync::Arc<ChangeCounters> {
+    s.state().live::<ChangeCounters>()
 }
 
 /// Bumped whenever a document row changes in a way the tree walk reads: created,
 /// deleted, moved, archived or restored, or retyped. A cached tree is valid while
-/// this is unchanged. In-process, like the app's other read caches.
-pub fn document_tree_version(space_id: &str) -> u64 {
-    read_counter("tree", space_id)
+/// this is unchanged. In-process, like the app's other read caches; it also moves
+/// when the space's caches are invalidated.
+pub fn document_tree_version(s: &SpaceStore) -> u64 {
+    counters(s).tree.load(Ordering::SeqCst) + s.state().generation()
 }
 
-pub fn document_tree_changed(space_id: &str) {
-    bump_counter("tree", space_id);
+pub fn document_tree_changed(s: &SpaceStore) {
+    counters(s).tree.fetch_add(1, Ordering::SeqCst);
 }
 
 /// Bumped whenever a stored property row is written, so a cached key list is
-/// rebuilt instead of waiting out its TTL.
-pub fn property_key_version(space_id: &str) -> u64 {
-    read_counter("properties", space_id)
+/// rebuilt instead of waiting out its TTL. Also moves on cache invalidation.
+pub fn property_key_version(s: &SpaceStore) -> u64 {
+    counters(s).properties.load(Ordering::SeqCst) + s.state().generation()
 }
 
-pub fn property_keys_changed(space_id: &str) {
-    bump_counter("properties", space_id);
+pub fn property_keys_changed(s: &SpaceStore) {
+    counters(s).properties.fetch_add(1, Ordering::SeqCst);
 }
 
 /// Take the next value from the space's counter, in the caller's transaction.
@@ -265,7 +258,7 @@ pub async fn touch_document(
         let rows: Vec<String> = tx.db.query_all(&sql, set_params, |r| r.string(0)).await?;
         let written = !rows.is_empty();
         if written && values.changes_tree() {
-            document_tree_changed(&tx.space_id);
+            document_tree_changed(&tx);
         }
         // A write that throws leaves its blob under the document's prefix, removed with the document.
         let unreferenced: Option<String> = if written {
@@ -322,7 +315,7 @@ pub async fn touch_documents(
     })
     .await?;
     if changes_tree {
-        document_tree_changed(&s.space_id);
+        document_tree_changed(s);
     }
     Ok(())
 }
@@ -337,7 +330,7 @@ pub async fn delete_document_row(
     let sql = format!("DELETE FROM document WHERE {condition} RETURNING id");
     let rows: Vec<String> = s.db.query_all(&sql, condition_params, |r| r.string(0)).await?;
     if !rows.is_empty() {
-        document_tree_changed(&s.space_id);
+        document_tree_changed(s);
     }
     Ok(!rows.is_empty())
 }
@@ -378,11 +371,18 @@ mod tests {
         assert_eq!(params.len(), 3);
     }
 
-    #[test]
-    fn versions_count_up_per_space() {
-        let before = document_tree_version("space-for-test-a");
-        document_tree_changed("space-for-test-a");
-        assert_eq!(document_tree_version("space-for-test-a"), before + 1);
-        assert_eq!(property_key_version("space-for-test-never"), 0);
+    #[tokio::test]
+    async fn versions_count_up_per_space_and_move_on_invalidation() {
+        use crate::documents::store::test_support::temp_space_store;
+        let (_dir, s) = temp_space_store().await;
+        let (_other_dir, other) = temp_space_store().await;
+        document_tree_changed(&s);
+        assert_eq!(document_tree_version(&s), 1);
+        assert_eq!(document_tree_version(&other), 0);
+        assert_eq!(property_key_version(&s), 0);
+
+        s.state().invalidate_caches();
+        assert_eq!(document_tree_version(&s), 2);
+        assert_eq!(property_key_version(&s), 1);
     }
 }

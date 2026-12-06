@@ -233,21 +233,22 @@ impl CanvasWorkingSet {
 
 type Slot = Arc<OnceCell<Arc<CanvasWorkingSet>>>;
 
-fn registry() -> &'static Mutex<HashMap<String, Slot>> {
-    static REGISTRY: OnceLock<Mutex<HashMap<String, Slot>>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
-}
+/// The space's open working sets by document id (live state). A working set
+/// holds a store, so the space's state stays alive while one is open, until
+/// it is dropped or the space's state is cleared.
+#[derive(Default)]
+struct WorkingSets(Mutex<HashMap<String, Slot>>);
 
-fn working_set_key(space_id: &str, document_id: &str) -> String {
-    format!("{space_id}:{document_id}")
+fn registry(s: &SpaceStore) -> Arc<WorkingSets> {
+    s.state().live::<WorkingSets>()
 }
 
 /// The canvas's working set, opened on first use; concurrent first calls share one open.
 pub async fn canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<Arc<CanvasWorkingSet>> {
-    let key = working_set_key(&s.space_id, document_id);
     let slot: Slot = {
-        let mut map = registry().lock().expect("registry poisoned");
-        map.entry(key).or_insert_with(|| Arc::new(OnceCell::new())).clone()
+        let registry = registry(s);
+        let mut map = registry.0.lock().expect("registry poisoned");
+        map.entry(document_id.to_owned()).or_insert_with(|| Arc::new(OnceCell::new())).clone()
     };
     let ws = slot
         .get_or_try_init(|| async {
@@ -258,12 +259,14 @@ pub async fn canvas_working_set(s: &SpaceStore, document_id: &str) -> Result<Arc
 }
 
 /// Forgets the working set; callers flush first.
-pub fn drop_canvas_working_set(space_id: &str, document_id: &str) {
-    registry().lock().expect("registry poisoned").remove(&working_set_key(space_id, document_id));
+pub fn drop_canvas_working_set(s: &SpaceStore, document_id: &str) {
+    registry(s).0.lock().expect("registry poisoned").remove(document_id);
 }
 
-pub fn open_canvas_working_set_keys() -> Vec<String> {
-    registry()
+/// The documents of the space whose working set is open.
+pub fn open_canvas_working_sets(s: &SpaceStore) -> Vec<String> {
+    registry(s)
+        .0
         .lock()
         .expect("registry poisoned")
         .iter()

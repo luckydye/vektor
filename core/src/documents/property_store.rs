@@ -7,7 +7,7 @@
 //!   (`SpaceChange::SearchRefresh`); the consumer re-indexes with its embedder.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
@@ -182,7 +182,7 @@ pub async fn patch_document_properties(
     if result.conflict {
         return Ok(result);
     }
-    property_keys_changed(&s.space_id);
+    property_keys_changed(s);
     s.schedule_search_refresh(&refreshed_id);
     Ok(result)
 }
@@ -576,7 +576,7 @@ pub async fn rename_database_column(
         })
         .await?;
 
-    property_keys_changed(&s.space_id);
+    property_keys_changed(s);
     for id in &renamed.touched_ids {
         s.schedule_search_refresh(id);
     }
@@ -593,10 +593,9 @@ struct ArchivedOnlyEntry {
     archived_only: HashSet<String>,
 }
 
-fn archived_only_cache() -> &'static Mutex<HashMap<String, ArchivedOnlyEntry>> {
-    static CELL: OnceLock<Mutex<HashMap<String, ArchivedOnlyEntry>>> = OnceLock::new();
-    CELL.get_or_init(|| Mutex::new(HashMap::new()))
-}
+/// The space's archived-only answer.
+#[derive(Default)]
+struct ArchivedOnlyCache(Mutex<Option<ArchivedOnlyEntry>>);
 
 struct KeysEntry {
     at: i64,
@@ -604,10 +603,9 @@ struct KeysEntry {
     properties: Vec<SpaceProperty>,
 }
 
-fn keys_cache() -> &'static Mutex<HashMap<String, KeysEntry>> {
-    static CELL: OnceLock<Mutex<HashMap<String, KeysEntry>>> = OnceLock::new();
-    CELL.get_or_init(|| Mutex::new(HashMap::new()))
-}
+/// The space's property lists, keyed by parent id (`""`: the whole space).
+#[derive(Default)]
+struct KeysCache(Mutex<HashMap<String, KeysEntry>>);
 
 /// Keys that only archived documents hold. Keys not seen at the last check are
 /// checked now, so a new key is never hidden by a stale answer.
@@ -615,9 +613,9 @@ async fn archived_only_keys(
     s: &SpaceStore,
     rows: &[StoredPropertyKeyRow],
 ) -> Result<HashSet<String>> {
+    let cache = s.state().cache::<ArchivedOnlyCache>();
     let (fresh, checked, archived_only) = {
-        let cache = archived_only_cache().lock().expect("cache poisoned");
-        match cache.get(&s.space_id) {
+        match &*cache.0.lock().expect("cache poisoned") {
             Some(entry) => (
                 crate::time::now_ms() - entry.at < SPACE_PROPERTIES_TTL_MS,
                 Some(entry.checked.clone()),
@@ -661,8 +659,7 @@ async fn archived_only_keys(
     };
     if fresh {
         // Keep the original timestamp of a still-fresh entry.
-        let cache = archived_only_cache().lock().expect("cache poisoned");
-        if let Some(existing) = cache.get(&s.space_id) {
+        if let Some(existing) = &*cache.0.lock().expect("cache poisoned") {
             entry.at = existing.at;
         }
     }
@@ -675,7 +672,7 @@ async fn archived_only_keys(
         }
     }
     let result = entry.archived_only.clone();
-    archived_only_cache().lock().expect("cache poisoned").insert(s.space_id.clone(), entry);
+    *cache.0.lock().expect("cache poisoned") = Some(entry);
     Ok(result)
 }
 
@@ -694,14 +691,15 @@ pub async fn list_space_properties(
     s: &SpaceStore,
     parent_id: Option<&str>,
 ) -> Result<Vec<SpaceProperty>> {
-    let cache_key = format!("{}\u{0}{}", s.space_id, parent_id.unwrap_or(""));
+    let cache_key = parent_id.unwrap_or("").to_owned();
+    let keys_cache = s.state().cache::<KeysCache>();
     let version = format!(
         "{}:{}",
-        document_tree_version(&s.space_id),
-        property_key_version(&s.space_id)
+        document_tree_version(s),
+        property_key_version(s)
     );
     {
-        let cache = keys_cache().lock().expect("cache poisoned");
+        let cache = keys_cache.0.lock().expect("cache poisoned");
         if let Some(entry) = cache.get(&cache_key) {
             if entry.version == version && crate::time::now_ms() - entry.at < SPACE_PROPERTIES_TTL_MS {
                 return Ok(entry.properties.clone());
@@ -743,9 +741,9 @@ pub async fn list_space_properties(
         }
     };
 
-    // Drop expired entries rather than grow with the spaces and parents visited.
+    // Drop expired entries rather than grow with the parents visited.
     let now = crate::time::now_ms();
-    let mut cache = keys_cache().lock().expect("cache poisoned");
+    let mut cache = keys_cache.0.lock().expect("cache poisoned");
     cache.retain(|_, entry| now - entry.at < SPACE_PROPERTIES_TTL_MS);
     cache.insert(cache_key, KeysEntry { at: now, version, properties: properties.clone() });
     Ok(properties)

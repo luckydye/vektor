@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use futures::StreamExt;
@@ -121,19 +121,27 @@ struct Listing {
     at: i64,
 }
 
-fn object_cache() -> &'static Mutex<ObjectCache> {
-    static C: OnceLock<Mutex<ObjectCache>> = OnceLock::new();
-    C.get_or_init(|| Mutex::new(ObjectCache::default()))
+/// Decoded objects and headers of every space of the platform, under one byte
+/// budget; keys carry the space id.
+#[derive(Default)]
+struct SharedObjectCache(Mutex<ObjectCache>);
+
+fn object_cache(store: &SpaceStore) -> Arc<SharedObjectCache> {
+    store.state().shared().get::<SharedObjectCache>()
 }
 
-fn listings() -> &'static Mutex<HashMap<String, Listing>> {
-    static L: OnceLock<Mutex<HashMap<String, Listing>>> = OnceLock::new();
-    L.get_or_init(|| Mutex::new(HashMap::new()))
+/// The space's window listings, keyed by window prefix.
+#[derive(Default)]
+struct Listings(Mutex<HashMap<String, Listing>>);
+
+fn listings(store: &SpaceStore) -> Arc<Listings> {
+    store.state().cache::<Listings>()
 }
 
 /// Objects are immutable, so a key names the same bytes for as long as it exists.
-fn cache_get(key: &str) -> Option<Cached> {
-    let mut cache = object_cache().lock().expect("series cache poisoned");
+fn cache_get(store: &SpaceStore, key: &str) -> Option<Cached> {
+    let shared = object_cache(store);
+    let mut cache = shared.0.lock().expect("series cache poisoned");
     cache.tick += 1;
     let tick = cache.tick;
     let entry = cache.entries.get_mut(key)?;
@@ -141,12 +149,13 @@ fn cache_get(key: &str) -> Option<Cached> {
     Some(entry.value.clone())
 }
 
-fn cache_put(key: String, value: Cached, bytes: usize) {
+fn cache_put(store: &SpaceStore, key: String, value: Cached, bytes: usize) {
     let limit = match series_limits() {
         Ok(limits) => limits.cache_bytes,
         Err(_) => return,
     };
-    let mut cache = object_cache().lock().expect("series cache poisoned");
+    let shared = object_cache(store);
+    let mut cache = shared.0.lock().expect("series cache poisoned");
     if bytes > limit || cache.entries.contains_key(&key) {
         return;
     }
@@ -172,11 +181,12 @@ fn cache_put(key: String, value: Cached, bytes: usize) {
 }
 
 /// Drop a window's cached listing after this process changed it.
-pub fn forget_listing(space_id: &str, series_id: &str, window: i64) {
-    listings()
+pub fn forget_listing(store: &SpaceStore, series_id: &str, window: i64) {
+    listings(store)
+        .0
         .lock()
         .expect("series listings poisoned")
-        .remove(&format!("{}/{}", space_id, window_prefix(series_id, window)));
+        .remove(&window_prefix(series_id, window));
 }
 
 // --- objects -----------------------------------------------------------------
@@ -198,11 +208,11 @@ async fn read_range(store: &SpaceStore, key: &str, end: usize) -> Result<Vec<u8>
 }
 
 pub async fn read_header(store: &SpaceStore, key: &str) -> Result<Arc<ObjectHeader>> {
-    if let Some(Cached::Object(full)) = cache_get(&format!("o:{}/{}", store.space_id, key)) {
+    if let Some(Cached::Object(full)) = cache_get(store, &format!("o:{}/{}", store.space_id, key)) {
         return Ok(Arc::new(full.header.clone()));
     }
     let cache_key = format!("h:{}/{}", store.space_id, key);
-    if let Some(Cached::Header(header)) = cache_get(&cache_key) {
+    if let Some(Cached::Header(header)) = cache_get(store, &cache_key) {
         return Ok(header);
     }
     let mut prefix = read_range(store, key, HEADER_PROBE_BYTES - 1).await?;
@@ -211,13 +221,13 @@ pub async fn read_header(store: &SpaceStore, key: &str) -> Result<Arc<ObjectHead
         prefix = read_range(store, key, end - 1).await?;
     }
     let header = Arc::new(decode_header(&prefix)?);
-    cache_put(cache_key, Cached::Header(header.clone()), end);
+    cache_put(store, cache_key, Cached::Header(header.clone()), end);
     Ok(header)
 }
 
 pub async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<DecodedObject>> {
     let cache_key = format!("o:{}/{}", store.space_id, key);
-    if let Some(Cached::Object(object)) = cache_get(&cache_key) {
+    if let Some(Cached::Object(object)) = cache_get(store, &cache_key) {
         return Ok(object);
     }
     let buffer: Bytes = match store.blobs.read(&store.space_id, key).await? {
@@ -226,7 +236,7 @@ pub async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<DecodedObj
     };
     let object = Arc::new(decode_object(&buffer, &object_name(key))?);
     // Decoded JSON runs roughly ten times the brotli bytes.
-    cache_put(cache_key, Cached::Object(object.clone()), buffer.len() * 10);
+    cache_put(store, cache_key, Cached::Object(object.clone()), buffer.len() * 10);
     Ok(object)
 }
 
@@ -238,9 +248,10 @@ pub async fn list_window(
     fresh: bool,
 ) -> Result<Vec<String>> {
     let prefix = window_prefix(series_id, window);
-    let cache_key = format!("{}/{}", store.space_id, prefix);
+    let cache_key = prefix.clone();
     if !fresh {
-        let guard = listings().lock().expect("series listings poisoned");
+        let cached = listings(store);
+        let guard = cached.0.lock().expect("series listings poisoned");
         if let Some(hit) = guard.get(&cache_key) {
             if time::now_ms() - hit.at < LISTING_TTL_MS {
                 return Ok(hit.keys.clone());
@@ -255,7 +266,8 @@ pub async fn list_window(
         .filter(|key| key.ends_with(OBJECT_SUFFIX))
         .collect();
     keys.sort();
-    listings()
+    listings(store)
+        .0
         .lock()
         .expect("series listings poisoned")
         .insert(cache_key, Listing { keys: keys.clone(), at });
@@ -459,7 +471,7 @@ pub async fn append_points(store: &SpaceStore, name: &str, input: &[Value]) -> R
             if let ConditionalPut::Conflict = result {
                 return Err(Error::other(format!("Series segment already exists: {}", key)));
             }
-            forget_listing(&store.space_id, &row.id, *window);
+            forget_listing(store, &row.id, *window);
             Ok::<Landed, Error>(Landed {
                 window: *window,
                 bytes: length,

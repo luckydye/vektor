@@ -4,7 +4,8 @@
 //!
 //! ```ignore
 //! let platform = Platform::open(Config::from_env()).await?;
-//! let space = platform.open_space_store("space_...").await?;
+//! let space = platform.space("space_...").await?;
+//! let doc = space.documents().get("doc_...").await?;
 //! ```
 //!
 //! A handle returned by [`Platform::open_space_store`] stays valid after the
@@ -14,16 +15,17 @@
 //! opens of one space are de-duplicated with a per-space async lock.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use crate::blob::{BlobStore, LocalBlobStore};
 use crate::db::migrate::ensure_space_schema;
-use crate::db::{ChangeSink, NoopSink, SpaceStore};
+use crate::db::{ChangeSink, NoopSink, SharedState, SpaceState, SpaceStore};
 use crate::platform::config::Config;
 use crate::platform::job_cache_store::{DiskJobCacheStore, JobCacheStore};
 use crate::platform::locator::{ConnectionKind, LocalSpaces, MemorySpaces, SpaceLocation, SpaceLocator};
 use crate::platform::s3_blob_store::{create_s3_blob_store, S3StorageOptions};
+use crate::space::SpaceHandle;
 use crate::{Error, Result};
 
 /// A connection is dropped from the cache only after this long untouched.
@@ -45,6 +47,9 @@ struct StateInner {
     /// Databases this process has migrated, keyed by space *and* location (a
     /// recycled hosted database keeps its URL; a new location is a new database).
     migrated: HashSet<String>,
+    /// The in-memory state of every space some store still holds, cached or
+    /// not, so a re-open after eviction finds the same caches and live state.
+    states: HashMap<String, Weak<SpaceState>>,
 }
 
 /// The connections a process keeps open.
@@ -140,6 +145,8 @@ pub struct Platform {
     pub sink: Arc<dyn ChangeSink>,
     pub locator: Arc<dyn SpaceLocator>,
     state: PlatformState,
+    /// What the platform's spaces share in memory.
+    shared: Arc<SharedState>,
 }
 
 impl Platform {
@@ -163,7 +170,22 @@ impl Platform {
     ) -> Self {
         let config = Arc::new(config);
         let job_cache: Arc<dyn JobCacheStore> = Arc::new(DiskJobCacheStore::new(&config));
-        Self { config, blobs, transform_cache, job_cache, sink, locator, state: PlatformState::default() }
+        Self {
+            config,
+            blobs,
+            transform_cache,
+            job_cache,
+            sink,
+            locator,
+            state: PlatformState::default(),
+            shared: Arc::default(),
+        }
+    }
+
+    /// An existing space, its operations grouped by domain; see [`SpaceHandle`].
+    /// `NotFound` when the locator knows no database for it.
+    pub async fn space(&self, space_id: &str) -> Result<SpaceHandle> {
+        self.open_space_store(space_id).await.map(SpaceHandle::from)
     }
 
     /// The store of an existing space: the cached one, or a newly opened and
@@ -198,7 +220,8 @@ impl Platform {
 
     async fn open_at(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceStore> {
         let source = location.open().await?;
-        let store = SpaceStore::open(space_id, source, self.blobs.clone(), self.sink.clone()).await?;
+        let state = self.space_state(space_id);
+        let store = SpaceStore::open(space_id, source, self.blobs.clone(), self.sink.clone(), state).await?;
 
         // The schema check is per database, so reopening one this process
         // already migrated skips it.
@@ -222,14 +245,48 @@ impl Platform {
         Ok(store)
     }
 
-    /// Drop the cache's reference to a space's connection and forget that its
-    /// database was migrated. Handles already given out keep working until
-    /// dropped. Returns whether it was cached.
-    pub fn close_space(&self, space_id: &str) -> bool {
+    /// The space's in-memory state: the one its live stores share, or a new one.
+    fn space_state(&self, space_id: &str) -> Arc<SpaceState> {
         let mut inner = self.state.lock();
-        let prefix = format!("{space_id}\u{0}");
-        inner.migrated.retain(|key| !key.starts_with(&prefix));
-        inner.spaces.remove(space_id).is_some()
+        if let Some(state) = inner.states.get(space_id).and_then(Weak::upgrade) {
+            return state;
+        }
+        inner.states.retain(|_, state| state.strong_count() > 0);
+        let state = Arc::new(SpaceState::new(self.shared.clone()));
+        inner.states.insert(space_id.to_owned(), Arc::downgrade(&state));
+        state
+    }
+
+    /// Tell the platform that something other than this process changed a
+    /// space's database (a CLI or migration run, a restored backup, a manual
+    /// edit): its caches are dropped and its change counters move. Live state
+    /// (open canvases, active runs) stays. A no-op for a space nothing holds.
+    pub fn invalidate(&self, space_id: &str) {
+        let state = self.state.lock().states.get(space_id).and_then(Weak::upgrade);
+        if let Some(state) = state {
+            state.invalidate_caches();
+        }
+    }
+
+    /// Drop the cache's reference to a space's connection, forget that its
+    /// database was migrated, and clear its in-memory state: open canvas
+    /// working sets are dropped (callers flush first) and active runs are
+    /// forgotten. Handles already given out keep working until dropped.
+    /// Returns whether it was cached.
+    pub fn close_space(&self, space_id: &str) -> bool {
+        let (cached, state) = {
+            let mut inner = self.state.lock();
+            let prefix = format!("{space_id}\u{0}");
+            inner.migrated.retain(|key| !key.starts_with(&prefix));
+            // The entry stays: handles still out and a later open share the cleared state.
+            let state = inner.states.get(space_id).and_then(Weak::upgrade);
+            (inner.spaces.remove(space_id).is_some(), state)
+        };
+        // Outside the lock: dropping a working set drops the store it holds.
+        if let Some(state) = state {
+            state.clear();
+        }
+        cached
     }
 
     /// Run the idle eviction now; normally it runs after each open.
