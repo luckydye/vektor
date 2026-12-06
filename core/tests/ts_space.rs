@@ -19,6 +19,50 @@ use vektor_core::platform::spaces::get_space;
 use vektor_core::platform::state::Platform;
 use vektor_core::space::audit_logs::get_recent_audit_logs;
 
+/// The core side of the codec cross-check. Skipped unless `VEKTOR_CODEC_DIR`
+/// names a directory the TS side filled (`<n>.in.html`, `<n>.ts.bin`,
+/// `<n>.in.md`, `<n>.ts.body.bin`). Writes `<n>.core.html`, `<n>.core-from-ts.html`,
+/// `<n>.core.bin`, and `<n>.core.body.bin` / `<n>.core-from-ts.md` for canvas bodies.
+#[test]
+fn codec_matches_ts() {
+    use vektor_core::canvas::base::{body_from_markdown, body_markdown};
+    use vektor_core::documents::serialization::{
+        doc_from_content, doc_from_update, to_clean_html, CollaborationContentFormat,
+    };
+    use yrs::{ReadTxn, StateVector, Transact};
+
+    let Ok(dir) = std::env::var("VEKTOR_CODEC_DIR") else {
+        eprintln!("VEKTOR_CODEC_DIR unset, skipped");
+        return;
+    };
+    let dir = std::path::Path::new(&dir);
+    let write = |name: String, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let file = entry.unwrap().file_name().into_string().unwrap();
+        if let Some(name) = file.strip_suffix(".in.html") {
+            let html = std::fs::read_to_string(dir.join(&file)).unwrap();
+            let doc = doc_from_content(CollaborationContentFormat::Html, &html);
+            write(format!("{name}.core.html"), to_clean_html(&doc).as_bytes());
+            let update = doc.transact().encode_state_as_update_v1(&StateVector::default());
+            write(format!("{name}.core.bin"), &update);
+            let from_ts = std::fs::read(dir.join(format!("{name}.ts.bin"))).unwrap();
+            let decoded = match doc_from_update(&from_ts) {
+                Ok(doc) => to_clean_html(&doc),
+                Err(e) => format!("ERROR: {e}"),
+            };
+            write(format!("{name}.core-from-ts.html"), decoded.as_bytes());
+        } else if let Some(name) = file.strip_suffix(".in.md") {
+            let md = std::fs::read_to_string(dir.join(&file)).unwrap();
+            let body = body_from_markdown(&md, None).unwrap();
+            write(format!("{name}.core.body.bin"), &body);
+            write(format!("{name}.core.md"), body_markdown(Some(&body)).unwrap().as_bytes());
+            let from_ts = std::fs::read(dir.join(format!("{name}.ts.body.bin"))).unwrap();
+            let decoded = body_markdown(Some(&from_ts)).unwrap_or_else(|e| format!("ERROR: {e}"));
+            write(format!("{name}.core-from-ts.md"), decoded.as_bytes());
+        }
+    }
+}
+
 #[tokio::test]
 async fn reads_and_writes_a_ts_written_space() {
     let (Ok(dir), Ok(space_id)) =

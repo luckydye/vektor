@@ -8,12 +8,23 @@ plus a CLI harness.
 
 **Status:** compiles warning-free (rustc 1.92, `yrs` 0.26, `libsql` 0.9); `cargo test`
 runs the unit tests and an in-memory end-to-end test (`tests/platform_wiring.rs`).
-`tests/ts_space.rs` reads and writes a space the TS server wrote; it runs only
-with `VEKTOR_TS_SPACE_DIR` (a TS data directory, use a copy: it writes) and
-`VEKTOR_TS_SPACE_ID` set, and dumps what it read to `core-read.json` there.
-Checked that way so far: documents, content, properties, revisions, comments,
-audit log, uploads and the file index, in both directions. Not yet: Yjs
-collaboration state, canvas, jobs, secrets (see the risks below).
+
+Checks against data the TS server wrote (all skip unless their env is set; point
+them at a copy, they write):
+
+- `tests/ts_space.rs` `reads_and_writes_a_ts_written_space` (`VEKTOR_TS_SPACE_DIR`,
+  `VEKTOR_TS_SPACE_ID`): documents, content, properties, revisions, comments,
+  audit log, uploads and the file index.
+- `tests/ts_space_more.rs` (`VEKTOR_TS_SPACE2_DIR`, `VEKTOR_TS_SPACE2_ID`,
+  `VEKTOR_TS_USER_ID`): canvas (base plus live segments), content and revisions
+  spilled to blobs, workflow documents, schedules, runs and their encrypted
+  resume state, secrets, access tokens, share links, series points and queries,
+  categories, extensions, chat sessions, preferences.
+- `tests/ts_space.rs` `codec_matches_ts` (`VEKTOR_CODEC_DIR`): HTML <-> Y.Doc and
+  canvas body markdown, against files the TS codec wrote, both directions.
+
+Each was run with the TS server reading the core's writes back as well. All
+matched except `data-style` key order (risk 2 below).
 
 ## Design rules
 
@@ -89,13 +100,14 @@ roundtrip <file.html> | blob put|get|stat|ls|rm …`
 
 ## Known fidelity risks (verify with TS-generated golden fixtures)
 
-1. **HTML parser** (`documents/schema/element.rs`) is written from memory of
-   `html5parser`: no implicit tag closing. Malformed HTML may parse differently.
-2. **Yjs byte parity**: `yrs` maps are unordered, so object-valued attributes /
-   marks with >1 key encode in a different key order than Yjs (same content).
-3. **Markdown**: `pulldown-cmark` instead of `marked` (task lists, whitespace).
-   Canvas body text is still plain paragraphs (`canvas::base::body_from_markdown`,
-   `canvas::store::body_text_update`), not the document schema.
+1. **HTML parser** (`documents/schema/element.rs`) follows `html5parser` (no
+   implicit tag closing); 15 malformed-HTML cases matched TS, others may not.
+2. **Yjs key order**: `yrs` maps are unordered, so object-valued attributes /
+   marks with >1 key (a spreadsheet cell's `data-style`) come out of a Y.Doc in
+   a different key order than Yjs keeps (same content).
+3. **Markdown**: `pulldown-cmark` instead of `marked`. Matched on the tested
+   cases (lists, tasks, tables, code, quotes, marks, breaks); bare-URL autolinks
+   (marked's GFM linkify) are not produced.
 4. **Canvas line bounds** approximate connector routes; R-tree bboxes in
    `.vcanvas` bases written by Rust can differ from TS-written ones.
 5. **Cron** is a hand-written evaluator (DOM/DOW AND-ed; unconfirmed vs `cron-schedule`).

@@ -67,6 +67,47 @@ pub fn prepare_document_content(content: &str, content_type: Option<&str>) -> St
 enum Policy {
     Document,
     Svg,
+    /// Rendered message markdown (chat, comments, canvas bodies): a short allow-list.
+    Message,
+}
+
+const MESSAGE_DROP_TAGS: &[&str] = &[
+    "base", "canvas", "embed", "form", "iframe", "link", "math", "meta", "object", "option",
+    "script", "select", "style", "svg", "textarea",
+];
+
+const MESSAGE_TAGS: &[&str] = &[
+    "a", "article", "blockquote", "br", "caption", "code", "colgroup", "dd", "del", "details",
+    "div", "dl", "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
+    "header", "hr", "img", "li", "mark", "ol", "p", "pre", "s", "section", "small", "span",
+    "strong", "sub", "summary", "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "u",
+    "ul", "wbr", "document-mention", "input", "user-mention",
+];
+
+/// Attributes that must be plain integers under the message policy.
+const SIZE_ATTRIBUTES: &[&str] = &["colspan", "height", "rowspan", "width"];
+
+fn policy_keeps_attribute(policy: Policy, tag: &str, attribute: &str) -> bool {
+    if policy != Policy::Message {
+        return true;
+    }
+    if matches!(attribute, "class" | "title") {
+        return true;
+    }
+    match tag {
+        "a" => matches!(attribute, "href" | "target"),
+        "img" => matches!(attribute, "alt" | "height" | "src" | "width"),
+        "input" => matches!(attribute, "checked" | "disabled" | "type"),
+        "td" | "th" => matches!(attribute, "colspan" | "rowspan"),
+        _ if tag.ends_with("-mention") => {
+            matches!(attribute, "data-document-id" | "data-href" | "email")
+        }
+        _ => false,
+    }
+}
+
+fn is_plain_size(value: &str) -> bool {
+    (1..=4).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_digit())
 }
 
 const DOCUMENT_DROP_TAGS: &[&str] = &[
@@ -121,6 +162,7 @@ fn policy_drops(policy: Policy, name: &str) -> bool {
     match policy {
         Policy::Document => DOCUMENT_DROP_TAGS.contains(&name),
         Policy::Svg => SVG_DROP_TAGS.contains(&name),
+        Policy::Message => MESSAGE_DROP_TAGS.contains(&name),
     }
 }
 
@@ -130,6 +172,7 @@ fn policy_keeps(policy: Policy, name: &str) -> bool {
             (!name.is_empty() && DOCUMENT_TAGS.contains(&name)) || name.contains('-')
         }
         Policy::Svg => !name.is_empty() && SVG_TAGS.contains(&name),
+        Policy::Message => MESSAGE_TAGS.contains(&name),
     }
 }
 
@@ -282,7 +325,7 @@ fn sanitized_attributes(tag: &HtmlTag, name: &str, policy: Policy, skip: Option<
         if skip == Some(key.as_str()) {
             continue;
         }
-        if !is_sanitizable_attribute_name(&key) {
+        if !is_sanitizable_attribute_name(&key) || !policy_keeps_attribute(policy, name, &key) {
             continue;
         }
         let value = match &attribute.value {
@@ -304,6 +347,11 @@ fn sanitized_attributes(tag: &HtmlTag, name: &str, policy: Policy, skip: Option<
                 Some(style) => value = style,
                 None => continue,
             }
+        } else if policy == Policy::Message
+            && SIZE_ATTRIBUTES.contains(&key.as_str())
+            && !is_plain_size(&value)
+        {
+            continue;
         }
         if key == "href" {
             kept_href = true;
@@ -317,8 +365,13 @@ fn sanitized_attributes(tag: &HtmlTag, name: &str, policy: Policy, skip: Option<
         attrs.push(format!("{}=\"{}\"", key, escape_sanitized_attribute_value(&value)));
     }
 
-    // Document policy hardens only links that open a new tab.
-    if name == "a" && kept_href && !kept_rel && policy == Policy::Document && kept_target {
+    // The document policy hardens only links that open a new tab, the message policy every link.
+    let hardens = match policy {
+        Policy::Document => kept_target,
+        Policy::Message => true,
+        Policy::Svg => false,
+    };
+    if name == "a" && kept_href && !kept_rel && hardens {
         attrs.push("rel=\"noopener noreferrer\"".to_string());
     }
 
@@ -413,6 +466,14 @@ fn sanitize_node(node: &HtmlNode, policy: Policy, block_depth: usize, depth: usi
     }
     let inner = sanitize_nodes(body, scoped, block_depth, depth + 1);
     format!("<{}{}>{}</{}>", name, attrs, inner, name)
+}
+
+/// Rendered message markdown, safe to hand `innerHTML`.
+pub fn sanitize_message_html(html: &str) -> String {
+    if wire::trim(html).is_empty() {
+        return String::new();
+    }
+    sanitize_nodes(&parse_html(html), Policy::Message, 0, 0)
 }
 
 /// Document HTML, safe to store and to hand `innerHTML`.

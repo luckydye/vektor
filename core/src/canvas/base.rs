@@ -11,9 +11,6 @@
 //! * Numbers are `u64` / `f64`; offsets and sequence numbers are `u64`.
 //! * Streams are fed through a bounded channel ([`put_blob_stream`]) instead of
 //!   async generators.
-//! * `TODO(cross)`: body text (`bodyFromMarkdown` / `bodyMarkdown`) needs the
-//!   documents schema and markdown renderer; here a body is plain paragraphs
-//!   split on blank lines, see [`body_from_markdown`].
 //! * `TODO(cross)`: [`object_bounds`] approximates connector (`line`) routes by
 //!   the polyline through their endpoints and `via` points, the TS routes
 //!   (elbow, curve, outline clipping) live in the renderer which is not ported.
@@ -31,13 +28,14 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 use yrs::updates::decoder::Decode;
-use yrs::{
-    Doc, GetString, ReadTxn, StateVector, Transact, Update, XmlElementPrelim, XmlFragment,
-    XmlTextPrelim,
-};
+use yrs::{Doc, ReadTxn, StateVector, Transact, Update};
 
 use crate::blob::{ByteRange, ByteStream};
 use crate::db::SpaceStore;
+use crate::documents::markdown::{nodes_to_markdown, render_message_markdown};
+use crate::documents::schema::parse::html_to_doc;
+use crate::documents::schema::y_decode::fragment_to_nodes;
+use crate::documents::schema::y_encode::apply_doc_to_fragment;
 use crate::{Error, Result};
 use crate::wire;
 
@@ -1356,11 +1354,15 @@ pub fn flatten_stroke(stroke: &Map<String, Value>) -> Result<FlattenedItem> {
         _ => return invalid("Canvas stroke without an id"),
     };
     let style = stroke.get("style").and_then(Value::as_object);
+    // Deprecated: stamped shapes used to store points without a width; those
+    // take the stroke's `style.width`.
+    let fallback_width = style.and_then(|style| style.get("width")).and_then(Value::as_f64);
     let mut points: Vec<StrokePoint> = Vec::new();
     if let Some(Value::Array(items)) = stroke.get("points") {
         for item in items {
             let coordinate = |name: &str| item.get(name).and_then(Value::as_f64);
-            if let (Some(x), Some(y), Some(width)) = (coordinate("x"), coordinate("y"), coordinate("width")) {
+            let width = coordinate("width").or(fallback_width);
+            if let (Some(x), Some(y), Some(width)) = (coordinate("x"), coordinate("y"), width) {
                 points.push(StrokePoint { x, y, width });
             }
         }
@@ -1470,46 +1472,29 @@ pub fn object_to_item(object: &CanvasObject, text: Option<String>) -> Result<(bo
 
 /// A new body's whole state holding `markdown`. `client_id` pins the encoding,
 /// for a caller that must build the same bytes twice.
-///
-/// `TODO(cross)`: the TS renders markdown through the documents schema (headings,
-/// lists, marks). Until the documents port exposes a markdown to `Y.XmlFragment`
-/// codec, every blank-line separated block becomes one plain `paragraph`.
 pub fn body_from_markdown(markdown: &str, client_id: Option<u64>) -> Result<Vec<u8>> {
     let doc = match client_id {
         Some(id) => Doc::with_client_id(id),
         None => Doc::new(),
     };
     let fragment = doc.get_or_insert_xml_fragment(BODY_FIELD);
-    write_body_paragraphs(&fragment, &mut doc.transact_mut(), markdown);
+    write_body_markdown(&fragment, &mut doc.transact_mut(), markdown);
     let txn = doc.transact();
     Ok(txn.encode_state_as_update_v1(&StateVector::default()))
 }
 
-/// Append each blank-line separated block of `markdown` to `fragment` as a
-/// plain `paragraph`.
-pub(crate) fn write_body_paragraphs(
+/// Replace the body text in `fragment` with `markdown`, rendered through the
+/// document schema as documents build their Y.Docs from content.
+pub(crate) fn write_body_markdown(
     fragment: &yrs::XmlFragmentRef,
     txn: &mut yrs::TransactionMut,
     markdown: &str,
 ) {
-    let mut index = fragment.len(txn);
-    for block in markdown.split("\n\n") {
-        let text = block.trim();
-        if text.is_empty() {
-            continue;
-        }
-        let paragraph = fragment.insert(txn, index, XmlElementPrelim::empty("paragraph"));
-        paragraph.insert(txn, 0, XmlTextPrelim::new(text));
-        index += 1;
-    }
+    let tree = html_to_doc(&render_message_markdown(markdown));
+    apply_doc_to_fragment(txn, fragment, &tree);
 }
 
-fn tag_pattern() -> &'static Regex {
-    crate::static_regex!(r"<[^>]*>")
-}
-
-/// A body's text as markdown. `TODO(cross)`: plain text of each top-level block,
-/// blocks joined by a blank line (see [`body_from_markdown`]).
+/// A body's rich text as markdown (what the snapshot JSON stores in `data.text`).
 pub fn body_markdown(state: Option<&[u8]>) -> Result<String> {
     let state = match state {
         Some(state) => state,
@@ -1523,16 +1508,7 @@ pub fn body_markdown(state: Option<&[u8]>) -> Result<String> {
     }
     let fragment = doc.get_or_insert_xml_fragment(BODY_FIELD);
     let txn = doc.transact();
-    let mut blocks: Vec<String> = Vec::new();
-    for child in fragment.children(&txn) {
-        let xml = match child {
-            yrs::XmlOut::Element(element) => element.get_string(&txn),
-            yrs::XmlOut::Fragment(fragment) => fragment.get_string(&txn),
-            yrs::XmlOut::Text(text) => text.get_string(&txn),
-        };
-        blocks.push(tag_pattern().replace_all(&xml, "").into_owned());
-    }
-    Ok(blocks.join("\n\n"))
+    Ok(nodes_to_markdown(fragment_to_nodes(&txn, &fragment)))
 }
 
 // ---------------------------------------------------------------------------

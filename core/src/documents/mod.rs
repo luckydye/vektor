@@ -10,6 +10,7 @@ pub mod content;
 pub mod edit;
 pub mod filters;
 pub mod icons;
+pub mod markdown;
 pub mod mentions;
 pub mod properties;
 pub mod property_store;

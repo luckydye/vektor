@@ -1774,14 +1774,10 @@ fn same_value(a: Option<&PropertyValue>, b: Option<&PropertyValue>) -> bool {
 }
 
 /// The update that replaces the body text of `state` with `text`
-/// (`writeBodyMarkdown` diffed against the state before it).
-///
-/// `TODO(cross)`: like `body_from_markdown`, every blank-line separated block is
-/// written as a plain `paragraph`; the TS renders markdown through the document
-/// schema. Swap in the documents codec once it is wired for canvas bodies.
+/// (the body rewritten, diffed against the state before it).
 fn body_text_update(state: Option<&[u8]>, text: &str) -> Result<Vec<u8>> {
     use yrs::updates::decoder::Decode;
-    use yrs::{Doc, ReadTxn, Transact, Update, XmlFragment};
+    use yrs::{Doc, ReadTxn, Transact, Update};
 
     let doc = Doc::new();
     if let Some(state) = state {
@@ -1791,14 +1787,7 @@ fn body_text_update(state: Option<&[u8]>, text: &str) -> Result<Vec<u8>> {
     }
     let fragment = doc.get_or_insert_xml_fragment(BODY_FIELD);
     let before = doc.transact().state_vector();
-    {
-        let mut txn = doc.transact_mut();
-        let existing = fragment.len(&txn);
-        if existing > 0 {
-            fragment.remove_range(&mut txn, 0, existing);
-        }
-        write_body_paragraphs(&fragment, &mut txn, text);
-    }
+    write_body_markdown(&fragment, &mut doc.transact_mut(), text);
     let txn = doc.transact();
     Ok(txn.encode_diff_v1(&before))
 }
