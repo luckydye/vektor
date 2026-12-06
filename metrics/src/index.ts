@@ -6,7 +6,7 @@ const JOB = "vektorapp";
 const REFRESH_MS = 15_000;
 
 const LOG_API_BASE = "/logs-api";
-const LOG_HOST = "vektor.luckydye.de";
+const LOG_HOST = "vektor";
 const LOG_TAIL_LINES = 500;
 const LOG_REFRESH_MS = 8_000;
 
