@@ -19,7 +19,7 @@ use crate::documents::stored_content::{
     content_columns, delete_document_contents, read_document_content, store_document_content,
     StoredDocumentContent,
 };
-use crate::documents::sql::{ARCHIVED_DOCUMENT_CONDITION, NON_ARCHIVED_DOCUMENT_CONDITION};
+use crate::documents::sql::{ARCHIVED_DOCUMENT_CONDITION, DOCUMENT_TYPE_UNALIASED_SQL, NON_ARCHIVED_DOCUMENT_CONDITION};
 use crate::space::email_notification_preferences::delete_document_email_preferences;
 use crate::files::store::{filter_accessible_files, FileRow};
 use crate::documents::property_store::PropertyRow;
@@ -1097,10 +1097,16 @@ pub struct ListDocumentsOptions {
 pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions) -> Result<DocumentListing> {
     let mut parts = vec![non_archived()];
     if let Some(kind) = &options.document_type {
-        parts.push(("document.type = ?".to_owned(), params![kind]));
+        parts.push((
+            format!("{DOCUMENT_TYPE_UNALIASED_SQL} = ?"),
+            params![kind.to_lowercase()],
+        ));
     }
     if let Some(kind) = &options.exclude_type {
-        parts.push(("document.type IS NOT ?".to_owned(), params![kind]));
+        parts.push((
+            format!("{DOCUMENT_TYPE_UNALIASED_SQL} IS NOT ?"),
+            params![kind.to_lowercase()],
+        ));
     }
     let base = and_conditions(parts);
     let cursor = options.cursor.as_deref();

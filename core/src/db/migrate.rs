@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 30;
+pub const LATEST_SPACE_MIGRATION: i64 = 31;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -13,6 +13,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (28, "event triggers"),
     (29, "archived bots"),
     (30, "property value index"),
+    (31, "ordered document indexes"),
 ];
 
 struct Pending {
@@ -72,6 +73,21 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
         statements: &[
             "CREATE INDEX IF NOT EXISTS property_key_canonical_value_idx ON property ((CASE WHEN substr(trim(key), 1, 1) = '_' THEN trim(key) ELSE lower(trim(key)) END), lower(value), document_id)",
             "CREATE INDEX IF NOT EXISTS document_id_archived_updated_idx ON document (id, archived, updated_at)",
+        ],
+    },
+    Pending {
+        id: 31,
+        name: "ordered document indexes",
+        columns: &[],
+        statements: &[
+            "DROP INDEX IF EXISTS document_live_updated_idx",
+            "CREATE INDEX IF NOT EXISTS document_live_updated_idx ON document (updated_at DESC, id DESC) WHERE CAST(archived AS INTEGER) = 0",
+            "DROP INDEX IF EXISTS document_live_type_updated_idx",
+            "CREATE INDEX IF NOT EXISTS document_live_type_updated_idx ON document ((lower(coalesce(nullif(type, ''), 'document'))), updated_at DESC, id DESC) WHERE CAST(archived AS INTEGER) = 0",
+            "DROP INDEX IF EXISTS document_live_parent_updated_idx",
+            "CREATE INDEX IF NOT EXISTS document_live_parent_updated_idx ON document (parent_id, updated_at DESC, id DESC) WHERE CAST(archived AS INTEGER) = 0",
+            "DROP INDEX IF EXISTS document_updated_at_idx",
+            "CREATE INDEX IF NOT EXISTS document_updated_at_idx ON document (updated_at DESC, id DESC)",
         ],
     },
 ];
