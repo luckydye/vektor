@@ -73,6 +73,39 @@ curl -sS -X POST "$VEKTOR/transcribe" \
 }
 ```
 
+## Backends
+
+`VEKTOR_TRANSCRIBE_ENGINE` picks the engine; when unset, whichever one is
+configured is used, and Parakeet wins if both are.
+
+| | Parakeet (whisper.cpp) | tstt |
+| --- | --- | --- |
+| Model | parakeet-tdt-0.6b-v3 q8, ~670 MB | parakeet-tdt_ctc-110m q8, 117 MB |
+| Languages | 25 European, incl. German | English only |
+| 66 s English clip, 4 threads | 14–16 s (RTF 0.21) | 0.61 s (RTF 0.009) |
+| 11 s English clip | ~1.0 s warm | ~0.10 s |
+| Resident memory | ~750 MB (worker kept warm) | ~130–170 MB (process per request) |
+| Model load | ~1.4 s, paid once per worker | ~20 ms, paid per request |
+| Punctuation/casing | from the model | from the model |
+
+Both are measured on a 4 vCPU VM without a GPU with `bench/transcribe.ts`.
+
+tstt is a ~350 KB MIT-licensed C99 engine. Its model loads so fast that a
+process per request is fine, so there is no worker to supervise:
+
+```bash
+VEKTOR_TRANSCRIBE_ENGINE=tstt
+VEKTOR_TRANSCRIBE_TSTT_BIN=/srv/vektor/tstt
+VEKTOR_TRANSCRIBE_TSTT_MODEL=/srv/models/accurate.q8.tstt
+```
+
+It is the better choice for English-only deployments and roughly 20× faster
+with a seventh of the memory. It cannot read German (or any other non-English
+audio), and it cannot currently convert the multilingual 0.6B checkpoint: its
+front end is fixed at 80 mel bins and its TDT predictor assumes a single LSTM
+layer, while that model uses 128 bins and two. Keep Parakeet for multilingual
+spaces.
+
 ## Known limits
 
 - **English/German punctuation and casing** come from Parakeet's own

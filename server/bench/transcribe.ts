@@ -14,7 +14,7 @@ import { basename } from "node:path";
 import type { ApiContext } from "#api/server/types.ts";
 import type { Platform } from "#platform/platform.ts";
 import { decodeRecording } from "#transcribe/audio.ts";
-import { createLocalTranscriber } from "#transcribe/local.ts";
+import { createTranscriber } from "#transcribe/engine.ts";
 
 const args = process.argv.slice(2);
 const audioPaths: string[] = [];
@@ -33,9 +33,11 @@ if (audioPaths.length === 0) {
   process.exit(1);
 }
 
-const transcriber = createLocalTranscriber();
+const transcriber = createTranscriber();
 if (!transcriber.available) {
-  console.error("set VEKTOR_TRANSCRIBE_BIN and VEKTOR_TRANSCRIBE_MODEL first");
+  console.error(
+    "configure VEKTOR_TRANSCRIBE_BIN/MODEL (parakeet) or VEKTOR_TRANSCRIBE_TSTT_BIN/MODEL (tstt) first",
+  );
   process.exit(1);
 }
 

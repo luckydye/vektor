@@ -11,7 +11,7 @@ import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { EMBEDDING_MODEL } from "#search/model.ts";
-import { createLocalTranscriber } from "#transcribe/local.ts";
+import { createTranscriber } from "#transcribe/engine.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { createDatabase, dataDirectory, getAuthDatabaseUrl } from "./database.ts";
 import { createBunFetch } from "./fetch.ts";
@@ -96,7 +96,7 @@ export function createBunPlatform(): Platform {
       },
     },
 
-    transcriber: createLocalTranscriber(),
+    transcriber: createTranscriber(),
 
     jobVm: createBoaJobVm({ execAllowlist: JOB_EXEC_ALLOWLIST }),
     docSerializer: poolDocSerializer,
