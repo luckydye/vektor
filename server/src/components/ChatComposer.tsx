@@ -191,7 +191,7 @@ export function ChatComposer(props: Props) {
       applyTheme(element);
       element.mode = props.mode ?? "channel";
       element.placeholder = props.placeholder ?? "";
-      element.upload = async (file, { onProgress }) => {
+      element.upload = async (file, { onProgress, signal }) => {
         const spaceId = props.spaceId;
         if (!spaceId) throw new Error("This chat is not part of a space.");
 
@@ -200,6 +200,7 @@ export function ChatComposer(props: Props) {
           label: file.name,
           progressToast: false,
           errorToast: false,
+          signal,
           onProgress: (progress) => onProgress(Math.round(progress * 100)),
         });
         if (!result.url) throw new Error("The upload did not return a URL.");
