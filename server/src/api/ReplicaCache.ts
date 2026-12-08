@@ -1,11 +1,7 @@
 import type {
-  CategoriesListResponse,
-  Category,
-  Comment,
   DocumentWithProperties,
   ExtensionInfo,
   ExtensionManifestError,
-  Space,
 } from "./ApiClient.ts";
 import {
   ReplicaDb,
@@ -15,25 +11,17 @@ import {
   replicaStores,
 } from "./ReplicaDb.ts";
 
-const ROOT_SPACE = "";
-
 const collections = {
-  spaces: "spaces",
-  categories: "categories",
   extensions: "extensions",
-  comments: (documentId: string) => `comments:${documentId}`,
 } as const;
 
 interface CollectionRecord extends ReplicaRecord {
   name: string;
   ids: string[];
   meta?: {
-    hasHiddenCategories?: boolean;
     errors?: ExtensionManifestError[];
   };
 }
-
-interface SpaceRecord extends ReplicaRecord, Space {}
 
 type DocumentFields = Omit<DocumentWithProperties, "content"> & {
   content?: string;
@@ -41,8 +29,6 @@ type DocumentFields = Omit<DocumentWithProperties, "content"> & {
 
 interface DocumentRecord extends ReplicaRecord, DocumentFields {}
 
-interface CategoryRecord extends ReplicaRecord, Category {}
-interface CommentRecord extends ReplicaRecord, Comment {}
 interface ExtensionRecord extends ReplicaRecord, ExtensionInfo {}
 
 function toEntity<T>(record: ReplicaRecord): T {
@@ -70,152 +56,6 @@ export class ReplicaCache {
 
   setScope(scope: string | null | undefined): void {
     this.db.setScope(scope);
-  }
-
-  async readSpaces(): Promise<Space[] | undefined> {
-    const [collection, records] = await Promise.all([
-      this.collection(ROOT_SPACE, collections.spaces),
-      this.db.getSpace<SpaceRecord>(replicaStores.space, ROOT_SPACE),
-    ]);
-    return inCollectionOrder(
-      collection,
-      records.map((record) => toEntity<Space>(record)),
-    );
-  }
-
-  subscribeSpaces(callback: (spaces: Space[] | undefined) => void): () => void {
-    return this.db.subscribe(
-      [replicaStores.space, replicaStores.collection],
-      ROOT_SPACE,
-      () => this.readSpaces(),
-      callback,
-    );
-  }
-
-  async writeSpaces(spaces: Space[]): Promise<void> {
-    await this.db.writeRemote([
-      ...spaces.map((space) => this.spaceWrite(space)),
-      this.collectionWrite(
-        ROOT_SPACE,
-        collections.spaces,
-        spaces.map((space) => space.id),
-      ),
-    ]);
-  }
-
-  async writeSpace(space: Space): Promise<void> {
-    await this.db.writeRemote(async () => [
-      this.spaceWrite(space),
-      ...(await this.appendToCollection(ROOT_SPACE, collections.spaces, space.id)),
-    ]);
-  }
-
-  async patchSpace(
-    spaceId: string,
-    patch: Partial<Space>,
-  ): Promise<ReplicaOperation | null> {
-    return await this.db.writeOptimistic(async () => {
-      const record = await this.db.get<SpaceRecord>(replicaStores.space, [
-        ROOT_SPACE,
-        spaceId,
-      ]);
-      return record ? [{ store: replicaStores.space, put: { ...record, ...patch } }] : [];
-    });
-  }
-
-  async removeSpace(spaceId: string): Promise<void> {
-    await this.db.writeRemote(async () => [
-      ...(await this.removeFromCollection(ROOT_SPACE, collections.spaces, spaceId)),
-      { store: replicaStores.space, remove: [ROOT_SPACE, spaceId] },
-      ...(await this.clearSpaceWrites(spaceId)),
-    ]);
-  }
-
-  async readCategories(spaceId: string): Promise<CategoriesListResponse | undefined> {
-    const [collection, records] = await Promise.all([
-      this.collection(spaceId, collections.categories),
-      this.db.getSpace<CategoryRecord>(replicaStores.category, spaceId),
-    ]);
-    const categories = inCollectionOrder(
-      collection,
-      records.map((record) => toEntity<Category>(record)),
-    );
-    if (!categories) return undefined;
-
-    return {
-      categories,
-      hasHiddenCategories: collection?.meta?.hasHiddenCategories ?? false,
-    };
-  }
-
-  subscribeCategories(
-    spaceId: string,
-    callback: (response: CategoriesListResponse | undefined) => void,
-  ): () => void {
-    return this.db.subscribe(
-      [replicaStores.category, replicaStores.collection],
-      spaceId,
-      () => this.readCategories(spaceId),
-      callback,
-    );
-  }
-
-  async writeCategories(
-    spaceId: string,
-    response: CategoriesListResponse,
-  ): Promise<void> {
-    await this.db.writeRemote([
-      ...response.categories.map((category) => ({
-        store: replicaStores.category,
-        put: { ...category, spaceId } satisfies CategoryRecord,
-      })),
-      this.collectionWrite(
-        spaceId,
-        collections.categories,
-        response.categories.map((category) => category.id),
-        { hasHiddenCategories: response.hasHiddenCategories },
-      ),
-    ]);
-  }
-
-  async writeCategory(spaceId: string, category: Category): Promise<void> {
-    await this.db.writeRemote(async () => [
-      { store: replicaStores.category, put: { ...category, spaceId } },
-      ...(await this.appendToCollection(spaceId, collections.categories, category.id)),
-    ]);
-  }
-
-  async patchCategory(
-    spaceId: string,
-    categoryId: string,
-    patch: Partial<Category>,
-  ): Promise<ReplicaOperation | null> {
-    return await this.db.writeOptimistic(async () => {
-      const record = await this.db.get<CategoryRecord>(replicaStores.category, [
-        spaceId,
-        categoryId,
-      ]);
-      return record
-        ? [{ store: replicaStores.category, put: { ...record, ...patch } }]
-        : [];
-    });
-  }
-
-  async removeCategory(spaceId: string, categoryId: string): Promise<void> {
-    await this.db.writeRemote(async () => [
-      ...(await this.removeFromCollection(spaceId, collections.categories, categoryId)),
-      { store: replicaStores.category, remove: [spaceId, categoryId] },
-    ]);
-  }
-
-  async removeCategoryOptimistic(
-    spaceId: string,
-    categoryId: string,
-  ): Promise<ReplicaOperation | null> {
-    return await this.db.writeOptimistic(async () => [
-      ...(await this.removeFromCollection(spaceId, collections.categories, categoryId)),
-      { store: replicaStores.category, remove: [spaceId, categoryId] },
-    ]);
   }
 
   async readDocument(
@@ -315,173 +155,6 @@ export class ReplicaCache {
     );
   }
 
-  async readComments(
-    spaceId: string,
-    documentId: string,
-  ): Promise<Comment[] | undefined> {
-    const [collection, records] = await Promise.all([
-      this.collection(spaceId, collections.comments(documentId)),
-      this.db.getByIndex<CommentRecord>(replicaStores.comment, "by_resource", [
-        spaceId,
-        documentId,
-      ]),
-    ]);
-    return inCollectionOrder(
-      collection,
-      records.map((record) => toEntity<Comment>(record)),
-    );
-  }
-
-  subscribeComments(
-    spaceId: string,
-    documentId: string,
-    callback: (comments: Comment[] | undefined) => void,
-  ): () => void {
-    return this.db.subscribe(
-      [replicaStores.comment, replicaStores.collection],
-      spaceId,
-      () => this.readComments(spaceId, documentId),
-      callback,
-    );
-  }
-
-  async writeComments(
-    spaceId: string,
-    documentId: string,
-    comments: Comment[],
-  ): Promise<void> {
-    await this.db.writeRemote(async () => {
-      const stored = await this.db.getByIndex<CommentRecord>(
-        replicaStores.comment,
-        "by_resource",
-        [spaceId, documentId],
-      );
-      const incoming = new Set(comments.map((comment) => comment.id));
-
-      return [
-        ...comments.map((comment) => ({
-          store: replicaStores.comment,
-          put: { ...comment, spaceId } satisfies CommentRecord,
-        })),
-        ...stored
-          .filter((record) => !incoming.has(record.id))
-          .map((record) => ({
-            store: replicaStores.comment,
-            remove: [spaceId, record.id],
-          })),
-        this.collectionWrite(
-          spaceId,
-          collections.comments(documentId),
-          comments.map((comment) => comment.id),
-        ),
-      ];
-    });
-  }
-
-  async addComment(
-    spaceId: string,
-    documentId: string,
-    comment: Comment,
-  ): Promise<ReplicaOperation | null> {
-    return await this.db.writeOptimistic(async () => [
-      { store: replicaStores.comment, put: { ...comment, spaceId } },
-      ...(await this.appendToCollection(
-        spaceId,
-        collections.comments(documentId),
-        comment.id,
-      )),
-    ]);
-  }
-
-  async replaceComment(
-    spaceId: string,
-    documentId: string,
-    temporaryId: string,
-    comment: Comment,
-  ): Promise<void> {
-    await this.db.writeRemote(async () => {
-      const name = collections.comments(documentId);
-      const collection = await this.collection(spaceId, name);
-      const ids = collection
-        ? collection.ids.map((id) => (id === temporaryId ? comment.id : id))
-        : [];
-
-      return [
-        { store: replicaStores.comment, remove: [spaceId, temporaryId] },
-        { store: replicaStores.comment, put: { ...comment, spaceId } },
-        ...(collection
-          ? [
-              {
-                store: replicaStores.collection,
-                put: {
-                  ...collection,
-                  ids: ids.includes(comment.id) ? ids : [...ids, comment.id],
-                },
-              },
-            ]
-          : []),
-      ];
-    });
-  }
-
-  async patchComments(
-    spaceId: string,
-    commentIds: string[],
-    patch: Partial<Comment>,
-  ): Promise<ReplicaOperation | null> {
-    return await this.db.writeOptimistic(async () => {
-      const writes: ReplicaWrite[] = [];
-      for (const commentId of commentIds) {
-        const record = await this.db.get<CommentRecord>(replicaStores.comment, [
-          spaceId,
-          commentId,
-        ]);
-        if (record) {
-          writes.push({ store: replicaStores.comment, put: { ...record, ...patch } });
-        }
-      }
-      return writes;
-    });
-  }
-
-  async removeComments(
-    spaceId: string,
-    documentId: string,
-    commentIds: string[],
-  ): Promise<void> {
-    await this.db.writeRemote(
-      async () => await this.commentRemovalWrites(spaceId, documentId, commentIds),
-    );
-  }
-
-  async removeCommentsOptimistic(
-    spaceId: string,
-    documentId: string,
-    commentIds: string[],
-  ): Promise<ReplicaOperation | null> {
-    return await this.db.writeOptimistic(
-      async () => await this.commentRemovalWrites(spaceId, documentId, commentIds),
-    );
-  }
-
-  private async commentRemovalWrites(
-    spaceId: string,
-    documentId: string,
-    commentIds: string[],
-  ): Promise<ReplicaWrite[]> {
-    return [
-      ...commentIds.map((commentId) => ({
-        store: replicaStores.comment,
-        remove: [spaceId, commentId],
-      })),
-      ...(await this.removeFromCollection(
-        spaceId,
-        collections.comments(documentId),
-        ...commentIds,
-      )),
-    ];
-  }
-
   async readExtensions(
     spaceId: string,
   ): Promise<
@@ -550,10 +223,6 @@ export class ReplicaCache {
 
   async rollback(operation: ReplicaOperation | null): Promise<void> {
     await this.db.rollback(operation);
-  }
-
-  private spaceWrite(space: Space): ReplicaWrite {
-    return { store: replicaStores.space, put: { ...space, spaceId: ROOT_SPACE } };
   }
 
   private toDocument(record: DocumentRecord): DocumentWithProperties {
@@ -640,10 +309,6 @@ export class ReplicaCache {
     return [
       { store: replicaStores.document, remove: [spaceId, documentId] },
       ...(await this.unlistEverywhere(spaceId, documentId)),
-      {
-        store: replicaStores.collection,
-        remove: [spaceId, collections.comments(documentId)],
-      },
     ];
   }
 
@@ -711,13 +376,15 @@ export class ReplicaCache {
       }));
   }
 
+  async clearSpaceData(spaceId: string): Promise<void> {
+    await this.db.writeRemote(async () => await this.clearSpaceWrites(spaceId));
+  }
+
   private async clearSpaceWrites(spaceId: string): Promise<ReplicaWrite[]> {
     const writes: ReplicaWrite[] = [];
 
     for (const store of [
       replicaStores.document,
-      replicaStores.category,
-      replicaStores.comment,
       replicaStores.extension,
       replicaStores.collection,
     ] as const) {

@@ -35,7 +35,7 @@ class StoredList<T> {
 
   constructor(
     private readonly db: IndexedDBDatabase,
-    private readonly key: string,
+    readonly key: string,
     private readonly onChanged: (key: string) => void,
   ) {}
 
@@ -97,20 +97,51 @@ export class ListCache {
 
   constructor() {
     if (!this.channel) return;
-    this.channel.addEventListener("message", (event: MessageEvent<{ key?: unknown }>) => {
-      const key = event.data?.key;
-      if (typeof key !== "string") return;
-      const list = this.lists.get(key);
-      if (!list) return;
-      void list
-        .read()
-        .then((value) => list.notify(value))
-        .catch(() => undefined);
-    });
+    this.channel.addEventListener(
+      "message",
+      (event: MessageEvent<{ key?: unknown; spaceId?: unknown }>) => {
+        if (typeof event.data?.spaceId === "string") {
+          void this.clearSpaceKeys(event.data.spaceId, false);
+          return;
+        }
+        const key = event.data?.key;
+        if (typeof key !== "string") return;
+        const list = this.lists.get(key);
+        if (!list) return;
+        void list
+          .read()
+          .then((value) => list.notify(value))
+          .catch(() => undefined);
+      },
+    );
   }
 
   setScope(scope: string | null | undefined): void {
     this.scope = scope?.trim() || DEFAULT_SCOPE;
+  }
+
+  async clearSpace(spaceId: string): Promise<void> {
+    await this.clearSpaceKeys(spaceId, true);
+  }
+
+  private async clearSpaceKeys(spaceId: string, broadcast: boolean): Promise<void> {
+    let keys: string[] = [];
+    try {
+      const records = await this.db.getAll<ListRecord<unknown>>(STORE_NAME);
+      keys = records
+        .map((record) => record.key)
+        .filter((key) => key.includes(`:${spaceId}`));
+      if (keys.length > 0) {
+        await this.db.write(keys.map((key) => ({ store: STORE_NAME, delete: key })));
+      }
+    } catch {
+      // Ignore cache failures.
+    }
+
+    for (const list of this.lists.values()) {
+      if (list.key.includes(`:${spaceId}`)) list.notify(undefined);
+    }
+    if (broadcast) this.channel?.postMessage({ spaceId });
   }
 
   list<T>(name: string): CachedList<T> {

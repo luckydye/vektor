@@ -848,6 +848,14 @@ export class ApiClient {
     return this.cachedList<DocumentWithProperties[]>(`documents:${spaceId}`);
   }
 
+  private spacesList(): CachedList<Space[]> {
+    return this.cachedList<Space[]>("spaces");
+  }
+
+  private commentsList(spaceId: string, documentId: string): CachedList<Comment[]> {
+    return this.cachedList<Comment[]>(`comments:${spaceId}:${documentId}`);
+  }
+
   private categoryDocumentsList(
     spaceId: string,
     categorySlugs: string[],
@@ -1056,16 +1064,16 @@ export class ApiClient {
   spaces = {
     get: async () => {
       const spaces = await this.apiGet<Space[]>(this.baseUrl, "/api/v1/spaces");
-      await this.replica.writeSpaces(spaces);
+      await this.spacesList().write(spaces);
       return spaces;
     },
 
     getCached: async () => {
-      return await this.replica.readSpaces();
+      return await this.spacesList().read();
     },
 
     subscribeCached: (callback: (spaces: Space[] | undefined) => void) => {
-      return this.replica.subscribeSpaces(callback);
+      return this.spacesList().subscribe(callback);
     },
 
     post: async (body: {
@@ -1078,7 +1086,13 @@ export class ApiClient {
         "/api/v1/spaces",
         body,
       );
-      await this.replica.writeSpace(response.space);
+      const cached = await this.spacesList().read();
+      if (cached) {
+        await this.spacesList().write([
+          ...cached.filter((space) => space.id !== response.space.id),
+          response.space,
+        ]);
+      }
       return response.space;
     },
   };
@@ -1111,23 +1125,52 @@ export class ApiClient {
       spaceId: string,
       body: { name?: string; slug?: string; preferences?: Record<string, string> },
     ) => {
-      return await this.withOptimisticReplica(
-        () => this.replica.patchSpace(spaceId, body),
-        () => this.apiPatch<Space>(this.baseUrl, `/api/v1/spaces/${spaceId}`, body),
-        async (space) => await this.replica.writeSpace(space),
-      );
+      const cached = await this.spacesList().read();
+      if (cached) {
+        await this.spacesList().write(
+          cached.map((space) => (space.id === spaceId ? { ...space, ...body } : space)),
+        );
+      }
+      try {
+        const space = await this.apiPatch<Space>(
+          this.baseUrl,
+          `/api/v1/spaces/${spaceId}`,
+          body,
+        );
+        const current = await this.spacesList().read();
+        if (current) {
+          await this.spacesList().write(
+            current.map((item) => (item.id === spaceId ? space : item)),
+          );
+        }
+        return space;
+      } catch (error) {
+        if (cached) await this.spacesList().write(cached);
+        throw error;
+      }
     },
 
     delete: async (spaceId: string) => {
       await this.apiDelete(this.baseUrl, `/api/v1/spaces/${spaceId}`);
-      await this.replica.removeSpace(spaceId);
+      await this.removeSpaceFromCaches(spaceId);
     },
 
     leave: async (spaceId: string) => {
       await this.apiPost(this.baseUrl, `/api/v1/spaces/${spaceId}/leave`);
-      await this.replica.removeSpace(spaceId);
+      await this.removeSpaceFromCaches(spaceId);
     },
   };
+
+  private async removeSpaceFromCaches(spaceId: string): Promise<void> {
+    const cached = await this.spacesList().read();
+    if (cached) {
+      await this.spacesList().write(cached.filter((space) => space.id !== spaceId));
+    }
+    await Promise.all([
+      this.listCache.clearSpace(spaceId),
+      this.replica.clearSpaceData(spaceId),
+    ]);
+  }
 
   spaceMembers = {
     get: async (spaceId: string) => {
@@ -1223,7 +1266,6 @@ export class ApiClient {
         this.baseUrl,
         `/api/v1/spaces/${spaceId}/categories`,
       );
-      await this.replica.writeCategories(spaceId, response);
       await this.categoriesList(spaceId).write(response);
       return response;
     },
@@ -1236,10 +1278,7 @@ export class ApiClient {
       spaceId: string,
       callback: (response: CategoriesListResponse | undefined) => void,
     ) => {
-      return this.replica.subscribeCategories(spaceId, (response) => {
-        if (response) void this.categoriesList(spaceId).write(response);
-        callback(response);
-      });
+      return this.categoriesList(spaceId).subscribe(callback);
     },
 
     post: async (
@@ -1259,20 +1298,49 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/categories`,
         body,
       );
-      await this.replica.writeCategory(spaceId, response.category);
+      const cached = await this.categoriesList(spaceId).read();
+      if (cached) {
+        await this.categoriesList(spaceId).write({
+          ...cached,
+          categories: [
+            ...cached.categories.filter((item) => item.id !== response.category.id),
+            response.category,
+          ],
+        });
+      }
       return response.category;
     },
 
     reorder: async (spaceId: string, categoryIds: string[]) => {
-      const response = await this.apiPut<{ success: boolean }>(
-        this.baseUrl,
-        `/api/v1/spaces/${spaceId}/categories`,
-        { categoryIds },
-      );
-      if (await this.replica.readCategories(spaceId)) {
-        await this.categories.get(spaceId);
+      const cached = await this.categoriesList(spaceId).read();
+      if (cached) {
+        const byId = new Map(
+          cached.categories.map((category) => [category.id, category]),
+        );
+        const categories = categoryIds.flatMap((id, order) => {
+          const category = byId.get(id);
+          return category ? [{ ...category, order }] : [];
+        });
+        const known = new Set(categories.map((category) => category.id));
+        await this.categoriesList(spaceId).write({
+          ...cached,
+          categories: [
+            ...categories,
+            ...cached.categories.filter((category) => !known.has(category.id)),
+          ],
+        });
       }
-      return response.success;
+      try {
+        const response = await this.apiPut<{ success: boolean }>(
+          this.baseUrl,
+          `/api/v1/spaces/${spaceId}/categories`,
+          { categoryIds },
+        );
+        return response.success;
+      } catch (error) {
+        if (cached) await this.categoriesList(spaceId).write(cached);
+        throw error;
+      }
     },
   };
 
@@ -1298,25 +1366,51 @@ export class ApiClient {
         documentLimit?: number;
       },
     ) => {
-      const response = await this.withOptimisticReplica(
-        () => this.replica.patchCategory(spaceId, id, body),
-        () =>
-          this.apiPut<{ category: Category }>(
-            this.baseUrl,
-            `/api/v1/spaces/${spaceId}/categories/${id}`,
-            body,
+      const cached = await this.categoriesList(spaceId).read();
+      if (cached) {
+        await this.categoriesList(spaceId).write({
+          ...cached,
+          categories: cached.categories.map((category) =>
+            category.id === id ? { ...category, ...body } : category,
           ),
-        async (response) => await this.replica.writeCategory(spaceId, response.category),
-      );
-      return response.category;
+        });
+      }
+      try {
+        const response = await this.apiPut<{ category: Category }>(
+          this.baseUrl,
+          `/api/v1/spaces/${spaceId}/categories/${id}`,
+          body,
+        );
+        const current = await this.categoriesList(spaceId).read();
+        if (current) {
+          await this.categoriesList(spaceId).write({
+            ...current,
+            categories: current.categories.map((category) =>
+              category.id === id ? response.category : category,
+            ),
+          });
+        }
+        return response.category;
+      } catch (error) {
+        if (cached) await this.categoriesList(spaceId).write(cached);
+        throw error;
+      }
     },
 
     delete: async (spaceId: string, id: string) => {
-      await this.withOptimisticReplica(
-        () => this.replica.removeCategoryOptimistic(spaceId, id),
-        () => this.apiDelete(this.baseUrl, `/api/v1/spaces/${spaceId}/categories/${id}`),
-        async () => await this.replica.removeCategory(spaceId, id),
-      );
+      const cached = await this.categoriesList(spaceId).read();
+      if (cached) {
+        await this.categoriesList(spaceId).write({
+          ...cached,
+          categories: cached.categories.filter((category) => category.id !== id),
+        });
+      }
+      try {
+        await this.apiDelete(this.baseUrl, `/api/v1/spaces/${spaceId}/categories/${id}`);
+      } catch (error) {
+        if (cached) await this.categoriesList(spaceId).write(cached);
+        throw error;
+      }
     },
   };
 
@@ -1624,7 +1718,10 @@ export class ApiClient {
             this.baseUrl,
             `/api/v1/spaces/${spaceId}/documents/${documentId}?permanent=true`,
           ),
-        async () => await this.replica.removeDocument(spaceId, documentId),
+        async () => {
+          await this.replica.removeDocument(spaceId, documentId);
+          await this.commentsList(spaceId, documentId).clear();
+        },
       );
     },
 
@@ -2401,12 +2498,12 @@ export class ApiClient {
         this.baseUrl,
         this.commentsPath(spaceId, documentId),
       );
-      await this.replica.writeComments(spaceId, documentId, response.comments);
+      await this.commentsList(spaceId, documentId).write(response.comments);
       return response.comments;
     },
 
     getCached: async (spaceId: string, documentId: string) => {
-      return await this.replica.readComments(spaceId, documentId);
+      return await this.commentsList(spaceId, documentId).read();
     },
 
     subscribeCached: (
@@ -2414,7 +2511,7 @@ export class ApiClient {
       documentId: string,
       callback: (comments: Comment[] | undefined) => void,
     ) => {
-      return this.replica.subscribeComments(spaceId, documentId, callback);
+      return this.commentsList(spaceId, documentId).subscribe(callback);
     },
 
     post: async (
@@ -2427,6 +2524,8 @@ export class ApiClient {
         type: string;
       },
     ) => {
+      const list = this.commentsList(spaceId, documentId);
+      const previous = await list.read();
       const optimisticId =
         typeof crypto !== "undefined" && "randomUUID" in crypto
           ? `optimistic-${crypto.randomUUID()}`
@@ -2444,23 +2543,26 @@ export class ApiClient {
         createdBy: "",
         updatedAt: now,
       };
-      const response = await this.withOptimisticReplica(
-        () => this.replica.addComment(spaceId, documentId, optimisticComment),
-        () =>
-          this.apiPost<{ comment: Comment }>(
-            this.baseUrl,
-            `/api/v1/spaces/${spaceId}/comments`,
-            { ...body, documentId },
-          ),
-        async (response) =>
-          await this.replica.replaceComment(
-            spaceId,
-            documentId,
-            optimisticId,
-            response.comment,
-          ),
-      );
-      return response.comment;
+      if (previous) await list.write([...previous, optimisticComment]);
+      try {
+        const response = await this.apiPost<{ comment: Comment }>(
+          this.baseUrl,
+          `/api/v1/spaces/${spaceId}/comments`,
+          { ...body, documentId },
+        );
+        if (previous) {
+          const current = (await list.read()) ?? [];
+          await list.write(
+            current.map((comment) =>
+              comment.id === optimisticId ? response.comment : comment,
+            ),
+          );
+        }
+        return response.comment;
+      } catch (error) {
+        if (previous) await list.write(previous);
+        throw error;
+      }
     },
 
     patch: async (
@@ -2471,51 +2573,67 @@ export class ApiClient {
         reference: string;
       },
     ) => {
-      await this.withOptimisticReplica(
-        () =>
-          this.replica.patchComments(spaceId, body.commentIds, {
-            reference: body.reference,
-          }),
-        () =>
-          this.apiPatch<{ success: boolean }>(
-            this.baseUrl,
-            `/api/v1/spaces/${spaceId}/comments`,
-            { ...body, documentId },
+      const list = this.commentsList(spaceId, documentId);
+      const previous = await list.read();
+      if (previous) {
+        const ids = new Set(body.commentIds);
+        await list.write(
+          previous.map((comment) =>
+            ids.has(comment.id) ? { ...comment, reference: body.reference } : comment,
           ),
-        async () => {
-          await this.comments.get(spaceId, documentId).catch(() => undefined);
-        },
-      );
+        );
+      }
+      try {
+        await this.apiPatch<{ success: boolean }>(
+          this.baseUrl,
+          `/api/v1/spaces/${spaceId}/comments`,
+          { ...body, documentId },
+        );
+        await this.comments.get(spaceId, documentId).catch(() => undefined);
+      } catch (error) {
+        if (previous) await list.write(previous);
+        throw error;
+      }
     },
 
     resolve: async (spaceId: string, documentId: string, commentIds: string[]) => {
-      await this.withOptimisticReplica(
-        () => this.replica.removeCommentsOptimistic(spaceId, documentId, commentIds),
-        () =>
-          this.apiPatch<{ success: boolean }>(
-            this.baseUrl,
-            `/api/v1/spaces/${spaceId}/comments`,
-            { commentIds, archived: true, documentId },
-          ),
-        async () => {
-          await this.comments.get(spaceId, documentId).catch(() => undefined);
-        },
-      );
+      const list = this.commentsList(spaceId, documentId);
+      const previous = await list.read();
+      if (previous) {
+        const ids = new Set(commentIds);
+        await list.write(previous.filter((comment) => !ids.has(comment.id)));
+      }
+      try {
+        await this.apiPatch<{ success: boolean }>(
+          this.baseUrl,
+          `/api/v1/spaces/${spaceId}/comments`,
+          { commentIds, archived: true, documentId },
+        );
+        await this.comments.get(spaceId, documentId).catch(() => undefined);
+      } catch (error) {
+        if (previous) await list.write(previous);
+        throw error;
+      }
     },
 
     delete: async (spaceId: string, documentId: string, commentId: string) => {
-      await this.withOptimisticReplica(
-        () => this.replica.removeCommentsOptimistic(spaceId, documentId, [commentId]),
-        () =>
-          this.apiFetch<void>(this.baseUrl, `/api/v1/spaces/${spaceId}/comments`, {
-            method: "DELETE",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ commentId, documentId }),
-          }),
-        async () => await this.replica.removeComments(spaceId, documentId, [commentId]),
-      );
+      const list = this.commentsList(spaceId, documentId);
+      const previous = await list.read();
+      if (previous) {
+        await list.write(previous.filter((comment) => comment.id !== commentId));
+      }
+      try {
+        await this.apiFetch<void>(this.baseUrl, `/api/v1/spaces/${spaceId}/comments`, {
+          method: "DELETE",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ commentId, documentId }),
+        });
+      } catch (error) {
+        if (previous) await list.write(previous);
+        throw error;
+      }
     },
   };
 

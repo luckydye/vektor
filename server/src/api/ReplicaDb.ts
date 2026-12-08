@@ -1,10 +1,7 @@
 import { IndexedDBDatabase } from "#utils/storage.ts";
 
 export const replicaStores = {
-  space: "space",
   document: "document",
-  category: "category",
-  comment: "comment",
   extension: "extension",
   collection: "collection",
 } as const;
@@ -16,17 +13,10 @@ const REPLICA_SCHEMA: Array<{
   keyPath: string[];
   indexes?: Array<{ name: string; keyPath: string[] }>;
 }> = [
-  { name: replicaStores.space, keyPath: ["spaceId", "id"] },
   {
     name: replicaStores.document,
     keyPath: ["spaceId", "id"],
     indexes: [{ name: "by_slug", keyPath: ["spaceId", "slug"] }],
-  },
-  { name: replicaStores.category, keyPath: ["spaceId", "id"] },
-  {
-    name: replicaStores.comment,
-    keyPath: ["spaceId", "id"],
-    indexes: [{ name: "by_resource", keyPath: ["spaceId", "resourceId"] }],
   },
   { name: replicaStores.extension, keyPath: ["spaceId", "id"] },
   { name: replicaStores.collection, keyPath: ["spaceId", "name"] },
