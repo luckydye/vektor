@@ -131,6 +131,8 @@ export class HearthComposer extends HTMLElement {
   readonly: boolean;
   generating: boolean;
   submitOnEnter: boolean;
+  submitKey: 'enter' | 'mod+enter';
+  allowAttachments: boolean;
   persistKey: string;
   placeholder: string;
   readonlyText: string;

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createMemo, For, on, Show } from "solid-js";
 import { useMembers } from "#composeables/useMembers.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
@@ -6,12 +6,12 @@ import { renderMessageMarkdown } from "#utils/markdown.ts";
 import { findMemberUser, userDisplayName } from "#utils/userDisplay.ts";
 import "#editor/css/mentions.css";
 import "./AvatarElement.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
+import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { Button } from "./Button.tsx";
+import { ChatComposer } from "./ChatComposer.tsx";
 import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
-import { MessageInput } from "./MessageInput.tsx";
-import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
-import { confirmDialog } from "#composeables/useDialogs.ts";
 
 export interface Comment {
   id: string;
@@ -48,9 +48,7 @@ export function CommentThread(props: Props) {
   const { members } = useMembers();
   const currentUser = useUserProfile();
 
-  const [newCommentContent, setNewCommentContent] = createSignal("");
   let commentListRef: HTMLDivElement | undefined;
-
   const getUser = (comment: Comment) =>
     comment.createdByUser ?? findMemberUser(members(), comment.createdBy);
 
@@ -61,15 +59,13 @@ export function CommentThread(props: Props) {
     return formatRelativeTime(dateString, lang, { style: "narrow" });
   }
 
-  function handleSubmit() {
-    if (!newCommentContent().trim()) return;
+  function handleSubmit(content: string) {
+    if (!content.trim()) return;
 
     props.onSubmit?.({
-      content: newCommentContent(),
+      content,
       reference: props.activeReference || null,
     });
-
-    setNewCommentContent("");
   }
 
   async function handleDeleteComment(commentId: string) {
@@ -175,20 +171,14 @@ export function CommentThread(props: Props) {
       </div>
 
       <div class="p-5xs">
-        <div class="rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2">
-          <MessageInput
-            value={newCommentContent()}
-            onInput={setNewCommentContent}
-            mentions
-            spaceId={props.spaceId}
-            documentId={props.documentId}
-            placeholder={t("Reply…")}
-            rows={2}
-            submitKey="ctrl+enter"
-            disabled={props.isSubmitting || !newCommentContent().trim()}
-            onSubmit={handleSubmit}
-          />
-        </div>
+        <ChatComposer
+          placeholder={t("Reply…")}
+          spaceId={props.spaceId}
+          excludeDocumentId={props.documentId}
+          submitKey="mod+enter"
+          allowAttachments={false}
+          onSubmit={(payload) => handleSubmit(payload.markdown)}
+        />
       </div>
     </div>
   );

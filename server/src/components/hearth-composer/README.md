@@ -23,7 +23,10 @@ and `part`s so a host app can theme it without forking it.
 - Keyboard: `Enter` sends, `Shift+Enter` newline, `Ctrl/⌘ B`, `Ctrl/⌘ I`,
   `Ctrl/⌘ ⇧ 8`, `Ctrl/⌘ ⇧ 7`, `Esc` stops a generation. Set
   `submit-on-enter="false"` on touch layouts so `Enter` inserts a newline and
-  the send button submits instead.
+  the send button submits instead. `submit-key="mod+enter"` keeps `Enter` for
+  newlines and sends on `Ctrl/⌘+Enter` (for comment boxes).
+- `allow-attachments="false"` hides the attach button, the tray and drop/paste
+  handling for composers that cannot upload (comments).
 
 ## Use it
 

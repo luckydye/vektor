@@ -129,6 +129,11 @@ interface Props {
   persistKey?: string;
   spaceId?: string;
   mode?: "channel" | "bot";
+  /** `enter` sends on Enter; `mod+enter` keeps Enter for newlines. */
+  submitKey?: "enter" | "mod+enter";
+  allowAttachments?: boolean;
+  /** Hide this document from the @ menu (comments on it). */
+  excludeDocumentId?: string;
   onSubmit: (payload: ComposerPayload) => void;
   onStop?: () => void;
   ref?: (handle: ChatComposerHandle) => void;
@@ -238,6 +243,8 @@ export function ChatComposer(props: Props) {
     if (!composer) return;
     composer.placeholder = props.placeholder ?? "";
     composer.mode = props.mode ?? "channel";
+    composer.submitKey = props.submitKey ?? "enter";
+    composer.allowAttachments = props.allowAttachments ?? true;
   });
 
   createEffect(() => {
@@ -266,7 +273,15 @@ export function ChatComposer(props: Props) {
     void loadMentionSources(spaceId)
       .then((sources) => {
         if (element() === composer && props.spaceId === spaceId) {
-          composer.mentionSources = sources;
+          const excluded = props.excludeDocumentId;
+          composer.mentionSources = excluded
+            ? {
+                ...sources,
+                documents: sources.documents?.filter(
+                  (document) => document.id !== excluded,
+                ),
+              }
+            : sources;
         }
       })
       .catch(() => undefined);

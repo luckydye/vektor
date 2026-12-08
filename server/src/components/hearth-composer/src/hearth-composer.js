@@ -158,7 +158,8 @@ function queuePreview(payload) {
  * A rich, chat-ready message composer.
  *
  * Attributes: placeholder, mode ("channel" | "bot"), readonly, readonly-text,
- * generating, persist-key, max-file-size, accept, submit-on-enter.
+ * generating, persist-key, max-file-size, accept, submit-on-enter,
+ * submit-key ("enter" | "mod+enter"), allow-attachments.
  *
  * Properties: mentionSources, upload, status, generating, readonly, persistKey, submitOnEnter.
  *
@@ -176,6 +177,8 @@ export class HearthComposer extends HTMLElement {
     'max-file-size',
     'accept',
     'submit-on-enter',
+    'submit-key',
+    'allow-attachments',
   ];
 
   constructor() {
@@ -300,6 +303,7 @@ export class HearthComposer extends HTMLElement {
     this.editor.setAttribute('aria-multiline', 'true');
     this.refs.file.accept = this.getAttribute('accept') ?? '';
     this.syncSubmitKey();
+    this.syncAttachments();
 
     this.updatePlaceholder();
     this.syncReadonly();
@@ -364,6 +368,10 @@ export class HearthComposer extends HTMLElement {
       this.refs.file.accept = newValue ?? '';
     } else if (name === 'submit-on-enter') {
       this.syncSubmitKey();
+    } else if (name === 'submit-key') {
+      this.syncSubmitKey();
+    } else if (name === 'allow-attachments') {
+      this.syncAttachments();
     } else if (name === 'mode') {
       this.maybeMentions();
     }
@@ -423,7 +431,37 @@ export class HearthComposer extends HTMLElement {
   }
 
   syncSubmitKey() {
-    this.editor?.setAttribute('enterkeyhint', this.submitOnEnter ? 'send' : 'enter');
+    const sendsOnEnter = this.submitKey === 'enter' && this.submitOnEnter;
+    this.editor?.setAttribute('enterkeyhint', sendsOnEnter ? 'send' : 'enter');
+  }
+
+  get submitKey() {
+    return this.getAttribute('submit-key') === 'mod+enter' ? 'mod+enter' : 'enter';
+  }
+
+  set submitKey(value) {
+    if (value === 'mod+enter') this.setAttribute('submit-key', 'mod+enter');
+    else this.removeAttribute('submit-key');
+  }
+
+  get allowAttachments() {
+    const value = this.getAttribute('allow-attachments');
+    return value === null || !['false', '0', 'off'].includes(value.toLowerCase());
+  }
+
+  set allowAttachments(value) {
+    if (value) this.removeAttribute('allow-attachments');
+    else this.setAttribute('allow-attachments', 'false');
+  }
+
+  syncAttachments() {
+    this.refs.attach.hidden = !this.allowAttachments;
+    if (!this.allowAttachments) {
+      this.refs.attachments.hidden = true;
+      this.refs.attachments.innerHTML = '';
+      this.refs.dropVeil.hidden = true;
+      this.refs.file.value = '';
+    }
   }
 
   get accept() {
@@ -600,7 +638,7 @@ export class HearthComposer extends HTMLElement {
   }
 
   addFiles(fileList, { range = null } = {}) {
-    if (this.readonly) return;
+    if (this.readonly || !this.allowAttachments) return;
     const files = [...fileList].filter((file) => file instanceof File);
     if (!files.length) return;
 
@@ -887,7 +925,9 @@ export class HearthComposer extends HTMLElement {
       event.preventDefault();
       this.rememberCaret();
     });
-    this.refs.attach.addEventListener('click', () => this.refs.file.click());
+    this.refs.attach.addEventListener('click', () => {
+      if (this.allowAttachments) this.refs.file.click();
+    });
 
     this.refs.composer.addEventListener('mousedown', (event) => {
       if (event.button !== 0 || this.readonly) return;
@@ -920,14 +960,14 @@ export class HearthComposer extends HTMLElement {
     this.editor.addEventListener('paste', (event) => this.handlePaste(event));
 
     this.refs.composer.addEventListener('dragenter', (event) => {
-      if (!this.hasDragFiles(event)) return;
+      if (!this.allowAttachments || !this.hasDragFiles(event)) return;
       event.preventDefault();
       this.dragDepth += 1;
       this.refs.dropVeil.hidden = false;
       this.refs.composer.classList.add('is-dragging');
     });
     this.refs.composer.addEventListener('dragover', (event) => {
-      if (!this.hasDragFiles(event)) return;
+      if (!this.allowAttachments || !this.hasDragFiles(event)) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
     });
@@ -936,7 +976,7 @@ export class HearthComposer extends HTMLElement {
       if (this.dragDepth === 0) this.hideDropVeil();
     });
     this.refs.composer.addEventListener('drop', (event) => {
-      if (!this.hasDragFiles(event)) return;
+      if (!this.allowAttachments || !this.hasDragFiles(event)) return;
       event.preventDefault();
       this.dragDepth = 0;
       this.hideDropVeil();
@@ -1012,11 +1052,20 @@ export class HearthComposer extends HTMLElement {
       }
     }
 
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter') {
+      const mod = event.metaKey || event.ctrlKey;
+      const submit =
+        this.submitKey === 'mod+enter'
+          ? mod && !event.shiftKey
+          : !event.shiftKey && this.submitOnEnter;
       // On touch keyboards Enter belongs to the text (a newline); the send
       // button sends instead. Set `submit-on-enter="false"` to opt out.
-      if (!this.submitOnEnter) return;
+      if (!submit) return;
       event.preventDefault();
+      if (this.submitKey === 'mod+enter') {
+        this.requestSend();
+        return;
+      }
       if (this.leaveHeading()) return;
       const anchor = this.selection()?.anchorNode;
       const listItem = anchor && this.editor.contains(anchor)
@@ -1283,6 +1332,7 @@ export class HearthComposer extends HTMLElement {
   handlePaste(event) {
     const files = [...(event.clipboardData?.files ?? [])];
     if (files.length) {
+      if (!this.allowAttachments) return;
       event.preventDefault();
       this.addFiles(files);
       return;
@@ -1492,6 +1542,11 @@ export class HearthComposer extends HTMLElement {
   }
 
   renderAttachments() {
+    if (!this.allowAttachments) {
+      this.refs.attachments.hidden = true;
+      this.refs.attachments.innerHTML = '';
+      return;
+    }
     this.lastTraySignature = this.attachmentTraySignature();
     this.refs.attach.classList.toggle('has-files', this.attachments.length > 0);
     const referenced = this.referencedFileIds();
