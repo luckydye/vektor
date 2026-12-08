@@ -6,6 +6,7 @@ import {
   TRANSCRIBE_SAMPLE_RATE,
   trimSilence,
 } from "#transcribe/audio.ts";
+import { transcribeOnDevice } from "#transcribe/on-device.ts";
 
 /**
  * Microphone capture for dictation.
@@ -211,6 +212,10 @@ export async function transcribeRecording(
   recording: Recording,
   options: { language?: string; signal?: AbortSignal } = {},
 ): Promise<TranscribeResponse> {
+  // A local model, when the deployment offers one, keeps the audio in the tab.
+  const local = await transcribeOnDevice(recording, options.language);
+  if (local) return local;
+
   return api.apiFetch<TranscribeResponse>(api.baseUrl, "/api/v1/transcribe", {
     method: "POST",
     query: {

@@ -7,6 +7,7 @@ import {
   transcribeRecording,
   VoiceCapture,
 } from "#transcribe/capture.ts";
+import { warmOnDevice } from "#transcribe/on-device.ts";
 
 /**
  * Push-to-talk dictation for the document editor.
@@ -88,6 +89,9 @@ class DictationController {
     activeController = this;
     this.#state = "starting";
     this.#showPill("Starting microphone…");
+
+    // Fetch and load the on-device model while the user is still speaking.
+    warmOnDevice(this.#options.language);
 
     try {
       this.#capture = await VoiceCapture.start({

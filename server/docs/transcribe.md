@@ -5,18 +5,23 @@ the same shortcut (or `Enter`) stops and inserts the transcript, `Escape`
 discards the take. The text arrives as one transaction, so a single undo
 removes it.
 
-Recording happens in the browser, inference happens on the server. That keeps
-the web bundle free of a 670 MB model and gives the desktop and mobile shells
-the same code path through their webviews.
+Recording happens in the browser. Inference runs either in the tab (tstt
+compiled to WebAssembly, when the deployment offers a model) or on the server
+(Parakeet/tstt, the default). Both paths produce the same response shape, so
+the desktop and mobile shells keep one code path through their webviews.
 
 ## Pieces
 
 | File | Role |
 | --- | --- |
-| `src/transcribe/capture.ts` | `getUserMedia` + `AudioWorklet`, mono downmix, resample to 16 kHz, silence trim, `POST` |
+| `src/transcribe/capture.ts` | `getUserMedia` + `AudioWorklet`, mono downmix, resample to 16 kHz, silence trim, local or `POST` |
 | `src/transcribe/audio.ts` | PCM/WAV codecs, resampling, silence trimming (shared with the server) |
+| `src/transcribe/on-device.ts` | Loads the local model in a worker, prepares audio, falls back to the server |
+| `src/transcribe/tstt.worker.ts` | Worker: streams the model into wasm, decodes one clip at a time |
+| `src/transcribe/vendor/tstt-wasm.js` | Upstream tstt wasm binding (MIT, verbatim) |
 | `src/editor/extensions/VoiceInput.ts` | Tiptap extension, shortcut, status pill, single-transaction insert |
 | `src/api/routes/transcribe.ts` | `POST /api/v1/transcribe` |
+| `src/api/routes/transcribe/on-device*.ts` | Model description and asset delivery |
 | `src/transcribe/local.ts` | Warm Parakeet worker, request queue, idle unload |
 | `native/transcribe/worker/worker.cpp` | Long-lived process around whisper.cpp's `libparakeet` |
 
@@ -32,9 +37,10 @@ VEKTOR_TRANSCRIBE_MAX_SECONDS=300
 ```
 
 Build the worker and fetch the model as described in
-`native/transcribe/README.md`. Without both variables the extension is not
-registered, the button never appears and the route answers `503` — so a
-plain `docker compose up` keeps working unchanged.
+`native/transcribe/README.md`. Without a configured engine (server binary or
+on-device model) the extension is not registered, the button never appears and
+the route answers `503` — so a plain `docker compose up` keeps working
+unchanged.
 
 Measured on a 4 vCPU VM without a GPU (`bench/transcribe.ts`):
 
@@ -80,9 +86,10 @@ configured is used, and Parakeet wins if both are.
 
 | | Parakeet (whisper.cpp) | tstt |
 | --- | --- | --- |
-| Model | parakeet-tdt-0.6b-v3 q8, ~670 MB | parakeet-tdt_ctc-110m q8, 117 MB |
-| Languages | 25 European, incl. German | English only |
+| Model | parakeet-tdt-0.6b-v3 q8, ~670 MB | one NeMo checkpoint per language, 14–124 MB |
+| Languages | 25 European, incl. German | one per model; English and the `stt_<lang>_conformer_ctc_large` family (de, es, fr, it, …) |
 | 66 s English clip, 4 threads | 14–16 s (RTF 0.21) | 0.61 s (RTF 0.009) |
+| 2.75 s German clip, 4 threads | 0.25 s warm (RTF 0.09) | 0.03 s (RTF 0.01) |
 | 11 s English clip | ~1.0 s warm | ~0.10 s |
 | Resident memory | ~750 MB (worker kept warm) | ~130–170 MB (process per request) |
 | Model load | ~1.4 s, paid once per worker | ~20 ms, paid per request |
@@ -96,28 +103,90 @@ process per request is fine, so there is no worker to supervise:
 ```bash
 VEKTOR_TRANSCRIBE_ENGINE=tstt
 VEKTOR_TRANSCRIBE_TSTT_BIN=/srv/vektor/tstt
-VEKTOR_TRANSCRIBE_TSTT_MODEL=/srv/models/accurate.q8.tstt
+VEKTOR_TRANSCRIBE_TSTT_MODEL=/srv/models/de.q8.tstt
+VEKTOR_TRANSCRIBE_TSTT_LANGUAGE=de
 ```
 
-It is the better choice for English-only deployments and roughly 20× faster
-with a seventh of the memory. It cannot read German (or any other non-English
-audio), and it cannot currently convert the multilingual 0.6B checkpoint: its
-front end is fixed at 80 mel bins and its TDT predictor assumes a single LSTM
-layer, while that model uses 128 bins and two. Keep Parakeet for multilingual
-spaces.
+It is roughly 20× faster than Parakeet with a seventh of the memory. The
+trade-off is coverage: **one model is one language**. The English checkpoints
+and the 2021 `stt_de`/`stt_es`/`stt_fr`/`stt_it_conformer_ctc_large` family
+convert; the multilingual 0.6B checkpoint does not, because its front end uses
+128 mel bins (tstt implements 80) and its TDT predictor two LSTM layers (tstt
+assumes one). Keep Parakeet for spaces that genuinely mix languages.
+
+### German (and the 2021 Conformer checkpoints)
+
+Those checkpoints use a WordPiece-style vocabulary (`##` continuations) where
+the newer ones use SentencePiece (`▁` word starts). The engine joins pieces as
+SentencePiece, so the converter rewrites the vocabulary. Apply
+`native/transcribe/tstt-wordpiece-vocab.patch` to the tstt clone (it adds
+`--detok`, and `auto` does the right thing) before converting:
+
+```bash
+git clone https://github.com/spelabs-ai/tstt && cd tstt
+git apply /path/to/vektor/server/native/transcribe/tstt-wordpiece-vocab.patch
+
+curl -fL https://huggingface.co/nvidia/stt_de_conformer_ctc_large/resolve/main/stt_de_conformer_ctc_large.nemo \
+  -o models/de.nemo && mkdir -p models/de && tar -xf models/de.nemo -C models/de
+.venv/bin/python tools/convert.py models/de models/de.q8.tstt --quant q8 --fold-ln
+```
+
+The result is 124 MB, transcribes the 2.75 s German sample correctly on this
+4 vCPU box (0.03 s native, 0.83 s in wasm), and emits no punctuation because
+the checkpoint was not trained with any.
+
+## On device
+
+tstt also compiles to WebAssembly. When `VEKTOR_TRANSCRIBE_TSTT_WASM` and
+`VEKTOR_TRANSCRIBE_TSTT_MODEL` are set, the editor downloads the engine
+(130 KB) and the model once, caches them, and transcribes in a Web Worker: the
+audio never leaves the tab. `VEKTOR_TRANSCRIBE_TSTT_LANGUAGE` (default `en`)
+tells the client which language the model covers.
+
+```bash
+# build the engine (needs clang with wasm32 + a WASI sysroot; see tstt docs/WASM.md)
+make wasm
+cp web/wasm/tstt-lib-simd128.wasm /srv/vektor/
+
+# then point Vektor at both files; no native binary is needed for this path
+VEKTOR_TRANSCRIBE_TSTT_WASM=/srv/vektor/tstt-lib-simd128.wasm
+VEKTOR_TRANSCRIBE_TSTT_MODEL=/srv/models/de.q8.tstt
+VEKTOR_TRANSCRIBE_TSTT_LANGUAGE=de
+```
+
+- `GET /api/v1/transcribe/on-device` describes the model;
+  `/on-device/wasm` and `/on-device/model` serve the files with an immutable,
+  versioned cache key. Both need a signed-in user.
+- The editor starts the download when recording starts, so the network time
+  overlaps the take. A 124 MB model is ~1 s on localhost and is cached by the
+  browser afterwards.
+- The local path is only used when the browser language (or the editor's
+  `language` option) matches the model's primary subtag. Otherwise — and on
+  any wasm, worker or model error — the take goes to `POST
+  /api/v1/transcribe` as before. German browsers with an English model, and
+  vice versa, keep working through the server.
+- Only the single-threaded build is shipped. The `-mt` build is faster (3.3 s
+  instead of 8.4 s for 66 s of audio here) but needs `SharedArrayBuffer`, which
+  needs COOP/COEP headers and would break OAuth popups.
+- Measured in Chromium on the same 4 vCPU VM: 2.75 s German in 0.83 s
+  (RTF 0.30), 66 s English in 8.4 s (RTF 0.13), ~130 MB of wasm heap for the
+  110M/124 MB models. Wasm is ~5× slower than native but still 3–8× faster
+  than real time.
+
 
 ## Known limits
 
-- **English/German punctuation and casing** come from Parakeet's own
-  formatting. It does not restore punctuation the model did not hear; a
-  post-processing pass is a separate feature.
-- **No streaming yet.** Text appears when the take stops. Moonshine v2 in a Web
-  Worker is the candidate for word-by-word live text; it would not replace the
-  server path, only supplement it.
-- **Silence trimming is RMS-based**, not VAD. Silero VAD would cut mid-sentence
-  pauses and is a worthwhile follow-up before enabling long recordings by
-  default.
-- **Desktop and mobile microphones** need platform permissions that are not
-  wired up yet: `desktop/Info.plist` lacks `NSMicrophoneUsageDescription`,
-  `VektorActivity.java` lacks `onPermissionRequest` and `RECORD_AUDIO`, and
-  wry needs `with_permission_handler` for WKWebView.
+- **Punctuation and casing** come from the model. Parakeet v3 formats both;
+  tstt's English checkpoints mostly do; the 2021 German/Spanish/... checkpoints
+  emit lower-case words without punctuation. A post-processing pass is a
+  separate feature.
+- **No streaming yet.** Text appears when the take stops. The on-device model
+  could re-decode the current utterance every few hundred milliseconds (tstt's
+  own demo does), but that needs a segmenter and a second worker protocol.
+- **Silence trimming is RMS-based**, not VAD. Silero VAD would respect
+  mid-sentence pauses and is a worthwhile follow-up before enabling long
+  recordings by default.
+- **Desktop and mobile microphones**: `desktop/Info.plist` has
+  `NSMicrophoneUsageDescription`, Android has `RECORD_AUDIO` plus a
+  `WebChromeClient.onPermissionRequest` grant, but wry on WKWebView still needs
+  `with_permission_handler` before macOS/iOS builds can record.

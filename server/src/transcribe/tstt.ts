@@ -28,8 +28,10 @@ import {
  * That makes a one-shot process per request cheap, so unlike the Parakeet
  * backend there is no worker to keep warm and no 750 MB resident model.
  *
- * The trade-off is coverage: the converted models are English only. Use it for
- * English-only deployments and keep `local.ts` for everything else.
+ * The trade-off is coverage: one model is one language. The English
+ * checkpoints and the 2021 `stt_<lang>_conformer_ctc_large` family convert;
+ * the multilingual 0.6B Parakeet does not (128 mel bins, two predictor
+ * layers). Keep `local.ts` for deployments that need many languages at once.
  */
 const REQUEST_TIMEOUT_MS = 120_000;
 
@@ -38,6 +40,7 @@ function resolveConfig(): {
   model: string;
   threads: number;
   maxSeconds: number;
+  language: string;
 } | null {
   const env = config();
   const binary = env.TRANSCRIBE_TSTT_BIN?.trim();
@@ -50,6 +53,7 @@ function resolveConfig(): {
     model,
     threads,
     maxSeconds: positiveInt(env.TRANSCRIBE_MAX_SECONDS, 5 * 60),
+    language: env.TRANSCRIBE_TSTT_LANGUAGE?.trim().toLowerCase() || "en",
   };
 }
 
@@ -120,7 +124,7 @@ export function createTsttTranscriber(): Transcriber {
 
         return {
           text: stdout.replace(/\s+/g, " ").trim(),
-          language: input.language ?? "en",
+          language: input.language ?? engine.language,
           durationMs: durationMs(trimmed.length, TRANSCRIBE_SAMPLE_RATE),
           processingMs: Math.round(performance.now() - started),
           model,

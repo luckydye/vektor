@@ -1,0 +1,33 @@
+diff --git a/tools/convert.py b/tools/convert.py
+index 8f690d0..fa29cdd 100644
+--- a/tools/convert.py
++++ b/tools/convert.py
+@@ -46,6 +46,10 @@ ap.add_argument("--gptq-utts", type=int, default=128)
+ ap.add_argument("--gptq-f32-hessian", action="store_true", help="accumulate GPTQ Hessians in float32 (less memory)")
+ ap.add_argument("--keep-q8", default="", help="with --quant q4: comma-separated name substrings to store as int8 instead")
+ ap.add_argument("--tdt", action="store_true", help="hybrid TDT/CTC checkpoints: also write the TDT head (format version 2)")
++ap.add_argument("--detok", choices=["auto", "sp", "wordpiece"], default="auto",
++                help="vocabulary convention: SentencePiece ('sp', U+2581 word starts) or WordPiece-style "
++                     "('wordpiece', '##' continuations, as in the older nvidia/stt_xx_conformer_ctc_large "
++                     "checkpoints). 'auto' rewrites a '##' vocabulary to the SentencePiece form the engine emits")
+ args = ap.parse_args()
+ 
+ cfg = yaml.safe_load(open(f"{args.nemo_dir}/model_config.yaml"))
+@@ -222,6 +226,17 @@ for name, (a, quant) in T.items():
+     else:
+         stats["f32"] += a.size
+         o1 = add_blob(a.tobytes()); entries.append((name, 0, a.shape, 0, o1, a.nbytes, 0, 0))
++# The decoder joins pieces as SentencePiece: a leading U+2581 is a word boundary and every other piece
++# continues the current word. Some NeMo checkpoints (the 2021 stt_<lang>_conformer_ctc_large family) use a
++# WordPiece-style vocabulary instead: "##x" continues the current word and a plain piece starts a new one.
++# Rewrite those into the SentencePiece form here, so the engine needs no notion of "##".
++detok = args.detok
++if detok == "auto":
++    detok = "wordpiece" if any(t.startswith("##") for t in vocab) else "sp"
++if detok == "wordpiece":
++    vocab = [t if (t == "<unk>" or t.startswith("\u2581")) else t[2:] if t.startswith("##") else "\u2581" + t
++             for t in vocab]
++    print(f"detok: rewrote a WordPiece vocabulary ({sum(t.startswith('\u2581') for t in vocab)} word starts)")
+ vb = b"\0".join(t.encode() for t in vocab) + b"\0"
+ o1 = add_blob(vb); entries.append(("vocab", 3, (len(vb),), 0, o1, len(vb), 0, 0))
+ if args.tdt:

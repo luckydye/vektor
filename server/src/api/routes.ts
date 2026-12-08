@@ -80,6 +80,8 @@ import * as workflowRun from "./routes/spaces/workflow-run.ts";
 import * as workflowRuns from "./routes/spaces/workflow-runs.ts";
 import * as workflowSchedule from "./routes/spaces/workflow-schedule.ts";
 import * as workflowSchedules from "./routes/spaces/workflow-schedules.ts";
+import * as transcribeOnDevice from "./routes/transcribe/on-device.ts";
+import * as transcribeOnDeviceAsset from "./routes/transcribe/on-device-asset.ts";
 import * as transcribe from "./routes/transcribe.ts";
 import * as urlMetadata from "./routes/url-metadata.ts";
 import * as usersMe from "./routes/users/me.ts";
@@ -285,6 +287,11 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/proxy-media", module: proxyMedia },
   { pattern: "/api/v1/search", module: crossSpaceSearch },
   { pattern: "/api/v1/transcribe", module: transcribe },
+  { pattern: "/api/v1/transcribe/on-device", module: transcribeOnDevice },
+  {
+    pattern: "/api/v1/transcribe/on-device/[asset]",
+    module: transcribeOnDeviceAsset,
+  },
   { pattern: "/api/v1/url-metadata", module: urlMetadata },
   { pattern: "/api/v1/users", module: users },
   { pattern: "/api/v1/users/me", module: usersMe },

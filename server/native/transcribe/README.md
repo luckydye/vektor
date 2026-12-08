@@ -40,6 +40,16 @@ The model is [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakee
 quantised to q8_0 (~670 MB), CC-BY-4.0. Surface the attribution in
 Settings → About wherever it ships enabled.
 
+## tstt instead of Parakeet
+
+`VEKTOR_TRANSCRIBE_ENGINE=tstt` swaps the server backend for
+[spelabs-ai/tstt](https://github.com/spelabs-ai/tstt), which is far faster and
+smaller but runs one language per model. The same model can also run in the
+browser, with no server binary at all; see `server/docs/transcribe.md`
+("On device"). That document also covers the converter patch needed for the
+2021 `stt_<lang>_conformer_ctc_large` checkpoints (German, Spanish, French,
+Italian, ...), whose WordPiece vocabulary tstt does not join natively.
+
 ## Why not a napi module yet
 
 `server/native/*` addons (embedding, image, exec) are the right long-term home

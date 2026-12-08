@@ -136,9 +136,13 @@ export function config() {
       TRANSCRIBE_ENGINE: process.env.VEKTOR_TRANSCRIBE_ENGINE,
       TRANSCRIBE_TSTT_BIN: process.env.VEKTOR_TRANSCRIBE_TSTT_BIN,
       TRANSCRIBE_TSTT_MODEL: process.env.VEKTOR_TRANSCRIBE_TSTT_MODEL,
+      TRANSCRIBE_TSTT_WASM: process.env.VEKTOR_TRANSCRIBE_TSTT_WASM,
+      TRANSCRIBE_TSTT_LANGUAGE: process.env.VEKTOR_TRANSCRIBE_TSTT_LANGUAGE,
       TRANSCRIBE_ENABLED:
         (process.env.VEKTOR_TRANSCRIBE_BIN && process.env.VEKTOR_TRANSCRIBE_MODEL) ||
         (process.env.VEKTOR_TRANSCRIBE_TSTT_BIN &&
+          process.env.VEKTOR_TRANSCRIBE_TSTT_MODEL) ||
+        (process.env.VEKTOR_TRANSCRIBE_TSTT_WASM &&
           process.env.VEKTOR_TRANSCRIBE_TSTT_MODEL)
           ? "1"
           : undefined,
@@ -235,7 +239,9 @@ export function getPublicEnv(): App.PublicEnv {
     VEKTOR_MARKETPLACE_ENABLED: marketplaceOrigin() ? "1" : undefined,
     VEKTOR_TRANSCRIBE_ENABLED:
       (appConfig.TRANSCRIBE_BIN?.trim() && appConfig.TRANSCRIBE_MODEL?.trim()) ||
-      (appConfig.TRANSCRIBE_TSTT_BIN?.trim() && appConfig.TRANSCRIBE_TSTT_MODEL?.trim())
+      (appConfig.TRANSCRIBE_TSTT_BIN?.trim() &&
+        appConfig.TRANSCRIBE_TSTT_MODEL?.trim()) ||
+      (appConfig.TRANSCRIBE_TSTT_WASM?.trim() && appConfig.TRANSCRIBE_TSTT_MODEL?.trim())
         ? "1"
         : undefined,
   };
