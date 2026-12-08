@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { renderMessageMarkdown, tiptapJsonToMarkdown } from "#utils/markdown.ts";
+import {
+  mentionsToText,
+  renderMessageMarkdown,
+  tiptapJsonToMarkdown,
+} from "#utils/markdown.ts";
 
 describe("message markdown", () => {
   test("serializes minimal Tiptap formatting as markdown", () => {
@@ -88,5 +92,25 @@ describe("message markdown", () => {
     expect(html).toContain('href="#"');
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>");
+  });
+});
+
+
+describe("mentionsToText", () => {
+  test("reduces composer document references to their label", () => {
+    expect(mentionsToText("Ask [Composer Notes](doc:doc_1) now")).toBe(
+      "Ask Composer Notes now",
+    );
+    expect(mentionsToText("@[Composer Notes](doc:doc_1)")).toBe("Composer Notes");
+  });
+
+  test("keeps user mentions as @name", () => {
+    expect(mentionsToText("ping [@Ada](mention:ada@example.com)")).toBe("ping @Ada");
+  });
+
+  test("leaves other markdown alone", () => {
+    expect(mentionsToText("**bold** [link](https://example.com)")).toBe(
+      "**bold** [link](https://example.com)",
+    );
   });
 });
