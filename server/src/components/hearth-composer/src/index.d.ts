@@ -130,6 +130,7 @@ export class HearthComposer extends HTMLElement {
   mode: 'channel' | 'bot' | string;
   readonly: boolean;
   generating: boolean;
+  submitOnEnter: boolean;
   persistKey: string;
   placeholder: string;
   readonlyText: string;

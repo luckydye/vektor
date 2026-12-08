@@ -171,6 +171,12 @@ export function ChatComposer(props: Props) {
 
   onMount(() => {
     let disposed = false;
+    let composer: HearthComposer | null = null;
+    const pointer = window.matchMedia("(pointer: coarse)");
+    const syncSubmitKey = () => {
+      if (composer) composer.submitOnEnter = !pointer.matches;
+    };
+    pointer.addEventListener("change", syncSubmitKey);
 
     void (async () => {
       // The component extends HTMLElement at module scope, so it must only be
@@ -179,11 +185,13 @@ export function ChatComposer(props: Props) {
       if (disposed) return;
       defineHearthComposer();
 
-      const composer = document.createElement("hearth-composer") as HearthComposer;
-      applyTheme(composer);
-      composer.mode = props.mode ?? "channel";
-      composer.placeholder = props.placeholder ?? "";
-      composer.upload = async (file, { onProgress }) => {
+      const element = document.createElement("hearth-composer") as HearthComposer;
+      composer = element;
+      syncSubmitKey();
+      applyTheme(element);
+      element.mode = props.mode ?? "channel";
+      element.placeholder = props.placeholder ?? "";
+      element.upload = async (file, { onProgress }) => {
         const spaceId = props.spaceId;
         if (!spaceId) throw new Error("This chat is not part of a space.");
 
@@ -198,7 +206,7 @@ export function ChatComposer(props: Props) {
         uploaded.set(result.url, result);
         return { url: result.url };
       };
-      composer.addEventListener("composer-send", (event) => {
+      element.addEventListener("composer-send", (event) => {
         const detail = (event as CustomEvent<ComposerSendDetail>).detail;
         const attachments = detail.attachments
           .map(toChatAttachment)
@@ -211,15 +219,16 @@ export function ChatComposer(props: Props) {
           attachments,
         });
       });
-      composer.addEventListener("composer-stop", () => props.onStop?.());
+      element.addEventListener("composer-stop", () => props.onStop?.());
 
-      host?.append(composer);
-      setElement(composer);
+      host?.append(element);
+      setElement(element);
       props.ref?.(handle);
     })();
 
     onCleanup(() => {
       disposed = true;
+      pointer.removeEventListener("change", syncSubmitKey);
     });
   });
 

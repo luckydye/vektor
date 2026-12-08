@@ -214,7 +214,10 @@ export function ChatConversation(props: Props) {
         roleProposals={props.roleProposals}
       />
 
-      <div class="mx-auto w-full max-w-[56rem] shrink-0 px-4">
+      <div
+        class="mx-auto w-full max-w-[56rem] shrink-0 px-4"
+        style={{ "padding-bottom": "calc(1rem + env(safe-area-inset-bottom))" }}
+      >
         <ChatComposer
           ref={chat().setComposerEl}
           placeholder={props.placeholder}

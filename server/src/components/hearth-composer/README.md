@@ -21,7 +21,9 @@ and `part`s so a host app can theme it without forking it.
 - Per-session drafts persisted to `localStorage`
 - Read-only mode and a status line for thinking / running tools / writing
 - Keyboard: `Enter` sends, `Shift+Enter` newline, `Ctrl/⌘ B`, `Ctrl/⌘ I`,
-  `Ctrl/⌘ ⇧ 8`, `Ctrl/⌘ ⇧ 7`, `Esc` stops a generation
+  `Ctrl/⌘ ⇧ 8`, `Ctrl/⌘ ⇧ 7`, `Esc` stops a generation. Set
+  `submit-on-enter="false"` on touch layouts so `Enter` inserts a newline and
+  the send button submits instead.
 
 ## Use it
 

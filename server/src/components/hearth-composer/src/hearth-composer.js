@@ -158,9 +158,9 @@ function queuePreview(payload) {
  * A rich, chat-ready message composer.
  *
  * Attributes: placeholder, mode ("channel" | "bot"), readonly, readonly-text,
- * generating, persist-key, max-file-size, accept.
+ * generating, persist-key, max-file-size, accept, submit-on-enter.
  *
- * Properties: mentionSources, upload, status, generating, readonly, persistKey.
+ * Properties: mentionSources, upload, status, generating, readonly, persistKey, submitOnEnter.
  *
  * Events: composer-send, composer-stop, composer-queue, composer-queue-change,
  * composer-draft-change, composer-attachment-error.
@@ -175,6 +175,7 @@ export class HearthComposer extends HTMLElement {
     'persist-key',
     'max-file-size',
     'accept',
+    'submit-on-enter',
   ];
 
   constructor() {
@@ -298,6 +299,7 @@ export class HearthComposer extends HTMLElement {
     this.editor.setAttribute('role', 'textbox');
     this.editor.setAttribute('aria-multiline', 'true');
     this.refs.file.accept = this.getAttribute('accept') ?? '';
+    this.syncSubmitKey();
 
     this.updatePlaceholder();
     this.syncReadonly();
@@ -360,6 +362,8 @@ export class HearthComposer extends HTMLElement {
       this.applyPersistKey(newValue ?? '');
     } else if (name === 'accept') {
       this.refs.file.accept = newValue ?? '';
+    } else if (name === 'submit-on-enter') {
+      this.syncSubmitKey();
     } else if (name === 'mode') {
       this.maybeMentions();
     }
@@ -406,6 +410,20 @@ export class HearthComposer extends HTMLElement {
 
   set readonlyText(value) {
     this.setAttribute('readonly-text', value ?? '');
+  }
+
+  get submitOnEnter() {
+    const value = this.getAttribute('submit-on-enter');
+    return value === null || !['false', '0', 'off'].includes(value.toLowerCase());
+  }
+
+  set submitOnEnter(value) {
+    if (value) this.removeAttribute('submit-on-enter');
+    else this.setAttribute('submit-on-enter', 'false');
+  }
+
+  syncSubmitKey() {
+    this.editor?.setAttribute('enterkeyhint', this.submitOnEnter ? 'send' : 'enter');
   }
 
   get accept() {
@@ -995,6 +1013,9 @@ export class HearthComposer extends HTMLElement {
     }
 
     if (event.key === 'Enter' && !event.shiftKey) {
+      // On touch keyboards Enter belongs to the text (a newline); the send
+      // button sends instead. Set `submit-on-enter="false"` to opt out.
+      if (!this.submitOnEnter) return;
       event.preventDefault();
       if (this.leaveHeading()) return;
       const anchor = this.selection()?.anchorNode;

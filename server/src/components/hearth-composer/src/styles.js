@@ -1113,6 +1113,62 @@ button:focus-visible {
   .status {
     font-size: 10.5px;
   }
+
+  /* 16px keeps iOS from zooming the page when the editor gets focus. */
+  .editor,
+  .placeholder {
+    font-size: 16px;
+  }
+}
+
+@media (pointer: coarse) {
+  .editor,
+  .placeholder {
+    font-size: 16px;
+  }
+
+  .attach {
+    width: 40px;
+    height: 40px;
+  }
+
+  .attach .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .send {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+  }
+
+  .send .icon {
+    width: 19px;
+    height: 19px;
+  }
+
+  .attach:hover {
+    background: transparent;
+  }
+
+  /* Touch has no hover: keep remove controls visible and large enough. */
+  .att-remove,
+  .queue-remove {
+    width: 28px;
+    height: 28px;
+    opacity: 1;
+  }
+
+  .att-remove .icon,
+  .queue-remove .icon {
+    width: 13px;
+    height: 13px;
+  }
+
+  .queue-clear {
+    padding: 6px 8px;
+  }
 }
 
 @media (prefers-color-scheme: light) {
