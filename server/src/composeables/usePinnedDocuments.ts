@@ -19,7 +19,7 @@ export function usePinnedDocuments() {
       if (!spaceId) throw new Error("No space ID");
       return await api.documents.getPinned(spaceId);
     },
-    initialData: () => {
+    initialData: async () => {
       const spaceId = currentSpaceId();
       return spaceId ? api.documents.getPinnedCached(spaceId) : undefined;
     },

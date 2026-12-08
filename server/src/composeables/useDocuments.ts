@@ -22,7 +22,7 @@ export function useDocuments() {
       }
       return (await api.documents.get(spaceIdValue, { limit: 500 })).documents;
     },
-    initialData: () => {
+    initialData: async () => {
       const spaceIdValue = spaceId();
       if (!spaceIdValue) return undefined;
       return api.documents.getCached(spaceIdValue);

@@ -809,9 +809,9 @@ export class ApiClient {
   }
 
   /**
-   * A synchronous cache for a named list, scoped to the signed-in user.
-   * Endpoints write it when they fetch; hooks read it as `initialData` so the
-   * UI paints the previous result before the refresh lands.
+   * A named list cache, scoped to the signed-in user. Endpoints write it when
+   * they fetch; hooks read it as `initialData` so the UI paints the previous
+   * result before the refresh lands.
    */
   cachedList<T>(name: string): CachedList<T> {
     return this.listCache.list<T>(name);
@@ -822,7 +822,7 @@ export class ApiClient {
     load: (spaceId: string) => Promise<T>,
   ): {
     get: (spaceId: string) => Promise<T>;
-    getCached: (spaceId: string) => T | undefined;
+    getCached: (spaceId: string) => Promise<T | undefined>;
     subscribeCached: (
       spaceId: string,
       callback: (value: T | undefined) => void,
@@ -831,10 +831,10 @@ export class ApiClient {
     return {
       get: async (spaceId) => {
         const value = await load(spaceId);
-        this.cachedList<T>(name(spaceId)).write(value);
+        await this.cachedList<T>(name(spaceId)).write(value);
         return value;
       },
-      getCached: (spaceId) => this.cachedList<T>(name(spaceId)).read(),
+      getCached: async (spaceId) => this.cachedList<T>(name(spaceId)).read(),
       subscribeCached: (spaceId, callback) =>
         this.cachedList<T>(name(spaceId)).subscribe(callback),
     };
@@ -1224,7 +1224,7 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/categories`,
       );
       await this.replica.writeCategories(spaceId, response);
-      this.categoriesList(spaceId).write(response);
+      await this.categoriesList(spaceId).write(response);
       return response;
     },
 
@@ -1237,7 +1237,7 @@ export class ApiClient {
       callback: (response: CategoriesListResponse | undefined) => void,
     ) => {
       return this.replica.subscribeCategories(spaceId, (response) => {
-        if (response) this.categoriesList(spaceId).write(response);
+        if (response) void this.categoriesList(spaceId).write(response);
         callback(response);
       });
     },
@@ -1343,7 +1343,7 @@ export class ApiClient {
         response.nextCursor === null;
 
       if (isSpaceListing) {
-        this.documentsList(spaceId).write(response.documents);
+        await this.documentsList(spaceId).write(response.documents);
       } else {
         await this.replica.writeDocuments(spaceId, response.documents);
       }
@@ -1379,7 +1379,7 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/documents`,
         { pinned: true },
       );
-      this.pinnedDocumentsList(spaceId).write(response.documents);
+      await this.pinnedDocumentsList(spaceId).write(response.documents);
       return response.documents;
     },
 
@@ -1398,7 +1398,7 @@ export class ApiClient {
         categorySlugs: this.categorySlugsQuery(categorySlugs),
         grouped: true,
       });
-      this.categoryDocumentsList(spaceId, categorySlugs).write(
+      await this.categoryDocumentsList(spaceId, categorySlugs).write(
         response.documentsByCategory,
       );
       return response.documentsByCategory;

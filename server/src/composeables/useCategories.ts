@@ -27,7 +27,7 @@ export function useCategories() {
       }
       return await api.categories.get(spaceIdValue);
     },
-    initialData: () => {
+    initialData: async () => {
       const spaceIdValue = spaceId();
       if (!spaceIdValue) return undefined;
       return api.categories.getCached(spaceIdValue);
