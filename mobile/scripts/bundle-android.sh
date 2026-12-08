@@ -81,6 +81,9 @@ cat > "$WORK/AndroidManifest.xml" <<XML
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Dictation records from the page's microphone, see VektorActivity. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <uses-feature android:glEsVersion="0x00030000" android:required="true" />
   <!-- Back reaches the WebView as a key event rather than predictive back,
        which would finish the activity. -->
