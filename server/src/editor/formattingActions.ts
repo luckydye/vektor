@@ -1,8 +1,9 @@
 import type { Editor } from "@tiptap/core";
+import { promptDialog } from "#composeables/useDialogs.ts";
+import { config } from "#config";
 import { Actions } from "#utils/actions.ts";
 import { createTranslator } from "#utils/lang.ts";
 import { canIndent, canOutdent, indentEditor, outdentEditor } from "./indent.ts";
-import { promptDialog } from "#composeables/useDialogs.ts";
 
 export function registerFormattingActions(getEditor: () => Editor, lang: string) {
   const t = createTranslator(lang);
@@ -174,6 +175,20 @@ export function registerFormattingActions(getEditor: () => Editor, lang: string)
       getEditor().chain().focus().toggleTaskList().run();
     },
   });
+
+  // Dictation is only offered when the deployment configured a transcriber.
+  if (config().TRANSCRIBE_ENABLED) {
+    Actions.register("format:dictation", {
+      title: t("Dictate"),
+      description: t("Start or stop dictation; the transcript is inserted at the cursor"),
+      group: "formatting",
+      available: isEditing,
+      run: async () => {
+        if (!isEditorAvailable()) return;
+        getEditor().commands.toggleDictation();
+      },
+    });
+  }
 
   Actions.register("format:indent", {
     title: t("Indent"),

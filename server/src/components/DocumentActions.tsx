@@ -11,6 +11,7 @@ import {
 import { canEdit } from "#acl/permissions.ts";
 import { api } from "#api/client.ts";
 import { useQueryClient } from "#composeables/query.ts";
+import { confirmDialog, promptDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { useDocument, useDocumentContext } from "#composeables/useDocument.ts";
 import { setCancelCount, setEditing, useEditor } from "#composeables/useEditor.ts";
@@ -20,6 +21,7 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
+import { config } from "#config";
 import { propertyValueToScalar } from "#documents/properties.ts";
 import { templatePropertyKey, templatePropertyValue } from "#documents/templates.ts";
 import { type ActionOptions, Actions } from "#utils/actions.ts";
@@ -38,7 +40,6 @@ import { Icon } from "./Icon.tsx";
 import { saveDocumentTitle } from "./TitleEditor.tsx";
 import { WorkflowEditorOverlay } from "./WorkflowEditorOverlay.tsx";
 import { WorkflowRunButton } from "./WorkflowRunButton.tsx";
-import { confirmDialog, promptDialog } from "#composeables/useDialogs.ts";
 
 function runContextMenuAction(e: Event, name: string) {
   Actions.run(name);
@@ -543,6 +544,19 @@ export function DocumentActions(props: Props) {
 
       <Show when={canUseDocumentEditor() && editing()}>
         <div class="flex items-center gap-2">
+          <Show when={config().TRANSCRIBE_ENABLED}>
+            <button
+              type="button"
+              class="button-outline h-9 rounded-lg!"
+              title={t("Dictate")}
+              onClick={() => {
+                if (Actions.get("format:dictation")) Actions.run("format:dictation");
+              }}
+            >
+              <Icon name="microphone" />
+              <span class="max-md:hidden">{t("Dictate")}</span>
+            </button>
+          </Show>
           {}
           <div class="relative flex">
             {}

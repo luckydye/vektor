@@ -3,7 +3,9 @@
 Dictation for the document editor: `Mod`+`Shift`+`Space` starts recording,
 the same shortcut (or `Enter`) stops and inserts the transcript, `Escape`
 discards the take. The text arrives as one transaction, so a single undo
-removes it.
+removes it. While editing, the document header has a **Dictate** button for the
+same action (mobile shells have no keyboard shortcut), and the action is in the
+command palette and the editor status bar as `format:dictation`.
 
 Recording happens in the browser. Inference runs either in the tab (tstt
 compiled to WebAssembly, when the deployment offers a model) or on the server
@@ -20,6 +22,8 @@ the desktop and mobile shells keep one code path through their webviews.
 | `src/transcribe/tstt.worker.ts` | Worker: streams the model into wasm, decodes one clip at a time |
 | `src/transcribe/vendor/tstt-wasm.js` | Upstream tstt wasm binding (MIT, verbatim) |
 | `src/editor/extensions/VoiceInput.ts` | Tiptap extension, shortcut, status pill, single-transaction insert |
+| `src/editor/formattingActions.ts` | `format:dictation` action: header button, palette, status bar |
+| `src/components/DocumentActions.tsx` | **Dictate** button while editing |
 | `src/api/routes/transcribe.ts` | `POST /api/v1/transcribe` |
 | `src/api/routes/transcribe/on-device*.ts` | Model description and asset delivery |
 | `src/transcribe/local.ts` | Warm Parakeet worker, request queue, idle unload |
@@ -41,7 +45,6 @@ Build the worker and fetch the model as described in
 on-device model) the extension is not registered, the button never appears and
 the route answers `503` — so a plain `docker compose up` keeps working
 unchanged.
-
 Measured on a 4 vCPU VM without a GPU (`bench/transcribe.ts`):
 
 | audio | first call (model load) | warm | RTF |

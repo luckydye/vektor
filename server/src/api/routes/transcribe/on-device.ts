@@ -7,6 +7,8 @@ import { onDeviceModel } from "#transcribe/on-device-assets.ts";
  *
  * Describes the model the editor may run locally. `available: false` means the
  * deployment did not configure one and dictation stays server-side.
+ *
+ * @tag Transcription
  */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {

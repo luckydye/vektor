@@ -26,6 +26,12 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
  * Kept deliberately dumb: one clip in, one string out. Streaming, VAD and
  * punctuation formatting happen on the client so the endpoint stays cheap to
  * proxy and easy to reuse from the desktop and mobile shells.
+ *
+ * @tag Transcription
+ * @body binary
+ * @query sampleRate integer Sample rate of the body in Hz, 8000–192000 (default 16000)
+ * @query language Language hint passed to the engine, e.g. `de`
+ * @status 200
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(

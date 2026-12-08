@@ -8,6 +8,11 @@ import { onDeviceModel } from "#transcribe/on-device-assets.ts";
  * Serves the engine and the model the browser runs. The URLs carry a version
  * query, so the response can be cached for good: a replaced model gets a new
  * URL. Streaming `Bun.file` keeps the 124 MB model out of the server's heap.
+ *
+ * @tag Transcription
+ * @param asset `wasm` for the engine, `model` for the checkpoint
+ * @media application/octet-stream
+ * @status 200
  */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
