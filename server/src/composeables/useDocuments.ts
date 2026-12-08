@@ -22,10 +22,10 @@ export function useDocuments() {
       }
       return (await api.documents.get(spaceIdValue, { limit: 500 })).documents;
     },
-    initialData: async () => {
+    initialData: () => {
       const spaceIdValue = spaceId();
       if (!spaceIdValue) return undefined;
-      return await api.documents.getCached(spaceIdValue);
+      return api.documents.getCached(spaceIdValue);
     },
     subscribe: (callback) => {
       const spaceIdValue = spaceId();

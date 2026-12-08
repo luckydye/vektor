@@ -844,6 +844,20 @@ export class ApiClient {
     return this.cachedList<DocumentWithProperties[]>(`pinned-documents:${spaceId}`);
   }
 
+  private documentsList(spaceId: string): CachedList<DocumentWithProperties[]> {
+    return this.cachedList<DocumentWithProperties[]>(`documents:${spaceId}`);
+  }
+
+  private categoryDocumentsList(
+    spaceId: string,
+    categorySlugs: string[],
+  ): CachedList<Record<string, DocumentWithProperties[]>> {
+    const slugs = [...new Set(categorySlugs)].sort().join(",");
+    return this.cachedList<Record<string, DocumentWithProperties[]>>(
+      `category-documents:${spaceId}:${slugs}`,
+    );
+  }
+
   private categoriesList(spaceId: string): CachedList<CategoriesListResponse> {
     return this.cachedList<CategoriesListResponse>(`categories:${spaceId}`);
   }
@@ -1329,22 +1343,22 @@ export class ApiClient {
         response.nextCursor === null;
 
       if (isSpaceListing) {
-        await this.replica.writeDocumentList(spaceId, response.documents);
+        this.documentsList(spaceId).write(response.documents);
       } else {
         await this.replica.writeDocuments(spaceId, response.documents);
       }
       return response;
     },
 
-    getCached: async (spaceId: string) => {
-      return await this.replica.readDocuments(spaceId);
+    getCached: (spaceId: string) => {
+      return this.documentsList(spaceId).read();
     },
 
     subscribeCached: (
       spaceId: string,
       callback: (documents: DocumentWithProperties[] | undefined) => void,
     ) => {
-      return this.replica.subscribeDocuments(spaceId, callback);
+      return this.documentsList(spaceId).subscribe(callback);
     },
 
     archived: async (spaceId: string, query?: { limit?: number; cursor?: string }) => {
@@ -1384,16 +1398,14 @@ export class ApiClient {
         categorySlugs: this.categorySlugsQuery(categorySlugs),
         grouped: true,
       });
-      await this.replica.writeDocumentsByCategory(
-        spaceId,
+      this.categoryDocumentsList(spaceId, categorySlugs).write(
         response.documentsByCategory,
-        categorySlugs,
       );
       return response.documentsByCategory;
     },
 
-    getByCategoriesCached: async (spaceId: string, categorySlugs: string[]) => {
-      return await this.replica.readDocumentsByCategories(spaceId, categorySlugs);
+    getByCategoriesCached: (spaceId: string, categorySlugs: string[]) => {
+      return this.categoryDocumentsList(spaceId, categorySlugs).read();
     },
 
     subscribeByCategoriesCached: (
@@ -1403,11 +1415,7 @@ export class ApiClient {
         documentsByCategory: Record<string, DocumentWithProperties[]> | undefined,
       ) => void,
     ) => {
-      return this.replica.subscribeDocumentsByCategories(
-        spaceId,
-        categorySlugs,
-        callback,
-      );
+      return this.categoryDocumentsList(spaceId, categorySlugs).subscribe(callback);
     },
 
     post: async (

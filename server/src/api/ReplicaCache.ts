@@ -19,10 +19,8 @@ const ROOT_SPACE = "";
 
 const collections = {
   spaces: "spaces",
-  documents: "documents",
   categories: "categories",
   extensions: "extensions",
-  categoryDocuments: (slug: string) => `documents:category:${slug}`,
   comments: (documentId: string) => `comments:${documentId}`,
 } as const;
 
@@ -220,62 +218,6 @@ export class ReplicaCache {
     ]);
   }
 
-  async readDocuments(spaceId: string): Promise<DocumentWithProperties[] | undefined> {
-    const collection = await this.collection(spaceId, collections.documents);
-    if (!collection) return undefined;
-    return await this.documentsInCollection(spaceId, collection);
-  }
-
-  subscribeDocuments(
-    spaceId: string,
-    callback: (documents: DocumentWithProperties[] | undefined) => void,
-  ): () => void {
-    return this.db.subscribe(
-      [replicaStores.document, replicaStores.collection],
-      spaceId,
-      () => this.readDocuments(spaceId),
-      callback,
-    );
-  }
-
-  async readDocumentsByCategories(
-    spaceId: string,
-    categorySlugs: string[],
-  ): Promise<Record<string, DocumentWithProperties[]> | undefined> {
-    const slugs = [...new Set(categorySlugs)];
-    const collectionRecords = await Promise.all(
-      slugs.map((slug) => this.collection(spaceId, collections.categoryDocuments(slug))),
-    );
-    if (collectionRecords.some((collection) => collection === null)) return undefined;
-
-    const ids = [
-      ...new Set(collectionRecords.flatMap((collection) => collection?.ids ?? [])),
-    ];
-    const documentsById = await this.documentsById(spaceId, ids);
-
-    const result: Record<string, DocumentWithProperties[]> = {};
-    slugs.forEach((slug, index) => {
-      result[slug] =
-        inCollectionOrder(collectionRecords[index], [...documentsById.values()]) ?? [];
-    });
-    return result;
-  }
-
-  subscribeDocumentsByCategories(
-    spaceId: string,
-    categorySlugs: string[],
-    callback: (
-      documentsByCategory: Record<string, DocumentWithProperties[]> | undefined,
-    ) => void,
-  ): () => void {
-    return this.db.subscribe(
-      [replicaStores.document, replicaStores.collection],
-      spaceId,
-      () => this.readDocumentsByCategories(spaceId, categorySlugs),
-      callback,
-    );
-  }
-
   async readDocument(
     spaceId: string,
     documentIdOrSlug: string,
@@ -299,46 +241,6 @@ export class ReplicaCache {
     );
   }
 
-  async writeDocumentList(
-    spaceId: string,
-    documents: DocumentWithProperties[],
-  ): Promise<void> {
-    await this.db.writeRemote(async () => {
-      const writes = await this.documentWrites(spaceId, documents, { partial: true });
-      writes.push(...(await this.pruneListedDocuments(spaceId, documents)));
-      writes.push(
-        this.collectionWrite(
-          spaceId,
-          collections.documents,
-          documents.map((document) => document.id),
-        ),
-      );
-      return writes;
-    });
-  }
-
-  async writeDocumentsByCategory(
-    spaceId: string,
-    documentsByCategory: Record<string, DocumentWithProperties[]>,
-    requestedSlugs: string[],
-  ): Promise<void> {
-    await this.db.writeRemote(async () => {
-      const documents = Object.values(documentsByCategory).flat();
-      const writes = await this.documentWrites(spaceId, documents, { partial: true });
-
-      for (const slug of new Set(requestedSlugs)) {
-        writes.push(
-          this.collectionWrite(
-            spaceId,
-            collections.categoryDocuments(slug),
-            (documentsByCategory[slug] ?? []).map((document) => document.id),
-          ),
-        );
-      }
-      return writes;
-    });
-  }
-
   async writeDocuments(
     spaceId: string,
     documents: DocumentWithProperties[],
@@ -349,10 +251,9 @@ export class ReplicaCache {
   }
 
   async writeDocument(spaceId: string, document: DocumentWithProperties): Promise<void> {
-    await this.db.writeRemote(async () => [
-      ...(await this.documentWrites(spaceId, [document], { partial: false })),
-      ...(await this.listDocumentWrites(spaceId, document)),
-    ]);
+    await this.db.writeRemote(
+      async () => await this.documentWrites(spaceId, [document], { partial: false }),
+    );
   }
 
   async patchDocument(
@@ -664,30 +565,6 @@ export class ReplicaCache {
     };
   }
 
-  private async documentsById(
-    spaceId: string,
-    ids: string[],
-  ): Promise<Map<string, DocumentWithProperties>> {
-    if (ids.length === 0) return new Map();
-
-    const keys = ids.map((id) => [spaceId, id]);
-    const records = await this.db.getMany<DocumentRecord>(replicaStores.document, keys);
-
-    const result = new Map<string, DocumentWithProperties>();
-    records.forEach((record) => {
-      if (record) result.set(record.id, this.toDocument(record));
-    });
-    return result;
-  }
-
-  private async documentsInCollection(
-    spaceId: string,
-    collection: CollectionRecord,
-  ): Promise<DocumentWithProperties[] | undefined> {
-    const documentsById = await this.documentsById(spaceId, collection.ids);
-    return inCollectionOrder(collection, [...documentsById.values()]);
-  }
-
   private async documentRecord(
     spaceId: string,
     documentIdOrSlug: string,
@@ -738,28 +615,6 @@ export class ReplicaCache {
     });
   }
 
-  private async listDocumentWrites(
-    spaceId: string,
-    document: DocumentWithProperties,
-  ): Promise<ReplicaWrite[]> {
-    if (document.archived) return [];
-
-    const names: string[] = [collections.documents];
-    if (document.type !== "record") {
-      names.push(
-        ...[document.properties?.category, document.properties?.collection]
-          .flatMap((value) => (Array.isArray(value) ? value : value ? [value] : []))
-          .map((slug) => collections.categoryDocuments(slug)),
-      );
-    }
-
-    const writes: ReplicaWrite[] = [];
-    for (const name of names) {
-      writes.push(...(await this.appendToCollection(spaceId, name, document.id)));
-    }
-    return writes;
-  }
-
   private async archiveWrites(
     spaceId: string,
     documentId: string,
@@ -790,24 +645,6 @@ export class ReplicaCache {
         remove: [spaceId, collections.comments(documentId)],
       },
     ];
-  }
-
-  private async pruneListedDocuments(
-    spaceId: string,
-    documents: DocumentWithProperties[],
-  ): Promise<ReplicaWrite[]> {
-    const listed = new Set(documents.map((document) => document.id));
-    const stored = await this.db.getSpace<DocumentRecord>(
-      replicaStores.document,
-      spaceId,
-    );
-    const writes: ReplicaWrite[] = [];
-
-    for (const record of stored) {
-      if (listed.has(record.id) || record.content !== undefined) continue;
-      writes.push(...(await this.documentRemovalWrites(spaceId, record.id)));
-    }
-    return writes;
   }
 
   private async collection(

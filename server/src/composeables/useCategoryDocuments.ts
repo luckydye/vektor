@@ -32,10 +32,10 @@ export function useCategoryDocuments(categorySlugs: Accessor<string[]>) {
 
       return await api.documents.getByCategories(spaceId, categorySlugs());
     },
-    initialData: async () => {
+    initialData: () => {
       const spaceId = currentSpaceId();
       if (!spaceId || categorySlugs().length === 0) return {};
-      return await api.documents.getByCategoriesCached(spaceId, categorySlugs());
+      return api.documents.getByCategoriesCached(spaceId, categorySlugs());
     },
     subscribe: (callback) => {
       const spaceId = currentSpaceId();
