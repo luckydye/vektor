@@ -13,8 +13,8 @@ import {
   type RoleProposals,
   toolLabel,
 } from "./AIChatMessages.tsx";
+import { ChatComposer } from "./ChatComposer.tsx";
 import { Icon } from "./Icon.tsx";
-import { MessageInput } from "./MessageInput.tsx";
 import { RemoteScreen } from "./RemoteScreen.tsx";
 import "#editor/css/mentions.css";
 
@@ -100,9 +100,6 @@ export function ChatConversation(props: Props) {
     const last = chat().messages.at(-1);
     return last?.role === "tool" && last.toolPhase === "call" ? last : null;
   });
-  const hasDraft = () =>
-    !!chat().messageInput().trim() ||
-    !!chat().messageInputEl()?.pendingAttachments().length;
 
   function resizeScreen(event: PointerEvent) {
     const handle = event.currentTarget as HTMLElement;
@@ -218,82 +215,18 @@ export function ChatConversation(props: Props) {
       />
 
       <div class="mx-auto w-full max-w-[56rem] shrink-0 px-4">
-        <Show
-          when={!props.readonlyReason}
-          fallback={
-            <div class="rounded-lg bg-neutral-100 px-4 py-3 text-center text-neutral-500 text-size-small">
-              {props.readonlyReason}
-            </div>
-          }
-        >
-          <Show when={chat().queued().length}>
-            <div class="mb-1.5 flex flex-col gap-1">
-              <For each={chat().queued()}>
-                {(text) => (
-                  <div class="flex min-w-0 items-center gap-2 rounded-lg border border-neutral-200 border-dashed px-3 py-1.5 text-size-small">
-                    <span class="shrink-0 font-medium text-neutral-500 text-size-extra-small uppercase">
-                      Queued
-                    </span>
-                    <span class="min-w-0 flex-1 truncate text-neutral-700">{text}</span>
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
-          <div class="overflow-hidden rounded-lg bg-neutral-100 transition-colors focus-within:bg-neutral-50 focus-within:ring-1 focus-within:ring-neutral-200">
-            <div class="px-3 pt-2.5 pb-2">
-              <MessageInput
-                ref={chat().setMessageInputEl}
-                value={chat().messageInput()}
-                onInput={chat().setMessageInput}
-                placeholder={props.placeholder}
-                rows={2}
-                autoGrow
-                attachments
-                mentions
-                inlineDocumentReferences
-                spaceId={chat().currentSpaceId() ?? undefined}
-                disabled={!chat().canSend()}
-                isUploading={chat().isUploadingFiles()}
-                uploadError={chat().uploadError()}
-                onSubmit={() => void chat().sendMessage()}
-                actions={
-                  <div class="flex min-w-0 items-center gap-1">
-                    {}
-                    <Show
-                      when={chat().isGenerating() && !hasDraft()}
-                      fallback={
-                        <button
-                          type="button"
-                          onClick={() => void chat().sendMessage()}
-                          disabled={!chat().canSend() || !hasDraft()}
-                          class="flex h-7 pointer-coarse:h-9 pointer-coarse:w-9 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-white transition-colors enabled:hover:bg-primary-700 disabled:bg-neutral-100 disabled:text-neutral-400"
-                          title={
-                            chat().isGenerating()
-                              ? "Queue for the next reply (↵)"
-                              : "Send (↵)"
-                          }
-                        >
-                          <Icon class="h-3.5 w-3.5" name="send-message" />
-                        </button>
-                      }
-                    >
-                      <button
-                        type="button"
-                        onClick={chat().cancelGeneration}
-                        class="flex h-7 pointer-coarse:h-9 pointer-coarse:w-9 w-7 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-neutral-10 transition-colors hover:bg-neutral-900"
-                        title="Stop generating"
-                      >
-                        <Icon class="h-3 w-3" name="stop" />
-                      </button>
-                    </Show>
-                  </div>
-                }
-              />
-            </div>
-          </div>
-        </Show>
-        {}
+        <ChatComposer
+          ref={chat().setComposerEl}
+          placeholder={props.placeholder}
+          readonly={Boolean(props.readonlyReason)}
+          readonlyText={props.readonlyReason}
+          generating={chat().isGenerating()}
+          persistKey={chat().draftKey() ?? undefined}
+          spaceId={chat().currentSpaceId() ?? undefined}
+          mode={props.bot ? "bot" : "channel"}
+          onSubmit={(payload) => void chat().sendMessage(payload)}
+          onStop={chat().cancelGeneration}
+        />
         <div class="flex h-6 items-center gap-1.5 overflow-hidden text-neutral-500 text-size-extra-small">
           <Show
             when={runningTool()}

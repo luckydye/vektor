@@ -47,10 +47,10 @@ export function useAIChat(options: {
   function buildDocumentReferenceContext(message: string): string {
     const references: Array<{ id: string; title: string }> = [];
     const seen = new Set<string>();
-    const regex = /(?:@\[([^\]]+)\]|\[@([^\]]+)\])\(doc:([^)]+)\)/g;
+    const regex = /\[@?([^\]]+)\]\(doc:([^)]+)\)/g;
     for (const match of message.matchAll(regex)) {
-      const title = (match[1] ?? match[2])?.trim();
-      const id = match[3]?.trim();
+      const title = match[1]?.trim();
+      const id = match[2]?.trim();
       if (!title || !id || seen.has(id)) continue;
       seen.add(id);
       references.push({ id, title });

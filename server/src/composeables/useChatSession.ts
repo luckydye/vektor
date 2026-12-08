@@ -1,22 +1,14 @@
 import { diffWords } from "diff";
-import {
-  type Accessor,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  untrack,
-} from "solid-js";
+import { type Accessor, createEffect, createSignal, on, untrack } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import {
   type AIChatMessage,
   api,
   type ChatDocumentRef,
   type ChatMessageRow,
-  isUploadAborted,
 } from "#api/client.ts";
 import type { AIChatMessagesHandle } from "#components/AIChatMessages.tsx";
-import type { MessageInputHandle } from "#components/MessageInput.tsx";
+import type { ChatComposerHandle } from "#components/ChatComposer.tsx";
 import {
   type ChatAttachment,
   type ImageChatAttachment,
@@ -24,26 +16,12 @@ import {
 } from "#composeables/useAIChat.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSync } from "#composeables/useSync.ts";
-import { useUploads } from "#composeables/useUploads.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import {
-  readStored,
-  removeStored,
-  storedText,
-  writeStored,
-} from "#utils/clientStorage.ts";
 import { formatFileSize } from "#utils/utils.ts";
 
 const PAGE_SIZE = 200;
 
 type UploadedAttachment = ChatAttachment & { url: string };
-
-const VISION_IMAGE_MEDIA_TYPES = new Set<ImageChatAttachment["mediaType"]>([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
 
 function buildAttachmentContext(attachments: UploadedAttachment[]): string {
   if (attachments.length === 0) return "";
@@ -370,7 +348,7 @@ function attachmentsOnlyText(count: number): string {
 }
 
 function chatDraftKey(spaceId: string | null, sessionId: string | null): string | null {
-  return spaceId && sessionId ? `chat-draft:${spaceId}:${sessionId}` : null;
+  return spaceId && sessionId ? `chat:${spaceId}:${sessionId}` : null;
 }
 
 export function useChatSession(options: {
@@ -380,25 +358,12 @@ export function useChatSession(options: {
   currentUserId: Accessor<string | null>;
 }) {
   const { currentSpaceId } = useSpace();
-  const { uploadFiles } = useUploads();
   const [messages, setMessages] = createStore<AIChatMessage[]>([]);
   const [hasMore, setHasMore] = createSignal(false);
   const [isGenerating, setIsGenerating] = createSignal(false);
-  const [messageInput, setMessageInputValue] = createSignal("");
-  function setMessageInput(value: string) {
-    setMessageInputValue(value);
-    const key = chatDraftKey(currentSpaceId(), options.sessionId());
-    if (!key) return;
-    if (value) writeStored(key, value, storedText);
-    else removeStored(key);
-  }
   const [messagesRef, setMessagesRef] = createSignal<AIChatMessagesHandle | null>(null);
-  const [messageInputEl, setMessageInputEl] = createSignal<MessageInputHandle | null>(
-    null,
-  );
-  const [uploadingIn, setUploadingIn] = createSignal<string | null>(null);
-  const isUploadingFiles = () => uploadingIn() === options.sessionId();
-  const [uploadError, setUploadError] = createSignal("");
+  const [composerEl, setComposerEl] = createSignal<ChatComposerHandle | null>(null);
+  const draftKey = () => chatDraftKey(currentSpaceId(), options.sessionId());
 
   const queued = () => options.queued() ?? [];
 
@@ -477,9 +442,6 @@ export function useChatSession(options: {
       discardQueued();
       setMessages([]);
       setHasMore(false);
-      const draftKey = chatDraftKey(currentSpaceId(), sessionId);
-      setMessageInputValue(draftKey ? (readStored(draftKey, storedText) ?? "") : "");
-      setUploadError("");
       if (!sessionId) return;
       const running = untrack(options.running);
       void (running ? follow() : load()).then(() => messagesRef()?.scrollToBottom());
@@ -501,51 +463,16 @@ export function useChatSession(options: {
     if (!isGenerating() && options.sessionId()) void load(true);
   });
 
-  const canSend = createMemo(() => !isUploadingFiles());
-
-  async function sendMessage() {
-    if (!canSend()) return;
+  async function sendMessage(
+    payload: { markdown?: string; attachments?: UploadedAttachment[] } = {},
+  ) {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
     if (!spaceId || !sessionId) return;
 
-    const message = messageInput().trim();
-    const attachmentsToUpload = [...(messageInputEl()?.pendingAttachments() ?? [])];
-    setUploadError("");
-
-    let uploadedAttachments: UploadedAttachment[] = [];
-    if (attachmentsToUpload.length > 0) {
-      setUploadingIn(sessionId);
-      try {
-        const results = await uploadFiles(
-          attachmentsToUpload.map((attachment) => attachment.file),
-          { spaceId, errorToast: false },
-        );
-        if (options.sessionId() !== sessionId) return;
-        uploadedAttachments = results.map((result, index) => {
-          const attachment = attachmentsToUpload[index];
-          return {
-            key: result.key as string,
-            url: result.url as string,
-            name: attachment.name,
-            type: attachment.type,
-            size: attachment.size,
-            isImage: VISION_IMAGE_MEDIA_TYPES.has(
-              attachment.type as ImageChatAttachment["mediaType"],
-            ),
-          };
-        });
-      } catch (error) {
-        if (!isUploadAborted(error) && options.sessionId() === sessionId) {
-          setUploadError(
-            error instanceof Error ? error.message : "Failed to upload attachments",
-          );
-        }
-        return;
-      } finally {
-        if (uploadingIn() === sessionId) setUploadingIn(null);
-      }
-    }
+    const message = (payload.markdown ?? "").trim();
+    const uploadedAttachments = payload.attachments ?? [];
+    if (!message && uploadedAttachments.length === 0) return;
 
     const userDisplayText = message || attachmentsOnlyText(uploadedAttachments.length);
     const additionalContext = [
@@ -575,8 +502,6 @@ export function useChatSession(options: {
         attachments: uploadedAttachments,
       });
     }
-    setMessageInput("");
-    messageInputEl()?.clearAttachments();
     messagesRef()?.scrollToBottom();
 
     await completeResponse(
@@ -625,11 +550,11 @@ export function useChatSession(options: {
     const placeholder =
       reverted.attachments.length > 0 &&
       reverted.content === attachmentsOnlyText(reverted.attachments.length);
-    setMessageInput(placeholder ? "" : reverted.content);
-    messageInputEl()?.clearAttachments();
-    messageInputEl()?.addFiles(files);
+    const composer = composerEl();
+    composer?.setContent({ markdown: placeholder ? "" : reverted.content });
+    composer?.addFiles(files);
     await load();
-    messageInputEl()?.focus();
+    composer?.focus();
   }
 
   return {
@@ -639,14 +564,10 @@ export function useChatSession(options: {
     hasMore,
     loadOlder,
     isGenerating,
-    messageInput,
-    setMessageInput,
+    draftKey,
     setMessagesRef,
-    messageInputEl,
-    setMessageInputEl,
-    isUploadingFiles,
-    uploadError,
-    canSend,
+    composerEl,
+    setComposerEl,
     sendMessage,
     cancelGeneration,
     canRevert,
