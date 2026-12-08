@@ -39,9 +39,9 @@ import type { RunnerDescription } from "#runners/contract.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesPredicate } from "#series/predicates.ts";
 import type { SeriesQuery, SeriesQueryResult } from "#series/query.ts";
+import { DocumentCache } from "./DocumentCache.ts";
 import { type CachedList, ListCache } from "./ListCache.ts";
-import { ReplicaCache } from "./ReplicaCache.ts";
-import type { ReplicaOperation } from "./ReplicaDb.ts";
+import type { ObjectOperation } from "./ObjectDb.ts";
 
 export type RunnerSummary = {
   id: string;
@@ -779,7 +779,7 @@ export class ApiClient {
   private readonly realtimeAccessListeners = new Set<
     (change: RealtimeAccessChange) => void
   >();
-  private readonly replica = new ReplicaCache();
+  private readonly documentCache = new DocumentCache();
   private readonly listCache = new ListCache();
   private readonly extensionListRequests = new Map<
     string,
@@ -803,8 +803,8 @@ export class ApiClient {
     }
   }
 
-  setReplicaScope(scope: string | null | undefined): void {
-    this.replica.setScope(scope);
+  setCacheScope(scope: string | null | undefined): void {
+    this.documentCache.setScope(scope);
     this.listCache.setScope(scope);
   }
 
@@ -866,6 +866,44 @@ export class ApiClient {
     );
   }
 
+  private extensionsList(
+    spaceId: string,
+  ): CachedList<{ extensions: ExtensionInfo[]; errors: ExtensionManifestError[] }> {
+    return this.cachedList<{
+      extensions: ExtensionInfo[];
+      errors: ExtensionManifestError[];
+    }>(`extensions:${spaceId}`);
+  }
+
+  private async upsertCachedExtension(
+    spaceId: string,
+    extension: ExtensionInfo,
+  ): Promise<void> {
+    const list = this.extensionsList(spaceId);
+    const cached = await list.read();
+    if (!cached) return;
+    const exists = cached.extensions.some((item) => item.id === extension.id);
+    await list.write({
+      ...cached,
+      extensions: exists
+        ? cached.extensions.map((item) => (item.id === extension.id ? extension : item))
+        : [...cached.extensions, extension],
+    });
+  }
+
+  private async removeCachedExtension(
+    spaceId: string,
+    extensionId: string,
+  ): Promise<void> {
+    const list = this.extensionsList(spaceId);
+    const cached = await list.read();
+    if (!cached) return;
+    await list.write({
+      ...cached,
+      extensions: cached.extensions.filter((item) => item.id !== extensionId),
+    });
+  }
+
   private categoriesList(spaceId: string): CachedList<CategoriesListResponse> {
     return this.cachedList<CategoriesListResponse>(`categories:${spaceId}`);
   }
@@ -899,8 +937,8 @@ export class ApiClient {
     return [...new Set(categorySlugs)].sort().join(",");
   }
 
-  private async withOptimisticReplica<TResult>(
-    optimistic: () => Promise<(ReplicaOperation | null) | Array<ReplicaOperation | null>>,
+  private async withOptimisticCache<TResult>(
+    optimistic: () => Promise<(ObjectOperation | null) | Array<ObjectOperation | null>>,
     request: () => Promise<TResult>,
     reconcile?: (result: TResult) => Promise<void>,
   ): Promise<TResult> {
@@ -912,7 +950,9 @@ export class ApiClient {
       await reconcile?.(result);
       return result;
     } catch (error) {
-      await Promise.all(operations.map((operation) => this.replica.rollback(operation)));
+      await Promise.all(
+        operations.map((operation) => this.documentCache.rollback(operation)),
+      );
       throw error;
     }
   }
@@ -1168,7 +1208,7 @@ export class ApiClient {
     }
     await Promise.all([
       this.listCache.clearSpace(spaceId),
-      this.replica.clearSpaceData(spaceId),
+      this.documentCache.clearSpaceData(spaceId),
     ]);
   }
 
@@ -1438,8 +1478,6 @@ export class ApiClient {
 
       if (isSpaceListing) {
         await this.documentsList(spaceId).write(response.documents);
-      } else {
-        await this.replica.writeDocuments(spaceId, response.documents);
       }
       return response;
     },
@@ -1529,7 +1567,7 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/documents`,
         body,
       );
-      await this.replica.writeDocument(spaceId, response.document);
+      await this.documentCache.writeDocument(spaceId, response.document);
       return response.document;
     },
   };
@@ -1553,12 +1591,12 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/documents/${documentId}`,
         query,
       );
-      await this.replica.writeDocument(spaceId, response.document);
+      await this.documentCache.writeDocument(spaceId, response.document);
       return response.document;
     },
 
     getCached: async (spaceId: string, documentIdOrSlug: string) => {
-      return await this.replica.readDocument(spaceId, documentIdOrSlug);
+      return await this.documentCache.readDocument(spaceId, documentIdOrSlug);
     },
 
     subscribeCached: (
@@ -1566,7 +1604,7 @@ export class ApiClient {
       documentIdOrSlug: string,
       callback: (document: DocumentWithProperties | undefined) => void,
     ) => {
-      return this.replica.subscribeDocument(spaceId, documentIdOrSlug, callback);
+      return this.documentCache.subscribeDocument(spaceId, documentIdOrSlug, callback);
     },
 
     put: async (
@@ -1577,9 +1615,9 @@ export class ApiClient {
     ) => {
       const detailPath = `/api/v1/spaces/${spaceId}/documents/${documentId}`;
       const requestPath = options?.publish ? `${detailPath}?publish=true` : detailPath;
-      const response = await this.withOptimisticReplica(
+      const response = await this.withOptimisticCache(
         () =>
-          this.replica.patchDocument(spaceId, documentId, {
+          this.documentCache.patchDocument(spaceId, documentId, {
             document: (current) => ({
               content,
               ...(options?.publish ? { publishedRev: current.publishedRev ?? 0 } : {}),
@@ -1609,7 +1647,7 @@ export class ApiClient {
           };
         },
         async (response) => {
-          await this.replica.writeDocument(spaceId, {
+          await this.documentCache.writeDocument(spaceId, {
             ...response.document,
             content,
           });
@@ -1642,9 +1680,9 @@ export class ApiClient {
           typeof value === "string" || Array.isArray(value) ? value : String(value);
       }
 
-      return await this.withOptimisticReplica(
+      return await this.withOptimisticCache(
         () =>
-          this.replica.patchDocument(spaceId, documentId, {
+          this.documentCache.patchDocument(spaceId, documentId, {
             document: {
               ...(body.parentId !== undefined ? { parentId: body.parentId } : {}),
               ...(body.publishedRev !== undefined
@@ -1671,8 +1709,11 @@ export class ApiClient {
       documentId: string,
       content: string,
     ): Promise<void> => {
-      await this.withOptimisticReplica(
-        () => this.replica.patchDocument(spaceId, documentId, { document: { content } }),
+      await this.withOptimisticCache(
+        () =>
+          this.documentCache.patchDocument(spaceId, documentId, {
+            document: { content },
+          }),
         () =>
           this.apiPut<unknown>(
             this.baseUrl,
@@ -1699,27 +1740,27 @@ export class ApiClient {
     },
 
     archive: async (spaceId: string, documentId: string) => {
-      await this.withOptimisticReplica(
-        () => this.replica.archiveDocumentOptimistic(spaceId, documentId),
+      await this.withOptimisticCache(
+        () => this.documentCache.archiveDocumentOptimistic(spaceId, documentId),
         () =>
           this.apiDelete(
             this.baseUrl,
             `/api/v1/spaces/${spaceId}/documents/${documentId}`,
           ),
-        async () => await this.replica.archiveDocument(spaceId, documentId),
+        async () => await this.documentCache.archiveDocument(spaceId, documentId),
       );
     },
 
     delete: async (spaceId: string, documentId: string) => {
-      await this.withOptimisticReplica(
-        () => this.replica.removeDocumentOptimistic(spaceId, documentId),
+      await this.withOptimisticCache(
+        () => this.documentCache.removeDocumentOptimistic(spaceId, documentId),
         () =>
           this.apiDelete(
             this.baseUrl,
             `/api/v1/spaces/${spaceId}/documents/${documentId}?permanent=true`,
           ),
         async () => {
-          await this.replica.removeDocument(spaceId, documentId);
+          await this.documentCache.removeDocument(spaceId, documentId);
           await this.commentsList(spaceId, documentId).clear();
         },
       );
@@ -2344,7 +2385,7 @@ export class ApiClient {
           extensions: response.extensions ?? [],
           errors: response.errors ?? [],
         };
-        await this.replica.writeExtensions(spaceId, manifest);
+        await this.extensionsList(spaceId).write(manifest);
         return manifest;
       })();
       this.extensionListRequests.set(spaceId, request);
@@ -2360,7 +2401,7 @@ export class ApiClient {
     ): Promise<
       { extensions: ExtensionInfo[]; errors: ExtensionManifestError[] } | undefined
     > => {
-      return await this.replica.readExtensions(spaceId);
+      return await this.extensionsList(spaceId).read();
     },
 
     subscribeCached: (
@@ -2371,7 +2412,7 @@ export class ApiClient {
           | undefined,
       ) => void,
     ) => {
-      return this.replica.subscribeExtensions(spaceId, callback);
+      return this.extensionsList(spaceId).subscribe(callback);
     },
 
     getById: async (spaceId: string, extensionId: string): Promise<ExtensionInfo> => {
@@ -2391,7 +2432,7 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/extensions/${extensionId}`,
         body,
       );
-      await this.replica.writeExtension(spaceId, extension);
+      await this.upsertCachedExtension(spaceId, extension);
       return extension;
     },
 
@@ -2410,7 +2451,7 @@ export class ApiClient {
       }
 
       const extension = (await response.json()) as ExtensionInfo;
-      await this.replica.writeExtension(spaceId, extension);
+      await this.upsertCachedExtension(spaceId, extension);
       return extension;
     },
 
@@ -2419,7 +2460,7 @@ export class ApiClient {
         this.baseUrl,
         `/api/v1/spaces/${spaceId}/extensions/${extensionId}`,
       );
-      await this.replica.removeExtension(spaceId, extensionId);
+      await this.removeCachedExtension(spaceId, extensionId);
     },
 
     install: async (
@@ -2432,7 +2473,7 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/extensions/install`,
         { extensionId, version: options.version },
       );
-      await this.replica.writeExtension(spaceId, extension);
+      await this.upsertCachedExtension(spaceId, extension);
       return extension;
     },
 

@@ -6,8 +6,8 @@ import { IndexedDBDatabase } from "#utils/storage.ts";
  *
  * Lists live in IndexedDB rather than localStorage: the payloads can grow
  * (hundreds of documents), reads/writes are asynchronous so they never block
- * the main thread, and the quota is much larger. document bodies stay in the
- * replica database; this only holds list snapshots.
+ * the main thread, and the quota is much larger. Document bodies live in the
+ * object store; this only holds list snapshots.
  */
 
 const DATABASE_NAME = "vektor-list-cache";
