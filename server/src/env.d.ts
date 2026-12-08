@@ -14,6 +14,7 @@ declare namespace App {
     VEKTOR_NO_AUTH?: string;
     VEKTOR_EXTENSION_ALLOWED_SOURCES?: string;
     VEKTOR_MARKETPLACE_ENABLED?: string;
+    VEKTOR_TRANSCRIBE_ENABLED?: string;
   };
 
   interface Locals {

@@ -128,6 +128,16 @@ export function config() {
       AI_BASE_URL: process.env.VEKTOR_AI_BASE_URL,
       AI_WEEKLY_MAX_TOKENS: process.env.VEKTOR_AI_WEEKLY_MAX_TOKENS,
 
+      TRANSCRIBE_BIN: process.env.VEKTOR_TRANSCRIBE_BIN,
+      TRANSCRIBE_MODEL: process.env.VEKTOR_TRANSCRIBE_MODEL,
+      TRANSCRIBE_THREADS: process.env.VEKTOR_TRANSCRIBE_THREADS,
+      TRANSCRIBE_IDLE_MS: process.env.VEKTOR_TRANSCRIBE_IDLE_MS,
+      TRANSCRIBE_MAX_SECONDS: process.env.VEKTOR_TRANSCRIBE_MAX_SECONDS,
+      TRANSCRIBE_ENABLED:
+        process.env.VEKTOR_TRANSCRIBE_BIN && process.env.VEKTOR_TRANSCRIBE_MODEL
+          ? "1"
+          : undefined,
+
       INTEGRATED_RUNNER: process.env.VEKTOR_INTEGRATED_RUNNER,
       JOB_FETCH_ALLOW_PRIVATE: process.env.VEKTOR_JOB_FETCH_ALLOW_PRIVATE,
       JOB_FETCH_ALLOW_LOOPBACK: process.env.VEKTOR_JOB_FETCH_ALLOW_LOOPBACK,
@@ -156,6 +166,7 @@ export function config() {
     EXTENSION_ALLOWED_SOURCES: publicEnv.VEKTOR_EXTENSION_ALLOWED_SOURCES,
     MARKETPLACE_ENABLED: publicEnv.VEKTOR_MARKETPLACE_ENABLED,
     AI_ENABLED: publicEnv.VEKTOR_AI_ENABLED,
+    TRANSCRIBE_ENABLED: publicEnv.VEKTOR_TRANSCRIBE_ENABLED,
   } as const;
 }
 
@@ -217,6 +228,10 @@ export function getPublicEnv(): App.PublicEnv {
     VEKTOR_NO_AUTH: appConfig.NO_AUTH,
     VEKTOR_EXTENSION_ALLOWED_SOURCES: appConfig.EXTENSION_ALLOWED_SOURCES,
     VEKTOR_MARKETPLACE_ENABLED: marketplaceOrigin() ? "1" : undefined,
+    VEKTOR_TRANSCRIBE_ENABLED:
+      appConfig.TRANSCRIBE_BIN?.trim() && appConfig.TRANSCRIBE_MODEL?.trim()
+        ? "1"
+        : undefined,
   };
 }
 
