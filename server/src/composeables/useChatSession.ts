@@ -361,21 +361,42 @@ export function useChatSession(options: {
   const [messages, setMessages] = createStore<AIChatMessage[]>([]);
   const [hasMore, setHasMore] = createSignal(false);
   const [isGenerating, setIsGenerating] = createSignal(false);
+  const [isLoading, setIsLoading] = createSignal(false);
+  const [loadError, setLoadError] = createSignal<string | null>(null);
+  let loadToken = 0;
   const [messagesRef, setMessagesRef] = createSignal<AIChatMessagesHandle | null>(null);
   const [composerEl, setComposerEl] = createSignal<ChatComposerHandle | null>(null);
   const draftKey = () => chatDraftKey(currentSpaceId(), options.sessionId());
 
   const queued = () => options.queued() ?? [];
 
-  async function load(unlessStreaming = false) {
+  async function performLoad(unlessStreaming = false) {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
     if (!spaceId || !sessionId) return;
-    const page = await api.chatSessions.messages(spaceId, sessionId, {
-      limit: PAGE_SIZE,
-    });
+    const token = ++loadToken;
+    setIsLoading(true);
+    setLoadError(null);
+    let page: Awaited<ReturnType<typeof api.chatSessions.messages>>;
+    try {
+      page = await api.chatSessions.messages(spaceId, sessionId, {
+        limit: PAGE_SIZE,
+      });
+    } catch (error) {
+      if (token === loadToken) {
+        setIsLoading(false);
+        setLoadError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load messages.",
+        );
+      }
+      throw error;
+    }
+    if (token === loadToken) setIsLoading(false);
     if (options.sessionId() !== sessionId) return;
     if (unlessStreaming && isGenerating()) return;
+    setLoadError(null);
     const screens = [
       ...new Map(
         messages.flatMap((message) =>
@@ -390,6 +411,16 @@ export function useChatSession(options: {
     else setMessages(reconcile(loaded));
     setHasMore(page.hasMore);
     messagesRef()?.scrollToBottomIfFollowing();
+  }
+
+  let activeLoad: Promise<void> | null = null;
+
+  function load(unlessStreaming = false): Promise<void> {
+    const run = performLoad(unlessStreaming);
+    activeLoad = run;
+    return run.finally(() => {
+      if (activeLoad === run) activeLoad = null;
+    });
   }
 
   async function loadOlder() {
@@ -442,9 +473,13 @@ export function useChatSession(options: {
       discardQueued();
       setMessages([]);
       setHasMore(false);
+      setLoadError(null);
+      setIsLoading(Boolean(sessionId));
       if (!sessionId) return;
       const running = untrack(options.running);
-      void (running ? follow() : load()).then(() => messagesRef()?.scrollToBottom());
+      void (running ? follow() : load())
+        .then(() => messagesRef()?.scrollToBottom())
+        .catch(() => undefined);
     }),
   );
 
@@ -453,14 +488,16 @@ export function useChatSession(options: {
       options.running,
       (running) => {
         if (isGenerating()) return;
-        void (running ? follow() : load());
+        void (running ? follow() : load()).catch(() => undefined);
       },
       { defer: true },
     ),
   );
 
   useSync(currentSpaceId, [realtimeTopics.chat], () => {
-    if (!isGenerating() && options.sessionId()) void load(true);
+    if (!isGenerating() && options.sessionId()) {
+      void load(true).catch(() => undefined);
+    }
   });
 
   async function sendMessage(
@@ -473,6 +510,13 @@ export function useChatSession(options: {
     const message = (payload.markdown ?? "").trim();
     const uploadedAttachments = payload.attachments ?? [];
     if (!message && uploadedAttachments.length === 0) return;
+
+    // The initial page of history replaces the optimistic list when it lands;
+    // wait for it so a message sent during that window is not dropped.
+    if (messages.length === 0 && activeLoad) {
+      await activeLoad.catch(() => undefined);
+      if (options.sessionId() !== sessionId) return;
+    }
 
     const userDisplayText = message || attachmentsOnlyText(uploadedAttachments.length);
     const additionalContext = [
@@ -563,7 +607,10 @@ export function useChatSession(options: {
     messages,
     hasMore,
     loadOlder,
+    reload: () => load(),
     isGenerating,
+    isLoading,
+    loadError,
     draftKey,
     setMessagesRef,
     composerEl,

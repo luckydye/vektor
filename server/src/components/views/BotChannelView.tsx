@@ -243,7 +243,12 @@ export function BotChannelView() {
           when={channel()}
           fallback={
             <div class="flex flex-1 items-center justify-center text-neutral-500 text-size-small">
-              {channels() ? "This bot does not exist." : ""}
+              <Show
+                when={channels()}
+                fallback={<Icon class="h-5 w-5 animate-spin" name="spinner" />}
+              >
+                This bot does not exist.
+              </Show>
             </div>
           }
         >

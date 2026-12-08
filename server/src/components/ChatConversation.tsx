@@ -199,6 +199,13 @@ export function ChatConversation(props: Props) {
         ref={chat().setMessagesRef}
         messages={chat().messages}
         isGenerating={chat().isGenerating()}
+        loading={chat().isLoading()}
+        error={chat().loadError()}
+        onRetry={() =>
+          void chat()
+            .reload()
+            .catch(() => undefined)
+        }
         sessionStartedAt={null}
         emptyTitle={props.emptyTitle}
         emptyHint={props.emptyHint}

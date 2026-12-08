@@ -33,6 +33,9 @@ export interface AIChatMessagesHandle {
 interface Props {
   messages: AIChatMessage[];
   isGenerating: boolean;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   sessionStartedAt: number | null;
   ref?: (handle: AIChatMessagesHandle) => void;
   emptyTitle: string;
@@ -599,11 +602,23 @@ export function AIChatMessages(props: Props) {
   const [expandedToolMessages, setExpandedToolMessages] = createSignal(new Set<string>());
   const [copiedAssistantMessageTimestamp, setCopiedAssistantMessageTimestamp] =
     createSignal<number | null>(null);
+  const [showLoading, setShowLoading] = createSignal(false);
 
   let scrollAnimationFrame: number | null = null;
   let clearCopiedAssistantMessageTimer: ReturnType<typeof setTimeout> | null = null;
 
   const toolRuns = createMemo(() => groupToolRuns(props.messages));
+
+  // A spinner that appears instantly reads as a flash on fast loads, so only
+  // show the placeholder when the fetch actually takes a moment.
+  createEffect(() => {
+    if (!props.loading) {
+      setShowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoading(true), 150);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   function isMessageShown(message: AIChatMessage): boolean {
     if (message.role !== "tool") return true;
@@ -1168,7 +1183,6 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  let ownScroll = false;
   let lastScrollTop = 0;
   const [loadingOlder, setLoadingOlder] = createSignal(false);
 
@@ -1187,7 +1201,6 @@ export function AIChatMessages(props: Props) {
         const moved = anchor.getBoundingClientRect().top - anchorTop;
         if (moved !== 0) {
           container.scrollTop += moved;
-          ownScroll = true;
         }
       }
       lastScrollTop = container.scrollTop;
@@ -1211,11 +1224,6 @@ export function AIChatMessages(props: Props) {
 
   function onMessagesScroll() {
     const container = messagesContainer;
-    if (ownScroll) {
-      ownScroll = false;
-      if (container) lastScrollTop = container.scrollTop;
-      return;
-    }
     if (!container) return;
 
     const current = container.scrollTop;
@@ -1232,9 +1240,7 @@ export function AIChatMessages(props: Props) {
     scrollAnimationFrame = requestAnimationFrame(() => {
       scrollAnimationFrame = null;
       if (!shouldFollowMessages() || !messagesContainer) return;
-      const before = messagesContainer.scrollTop;
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
-      ownScroll = messagesContainer.scrollTop !== before;
     });
   }
 
@@ -1290,7 +1296,37 @@ export function AIChatMessages(props: Props) {
       {}
       {}
       <div class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4">
-        <Show when={props.messages.length === 0 && !props.isGenerating}>
+        <Show when={props.messages.length === 0 && showLoading()}>
+          <div class="flex flex-1 flex-col items-center justify-center gap-2 text-neutral-400">
+            <Icon class="h-5 w-5 animate-spin" name="spinner" />
+            <span class="text-size-small">Loading messages…</span>
+          </div>
+        </Show>
+        <Show when={props.error && props.messages.length === 0}>
+          <div class="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+            <p class="font-medium text-neutral-800 text-size-medium">
+              Couldn't load messages
+            </p>
+            <p class="max-w-md text-neutral-500 text-size-small">{props.error}</p>
+            <Show when={props.onRetry}>
+              <button
+                type="button"
+                class="mt-1 rounded-lg bg-primary-600 px-3 py-1.5 font-medium text-size-small text-white transition-colors hover:bg-primary-700"
+                onClick={() => props.onRetry?.()}
+              >
+                Try again
+              </button>
+            </Show>
+          </div>
+        </Show>
+        <Show
+          when={
+            props.messages.length === 0 &&
+            !props.isGenerating &&
+            !props.loading &&
+            !props.error
+          }
+        >
           <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
             <div class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-500/10">
               <Show
