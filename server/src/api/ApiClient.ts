@@ -39,6 +39,7 @@ import type { RunnerDescription } from "#runners/contract.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesPredicate } from "#series/predicates.ts";
 import type { SeriesQuery, SeriesQueryResult } from "#series/query.ts";
+import { type CachedList, ListCache } from "./ListCache.ts";
 import { ReplicaCache } from "./ReplicaCache.ts";
 import type { ReplicaOperation } from "./ReplicaDb.ts";
 
@@ -779,6 +780,7 @@ export class ApiClient {
     (change: RealtimeAccessChange) => void
   >();
   private readonly replica = new ReplicaCache();
+  private readonly listCache = new ListCache();
   private readonly extensionListRequests = new Map<
     string,
     Promise<{ extensions: ExtensionInfo[]; errors: ExtensionManifestError[] }>
@@ -803,6 +805,47 @@ export class ApiClient {
 
   setReplicaScope(scope: string | null | undefined): void {
     this.replica.setScope(scope);
+    this.listCache.setScope(scope);
+  }
+
+  /**
+   * A synchronous cache for a named list, scoped to the signed-in user.
+   * Endpoints write it when they fetch; hooks read it as `initialData` so the
+   * UI paints the previous result before the refresh lands.
+   */
+  cachedList<T>(name: string): CachedList<T> {
+    return this.listCache.list<T>(name);
+  }
+
+  private cachedSpaceResource<T>(
+    name: (spaceId: string) => string,
+    load: (spaceId: string) => Promise<T>,
+  ): {
+    get: (spaceId: string) => Promise<T>;
+    getCached: (spaceId: string) => T | undefined;
+    subscribeCached: (
+      spaceId: string,
+      callback: (value: T | undefined) => void,
+    ) => () => void;
+  } {
+    return {
+      get: async (spaceId) => {
+        const value = await load(spaceId);
+        this.cachedList<T>(name(spaceId)).write(value);
+        return value;
+      },
+      getCached: (spaceId) => this.cachedList<T>(name(spaceId)).read(),
+      subscribeCached: (spaceId, callback) =>
+        this.cachedList<T>(name(spaceId)).subscribe(callback),
+    };
+  }
+
+  private pinnedDocumentsList(spaceId: string): CachedList<DocumentWithProperties[]> {
+    return this.cachedList<DocumentWithProperties[]>(`pinned-documents:${spaceId}`);
+  }
+
+  private categoriesList(spaceId: string): CachedList<CategoriesListResponse> {
+    return this.cachedList<CategoriesListResponse>(`categories:${spaceId}`);
   }
 
   private buildUrl(
@@ -1167,18 +1210,22 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/categories`,
       );
       await this.replica.writeCategories(spaceId, response);
+      this.categoriesList(spaceId).write(response);
       return response;
     },
 
-    getCached: async (spaceId: string) => {
-      return await this.replica.readCategories(spaceId);
+    getCached: (spaceId: string) => {
+      return this.categoriesList(spaceId).read();
     },
 
     subscribeCached: (
       spaceId: string,
       callback: (response: CategoriesListResponse | undefined) => void,
     ) => {
-      return this.replica.subscribeCategories(spaceId, callback);
+      return this.replica.subscribeCategories(spaceId, (response) => {
+        if (response) this.categoriesList(spaceId).write(response);
+        callback(response);
+      });
     },
 
     post: async (
@@ -1318,8 +1365,16 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/documents`,
         { pinned: true },
       );
+      this.pinnedDocumentsList(spaceId).write(response.documents);
       return response.documents;
     },
+
+    getPinnedCached: (spaceId: string) => this.pinnedDocumentsList(spaceId).read(),
+
+    subscribePinnedCached: (
+      spaceId: string,
+      callback: (documents: DocumentWithProperties[] | undefined) => void,
+    ) => this.pinnedDocumentsList(spaceId).subscribe(callback),
 
     getByCategories: async (spaceId: string, categorySlugs: string[]) => {
       const response = await this.apiGet<{
@@ -2673,14 +2728,23 @@ export class ApiClient {
     },
   };
 
-  chatSessions = {
-    list: async (spaceId: string): Promise<ChatSession[]> => {
+  private readonly chatChannelsCache = this.cachedSpaceResource<ChatSession[]>(
+    (spaceId) => `chat-channels:${spaceId}`,
+    async (spaceId) => {
       const { sessions } = await this.apiGet<{ sessions: ChatSession[] }>(
         this.baseUrl,
         `/api/v1/spaces/${encodeURIComponent(spaceId)}/chat/sessions`,
       );
       return sessions;
     },
+  );
+
+  chatSessions = {
+    list: this.chatChannelsCache.get,
+
+    getCached: this.chatChannelsCache.getCached,
+
+    subscribeCached: this.chatChannelsCache.subscribeCached,
 
     threads: async (spaceId: string, channelId: string): Promise<ChatSession[]> => {
       const { sessions } = await this.apiGet<{ sessions: ChatSession[] }>(

@@ -19,14 +19,21 @@ export function usePinnedDocuments() {
       if (!spaceId) throw new Error("No space ID");
       return await api.documents.getPinned(spaceId);
     },
+    initialData: () => {
+      const spaceId = currentSpaceId();
+      return spaceId ? api.documents.getPinnedCached(spaceId) : undefined;
+    },
+    subscribe: (callback) => {
+      const spaceId = currentSpaceId();
+      if (!spaceId) return () => {};
+      return api.documents.subscribePinnedCached(spaceId, callback);
+    },
     enabled: createMemo(() => !!currentSpaceId()),
     staleTime: 1000 * 60 * 5,
   });
 
-  useSync(
-    currentSpaceId,
-    [realtimeTopics.documentTree, realtimeTopics.properties],
-    () => refetch(),
+  useSync(currentSpaceId, [realtimeTopics.documentTree, realtimeTopics.properties], () =>
+    refetch(),
   );
 
   return {
