@@ -407,19 +407,51 @@ export function useChatSession(options: {
       ).values(),
     ];
     const loaded = rowsToMessages(page.messages);
-    if (screens.length) setMessages([...loaded, ...screens]);
-    else setMessages(reconcile(loaded));
+    const firstLoadedSeq = page.messages.length
+      ? Math.min(...page.messages.map((row) => row.seq))
+      : undefined;
+    const older =
+      firstLoadedSeq === undefined
+        ? []
+        : messages.filter(
+            (message) => message.seq !== undefined && message.seq < firstLoadedSeq,
+          );
+    // Keep optimistic/streaming messages appended after the request started and
+    // any older pages the user already scrolled to.
+    const pending = messages.filter((message) => message.seq === undefined);
+    if (screens.length || older.length || pending.length) {
+      setMessages([...older, ...loaded, ...pending, ...screens]);
+    } else {
+      setMessages(reconcile(loaded));
+    }
     setHasMore(page.hasMore);
     messagesRef()?.scrollToBottomIfFollowing();
   }
 
   let activeLoad: Promise<void> | null = null;
+  let activeLoadSession: string | null = null;
+  let reloadAfterLoad = false;
+  let reloadUnlessStreaming = true;
 
   function load(unlessStreaming = false): Promise<void> {
+    const sessionId = options.sessionId();
+    if (activeLoad && activeLoadSession === sessionId) {
+      reloadAfterLoad = true;
+      reloadUnlessStreaming &&= unlessStreaming;
+      return activeLoad;
+    }
     const run = performLoad(unlessStreaming);
     activeLoad = run;
+    activeLoadSession = sessionId;
     return run.finally(() => {
-      if (activeLoad === run) activeLoad = null;
+      if (activeLoad !== run) return;
+      activeLoad = null;
+      activeLoadSession = null;
+      if (!reloadAfterLoad) return;
+      reloadAfterLoad = false;
+      const nextUnlessStreaming = reloadUnlessStreaming;
+      reloadUnlessStreaming = true;
+      void load(nextUnlessStreaming).catch(() => undefined);
     });
   }
 
@@ -483,15 +515,15 @@ export function useChatSession(options: {
     }),
   );
 
+  let lastRunning = untrack(() => options.running());
+
   createEffect(
-    on(
-      options.running,
-      (running) => {
-        if (isGenerating()) return;
-        void (running ? follow() : load()).catch(() => undefined);
-      },
-      { defer: true },
-    ),
+    on(options.running, (running) => {
+      if (running === lastRunning) return;
+      lastRunning = running;
+      if (isGenerating()) return;
+      void (running ? follow() : load()).catch(() => undefined);
+    }),
   );
 
   useSync(currentSpaceId, [realtimeTopics.chat], () => {
@@ -510,13 +542,6 @@ export function useChatSession(options: {
     const message = (payload.markdown ?? "").trim();
     const uploadedAttachments = payload.attachments ?? [];
     if (!message && uploadedAttachments.length === 0) return;
-
-    // The initial page of history replaces the optimistic list when it lands;
-    // wait for it so a message sent during that window is not dropped.
-    if (messages.length === 0 && activeLoad) {
-      await activeLoad.catch(() => undefined);
-      if (options.sessionId() !== sessionId) return;
-    }
 
     const userDisplayText = message || attachmentsOnlyText(uploadedAttachments.length);
     const additionalContext = [

@@ -1185,6 +1185,16 @@ export function AIChatMessages(props: Props) {
 
   let lastScrollTop = 0;
   const [loadingOlder, setLoadingOlder] = createSignal(false);
+  const [showLoadingOlder, setShowLoadingOlder] = createSignal(false);
+
+  createEffect(() => {
+    if (!loadingOlder()) {
+      setShowLoadingOlder(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoadingOlder(true), 150);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   async function loadOlderFromScroll() {
     const loadOlder = props.onLoadOlder;
@@ -1295,6 +1305,14 @@ export function AIChatMessages(props: Props) {
     >
       {}
       {}
+      <Show when={showLoadingOlder()}>
+        <div class="pointer-events-none sticky top-2 z-20 flex h-0 justify-center">
+          <span class="mt-1 flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-10/95 px-2.5 py-1 font-medium text-neutral-500 text-size-extra-small shadow-xs backdrop-blur">
+            <Icon class="h-3 w-3 animate-spin" name="spinner" />
+            Loading earlier messages…
+          </span>
+        </div>
+      </Show>
       <div class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4">
         <Show when={props.messages.length === 0 && showLoading()}>
           <div class="flex flex-1 flex-col items-center justify-center gap-2 text-neutral-400">
