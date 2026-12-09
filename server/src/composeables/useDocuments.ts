@@ -25,7 +25,7 @@ export function useDocuments() {
     initialData: async () => {
       const spaceIdValue = spaceId();
       if (!spaceIdValue) return undefined;
-      return await api.documents.getCached(spaceIdValue);
+      return api.documents.getCached(spaceIdValue);
     },
     subscribe: (callback) => {
       const spaceIdValue = spaceId();

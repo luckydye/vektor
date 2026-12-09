@@ -28,6 +28,8 @@ interface UploadOptions {
 }
 
 interface UploadFileOptions extends UploadOptions {
+  /** Aborts the transfer, e.g. when the user removes the attachment. */
+  signal?: AbortSignal;
   successToast?: {
     message?: string;
     duration?: number;
@@ -125,6 +127,9 @@ export function useUploads() {
     const showError = options.errorToast !== false;
     const entry = track(label);
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (options.signal?.aborted) abort();
+    else options.signal?.addEventListener("abort", abort, { once: true });
     const toastId = showProgress
       ? toast.show(`${t("Uploading")} ${label}`, "info", 0, {
           progress: 0,
@@ -170,6 +175,7 @@ export function useUploads() {
       else notifyError(toastId, showError, error);
       throw error;
     } finally {
+      options.signal?.removeEventListener("abort", abort);
       untrack(entry.id);
     }
   }

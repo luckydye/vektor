@@ -33,6 +33,9 @@ export interface AIChatMessagesHandle {
 interface Props {
   messages: AIChatMessage[];
   isGenerating: boolean;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   sessionStartedAt: number | null;
   ref?: (handle: AIChatMessagesHandle) => void;
   emptyTitle: string;
@@ -595,15 +598,30 @@ type MessageAction = { icon: IconName; label: string; run: () => void };
 export function AIChatMessages(props: Props) {
   const lang = useLocale();
   let messagesContainer: HTMLDivElement | undefined;
+  let messagesContent: HTMLDivElement | undefined;
   const [shouldFollowMessages, setShouldFollowMessages] = createSignal(true);
   const [expandedToolMessages, setExpandedToolMessages] = createSignal(new Set<string>());
   const [copiedAssistantMessageTimestamp, setCopiedAssistantMessageTimestamp] =
     createSignal<number | null>(null);
+  const [showLoading, setShowLoading] = createSignal(false);
 
   let scrollAnimationFrame: number | null = null;
+  let settleAnimationFrame: number | null = null;
+  let lastUserScrollAt = 0;
   let clearCopiedAssistantMessageTimer: ReturnType<typeof setTimeout> | null = null;
 
   const toolRuns = createMemo(() => groupToolRuns(props.messages));
+
+  // A spinner that appears instantly reads as a flash on fast loads, so only
+  // show the placeholder when the fetch actually takes a moment.
+  createEffect(() => {
+    if (!props.loading) {
+      setShowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoading(true), 150);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   function isMessageShown(message: AIChatMessage): boolean {
     if (message.role !== "tool") return true;
@@ -679,7 +697,7 @@ export function AIChatMessages(props: Props) {
     tag?: string;
   } {
     const botAvatar = (avatar: string | null) => (
-      <BotAvatar avatar={avatar} class="h-10 w-10 rounded-full text-size-large" />
+      <BotAvatar avatar={avatar} class="h-9 w-9 rounded-full text-size-large" />
     );
     if (message.role !== "user") {
       const bot = props.bot ?? { name: "Assistant", avatar: null };
@@ -690,7 +708,7 @@ export function AIChatMessages(props: Props) {
       name: author?.name ?? "Someone",
       avatar: (
         <vektor-avatar
-          size="40"
+          size="36"
           attr:user-id={message.authorId ?? undefined}
           prop:user={author}
         />
@@ -985,7 +1003,7 @@ export function AIChatMessages(props: Props) {
         onTouchCancel={press?.onTouchCancel}
         onContextMenu={press?.onContextMenu}
       >
-        <div class="w-10 shrink-0">
+        <div class="w-9 shrink-0">
           <Show
             when={start()}
             fallback={
@@ -1168,9 +1186,18 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  let ownScroll = false;
   let lastScrollTop = 0;
   const [loadingOlder, setLoadingOlder] = createSignal(false);
+  const [showLoadingOlder, setShowLoadingOlder] = createSignal(false);
+
+  createEffect(() => {
+    if (!loadingOlder()) {
+      setShowLoadingOlder(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoadingOlder(true), 150);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   async function loadOlderFromScroll() {
     const loadOlder = props.onLoadOlder;
@@ -1178,7 +1205,7 @@ export function AIChatMessages(props: Props) {
     if (!loadOlder || !container || loadingOlder()) return;
 
     setLoadingOlder(true);
-    const anchor = container.querySelector<HTMLElement>(".animate-message-slide-in");
+    const anchor = container.querySelector<HTMLElement>(".message-row");
     const anchorTop = anchor?.getBoundingClientRect().top;
     try {
       await loadOlder();
@@ -1187,7 +1214,6 @@ export function AIChatMessages(props: Props) {
         const moved = anchor.getBoundingClientRect().top - anchorTop;
         if (moved !== 0) {
           container.scrollTop += moved;
-          ownScroll = true;
         }
       }
       lastScrollTop = container.scrollTop;
@@ -1211,18 +1237,25 @@ export function AIChatMessages(props: Props) {
 
   function onMessagesScroll() {
     const container = messagesContainer;
-    if (ownScroll) {
-      ownScroll = false;
-      if (container) lastScrollTop = container.scrollTop;
-      return;
-    }
     if (!container) return;
 
     const current = container.scrollTop;
     const scrollingUp = current < lastScrollTop;
     lastScrollTop = current;
-    setShouldFollowMessages(isNearBottom());
-    if (scrollingUp && current < LOAD_OLDER_THRESHOLD) {
+    const nearBottom = isNearBottom();
+    const byUser = Date.now() - lastUserScrollAt < 500;
+    // Layout changes can move scrollTop without the user touching the chat.
+    // Only let an actual user scroll stop us from following the bottom.
+    if (nearBottom) {
+      setShouldFollowMessages(true);
+    } else if (byUser) {
+      setShouldFollowMessages(false);
+    } else if (shouldFollowMessages()) {
+      container.scrollTop = container.scrollHeight;
+      lastScrollTop = container.scrollTop;
+      return;
+    }
+    if (scrollingUp && byUser && current < LOAD_OLDER_THRESHOLD) {
       void loadOlderFromScroll();
     }
   }
@@ -1232,9 +1265,7 @@ export function AIChatMessages(props: Props) {
     scrollAnimationFrame = requestAnimationFrame(() => {
       scrollAnimationFrame = null;
       if (!shouldFollowMessages() || !messagesContainer) return;
-      const before = messagesContainer.scrollTop;
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
-      ownScroll = messagesContainer.scrollTop !== before;
     });
   }
 
@@ -1244,7 +1275,22 @@ export function AIChatMessages(props: Props) {
   }
 
   function scrollToBottomIfFollowing() {
+    if (!shouldFollowMessages()) return;
     scheduleScrollToBottom();
+    // Replacing the message list can briefly shrink the content and leave the
+    // scroll position behind, even though we were following the bottom. Pin it
+    // again once the new rows have settled.
+    if (settleAnimationFrame !== null) cancelAnimationFrame(settleAnimationFrame);
+    settleAnimationFrame = requestAnimationFrame(() => {
+      settleAnimationFrame = requestAnimationFrame(() => {
+        settleAnimationFrame = null;
+        const container = messagesContainer;
+        if (!container) return;
+        container.scrollTop = container.scrollHeight;
+        lastScrollTop = container.scrollTop;
+        setShouldFollowMessages(true);
+      });
+    });
   }
 
   function scrollThinkingToBottom() {
@@ -1260,6 +1306,7 @@ export function AIChatMessages(props: Props) {
 
   onCleanup(() => {
     if (scrollAnimationFrame !== null) cancelAnimationFrame(scrollAnimationFrame);
+    if (settleAnimationFrame !== null) cancelAnimationFrame(settleAnimationFrame);
     if (clearCopiedAssistantMessageTimer !== null) {
       clearTimeout(clearCopiedAssistantMessageTimer);
     }
@@ -1269,15 +1316,24 @@ export function AIChatMessages(props: Props) {
 
   onMount(() => {
     const follow = () => scrollToBottomIfFollowing();
+    const noteUserScroll = () => {
+      lastUserScrollAt = Date.now();
+    };
     messagesContainer?.addEventListener("load", follow, true);
     messagesContainer?.addEventListener("loadedmetadata", follow, true);
+    messagesContainer?.addEventListener("wheel", noteUserScroll, { passive: true });
+    messagesContainer?.addEventListener("touchstart", noteUserScroll, { passive: true });
+    messagesContainer?.addEventListener("pointerdown", noteUserScroll);
     const resize = new ResizeObserver(follow);
-    if (messagesContainer) resize.observe(messagesContainer);
+    if (messagesContent) resize.observe(messagesContent);
     lastScrollTop = messagesContainer?.scrollTop ?? 0;
     onCleanup(() => {
       resize.disconnect();
       messagesContainer?.removeEventListener("load", follow, true);
       messagesContainer?.removeEventListener("loadedmetadata", follow, true);
+      messagesContainer?.removeEventListener("wheel", noteUserScroll);
+      messagesContainer?.removeEventListener("touchstart", noteUserScroll);
+      messagesContainer?.removeEventListener("pointerdown", noteUserScroll);
     });
   });
 
@@ -1289,8 +1345,49 @@ export function AIChatMessages(props: Props) {
     >
       {}
       {}
-      <div class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4">
-        <Show when={props.messages.length === 0 && !props.isGenerating}>
+      <Show when={showLoadingOlder()}>
+        <div class="pointer-events-none sticky top-2 z-20 flex h-0 justify-center">
+          <span class="mt-1 flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-10/95 px-2.5 py-1 font-medium text-neutral-500 text-size-extra-small shadow-xs backdrop-blur">
+            <Icon class="h-3 w-3 animate-spin" name="spinner" />
+            Loading earlier messages…
+          </span>
+        </div>
+      </Show>
+      <div
+        ref={messagesContent}
+        class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4"
+      >
+        <Show when={props.messages.length === 0 && showLoading()}>
+          <div class="flex flex-1 flex-col items-center justify-center gap-2 text-neutral-400">
+            <Icon class="h-5 w-5 animate-spin" name="spinner" />
+            <span class="text-size-small">Loading messages…</span>
+          </div>
+        </Show>
+        <Show when={props.error && props.messages.length === 0}>
+          <div class="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+            <p class="font-medium text-neutral-800 text-size-medium">
+              Couldn't load messages
+            </p>
+            <p class="max-w-md text-neutral-500 text-size-small">{props.error}</p>
+            <Show when={props.onRetry}>
+              <button
+                type="button"
+                class="mt-1 rounded-lg bg-primary-600 px-3 py-1.5 font-medium text-size-small text-white transition-colors hover:bg-primary-700"
+                onClick={() => props.onRetry?.()}
+              >
+                Try again
+              </button>
+            </Show>
+          </div>
+        </Show>
+        <Show
+          when={
+            props.messages.length === 0 &&
+            !props.isGenerating &&
+            !props.loading &&
+            !props.error
+          }
+        >
           <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
             <div class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-500/10">
               <Show
@@ -1316,7 +1413,10 @@ export function AIChatMessages(props: Props) {
         <For each={props.messages}>
           {(message) => (
             <Show when={isMessageShown(message)}>
-              <div class="animate-message-slide-in">
+              <div
+                class="message-row"
+                classList={{ "animate-message-slide-in": message.seq === undefined }}
+              >
                 <Show when={message.role === "system"}>
                   <div class="my-2 text-center text-neutral-500 text-size-small">
                     {message.content}

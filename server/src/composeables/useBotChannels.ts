@@ -23,6 +23,15 @@ export function useBotChannels() {
   const { data } = useQuery<ChatSession[]>({
     queryKey: createMemo(() => ["chat-channels", currentSpaceId()]),
     queryFn: async () => await api.chatSessions.list(currentSpaceId() as string),
+    initialData: async () => {
+      const spaceId = currentSpaceId();
+      return spaceId ? api.chatSessions.getCached(spaceId) : undefined;
+    },
+    subscribe: (callback) => {
+      const spaceId = currentSpaceId();
+      if (!spaceId) return () => {};
+      return api.chatSessions.subscribeCached(spaceId, callback);
+    },
     enabled: createMemo(() => !!currentSpaceId()),
   });
   return data;

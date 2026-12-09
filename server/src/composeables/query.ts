@@ -224,10 +224,6 @@ export function useQuery<TData = unknown>(
       return await fetchEntry(entry, true).catch(() => undefined);
     };
 
-    entry.observers.add(currentObserver);
-    entry.fetchers.add(currentFetcher);
-    currentObserver();
-
     if (!hadCachedData && options.initialData) {
       void options
         .initialData()
@@ -238,6 +234,10 @@ export function useQuery<TData = unknown>(
         })
         .catch(() => undefined);
     }
+
+    entry.observers.add(currentObserver);
+    entry.fetchers.add(currentFetcher);
+    currentObserver();
 
     if (options.subscribe) {
       let shared = entry.subscription;

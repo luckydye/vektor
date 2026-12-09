@@ -13,17 +13,17 @@ import { api } from "#api/client.ts";
 import shortcuts from "#assets/shortcuts.json";
 import { islandQueryClient } from "#composeables/islandQueryClient.ts";
 import { QueryClientContext } from "#composeables/query.ts";
-import { usePopoverSheets } from "#composeables/usePopoverSheets.ts";
-import { useDrawerReveal } from "#composeables/useSwipeDrawer.ts";
-import { LocaleContext } from "#composeables/useTranslation.ts";
 import {
   DocumentContextContext,
   provideDocumentContext,
 } from "#composeables/useDocument.ts";
+import { usePopoverSheets } from "#composeables/usePopoverSheets.ts";
 import { SsrUrlContext } from "#composeables/useRoute.ts";
 import { ActiveSpaceIdContext, useSpace } from "#composeables/useSpace.ts";
+import { useDrawerReveal } from "#composeables/useSwipeDrawer.ts";
 import { useSync } from "#composeables/useSync.ts";
 import { useToast } from "#composeables/useToast.ts";
+import { LocaleContext } from "#composeables/useTranslation.ts";
 import { extensions } from "#extensions/manager.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { Actions } from "#utils/actions.js";
@@ -31,13 +31,13 @@ import { history } from "#utils/history.ts";
 import { hasSeenOrganizationTour, markOrganizationTourSeen } from "#utils/onboarding.ts";
 import { parseSidebarWidth } from "#utils/sidebarState.ts";
 import { CommandPalatte } from "./CommandPalatte.tsx";
+import { DialogHost } from "./DialogHost.tsx";
 import { DockedWindowLayout } from "./DockedWindowLayout.tsx";
 import { DocumentOrganizationTour } from "./DocumentOrganizationTour.tsx";
 import { ExtensionPanels } from "./ExtensionPanels.tsx";
 import { MobileLocationRecorder } from "./MobileLocationRecorder.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { ToastContainer } from "./ToastContainer.tsx";
-import { DialogHost } from "./DialogHost.tsx";
 import { BotChannelView } from "./views/BotChannelView.tsx";
 import { DocumentPageView } from "./views/DocumentPageView.tsx";
 import { ExtensionRouteView } from "./views/ExtensionRouteView.tsx";
@@ -54,7 +54,7 @@ interface Props {
   initialSpace?: InitialSpace;
   initialDocument?: Record<string, unknown>;
   initialSidebarWidth?: number;
-  replicaScope?: string;
+  cacheScope?: string;
   lang: string;
 }
 
@@ -90,7 +90,7 @@ function NewDocumentRoute() {
 
 export function SpaceApp(props: Props) {
   if (!isServer) {
-    api.setReplicaScope(props.replicaScope);
+    api.setCacheScope(props.cacheScope);
   }
 
   const routerBase = props.initialSpace?.slug ? `/${props.initialSpace.slug}/` : "/";
@@ -240,7 +240,7 @@ export function SpaceApp(props: Props) {
         }}
       >
         <div
-          class="main-content relative h-full min-h-screen bg-neutral-10 max-md:pt-[env(safe-area-inset-top)] transition-[transform,filter] md:transition-none"
+          class="main-content relative h-full min-h-screen bg-neutral-10 transition-[transform,filter] max-md:pt-[env(safe-area-inset-top)] md:transition-none"
           style={{
             transform:
               drawerReveal.progress() === 0

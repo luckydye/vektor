@@ -3,25 +3,25 @@ import { isServer } from "solid-js/web";
 import { api, type InstanceUser } from "#api/client.ts";
 import { islandQueryClient } from "#composeables/islandQueryClient.ts";
 import { QueryClientContext } from "#composeables/query.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
+import { useInstanceUsers } from "#composeables/useInstanceUsers.ts";
+import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
+import { usePopoverSheets } from "#composeables/usePopoverSheets.ts";
+import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
+import { useToast } from "#composeables/useToast.ts";
 import {
   LocaleContext,
   useLocale,
   useTranslation,
 } from "#composeables/useTranslation.ts";
-import { useInstanceUsers } from "#composeables/useInstanceUsers.ts";
-import { confirmDialog } from "#composeables/useDialogs.ts";
-import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
-import { usePopoverSheets } from "#composeables/usePopoverSheets.ts";
-import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
-import { useToast } from "#composeables/useToast.ts";
 import { formatAbsoluteDate } from "#utils/dateFormat.ts";
 import { MIN_SIDEBAR_WIDTH } from "#utils/sidebarState.ts";
 import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
+import { DialogHost } from "./DialogHost.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { type OverviewSpace, SpacesOverview } from "./SpacesOverview.tsx";
 import { ToastContainer } from "./ToastContainer.tsx";
-import { DialogHost } from "./DialogHost.tsx";
 import { UserProfile } from "./UserProfile.tsx";
 import { UsersOverview } from "./UsersOverview.tsx";
 
@@ -34,7 +34,7 @@ interface RailTab {
 }
 
 interface Props {
-  replicaScope?: string;
+  cacheScope?: string;
   lang: string;
   initialTab?: SpacesTab;
 }
@@ -296,7 +296,7 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
 
 export function SpacesApp(props: Props) {
   if (!isServer) {
-    api.setReplicaScope(props.replicaScope);
+    api.setCacheScope(props.cacheScope);
   }
 
   return (
