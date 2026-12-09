@@ -12,9 +12,9 @@ export function tokenStatus(token: {
 }
 
 export function tokenStatusClass(status: AccessTokenStatus): string {
-  if (status === "Revoked") return "bg-red-500/10 text-red-600";
-  if (status === "Expired") return "bg-yellow-500/10 text-yellow-700";
-  return "bg-green-500/10 text-green-700";
+  if (status === "Revoked") return "bg-danger-soft text-danger-text";
+  if (status === "Expired") return "bg-warning-soft text-warning-text";
+  return "bg-success-soft text-success-text";
 }
 
 export function tokenRole(token: {
@@ -33,7 +33,7 @@ export function roleLabel(role: string, lang: string): string {
 }
 
 export function roleBadgeClass(role: string): string {
-  if (role === "owner") return "bg-purple-500/15 text-purple-700";
-  if (role === "editor") return "bg-green-500/15 text-green-700";
-  return "bg-neutral-500/15 text-neutral-700";
+  if (role === "owner") return "bg-accent-soft text-accent-text";
+  if (role === "editor") return "bg-success-soft text-success-text";
+  return "bg-surface-sunken text-ink-muted";
 }

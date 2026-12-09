@@ -456,7 +456,7 @@ export function DocumentSharePopover(props: Props) {
           value={selectProps.value}
           aria-label={selectProps.ariaLabel}
           onChange={(e) => selectProps.onChange(e.currentTarget.value)}
-          class="absolute inset-0 cursor-pointer appearance-none rounded-control bg-transparent pr-6 pl-1.5 font-medium text-ink text-ui-sm transition-colors hover:bg-surface0 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1"
+          class="absolute inset-0 cursor-pointer appearance-none rounded-control bg-transparent pr-6 pl-1.5 font-medium text-ink text-ui-sm transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
         >
           <For each={selectProps.options}>
             {(option) => <option value={option.value}>{option.label}</option>}
@@ -480,13 +480,13 @@ export function DocumentSharePopover(props: Props) {
   };
 
   const RowDivider = () => (
-    <span aria-hidden="true" class="h-4 w-px flex-none bg-surface0" />
+    <span aria-hidden="true" class="h-4 w-px flex-none bg-line" />
   );
 
   const GroupLabel = (labelProps: { label: string }) => (
     <div class="mt-4xs mb-6xs flex items-center gap-4xs">
       <span class="flex-none text-ink-subtle text-ui-sm">{labelProps.label}</span>
-      <span aria-hidden="true" class="h-px flex-1 bg-surface0" />
+      <span aria-hidden="true" class="h-px flex-1 bg-line" />
     </div>
   );
 
@@ -521,7 +521,7 @@ export function DocumentSharePopover(props: Props) {
         <Show
           when={rowProps.entry.userId}
           fallback={
-            <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-surface0 text-ink-subtle">
+            <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-surface-sunken text-ink-subtle">
               <Icon class="h-3.5 w-3.5" name="users-group" />
             </span>
           }

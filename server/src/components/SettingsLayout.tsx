@@ -96,7 +96,7 @@ export function SettingsLayout(props: Props) {
         fallback={
           <>
             <div class="mt-3">
-              <div class="flex h-9 w-full items-center gap-1 overflow-hidden rounded-lg border border-neutral-100 px-1">
+              <div class="flex h-9 w-full items-center gap-1 overflow-hidden rounded-control border border-line px-1">
                 <For each={props.tabs}>
                   {(tab) => (
                     <div class="inline-flex h-7 items-center px-4">
@@ -125,7 +125,7 @@ export function SettingsLayout(props: Props) {
         >
           <div
             ref={stickyEl}
-            class={`sticky top-0 z-10 pt-3 ${props.stickyClass ?? "bg-neutral-10"}`}
+            class={`sticky top-0 z-10 pt-3 ${props.stickyClass ?? "bg-surface-elevated"}`}
           >
             <TabsList class="w-full">
               <For each={props.tabs}>

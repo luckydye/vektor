@@ -832,7 +832,7 @@ export function AIChatMessages(props: Props) {
     return (
       <button
         type="button"
-        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface0"
+        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
         onClick={() => open(seq)}
       >
         <Icon class="h-3.5 w-3.5 text-ink-subtle" name="comment" />
@@ -867,7 +867,7 @@ export function AIChatMessages(props: Props) {
                 event.preventDefault();
                 open(document);
               }}
-              class="flex min-w-0 max-w-full items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface0"
+              class="flex min-w-0 max-w-full items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
             >
               <Icon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" name="document" />
               <span class="min-w-0 truncate font-medium text-accent-text">

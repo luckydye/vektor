@@ -178,7 +178,7 @@ export function TableOfContents(props: Props) {
         </p>
         <button
           type="button"
-          class="cursor-pointer rounded-md bg-neutral-50 px-2 py-1 font-medium text-neutral-700 text-size-small transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2"
+          class="cursor-pointer rounded-control bg-surface-sunken px-2 py-1 font-medium text-ink-muted text-ui-sm transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
           onClick={props.onHide}
         >
           Hide

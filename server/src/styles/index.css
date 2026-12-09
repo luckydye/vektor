@@ -239,6 +239,14 @@ a-shortcut:not(:defined) {
   display: none;
 }
 
+/* Atrium's tabs draw a hard-coded blue focus ring that does not belong to the
+   design system; selection is already shown by the filled tab pill. */
+a-tabs,
+a-tabs-list,
+a-tabs-tab {
+  --color-blue-500: transparent;
+}
+
 @media (pointer: coarse) {
   a-shortcut {
     display: none;

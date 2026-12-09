@@ -406,7 +406,7 @@ export function DatabaseView(props: Props) {
           {(document) => (
             <a
               href={spacePath(currentSpace()?.slug, `/doc/${document().slug}`)}
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-subtle opacity-0 transition-all hover:bg-surface0 hover:text-ink-muted group-hover:opacity-100"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-subtle opacity-0 transition-all hover:bg-surface-sunken hover:text-ink-muted group-hover:opacity-100"
               title="Open document"
             >
               <Icon class="h-3.5 w-3.5" name="chevron-right-small" />
@@ -642,7 +642,7 @@ export function DatabaseView(props: Props) {
                         {(cellWidth) => (
                           <td class="px-3 py-2.5">
                             <div
-                              class="h-2.5 rounded-full bg-surface0"
+                              class="h-2.5 rounded-full bg-surface-sunken"
                               style={{ width: `${cellWidth * 100}%` }}
                             />
                           </td>

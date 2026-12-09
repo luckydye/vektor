@@ -108,6 +108,18 @@ export function DocumentActivityFeed(props: Props) {
     return isGroupExpanded(group.id) ? entries : entries.slice(0, 3);
   }
 
+  function entryTime(entry?: AuditLog): string {
+    if (!entry) return "";
+    try {
+      return new Date(normalizeTimestamp(entry.createdAt as string)).toLocaleTimeString(
+        lang,
+        { hour: "numeric", minute: "2-digit" },
+      );
+    } catch {
+      return "";
+    }
+  }
+
   const activityGroups = createMemo(() =>
     groupActivityEntries(
       props.entries,
@@ -117,18 +129,18 @@ export function DocumentActivityFeed(props: Props) {
   );
 
   return (
-    <div class="@container space-y-4">
+    <div class="@container">
       <For each={activityGroups()}>
         {(group) => (
-          <>
+          <div>
             <Show when={group.showBucket}>
-              <div class="px-1 font-medium text-neutral-500 text-size-small">
+              <div class="sticky top-0 z-10 bg-surface px-1 pt-3 pb-1.5 font-medium text-ink-subtle text-ui-xs uppercase tracking-[0.08em]">
                 {group.bucketLabel}
               </div>
             </Show>
 
-            <article class="rounded-lg border border-neutral-100 bg-neutral-10 px-3 py-3">
-              <div class="flex items-start gap-3">
+            <article class="border-line border-b px-1 py-3">
+              <div class="flex items-start gap-2.5">
                 <vektor-avatar
                   size="small"
                   attr:user-id={group.actor.userId ?? undefined}
@@ -137,73 +149,64 @@ export function DocumentActivityFeed(props: Props) {
                 />
 
                 <div class="min-w-0 flex-1">
-                  <div class="flex min-w-0 items-center gap-2">
-                    <div class="flex min-w-0 flex-1 items-baseline gap-1 text-size-small leading-small">
-                      <span class="truncate font-semibold text-neutral-900">
-                        {activityActorName(group.actor, props.getUserName)}
-                      </span>
-                      <Show when={group.actor.via}>
-                        {(via) => (
-                          <span class="shrink-0 text-neutral-500">
-                            {t("via {app}").replace("{app}", via())}
-                          </span>
-                        )}
-                      </Show>
-                      <span class="shrink-0 text-neutral-700">
-                        {getGroupAction(group.items, lang)}
-                      </span>
+                  <div class="flex min-w-0 items-baseline gap-1.5">
+                    <span class="truncate font-semibold text-ink text-ui-sm">
+                      {activityActorName(group.actor, props.getUserName)}
+                    </span>
+                    <span class="shrink-0 text-ink-subtle text-ui-sm">
+                      {getGroupAction(group.items, lang)}
+                    </span>
+                    <Show when={group.actor.via}>
+                      {(via) => (
+                        <span class="shrink-0 text-ink-subtle text-ui-sm">
+                          {t("via {app}").replace("{app}", via())}
+                        </span>
+                      )}
+                    </Show>
+                    <div class="ml-auto flex shrink-0 items-center gap-1">
+                      <time class="text-ink-disabled text-ui-xs tabular-nums">
+                        {entryTime(group.items[0])}
+                      </time>
+                      {props.headerActions?.(group.items)}
                     </div>
-                    {props.headerActions?.(group.items)}
                   </div>
 
-                  <div class="mt-2.5 space-y-2">
+                  <div class="mt-1.5 space-y-1">
                     <For each={getDocumentEntries(group)}>
                       {(entry) => (
-                        <div class="flex min-w-0 items-center gap-3">
+                        <div class="flex min-w-0 items-center gap-2">
                           <Icon
-                            class="h-4 w-4 shrink-0 text-neutral-400"
+                            class="h-3.5 w-3.5 shrink-0 text-ink-disabled"
                             name={getDocumentActivityIcon(entry)}
                           />
-                          <div class="min-w-0 flex-1 truncate font-medium text-neutral-600 text-size-small">
+                          <span class="min-w-0 flex-1 truncate text-ink-muted text-ui-sm">
                             {getEntryChangeLabel(entry, lang) ??
                               getAuditEventLabel(entry.event, lang)}
-                          </div>
+                          </span>
 
                           <Show when={hasDocumentDelta(entry)}>
-                            <div class="flex max-w-[55%] shrink-0 items-center gap-1.5 rounded-md bg-neutral-50 px-2 py-0.5 text-neutral-500 text-size-small">
-                              <Show
-                                when={entry.details?.previousValue}
-                                fallback={<span class="text-neutral-400">—</span>}
+                            <span class="flex min-w-0 shrink-0 items-center gap-1 text-ui-xs">
+                              <span
+                                class="max-w-[9ch] truncate text-ink-subtle"
+                                title={entry.details?.previousValue}
                               >
-                                <span
-                                  class="min-w-0 max-w-[16ch] truncate"
-                                  title={entry.details?.previousValue}
-                                >
-                                  {entry.details?.previousValue}
-                                </span>
-                              </Show>
-                              <span class="font-mono text-neutral-400 text-size-extra-small">
-                                →
+                                {entry.details?.previousValue || "—"}
                               </span>
+                              <span class="text-ink-disabled">→</span>
                               <Show
                                 when={entry.event === "property_delete"}
                                 fallback={
-                                  <Show
-                                    when={entry.details?.newValue}
-                                    fallback={<span class="text-neutral-400">—</span>}
+                                  <span
+                                    class="max-w-[11ch] truncate font-medium text-ink"
+                                    title={entry.details?.newValue}
                                   >
-                                    <span
-                                      class="min-w-0 max-w-[16ch] truncate text-neutral-700"
-                                      title={entry.details?.newValue}
-                                    >
-                                      {entry.details?.newValue}
-                                    </span>
-                                  </Show>
+                                    {entry.details?.newValue || "—"}
+                                  </span>
                                 }
                               >
-                                <span class="shrink-0 text-red-500">{t("removed")}</span>
+                                <span class="shrink-0 text-danger">{t("removed")}</span>
                               </Show>
-                            </div>
+                            </span>
                           </Show>
 
                           {props.entryActions?.(entry)}
@@ -214,12 +217,12 @@ export function DocumentActivityFeed(props: Props) {
                     <Show when={getHiddenDocumentEntryCount(group.items) > 0}>
                       <button
                         type="button"
-                        class="flex items-center gap-3 font-medium button-link button-link-muted text-ui-sm"
+                        class="button-link button-link-muted gap-2 text-ui-sm"
                         onClick={() => toggleGroup(group.id)}
                       >
                         <Icon
                           class={cn(
-                            "h-4 w-4 shrink-0 text-neutral-400 transition-transform",
+                            "h-3.5 w-3.5 shrink-0 transition-transform",
                             isGroupExpanded(group.id) && "rotate-45",
                           )}
                           name="add"
@@ -238,7 +241,7 @@ export function DocumentActivityFeed(props: Props) {
                 </div>
               </div>
             </article>
-          </>
+          </div>
         )}
       </For>
     </div>

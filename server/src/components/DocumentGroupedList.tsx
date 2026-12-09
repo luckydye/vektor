@@ -230,11 +230,11 @@ export function DocumentGroupedList(props: Props) {
 
   const selectionBar = () => (
     <Show when={selectedIds().size > 0}>
-      <span class="px-2 text-neutral-500 text-size-small tabular-nums">
+      <span class="px-2 text-ink-subtle text-ui-sm tabular-nums">
         {selectedIds().size} {t("selected")}
       </span>
       {props.batchActions?.(selectedIds(), deselectAll)}
-      <span class="mx-0.5 h-6 w-px bg-neutral-200" />
+      <span class="mx-0.5 h-6 w-px bg-surface-active" />
       <IconButton
         class="h-8 w-8"
         icon="cancel"
@@ -257,10 +257,10 @@ export function DocumentGroupedList(props: Props) {
             <button
               slot="trigger"
               type="button"
-              class="flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-size-small transition-colors focus:outline-none focus:ring-1 focus:ring-primary-300"
+              class="flex items-center gap-1.5 rounded-control border bg-surface px-2.5 py-1.5 text-ui-sm transition-colors focus:outline-none focus:ring-1 focus:ring-primary-300"
               classList={{
-                "border-primary-300 text-primary-700": !!dateRangeLabel(),
-                "border-neutral-200 text-neutral-700": !dateRangeLabel(),
+                "border-accent-line text-accent-text": !!dateRangeLabel(),
+                "border-line text-ink-muted": !dateRangeLabel(),
               }}
             >
               <Icon class="h-3.5 w-3.5" name="date" />
@@ -279,14 +279,14 @@ export function DocumentGroupedList(props: Props) {
                     event.stopPropagation();
                     clearDateRange();
                   }}
-                  class="ml-0.5 text-primary-400 hover:text-primary-700"
+                  class="ml-0.5 text-accent-text hover:text-accent-text"
                 >
                   <Icon class="h-3 w-3" name="cancel" />
                 </span>
               </Show>
             </button>
             <a-popover placements="bottom-start">
-              <div class="mt-1 rounded-lg border border-neutral-100 bg-background p-3 shadow-lg">
+              <div class="mt-1 w-72 rounded-panel border border-line bg-surface p-2 shadow-e3">
                 <a-calendar
                   mode="range"
                   week-start="1"
@@ -297,10 +297,13 @@ export function DocumentGroupedList(props: Props) {
                   }
                   on:change={onCalendarChange}
                   style={{
-                    "--calendar-selected-bg": "var(--color-primary-500)",
-                    "--calendar-selected-color": "white",
-                    "--calendar-range-bg": "var(--color-primary-100)",
-                    "--calendar-hover-bg": "var(--color-neutral-100)",
+                    "--calendar-bg": "var(--color-surface)",
+                    "--calendar-focus-outline": "var(--color-accent)",
+                    "--calendar-highlight-bg": "var(--color-accent-soft)",
+                    "--calendar-selected-bg": "var(--color-accent)",
+                    "--calendar-selected-color": "var(--color-ink-on-accent)",
+                    "--calendar-range-bg": "var(--color-accent-soft)",
+                    "--calendar-hover-bg": "var(--color-surface-hover)",
                   }}
                 />
               </div>
@@ -317,7 +320,7 @@ export function DocumentGroupedList(props: Props) {
       <Show when={floatingSelection()}>
         <BottomBanner>
           {}
-          <div class="pointer-events-auto flex items-center gap-1 whitespace-nowrap rounded-lg border border-neutral-200 bg-background/95 p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] backdrop-blur-sm">
+          <div class="pointer-events-auto flex items-center gap-1 whitespace-nowrap rounded-card border border-line bg-surface/95 p-1.5 shadow-[0_10px_28px_rgba(15,23,42,0.14)] backdrop-blur-sm">
             {selectionBar()}
           </div>
         </BottomBanner>
@@ -326,7 +329,7 @@ export function DocumentGroupedList(props: Props) {
       <Show
         when={filtered().length > 0}
         fallback={
-          <div class="py-12 text-center text-neutral-400 text-size-small">
+          <div class="py-12 text-center text-ink-subtle text-ui-sm">
             {props.items.length === 0
               ? (props.emptyText ?? t("No documents"))
               : t("No documents in the selected date range")}
@@ -347,17 +350,17 @@ export function DocumentGroupedList(props: Props) {
                             class="mb-2 flex w-full items-center gap-2 text-left"
                             onClick={() => toggleCollapse(group.id)}
                           >
-                            <Icon class="h-3.5 w-3.5 text-neutral-400" name="activity" />
-                            <span class="font-semibold text-neutral-700 text-size-small">
+                            <Icon class="h-3.5 w-3.5 text-ink-subtle" name="activity" />
+                            <span class="font-semibold text-ink-muted text-ui-sm">
                               {group.label}
                             </span>
-                            <span class="rounded-full bg-neutral-100 px-1.5 py-0.5 font-medium text-neutral-500 text-size-extra-small tabular-nums">
+                            <span class="rounded-full bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-subtle text-ui-xs tabular-nums">
                               {group.count}
                             </span>
                             <div class="flex-1" />
                             <Icon
                               class={cn(
-                                "h-4 w-4 text-neutral-400 transition-transform",
+                                "h-4 w-4 text-ink-subtle transition-transform",
                                 collapsed().has(group.id) && "-rotate-90",
                               )}
                               name="chevron-down"
@@ -373,7 +376,7 @@ export function DocumentGroupedList(props: Props) {
                           <Show when={group.previews.length > 0}>
                             {}
                             <FilePreviews
-                              class="mb-4 rounded-lg border border-neutral-100 bg-background px-[2.375rem] py-4"
+                              class="mb-4 rounded-card border border-line bg-surface px-[2.375rem] py-4"
                               items={group.previews}
                               selectedIds={selectedIds()}
                               onToggleSelect={toggleSelect}
@@ -388,7 +391,7 @@ export function DocumentGroupedList(props: Props) {
 
                           <Show when={group.docs.length > 0}>
                             {}
-                            <div class="overflow-hidden rounded-lg border border-neutral-100 bg-background">
+                            <div class="max-h-[55vh] overflow-y-auto overscroll-contain rounded-card border border-line bg-surface">
                               <For each={group.docs}>
                                 {(doc, idx) => (
                                   <page-target
@@ -396,10 +399,10 @@ export function DocumentGroupedList(props: Props) {
                                     attr:data-document-type={doc.type ?? undefined}
                                     attr:data-space-id={doc.spaceId ?? currentSpace()?.id}
                                     attr:data-document-url={docSpacePath(doc)}
-                                    class="group/row relative flex items-center hover:bg-neutral-50 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-primary-500 has-[a:focus-visible]:ring-inset [&[data-dragging]]:opacity-50"
+                                    class="group/row relative flex items-center hover:bg-surface-hover has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-accent has-[a:focus-visible]:ring-inset [&[data-dragging]]:opacity-50"
                                     classList={{
-                                      "border-neutral-100 border-t": idx() !== 0,
-                                      "bg-primary-50 hover:bg-primary-50":
+                                      "border-line border-t": idx() !== 0,
+                                      "bg-surface-selected hover:bg-surface-selected":
                                         selectedIds().has(doc.id),
                                     }}
                                   >
@@ -418,7 +421,7 @@ export function DocumentGroupedList(props: Props) {
                                           checked={selectedIds().has(doc.id)}
                                           onClick={(event) => toggleSelect(doc.id, event)}
                                           tabindex={-1}
-                                          class="h-3.5 w-3.5 cursor-pointer accent-primary-500 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+                                          class="h-3.5 w-3.5 cursor-pointer accent-accent opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
                                           classList={{
                                             "!opacity-100": selectedIds().has(doc.id),
                                           }}
@@ -432,7 +435,7 @@ export function DocumentGroupedList(props: Props) {
                                       rel={
                                         doc.fileUrl ? "noopener noreferrer" : undefined
                                       }
-                                      class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 focus-visible:outline-none"
+                                      class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 focus-visible:outline-none"
                                       onKeyDown={(event) => {
                                         if (event.key === "Enter") {
                                           if (props.selectable === false) return;
@@ -450,16 +453,16 @@ export function DocumentGroupedList(props: Props) {
                                       }}
                                     >
                                       <Icon
-                                        class="h-4 w-4 shrink-0 text-neutral-300"
+                                        class="h-4 w-4 shrink-0 text-ink-disabled"
                                         name={documentTypeIcon(doc.type)}
                                       />
 
                                       <div class="min-w-0 flex-1">
-                                        <p class="truncate font-medium text-neutral-800 text-size-medium">
+                                        <p class="truncate font-medium text-ink text-ui-lg">
                                           {docTitle(doc)}
                                         </p>
                                         {}
-                                        <p class="truncate text-neutral-400 text-size-extra-small capitalize">
+                                        <p class="truncate text-ink-subtle text-ui-xs capitalize">
                                           {doc.type || t("Document")}
                                         </p>
                                         <Show when={doc.snippet}>
@@ -473,12 +476,12 @@ export function DocumentGroupedList(props: Props) {
                                       </div>
 
                                       <Show when={docCategoryName(doc)}>
-                                        <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 font-medium text-neutral-600 text-size-extra-small">
+                                        <span class="shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 font-medium text-ink-muted text-ui-xs">
                                           {docCategoryName(doc)}
                                         </span>
                                       </Show>
 
-                                      <span class="w-20 shrink-0 text-right text-neutral-400 text-size-extra-small tabular-nums">
+                                      <span class="w-20 shrink-0 text-right text-ink-subtle text-ui-xs tabular-nums">
                                         {formatDate(doc.updatedAt, lang)}
                                       </span>
                                     </a>

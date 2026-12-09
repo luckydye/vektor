@@ -535,7 +535,7 @@ export function DocumentPageView(props: Props) {
   const documentToolbar = (transparent = false): JSX.Element => (
     <div
       class={cn(
-        "@container page-spacing sticky top-0 z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-2",
+        "@container page-spacing sticky top-0 z-30 isolate flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-2",
         !transparent &&
           "border-line border-b bg-surface-elevated/92 backdrop-blur-sm md:border-b-0 md:bg-transparent md:backdrop-blur-none",
       )}
@@ -545,7 +545,7 @@ export function DocumentPageView(props: Props) {
       <Show when={!transparent}>
         <span
           aria-hidden="true"
-          class="pointer-events-none absolute inset-y-0 left-1/2 hidden w-screen -translate-x-1/2 border-line border-b bg-surface-elevated/92 backdrop-blur-sm md:block"
+          class="pointer-events-none absolute inset-y-0 left-1/2 -z-10 hidden w-screen -translate-x-1/2 border-line border-b bg-surface-elevated/92 backdrop-blur-sm md:block"
         />
       </Show>
       <div class="flex min-w-0 flex-1 items-center gap-3">

@@ -1148,22 +1148,22 @@ export function SpaceMembers() {
 
         <Show when={!isLoading() && !loadingUsers()}>
           <div class="overflow-x-auto rounded-t-md border border-line">
-            <table class="min-w-full text-ui-lg">
+            <table class="w-full table-fixed text-ui-lg">
               <thead class="bg-surface-sunken">
                 <tr>
-                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
+                  <th class="w-[32%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Member
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
+                  <th class="w-[9%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Type
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
+                  <th class="w-[27%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Access
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
+                  <th class="w-[14%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Role
                   </th>
-                  <th class="px-4 py-2.5 text-right font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
+                  <th class="w-[18%] px-4 py-2.5 text-right font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Details
                   </th>
                 </tr>
@@ -1200,12 +1200,15 @@ export function SpaceMembers() {
                                 />
                               )}
                             </Show>
-                            <div>
-                              <div class="font-medium text-ink">
+                            <div class="min-w-0">
+                              <div
+                                class="truncate font-medium text-ink"
+                                title={getMemberName(member.primaryPermission)}
+                              >
                                 {getMemberName(member.primaryPermission)}
                               </div>
                               <Show when={getMemberEmail(member.primaryPermission)}>
-                                <div class="text-ink-subtle text-ui-sm">
+                                <div class="truncate text-ink-subtle text-ui-sm">
                                   {getMemberEmail(member.primaryPermission)}
                                 </div>
                               </Show>
@@ -1238,10 +1241,10 @@ export function SpaceMembers() {
                           {getMemberType(member.primaryPermission)}
                         </td>
                         <td class="px-4 py-2.5">
-                          <div class="whitespace-nowrap font-medium text-ink">
+                          <div class="truncate font-medium text-ink">
                             {getAccessSummary(member)}
                           </div>
-                          <div class="text-ink-subtle text-ui-sm">
+                          <div class="truncate text-ink-subtle text-ui-sm" title={getAccessDetail(member)}>
                             {getAccessDetail(member)}
                           </div>
                         </td>
@@ -1277,7 +1280,7 @@ export function SpaceMembers() {
                                   open={!member.spaceGrant}
                                   class="group border-line border-t"
                                 >
-                                  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-surface0/50 py-2 pr-4 pl-6 text-ui-sm hover:bg-surface0 sm:pl-10">
+                                  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-surface-sunken/50 py-2 pr-4 pl-6 text-ui-sm hover:bg-surface-hover sm:pl-10">
                                     <span class="flex items-center gap-2 font-medium text-ink-muted">
                                       <span
                                         aria-hidden="true"
@@ -1309,7 +1312,7 @@ export function SpaceMembers() {
                                             : "Revoke all"}
                                         </button>
                                       </Show>
-                                      <span class="rounded-full bg-surface0 px-2 py-0.5 text-ink-muted group-hover:bg-background">
+                                      <span class="rounded-full bg-surface-sunken px-2 py-0.5 text-ink-muted group-hover:bg-background">
                                         {getScopedGrants(member).length} grant
                                         {getScopedGrants(member).length === 1 ? "" : "s"}
                                       </span>
@@ -1340,8 +1343,8 @@ export function SpaceMembers() {
                             kind="credential"
                           />
                           <div>
-                            <div class="flex items-center gap-2">
-                              <span class="font-medium text-ink">
+                            <div class="flex min-w-0 items-center gap-2">
+                              <span class="min-w-0 truncate font-medium text-ink">
                                 {token.name}
                               </span>
                               {}
@@ -1368,7 +1371,7 @@ export function SpaceMembers() {
                         Token
                       </td>
                       <td class="px-4 py-2.5">
-                        <div class="whitespace-nowrap font-medium text-ink">
+                        <div class="truncate font-medium text-ink">
                           <For each={token.resources}>
                             {(resource) => <span>{tokenResourceLabel(resource)}</span>}
                           </For>
@@ -1376,7 +1379,7 @@ export function SpaceMembers() {
                             <span class="text-ink-subtle italic">No access</span>
                           </Show>
                         </div>
-                        <div class="text-ink-subtle text-ui-sm">
+                        <div class="truncate text-ink-subtle text-ui-sm" title={tokenIssuerLabel(token)}>
                           {tokenIssuerLabel(token)}
                         </div>
                       </td>

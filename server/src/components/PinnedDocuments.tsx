@@ -128,7 +128,7 @@ export function PinnedDocuments() {
     <category-target
       attr:data-category-id={PINNED_CATEGORY_ID}
       attr:data-space-id={currentSpace()?.id}
-      class="flex flex-none flex-col gap-0.5 rounded-md px-2 not-has-[page-target]:-mt-3xs [&[data-drag-over]]:outline-primary-500"
+      class="flex flex-none flex-col gap-0.5 rounded-md px-2 not-has-[page-target]:-mt-3xs [&[data-drag-over]]:outline-accent"
       classList={{
         "outline-2 -outline-offset-2 outline-neutral-400 outline-dashed":
           !!draggedDocument() && (pinnedDocuments().length > 0 || showEmptyTarget()),

@@ -292,7 +292,7 @@ export function RevisionsSidebar(props: Props) {
 
         <Show when={!isRepository()}>
           <Show when={auditError()}>
-            <div class="mx-4 mt-4 rounded-sm border border-red-200 bg-red-50 p-3 text-red-700 text-size-medium">
+            <div class="mx-4 mt-4 rounded-sm border border-danger-line bg-danger-soft p-3 text-danger-text text-ui-lg">
               {auditError()}
             </div>
           </Show>
@@ -305,10 +305,10 @@ export function RevisionsSidebar(props: Props) {
               <div class="flex flex-1 items-center justify-center">
                 <div class="text-center">
                   <Icon
-                    class="mx-auto mb-2 h-8 w-8 animate-spin text-neutral-400"
+                    class="mx-auto mb-2 h-8 w-8 animate-spin text-ink-subtle"
                     name="refresh"
                   />
-                  <p class="text-neutral-600 text-size-medium">Loading history...</p>
+                  <p class="text-ink-muted text-ui-lg">Loading history...</p>
                 </div>
               </div>
             }
@@ -319,11 +319,11 @@ export function RevisionsSidebar(props: Props) {
                 <div class="flex flex-1 items-center justify-center">
                   <div class="px-4 text-center">
                     <Icon
-                      class="mx-auto mb-3 h-12 w-12 text-neutral-300"
+                      class="mx-auto mb-3 h-12 w-12 text-ink-disabled"
                       name="activity"
                     />
-                    <p class="font-medium text-neutral-600">No activity yet</p>
-                    <p class="mt-1 text-neutral-500 text-size-medium">
+                    <p class="font-medium text-ink-muted">No activity yet</p>
+                    <p class="mt-1 text-ink-subtle text-ui-lg">
                       Activity will appear here as you work
                     </p>
                   </div>
@@ -366,7 +366,7 @@ export function RevisionsSidebar(props: Props) {
                                       exitPopover(e);
                                       void viewRevision(primary.revisionId);
                                     }}
-                                    class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                                    class="menu-item"
                                   >
                                     <Icon class="h-4 w-4 flex-none" name="eye" />
                                     View Revision
@@ -377,7 +377,7 @@ export function RevisionsSidebar(props: Props) {
                                       exitPopover(e);
                                       void showRevisionDiff(primary.revisionId);
                                     }}
-                                    class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                                    class="menu-item"
                                   >
                                     <Icon class="h-4 w-4 flex-none" name="paste" />
                                     Show Diff
@@ -388,7 +388,7 @@ export function RevisionsSidebar(props: Props) {
                                       exitPopover(e);
                                       copyRevisionLink(primary.revisionId);
                                     }}
-                                    class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                                    class="menu-item"
                                   >
                                     <Icon class="h-4 w-4 flex-none" name="copy" />
                                     Copy Link
@@ -400,7 +400,7 @@ export function RevisionsSidebar(props: Props) {
                                         exitPopover(e);
                                         void publishRevisionAction(primary.revisionId);
                                       }}
-                                      class={`flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16 disabled:cursor-not-allowed disabled:opacity-50`}
+                                      class={`menu-item disabled:cursor-not-allowed`}
                                       disabled={isPublishing()}
                                     >
                                       <Icon class="h-4 w-4 flex-none" name="publish" />
@@ -416,7 +416,7 @@ export function RevisionsSidebar(props: Props) {
                     }}
                     entryActions={(entry) => (
                       <Show when={isPublishedEntry(entry)}>
-                        <span class="shrink-0 self-center rounded-sm border border-blue-200 bg-blue-50 px-1.5 py-px font-medium text-blue-600 text-size-extra-small uppercase tracking-wide">
+                        <span class="shrink-0 self-center rounded-sm border border-accent-line bg-accent-soft px-1.5 py-px font-medium text-accent-text text-ui-xs uppercase tracking-wide">
                           Published
                         </span>
                       </Show>

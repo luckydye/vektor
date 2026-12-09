@@ -126,14 +126,14 @@ export function SpaceActivityFeed(props: Props) {
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-4">
       <div class="flex items-center justify-between">
-        <h2 class="text-neutral-500 text-size-medium">
+        <h2 class="text-ink-subtle text-ui-lg">
           {t("Space Activity")}
         </h2>
         <Show when={props.viewAllHref}>
           {(href) => (
             <a
               href={href()}
-              class="group inline-flex shrink-0 items-center gap-1.5 text-neutral-400 text-size-medium transition-colors hover:text-neutral-700"
+              class="group inline-flex shrink-0 items-center gap-1.5 text-ink-subtle text-ui-lg transition-colors hover:text-ink-muted"
             >
               {t("View all")}
               <span class="transition-transform group-hover:translate-x-0.5">→</span>
@@ -143,7 +143,7 @@ export function SpaceActivityFeed(props: Props) {
       </div>
 
       <Show when={error()}>
-        <div class="rounded-sm border border-red-200 bg-red-50 p-4 text-red-600">
+        <div class="rounded-sm border border-danger-line bg-danger-soft p-4 text-danger-text">
           {error()}
         </div>
       </Show>
@@ -160,7 +160,7 @@ export function SpaceActivityFeed(props: Props) {
                   />
                 </Show>
 
-                <div class="divide-y divide-neutral-100 overflow-hidden rounded-lg border border-neutral-100 bg-neutral-10">
+                <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
                   <div class="px-3 py-2">
                     <div class="grid min-w-0 @md:grid-cols-[minmax(0,1fr)_minmax(10rem,42%)_auto] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2">
                       <div class="flex min-w-0 items-center gap-3">
@@ -177,14 +177,14 @@ export function SpaceActivityFeed(props: Props) {
 
                       <div class="@md:col-auto col-start-1 @md:row-auto row-start-2 flex min-w-0 items-center gap-3">
                         <Icon
-                          class="h-7 w-7 shrink-0 rounded-md bg-skeleton p-1.5 text-neutral-500"
+                          class="h-7 w-7 shrink-0 rounded-control bg-skeleton p-1.5 text-ink-subtle"
                           name="document"
                         />
                         <div class="h-4 w-32 rounded-sm bg-skeleton" />
                       </div>
 
                       <Icon
-                        class="@md:col-auto col-start-2 @md:row-auto row-span-2 h-5 w-5 shrink-0 text-neutral-400"
+                        class="@md:col-auto col-start-2 @md:row-auto row-span-2 h-5 w-5 shrink-0 text-ink-subtle"
                         name="chevron-right-thin"
                       />
                     </div>
@@ -197,7 +197,7 @@ export function SpaceActivityFeed(props: Props) {
       </Show>
 
       <Show when={!error() && !isLoading() && activities().length === 0}>
-        <div class="py-8 text-center text-neutral-400">{t("No recent activity")}</div>
+        <div class="py-8 text-center text-ink-subtle">{t("No recent activity")}</div>
       </Show>
 
       <Show when={!error() && !isLoading() && activities().length > 0}>
@@ -206,19 +206,19 @@ export function SpaceActivityFeed(props: Props) {
             {(group) => (
               <>
                 <Show when={group.showBucket}>
-                  <div class="px-1 font-medium text-neutral-300 text-size-small">
+                  <div class="px-1 font-medium text-ink-subtle text-ui-sm">
                     {group.bucketLabel}
                   </div>
                 </Show>
 
-                <div class="divide-y divide-neutral-100 overflow-hidden rounded-lg border border-neutral-100 bg-neutral-10">
+                <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
                   <For each={getCompactActivityBatches(group.items, lang)}>
                     {(batch) => (
                       <a
                         href={
                           batch.isPermission ? undefined : getDocumentHref(batch.docId)
                         }
-                        class="block px-3 py-2 transition-colors hover:bg-neutral-50"
+                        class="block px-3 py-2 transition-colors hover:bg-surface-hover"
                       >
                         <div class="grid min-w-0 @md:grid-cols-[minmax(0,1fr)_minmax(10rem,42%)_auto] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2">
                           <div class="flex min-w-0 items-center gap-3">
@@ -230,22 +230,22 @@ export function SpaceActivityFeed(props: Props) {
                             />
 
                             <div class="min-w-0">
-                              <div class="flex min-w-0 items-baseline gap-1 text-size-medium leading-medium">
-                                <span class="font-semibold text-neutral-900">
+                              <div class="flex min-w-0 items-baseline gap-1 text-ui-lg leading-medium">
+                                <span class="font-semibold text-ink">
                                   {activityActorName(group.actor, getUserName)}
                                 </span>
                                 <Show when={group.actor.via}>
                                   {(via) => (
-                                    <span class="shrink-0 text-neutral-500">
+                                    <span class="shrink-0 text-ink-subtle">
                                       {t("via {app}").replace("{app}", via())}
                                     </span>
                                   )}
                                 </Show>
-                                <span class="shrink-0 text-neutral-700">
+                                <span class="shrink-0 text-ink-muted">
                                   {batch.action}
                                 </span>
                               </div>
-                              <div class="font-medium text-neutral-500 text-size-small">
+                              <div class="font-medium text-ink-subtle text-ui-sm">
                                 {getBatchSummary(batch, lang)}
                               </div>
                             </div>
@@ -253,10 +253,10 @@ export function SpaceActivityFeed(props: Props) {
 
                           <div class="@md:col-auto col-start-1 @md:row-auto row-start-2 flex min-w-0 items-center gap-3">
                             <Icon
-                              class="h-7 w-7 shrink-0 rounded-md bg-neutral-100 p-1.5 text-neutral-500"
+                              class="h-7 w-7 shrink-0 rounded-control bg-surface-sunken p-1.5 text-ink-subtle"
                               name={batch.isPermission ? "users" : "document"}
                             />
-                            <div class="min-w-0 truncate text-neutral-700 text-size-medium">
+                            <div class="min-w-0 truncate text-ink-muted text-ui-lg">
                               {batch.isPermission
                                 ? t("Members")
                                 : getDocumentName(batch.docId)}
@@ -265,7 +265,7 @@ export function SpaceActivityFeed(props: Props) {
 
                           <Icon
                             class={cn(
-                              "@md:col-auto col-start-2 @md:row-auto row-span-2 h-5 w-5 shrink-0 text-neutral-400",
+                              "@md:col-auto col-start-2 @md:row-auto row-span-2 h-5 w-5 shrink-0 text-ink-subtle",
                               batch.isPermission && "invisible",
                             )}
                             name="chevron-right-thin"
