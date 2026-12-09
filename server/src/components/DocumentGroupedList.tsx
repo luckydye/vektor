@@ -421,7 +421,7 @@ export function DocumentGroupedList(props: Props) {
                                           checked={selectedIds().has(doc.id)}
                                           onClick={(event) => toggleSelect(doc.id, event)}
                                           tabindex={-1}
-                                          class="h-3.5 w-3.5 cursor-pointer accent-accent opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+                                          class="h-3.5 w-3.5 cursor-pointer accent-accent opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 max-md:opacity-100"
                                           classList={{
                                             "!opacity-100": selectedIds().has(doc.id),
                                           }}
@@ -476,7 +476,7 @@ export function DocumentGroupedList(props: Props) {
                                       </div>
 
                                       <Show when={docCategoryName(doc)}>
-                                        <span class="shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 font-medium text-ink-muted text-ui-xs">
+                                        <span class="max-md:hidden shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 font-medium text-ink-muted text-ui-xs">
                                           {docCategoryName(doc)}
                                         </span>
                                       </Show>
@@ -489,7 +489,7 @@ export function DocumentGroupedList(props: Props) {
                                     {/* biome-ignore lint/a11y/noStaticElementInteractions: the wrapper only stops the row's click from reaching the link; the actions are the controls. */}
                                     {/* biome-ignore lint/a11y/useKeyWithClickEvents: nothing is activated here, so there is no keyboard equivalent to add. */}
                                     <div
-                                      class="flex shrink-0 items-center gap-1 pr-3 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+                                      class="flex shrink-0 items-center gap-1 pr-3 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 max-md:hidden"
                                       onClick={(event) => event.stopPropagation()}
                                     >
                                       {props.rowActions?.(doc)}

@@ -49,6 +49,11 @@ export function SettingsLayout(props: Props) {
 
   function showTab(index: number) {
     tabsEl?.selectTabByIndex(index, false);
+    requestAnimationFrame(() => {
+      tabsEl
+        ?.querySelector("a-tabs-tab[selected]")
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
     if (index !== selectedIndex()) {
       const direction = index > selectedIndex() ? "next" : "previous";
       scrollToPanelStart();

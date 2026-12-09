@@ -46,13 +46,11 @@ function SpacesRail(props: {
 }) {
   return (
     <div
-      class="sidebar sticky top-0 flex h-screen flex-none p-2"
-      style={{
-        width: `${MIN_SIDEBAR_WIDTH}px`,
-      }}
+      class="sidebar sticky top-0 flex h-screen w-(--rail-width) flex-none p-2 max-md:h-auto max-md:w-full max-md:flex-row max-md:items-center max-md:p-1.5"
+      style={{ "--rail-width": `${MIN_SIDEBAR_WIDTH}px` }}
     >
-      <div class="sidebar-panel relative flex h-full w-full flex-col items-center overflow-hidden rounded-panel border border-line bg-surface shadow-e2">
-        <div class="mt-4xs flex aspect-square w-[2.375rem] flex-none items-center justify-center">
+      <div class="sidebar-panel relative flex h-full w-full flex-col items-center overflow-hidden rounded-panel border border-line bg-surface shadow-e2 max-md:h-12 max-md:flex-row max-md:gap-1 max-md:rounded-control max-md:px-2">
+        <div class="mt-4xs flex aspect-square w-[2.375rem] flex-none items-center justify-center max-md:mt-0">
           <img
             src="/favicon_dark.png"
             alt="Vektor"
@@ -67,7 +65,7 @@ function SpacesRail(props: {
 
         {}
         <Show when={props.tabs.length > 1}>
-          <nav class="mt-4xs flex flex-none flex-col items-center gap-5xs">
+          <nav class="mt-4xs flex flex-none flex-col items-center gap-5xs max-md:mt-0 max-md:flex-row">
             <For each={props.tabs}>
               {(tab) => (
                 <button
@@ -91,7 +89,7 @@ function SpacesRail(props: {
 
         <div class="flex-1" />
 
-        <div class="relative flex flex-none items-center py-3">
+        <div class="relative flex flex-none items-center py-3 max-md:py-0 max-md:pl-1">
           <UserProfile />
         </div>
       </div>
@@ -273,7 +271,7 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
   );
 
   return (
-    <div class="flex min-h-screen md:h-dvh">
+    <div class="flex min-h-screen md:h-dvh max-md:flex-col">
       <SpacesRail tabs={tabs()} activeTab={resolvedTab()} onSelect={selectTab} />
       <Show when={resolvedTab() === "users"} fallback={<SpacesOverviewContainer />}>
         <UsersOverviewContainer

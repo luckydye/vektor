@@ -1148,7 +1148,7 @@ export function SpaceMembers() {
 
         <Show when={!isLoading() && !loadingUsers()}>
           <div class="overflow-x-auto rounded-t-md border border-line">
-            <table class="w-full table-fixed text-ui-lg">
+            <table class="w-full table-fixed text-ui-lg max-md:min-w-[38rem]">
               <thead class="bg-surface-sunken">
                 <tr>
                   <th class="w-[32%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">

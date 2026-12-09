@@ -35,7 +35,7 @@ export function UsersOverview(props: Props) {
             !props.loading && !props.error && !props.hasPrevPage && !props.hasNextPage
           }
         >
-          <span class="text-neutral-500 text-size-small">
+          <span class="text-ink-subtle text-ui-sm">
             {props.users.length === 1
               ? t("1 user")
               : t("{count} users").replace("{count}", String(props.users.length))}
@@ -44,45 +44,45 @@ export function UsersOverview(props: Props) {
       </div>
 
       <Show when={props.error}>
-        <div class="rounded-md border border-red-200 bg-red-50 p-4">
-          <p class="text-red-600 text-size-medium">{props.error}</p>
+        <div class="rounded-control border border-red-200 bg-red-50 p-4">
+          <p class="text-red-600 text-ui-lg">{props.error}</p>
         </div>
       </Show>
 
       <Show when={props.loading}>
         <div class="space-y-3xs">
           <For each={[0, 1, 2, 3, 4]}>
-            {() => <div class="h-11 animate-pulse rounded-md bg-skeleton" />}
+            {() => <div class="h-11 animate-pulse rounded-control bg-skeleton" />}
           </For>
         </div>
       </Show>
 
       <Show when={!props.loading && !props.error && props.users.length === 0}>
-        <div class="rounded-lg border border-neutral-400/25 border-dashed p-l text-center">
-          <p class="text-neutral-600">{t("No accounts have signed in yet.")}</p>
+        <div class="rounded-card border border-line-strong border-dashed p-l text-center">
+          <p class="text-ink-muted">{t("No accounts have signed in yet.")}</p>
         </div>
       </Show>
 
       <Show when={!props.loading && props.users.length > 0}>
-        <div class="overflow-x-auto rounded-md border border-neutral-100">
-          <table class="min-w-full text-size-medium">
-            <thead class="bg-neutral-50">
+        <div class="overflow-x-auto rounded-control border border-line">
+          <table class="w-full table-fixed text-ui-lg max-md:min-w-[34rem]">
+            <thead class="bg-surface-sunken">
               <tr>
-                <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                <th class="w-[45%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                   {t("User")}
                 </th>
-                <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                <th class="w-[37%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                   {t("Groups")}
                 </th>
-                <th class="px-4 py-2.5 text-right font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                <th class="w-[18%] px-4 py-2.5 text-right font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                   {t("Joined")}
                 </th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-neutral-100">
+            <tbody class="divide-y divide-line">
               <For each={props.users}>
                 {(user) => (
-                  <tr class="hover:bg-neutral-50">
+                  <tr class="hover:bg-surface-sunken">
                     <td class="px-4 py-2.5">
                       <div class="flex items-center gap-3">
                         <vektor-avatar
@@ -91,10 +91,10 @@ export function UsersOverview(props: Props) {
                           prop:user={user}
                         />
                         <div class="min-w-0">
-                          <div class="truncate font-medium text-neutral-900">
+                          <div class="truncate font-medium text-ink">
                             {user.name}
                           </div>
-                          <div class="truncate text-neutral-500 text-size-small">
+                          <div class="truncate text-ink-subtle text-ui-sm">
                             {user.email}
                           </div>
                         </div>
@@ -103,12 +103,12 @@ export function UsersOverview(props: Props) {
                     <td class="px-4 py-2.5">
                       <Show
                         when={user.groups.length > 0}
-                        fallback={<span class="text-neutral-400">—</span>}
+                        fallback={<span class="text-ink-subtle">—</span>}
                       >
                         <div class="flex flex-wrap gap-5xs">
                           <For each={user.groups}>
                             {(group) => (
-                              <span class="rounded-sm bg-neutral-100 px-4xs py-6xs text-neutral-700 text-size-small">
+                              <span class="rounded-sm bg-surface-sunken px-4xs py-6xs text-ink-muted text-ui-sm">
                                 {group}
                               </span>
                             )}
@@ -116,7 +116,7 @@ export function UsersOverview(props: Props) {
                         </div>
                       </Show>
                     </td>
-                    <td class="whitespace-nowrap px-4 py-2.5 text-right text-neutral-600">
+                    <td class="whitespace-nowrap px-4 py-2.5 text-right text-ink-muted">
                       {user.joined}
                     </td>
                   </tr>
