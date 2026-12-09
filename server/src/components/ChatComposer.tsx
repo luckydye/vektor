@@ -9,7 +9,7 @@ import type {
   ComposerSendDetail,
   HearthComposer,
   MentionSources,
-} from "./hearth-composer/src/index.js";
+} from "./composer/index.js";
 
 /**
  * Vektor's wrapper around the `hearth-composer` custom element.
@@ -186,7 +186,7 @@ export function ChatComposer(props: Props) {
     void (async () => {
       // The component extends HTMLElement at module scope, so it must only be
       // imported in the browser; `onMount` does not run during SSR.
-      const { defineHearthComposer } = await import("./hearth-composer/src/index.js");
+      const { defineHearthComposer } = await import("./composer/index.js");
       if (disposed) return;
       defineHearthComposer();
 

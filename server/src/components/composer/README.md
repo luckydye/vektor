@@ -1,4 +1,4 @@
-# `@hearth/composer`
+# Composer
 
 A rich, chat-ready message composer built as a dependency-free custom element.
 It renders in shadow DOM, ships its own styles, and exposes CSS custom properties
@@ -30,11 +30,15 @@ and `part`s so a host app can theme it without forking it.
 
 ## Use it
 
-```html
-<script type="module">
-  import '@hearth/composer'; // registers <hearth-composer>
-</script>
+The sources live in `components/composer/`; Vektor imports them through
+`ChatComposer.tsx`, which lazily registers the element in the browser.
 
+```js
+import { HearthComposer, defineHearthComposer } from "#components/composer/index.js";
+defineHearthComposer(); // or customElements.define('my-composer', HearthComposer)
+```
+
+```html
 <hearth-composer
   mode="bot"
   placeholder="Ask Hearth anything…"
@@ -42,28 +46,9 @@ and `part`s so a host app can theme it without forking it.
 ></hearth-composer>
 ```
 
-Importing the package entry point registers the element. To control
-registration yourself:
-
-```js
-import { HearthComposer, defineHearthComposer } from '@hearth/composer';
-defineHearthComposer(); // or customElements.define('my-composer', HearthComposer)
-```
-
-The package entry is `dist/hearth-composer.js`; source and type declarations
-live in `composer/src/`.
-
-To build and pack the library:
-
-```sh
-cd composer
-bun run build
-bun pm pack
-```
-
-`prepack` runs the build automatically, so `bun pm pack` is enough after the
-first build. The packed archive includes `package.json`, `LICENSE`, the
-README, `dist/`, and `src/`.
+Importing the entry point from the browser registers the element. It must not
+be imported during SSR, because the class extends `HTMLElement` at module
+scope.
 
 ### Mention sources and uploads
 
@@ -99,7 +84,7 @@ attachment.
 To render sent messages with the same inline references:
 
 ```js
-import { renderMarkdown } from '@hearth/composer';
+import { renderMarkdown } from "#components/composer/index.js";
 
 const files = Object.fromEntries(message.attachments.map((file) => [file.id, file]));
 messageEl.innerHTML = renderMarkdown(message.markdown, { files });
