@@ -120,6 +120,7 @@ export interface HearthComposerEventMap {
   'composer-queue-change': CustomEvent<ComposerQueueChangeDetail>;
   'composer-draft-change': CustomEvent<ComposerDraftChangeDetail>;
   'composer-attachment-error': CustomEvent<ComposerAttachmentErrorDetail>;
+  'composer-dictate': CustomEvent<Record<string, never>>;
 }
 
 export class HearthComposer extends HTMLElement {
@@ -133,6 +134,8 @@ export class HearthComposer extends HTMLElement {
   submitOnEnter: boolean;
   submitKey: 'enter' | 'mod+enter';
   allowAttachments: boolean;
+  allowDictation: boolean;
+  dictationState: 'idle' | 'starting' | 'recording' | 'transcribing';
   persistKey: string;
   placeholder: string;
   readonlyText: string;
@@ -161,6 +164,7 @@ export class HearthComposer extends HTMLElement {
   stop(): boolean;
 
   addFiles(files: FileList | File[], options?: { range?: Range | null }): void;
+  insertText(text: string): void;
   restoreDraft(draft: ComposerDraftInput, options?: { focus?: boolean }): void;
   setContent(content: ComposerDraftInput, options?: { focus?: boolean }): void;
 

@@ -179,6 +179,7 @@ export class HearthComposer extends HTMLElement {
     'submit-on-enter',
     'submit-key',
     'allow-attachments',
+    'allow-dictation',
   ];
 
   constructor() {
@@ -213,6 +214,7 @@ export class HearthComposer extends HTMLElement {
 
         <div class="footer" part="footer">
           <button class="attach" type="button" data-action="attach" aria-label="Attach files" title="Attach files">${icon('paperclip')}</button>
+          <button class="dictate" type="button" data-action="dictate" aria-label="Dictate" title="Dictate" hidden>${icon('mic')}</button>
           <div class="status" part="status" aria-live="polite" hidden>
             <span class="status-icon"></span>
             <span class="status-text"></span>
@@ -250,6 +252,7 @@ export class HearthComposer extends HTMLElement {
       send: wrap.querySelector('.send'),
       stop: wrap.querySelector('.stop'),
       attach: wrap.querySelector('[data-action="attach"]'),
+      dictate: wrap.querySelector('[data-action="dictate"]'),
       file: wrap.querySelector('.file-input'),
       attachments: wrap.querySelector('.attachments'),
       dropVeil: wrap.querySelector('.drop-veil'),
@@ -282,6 +285,8 @@ export class HearthComposer extends HTMLElement {
     this.lastTraySignature = null;
     this.lastStatusMarkup = '';
     this.sendIconName = null;
+    this.dictationStateValue = 'idle';
+    this.dictationStartedAt = 0;
     this.flushTimer = null;
     this.tickTimer = null;
     this.createdUrls = new Set();
@@ -308,6 +313,7 @@ export class HearthComposer extends HTMLElement {
     this.updatePlaceholder();
     this.syncReadonly();
     this.syncGenerating();
+    this.syncDictation();
     this.updateSendState();
     this.renderStatus();
 
@@ -327,7 +333,9 @@ export class HearthComposer extends HTMLElement {
     if (!this.tickTimer) {
       this.tickTimer = setInterval(() => {
         const status = this.displayStatus();
-        if (['thinking', 'tool', 'writing'].includes(status?.kind)) this.renderStatus();
+        if (['thinking', 'tool', 'writing', 'dictation'].includes(status?.kind)) {
+          this.renderStatus();
+        }
       }, 1000);
     }
 
@@ -372,6 +380,8 @@ export class HearthComposer extends HTMLElement {
       this.syncSubmitKey();
     } else if (name === 'allow-attachments') {
       this.syncAttachments();
+    } else if (name === 'allow-dictation') {
+      this.syncDictation();
     } else if (name === 'mode') {
       this.maybeMentions();
     }
@@ -462,6 +472,51 @@ export class HearthComposer extends HTMLElement {
       this.refs.dropVeil.hidden = true;
       this.refs.file.value = '';
     }
+  }
+
+  get allowDictation() {
+    const value = this.getAttribute('allow-dictation');
+    return value !== null && !['false', '0', 'off'].includes(value.toLowerCase());
+  }
+
+  set allowDictation(value) {
+    if (value) this.setAttribute('allow-dictation', 'true');
+    else this.removeAttribute('allow-dictation');
+  }
+
+  syncDictation() {
+    this.refs.dictate.hidden = !this.allowDictation;
+    this.updateDictationUI();
+  }
+
+  get dictationState() {
+    return this.dictationStateValue;
+  }
+
+  set dictationState(value) {
+    const next = ['starting', 'recording', 'transcribing'].includes(value) ? value : 'idle';
+    if (next === this.dictationStateValue) return;
+    this.dictationStateValue = next;
+    if (next === 'starting' || next === 'recording') {
+      this.dictationStartedAt ||= Date.now();
+    } else {
+      this.dictationStartedAt = 0;
+    }
+    this.updateDictationUI();
+    this.renderStatus();
+  }
+
+  updateDictationUI() {
+    const recording = this.dictationStateValue === 'recording';
+    const transcribing = this.dictationStateValue === 'transcribing';
+    this.refs.dictate.classList.toggle(
+      'is-recording',
+      recording || this.dictationStateValue === 'starting',
+    );
+    this.refs.dictate.classList.toggle('is-transcribing', transcribing);
+    const label = recording ? 'Stop dictation' : 'Dictate';
+    this.refs.dictate.setAttribute('aria-label', label);
+    this.refs.dictate.title = label;
   }
 
   get accept() {
@@ -610,6 +665,26 @@ export class HearthComposer extends HTMLElement {
   clear() {
     this.clearContent();
     this.focus();
+  }
+
+  insertText(text) {
+    const value = String(text ?? '');
+    if (this.readonly || !value) return;
+
+    const range = this.attachmentRange();
+    this.editor.focus({ preventScroll: true });
+    if (range) {
+      const selection = this.selection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    } else {
+      this.focus();
+    }
+
+    document.execCommand('insertText', false, value);
+    this.handleInput();
+    this.rememberCaret();
+    this.maybeMentions();
   }
 
   clearQueue() {
@@ -927,6 +1002,14 @@ export class HearthComposer extends HTMLElement {
     });
     this.refs.attach.addEventListener('click', () => {
       if (this.allowAttachments) this.refs.file.click();
+    });
+
+    this.refs.dictate.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      this.rememberCaret();
+    });
+    this.refs.dictate.addEventListener('click', () => {
+      if (this.allowDictation && !this.readonly) this.emit('composer-dictate', {});
     });
 
     this.refs.composer.addEventListener('mousedown', (event) => {
@@ -1639,6 +1722,20 @@ export class HearthComposer extends HTMLElement {
   /* ----------------------------------------------------------------- status */
 
   displayStatus() {
+    if (this.dictationStateValue === 'starting') {
+      return { kind: 'dictation', text: 'Starting microphone' };
+    }
+    if (this.dictationStateValue === 'recording') {
+      return {
+        kind: 'dictation',
+        text: 'Listening',
+        startedAt: this.dictationStartedAt || Date.now(),
+      };
+    }
+    if (this.dictationStateValue === 'transcribing') {
+      return { kind: 'transcribing', text: 'Transcribing' };
+    }
+
     const uploading = this.attachments.filter((attachment) => attachment.status === 'uploading');
     if (uploading.length) {
       const progress = Math.round(
@@ -1678,9 +1775,12 @@ export class HearthComposer extends HTMLElement {
 
     const kind = status.kind ?? 'custom';
     const busy = ['thinking', 'tool', 'writing'].includes(kind);
+    const timed = busy || kind === 'dictation';
 
     let glyph = icon('spark');
     if (kind === 'uploading') glyph = icon('upload');
+    if (kind === 'dictation') glyph = icon('mic');
+    if (kind === 'transcribing') glyph = '<span class="spinner"></span>';
     if (busy) glyph = '<span class="spinner"></span>';
 
     const ellipsis =
@@ -1699,7 +1799,7 @@ export class HearthComposer extends HTMLElement {
 
     if (kind === 'uploading') {
       this.refs.statusTime.textContent = `${Math.round(status.progress ?? 0)}%`;
-    } else if (busy && status.startedAt) {
+    } else if (timed && status.startedAt) {
       this.refs.statusTime.textContent = formatElapsed(Date.now() - status.startedAt);
     } else {
       this.refs.statusTime.textContent = '';

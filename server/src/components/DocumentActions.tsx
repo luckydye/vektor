@@ -11,6 +11,7 @@ import {
 import { canEdit } from "#acl/permissions.ts";
 import { api } from "#api/client.ts";
 import { useQueryClient } from "#composeables/query.ts";
+import { confirmDialog, promptDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { useDocument, useDocumentContext } from "#composeables/useDocument.ts";
 import { setCancelCount, setEditing, useEditor } from "#composeables/useEditor.ts";
@@ -38,7 +39,6 @@ import { Icon } from "./Icon.tsx";
 import { saveDocumentTitle } from "./TitleEditor.tsx";
 import { WorkflowEditorOverlay } from "./WorkflowEditorOverlay.tsx";
 import { WorkflowRunButton } from "./WorkflowRunButton.tsx";
-import { confirmDialog, promptDialog } from "#composeables/useDialogs.ts";
 
 function runContextMenuAction(e: Event, name: string) {
   Actions.run(name);

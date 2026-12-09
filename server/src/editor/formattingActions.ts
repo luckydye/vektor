@@ -1,8 +1,8 @@
 import type { Editor } from "@tiptap/core";
+import { promptDialog } from "#composeables/useDialogs.ts";
 import { Actions } from "#utils/actions.ts";
 import { createTranslator } from "#utils/lang.ts";
 import { canIndent, canOutdent, indentEditor, outdentEditor } from "./indent.ts";
-import { promptDialog } from "#composeables/useDialogs.ts";
 
 export function registerFormattingActions(getEditor: () => Editor, lang: string) {
   const t = createTranslator(lang);

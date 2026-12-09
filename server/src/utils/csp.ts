@@ -1,6 +1,7 @@
 export const APP_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://platform.twitter.com",
+  // `blob:` is what `AudioWorklet.addModule` uses for the inline dictation worklet.
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://platform.twitter.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "connect-src 'self' https: wss: ws:",

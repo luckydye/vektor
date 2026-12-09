@@ -8,6 +8,7 @@ import type { BlobStore } from "#files/storage.ts";
 import type { Capabilities } from "#jobs/runtime/capabilities.ts";
 import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import type { EmailMessage } from "#notifications/email.ts";
+import type { Transcriber } from "#transcribe/types.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
 interface GlobalDatabase {
@@ -111,6 +112,7 @@ export interface Platform {
   jobCache: JobCacheStore;
   imageTransformer: ImageTransformer;
   embedder: Embedder;
+  transcriber: Transcriber;
   jobVm: JobVm;
   docSerializer: DocSerializer;
   passwordHasher: PasswordHasher;

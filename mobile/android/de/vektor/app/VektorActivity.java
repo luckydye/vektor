@@ -10,6 +10,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -40,6 +42,7 @@ public final class VektorActivity extends NativeActivity {
 
     private static final int REQUEST_LOCATION = 1001;
     private static final int REQUEST_BACKGROUND_LOCATION = 1002;
+    private static final int REQUEST_MICROPHONE = 1003;
 
     private static VektorActivity instance;
 
@@ -49,6 +52,8 @@ public final class VektorActivity extends NativeActivity {
     private final ArrayDeque<String> pendingLocations = new ArrayDeque<>();
     private final Set<Integer> locationWatches = new HashSet<>();
     private final Set<Integer> locationGets = new HashSet<>();
+    /** A page waiting for the microphone answer; kept across the system dialog. */
+    private PermissionRequest pendingMicrophoneRequest;
     private boolean locationHighAccuracy;
     private boolean locationBackground;
     private boolean backgroundPermissionAsked;
@@ -120,6 +125,14 @@ public final class VektorActivity extends NativeActivity {
                 @Override
                 public void onPageFinished(WebView view, String url) {
                     view.evaluateJavascript(script, null);
+                }
+            });
+            // Dictation asks for the microphone through the WebView; the page never sees the
+            // system dialog, so answer it here and hand the grant back to the page.
+            view.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public void onPermissionRequest(PermissionRequest request) {
+                    runOnUiThread(() -> answerMicrophoneRequest(request));
                 }
             });
             // The panel has the keyboard focus, so Back arrives here: it goes back in the page's
@@ -265,6 +278,33 @@ public final class VektorActivity extends NativeActivity {
         pendingLocations.clear();
     }
 
+    /** Grants or denies a page's audio capture request, asking the user once if needed. */
+    private void answerMicrophoneRequest(PermissionRequest request) {
+        boolean wantsAudio = false;
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) wantsAudio = true;
+        }
+        if (!wantsAudio) {
+            request.deny();
+            return;
+        }
+        if (granted(Manifest.permission.RECORD_AUDIO)) {
+            request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            return;
+        }
+        if (pendingMicrophoneRequest != null) pendingMicrophoneRequest.deny();
+        pendingMicrophoneRequest = request;
+        requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST_MICROPHONE);
+    }
+
+    private void settleMicrophoneRequest(boolean granted) {
+        PermissionRequest request = pendingMicrophoneRequest;
+        pendingMicrophoneRequest = null;
+        if (request == null) return;
+        if (granted) request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        else request.deny();
+    }
+
     private boolean granted(String permission) {
         return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
@@ -322,6 +362,8 @@ public final class VektorActivity extends NativeActivity {
                 return;
             }
             updateLocation();
+        } else if (requestCode == REQUEST_MICROPHONE) {
+            settleMicrophoneRequest(granted(Manifest.permission.RECORD_AUDIO));
         } else if (requestCode == REQUEST_BACKGROUND_LOCATION) {
             if (!granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
                 locationBackground = false;

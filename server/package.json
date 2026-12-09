@@ -69,6 +69,7 @@
     "#realtime/*": "./src/realtime/*",
     "#runners/*": "./src/runners/*",
     "#search/*": "./src/search/*",
+    "#transcribe/*": "./src/transcribe/*",
     "#series/*": "./src/series/*",
     "#events/*": "./src/events/*",
     "#files/*": "./src/files/*",

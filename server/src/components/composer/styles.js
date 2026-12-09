@@ -725,6 +725,41 @@ button:focus-visible {
   height: 15px;
 }
 
+.dictate {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hc-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.dictate:hover {
+  background: color-mix(in srgb, var(--hc-text) 6%, transparent);
+  color: var(--hc-text);
+}
+
+.dictate .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.dictate.is-recording {
+  color: var(--hc-danger);
+  background: color-mix(in srgb, var(--hc-danger) 10%, transparent);
+  animation: dictate-pulse 1.4s ease-in-out infinite;
+}
+
+.dictate.is-transcribing {
+  color: var(--hc-accent);
+}
+
 .status {
   display: flex;
   align-items: center;
@@ -1105,6 +1140,16 @@ button:focus-visible {
   }
 }
 
+@keyframes dictate-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--hc-danger) 28%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--hc-danger) 0%, transparent);
+  }
+}
+
 @media (max-width: 560px) {
   .attachment {
     width: 100%;
@@ -1131,12 +1176,14 @@ button:focus-visible {
     font-size: 16px;
   }
 
-  .attach {
+  .attach,
+  .dictate {
     width: 40px;
     height: 40px;
   }
 
-  .attach .icon {
+  .attach .icon,
+  .dictate .icon {
     width: 18px;
     height: 18px;
   }
@@ -1152,7 +1199,8 @@ button:focus-visible {
     height: 19px;
   }
 
-  .attach:hover {
+  .attach:hover,
+  .dictate:hover {
     background: transparent;
   }
 
