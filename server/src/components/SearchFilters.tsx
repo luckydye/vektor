@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { api, type PropertyFilter } from "#api/client.ts";
 import { useQuery } from "#composeables/query.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
@@ -21,10 +21,10 @@ interface Props {
 }
 
 const CHIP =
-  "inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border px-3xs font-medium text-size-small transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1";
+  "inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-control border px-2 font-medium text-ui-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1";
 const CHIP_IDLE =
-  "cursor-pointer border-neutral-200 bg-neutral-10 text-neutral-600 hover:border-neutral-300 hover:bg-primary-10";
-const CHIP_ACTIVE = "border-primary-200 bg-primary-50 text-primary-700";
+  "cursor-pointer border-line bg-surface text-ink-muted hover:border-line-strong hover:bg-surface-hover hover:text-ink";
+const CHIP_ACTIVE = "border-accent-line bg-accent-soft text-accent-text";
 const CHIP_REMOVE =
   "-mr-1 flex-none rounded-full p-0.5 opacity-60 transition-opacity hover:opacity-100";
 
@@ -143,7 +143,7 @@ export function SearchFilters(props: Props) {
           type="button"
           slot="trigger"
           class={`${CHIP} cursor-pointer ${
-            activeDateRange() ? `${CHIP_ACTIVE} hover:bg-primary-100` : CHIP_IDLE
+            activeDateRange() ? `${CHIP_ACTIVE} hover:bg-accent-softer` : CHIP_IDLE
           }`}
         >
           <Icon class="h-3.5 w-3.5 flex-none opacity-60" name="date" />
@@ -174,17 +174,17 @@ export function SearchFilters(props: Props) {
 
         <a-popover class="group" placements="bottom-start">
           <div class="w-max opacity-0 transition-opacity duration-100 group-[[enabled]]:opacity-100">
-            <div class="origin-top-left scale-95 overflow-hidden rounded-lg border border-neutral-100 bg-background p-3 shadow-large transition-all duration-150 group-[[enabled]]:scale-100">
+            <div class="origin-top-left scale-95 overflow-hidden rounded-panel border border-line bg-surface p-3 shadow-e3 transition-all duration-150 group-[[enabled]]:scale-100">
               <a-calendar
                 mode="range"
                 week-start="1"
                 attr:value={activeDateFilter() ?? undefined}
                 on:change={onCalendarChange}
                 style={{
-                  "--calendar-selected-bg": "var(--color-primary-500)",
+                  "--calendar-selected-bg": "var(--color-accent)",
                   "--calendar-selected-color": "white",
-                  "--calendar-range-bg": "var(--color-primary-100)",
-                  "--calendar-hover-bg": "var(--color-neutral-100)",
+                  "--calendar-range-bg": "var(--color-accent-soft)",
+                  "--calendar-hover-bg": "var(--color-surface-hover)",
                 }}
               />
             </div>
@@ -200,7 +200,7 @@ export function SearchFilters(props: Props) {
             onClick={() => toggleFilter(DOCUMENT_TYPE_FILTER_KEY, tv)}
             class={`${CHIP} cursor-pointer capitalize ${
               hasActiveFilter(DOCUMENT_TYPE_FILTER_KEY, tv)
-                ? `${CHIP_ACTIVE} hover:bg-primary-100`
+                ? `${CHIP_ACTIVE} hover:bg-accent-softer`
                 : CHIP_IDLE
             }`}
           >
@@ -234,7 +234,7 @@ export function SearchFilters(props: Props) {
           <button
             type="button"
             slot="trigger"
-            class={`${CHIP} cursor-pointer border-neutral-300 border-dashed bg-neutral-10 text-neutral-500 hover:border-primary-300 hover:bg-primary-10 hover:text-primary-600`}
+            class={`${CHIP} cursor-pointer border-line-strong border-dashed bg-surface text-ink-subtle hover:border-accent-line hover:bg-surface-hover hover:text-ink`}
           >
             <Icon class="h-3.5 w-3.5 flex-none" name="add" />
             <span>{t("Filter")}</span>
@@ -242,9 +242,9 @@ export function SearchFilters(props: Props) {
 
           <a-popover class="group" placements="bottom-start">
             <div class="w-max opacity-0 transition-opacity duration-100 group-[[enabled]]:opacity-100">
-              <div class="w-52 origin-top-left scale-95 overflow-hidden rounded-lg border border-neutral-100 bg-background shadow-large transition-all duration-150 group-[[enabled]]:scale-100">
-                <div class="border-neutral-100 border-b px-3 py-2">
-                  <span class="font-medium text-neutral-500 text-size-extra-small uppercase tracking-wider">
+              <div class="w-52 origin-top-left scale-95 overflow-hidden rounded-panel border border-line bg-surface shadow-e3 transition-all duration-150 group-[[enabled]]:scale-100">
+                <div class="border-line border-b px-3 py-2">
+                  <span class="font-medium text-ink-subtle text-ui-xs uppercase tracking-[0.08em]">
                     {t("Properties")}
                   </span>
                 </div>
@@ -255,11 +255,11 @@ export function SearchFilters(props: Props) {
                         <button
                           type="button"
                           onClick={() => toggleProperty(prop.name)}
-                          class="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-neutral-700 text-size-small transition-colors hover:bg-primary-50 hover:transition-none"
+                          class="menu-item"
                         >
                           <Icon
-                            class={twMerge(
-                              "h-3 w-3 flex-none text-neutral-400 transition-transform duration-150",
+                            class={cn(
+                              "h-3 w-3 flex-none text-ink-subtle transition-transform duration-150",
                               expandedProperties().has(prop.name) && "rotate-90",
                             )}
                             name="chevron-right-thin"
@@ -270,7 +270,7 @@ export function SearchFilters(props: Props) {
                               props.value.filter((f) => f.key === prop.name).length > 0
                             }
                           >
-                            <span class="rounded-full bg-primary-100 px-1.5 py-0.5 text-primary-700 text-size-extra-small">
+                            <span class="rounded-pill bg-surface-sunken px-1.5 py-0.5 text-ink-muted text-ui-xs">
                               {props.value.filter((f) => f.key === prop.name).length}
                             </span>
                           </Show>
@@ -283,11 +283,11 @@ export function SearchFilters(props: Props) {
                                 <button
                                   type="button"
                                   onClick={() => toggleFilter(prop.name, val)}
-                                  class="rounded-sm px-2 py-1 text-left text-size-small transition-colors hover:transition-none"
+                                  class="block w-full rounded-sm px-2 py-1 text-left text-ui-sm transition-colors"
                                   classList={{
-                                    "bg-primary-100 font-medium text-primary-700":
+                                    "bg-surface-selected font-medium text-ink":
                                       hasActiveFilter(prop.name, val),
-                                    "text-neutral-600 hover:bg-primary-50":
+                                    "text-ink-muted hover:bg-surface-hover":
                                       !hasActiveFilter(prop.name, val),
                                   }}
                                 >
@@ -298,11 +298,11 @@ export function SearchFilters(props: Props) {
                             <button
                               type="button"
                               onClick={() => toggleFilter(prop.name, null)}
-                              class="rounded-sm px-2 py-1 text-left text-size-small italic transition-colors hover:transition-none"
+                              class="block w-full rounded-sm px-2 py-1 text-left text-ui-sm italic transition-colors"
                               classList={{
-                                "bg-primary-100 font-medium text-primary-700":
+                                "bg-surface-selected font-medium text-ink":
                                   hasActiveFilter(prop.name, null),
-                                "text-neutral-500 hover:bg-primary-50": !hasActiveFilter(
+                                "text-ink-muted hover:bg-surface-hover": !hasActiveFilter(
                                   prop.name,
                                   null,
                                 ),
@@ -311,7 +311,7 @@ export function SearchFilters(props: Props) {
                               {t("any value")}
                             </button>
                             <Show when={propertyValues().get(prop.name)?.hasMore}>
-                              <span class="px-2 text-neutral-400 text-size-extra-small">
+                              <span class="px-2 text-ink-subtle text-ui-xs">
                                 {t("More values…")}
                               </span>
                             </Show>
@@ -328,11 +328,11 @@ export function SearchFilters(props: Props) {
       </Show>
 
       <Show when={props.value.length > 0}>
-        <span aria-hidden="true" class="mx-1 h-4 w-px flex-none bg-neutral-100" />
+        <span aria-hidden="true" class="mx-1 h-4 w-px flex-none bg-line" />
         <button
           type="button"
           onClick={() => commit([])}
-          class="inline-flex h-8 cursor-pointer items-center rounded-lg px-4xs font-medium text-neutral-500 text-size-small transition-colors hover:bg-neutral-50 hover:text-neutral-800 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1"
+          class="button-ghost h-8 text-ui-sm"
         >
           {t("Clear all")}
         </button>

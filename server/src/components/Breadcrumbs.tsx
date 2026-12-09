@@ -60,13 +60,13 @@ export function Breadcrumbs(props: Props) {
     <Show when={showBreadcrumbs()}>
       <nav
         aria-label="Breadcrumb"
-        class={`breadcrumbs flex min-w-0 items-center text-neutral-700 text-size-medium ${props.class ?? ""}`}
+        class={`breadcrumbs flex min-w-0 items-center text-ui text-ink-muted ${props.class ?? ""}`}
       >
         {}
         <Show when={categorySlot()}>
           <div class="pointer-events-auto flex shrink-0 items-center gap-1">
             {categorySlot()}
-            <span class="px-1 text-neutral-500" aria-hidden="true">
+            <span class="px-1 text-ink-subtle" aria-hidden="true">
               &rsaquo;
             </span>
           </div>
@@ -81,12 +81,12 @@ export function Breadcrumbs(props: Props) {
                 {/* biome-ignore lint/a11y/useValidAnchor: href is computed. */}
                 <a
                   href={spacePath(currentSpace()?.slug, `/?category=${category().slug}`)}
-                  class="inline-flex items-center gap-1.5 transition-colors hover:text-neutral-900 hover:underline"
+                  class="inline-flex items-center gap-1.5 transition-colors hover:text-ink hover:underline"
                 >
                   <CategoryBadge category={category()} class="h-4 w-4" />
                   <span>{category().name}</span>
                 </a>
-                <span class="px-1 text-neutral-500" aria-hidden="true">
+                <span class="px-1 text-ink-subtle" aria-hidden="true">
                   &rsaquo;
                 </span>
               </li>
@@ -99,12 +99,12 @@ export function Breadcrumbs(props: Props) {
                 {/* biome-ignore lint/a11y/useValidAnchor: href is computed. */}
                 <a
                   href={spacePath(currentSpace()?.slug, `/doc/${parent.slug}`)}
-                  class="max-w-[200px] truncate px-1 transition-colors hover:text-neutral-900 hover:underline"
+                  class="max-w-[200px] truncate px-1 transition-colors hover:text-ink hover:underline"
                   title={parent.title}
                 >
                   {parent.title}
                 </a>
-                <span class="px-1 text-neutral-500" aria-hidden="true">
+                <span class="px-1 text-ink-subtle" aria-hidden="true">
                   &rsaquo;
                 </span>
               </li>
@@ -118,7 +118,7 @@ export function Breadcrumbs(props: Props) {
             >
               {(url) => (
                 <page-target
-                  class="block rounded-sm [&[data-drag-over]]:bg-primary-100 [&[data-dragging]]:opacity-50"
+                  class="block rounded-sm [&[data-drag-over]]:bg-surface-hover [&[data-dragging]]:opacity-50"
                   attr:data-document-id={props.documentId}
                   attr:data-document-type={props.documentType ?? undefined}
                   attr:data-space-id={props.spaceId}

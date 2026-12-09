@@ -19,7 +19,7 @@ interface Props {
 export type ContextMenuHandle = HTMLElement & { show(): void; hide(): void };
 
 export function ContextMenuSeparator() {
-  return <div class="my-5xs border-neutral-100 border-t dark:border-white/10" />;
+  return <div class="my-1 h-px bg-line" />;
 }
 
 function menuOrigin(placements = "bottom-end"): string {
@@ -78,11 +78,11 @@ export function ContextMenu(props: Props) {
         <div class="w-max p-2">
           {}
           <div
-            class={`min-w-[100px] ${menuOrigin(props.placements)} surface-menu scale-95 rounded-xl p-5xs opacity-0 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100`}
+            class={`min-w-[100px] ${menuOrigin(props.placements)} surface-menu scale-95 rounded-panel p-1.5 opacity-0 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100`}
           >
             <a-list
               on:change={handleSubmit}
-              class="max-h-screen w-full min-w-[150px] space-y-5xs overflow-auto text-interactive outline-none"
+              class="max-h-screen w-full min-w-[150px] space-y-0.5 overflow-auto text-ui outline-none"
             >
               {props.children}
             </a-list>

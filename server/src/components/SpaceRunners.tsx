@@ -88,14 +88,14 @@ export function SpaceRunners(props: Props) {
                   <button
                     type="button"
                     onClick={() => void describe(runner)}
-                    class="text-blue-600 text-size-small hover:text-blue-800"
+                    class="button-link text-ui-sm"
                   >
                     Check
                   </button>
                   <button
                     type="button"
                     onClick={() => void remove(runner)}
-                    class="text-red-600 text-size-small hover:text-red-800"
+                    class="button-link button-link-danger text-ui-sm"
                   >
                     Remove
                   </button>
@@ -153,7 +153,7 @@ export function SpaceRunners(props: Props) {
         />
         <button
           type="submit"
-          class="font-medium text-blue-600 text-size-small hover:text-blue-800"
+          class="button-link text-ui-sm"
         >
           + Add runner
         </button>

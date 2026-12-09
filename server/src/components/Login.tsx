@@ -275,7 +275,7 @@ export function Login(props: Props) {
           <button
             type="button"
             onClick={toggleMode}
-            class="w-full text-neutral-500 text-size-medium transition-colors hover:text-neutral-700"
+            class="button-link button-link-muted text-ui-lg w-full justify-start"
             disabled={loading()}
           >
             {isSignUp()

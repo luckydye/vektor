@@ -237,7 +237,7 @@ export function SpaceShareLinks() {
                         <Show when={status() === "active"}>
                           <button
                             type="button"
-                            class="text-neutral-600 text-size-small hover:text-neutral-900"
+                            class="button-link button-link-muted text-ui-sm"
                             onClick={() => void copyLink(link)}
                           >
                             {copiedLinkId() === link.id ? t("Copied") : t("Copy")}
@@ -245,7 +245,7 @@ export function SpaceShareLinks() {
                           <button
                             type="button"
                             disabled={revokingLinkId() === link.id}
-                            class="text-red-600 text-size-small hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                            class="button-link button-link-danger text-ui-sm disabled:cursor-not-allowed disabled:opacity-50"
                             onClick={() => void revokeLink(link)}
                           >
                             {revokingLinkId() === link.id ? t("Revoking…") : t("Revoke")}

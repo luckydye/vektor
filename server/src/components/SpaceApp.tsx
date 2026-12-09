@@ -235,12 +235,12 @@ export function SpaceApp(props: Props) {
           background:
             drawerReveal.progress() === 0
               ? undefined
-              : `color-mix(in srgb, var(--color-neutral-10) ${100 - drawerReveal.progress() * 30}%, black)`,
+              : `color-mix(in srgb, var(--color-app) ${100 - drawerReveal.progress() * 30}%, black)`,
           transition: drawerReveal.isDragging() ? "none" : undefined,
         }}
       >
         <div
-          class="main-content relative h-full min-h-screen bg-neutral-10 transition-[transform,filter] max-md:pt-[env(safe-area-inset-top)] md:transition-none"
+          class="main-content relative h-full min-h-screen max-md:bg-surface-elevated transition-[transform,filter] max-md:pt-[env(safe-area-inset-top)] md:transition-none"
           style={{
             transform:
               drawerReveal.progress() === 0
@@ -278,7 +278,7 @@ export function SpaceApp(props: Props) {
 
         {}
         <div
-          class="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-neutral-10 md:hidden"
+          class="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-app md:hidden"
           style={{
             filter:
               drawerReveal.progress() === 0

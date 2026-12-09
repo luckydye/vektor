@@ -99,7 +99,7 @@ export function FileDrop(props: Props) {
               Drag &amp; drop here or{" "}
               <button
                 type="button"
-                class="cursor-pointer font-medium text-neutral-700 underline-offset-2 hover:text-neutral-900 hover:underline"
+                class="button-link button-link-muted text-ui-sm underline-offset-2"
                 onClick={(event) => {
                   event.stopPropagation();
                   openPicker();

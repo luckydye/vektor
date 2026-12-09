@@ -130,22 +130,42 @@ function componentToHex(c: number): string {
 }
 
 export function generatePaletteCss(baseColor: string) {
+  const light = generateColorPalette(baseColor);
+  const dark = generateDarkColorPalette(baseColor);
+
   const declare = (prefix: string, palette: Record<string, string>) =>
     Object.entries(palette)
       .map(([key, value]) => `--color-${prefix}-${key}: ${value};`)
       .join("\n  ");
 
+  // Neutral surfaces stay fixed; the brand colour only drives the accent and
+  // a whisper of tint for hover and selection states.
   return {
     light: [
-      declare("primary", generateColorPalette(baseColor)),
-      declare("neutral", generateNeutralPalette(baseColor, NEUTRAL_LIGHT_STOPS)),
+      `--color-accent: ${light[500]};`,
+      `--color-accent-hover: ${light[600]};`,
+      `--color-accent-text: ${light[700]};`,
+      `--color-accent-soft: ${light[50]};`,
+      `--color-accent-softer: ${light[10]};`,
+      `--color-accent-line: ${light[200]};`,
+      `--color-ink-on-accent: ${getTextColor(light[500])};`,
+      `--color-surface-hover: color-mix(in oklab, ${baseColor} 5%, transparent);`,
+      `--color-surface-selected: color-mix(in oklab, ${baseColor} 9%, transparent);`,
+      `--color-surface-active: color-mix(in oklab, ${baseColor} 14%, transparent);`,
+      declare("primary", light),
     ].join("\n  "),
     dark: [
-      declare("primary", generateDarkColorPalette(baseColor)),
-      declare(
-        "neutral",
-        generateNeutralPalette(baseColor, NEUTRAL_DARK_STOPS, NEUTRAL_DARK_TINT),
-      ),
+      `--color-accent: ${dark[500]};`,
+      `--color-accent-hover: ${dark[600]};`,
+      `--color-accent-text: ${dark[700]};`,
+      `--color-accent-soft: ${dark[50]};`,
+      `--color-accent-softer: ${dark[10]};`,
+      `--color-accent-line: ${dark[200]};`,
+      `--color-ink-on-accent: ${getTextColor(dark[500])};`,
+      `--color-surface-hover: color-mix(in oklab, ${baseColor} 9%, transparent);`,
+      `--color-surface-selected: color-mix(in oklab, ${baseColor} 16%, transparent);`,
+      `--color-surface-active: color-mix(in oklab, ${baseColor} 22%, transparent);`,
+      declare("primary", dark),
     ].join("\n  "),
   };
 }
@@ -190,64 +210,4 @@ export function brandTextColor(color: string | undefined): string | undefined {
 
   const [hue, saturation] = hexToHsl(color);
   return hslToHex(hue, saturation, 0.35);
-}
-
-const NEUTRAL_LIGHT_STOPS: Array<[string, number]> = [
-  ["10", 100],
-  ["15", 98.4],
-  ["25", 96],
-  ["50", 97.6],
-  ["100", 91],
-  ["200", 82],
-  ["300", 69],
-  ["400", 56.5],
-  ["500", 43],
-  ["600", 35.5],
-  ["700", 24],
-  ["800", 16],
-  ["900", 8],
-  ["950", 5],
-];
-
-const NEUTRAL_DARK_STOPS: Array<[string, number]> = [
-  ["10", 7],
-  ["15", 11.4],
-  ["25", 12.5],
-  ["50", 13],
-  ["100", 13.5],
-  ["200", 18.5],
-  ["300", 32],
-  ["400", 46],
-  ["500", 70],
-  ["600", 80],
-  ["700", 90.5],
-  ["800", 95.5],
-  ["900", 98.5],
-  ["950", 100],
-];
-
-const NEUTRAL_TINT = 0.14;
-
-const NEUTRAL_DARK_TINT = 0.08;
-
-function generateNeutralPalette(
-  baseColor: string,
-  stops: Array<[string, number]>,
-  tint = NEUTRAL_TINT,
-): Record<string, string> {
-  const [hue, saturation] = hexToHsl(baseColor);
-  const complement = (hue + 180) % 360;
-
-  const palette: Record<string, string> = {};
-
-  for (const [key, lightness] of stops) {
-    const taper = 1 - Math.abs(lightness - 50) / 50;
-    palette[key] = hslToHex(
-      complement,
-      Math.min(saturation, tint) * (0.45 + 0.55 * taper),
-      lightness / 100,
-    );
-  }
-
-  return palette;
 }

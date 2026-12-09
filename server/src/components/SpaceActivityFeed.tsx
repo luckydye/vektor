@@ -1,5 +1,5 @@
 import { createMemo, For, Index, mergeProps, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import type { AuditLog } from "#api/client.ts";
 import { useSpaceActivity } from "#composeables/useSpaceActivity.ts";
 import {
@@ -264,7 +264,7 @@ export function SpaceActivityFeed(props: Props) {
                           </div>
 
                           <Icon
-                            class={twMerge(
+                            class={cn(
                               "@md:col-auto col-start-2 @md:row-auto row-span-2 h-5 w-5 shrink-0 text-neutral-400",
                               batch.isPermission && "invisible",
                             )}

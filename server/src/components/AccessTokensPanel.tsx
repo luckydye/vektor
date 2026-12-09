@@ -303,7 +303,7 @@ export function AccessTokensPanel(props: Props) {
                               type="button"
                               disabled={props.pendingTokenId === token.id}
                               onClick={() => props.onRevoke(token)}
-                              class="rounded-md px-2 py-1 text-label text-red-600 hover:bg-red-50 disabled:opacity-50"
+                              class="button-link button-link-danger px-2 py-1 disabled:opacity-50"
                             >
                               {t("Revoke")}
                             </button>
@@ -312,7 +312,7 @@ export function AccessTokensPanel(props: Props) {
                             type="button"
                             disabled={props.pendingTokenId === token.id}
                             onClick={() => props.onDelete(token)}
-                            class="rounded-md px-2 py-1 text-label text-neutral-500 hover:bg-neutral-100 disabled:opacity-50"
+                            class="button-link button-link-muted px-2 py-1 disabled:opacity-50"
                           >
                             {t("Delete")}
                           </button>

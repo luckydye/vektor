@@ -6,10 +6,10 @@ interface CanvasThemeColors {
 }
 
 const CANVAS_THEME_FALLBACKS: CanvasThemeColors = {
-  gridMajor: "rgba(15, 23, 42, 0.13)",
-  gridMinor: "rgba(15, 23, 42, 0.07)",
-  ink: "#0f172a",
-  chromeText: "#1e3a8a",
+  gridMajor: "rgba(24, 24, 27, 0.12)",
+  gridMinor: "rgba(24, 24, 27, 0.07)",
+  ink: "#18181b",
+  chromeText: "#5b45b8",
 };
 
 function cssVar(

@@ -1,9 +1,11 @@
 import type { JSX } from "solid-js";
+import { cn } from "#utils/cn.ts";
 import "@atrium-ui/elements/list";
 
 interface Props {
   onClick: (event: Event) => void;
   selected?: boolean;
+  tone?: "default" | "danger";
   class?: string;
   children?: JSX.Element;
 }
@@ -11,7 +13,7 @@ interface Props {
 export function ContextMenuItem(props: Props) {
   return (
     <a-list-item
-      class={`group ${props.class ?? ""}`}
+      class={cn("group", props.class)}
       attr:aria-selected={props.selected ? "true" : undefined}
     >
       <button
@@ -21,7 +23,10 @@ export function ContextMenuItem(props: Props) {
           event.stopPropagation();
           props.onClick(event);
         }}
-        class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs hover:bg-black/6 active:bg-black/10 group-aria-selected:bg-black/6 dark:active:bg-white/16 dark:hover:bg-white/10 dark:group-aria-selected:bg-white/10"
+        class={cn(
+          "menu-item group-aria-selected:bg-surface-selected group-aria-selected:text-ink",
+          props.tone === "danger" && "menu-item-danger",
+        )}
       >
         {props.children}
       </button>

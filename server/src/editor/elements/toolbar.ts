@@ -784,7 +784,7 @@ if (
               </span>
               <a-popover class="group" placements="bottom-start">
                 <div class="w-max py-2 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
-                  <div class="bg-background border border-neutral-100 rounded-lg p-2 origin-top-left scale-95 transition-all shadow-large duration-150 group-[&[enabled]]:scale-100">
+                  <div class="rounded-panel border border-line bg-surface p-2 origin-top-left scale-95 transition-all shadow-e3 duration-150 group-[&[enabled]]:scale-100">
                     <a-color-picker
                       style="width:220px"
                       .value=${options.value}
@@ -864,30 +864,15 @@ if (
         return html`
           <style>
             :host {
-              --tb-bg: rgba(255, 255, 255, 0.94);
-              --tb-border: #d1d5db;
-              --tb-shadow: rgba(15, 23, 42, 0.14);
-              --tb-text: #374151;
-              --tb-hover-bg: #f3f4f6;
-              --tb-active-bg: #dbeafe;
-              --tb-active-border: #bfdbfe;
-              --tb-active-text: #1d4ed8;
-              --tb-divider: #e5e7eb;
+              --tb-bg: color-mix(in oklab, var(--color-surface) 94%, transparent);
+              --tb-border: var(--color-line);
+              --tb-text: var(--color-ink-muted);
+              --tb-hover-bg: var(--color-surface-hover);
+              --tb-active-bg: var(--color-accent-soft);
+              --tb-active-border: var(--color-accent-line);
+              --tb-active-text: var(--color-accent-text);
+              --tb-divider: var(--color-line);
               display: contents;
-            }
-
-            @media (prefers-color-scheme: dark) {
-              :host {
-                --tb-bg: rgba(24, 24, 27, 0.94);
-                --tb-border: rgba(255, 255, 255, 0.12);
-                --tb-shadow: rgba(0, 0, 0, 0.38);
-                --tb-text: #d1d5db;
-                --tb-hover-bg: rgba(255, 255, 255, 0.08);
-                --tb-active-bg: rgba(37, 99, 235, 0.26);
-                --tb-active-border: rgba(96, 165, 250, 0.48);
-                --tb-active-text: #bfdbfe;
-                --tb-divider: rgba(255, 255, 255, 0.12);
-              }
             }
 
             .floating-menu,
@@ -921,7 +906,7 @@ if (
               border-radius: var(--radius-sm);
               border: 1px solid var(--tb-border);
               background: var(--tb-bg);
-              box-shadow: 0 6px 18px var(--tb-shadow);
+              box-shadow: var(--shadow-e3);
               backdrop-filter: blur(8px);
             }
 
@@ -943,7 +928,7 @@ if (
               border-radius: 12px;
               border: 1px solid var(--tb-border);
               background: var(--tb-bg);
-              box-shadow: 0 10px 28px var(--tb-shadow);
+              box-shadow: var(--shadow-e3);
               backdrop-filter: blur(8px);
             }
 

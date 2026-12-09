@@ -79,7 +79,7 @@ export function HeaderImageDialog(props: Props) {
                       {t("Drag & drop here or")}{" "}
                       <button
                         type="button"
-                        class="cursor-pointer font-medium text-neutral-700 underline-offset-2 hover:text-neutral-900 hover:underline"
+                        class="button-link button-link-muted text-ui-sm underline-offset-2"
                         onClick={(event) => {
                           event.stopPropagation();
                           openPicker();
@@ -99,7 +99,7 @@ export function HeaderImageDialog(props: Props) {
               <button
                 ref={cancelRef}
                 type="button"
-                class="text-center text-neutral-400 text-small transition-colors hover:text-neutral-600"
+                class="button-link button-link-muted"
                 onClick={close}
               >
                 {t("Cancel")}

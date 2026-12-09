@@ -153,7 +153,7 @@ export function SpaceSecretsSettings() {
           <button
             type="button"
             onClick={() => setIsCreatingSecret(true)}
-            class="font-medium text-blue-600 text-size-small hover:text-blue-800"
+            class="button-link text-ui-sm"
           >
             + Create Secret
           </button>
@@ -231,7 +231,7 @@ export function SpaceSecretsSettings() {
               <button
                 type="button"
                 onClick={handleCancelCreateSecret}
-                class="px-3 py-1.5 text-neutral-600 text-size-medium hover:text-neutral-800"
+                class="button-ghost"
               >
                 Cancel
               </button>
@@ -299,21 +299,21 @@ export function SpaceSecretsSettings() {
                       <button
                         type="button"
                         onClick={() => void handleRevealSecret(secret.name)}
-                        class="text-blue-600 text-size-small hover:text-blue-800"
+                        class="button-link text-ui-sm"
                       >
                         Reveal
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleRotateSecret(secret.name)}
-                        class="text-neutral-500 text-size-small hover:text-neutral-700"
+                        class="button-link button-link-muted text-ui-sm"
                       >
                         Rotate
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleDeleteSecret(secret.name)}
-                        class="text-red-600 text-size-small hover:text-red-800"
+                        class="button-link button-link-danger text-ui-sm"
                       >
                         Delete
                       </button>
@@ -339,7 +339,7 @@ export function SpaceSecretsSettings() {
                   setSelectedSecretName(null);
                   setSelectedSecretValue(null);
                 }}
-                class="text-neutral-500 text-size-small hover:text-neutral-700"
+                class="button-link button-link-muted text-ui-sm"
               >
                 Close
               </button>

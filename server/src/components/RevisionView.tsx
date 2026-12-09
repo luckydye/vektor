@@ -213,7 +213,7 @@ export function RevisionView(props: Props) {
             <button
               type="button"
               onClick={closeRevisionView}
-              class="shrink-0 rounded-sm border border-amber-300 bg-amber-100 px-4 py-2 font-medium text-amber-900 text-size-medium transition-colors hover:bg-amber-200"
+              class="shrink-0 rounded-sm border border border-warning-line bg-warning-soft text-warning-text text-ui-lg transition-colors hover:bg-warning-line/50"
             >
               Show published version
             </button>

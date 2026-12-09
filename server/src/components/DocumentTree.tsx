@@ -10,7 +10,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { canEdit } from "#acl/permissions.ts";
 import type { Category, DocumentWithProperties } from "#api/client.ts";
 import { api } from "#api/client.ts";
@@ -38,6 +38,7 @@ import { Dialog } from "./Dialog.tsx";
 import { DialogFooter } from "./DialogFooter.tsx";
 import { DocumentTreeItem } from "./DocumentTreeItem.tsx";
 import { Icon } from "./Icon.tsx";
+import { IconButton } from "./IconButton.tsx";
 import { PINNED_CATEGORY_ID } from "./PinnedDocuments.tsx";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 
@@ -560,7 +561,7 @@ export function DocumentTree(props: Props) {
                 <button
                   type="button"
                   onClick={startCreating}
-                  class="mt-1 inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-size-normal text-white transition-colors hover:bg-blue-700"
+                  class="mt-1 button-primary"
                 >
                   <Icon class="h-4 w-4" name="add" />
                   <span>{t("Create category")}</span>
@@ -571,7 +572,7 @@ export function DocumentTree(props: Props) {
         </Show>
 
         <Show when={!isLoading()}>
-          <div class="space-y-1 px-4xs">
+          <div class="space-y-1 px-0">
             <Show when={pushedCategory()}>
               {(category) => (
                 <button
@@ -627,7 +628,7 @@ export function DocumentTree(props: Props) {
                     <category-target
                       attr:data-category-id={category().id}
                       attr:data-space-id={currentSpace()?.id}
-                      class="block [&[data-drag-over]]:bg-neutral-100"
+                      class="block [&[data-drag-over]]:bg-surface-hover"
                       classList={{ hidden: isPushed() }}
                       draggable={isEditMode()}
                       onDragStart={(e) => isEditMode() && handleDragStart(e, category())}
@@ -648,9 +649,9 @@ export function DocumentTree(props: Props) {
                       }}
                     >
                       <div
-                        class="relative group/category flex items-center gap-1 rounded-md text-neutral-900 text-size-normal hover:bg-neutral-100 active:bg-neutral-200"
+                        class="relative group/category flex items-center gap-1 rounded-control text-ink text-ui hover:bg-surface-hover active:bg-surface-active"
                         classList={{
-                          "border border-blue-300 bg-blue-50":
+                          "border border-accent-line bg-accent-soft":
                             dragOverIndex() === categoryIndex(category().id) &&
                             isEditMode(),
                           "cursor-move": isEditMode(),
@@ -659,13 +660,13 @@ export function DocumentTree(props: Props) {
                         <button
                           type="button"
                           onClick={() => openCategory(category())}
-                          class="flex flex-1 items-center gap-2 pr-4xs pl-3xs py-1 max-md:py-2.5 text-left overflow-hidden whitespace-nowrap hyphens-auto group-hover/category:clip-right group-focus-within/category:clip-right"
+                          class="flex flex-1 items-center gap-2 py-1 pr-2 pl-2 max-md:py-2.5 text-left overflow-hidden whitespace-nowrap hyphens-auto group-hover/category:clip-right group-focus-within/category:clip-right"
                           aria-expanded={isCategoryOpen(category())}
                         >
-                          <CategoryBadge category={category()} class="h-6 w-6">
+                          <CategoryBadge category={category()} class="h-[18px] w-[18px]">
                             <Icon
-                              class={twMerge(
-                                "absolute top-1/2 left-1/2 z-10 h-4 w-4 flex-none -translate-x-1/2 -translate-y-1/2 opacity-0 transition-all group-hover/category:opacity-100",
+                              class={cn(
+                                "absolute top-1/2 left-1/2 z-10 h-3.5 w-3.5 flex-none -translate-x-1/2 -translate-y-1/2 opacity-0 transition-all group-hover/category:opacity-100",
                                 expandedItems().has(category().id) && "rotate-90",
                               )}
                               name="chevron-right-thin"
@@ -674,7 +675,7 @@ export function DocumentTree(props: Props) {
 
                           <span class="flex-1 font-medium">{category().name}</span>
                           <Icon
-                            class="h-4 w-4 flex-none text-neutral-400 md:hidden"
+                            class="h-4 w-4 flex-none text-ink-subtle md:hidden"
                             name="chevron-right-thin"
                           />
                         </button>
@@ -692,7 +693,7 @@ export function DocumentTree(props: Props) {
                                 currentSpace()?.slug,
                                 `/new?category=${category().slug}`,
                               )}
-                              class="flex items-center rounded-sm p-1 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
+                              class="button-icon h-6 w-6 text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink"
                               title={t("New document in this category")}
                               onClick={(e) => e.stopPropagation()}
                             >
@@ -701,22 +702,15 @@ export function DocumentTree(props: Props) {
                                 {t("New document in this category")}
                               </span>
                             </a>
-                            <button
-                              type="button"
-                              class="flex items-center rounded-sm p-1 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
-                              classList={{
-                                "bg-neutral-200 text-neutral-900":
-                                  contextMenu()?.category?.id === category().id,
-                              }}
-                              title={t("Category options")}
-                              aria-label={t("Category options")}
+                            <IconButton
+                              icon="context-menu-more"
+                              label={t("Category options")}
+                              class="h-6 w-6 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 aria-expanded:bg-surface-hover aria-expanded:text-ink"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleMenuButton(e, category());
                               }}
-                            >
-                              <Icon class="h-3.5 w-3.5" name="context-menu-more" />
-                            </button>
+                            />
                           </div>
                         </Show>
 
@@ -736,7 +730,7 @@ export function DocumentTree(props: Props) {
                       class="[--transition-speed:100ms]"
                     >
                       {}
-                      <div class="space-y-1 pt-1 pb-1.5 pl-1">
+                      <div class="space-y-1 pt-1 pb-1.5">
                         <Show
                           when={
                             isCategoryOpen(category()) && isSlugLoading(category().slug)
@@ -791,7 +785,7 @@ export function DocumentTree(props: Props) {
                                   : t("Show less")}
                               </span>
                               <Icon
-                                class={twMerge(
+                                class={cn(
                                   "h-3 w-3 flex-none transition-transform",
                                   documents().collapsible && "rotate-180",
                                 )}
@@ -870,10 +864,10 @@ export function DocumentTree(props: Props) {
                 {(menu) => (
                   // biome-ignore lint/a11y/noStaticElementInteractions: suppressing the native context menu does not make the panel a control.
                   <div
-                    class="category-context-panel min-w-[224px] origin-top-left scale-95 opacity-0 rounded-xl surface-menu space-y-5xs p-5xs transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 [.category-context-menu[data-placement^='left']_&]:origin-top-right [.category-context-menu[data-placement^='right']_&]:origin-top-left"
+                    class="category-context-panel min-w-[224px] origin-top-left scale-95 opacity-0 rounded-panel surface-menu space-y-0.5 p-1.5 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 [.category-context-menu[data-placement^='left']_&]:origin-top-right [.category-context-menu[data-placement^='right']_&]:origin-top-left"
                     onContextMenu={(e) => e.preventDefault()}
                   >
-                    <div class="truncate px-3xs py-5xs text-neutral-500 text-size-extra-small">
+                    <div class="truncate px-2 py-1 text-ink-subtle text-ui-xs">
                       {menu().category.name}
                     </div>
 
@@ -884,13 +878,13 @@ export function DocumentTree(props: Props) {
                         closeContextMenu();
                         startEditing(category);
                       }}
-                      class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                      class="menu-item"
                     >
                       <Icon class="h-4 w-4 flex-none" name="edit-entry" />
                       <span>{t("Edit category")}</span>
                     </button>
 
-                    <div class="my-5xs h-px bg-neutral-100 dark:bg-white/10" />
+                    <div class="my-1 h-px bg-line" />
 
                     <button
                       type="button"
@@ -898,7 +892,7 @@ export function DocumentTree(props: Props) {
                         closeContextMenu();
                         startCreating();
                       }}
-                      class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                      class="menu-item"
                     >
                       <Icon class="h-4 w-4 flex-none" name="add" />
                       <span>{t("New category")}</span>
@@ -909,13 +903,13 @@ export function DocumentTree(props: Props) {
                         closeContextMenu();
                         if (!isEditMode()) toggleEditMode();
                       }}
-                      class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                      class="menu-item"
                     >
                       <Icon class="h-4 w-4 flex-none" name="drag-dots" />
                       <span>{t("Rearrange categories")}</span>
                     </button>
 
-                    <div class="my-5xs h-px bg-neutral-100 dark:bg-white/10" />
+                    <div class="my-1 h-px bg-line" />
 
                     <button
                       type="button"
@@ -925,7 +919,7 @@ export function DocumentTree(props: Props) {
                         requestDelete(category);
                       }}
                       disabled={deletingIds().has(menu().category.id)}
-                      class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-red-600 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16 disabled:opacity-50"
+                      class="menu-item menu-item-danger"
                     >
                       <Icon class="h-4 w-4 flex-none" name="delete-entry" />
                       <span>{t("Delete category")}</span>

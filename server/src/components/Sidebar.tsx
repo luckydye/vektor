@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 import { isServer } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
 import { Actions } from "#utils/actions.ts";
 import { readStored, storedText, writeStored } from "#utils/clientStorage.ts";
@@ -12,7 +12,6 @@ import {
   SIDEBAR_WIDTH_KEY,
   writeSidebarWidthCookie,
 } from "#utils/sidebarState.ts";
-import { Icon } from "./Icon.tsx";
 import { Navigation } from "./Navigation.tsx";
 import { useSwipeDrawer } from "#composeables/useSwipeDrawer.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
@@ -187,10 +186,9 @@ export function Sidebar(props: Props) {
           "--sidebar-rendered-width": `${displayWidth()}px`,
           translate: drawer.translate(),
           transition: drawer.transition(),
-          "--color-background": "var(--color-neutral-15)",
         }}
-        class={twMerge(
-          "@container sidebar flex md:p-3xs",
+        class={cn(
+          "@container sidebar flex md:p-2",
           "fixed top-0 bottom-0 w-full touch-pan-y transition-transform will-change-transform md:w-(--sidebar-rendered-width)",
           "z-40 md:z-10",
           "md:translate-x-0",
@@ -202,40 +200,31 @@ export function Sidebar(props: Props) {
         }}
         onTouchStart={drawer.startFromDrawer}
       >
-        <span
-          aria-hidden="true"
-          class="absolute top-1/2 right-2.5 h-20 w-1 max-md:hidden -translate-y-1/2 rounded-full bg-neutral-300/30 z-20"
-        />
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            Actions.run("ui:toggle:sidebar");
-          }}
-          class="absolute -right-1 bottom-7 z-50 hidden rounded-full bg-background p-2 text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 md:block"
-          title={currentWidth() === minWidth() ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          <Icon name="collapse-sidebar" class="block h-4 w-4" />
-        </button>
-
         <div
-          class={twMerge(
-            "sidebar-panel after:surface-noise relative flex h-full w-full flex-col max-md:pt-[env(safe-area-inset-top)] overflow-hidden bg-background *:relative *:z-10 transition-shadow border-neutral-100 md:rounded-lg md:border dark:border-neutral-200",
+          class={cn(
+            "sidebar-panel relative flex h-full w-full flex-col max-md:pt-[env(safe-area-inset-top)] overflow-hidden bg-surface *:relative *:z-10 transition-shadow border-line md:rounded-panel md:border md:shadow-e2",
           )}
         >
-          <Navigation />
+          <Navigation
+            collapsed={currentWidth() === minWidth()}
+            onToggleCollapse={() => Actions.run("ui:toggle:sidebar")}
+          />
         </div>
 
+        {/* The resize affordance lives in the gutter between the panel and the
+            content card, never on top of either surface. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a drag handle, not a control. */}
         <div
-          class={twMerge(
-            "sidebar-resize-handle group absolute top-2 right-2.5 bottom-2 z-20 hidden w-1 cursor-col-resize transition-colors hover:bg-neutral-200/50 md:block rounded-full",
-            isResizing() ? "bg-neutral-200 active:bg-neutral-200" : "",
-          )}
+          class="sidebar-resize-handle group absolute inset-y-2 right-0 z-20 hidden w-2 cursor-col-resize md:block"
           onMouseDown={startResize}
         >
-          <div class="absolute inset-y-0 -right-1 w-3" />
+          <span
+            aria-hidden="true"
+            class={cn(
+              "pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-line-emphasis opacity-0 transition-[opacity,background-color] group-hover:bg-accent group-hover:opacity-100",
+              isResizing() && "bg-accent opacity-100",
+            )}
+          />
         </div>
       </div>
     </>

@@ -24,7 +24,7 @@ h1,
 h2,
 h3,
 h4 {
-  color: var(--color-neutral-900);
+  color: var(--color-ink);
 }
 
 h1:first-child,
@@ -35,19 +35,19 @@ h4:first-child {
 }
 
 h1 {
-  font-size: 3rem;
+  font-size: 2rem;
   font-weight: 600;
-  line-height: 3.625rem;
-  letter-spacing: -0.125rem;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
   margin-top: 0;
   margin-bottom: 0.75rem;
 }
 
 h2 {
-  font-size: 1.875rem;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 2.375rem;
-  letter-spacing: -0.125rem;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
   margin-top: 2rem;
   margin-bottom: 0.5rem;
 }
@@ -55,7 +55,7 @@ h2 {
 h3 {
   font-size: 1.25rem;
   font-weight: 600;
-  line-height: 1.75rem;
+  line-height: 1.6;
   letter-spacing: normal;
   margin-top: 1.5rem;
   margin-bottom: 0.375rem;
@@ -83,38 +83,39 @@ mark {
 }
 
 a[href] {
-  @apply underline text-blue-500;
+  @apply text-accent-text underline;
+  text-underline-offset: 0.15em;
 }
 
 a[href*="/doc/"] {
   display: inline-flex;
   align-items: center;
   padding: 1px 0.375rem;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-control);
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  background: var(--color-neutral-50);
-  border: 1px solid var(--color-neutral-200);
-  color: var(--color-primary-700);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  color: var(--color-accent-text);
   cursor: default;
 }
 
 a[href*="/doc/"]:hover {
-  background: var(--color-primary-50);
-  border-color: var(--color-primary-200);
+  background: var(--color-surface-hover);
+  border-color: var(--color-line-strong);
 }
 
 ticket-link {
-  @apply text-blue-600 underline cursor-pointer;
+  @apply text-accent-text underline cursor-pointer;
 }
 
 ticket-link:hover {
-  @apply text-blue-800;
+  @apply text-accent-hover;
 }
 
 hr {
-  color: var(--color-neutral-100);
+  color: var(--color-line);
 }
 
 mark {
@@ -175,17 +176,17 @@ img.ProseMirror-separator {
 
 ins.diff-ins {
   text-decoration: none;
-  color: #15803d;
-  background-color: rgba(34, 197, 94, 0.16);
+  color: var(--color-success-text);
+  background-color: var(--color-success-soft);
   border-radius: 2px;
   padding: 0 1px;
 }
 
 del.diff-del {
   text-decoration: line-through;
-  text-decoration-color: rgba(185, 28, 28, 0.6);
-  color: #b91c1c;
-  background-color: rgba(239, 68, 68, 0.12);
+  text-decoration-color: var(--color-danger-line);
+  color: var(--color-danger-text);
+  background-color: var(--color-danger-soft);
   border-radius: 2px;
   padding: 0 1px;
 }
@@ -200,11 +201,11 @@ del.diff-del-media {
 }
 
 ins.diff-ins-media {
-  outline: 2px solid rgba(21, 128, 61, 0.6);
+  outline: 2px solid var(--color-success-line);
 }
 
 del.diff-del-media {
-  outline: 2px solid rgba(185, 28, 28, 0.6);
+  outline: 2px solid var(--color-danger-line);
   opacity: 0.55;
 }
 
@@ -238,7 +239,7 @@ img[width] {
 
 .image-wrapper.ProseMirror-selectednode,
 .video-wrapper.ProseMirror-selectednode {
-  outline: 2px solid var(--color-primary, #3b82f6);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -269,7 +270,7 @@ img[width] {
 
 .resize-handle:hover,
 .resize-handle:active {
-  color: var(--color-primary, #3b82f6);
+  color: var(--color-accent);
 }
 
 .document-presence-overlay {
@@ -320,17 +321,18 @@ vektor-block,
 }
 
 .custom-block__unknown {
-  border: 1px dashed var(--color-neutral-300);
-  border-radius: var(--radius-sm);
-  color: var(--color-neutral-500);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-ink-subtle);
   font-size: 0.875rem;
   margin: 1rem 0;
   padding: 1rem;
 }
 
 code {
-  background-color: var(--color-neutral-100);
-  padding: 0.25rem 0.5rem;
+  background-color: var(--color-surface-sunken);
+  color: var(--color-ink);
+  padding: 0.15rem 0.35rem;
   border-radius: var(--radius-sm);
   font-size: 0.875em;
   overflow-wrap: anywhere;
@@ -340,16 +342,17 @@ code {
 }
 
 pre {
-  background-color: var(--color-neutral-100);
-  color: var(--color-forground);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line);
   padding: 1rem;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   max-width: 100%;
   overflow-x: auto;
 }
 
 pre code {
-  color: var(--color-forground);
+  color: var(--color-ink);
   background-color: transparent;
   border: none;
   padding: 0;
@@ -357,10 +360,10 @@ pre code {
 }
 
 blockquote {
-  border-left: 4px solid #d1d5db;
+  border-left: 3px solid var(--color-line-strong);
   padding-left: 1rem;
   font-style: italic;
-  color: #4b5563;
+  color: var(--color-ink-muted);
 }
 
 date-picker {
@@ -368,7 +371,7 @@ date-picker {
   padding: 0 0.5rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-neutral-200);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
-  background-color: var(--color-neutral-50);
+  background-color: var(--color-surface-sunken);
 }

@@ -147,7 +147,7 @@ export function ExtensionSettings() {
                       <button
                         type="button"
                         onClick={() => downloadPackage(ext.id)}
-                        class="text-neutral text-size-small hover:text-neutral-900"
+                        class="button-link button-link-muted text-ui-sm"
                       >
                         Download
                       </button>
@@ -155,7 +155,7 @@ export function ExtensionSettings() {
                         type="button"
                         onClick={() => void handleDelete(ext.id)}
                         disabled={isDeleting()}
-                        class="text-red-600 text-size-small hover:text-red-800 disabled:opacity-50"
+                        class="button-link button-link-danger text-ui-sm"
                       >
                         Delete
                       </button>
@@ -207,7 +207,7 @@ export function ExtensionSettings() {
                       <button
                         type="button"
                         onClick={() => downloadPackage(item.id)}
-                        class="text-neutral text-size-small hover:text-neutral-900"
+                        class="button-link button-link-muted text-ui-sm"
                       >
                         Download
                       </button>
@@ -215,7 +215,7 @@ export function ExtensionSettings() {
                         type="button"
                         onClick={() => void handleDelete(item.id)}
                         disabled={isDeleting()}
-                        class="text-red-600 text-size-small hover:text-red-800 disabled:opacity-50"
+                        class="button-link button-link-danger text-ui-sm"
                       >
                         Delete
                       </button>

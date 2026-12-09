@@ -1,6 +1,6 @@
 import "@atrium-ui/elements/expandable";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import type { DocumentWithProperties } from "#api/ApiClient.ts";
 import { useDocumentDrag } from "#composeables/useDocumentDrag.ts";
 import { useSpace } from "#composeables/useSpace.ts";
@@ -70,13 +70,13 @@ export function DocumentTreeItem(props: Props) {
         <button
           type="button"
           onClick={() => props.onToggle?.(props.doc.id)}
-          class="rounded-sm p-0.5 hover:bg-neutral-300 active:bg-neutral-200"
+          class="rounded-sm p-0.5 text-ink-subtle hover:bg-surface-hover hover:text-ink active:bg-surface-active"
           aria-label={isExpanded() ? t("Collapse") : t("Expand")}
           aria-expanded={isExpanded()}
         >
           <Icon
-            class={twMerge(
-              "h-3 w-3 text-neutral transition-transform",
+            class={cn(
+              "h-3 w-3 text-ink-subtle transition-transform",
               isExpanded() && "rotate-90",
             )}
             name="chevron-right-thin"
@@ -98,7 +98,7 @@ export function DocumentTreeItem(props: Props) {
           when={!isLocked()}
           fallback={
             <div
-              class="flex flex-1 items-center gap-1.5 overflow-hidden rounded-sm px-1.5 py-1 text-neutral-400 text-size-normal"
+              class="flex flex-1 items-center gap-1.5 overflow-hidden rounded-control px-1.5 py-1 text-ink-disabled text-ui"
               title={t("You don't have access to this page")}
             >
               <Icon class="h-3 w-3 flex-none" name="lock-element" />
@@ -110,17 +110,17 @@ export function DocumentTreeItem(props: Props) {
         >
           <a
             href={getDocumentUrl(props.doc.slug)}
-            class={`flex flex-1 items-center justify-between text-ellipsis whitespace-nowrap rounded-sm px-1.5 py-1 max-md:py-2.5 text-size-normal ${
+            class={`flex flex-1 items-center justify-between text-ellipsis whitespace-nowrap rounded-control px-1.5 py-1 max-md:py-2.5 text-ui ${
               isActive()
-                ? "bg-primary-200 text-neutral-700"
-                : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 active:bg-neutral-200"
+                ? "bg-surface-selected text-ink"
+                : "text-ink-muted hover:bg-surface-hover hover:text-ink active:bg-surface-active"
             }`}
           >
             <span class="overflow-hidden text-ellipsis whitespace-nowrap">
               {documentTitle(props.doc, lang)}
             </span>
             <Show when={props.doc.mentionCount && props.doc.mentionCount > 0}>
-              <span class="ml-2 min-w-[1.25rem] rounded-full bg-primary-600 px-1.5 text-center font-medium text-size-extra-small text-white leading-[1.25rem]">
+              <span class="ml-2 min-w-[1.25rem] rounded-pill bg-accent px-1.5 text-center font-medium text-ui-xs text-ink-on-accent leading-[1.25rem]">
                 {props.doc.mentionCount}
               </span>
             </Show>
@@ -145,10 +145,10 @@ export function DocumentTreeItem(props: Props) {
                     <Show
                       when={index() < children().length - 1}
                       fallback={
-                        <div class="absolute top-0 left-0 h-[0.975rem] w-[0.52rem] border-neutral-400 border-b border-l" />
+                        <div class="absolute top-0 left-0 h-[0.975rem] w-[0.52rem] border-line-strong border-b border-l" />
                       }
                     >
-                      <div class="absolute top-0 bottom-[-0.25rem] left-0 w-0 border-neutral-400 border-l" />
+                      <div class="absolute top-0 bottom-[-0.25rem] left-0 w-0 border-line-strong border-l" />
                     </Show>
                     <DocumentTreeItem
                       doc={child}
@@ -182,7 +182,7 @@ export function DocumentTreeItem(props: Props) {
         attr:data-document-type={props.doc.type ?? undefined}
         attr:data-space-id={currentSpace()?.id}
         attr:data-document-url={getDocumentUrl(props.doc.slug)}
-        class="block pl-[0.535rem] [&[data-drag-over]]:bg-neutral-100 [&[data-dragging]]:opacity-50"
+        class="block pl-[0.535rem] [&[data-drag-over]]:bg-surface-hover [&[data-dragging]]:opacity-50"
       >
         {row()}
         {childTree()}

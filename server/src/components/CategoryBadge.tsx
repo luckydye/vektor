@@ -1,5 +1,5 @@
 import { type JSX, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { getTextColor, TRANSPARENT_COLOR } from "#utils/color.ts";
 
 export interface CategoryBadgeData {
@@ -20,7 +20,7 @@ export function CategoryBadge(props: Props) {
 
   return (
     <div
-      class={twMerge(
+      class={cn(
         "relative flex h-[18px] w-[18px] flex-none items-center justify-center rounded-sm font-semibold text-size-extra-small",
         props.class,
       )}

@@ -70,7 +70,7 @@ const SHADOW_STYLES = `
   }
 
   .tiptap p.is-editor-empty:first-child::before {
-    color: var(--editor-placeholder-color, var(--color-neutral-400, #9ca3af));
+    color: var(--editor-placeholder-color, var(--color-ink-subtle));
     content: attr(data-placeholder);
     float: left;
     height: 0;
@@ -81,46 +81,46 @@ const SHADOW_STYLES = `
   .tiptap * + p { margin-top: var(--editor-paragraph-gap, 0); }
   .tiptap h1, .tiptap h2, .tiptap h3, .tiptap h4 {
     margin: 0;
-    font-weight: 700;
-    line-height: 1.2;
+    font-weight: 600;
+    line-height: 1.3;
   }
-  .tiptap h1 { font-size: 1.75em; }
-  .tiptap h2 { font-size: 1.4em; }
-  .tiptap h3 { font-size: 1.2em; }
-  .tiptap h4 { font-size: 1.05em; }
+  .tiptap h1 { font-size: 2em; }
+  .tiptap h2 { font-size: 1.5em; }
+  .tiptap h3 { font-size: 1.25em; }
+  .tiptap h4 { font-size: 1em; }
   .tiptap ul { list-style-type: disc; padding-left: 1.5rem; margin: 0.25rem 0; }
   .tiptap ol { list-style-type: decimal; padding-left: 1.5rem; margin: 0.25rem 0; }
   .tiptap li { display: list-item; margin: 0.125rem 0; }
   .tiptap li > p { display: inline; }
   .tiptap user-mention {
-    background: var(--color-primary-50, #d6bfde);
-    border: 1px solid var(--color-primary-200, #c099cf);
-    border-radius: 0.25rem;
-    color: var(--color-primary-700, #78378f);
+    background: var(--color-accent-soft);
+    border: 1px solid var(--color-accent-line);
+    border-radius: var(--radius-sm);
+    color: var(--color-accent-text);
     cursor: pointer;
     font-weight: 500;
     padding: 0 0.25rem;
   }
   .tiptap user-mention:hover {
-    background: var(--color-primary-100, #cbacd6);
-    border-color: var(--color-primary-300, #b686c8);
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-line);
   }
   .tiptap user-mention[data-self-mention="true"] {
-    background: var(--color-primary-100, #cbacd6);
-    border-color: var(--color-primary-300, #b686c8);
-    color: var(--color-primary-800, #562567);
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-line);
+    color: var(--color-accent-text);
   }
   .tiptap user-mention[data-self-mention="true"]:hover {
-    background: var(--color-primary-200, #c099cf);
-    border-color: var(--color-primary-400, #ac72c1);
+    background: var(--color-accent-line);
+    border-color: var(--color-accent);
   }
   .tiptap document-mention,
   .tiptap a[href^="doc:"],
   .tiptap a[href*="/doc/"] {
-    background: var(--color-neutral-50, #f9f9f9);
-    border: 1px solid var(--color-neutral-200, #e5e7eb);
-    border-radius: 0.375rem;
-    color: var(--color-primary-700, #6d28d9);
+    background: var(--color-surface-sunken);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-control);
+    color: var(--color-accent-text);
     cursor: default;
     font-weight: 500;
     padding: 0.0625rem 0.3125rem;
@@ -130,8 +130,8 @@ const SHADOW_STYLES = `
   .tiptap document-mention:hover,
   .tiptap a[href^="doc:"]:hover,
   .tiptap a[href*="/doc/"]:hover {
-    background: var(--color-primary-50, #d6bfde);
-    border-color: var(--color-primary-200, #c099cf);
+    background: var(--color-surface-hover);
+    border-color: var(--color-line-strong);
   }
 `;
 

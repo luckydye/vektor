@@ -46,13 +46,12 @@ function SpacesRail(props: {
 }) {
   return (
     <div
-      class="sidebar sticky top-0 flex h-screen flex-none p-3xs"
+      class="sidebar sticky top-0 flex h-screen flex-none p-2"
       style={{
         width: `${MIN_SIDEBAR_WIDTH}px`,
-        "--color-background": "var(--color-neutral-25)",
       }}
     >
-      <div class="sidebar-panel after:surface-noise relative flex h-full w-full flex-col items-center overflow-hidden rounded-lg bg-background/90 [&>*]:relative [&>*]:z-10">
+      <div class="sidebar-panel relative flex h-full w-full flex-col items-center overflow-hidden rounded-panel border border-line bg-surface shadow-e2">
         <div class="mt-4xs flex aspect-square w-[2.375rem] flex-none items-center justify-center">
           <img
             src="/favicon_dark.png"
@@ -74,10 +73,10 @@ function SpacesRail(props: {
                 <button
                   type="button"
                   onClick={() => props.onSelect(tab.id)}
-                  class="focus-ring flex h-9 w-9 items-center justify-center rounded-md transition-colors"
+                  class="focus-ring flex h-9 w-9 items-center justify-center rounded-control transition-colors"
                   classList={{
-                    "bg-primary-50 text-primary-600": props.activeTab === tab.id,
-                    "text-neutral-600 hover:bg-neutral-100": props.activeTab !== tab.id,
+                    "bg-surface-selected text-ink": props.activeTab === tab.id,
+                    "text-ink-subtle hover:bg-surface-hover hover:text-ink": props.activeTab !== tab.id,
                   }}
                   title={tab.label}
                   aria-label={tab.label}
@@ -134,7 +133,7 @@ function SpacesOverviewContainer() {
   });
 
   return (
-    <main class="min-w-0 flex-1">
+    <main class="min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:min-h-0 md:overflow-y-auto md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1">
       <CreateSpaceDialog
         show={showCreateDialog()}
         onUpdateShow={setShowCreateDialog}
@@ -222,7 +221,7 @@ function UsersOverviewContainer(props: {
   );
 
   return (
-    <main class="min-w-0 flex-1">
+    <main class="min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1 md:overflow-clip">
       <UsersOverview
         users={overviewUsers()}
         loading={props.loading}
@@ -274,7 +273,7 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
   );
 
   return (
-    <div class="flex min-h-screen">
+    <div class="flex min-h-screen md:h-dvh">
       <SpacesRail tabs={tabs()} activeTab={resolvedTab()} onSelect={selectTab} />
       <Show when={resolvedTab() === "users"} fallback={<SpacesOverviewContainer />}>
         <UsersOverviewContainer

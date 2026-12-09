@@ -11,11 +11,11 @@ div[data-type="column-item"] {
 }
 
 div[data-type="column-item"] + div[data-type="column-item"] {
-  @apply md:border-l md:border-neutral-200/70 md:pl-[calc(var(--spacing-xs)/2)];
+  @apply md:border-l md:border-line md:pl-[calc(var(--spacing-xs)/2)];
 }
 
 div[data-type="column-item"]:has(:focus-visible) {
-  border-color: #3b82f6;
-  outline: 2px solid #93c5fd;
+  border-color: var(--color-accent);
+  outline: 2px solid var(--color-accent-soft);
   outline-offset: 1px;
 }

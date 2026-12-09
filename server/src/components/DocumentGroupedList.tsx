@@ -1,7 +1,7 @@
 import "@atrium-ui/elements/calendar";
 import "@atrium-ui/elements/popover";
 import { createMemo, createSignal, For, type JSX, onMount, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import type { Category, DocumentWithProperties } from "#api/client.ts";
 import { useSelection } from "#composeables/useSelection.ts";
 import { useSpace } from "#composeables/useSpace.ts";
@@ -356,7 +356,7 @@ export function DocumentGroupedList(props: Props) {
                             </span>
                             <div class="flex-1" />
                             <Icon
-                              class={twMerge(
+                              class={cn(
                                 "h-4 w-4 text-neutral-400 transition-transform",
                                 collapsed().has(group.id) && "-rotate-90",
                               )}

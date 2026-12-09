@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import {
   focusInlineQuickSearch,
   PALETTE_ACTION_ID,
@@ -131,16 +131,16 @@ export function CommandPalatte() {
         {/* biome-ignore lint/a11y/noStaticElementInteractions: stops the click reaching the dismissal layer. */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handling lives on the input below. */}
         <div
-          class="mx-4 flex max-h-full w-full max-w-[640px] flex-col overflow-hidden rounded-xl border border-neutral-100 bg-background shadow-2xl"
+          class="mx-4 flex max-h-full w-full max-w-[640px] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-e4"
           onClick={(event) => event.stopPropagation()}
         >
-          <div class="flex flex-none items-center gap-3 border-neutral-100 border-b px-4 py-3">
-            <Icon class="h-4 w-4 flex-none text-neutral" name="search" />
+          <div class="flex flex-none items-center gap-3 border-line border-b px-4 py-3">
+            <Icon class="h-4 w-4 flex-none text-ink-subtle" name="search" />
             <input
               ref={searchInput}
               type="text"
               placeholder={t("Search documents and actions…")}
-              class="flex-1 bg-transparent text-neutral-900 text-size-medium outline-none placeholder:text-neutral"
+              class="flex-1 bg-transparent text-ui-lg text-ink outline-none placeholder:text-ink-subtle"
               value={searchQuery()}
               onInput={(event) => setSearchQuery(event.currentTarget.value)}
               onKeyDown={handleKeydown}
@@ -148,7 +148,7 @@ export function CommandPalatte() {
             <button
               type="button"
               onClick={() => searchSpace(searchQuery())}
-              class="flex flex-none items-center gap-1 rounded-md px-2 py-1 font-medium text-neutral text-size-small transition-colors hover:bg-neutral-100 hover:text-neutral-800"
+              class="flex flex-none items-center gap-1 rounded-control px-2 py-1 font-medium text-ink-subtle text-ui-sm transition-colors hover:bg-surface-hover hover:text-ink"
               title={t("Open the full search page")}
             >
               {t("Full search")}
@@ -164,7 +164,7 @@ export function CommandPalatte() {
           >
             <Show when={isOpen() && filteredResults().length === 0}>
               <div class="px-4 py-10 text-center">
-                <p class="text-neutral text-size-medium">{t("No results found")}</p>
+                <p class="text-ink-subtle text-ui-lg">{t("No results found")}</p>
               </div>
             </Show>
 
@@ -173,7 +173,7 @@ export function CommandPalatte() {
                 <>
                   <Show when={sectionStarts().get(result.type) === index()}>
                     <div class="px-3 pt-2 pb-0.5">
-                      <span class="font-medium text-neutral text-size-extra-small uppercase tracking-wider">
+                      <span class="font-medium text-ink-subtle text-ui-xs uppercase tracking-[0.08em]">
                         {quickSearchSectionLabel(result.type, lang)}
                       </span>
                     </div>
@@ -198,26 +198,26 @@ export function CommandPalatte() {
                     <button
                       type="button"
                       data-result-index={index()}
-                      class="flex min-h-[36px] w-full items-center gap-2.5 rounded-md px-3xs text-left text-neutral-800"
+                      class="menu-item min-h-9"
                       classList={{
-                        "bg-primary-100 text-primary-700": index() === selectedIndex(),
-                        "hover:bg-primary-50": index() !== selectedIndex(),
+                        "bg-surface-selected text-ink": index() === selectedIndex(),
+                        "hover:bg-surface-hover": index() !== selectedIndex(),
                         "cursor-grab active:cursor-grabbing": result.type === "document",
                       }}
                       onClick={() => runResult(result)}
                       onMouseEnter={() => setSelectedIndex(index())}
                     >
                       <Icon
-                        class={twMerge(
+                        class={cn(
                           "h-4 w-4 flex-none",
                           index() === selectedIndex()
-                            ? "text-primary-600"
-                            : "text-neutral-400",
+                            ? "text-accent-text"
+                            : "text-ink-subtle",
                         )}
                         name={quickSearchResultIcon(result)}
                       />
                       <div class="flex min-w-0 flex-1 flex-col py-1.5">
-                        <span class="truncate font-normal text-size-medium">
+                        <span class="truncate font-normal text-ui">
                           {quickSearchResultLabel(result, lang)}
                         </span>
                         <Show
@@ -227,14 +227,14 @@ export function CommandPalatte() {
                           }
                         >
                           {(visited) => (
-                            <span class="flex-none text-neutral text-size-small opacity-50">
+                            <span class="flex-none text-ink-subtle text-ui-sm">
                               {formatRelativeTime(visited(), lang, { style: "short" })}
                             </span>
                           )}
                         </Show>
                         <Show when={quickSearchResultDescription(result, lang)}>
                           {(description) => (
-                            <span class="truncate text-neutral text-size-small opacity-50">
+                            <span class="truncate text-ink-subtle text-ui-sm">
                               {description()}
                             </span>
                           )}
@@ -254,8 +254,8 @@ export function CommandPalatte() {
                         </Show>
                       </div>
                       <Icon
-                        class={twMerge(
-                          "h-3.5 w-3.5 flex-none text-neutral transition-opacity",
+                        class={cn(
+                          "h-3.5 w-3.5 flex-none text-ink-subtle transition-opacity",
                           index() === selectedIndex() ? "opacity-100" : "opacity-0",
                         )}
                         name="chevron-right-thin"
@@ -267,7 +267,7 @@ export function CommandPalatte() {
             </For>
           </div>
 
-          <div class="flex items-center justify-between rounded-b-xl border-neutral-100 border-t bg-neutral-50 px-4 py-2 text-neutral text-size-extra-small">
+          <div class="flex items-center justify-between rounded-b-panel border-line border-t bg-surface-sunken px-4 py-2 text-ink-subtle text-ui-xs">
             <div class="flex items-center gap-3">
               <span class="flex pointer-coarse:hidden items-center gap-1">
                 <a-shortcut attr:data-shortcut="↑-↓" />

@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import type { AuditLog } from "#api/client.ts";
 import {
   type ActivityGroup,
@@ -214,11 +214,11 @@ export function DocumentActivityFeed(props: Props) {
                     <Show when={getHiddenDocumentEntryCount(group.items) > 0}>
                       <button
                         type="button"
-                        class="flex items-center gap-3 font-medium text-neutral-500 text-size-small hover:text-neutral-700"
+                        class="flex items-center gap-3 font-medium button-link button-link-muted text-ui-sm"
                         onClick={() => toggleGroup(group.id)}
                       >
                         <Icon
-                          class={twMerge(
+                          class={cn(
                             "h-4 w-4 shrink-0 text-neutral-400 transition-transform",
                             isGroupExpanded(group.id) && "rotate-45",
                           )}

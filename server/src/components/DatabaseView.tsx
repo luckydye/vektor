@@ -8,7 +8,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { useColumnWidths } from "#composeables/useColumnWidths.ts";
 import { useDatabaseFileImport } from "#composeables/useDatabaseFileImport.ts";
 import type { DatabaseColumn, DatabaseSort } from "#composeables/useDatabaseRows.ts";
@@ -32,6 +32,7 @@ import { formatCsvRows, safeFileName } from "#utils/xlsx.ts";
 import { ContextMenu, ContextMenuSeparator } from "./ContextMenu.tsx";
 import { ContextMenuItem } from "./ContextMenuItem.tsx";
 import { Icon } from "./Icon.tsx";
+import { IconButton } from "./IconButton.tsx";
 import { PropertyChip } from "./PropertyChip.tsx";
 
 interface Props {
@@ -101,21 +102,21 @@ export function DatabaseView(props: Props) {
     label: () => string,
     type: () => DatabaseColumn["type"] | undefined,
   ) => (
-    <div class="flex w-full items-center transition-colors has-[[aria-expanded=true]]:bg-neutral-100 has-[input]:bg-neutral-100">
+    <div class="flex w-full items-center transition-colors has-[[aria-expanded=true]]:bg-surface-hover has-[input]:bg-surface-hover">
       <Show
         when={renamingColumn() === key}
         fallback={
           <button
             type="button"
-            class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-2.5 pl-3 text-left transition-colors hover:text-neutral-950"
+            class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-2.5 pl-3 text-left transition-colors hover:text-ink"
             onClick={() => cycleSort(key)}
           >
             <span class="truncate">{label()}</span>
             <Show when={sort()?.key === key}>
               <Icon
                 name="arrow-left"
-                class={twMerge(
-                  "h-3.5 w-3.5 shrink-0 text-primary-600",
+                class={cn(
+                  "h-3.5 w-3.5 shrink-0 text-accent-text",
                   sort()?.order === "asc" ? "rotate-90" : "-rotate-90",
                 )}
               />
@@ -132,7 +133,7 @@ export function DatabaseView(props: Props) {
           }
           value={label()}
           aria-label="Column name"
-          class="min-w-0 flex-1 bg-transparent py-2.5 pl-3 font-semibold text-neutral-950 outline-none"
+          class="min-w-0 flex-1 bg-transparent py-2.5 pl-3 font-semibold text-ink outline-none placeholder:text-ink-subtle"
           onKeyDown={(event) => {
             if (event.key === "Enter") void commitRename(key, event.currentTarget.value);
             if (event.key === "Escape") setRenamingColumn(null);
@@ -145,15 +146,13 @@ export function DatabaseView(props: Props) {
           placements="bottom-end"
           ariaLabel={`${label()} column`}
           trigger={
-            <button
-              type="button"
+            <IconButton
               slot="trigger"
-              aria-label={`${label()} column actions`}
+              icon="context-menu-more"
+              label={`${label()} column actions`}
+              class="mr-1.5 ml-1 h-6 w-6 aria-expanded:bg-surface-hover aria-expanded:text-ink"
               onClick={() => setTypeMenuColumn(null)}
-              class="mr-1.5 ml-1 flex cursor-pointer rounded p-1 text-neutral-400 transition-colors hover:bg-neutral-200 hover:text-neutral-700 aria-expanded:bg-neutral-200 aria-expanded:text-neutral-700"
-            >
-              <Icon name="context-menu-more" class="h-4 w-4" />
-            </button>
+            />
           }
         >
           <Show
@@ -167,20 +166,20 @@ export function DatabaseView(props: Props) {
                   }}
                 >
                   <Icon name="edit-entry" class="h-4 w-4 flex-none" />
-                  <span class="text-neutral-900">Rename</span>
+                  <span class="text-ink">Rename</span>
                 </ContextMenuItem>
                 <ContextMenuItem
                   onClick={() => setTypeMenuColumn(key)}
                   class="min-w-[10rem]"
                 >
                   <Icon name="generic-property" class="h-4 w-4 flex-none" />
-                  <span class="flex-1 text-left text-neutral-900">Type</span>
-                  <span class="text-neutral-500">
+                  <span class="flex-1 text-left text-ink">Type</span>
+                  <span class="text-ink-subtle">
                     {COLUMN_TYPES.find((option) => option.type === type())?.label}
                   </span>
                   <Icon
                     name="chevron-right-small"
-                    class="h-3 w-3 flex-none text-neutral-500"
+                    class="h-3 w-3 flex-none text-ink-subtle"
                   />
                 </ContextMenuItem>
                 <ContextMenuSeparator />
@@ -200,8 +199,8 @@ export function DatabaseView(props: Props) {
               onClick={() => setTypeMenuColumn(null)}
               class="min-w-[10rem]"
             >
-              <Icon name="chevron-left-thin" class="h-4 w-4 flex-none text-neutral-500" />
-              <span class="text-neutral-500">Type</span>
+              <Icon name="chevron-left-thin" class="h-4 w-4 flex-none text-ink-subtle" />
+              <span class="text-ink-subtle">Type</span>
             </ContextMenuItem>
             <ContextMenuSeparator />
             <For each={COLUMN_TYPES}>
@@ -220,7 +219,7 @@ export function DatabaseView(props: Props) {
                         : "invisible h-4 w-4 flex-none"
                     }
                   />
-                  <span class="text-neutral-900">{option.label}</span>
+                  <span class="text-ink">{option.label}</span>
                 </ContextMenuItem>
               )}
             </For>
@@ -229,10 +228,13 @@ export function DatabaseView(props: Props) {
       </Show>
       {}
       <div
-        class="absolute top-2 -right-[2.5px] bottom-2 z-10 w-1 cursor-col-resize rounded-full transition-colors hover:bg-neutral-300 active:bg-neutral-300"
+        class="group/resize absolute top-2 -right-1 bottom-2 z-10 w-2 cursor-col-resize"
         onPointerDown={(event) => startResize(key, event)}
       >
-        <div class="absolute -inset-x-1 inset-y-0" />
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-line-strong opacity-0 transition-[opacity,background-color] group-hover/resize:bg-accent group-hover/resize:opacity-100"
+        />
       </div>
     </div>
   );
@@ -404,7 +406,7 @@ export function DatabaseView(props: Props) {
           {(document) => (
             <a
               href={spacePath(currentSpace()?.slug, `/doc/${document().slug}`)}
-              class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-neutral-400 opacity-0 transition-all hover:bg-neutral-100 hover:text-neutral-700 group-hover:opacity-100"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-subtle opacity-0 transition-all hover:bg-surface0 hover:text-ink-muted group-hover:opacity-100"
               title="Open document"
             >
               <Icon class="h-3.5 w-3.5" name="chevron-right-small" />
@@ -600,17 +602,17 @@ export function DatabaseView(props: Props) {
   });
 
   return (
-    <div class="relative flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-neutral-100">
+    <div class="relative flex h-full min-h-0 flex-col overflow-hidden rounded-control border border-line">
       <div class="min-h-0 flex-1 overflow-auto">
         <Show
           when={!isLoading()}
           fallback={
             <table
-              class="border-separate border-spacing-0 animate-pulse [&_td]:border-neutral-100 [&_td]:border-r [&_td]:border-b [&_th]:border-neutral-100 [&_th]:border-r [&_th]:border-b [&_tr_>_:last-child]:border-r-0"
+              class="border-separate border-spacing-0 animate-pulse [&_td]:border-line [&_td]:border-r [&_td]:border-b [&_th]:border-line [&_th]:border-r [&_th]:border-b [&_tr_>_:last-child]:border-r-0"
               style={{ "table-layout": "fixed", width: "100%" }}
             >
               <thead>
-                <tr class="bg-neutral-50">
+                <tr class="bg-surface-sunken">
                   <th style={{ width: `${SELECT_COL_WIDTH}px` }} />
                   <th class="px-3 py-2.5" style={{ width: `${NAME_COL_WIDTH}px` }}>
                     <div class="h-2.5 w-16 rounded-full bg-skeleton-strong" />
@@ -640,7 +642,7 @@ export function DatabaseView(props: Props) {
                         {(cellWidth) => (
                           <td class="px-3 py-2.5">
                             <div
-                              class="h-2.5 rounded-full bg-neutral-100"
+                              class="h-2.5 rounded-full bg-surface0"
                               style={{ width: `${cellWidth * 100}%` }}
                             />
                           </td>
@@ -655,7 +657,7 @@ export function DatabaseView(props: Props) {
           }
         >
           <table
-            class="border-separate border-spacing-0 text-size-medium [&_td]:border-neutral-100 [&_td]:border-r [&_td]:border-b [&_td]:leading-[1.45] [&_th]:border-neutral-100 [&_th]:border-r [&_th]:border-b [&_th]:leading-[1.45] [&_tr_>_:last-child]:border-r-0"
+            class="border-separate border-spacing-0 text-ui-lg [&_td]:border-line [&_td]:border-r [&_td]:border-b [&_td]:leading-[1.45] [&_th]:border-line [&_th]:border-r [&_th]:border-b [&_th]:leading-[1.45] [&_tr_>_:last-child]:border-r-0"
             style={{
               "table-layout": "fixed",
               width: `${tableWidth()}px`,
@@ -663,9 +665,9 @@ export function DatabaseView(props: Props) {
             }}
           >
             <thead>
-              <tr class="bg-neutral-50 text-left">
+              <tr class="bg-surface-sunken text-left">
                 <th
-                  class="bg-neutral-50 p-0 text-center"
+                  class="bg-surface-sunken p-0 text-center"
                   style={{ ...stickyHeaderStyle, width: `${SELECT_COL_WIDTH}px` }}
                 >
                   <input
@@ -679,11 +681,11 @@ export function DatabaseView(props: Props) {
                     checked={allSelected()}
                     disabled={rows().length === 0}
                     onChange={() => (allSelected() ? deselectAll() : selectAll())}
-                    class="h-3.5 w-3.5 cursor-pointer accent-primary-500 align-middle"
+                    class="h-3.5 w-3.5 cursor-pointer accent-accent align-middle"
                   />
                 </th>
                 <th
-                  class="relative whitespace-nowrap bg-neutral-50 p-0 font-semibold text-neutral-700 text-size-small hover:z-2!"
+                  class="relative whitespace-nowrap bg-surface-sunken p-0 font-semibold text-ink-muted text-ui-sm hover:z-2!"
                   style={{ ...stickyHeaderStyle, width: `${columnWidth("title")}px` }}
                   aria-sort={ariaSort("title")}
                 >
@@ -697,7 +699,7 @@ export function DatabaseView(props: Props) {
                 <For each={columnNames()}>
                   {(name) => (
                     <th
-                      class="whitespace-nowrap bg-neutral-50 p-0 font-semibold text-neutral-700 text-size-small hover:z-2!"
+                      class="whitespace-nowrap bg-surface-sunken p-0 font-semibold text-ink-muted text-ui-sm hover:z-2!"
                       style={{
                         ...stickyHeaderStyle,
                         width: `${columnWidth(name)}px`,
@@ -714,21 +716,19 @@ export function DatabaseView(props: Props) {
                 </For>
 
                 {}
-                <th class="bg-neutral-50 px-2" style={stickyHeaderStyle}>
+                <th class="bg-surface-sunken px-2" style={stickyHeaderStyle}>
                   <a-popover-trigger ref={addColumnTriggerRef as never}>
-                    <button
-                      type="button"
+                    <IconButton
                       slot="trigger"
-                      class="flex h-6 w-6 items-center justify-center rounded text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                      title="Add column"
+                      icon="add"
+                      label="Add column"
+                      class="h-6 w-6 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
                       onClick={onAddColumnTrigger}
-                    >
-                      <Icon class="h-3.5 w-3.5" name="add" />
-                    </button>
+                    />
                     <a-popover class="group" placements="bottom-end">
                       <div class="w-max opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
-                        <div class="mt-1 flex w-56 flex-col gap-3 rounded-xl border border-neutral-200 bg-background p-4 shadow-large">
-                          <div class="font-medium text-neutral-700 text-size-small">
+                        <div class="mt-1 flex w-56 flex-col gap-3 rounded-xl border border-line-strong bg-background p-4 shadow-large">
+                          <div class="font-medium text-ink-muted text-ui-sm">
                             Add column
                           </div>
                           <input
@@ -737,7 +737,7 @@ export function DatabaseView(props: Props) {
                             onInput={(e) => setNewColumnName(e.currentTarget.value)}
                             type="text"
                             placeholder="Column name"
-                            class="rounded-lg border border-neutral-200 bg-background px-3 py-1.5 text-size-medium focus:border-primary-400 focus:outline-none"
+                            class="rounded-control border border-line-strong bg-surface px-3 py-1.5 text-ui-lg text-ink focus:border-accent focus:outline-none"
                             onKeyDown={onAddColKeydown}
                           />
                           <select
@@ -747,7 +747,7 @@ export function DatabaseView(props: Props) {
                                 e.currentTarget.value as DatabaseColumn["type"],
                               )
                             }
-                            class="rounded-lg border border-neutral-200 bg-background px-3 py-1.5 text-size-medium focus:border-primary-400 focus:outline-none"
+                            class="rounded-control border border-line-strong bg-surface px-3 py-1.5 text-ui-lg text-ink focus:border-accent focus:outline-none"
                           >
                             <For each={COLUMN_TYPES}>
                               {(option) => (
@@ -757,7 +757,7 @@ export function DatabaseView(props: Props) {
                           </select>
                           <button
                             type="button"
-                            class="rounded bg-primary-600 px-3 py-1.5 text-size-small text-white transition-colors hover:bg-primary-700"
+                            class="rounded bg-accent px-3 py-1.5 text-ui-sm text-white transition-colors hover:bg-accent-hover"
                             onClick={() => void commitAddColumn()}
                           >
                             Add
@@ -785,7 +785,7 @@ export function DatabaseView(props: Props) {
                 {(row) => (
                   <tr
                     class="group"
-                    classList={{ "bg-primary-50": selectedIds().has(row.id) }}
+                    classList={{ "bg-accent-soft": selectedIds().has(row.id) }}
                     data-row
                   >
                     <td class="p-0 text-center align-middle">
@@ -794,7 +794,7 @@ export function DatabaseView(props: Props) {
                         aria-label={`Select ${rowTitle(row.properties)}`}
                         checked={selectedIds().has(row.id)}
                         onClick={(event) => onRowCheckboxClick(row.id, event)}
-                        class="h-3.5 w-3.5 cursor-pointer accent-primary-500 align-middle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                        class="h-3.5 w-3.5 cursor-pointer accent-accent align-middle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
                         classList={{ "opacity-100!": selectedIds().size > 0 }}
                       />
                     </td>
@@ -811,13 +811,13 @@ export function DatabaseView(props: Props) {
                           <div class="flex min-w-0 items-center gap-2">
                             <a
                               href={spacePath(currentSpace()?.slug, `/doc/${row.slug}`)}
-                              class="flex-1 truncate font-medium text-neutral-800 transition-colors hover:text-primary-600 hover:underline"
+                              class="flex-1 truncate font-medium text-ink transition-colors hover:text-accent-text hover:underline"
                             >
                               {rowTitle(row.properties)}
                             </a>
                             <button
                               type="button"
-                              class="shrink-0 text-neutral-400 opacity-0 transition-all hover:text-neutral-700 group-hover:opacity-100"
+                              class="shrink-0 text-ink-subtle opacity-0 transition-all hover:text-ink-muted group-hover:opacity-100"
                               title="Edit name"
                               onClick={() =>
                                 startEdit(row.id, "title", rowTitle(row.properties))
@@ -833,7 +833,7 @@ export function DatabaseView(props: Props) {
                             ref={focusEditInput}
                             value={editingValue()}
                             onInput={(e) => setEditingValue(e.currentTarget.value)}
-                            class="flex-1 border-none bg-transparent text-neutral-800 text-size-medium outline-none"
+                            class="flex-1 border-none bg-transparent text-ink text-ui-lg outline-none"
                             onBlur={() => void commitEdit()}
                             onKeyDown={onCellKeydown}
                           />
@@ -856,9 +856,9 @@ export function DatabaseView(props: Props) {
                         >
                           {/* biome-ignore lint/a11y/useKeyWithClickEvents: the row link and the edit button are the keyboard paths. */}
                           <td
-                            class="cursor-text px-3 py-2.5 align-top transition-colors hover:bg-neutral-50"
+                            class="cursor-text px-3 py-2.5 align-top transition-colors hover:bg-surface-sunken"
                             classList={{
-                              "bg-background! shadow-[inset_0_0_0_2px_var(--color-primary-400)]":
+                              "bg-surface! shadow-[inset_0_0_0_2px_var(--color-accent)]":
                                 editingCell()?.rowId === row.id &&
                                 editingCell()?.col === col.name,
                             }}
@@ -878,9 +878,9 @@ export function DatabaseView(props: Props) {
                               }
                               fallback={
                                 <div
-                                  class="min-h-[1.25rem] truncate text-neutral-700"
+                                  class="min-h-[1.25rem] truncate text-ink-muted"
                                   classList={{
-                                    "text-neutral-300 italic": !cellValue(
+                                    "text-ink-disabled italic": !cellValue(
                                       row.properties,
                                       col.name,
                                     ),
@@ -895,7 +895,7 @@ export function DatabaseView(props: Props) {
                                         href={href()}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="text-primary-600 hover:underline"
+                                        class="text-accent-text hover:underline"
                                         onClick={(event) => event.stopPropagation()}
                                       >
                                         {cellValue(row.properties, col.name)}
@@ -922,7 +922,7 @@ export function DatabaseView(props: Props) {
                                         ? "date"
                                         : "text"
                                   }
-                                  class="w-full border-none bg-transparent text-neutral-700 text-size-medium outline-none"
+                                  class="w-full border-none bg-transparent text-ink-muted text-ui-lg outline-none"
                                   onBlur={() => void commitEdit()}
                                   onKeyDown={onCellKeydown}
                                 />
@@ -934,14 +934,12 @@ export function DatabaseView(props: Props) {
                     </For>
 
                     <td class="px-2 align-middle">
-                      <button
-                        type="button"
-                        class="flex h-6 w-6 items-center justify-center rounded text-neutral-400 opacity-0 transition-all hover:bg-neutral-100 hover:text-red-500 group-hover:opacity-100"
-                        title="Delete row"
+                      <IconButton
+                        icon="delete-entry"
+                        label="Delete row"
+                        class="h-6 w-6 opacity-0 group-hover:opacity-100 enabled:hover:text-danger [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
                         onClick={() => void deleteRowConfirmed(row.id)}
-                      >
-                        <Icon class="h-3.5 w-3.5" name="delete-entry" />
-                      </button>
+                      />
                     </td>
                   </tr>
                 )}
@@ -961,7 +959,7 @@ export function DatabaseView(props: Props) {
                 <tr>
                   <td
                     colspan={derivedColumns().length + 3}
-                    class="px-4 py-8 text-center text-neutral-400 text-size-small"
+                    class="px-4 py-8 text-center text-ink-subtle text-ui-sm"
                   >
                     No rows yet. Click "New row" or import a CSV to get started.
                   </td>
@@ -972,13 +970,13 @@ export function DatabaseView(props: Props) {
         </Show>
       </div>
 
-      <div class="flex shrink-0 items-center justify-between gap-3 border-neutral-100 border-t px-3 py-2">
+      <div class="flex shrink-0 items-center justify-between gap-3 border-line border-t px-3 py-2">
         <Show
           when={selectedIds().size > 0}
           fallback={
             <button
               type="button"
-              class="inline-flex items-center gap-1.5 text-neutral-400 text-size-small transition-colors hover:text-neutral-700"
+              class="inline-flex items-center gap-1.5 text-ink-subtle text-ui-sm transition-colors hover:text-ink-muted"
               onClick={() => void addRow()}
             >
               <Icon class="h-3.5 w-3.5" name="add" />
@@ -986,13 +984,13 @@ export function DatabaseView(props: Props) {
             </button>
           }
         >
-          <div class="flex items-center gap-3 text-size-small">
-            <span class="text-neutral-500 tabular-nums">
+          <div class="flex items-center gap-3 text-ui-sm">
+            <span class="text-ink-subtle tabular-nums">
               {selectedIds().size} selected
             </span>
             <button
               type="button"
-              class="inline-flex items-center gap-1.5 text-red-600 transition-colors hover:text-red-700"
+              class="button-link button-link-danger text-ui-sm"
               onClick={() => void deleteSelectedConfirmed()}
             >
               <Icon class="h-3.5 w-3.5" name="delete-entry" />
@@ -1000,7 +998,7 @@ export function DatabaseView(props: Props) {
             </button>
             <button
               type="button"
-              class="inline-flex items-center gap-1.5 text-neutral-400 transition-colors hover:text-neutral-700"
+              class="button-link button-link-muted text-ui-sm"
               onClick={deselectAll}
             >
               <Icon class="h-3.5 w-3.5" name="cancel" />
@@ -1009,7 +1007,7 @@ export function DatabaseView(props: Props) {
           </div>
         </Show>
         <div class="flex items-center gap-3">
-          <span class="text-neutral-400 text-size-small">{rows().length} rows</span>
+          <span class="text-ink-subtle text-ui-sm">{rows().length} rows</span>
           <input
             ref={importInputRef}
             type="file"
@@ -1019,7 +1017,7 @@ export function DatabaseView(props: Props) {
           />
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 text-neutral-400 text-size-small transition-colors hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-50"
+            class="button-link button-link-muted text-ui-sm disabled:pointer-events-none"
             title="Import"
             disabled={isImporting()}
             onClick={openImportPicker}
@@ -1029,7 +1027,7 @@ export function DatabaseView(props: Props) {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 text-neutral-400 text-size-small transition-colors hover:text-neutral-700 disabled:pointer-events-none disabled:opacity-50"
+            class="button-link button-link-muted text-ui-sm disabled:pointer-events-none"
             title={selectedIds().size > 0 ? "Export selected rows as CSV" : "Export CSV"}
             disabled={isExporting() || rows().length === 0}
             onClick={() => void exportCsv()}

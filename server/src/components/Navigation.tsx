@@ -9,7 +9,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { canAccessSettings, canEdit, isOwner } from "#acl/permissions.ts";
 import {
   useAgentRunnerAgents,
@@ -46,7 +46,10 @@ import { UserProfile } from "./UserProfile.tsx";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 
-export function Navigation() {
+export function Navigation(props: {
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+}) {
   const t = useTranslation();
 
   const navigate = useNavigate();
@@ -245,7 +248,7 @@ export function Navigation() {
     <div class="z-1 flex h-full flex-col">
       {}
       <div
-        class="sticky top-0 z-10 flex-none rounded-t-md px-4xs @max-xs:px-1.5 pt-4xs pb-5xs"
+        class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1"
         classList={{ hidden: documentTree()?.isCategoryPushed === true }}
       >
         <CreateSpaceDialog
@@ -275,18 +278,18 @@ export function Navigation() {
         />
       </div>
 
-      <div class="flex flex-none flex-col gap-0.5 px-3xs @max-xs:px-3xs pt-3xs">
+      <div class="flex flex-none flex-col gap-0.5 px-2 pt-1">
         {}
         <button
           type="button"
-          class="button-with-icon mb-xs flex min-h-[36px] max-md:hidden @xs:hidden w-full cursor-pointer items-center justify-start rounded-lg border border-neutral-400/25 bg-neutral-25 px-3xs text-left text-neutral-500 text-size-normal transition-colors hover:bg-primary-50 hover:transition-none active:bg-primary-100"
+          class="button-with-icon mb-xs flex min-h-[36px] max-md:hidden @rail:hidden w-full cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken px-2 text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted @max-rail:mx-auto @max-rail:w-10 @max-rail:justify-center @max-rail:px-0 [&_.svg-icon]:h-4 [&_.svg-icon]:w-4"
           title={t("Quick Search")}
           onClick={() => Actions.run(PALETTE_ACTION_ID)}
         >
           <Icon name="search" />
         </button>
 
-        <label class="button-with-icon mb-xs flex min-h-[36px] max-md:min-h-11 @max-xs:hidden w-full cursor-text items-center rounded-lg border border-neutral-400/25 bg-neutral-25 px-3xs text-neutral-500 text-size-normal transition-colors hover:bg-primary-50 hover:transition-none focus-within:border-primary-300 focus-within:bg-background">
+        <label class="button-with-icon mb-xs flex min-h-[36px] max-md:min-h-11 @max-rail:hidden w-full cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken px-2 text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
           <Icon name="search" />
           <input
             ref={searchInput}
@@ -303,7 +306,7 @@ export function Navigation() {
             aria-label={t("Quick Search")}
             autocomplete="off"
             spellcheck={false}
-            class="ml-3xs min-w-0 flex-1 bg-transparent text-neutral-900 outline-none placeholder:text-neutral-500"
+            class="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-subtle"
           />
           <Show
             when={searchQuery()}
@@ -311,7 +314,7 @@ export function Navigation() {
           >
             <button
               type="button"
-              class="flex flex-none items-center rounded-sm p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-900"
+              class="flex flex-none items-center rounded-sm p-0.5 text-ink-subtle hover:bg-surface-active hover:text-ink"
               title={t("Clear search")}
               aria-label={t("Clear search")}
               onClick={() => {
@@ -327,7 +330,7 @@ export function Navigation() {
 
       <div class="sidebar-scroll min-w-[60px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
         <Show when={isSearching()}>
-          <div ref={searchResults} class="@max-xs:hidden px-3xs pt-3xs pb-s">
+          <div ref={searchResults} class="@max-rail:hidden px-3xs pt-3xs pb-s">
             <QuickSearchResults
               results={quickSearch.results()}
               sectionStarts={quickSearch.sectionStarts()}
@@ -340,16 +343,16 @@ export function Navigation() {
 
         {}
         <nav
-          class={twMerge(
-            "@container flex flex-col gap-3xs",
-            isSearching() && "hidden @max-xs:flex",
+          class={cn(
+            "flex flex-col gap-3xs",
+            isSearching() && "hidden @max-rail:flex",
           )}
         >
           <div
             class="contents"
             classList={{ hidden: documentTree()?.isCategoryPushed === true }}
           >
-            <div class="flex flex-none flex-col gap-0.5 px-3xs @max-xs:px-3xs pt-3xs">
+            <div class="flex flex-none flex-col gap-0.5 px-2 pt-1">
               <MenuLink
                 icon="home"
                 text={t("Activity")}
@@ -367,7 +370,7 @@ export function Navigation() {
             </div>
 
             <Show when={extensionMenuLinks().length > 0 && !isLoading()}>
-              <div class="flex flex-none flex-col gap-0.5 px-3xs @max-xs:px-3xs">
+              <div class="flex flex-none flex-col gap-0.5 px-2">
                 <For each={extensionMenuLinks()}>
                   {(link) => (
                     <MenuLink
@@ -401,11 +404,11 @@ export function Navigation() {
             <PinnedDocuments />
           </div>
 
-          <div class="@max-xs:hidden px-5xs pb-s">
+          <div class="@max-rail:hidden px-2 pb-s">
             {}
             <Show when={documentTree()?.isEditMode}>
-              <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-3xs">
-                <span class="truncate text-neutral-500 text-size-extra-small">
+              <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-2">
+                <span class="truncate text-ink-subtle text-ui-xs">
                   {t("Drag to reorder")}
                 </span>
                 <Button
@@ -420,7 +423,7 @@ export function Navigation() {
 
             <Show when={!documentTree()?.isCategoryPushed}>
               {}
-              <div class="flex flex-col px-4xs">
+              <div class="flex flex-col">
                 <SectionLabel text={t("Categories")} />
               </div>
             </Show>
@@ -429,8 +432,22 @@ export function Navigation() {
         </nav>
       </div>
 
-      <div class="relative flex flex-none items-center border-neutral-100 px-1 py-3 max-md:border-t dark:border-neutral-200">
+      <div class="relative flex flex-none items-center gap-1 border-line px-2 py-2 max-md:border-t @max-rail:flex-col @max-rail:items-center">
         <UserProfile />
+        <Show when={props.onToggleCollapse}>
+          <button
+            type="button"
+            class="ml-auto hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink md:inline-flex @max-rail:ml-0"
+            title={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+            aria-label={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
+            onClick={() => props.onToggleCollapse?.()}
+          >
+            <Icon
+              name="collapse-sidebar"
+              class={cn("h-4 w-4", props.collapsed && "rotate-180")}
+            />
+          </button>
+        </Show>
       </div>
     </div>
   );

@@ -45,7 +45,7 @@ export function SpaceHomeView() {
           class="relative flex h-dvh flex-col overflow-hidden max-md:h-(--app-height)"
           onSelect={(file) => void uploadDroppedFile(file)}
         >
-          <inset-view class="flex min-h-0 flex-1 flex-col gap-12 p-2xs *:mx-auto *:w-full *:max-w-(--document-width) md:mr-(--inset-right) md:ml-(--inset-left) print:px-0">
+          <inset-view class="content-pane flex min-h-0 flex-1 flex-col gap-12 p-5 *:mx-auto *:w-full *:max-w-(--document-width) print:px-0">
             <div class="flex min-h-0 flex-1 flex-col">
               <SpaceActivityFeed
                 spaceId={space().id}

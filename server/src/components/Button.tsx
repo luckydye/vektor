@@ -1,30 +1,46 @@
 import { type JSX, mergeProps, Show } from "solid-js";
+import { cn } from "#utils/cn.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 
-interface Props {
-  variant?: "primary" | "secondary" | "neutral" | "ghost" | "outline";
+export type ButtonVariant = "primary" | "secondary" | "neutral" | "ghost" | "outline";
+
+interface VariantOptions {
+  variant?: ButtonVariant;
   tone?: "default" | "danger";
   size?: "medium" | "small";
+  class?: string;
+}
+
+const VARIANT_CLASS: Record<ButtonVariant, string> = {
+  primary: "button-primary",
+  secondary: "button-secondary",
+  neutral: "button-neutral",
+  ghost: "button-ghost",
+  outline: "button-outline",
+};
+
+/** Class recipe for controls that cannot be a `<button>` (links, labels, rows). */
+export function buttonClass(options: VariantOptions = {}): string {
+  return cn(
+    VARIANT_CLASS[options.variant ?? "primary"],
+    options.tone === "danger" && "button-danger",
+    options.size === "small" && "button-small",
+    options.class,
+  );
+}
+
+interface Props extends VariantOptions {
   text?: string;
   icon?: IconName;
   ariaLabel?: string;
   tooltipPos?: "top" | "bottom";
   disabled?: boolean;
   type?: "button" | "submit" | "reset";
-  class?: string;
   form?: string;
   slot?: string;
   onClick?: JSX.EventHandlerUnion<HTMLButtonElement, MouseEvent>;
   children?: JSX.Element;
 }
-
-const VARIANT_CLASS = {
-  primary: "button-primary",
-  secondary: "button-secondary",
-  neutral: "button-neutral",
-  ghost: "button-ghost",
-  outline: "button-outline",
-} as const;
 
 export function Button(props: Props) {
   const merged = mergeProps(
@@ -37,20 +53,10 @@ export function Button(props: Props) {
     props,
   );
 
-  const classes = () =>
-    [
-      VARIANT_CLASS[merged.variant],
-      merged.tone === "danger" && "button-danger",
-      merged.size === "small" && "button-small",
-      merged.class,
-    ]
-      .filter(Boolean)
-      .join(" ");
-
   return (
     <button
       type={merged.type}
-      class={classes()}
+      class={buttonClass(merged)}
       disabled={merged.disabled}
       aria-label={merged.ariaLabel}
       title={merged.tooltipPos ? undefined : merged.ariaLabel}

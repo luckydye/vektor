@@ -52,10 +52,10 @@ function SpaceCard(props: {
   const canLeave = () => !canDelete() && !props.space.adminAccess;
 
   return (
-    <div class="group relative flex flex-col rounded-xl border border-neutral-400/25 bg-neutral-25 transition-colors hover:border-neutral-400/70">
+    <div class="group relative flex flex-col rounded-card border border-line bg-surface-elevated transition-colors hover:border-line-strong">
       {}
       <div
-        class="h-14 w-full rounded-t-xl bg-primary-500"
+        class="h-14 w-full rounded-t-card bg-accent"
         style={{ "background-color": props.space.color }}
       />
 
@@ -128,9 +128,9 @@ function SpaceCard(props: {
         </div>
       </Show>
 
-      <div class="flex flex-1 flex-col px-3xs pb-3xs">
+      <div class="flex flex-1 flex-col px-3 pb-3">
         <div
-          class="-mt-7 mb-4xs flex h-14 w-14 flex-none items-center justify-center overflow-hidden rounded-xl border-2 border-neutral-25"
+          class="-mt-7 mb-2 flex h-14 w-14 flex-none items-center justify-center overflow-hidden rounded-card border-2 border-surface-elevated"
           classList={{ "bg-primary-500": !props.space.logoSvg }}
           style={
             props.space.logoSvg ? undefined : { "background-color": props.space.color }
@@ -142,18 +142,18 @@ function SpaceCard(props: {
         {}
         <a
           href={`/${props.space.slug}/`}
-          class="truncate font-semibold text-foreground text-size-medium leading-snug after:absolute after:inset-0"
+          class="truncate font-semibold text-ink text-ui leading-snug after:absolute after:inset-0"
         >
           {props.space.name}
         </a>
 
         <Show when={props.space.description}>
-          <p class="mt-6xs line-clamp-2 text-neutral-600 text-size-normal leading-snug">
+          <p class="mt-1.5 line-clamp-2 text-ink-muted text-ui-sm leading-snug">
             {props.space.description}
           </p>
         </Show>
 
-        <p class="mt-auto flex items-center pt-4xs text-neutral-500 text-size-small">
+        <p class="mt-auto flex items-center pt-2 text-ink-subtle text-ui-sm">
           <span>{memberCountLabel(props.space.members, lang)}</span>
 
           {}
@@ -215,7 +215,7 @@ export function SpacesOverview(props: Props) {
   const unpinned = createMemo(() => props.spaces.filter((space) => !space.pinned));
 
   return (
-    <div class="space-y-8 px-xs pt-m pb-20 lg:px-xl">
+    <div class="space-y-8 px-6 pt-8 pb-20 lg:px-10">
       <div class="flex items-center justify-between gap-3xs">
         <h1 class="font-semibold text-foreground text-size-title">{t("Spaces")}</h1>
         <Show when={props.canCreate}>

@@ -448,7 +448,7 @@ export function DocumentSharePopover(props: Props) {
       <span class="relative inline-flex h-7 flex-none items-center">
         <span
           aria-hidden="true"
-          class="whitespace-pre pr-6 pl-1.5 font-medium text-size-small opacity-0"
+          class="whitespace-pre pr-6 pl-1.5 font-medium text-ui-sm opacity-0"
         >
           {selectedLabel()}
         </span>
@@ -456,7 +456,7 @@ export function DocumentSharePopover(props: Props) {
           value={selectProps.value}
           aria-label={selectProps.ariaLabel}
           onChange={(e) => selectProps.onChange(e.currentTarget.value)}
-          class="absolute inset-0 cursor-pointer appearance-none rounded-md bg-transparent pr-6 pl-1.5 font-medium text-neutral-800 text-size-small transition-colors hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1"
+          class="absolute inset-0 cursor-pointer appearance-none rounded-control bg-transparent pr-6 pl-1.5 font-medium text-ink text-ui-sm transition-colors hover:bg-surface0 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-1"
         >
           <For each={selectProps.options}>
             {(option) => <option value={option.value}>{option.label}</option>}
@@ -480,13 +480,13 @@ export function DocumentSharePopover(props: Props) {
   };
 
   const RowDivider = () => (
-    <span aria-hidden="true" class="h-4 w-px flex-none bg-neutral-100" />
+    <span aria-hidden="true" class="h-4 w-px flex-none bg-surface0" />
   );
 
   const GroupLabel = (labelProps: { label: string }) => (
     <div class="mt-4xs mb-6xs flex items-center gap-4xs">
-      <span class="flex-none text-neutral-400 text-size-small">{labelProps.label}</span>
-      <span aria-hidden="true" class="h-px flex-1 bg-neutral-100" />
+      <span class="flex-none text-ink-subtle text-ui-sm">{labelProps.label}</span>
+      <span aria-hidden="true" class="h-px flex-1 bg-surface0" />
     </div>
   );
 
@@ -498,14 +498,14 @@ export function DocumentSharePopover(props: Props) {
     <button
       type="button"
       aria-expanded={toggleProps.open}
-      class="mt-2 grid w-full grid-cols-[28px_auto] items-center justify-start gap-4xs rounded-lg py-1 text-neutral-400 transition-colors hover:text-neutral-600"
+      class="mt-2 grid w-full grid-cols-[28px_auto] items-center justify-start gap-4xs rounded-card py-1 text-ink-subtle transition-colors hover:text-ink-muted"
       onClick={toggleProps.onToggle}
     >
       <Icon
         class={`h-3 w-3 justify-self-center transition-transform ${toggleProps.open ? "" : "-rotate-90"}`}
         name="chevron-down"
       />
-      <span class="flex-none text-size-small">{toggleProps.label}</span>
+      <span class="flex-none text-ui-sm">{toggleProps.label}</span>
     </button>
   );
 
@@ -521,7 +521,7 @@ export function DocumentSharePopover(props: Props) {
         <Show
           when={rowProps.entry.userId}
           fallback={
-            <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-neutral-100 text-neutral-500">
+            <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-surface0 text-ink-subtle">
               <Icon class="h-3.5 w-3.5" name="users-group" />
             </span>
           }
@@ -533,16 +533,16 @@ export function DocumentSharePopover(props: Props) {
           />
         </Show>
         <div class="min-w-0 flex-1">
-          <div class="truncate font-medium text-neutral-900 text-size-normal">
+          <div class="truncate font-medium text-ink text-ui">
             {getMemberName(rowProps.entry.userId, rowProps.entry.groupId)}
           </div>
           <Show when={getMemberSubtitle(rowProps.entry)}>
-            <div class="truncate text-neutral-400 text-size-small">
+            <div class="truncate text-ink-subtle text-ui-sm">
               {getMemberSubtitle(rowProps.entry)}
             </div>
           </Show>
           <Show when={detail()}>
-            <div class="truncate text-neutral-400 text-size-small">{detail()}</div>
+            <div class="truncate text-ink-subtle text-ui-sm">{detail()}</div>
           </Show>
         </div>
         <div class="flex flex-none items-center justify-end gap-2">
@@ -550,7 +550,7 @@ export function DocumentSharePopover(props: Props) {
           <Show when={removable()}>
             <button
               type="button"
-              class="rounded-md px-1.5 py-0.5 text-neutral-400 text-size-small transition-colors hover:bg-red-500/10 hover:text-red-500"
+              class="rounded-control px-1.5 py-0.5 text-ink-subtle text-ui-sm transition-colors hover:bg-danger-soft hover:text-danger"
               onClick={() => void removeDocumentAccess(rowProps.entry)}
             >
               {t("Remove")}
@@ -563,7 +563,7 @@ export function DocumentSharePopover(props: Props) {
 
   const RoleBadge = (badgeProps: { role: string }) => (
     <span
-      class={`flex-none rounded-md border px-1.5 py-0.5 font-medium text-size-extra-small ${roleBadgeClass(badgeProps.role)}`}
+      class={`flex-none rounded-control border px-1.5 py-0.5 font-medium text-size-extra-small ${roleBadgeClass(badgeProps.role)}`}
     >
       {roleLabel(badgeProps.role, lang)}
     </span>
@@ -571,16 +571,16 @@ export function DocumentSharePopover(props: Props) {
 
   const Spinner = () => (
     <div class="flex justify-center py-6">
-      <div class="h-5 w-5 animate-spin rounded-full border-2 border-neutral-200 border-t-neutral-600" />
+      <div class="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-neutral-600" />
     </div>
   );
 
   const LoadError = (errorProps: { message: string; onRetry: () => void }) => (
-    <div role="alert" class="rounded-lg border border-red-500/30 bg-red-500/10 p-3xs">
-      <p class="text-red-500 text-size-small">{errorProps.message}</p>
+    <div role="alert" class="rounded-card border border-danger-line bg-danger-soft p-3xs">
+      <p class="text-danger text-ui-sm">{errorProps.message}</p>
       <button
         type="button"
-        class="mt-1 text-red-500 text-size-small underline"
+        class="button-link button-link-danger text-ui-sm mt-1 underline"
         onClick={errorProps.onRetry}
       >
         {t("Try again")}
@@ -589,7 +589,7 @@ export function DocumentSharePopover(props: Props) {
   );
 
   const AppliesTo = () => (
-    <div class="mt-3xs flex min-w-0 items-center gap-1 text-neutral-500 text-size-small">
+    <div class="mt-3xs flex min-w-0 items-center gap-1 text-ink-subtle text-ui-sm">
       <span class="flex-none">{t("Applies to")}</span>
       <QuietSelect
         value={activeScope()}
@@ -613,7 +613,7 @@ export function DocumentSharePopover(props: Props) {
         slot="trigger"
         aria-label={t("Share")}
         title={t("Share")}
-        class="button-outline size-9 min-h-0 justify-center rounded-full! border-2! border-dashed border-neutral-200! px-0! text-neutral-600! aria-expanded:bg-neutral-50 max-md:hidden"
+        class="button-outline size-9 min-h-0 justify-center rounded-full! border-2! border-dashed border-line! px-0! text-ink-muted! aria-expanded:bg-surface-sunken max-md:hidden"
       >
         <Icon name="add" />
       </button>
@@ -624,13 +624,13 @@ export function DocumentSharePopover(props: Props) {
             <div class="contributors-arrow" />
           </a-popover-arrow>
           {}
-          <div class="max-h-[min(40rem,80vh)] origin-top scale-95 opacity-0 overflow-y-auto rounded-xl surface-menu transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 md:w-[32rem]">
+          <div class="max-h-[min(40rem,80vh)] origin-top scale-95 opacity-0 overflow-y-auto rounded-panel surface-menu transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 md:w-[32rem]">
             <div class="px-5 pt-4 pb-5">
               <Show when={props.canManageLinks}>
                 {}
                 <div
                   role="tablist"
-                  class="mb-3 flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-neutral-100 bg-background px-1 [&>*>span]:flex-1 [&>*]:flex-1"
+                  class="mb-3 flex h-9 items-center gap-1 whitespace-nowrap rounded-card border border-line bg-background px-1 [&>*>span]:flex-1 [&>*]:flex-1"
                 >
                   <TabButton
                     selected={shareMode() === "people"}
@@ -649,7 +649,7 @@ export function DocumentSharePopover(props: Props) {
               <Show when={shareMode() === "people"}>
                 <form onSubmit={(e) => void handleInvite(e)}>
                   <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4xs">
-                    <div class="flex min-w-0 items-center rounded-lg border border-neutral-200 bg-background shadow-xs transition-colors focus-within:border-primary-300 focus-within:ring-2 focus-within:ring-primary-100">
+                    <div class="flex min-w-0 items-center rounded-card border border-line bg-background shadow-xs transition-colors focus-within:border-accent-line focus-within:ring-2 focus-within:ring-accent-soft">
                       <input
                         id="share-email"
                         value={newMemberEmail()}
@@ -657,7 +657,7 @@ export function DocumentSharePopover(props: Props) {
                         type="email"
                         required
                         placeholder={t("person@example.com")}
-                        class="h-10 min-w-0 flex-1 bg-transparent px-3xs text-neutral-900 text-size-medium outline-none placeholder:text-neutral-400"
+                        class="h-10 min-w-0 flex-1 bg-transparent px-3xs text-ink text-ui-lg outline-none placeholder:text-ink-subtle"
                       />
                       <RowDivider />
                       <div class="mr-1">
@@ -680,7 +680,7 @@ export function DocumentSharePopover(props: Props) {
                   <AppliesTo />
 
                   <Show when={addMemberError()}>
-                    <p class="mt-5xs text-red-500 text-size-small">{addMemberError()}</p>
+                    <p class="mt-5xs text-danger text-ui-sm">{addMemberError()}</p>
                   </Show>
                 </form>
               </Show>
@@ -688,16 +688,16 @@ export function DocumentSharePopover(props: Props) {
               <Show when={props.canManageLinks && shareMode() === "link"}>
                 <section>
                   <form onSubmit={(e) => void handleCreateLink(e)}>
-                    <p class="mb-3 text-left text-neutral-500 text-size-small">
+                    <p class="mb-3 text-left text-ink-subtle text-ui-sm">
                       {t(
                         "Anyone with the link gets read-only access without an account.",
                       )}
                     </p>
                     <div class="grid sm:grid-cols-[3fr_5fr_auto]">
                       <div class="flex min-w-0 items-center gap-3 py-2 sm:pr-4">
-                        <Icon class="h-5 w-5 flex-none text-neutral-500" name="date" />
+                        <Icon class="h-5 w-5 flex-none text-ink-subtle" name="date" />
                         <div class="min-w-0 flex-1">
-                          <div class="text-neutral-500 text-size-extra-small">
+                          <div class="text-ink-subtle text-size-extra-small">
                             {t("Expires in")}
                           </div>
                           <div class="-ml-1.5">
@@ -711,16 +711,16 @@ export function DocumentSharePopover(props: Props) {
                         </div>
                       </div>
 
-                      <div class="flex min-w-0 items-center gap-3 border-neutral-100 border-t py-2 sm:border-t-0 sm:border-l sm:px-4">
+                      <div class="flex min-w-0 items-center gap-3 border-line border-t py-2 sm:border-t-0 sm:border-l sm:px-4">
                         <Icon
-                          class="h-5 w-5 flex-none text-neutral-500"
+                          class="h-5 w-5 flex-none text-ink-subtle"
                           name="lock-element"
                         />
                         <div class="min-w-0 flex-1">
-                          <div class="text-neutral-500 text-size-extra-small">
+                          <div class="text-ink-subtle text-size-extra-small">
                             {t("Password")}
                           </div>
-                          <div class="font-medium text-neutral-800 text-size-small">
+                          <div class="font-medium text-ink text-ui-sm">
                             {wantsLinkPassword() ? t("Enabled") : t("Add password")}
                           </div>
                         </div>
@@ -734,7 +734,7 @@ export function DocumentSharePopover(props: Props) {
                         />
                       </div>
 
-                      <div class="flex items-center justify-center border-neutral-100 border-t py-2 sm:border-t-0 sm:border-l sm:pl-4">
+                      <div class="flex items-center justify-center border-line border-t py-2 sm:border-t-0 sm:border-l sm:pl-4">
                         <button
                           type="submit"
                           disabled={creatingLink()}
@@ -757,13 +757,13 @@ export function DocumentSharePopover(props: Props) {
                           "{count}",
                           String(MIN_LINK_PASSWORD_LENGTH),
                         )}
-                        class="mt-3 h-9 w-full rounded-lg border border-neutral-200 bg-background px-3 text-neutral-900 text-size-small outline-none transition-colors placeholder:text-neutral-400 focus-visible:border-primary-300 focus-visible:ring-2 focus-visible:ring-primary-100"
+                        class="mt-3 h-9 w-full rounded-card border border-line bg-background px-3 text-ink text-ui-sm outline-none transition-colors placeholder:text-ink-subtle focus-visible:border-accent-line focus-visible:ring-2 focus-visible:ring-accent-soft"
                       />
                     </Show>
                     <AppliesTo />
 
                     <Show when={linkError()}>
-                      <p class="mt-5xs text-red-500 text-size-small">{linkError()}</p>
+                      <p class="mt-5xs text-danger text-ui-sm">{linkError()}</p>
                     </Show>
                   </form>
 
@@ -782,9 +782,9 @@ export function DocumentSharePopover(props: Props) {
                       <For each={links()}>
                         {(link) => (
                           <div
-                            class={`-mx-2 flex items-center gap-4xs rounded-lg border px-2 py-1.5 transition-colors ${
+                            class={`-mx-2 flex items-center gap-4xs rounded-card border px-2 py-1.5 transition-colors ${
                               link.id === createdLinkId()
-                                ? "border-primary-200 bg-primary-10"
+                                ? "border-accent-line bg-surface-hover"
                                 : "border-transparent hover:bg-background"
                             }`}
                           >
@@ -793,10 +793,10 @@ export function DocumentSharePopover(props: Props) {
                               name={link.hasPassword ? "lock-element" : "link"}
                             />
                             <div class="min-w-0 flex-1">
-                              <div class="truncate font-medium text-neutral-900 text-size-normal">
+                              <div class="truncate font-medium text-ink text-ui">
                                 {linkScopeLabel(lang, link.resourceType)}
                               </div>
-                              <div class="truncate text-neutral-400 text-size-small">
+                              <div class="truncate text-ink-subtle text-ui-sm">
                                 {linkHistoryLabel(link)}
                               </div>
                             </div>
@@ -809,7 +809,7 @@ export function DocumentSharePopover(props: Props) {
                             </button>
                             <button
                               type="button"
-                              class="flex-none rounded-md px-1.5 py-0.5 text-neutral-400 text-size-small transition-colors hover:bg-red-500/10 hover:text-red-500"
+                              class="flex-none rounded-control px-1.5 py-0.5 text-ink-subtle text-ui-sm transition-colors hover:bg-danger-soft hover:text-danger"
                               onClick={() => void revokeLink(link)}
                             >
                               {t("Revoke")}
@@ -822,8 +822,8 @@ export function DocumentSharePopover(props: Props) {
                 </section>
               </Show>
 
-              <section class="mt-5 border-neutral-100 border-t pt-4">
-                <h3 class="font-medium text-neutral-400 text-size-extra-small uppercase tracking-wider">
+              <section class="mt-5 border-line border-t pt-4">
+                <h3 class="font-medium text-ink-subtle text-size-extra-small uppercase tracking-wider">
                   {accessHeading()}
                 </h3>
 
@@ -842,7 +842,7 @@ export function DocumentSharePopover(props: Props) {
                     <Show
                       when={sortedDocumentAccess().length > 0}
                       fallback={
-                        <p class="mt-4xs text-neutral-400 text-size-small">
+                        <p class="mt-4xs text-ink-subtle text-ui-sm">
                           {t("No one has access to this document yet.")}
                         </p>
                       }

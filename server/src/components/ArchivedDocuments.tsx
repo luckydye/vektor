@@ -2,7 +2,9 @@ import { createMemo, Show } from "solid-js";
 import { api } from "#api/client.ts";
 import { useQuery } from "#composeables/query.ts";
 import { DocumentGroupedList } from "./DocumentGroupedList.tsx";
+import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
+import { IconButton } from "./IconButton.tsx";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useToast } from "#composeables/useToast.ts";
 
@@ -108,40 +110,35 @@ export function ArchivedDocuments(props: Props) {
             emptyText="No archived documents"
             batchActions={(selectedIds, deselectAll) => (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="small"
+                  text="Restore selected"
                   onClick={() => void handleBatchRestore(selectedIds, deselectAll)}
-                  class="rounded-md border border-neutral-200 px-3 py-1.5 font-medium text-neutral-700 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-50"
-                >
-                  Restore selected
-                </button>
-                <button
-                  type="button"
+                />
+                <IconButton
+                  variant="outline"
+                  icon="delete-element"
+                  label="Delete selected permanently"
+                  class="enabled:hover:border-danger-line enabled:hover:bg-danger-soft enabled:hover:text-danger"
                   onClick={() => void handleBatchDelete(selectedIds, deselectAll)}
-                  class="rounded-md border border-neutral-200 p-1.5 text-neutral-500 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600"
-                  title="Delete selected permanently"
-                >
-                  <Icon class="h-4 w-4" name="delete-element" />
-                </button>
+                />
               </>
             )}
             rowActions={(doc) => (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="small"
+                  text="Restore"
                   onClick={() => void handleRestore(doc.id)}
-                  class="rounded px-2.5 py-1 font-medium text-neutral-600 text-size-extra-small transition-colors hover:bg-neutral-100 hover:text-neutral-900"
-                >
-                  Restore
-                </button>
-                <button
-                  type="button"
+                />
+                <IconButton
+                  icon="delete-element"
+                  label="Delete permanently"
+                  class="h-6 w-6 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 enabled:hover:text-danger"
                   onClick={() => void handleDelete(doc.id)}
-                  class="rounded p-1 text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                  title="Delete permanently"
-                >
-                  <Icon class="h-3.5 w-3.5" name="delete-element" />
-                </button>
+                />
               </>
             )}
           />

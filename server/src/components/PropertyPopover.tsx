@@ -8,7 +8,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { Button } from "./Button.tsx";
 import { SelectMenu, type SelectMenuItem, useSelectMenuKeys } from "./SelectMenu.tsx";
 import { SheetPage } from "./SheetPage.tsx";
@@ -147,7 +147,7 @@ export function PropertyPopover(props: Props) {
           value={search()}
           onInput={(e) => setSearch(e.currentTarget.value)}
           onKeyDown={searchKeys.onKeyDown}
-          class={twMerge(fieldClass(), !props.sheet && "mt-4xs px-4xs")}
+          class={cn(fieldClass(), !props.sheet && "mt-4xs px-4xs")}
           placeholder={t("Search properties")}
         />
         <SelectMenu
@@ -169,7 +169,7 @@ export function PropertyPopover(props: Props) {
             <button
               type="button"
               onClick={handleBack}
-              class="text-neutral-500 text-size-small hover:text-neutral-700"
+              class="button-link button-link-muted text-ui-sm"
             >
               {t("Back")}
             </button>
@@ -180,7 +180,7 @@ export function PropertyPopover(props: Props) {
           value={propertyName()}
           onInput={(e) => setPropertyName(e.currentTarget.value)}
           ref={inputElement}
-          class={twMerge(fieldClass(), !props.sheet && "mt-4xs px-3xs")}
+          class={cn(fieldClass(), !props.sheet && "mt-4xs px-3xs")}
           placeholder={t("Property name")}
         />
 

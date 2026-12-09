@@ -1,6 +1,6 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { api } from "#api/client.ts";
 import { useAvailableRunners } from "#composeables/useAvailableRunners.ts";
 import { useToast } from "#composeables/useToast.ts";
@@ -136,7 +136,7 @@ export function WorkflowRunButton(props: Props) {
         fallback={
           <Button disabled={starting()} onClick={requestRun}>
             <Icon
-              class={twMerge(starting() && "animate-spin")}
+              class={cn(starting() && "animate-spin")}
               name={starting() ? "spinner" : "play-circle-filled"}
             />
             <span>{starting() ? "Starting…" : "Run workflow"}</span>
@@ -145,7 +145,7 @@ export function WorkflowRunButton(props: Props) {
       >
         <Button tone="danger" disabled={cancelling()} onClick={cancelRun}>
           <Icon
-            class={twMerge(cancelling() && "animate-spin")}
+            class={cn(cancelling() && "animate-spin")}
             name={cancelling() ? "spinner" : "cancel"}
           />
           <span>{cancelling() ? "Cancelling…" : "Cancel"}</span>

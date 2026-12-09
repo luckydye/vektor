@@ -5,44 +5,44 @@ vektor-canvas {
 }
 
 .canvas-root {
-  --canvas-bg: var(--color-neutral-50);
-  --canvas-text: var(--color-neutral-900);
-  --canvas-muted: #6b7280;
-  --canvas-strong: #374151;
-  --canvas-toolbar-bg: rgba(255, 255, 255, 0.6);
-  --canvas-panel-bg: var(--color-background);
-  --canvas-panel-border: var(--color-neutral-100);
-  --canvas-toolbar-border: var(--color-neutral-100);
-  --canvas-toolbar-shadow: rgba(15, 23, 42, 0.08);
-  --canvas-surface-shadow:
-    0 4px 16px var(--canvas-toolbar-shadow), 0 1px 3px var(--canvas-toolbar-shadow);
-  --canvas-tool-text: #374151;
-  --canvas-tool-hover-bg: #f3f4f6;
-  --canvas-tool-active-bg: #dbeafe;
-  --canvas-tool-active-border: #bfdbfe;
-  --canvas-tool-active-text: #1d4ed8;
-  --canvas-divider-color: #e5e7eb;
-  --canvas-frame-border: #9ca3af;
-  --canvas-grid-minor: rgba(15, 23, 42, 0.07);
-  --canvas-grid-major: rgba(15, 23, 42, 0.13);
-  --canvas-ink-color: #111827;
-  --canvas-shape-border: rgba(15, 23, 42, 0.14);
-  --canvas-shape-shadow: rgba(15, 23, 42, 0.12);
-  --canvas-handle-bg: rgba(15, 23, 42, 0.08);
-  --canvas-section-bg: rgba(219, 234, 254, 0.08);
-  --canvas-section-border: rgba(37, 99, 235, 0.55);
-  --canvas-section-title-text: #1e3a8a;
-  --canvas-image-bg: #ffffff;
-  --canvas-doc-bg: #ffffff;
-  --canvas-doc-accent: #2563eb;
-  --canvas-doc-divider: #e5e7eb;
-  --canvas-doc-content: #374151;
-  --canvas-link-bg: #ffffff;
-  --canvas-link-border: rgba(15, 23, 42, 0.14);
-  --canvas-link-title: #111827;
-  --canvas-link-domain: #6b7280;
-  --canvas-link-desc: #6b7280;
-  --canvas-presence-text: #111827;
+  --canvas-bg: var(--color-surface-sunken);
+  --canvas-text: var(--color-ink);
+  --canvas-muted: var(--color-ink-subtle);
+  --canvas-strong: var(--color-ink);
+  /* Read by the WebGL renderer, which needs parseable colours. */
+  --canvas-toolbar-bg: rgba(255, 255, 255, 0.72);
+  --canvas-panel-bg: var(--color-surface-elevated);
+  --canvas-panel-border: var(--color-line);
+  --canvas-toolbar-border: var(--color-line);
+  --canvas-surface-shadow: var(--shadow-e3);
+  --canvas-tool-text: var(--color-ink-muted);
+  --canvas-tool-hover-bg: var(--color-surface-hover);
+  --canvas-tool-active-bg: var(--color-accent-soft);
+  --canvas-tool-active-border: var(--color-accent-line);
+  --canvas-tool-active-text: var(--color-accent-text);
+  --canvas-divider-color: var(--color-line);
+  --canvas-frame-border: var(--color-line-emphasis);
+  /* Read by the WebGL renderer, which needs parseable colours. */
+  --canvas-grid-minor: rgba(24, 24, 27, 0.07);
+  --canvas-grid-major: rgba(24, 24, 27, 0.12);
+  --canvas-ink-color: #18181b;
+  --canvas-shape-border: var(--color-line-strong);
+  --canvas-shape-shadow: rgb(0 0 0 / 0.12);
+  --canvas-handle-bg: var(--color-surface-hover);
+  --canvas-section-bg: var(--color-accent-softer);
+  --canvas-section-border: var(--color-accent-line);
+  --canvas-section-title-text: var(--color-accent-text);
+  --canvas-image-bg: var(--color-surface);
+  --canvas-doc-bg: var(--color-surface-elevated);
+  --canvas-doc-accent: var(--color-accent-text);
+  --canvas-doc-divider: var(--color-line);
+  --canvas-doc-content: var(--color-ink-muted);
+  --canvas-link-bg: var(--color-surface-elevated);
+  --canvas-link-border: var(--color-line);
+  --canvas-link-title: var(--color-ink);
+  --canvas-link-domain: var(--color-ink-subtle);
+  --canvas-link-desc: var(--color-ink-subtle);
+  --canvas-presence-text: var(--color-ink);
   position: relative;
   width: 100%;
   height: 100%;
@@ -53,41 +53,19 @@ vektor-canvas {
 }
 
 @media (prefers-color-scheme: dark) {
-  .canvas-root {
-    --canvas-muted: #9ca3af;
-    --canvas-strong: #e5e7eb;
-    --canvas-toolbar-bg: rgba(39, 39, 42, 0.6);
-    --canvas-toolbar-border: rgba(255, 255, 255, 0.14);
-    --canvas-panel-border: var(--color-neutral-200);
-    --canvas-toolbar-shadow: rgba(0, 0, 0, 0.3);
-    --canvas-tool-text: #d1d5db;
-    --canvas-tool-hover-bg: rgba(255, 255, 255, 0.08);
-    --canvas-tool-active-bg: rgba(37, 99, 235, 0.26);
-    --canvas-tool-active-border: rgba(96, 165, 250, 0.48);
-    --canvas-tool-active-text: #bfdbfe;
-    --canvas-divider-color: rgba(255, 255, 255, 0.12);
-    --canvas-frame-border: rgba(255, 255, 255, 0.4);
+  :root:not([data-theme="light"]) .canvas-root {
+    --canvas-toolbar-bg: rgba(23, 23, 26, 0.72);
     --canvas-grid-minor: rgba(255, 255, 255, 0.07);
-    --canvas-grid-major: rgba(255, 255, 255, 0.13);
+    --canvas-grid-major: rgba(255, 255, 255, 0.12);
     --canvas-ink-color: #f3f4f6;
-    --canvas-shape-border: rgba(255, 255, 255, 0.16);
-    --canvas-shape-shadow: rgba(0, 0, 0, 0.32);
-    --canvas-handle-bg: rgba(255, 255, 255, 0.12);
-    --canvas-section-bg: rgba(96, 165, 250, 0.09);
-    --canvas-section-border: rgba(147, 197, 253, 0.62);
-    --canvas-section-title-text: #dbeafe;
-    --canvas-image-bg: #111827;
-    --canvas-doc-bg: #1a1d24;
-    --canvas-doc-accent: #93c5fd;
-    --canvas-doc-divider: rgba(255, 255, 255, 0.1);
-    --canvas-doc-content: #d1d5db;
-    --canvas-link-bg: #1a1d24;
-    --canvas-link-border: rgba(255, 255, 255, 0.12);
-    --canvas-link-title: #f3f4f6;
-    --canvas-link-domain: #9ca3af;
-    --canvas-link-desc: #9ca3af;
-    --canvas-presence-text: #111827;
   }
+}
+
+:root[data-theme="dark"] .canvas-root {
+  --canvas-toolbar-bg: rgba(23, 23, 26, 0.72);
+  --canvas-grid-minor: rgba(255, 255, 255, 0.07);
+  --canvas-grid-major: rgba(255, 255, 255, 0.12);
+  --canvas-ink-color: #f3f4f6;
 }
 
 .canvas-toolbar {
@@ -284,8 +262,8 @@ vektor-canvas {
 }
 
 .canvas-property-choice.active {
-  border-color: #2563eb;
-  background: color-mix(in srgb, var(--canvas-panel-bg), #2563eb 14%);
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--canvas-panel-bg), var(--color-accent) 14%);
 }
 
 .canvas-property-toggle {
@@ -337,7 +315,7 @@ vektor-canvas {
 }
 
 .canvas-tool.danger {
-  color: #b91c1c;
+  color: var(--color-danger-text);
 }
 
 .canvas-tool:disabled {
@@ -366,14 +344,12 @@ vektor-canvas {
   flex-direction: column;
   gap: 2px;
   min-width: 150px;
-  border: 1px solid var(--color-neutral-100);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  background: color-mix(in oklab, var(--color-surface) 90%, transparent);
   padding: 6px;
   backdrop-filter: blur(12px);
-  box-shadow:
-    0 4px 16px rgba(15, 23, 42, 0.08),
-    0 1px 3px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--shadow-e3);
 }
 
 .canvas-shape-option {
@@ -384,8 +360,8 @@ vektor-canvas {
   border-radius: 8px;
   background: transparent;
   padding: 7px 10px;
-  color: #374151;
-  font-size: 13px;
+  color: var(--color-ink-muted);
+  font-size: var(--text-ui);
   text-align: left;
   cursor: pointer;
   transition:
@@ -395,43 +371,19 @@ vektor-canvas {
 }
 
 .canvas-shape-option:hover {
-  background: #f3f4f6;
+  background: var(--color-surface-hover);
 }
 
 .canvas-shape-option.active {
-  border-color: #bfdbfe;
-  background: #dbeafe;
-  color: #1d4ed8;
+  border-color: var(--color-accent-line);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
 }
 
 .canvas-shape-option-icon {
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
-}
-
-@media (prefers-color-scheme: dark) {
-  .canvas-shape-popover-panel {
-    border-color: rgba(255, 255, 255, 0.14);
-    background: rgba(39, 39, 42, 0.6);
-    box-shadow:
-      0 4px 16px rgba(0, 0, 0, 0.3),
-      0 1px 3px rgba(0, 0, 0, 0.3);
-  }
-
-  .canvas-shape-option {
-    color: #d1d5db;
-  }
-
-  .canvas-shape-option:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .canvas-shape-option.active {
-    border-color: rgba(96, 165, 250, 0.48);
-    background: rgba(37, 99, 235, 0.26);
-    color: #bfdbfe;
-  }
 }
 
 .canvas-unlock-button {
@@ -462,7 +414,7 @@ vektor-canvas {
 }
 
 .canvas-unlock-button:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -676,7 +628,7 @@ svg.canvas-selection-icon {
 .canvas-color-swatch {
   width: 22px;
   height: 22px;
-  border: 1px solid rgba(15, 23, 42, 0.18);
+  border: 1px solid var(--color-line-strong);
   border-radius: 999px;
   cursor: pointer;
 }
@@ -685,15 +637,15 @@ svg.canvas-selection-icon {
   background-image: linear-gradient(
     to top right,
     transparent calc(50% - 1px),
-    #ef4444 calc(50% - 1px),
-    #ef4444 calc(50% + 1px),
+    var(--color-danger) calc(50% - 1px),
+    var(--color-danger) calc(50% + 1px),
     transparent calc(50% + 1px)
   ) !important;
 }
 
 .canvas-color-swatch.active {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 20%, transparent);
 }
 
 .canvas-viewport {
@@ -753,7 +705,7 @@ svg.canvas-selection-icon {
   border: 1px dashed var(--canvas-shape-border);
   border-radius: 8px;
   background: var(--canvas-image-bg);
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--color-ink-subtle);
   pointer-events: none;
 }
 
@@ -762,7 +714,7 @@ svg.canvas-selection-icon {
   height: 24px;
   border-radius: 50%;
   border: 2.5px solid var(--canvas-shape-border);
-  border-top-color: var(--color-accent, #3b82f6);
+  border-top-color: var(--color-accent);
   animation: canvas-upload-spin 0.7s linear infinite;
 }
 
@@ -808,19 +760,19 @@ svg.canvas-selection-icon {
   height: 100%;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--canvas-doc-divider, #e5e7eb);
+  border: 1px solid var(--canvas-doc-divider);
   border-radius: var(--radius-md);
-  background: #fff;
-  box-shadow: 0 1px 3px rgb(15 23 42 / 12%);
+  background: var(--color-surface-elevated);
+  box-shadow: var(--shadow-e1);
 }
 
 .canvas-pdf-preview-header {
   min-width: 0;
   padding: 7px 10px;
   overflow: hidden;
-  border-bottom: 1px solid var(--canvas-doc-divider, #e5e7eb);
-  background: #f8fafc;
-  color: var(--canvas-text, #111827);
+  border-bottom: 1px solid var(--canvas-doc-divider);
+  background: var(--color-surface-sunken);
+  color: var(--canvas-text);
   cursor: move;
   font-size: 12px;
   font-weight: 500;
@@ -835,7 +787,7 @@ svg.canvas-selection-icon {
   min-height: 0;
   flex: 1;
   border: 0;
-  background: #fff;
+  background: var(--color-surface-elevated);
 }
 
 .canvas-shape-handle {
@@ -859,7 +811,7 @@ svg.canvas-selection-icon {
   flex-direction: column;
   overflow: hidden;
   cursor: auto;
-  color: var(--canvas-text, #111827);
+  color: var(--canvas-text);
   font: inherit;
 }
 
@@ -869,7 +821,7 @@ svg.canvas-selection-icon {
   flex: 0 0 auto;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid var(--canvas-doc-divider, #e5e7eb);
+  border-bottom: 1px solid var(--canvas-doc-divider);
   padding: 10px 12px;
   cursor: move;
 }
@@ -878,7 +830,7 @@ svg.canvas-selection-icon {
   width: 18px;
   height: 18px;
   flex: 0 0 auto;
-  color: var(--canvas-doc-accent, #2563eb);
+  color: var(--canvas-doc-accent);
 }
 
 .canvas-doc-editor .title-wrap {
@@ -900,9 +852,9 @@ svg.canvas-selection-icon {
   flex: 0 0 auto;
   border: 0;
   border-radius: 6px;
-  background: var(--canvas-doc-accent, #2563eb);
+  background: var(--canvas-doc-accent);
   padding: 4px 10px;
-  color: #fff;
+  color: var(--color-ink-on-accent);
   cursor: pointer;
   font: inherit;
   font-size: 12px;
@@ -917,8 +869,8 @@ svg.canvas-selection-icon {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-bottom: 1px solid var(--canvas-doc-divider, #e5e7eb);
-  background: var(--canvas-tool-hover-bg, #f3f4f6);
+  border-bottom: 1px solid var(--canvas-doc-divider);
+  background: var(--canvas-tool-hover-bg);
 }
 
 .canvas-doc-editor .editor-header-image {
@@ -946,7 +898,7 @@ svg.canvas-selection-icon {
 
 .canvas-doc-editor .editor-hint {
   margin: 0;
-  color: var(--canvas-muted, #6b7280);
+  color: var(--canvas-muted);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -1021,8 +973,8 @@ svg.canvas-selection-icon {
   position: absolute;
   width: 8px;
   height: 8px;
-  border: 1px solid #2563eb;
-  background: #fff;
+  border: 1px solid var(--color-accent);
+  background: var(--color-surface-elevated);
   pointer-events: auto;
   transform: translate(-50%, -50%);
 }
@@ -1034,7 +986,7 @@ svg.canvas-selection-icon {
 }
 
 .canvas-box-handle:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -1055,6 +1007,6 @@ svg.canvas-selection-icon {
 
 .canvas-rotate-zone:focus-visible {
   border-radius: 999px;
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }

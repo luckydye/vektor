@@ -86,13 +86,13 @@ export function Dialog(props: Props) {
         <div
           role="dialog"
           aria-modal="true"
-          class={`dialog-panel relative flex w-full flex-col overflow-clip rounded-t-xl border border-(--menu-surface-border) bg-background shadow-2xl md:rounded-xl ${merged.maxWidth} ${merged.panelHeight} ${
+          class={`dialog-panel relative flex w-full flex-col overflow-clip rounded-t-panel border border-line bg-surface shadow-e4 md:rounded-panel ${merged.maxWidth} ${merged.panelHeight} ${
             merged.expand ? "h-[90%] md:h-[85%]" : "max-h-[90%] md:max-h-[85%]"
           }`}
           onClick={(event) => event.stopPropagation()}
         >
           <div class="flex flex-none justify-center pt-2 pb-1 md:hidden">
-            <div class="h-1 w-9 rounded-full bg-neutral-300" />
+            <div class="h-1 w-9 rounded-full bg-line-emphasis" />
           </div>
 
           <Show when={merged.title || merged.header}>
@@ -100,7 +100,7 @@ export function Dialog(props: Props) {
               <Show
                 when={merged.header}
                 fallback={
-                  <h2 class="font-semibold text-neutral-900 text-size-large tracking-tight">
+                  <h2 class="font-semibold text-ink text-title-xs">
                     {merged.title}
                   </h2>
                 }

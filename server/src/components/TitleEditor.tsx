@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { api } from "#api/client.ts";
 
 interface Props {
@@ -87,16 +87,16 @@ export function TitleEditor(props: Props) {
   const titleTag = () => (variant() === "breadcrumb" ? "span" : "h1");
   const displayClasses = () =>
     variant() === "breadcrumb"
-      ? "block px-1 font-normal text-neutral-900"
-      : "flex items-center gap-3 px-1 font-bold text-neutral-900 text-size-display";
+      ? "block px-1 font-normal text-ink"
+      : "flex items-center gap-3 px-1 font-semibold text-title text-ink";
   const inputClasses = () =>
     variant() === "breadcrumb"
-      ? "[field-sizing:content] bg-neutral-50 px-1 font-normal text-neutral-900 outline-none transition-colors placeholder:text-[#9ca3af] focus:border-blue-500 focus:ring-0"
-      : "flex-1 bg-neutral-50 px-1 font-bold text-neutral-900 text-size-display outline-none transition-colors placeholder:text-[#9ca3af] focus:border-blue-500 focus:ring-0";
+      ? "[field-sizing:content] rounded-control bg-surface-sunken px-1 font-normal text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30"
+      : "flex-1 rounded-control bg-surface-sunken px-1 font-semibold text-title text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30";
 
   return (
     <div
-      class={twMerge(
+      class={cn(
         "flex min-w-0 items-center",
         variant() === "display" && "-ml-1 flex-1 gap-3",
       )}
@@ -109,7 +109,7 @@ export function TitleEditor(props: Props) {
               component={titleTag()}
               class={displayClasses()}
               classList={{
-                "cursor-text hover:bg-neutral-50": props.canEdit,
+                "cursor-text hover:bg-surface-hover": props.canEdit,
                 "cursor-default": !props.canEdit,
               }}
               title={localTitle()}
@@ -124,7 +124,7 @@ export function TitleEditor(props: Props) {
           ref={inputEl}
           type="text"
           placeholder="Untitled Document"
-          class={twMerge("pointer-events-auto", inputClasses())}
+          class={cn("pointer-events-auto", inputClasses())}
           value={localTitle()}
           onInput={(event) => setLocalTitle(event.currentTarget.value)}
           onBlur={updateTitle}

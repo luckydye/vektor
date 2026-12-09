@@ -216,7 +216,7 @@ export function JobsSettings() {
             <button
               type="button"
               onClick={handleStartCreateSchedule}
-              class="font-medium text-blue-600 text-size-small hover:text-blue-800"
+              class="button-link text-ui-sm"
             >
               + Add Schedule
             </button>
@@ -309,7 +309,7 @@ export function JobsSettings() {
                     setIsCreatingSchedule(false);
                     setScheduleError(null);
                   }}
-                  class="px-3 py-1.5 text-neutral-600 text-size-medium hover:text-neutral-800"
+                  class="button-ghost"
                 >
                   Cancel
                 </button>
@@ -401,14 +401,14 @@ export function JobsSettings() {
                         <button
                           type="button"
                           onClick={() => void handleToggleSchedule(schedule)}
-                          class="text-blue-600 text-size-small hover:text-blue-800"
+                          class="button-link text-ui-sm"
                         >
                           {schedule.enabled ? "Disable" : "Enable"}
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleDeleteSchedule(schedule.id)}
-                          class="text-red-600 text-size-small hover:text-red-800"
+                          class="button-link button-link-danger text-ui-sm"
                         >
                           Delete
                         </button>
@@ -431,7 +431,7 @@ export function JobsSettings() {
             type="button"
             onClick={() => refreshWorkflowRuns()}
             disabled={isLoadingWorkflowRuns()}
-            class="font-medium text-blue-600 text-size-small hover:text-blue-800 disabled:opacity-50"
+            class="button-link text-ui-sm disabled:opacity-50"
           >
             {isLoadingWorkflowRuns() ? "Refreshing..." : "Refresh"}
           </button>

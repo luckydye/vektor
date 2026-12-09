@@ -37,6 +37,7 @@ import type { CreatedPersonalToken } from "#composeables/usePersonalAccessTokens
 import { useToast } from "#composeables/useToast.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { Icon } from "./Icon.tsx";
+import { IconButton } from "./IconButton.tsx";
 
 const CATEGORY_SCOPE_PREFIX = "category:";
 const DOCUMENT_SCOPE_PREFIX = "document:";
@@ -772,10 +773,10 @@ export function SpaceMembers() {
     return (
       <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 pr-4 pl-6 sm:pl-10">
         <div class="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <span class="truncate font-medium text-neutral-900">
+          <span class="truncate font-medium text-ink">
             {getResourceLabel(props.grant)}
           </span>
-          <span class="shrink-0 text-neutral-500 text-size-small">
+          <span class="shrink-0 text-ink-subtle text-ui-sm">
             Added{" "}
             {props.grant.permission.createdAt
               ? formatDate(props.grant.permission.createdAt, lang)
@@ -787,7 +788,7 @@ export function SpaceMembers() {
             when={canEditMember(props.grant.permission.userId)}
             fallback={
               <span
-                class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-size-small ${roleBadgeClass(props.grant.permission.permission)}`}
+                class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-ui-sm ${roleBadgeClass(props.grant.permission.permission)}`}
               >
                 {props.grant.permission.permission}
               </span>
@@ -796,7 +797,7 @@ export function SpaceMembers() {
             <select
               value={props.grant.permission.permission}
               disabled={updatingMember() === grantMemberId()}
-              class="focus-ring h-8 rounded-md border border-neutral-100 bg-background px-2 text-size-small"
+              class="focus-ring h-8 rounded-control border border-line bg-background px-2 text-ui-sm"
               onChange={(event) =>
                 void handleRoleChange(props.grant, event.currentTarget.value)
               }
@@ -812,7 +813,7 @@ export function SpaceMembers() {
             <button
               type="button"
               disabled={removingMember() === grantMemberId()}
-              class="rounded-md px-2 py-1 text-neutral-500 text-size-small hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+              class="button-link button-link-danger text-ui-sm px-2 py-1 disabled:cursor-not-allowed"
               onClick={() => void handleRemoveMember(props.grant)}
             >
               {removingMember() === grantMemberId() ? "Removing..." : "Remove"}
@@ -830,23 +831,23 @@ export function SpaceMembers() {
 
         <Show when={createdToken()}>
           {(created) => (
-            <div class="rounded-md border border-green-200 bg-green-50 p-3">
-              <p class="mb-2 font-medium text-green-800 text-size-small">
+            <div class="rounded-control border border-success-line bg-success-soft p-3">
+              <p class="mb-2 font-medium text-green-800 text-ui-sm">
                 Token created — copy it now, it won't be shown again.
               </p>
               <div class="flex items-center gap-2">
-                <code class="flex-1 select-all break-all rounded-sm border border-green-200 bg-background px-2 py-1.5 font-mono text-size-small">
+                <code class="flex-1 select-all break-all rounded-sm border border-success-line bg-background px-2 py-1.5 font-mono text-ui-sm">
                   {created().token}
                 </code>
                 <button
                   type="button"
                   onClick={() => void handleCopyToken()}
-                  class="shrink-0 rounded-sm border border-green-300 bg-green-100 px-2 py-1.5 font-medium text-green-700 text-size-small hover:bg-green-200"
+                  class="shrink-0 rounded-sm border border border-success-line bg-success-soft text-success-text text-ui-sm hover:bg-success-line/50"
                 >
                   {tokenCopied() ? "Copied!" : "Copy"}
                 </button>
               </div>
-              <p class="mt-2 text-green-800 text-size-small">
+              <p class="mt-2 text-green-800 text-ui-sm">
                 {t("Space ID, which callers name along with the token:")}{" "}
                 <code class="select-all font-mono">{created().spaceId}</code>
               </p>
@@ -856,7 +857,7 @@ export function SpaceMembers() {
                   setCreatedToken(null);
                   setTokenCopied(false);
                 }}
-                class="mt-2 text-green-700 text-size-small hover:text-green-900"
+                class="button-link text-success-text text-ui-sm"
               >
                 Dismiss
               </button>
@@ -865,8 +866,8 @@ export function SpaceMembers() {
         </Show>
 
         <Show when={isLoading() || loadingUsers()}>
-          <div class="overflow-hidden rounded-t-md border border-neutral-100 bg-background">
-            <div class="grid grid-cols-[minmax(16rem,2fr)_minmax(7rem,0.7fr)_minmax(13rem,1.2fr)_minmax(7rem,0.7fr)_minmax(5rem,0.5fr)] gap-3 border-neutral-100 border-b bg-neutral-50 px-4 py-2.5">
+          <div class="overflow-hidden rounded-t-md border border-line bg-background">
+            <div class="grid grid-cols-[minmax(16rem,2fr)_minmax(7rem,0.7fr)_minmax(13rem,1.2fr)_minmax(7rem,0.7fr)_minmax(5rem,0.5fr)] gap-3 border-line border-b bg-surface-sunken px-4 py-2.5">
               <div class="h-3 w-14 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-10 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-12 animate-pulse rounded bg-skeleton" />
@@ -875,7 +876,7 @@ export function SpaceMembers() {
             </div>
             <For each={[0, 1, 2]}>
               {() => (
-                <div class="grid grid-cols-[minmax(16rem,2fr)_minmax(7rem,0.7fr)_minmax(13rem,1.2fr)_minmax(7rem,0.7fr)_minmax(5rem,0.5fr)] items-center gap-3 border-neutral-100 border-b px-4 py-3 last:border-b-0">
+                <div class="grid grid-cols-[minmax(16rem,2fr)_minmax(7rem,0.7fr)_minmax(13rem,1.2fr)_minmax(7rem,0.7fr)_minmax(5rem,0.5fr)] items-center gap-3 border-line border-b px-4 py-3 last:border-b-0">
                   <div class="flex items-center gap-3">
                     <div class="h-7 w-7 shrink-0 animate-pulse rounded-full bg-skeleton" />
                     <div class="space-y-2">
@@ -897,16 +898,16 @@ export function SpaceMembers() {
         </Show>
 
         <Show when={error()}>
-          <div class="rounded-md border border-red-200 bg-red-50 p-4">
-            <p class="text-red-600 text-size-medium">{error()}</p>
+          <div class="rounded-control border border-danger-line bg-danger-soft p-4">
+            <p class="text-danger-text text-ui-lg">{error()}</p>
           </div>
         </Show>
 
         <form
           onSubmit={(event) => void handleInviteRows(event)}
-          class="order-1 -mt-6 overflow-hidden rounded-b-md border border-neutral-100 border-t-0 bg-background"
+          class="order-1 -mt-6 overflow-hidden rounded-b-md border border-line border-t-0 bg-background"
         >
-          <div class="divide-y divide-neutral-100">
+          <div class="divide-y divide-line">
             <Index each={inviteRows()}>
               {(row) => (
                 <div class="grid grid-cols-[7.5rem_minmax(0,1fr)_2.5rem] items-center gap-y-3 px-4 py-3 lg:grid-cols-[6.5rem_minmax(12rem,2fr)_minmax(8rem,1fr)_7.5rem_7rem_2.5rem]">
@@ -932,7 +933,7 @@ export function SpaceMembers() {
                                   : t("e.g., CI deploy token")
                               }
                               aria-label={t("Member")}
-                              class="focus-ring h-9 w-full rounded-md rounded-l-none border border-neutral-200 border-l-0 bg-background px-2.5 py-0 text-neutral-900 text-size-medium"
+                              class="focus-ring h-9 w-full rounded-control rounded-l-none border border-line border-l-0 bg-background px-2.5 py-0 text-ink text-ui-lg"
                             />
                           }
                         >
@@ -944,7 +945,7 @@ export function SpaceMembers() {
                             placeholder={t("person@example.com")}
                             filterPlaceholder={t("Search people or type an email…")}
                             fallbackIcon={() => (
-                              <Icon class="h-4 w-4 text-neutral-400" name="people" />
+                              <Icon class="h-4 w-4 text-ink-subtle" name="people" />
                             )}
                             customValue={(query) =>
                               query.includes("@")
@@ -966,7 +967,7 @@ export function SpaceMembers() {
                         options={appOptions()}
                         placeholder={t("Choose an app")}
                         fallbackIcon={() => (
-                          <Icon class="h-4 w-4 text-neutral-400" name="extension" />
+                          <Icon class="h-4 w-4 text-ink-subtle" name="extension" />
                         )}
                         onChange={(value) => updateInviteRow(row().id, { value })}
                       />
@@ -987,7 +988,7 @@ export function SpaceMembers() {
                       });
                     }}
                     aria-label={t("Type")}
-                    class="focus-ring col-start-1 row-start-1 h-9 w-full min-w-0 rounded-md rounded-r-none border border-neutral-200 bg-background px-2.5 py-0 text-neutral-900 text-size-medium disabled:cursor-default disabled:opacity-100 lg:col-start-1 lg:row-start-1"
+                    class="focus-ring col-start-1 row-start-1 h-9 w-full min-w-0 rounded-control rounded-r-none border border-line bg-background px-2.5 py-0 text-ink text-ui-lg disabled:cursor-default disabled:opacity-100 lg:col-start-1 lg:row-start-1"
                   >
                     <option value="user">{t("Person")}</option>
                     <Show when={userIsOwner()}>
@@ -1001,7 +1002,7 @@ export function SpaceMembers() {
                     <Show
                       when={!(row().type === "token" && row().role === "extensions")}
                       fallback={
-                        <div class="flex min-h-8 items-center rounded-md border border-neutral-200 px-2.5 text-neutral-500 text-size-medium">
+                        <div class="flex min-h-8 items-center rounded-control border border-line px-2.5 text-ink-subtle text-ui-lg">
                           {t("Extensions (install/update)")}
                         </div>
                       }
@@ -1039,7 +1040,7 @@ export function SpaceMembers() {
                           })
                         }
                         aria-label={t("Documents")}
-                        class="focus-ring w-full rounded-md border border-neutral-200 bg-background px-2.5 py-1.5 text-neutral-900 text-size-small"
+                        class="focus-ring w-full rounded-control border border-line bg-background px-2.5 py-1.5 text-ink text-ui-sm"
                       >
                         <option value="single">{t("This document")}</option>
                         <option value="tree">
@@ -1055,7 +1056,7 @@ export function SpaceMembers() {
                       updateInviteRow(row().id, { role: event.currentTarget.value })
                     }
                     aria-label={t("Role")}
-                    class={`focus-ring row-start-3 h-9 w-full min-w-0 rounded-md border border-neutral-200 bg-background px-2.5 py-0 text-neutral-900 text-size-medium lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:ml-3 lg:w-[calc(100%_-_0.75rem)] ${row().type === "token" ? "col-start-1 rounded-r-none" : "col-span-3 col-start-1"}`}
+                    class={`focus-ring row-start-3 h-9 w-full min-w-0 rounded-control border border-line bg-background px-2.5 py-0 text-ink text-ui-lg lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:ml-3 lg:w-[calc(100%_-_0.75rem)] ${row().type === "token" ? "col-start-1 rounded-r-none" : "col-span-3 col-start-1"}`}
                   >
                     <Show
                       when={row().type === "token"}
@@ -1088,19 +1089,16 @@ export function SpaceMembers() {
                   <div
                     class={`col-start-3 row-start-1 flex items-center self-center justify-self-end lg:row-start-1 ${row().type === "token" ? "lg:col-span-1 lg:col-start-6" : "lg:col-span-2 lg:col-start-5"}`}
                   >
-                    <button
-                      type="button"
-                      class="flex h-8 w-8 items-center justify-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+                    <IconButton
+                      icon="cancel"
+                      label={t("Remove")}
+                      class="h-8 w-8"
                       onClick={() => removeInviteRow(row().id)}
-                      aria-label={t("Remove")}
-                      title={t("Remove")}
-                    >
-                      <Icon class="h-4 w-4" name="cancel" />
-                    </button>
+                    />
                   </div>
                   <Show when={row().type === "token"}>
-                    <div class="col-span-2 col-start-2 row-start-3 flex h-9 min-w-0 items-center gap-1.5 rounded-md rounded-l-none border border-neutral-200 border-l-0 bg-background px-2 lg:col-span-1 lg:col-start-5 lg:row-start-1">
-                      <Icon class="h-4 w-4 shrink-0 text-neutral-500" name="date" />
+                    <div class="col-span-2 col-start-2 row-start-3 flex h-9 min-w-0 items-center gap-1.5 rounded-control rounded-l-none border border-line border-l-0 bg-background px-2 lg:col-span-1 lg:col-start-5 lg:row-start-1">
+                      <Icon class="h-4 w-4 shrink-0 text-ink-subtle" name="date" />
                       <div class="min-w-0 flex-1">
                         <select
                           value={String(row().expiresInDays ?? "")}
@@ -1112,7 +1110,7 @@ export function SpaceMembers() {
                             })
                           }
                           aria-label={t("Expires in")}
-                          class="focus-ring w-full border-0 bg-transparent p-0 font-medium text-neutral-900 text-size-small outline-none"
+                          class="focus-ring w-full border-0 bg-transparent p-0 font-medium text-ink text-ui-sm outline-none"
                         >
                           <option value="">{t("Never")}</option>
                           <option value="7">{t("7 days")}</option>
@@ -1126,18 +1124,18 @@ export function SpaceMembers() {
               )}
             </Index>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 border-neutral-100 border-t px-4 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-line border-t px-4 py-3">
             <button
               type="button"
               onClick={addInviteRow}
-              class="flex items-center gap-1.5 font-medium text-neutral-600 text-size-small hover:text-neutral-900"
+              class="flex items-center gap-1.5 font-medium button-link button-link-muted text-ui-sm"
             >
               <Icon class="h-4 w-4" name="add" />
               {inviteRows().length === 0 ? t("Add access") : t("Add another")}
             </button>
             <div class="flex items-center gap-3">
               <Show when={inviteError()}>
-                <p class="text-red-500 text-size-small">{inviteError()}</p>
+                <p class="text-danger text-ui-sm">{inviteError()}</p>
               </Show>
               <Button
                 type="submit"
@@ -1149,36 +1147,36 @@ export function SpaceMembers() {
         </form>
 
         <Show when={!isLoading() && !loadingUsers()}>
-          <div class="overflow-x-auto rounded-t-md border border-neutral-100">
-            <table class="min-w-full text-size-medium">
-              <thead class="bg-neutral-50">
+          <div class="overflow-x-auto rounded-t-md border border-line">
+            <table class="min-w-full text-ui-lg">
+              <thead class="bg-surface-sunken">
                 <tr>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Member
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Type
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Access
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Role
                   </th>
-                  <th class="px-4 py-2.5 text-right font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-right font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Details
                   </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-neutral-100">
+              <tbody class="divide-y divide-line">
                 <For each={memberAccess()}>
                   {(member) => (
                     <>
                       <tr
                         class={
                           expandedMembers().has(member.key)
-                            ? "bg-neutral-50"
-                            : "hover:bg-neutral-50"
+                            ? "bg-surface-sunken"
+                            : "hover:bg-surface-sunken"
                         }
                       >
                         <td class="px-4 py-2.5">
@@ -1203,11 +1201,11 @@ export function SpaceMembers() {
                               )}
                             </Show>
                             <div>
-                              <div class="font-medium text-neutral-900">
+                              <div class="font-medium text-ink">
                                 {getMemberName(member.primaryPermission)}
                               </div>
                               <Show when={getMemberEmail(member.primaryPermission)}>
-                                <div class="text-neutral-500 text-size-small">
+                                <div class="text-ink-subtle text-ui-sm">
                                   {getMemberEmail(member.primaryPermission)}
                                 </div>
                               </Show>
@@ -1219,7 +1217,7 @@ export function SpaceMembers() {
                                   title={
                                     copiedUserId() === userId() ? "Copied!" : "Copy ID"
                                   }
-                                  class="p-1 text-neutral-400 transition-colors hover:text-neutral-600"
+                                  class="p-1 text-ink-subtle transition-colors hover:text-ink-muted"
                                   onClick={() => void copyMemberId(userId())}
                                 >
                                   <Show
@@ -1227,7 +1225,7 @@ export function SpaceMembers() {
                                     fallback={<Icon class="h-3.5 w-3.5" name="copy" />}
                                   >
                                     <Icon
-                                      class="h-3.5 w-3.5 text-green-600"
+                                      class="h-3.5 w-3.5 text-success"
                                       name="confirmation"
                                     />
                                   </Show>
@@ -1236,20 +1234,20 @@ export function SpaceMembers() {
                             </Show>
                           </div>
                         </td>
-                        <td class="whitespace-nowrap px-4 py-2.5 text-neutral-600">
+                        <td class="whitespace-nowrap px-4 py-2.5 text-ink-muted">
                           {getMemberType(member.primaryPermission)}
                         </td>
                         <td class="px-4 py-2.5">
-                          <div class="whitespace-nowrap font-medium text-neutral-800">
+                          <div class="whitespace-nowrap font-medium text-ink">
                             {getAccessSummary(member)}
                           </div>
-                          <div class="text-neutral-500 text-size-small">
+                          <div class="text-ink-subtle text-ui-sm">
                             {getAccessDetail(member)}
                           </div>
                         </td>
                         <td class="whitespace-nowrap px-4 py-2.5">
                           <span
-                            class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-size-small ${roleBadgeClass(member.highestRole)}`}
+                            class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-ui-sm ${roleBadgeClass(member.highestRole)}`}
                           >
                             {hasMixedRoles(member) ? "Mixed roles" : member.highestRole}
                           </span>
@@ -1257,7 +1255,7 @@ export function SpaceMembers() {
                         <td class="whitespace-nowrap px-4 py-2.5 text-right">
                           <button
                             type="button"
-                            class="text-neutral-600 text-size-small hover:text-neutral-900"
+                            class="button-link button-link-muted text-ui-sm"
                             aria-expanded={expandedMembers().has(member.key)}
                             onClick={() => toggleMemberDetails(member.key)}
                           >
@@ -1270,20 +1268,20 @@ export function SpaceMembers() {
                       <Show when={expandedMembers().has(member.key)}>
                         <tr>
                           <td colspan="5" class="p-0">
-                            <div class="border-neutral-200 border-l-2 bg-neutral-50/60">
+                            <div class="border-line border-l-2 bg-surface-sunken/60">
                               <Show when={member.spaceGrant}>
                                 {(spaceGrant) => <MemberGrantRow grant={spaceGrant()} />}
                               </Show>
                               <Show when={getScopedGrants(member).length > 0}>
                                 <details
                                   open={!member.spaceGrant}
-                                  class="group border-neutral-100 border-t"
+                                  class="group border-line border-t"
                                 >
-                                  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-neutral-100/50 py-2 pr-4 pl-6 text-size-small hover:bg-neutral-100 sm:pl-10">
-                                    <span class="flex items-center gap-2 font-medium text-neutral-700">
+                                  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-surface0/50 py-2 pr-4 pl-6 text-ui-sm hover:bg-surface0 sm:pl-10">
+                                    <span class="flex items-center gap-2 font-medium text-ink-muted">
                                       <span
                                         aria-hidden="true"
-                                        class="text-neutral-400 transition-transform group-open:rotate-90"
+                                        class="text-ink-subtle transition-transform group-open:rotate-90"
                                       >
                                         ›
                                       </span>
@@ -1300,7 +1298,7 @@ export function SpaceMembers() {
                                         <button
                                           type="button"
                                           disabled={revokingScopedGrants() === member.key}
-                                          class="rounded-md px-2 py-0.5 text-neutral-500 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                          class="button-link button-link-danger text-ui-xs px-2 py-0.5 disabled:cursor-not-allowed"
                                           onClick={(event) => {
                                             event.preventDefault();
                                             void handleRevokeScopedGrants(member);
@@ -1311,13 +1309,13 @@ export function SpaceMembers() {
                                             : "Revoke all"}
                                         </button>
                                       </Show>
-                                      <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-600 group-hover:bg-background">
+                                      <span class="rounded-full bg-surface0 px-2 py-0.5 text-ink-muted group-hover:bg-background">
                                         {getScopedGrants(member).length} grant
                                         {getScopedGrants(member).length === 1 ? "" : "s"}
                                       </span>
                                     </span>
                                   </summary>
-                                  <div class="divide-y divide-neutral-100 border-neutral-100 border-t">
+                                  <div class="divide-y divide-line border-line border-t">
                                     <For each={getScopedGrants(member)}>
                                       {(grant) => <MemberGrantRow grant={grant} />}
                                     </For>
@@ -1333,7 +1331,7 @@ export function SpaceMembers() {
                 </For>
                 <For each={accessTokens()}>
                   {(token) => (
-                    <tr class="hover:bg-neutral-50">
+                    <tr class="hover:bg-surface-sunken">
                       <td class="px-4 py-2.5">
                         <div class="flex items-center gap-3">
                           <vektor-avatar
@@ -1343,19 +1341,19 @@ export function SpaceMembers() {
                           />
                           <div>
                             <div class="flex items-center gap-2">
-                              <span class="font-medium text-neutral-900">
+                              <span class="font-medium text-ink">
                                 {token.name}
                               </span>
                               {}
                               <Show when={tokenStatus(token) !== "Active"}>
                                 <span
-                                  class={`rounded-sm px-1.5 py-0.5 text-size-small ${tokenStatusClass(tokenStatus(token))}`}
+                                  class={`rounded-sm px-1.5 py-0.5 text-ui-sm ${tokenStatusClass(tokenStatus(token))}`}
                                 >
                                   {tokenStatus(token)}
                                 </span>
                               </Show>
                             </div>
-                            <div class="text-neutral-500 text-size-small">
+                            <div class="text-ink-subtle text-ui-sm">
                               {token.lastUsedAt
                                 ? `Last used ${formatAbsoluteDate(token.lastUsedAt, lang)}`
                                 : "Never used"}
@@ -1366,25 +1364,25 @@ export function SpaceMembers() {
                           </div>
                         </div>
                       </td>
-                      <td class="whitespace-nowrap px-4 py-2.5 text-neutral-600">
+                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-muted">
                         Token
                       </td>
                       <td class="px-4 py-2.5">
-                        <div class="whitespace-nowrap font-medium text-neutral-800">
+                        <div class="whitespace-nowrap font-medium text-ink">
                           <For each={token.resources}>
                             {(resource) => <span>{tokenResourceLabel(resource)}</span>}
                           </For>
                           <Show when={!token.resources?.length}>
-                            <span class="text-neutral-400 italic">No access</span>
+                            <span class="text-ink-subtle italic">No access</span>
                           </Show>
                         </div>
-                        <div class="text-neutral-500 text-size-small">
+                        <div class="text-ink-subtle text-ui-sm">
                           {tokenIssuerLabel(token)}
                         </div>
                       </td>
                       <td class="whitespace-nowrap px-4 py-2.5">
                         <span
-                          class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-size-small ${roleBadgeClass(tokenRole(token))}`}
+                          class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-ui-sm ${roleBadgeClass(tokenRole(token))}`}
                         >
                           {tokenRole(token)}
                         </span>
@@ -1395,7 +1393,7 @@ export function SpaceMembers() {
                             <button
                               type="button"
                               onClick={() => void handleRevokeToken(token.id)}
-                              class="text-red-600 text-size-small hover:text-red-800"
+                              class="button-link button-link-danger text-ui-sm"
                             >
                               Revoke
                             </button>
@@ -1403,7 +1401,7 @@ export function SpaceMembers() {
                           <button
                             type="button"
                             onClick={() => void handleDeleteToken(token.id)}
-                            class="text-neutral-500 text-size-small hover:text-neutral-700"
+                            class="button-link button-link-muted text-ui-sm"
                           >
                             Delete
                           </button>
@@ -1426,9 +1424,9 @@ export function SpaceMembers() {
             inviteRows().length === 0
           }
         >
-          <div class="order-2 rounded-lg border border-neutral-100 py-12 text-center">
-            <Icon class="mx-auto h-12 w-12 text-neutral-400" name="users-group" />
-            <p class="mt-4 text-neutral-500">
+          <div class="order-2 rounded-card border border-line py-12 text-center">
+            <Icon class="mx-auto h-12 w-12 text-ink-subtle" name="users-group" />
+            <p class="mt-4 text-ink-subtle">
               No members yet. Send an invite to get started.
             </p>
           </div>

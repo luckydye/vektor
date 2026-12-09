@@ -11,36 +11,36 @@ document-mention {
 }
 
 user-mention {
-  background: var(--color-primary-50);
-  border: 1px solid var(--color-primary-200);
-  color: var(--color-primary-700);
+  background: var(--color-accent-soft);
+  border: 1px solid var(--color-accent-line);
+  color: var(--color-accent-text);
   cursor: pointer;
 }
 
 user-mention:hover {
-  background: var(--color-primary-100);
-  border-color: var(--color-primary-300);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-line);
 }
 
 user-mention[data-self-mention="true"] {
-  background: var(--color-primary-100);
-  border-color: var(--color-primary-300);
-  color: var(--color-primary-800);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-line);
+  color: var(--color-accent-text);
 }
 
 user-mention[data-self-mention="true"]:hover {
-  background: var(--color-primary-200);
-  border-color: var(--color-primary-400);
+  background: var(--color-accent-line);
+  border-color: var(--color-accent);
 }
 
 document-mention {
-  background: var(--color-neutral-50);
-  border: 1px solid var(--color-neutral-200);
-  color: var(--color-primary-700);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  color: var(--color-accent-text);
   cursor: default;
 }
 
 document-mention:hover {
-  background: var(--color-primary-50);
-  border-color: var(--color-primary-200);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent-line);
 }

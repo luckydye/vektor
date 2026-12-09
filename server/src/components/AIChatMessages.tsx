@@ -353,7 +353,7 @@ function describeToolRun(run: ToolRun): string {
 export function BotAvatar(props: { avatar: string | null; class?: string }) {
   return (
     <span
-      class={`flex shrink-0 items-center justify-center bg-primary-500/10 text-primary-700 ${props.class ?? "h-5 w-5 rounded-md text-size-small"}`}
+      class={`flex shrink-0 items-center justify-center bg-accent-soft text-accent-text ${props.class ?? "h-5 w-5 rounded-control text-ui-sm"}`}
     >
       <Show when={props.avatar} fallback={<Icon class="h-3.5 w-3.5" name="agent-chat" />}>
         {props.avatar}
@@ -415,13 +415,13 @@ type RoleProposalData = NonNullable<AIChatMessage["proposal"]>;
 const PROPOSAL_STATUS = {
   pending: {
     label: "Pending",
-    class: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+    class: "bg-amber-500/15 text-warning-text dark:text-warning",
   },
   applied: {
     label: "Applied",
-    class: "bg-green-500/15 text-green-700 dark:text-green-400",
+    class: "bg-success-soft text-success-text dark:text-success",
   },
-  outdated: { label: "Outdated", class: "bg-neutral-500/15 text-neutral-600" },
+  outdated: { label: "Outdated", class: "bg-surface-sunken0/15 text-ink-muted" },
 } as const;
 
 function RoleProposal(props: {
@@ -449,14 +449,14 @@ function RoleProposal(props: {
   }
 
   return (
-    <div class="my-1.5 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-10 shadow-xs">
+    <div class="my-1.5 overflow-hidden rounded-panel border border-line bg-surface shadow-xs">
       <div class="flex items-start gap-3 p-3">
-        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-500/10 text-primary-600">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-card bg-accent-soft text-accent-text">
           <Icon class="h-4 w-4" name="edit-entry" />
         </span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <span class="font-semibold text-neutral-900 text-size-small">
+            <span class="font-semibold text-ink text-ui-sm">
               Role update
             </span>
             <span
@@ -470,13 +470,13 @@ function RoleProposal(props: {
           </div>
           <Show when={props.proposal.applied}>
             {(applied) => (
-              <p class="mt-1 text-neutral-500 text-size-extra-small">
+              <p class="mt-1 text-ink-subtle text-ui-xs">
                 Applied by {props.nameOf(applied().by)} · {formatTime(applied().at, lang)}
               </p>
             )}
           </Show>
           <Show when={status() === "outdated"}>
-            <p class="mt-1 text-neutral-500 text-size-extra-small">
+            <p class="mt-1 text-ink-subtle text-ui-xs">
               The role changed since this was proposed.
             </p>
           </Show>
@@ -485,7 +485,7 @@ function RoleProposal(props: {
           <Show
             when={props.proposals.apply}
             fallback={
-              <span class="shrink-0 self-center text-neutral-500 text-size-extra-small">
+              <span class="shrink-0 self-center text-ink-subtle text-ui-xs">
                 Waiting for an editor
               </span>
             }
@@ -494,7 +494,7 @@ function RoleProposal(props: {
               <button
                 type="button"
                 disabled={pending()}
-                class="shrink-0 self-center rounded-lg bg-primary-600 px-3 py-1.5 font-medium text-size-small text-white shadow-xs transition-colors hover:bg-primary-700 disabled:opacity-60"
+                class="shrink-0 self-center rounded-card bg-accent px-3 py-1.5 font-medium text-ui-sm text-white shadow-xs transition-colors hover:bg-accent-hover disabled:opacity-60"
                 onClick={() => void apply(run())}
               >
                 {pending() ? "Applying…" : "Apply"}
@@ -509,7 +509,7 @@ function RoleProposal(props: {
         fallback={
           <button
             type="button"
-            class="flex w-full items-center gap-1 border-neutral-100 border-t px-3 py-2 text-neutral-500 text-size-extra-small transition-colors hover:bg-neutral-500/5 hover:text-neutral-800"
+            class="flex w-full items-center gap-1 border-line border-t px-3 py-2 text-ink-subtle text-ui-xs transition-colors hover:bg-surface-sunken0/5 hover:text-ink"
             onClick={() => setShowChanges(true)}
           >
             <Icon class="h-3 w-3" name="chevron-right-small" />
@@ -517,19 +517,19 @@ function RoleProposal(props: {
           </button>
         }
       >
-        <div class="max-h-64 overflow-auto whitespace-pre-wrap border-neutral-100 border-t bg-neutral-50 px-4 py-3 text-neutral-700 text-size-small leading-relaxed">
+        <div class="max-h-64 overflow-auto whitespace-pre-wrap border-line border-t bg-surface-sunken px-4 py-3 text-ink-muted text-ui-sm leading-relaxed">
           <For each={props.proposals.changes(props.proposal)}>
             {(part) => (
               <Show when={part.kind !== "same"} fallback={<span>{part.text}</span>}>
                 <Show
                   when={part.kind === "add"}
                   fallback={
-                    <del class="text-neutral-500 line-through decoration-red-500/70">
+                    <del class="text-ink-subtle line-through decoration-red-500/70">
                       {part.text}
                     </del>
                   }
                 >
-                  <ins class="rounded bg-green-500/15 px-0.5 text-green-700 no-underline dark:text-green-400">
+                  <ins class="rounded bg-success-soft px-0.5 text-success-text no-underline dark:text-success">
                     {part.text}
                   </ins>
                 </Show>
@@ -540,7 +540,7 @@ function RoleProposal(props: {
       </Show>
 
       <Show when={error()}>
-        <p class="border-neutral-100 border-t px-3 py-2 text-red-600 text-size-small">
+        <p class="border-line border-t px-3 py-2 text-danger-text text-ui-sm">
           {error()}
         </p>
       </Show>
@@ -559,29 +559,29 @@ function EventFields(props: {
     expanded() ? props.fields : props.fields.slice(0, VISIBLE_EVENT_FIELDS);
   const hidden = () => props.fields.length - shown().length;
   return (
-    <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-size-extra-small">
+    <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-ui-xs">
       <For each={shown()}>
         {(field) => (
           <span
-            class="inline-flex max-w-full items-center gap-1 rounded-md bg-neutral-500/10 px-1.5 py-0.5"
+            class="inline-flex max-w-full items-center gap-1 rounded-control bg-surface-sunken0/10 px-1.5 py-0.5"
             title={`${field.label}: ${field.value}`}
           >
-            <span class="shrink-0 text-neutral-500">{field.label}</span>
-            <span class="truncate font-medium text-neutral-800">{field.value}</span>
+            <span class="shrink-0 text-ink-subtle">{field.label}</span>
+            <span class="truncate font-medium text-ink">{field.value}</span>
           </span>
         )}
       </For>
       <Show when={hidden() > 0}>
         <button
           type="button"
-          class="rounded-md px-1.5 py-0.5 text-neutral-500 hover:bg-neutral-500/10 hover:text-neutral-800"
+          class="rounded-control px-1.5 py-0.5 text-ink-subtle hover:bg-surface-sunken0/10 hover:text-ink"
           onClick={() => setExpanded(true)}
         >
           +{hidden()} more
         </button>
       </Show>
       <Show when={props.quiet}>
-        <span class="text-neutral-400">No reply needed</span>
+        <span class="text-ink-subtle">No reply needed</span>
       </Show>
     </div>
   );
@@ -727,28 +727,28 @@ export function AIChatMessages(props: Props) {
     return (
       <div class="mx-2 my-1 px-2">
         <details class="group/trigger">
-          <summary class="flex cursor-pointer list-none items-center gap-2 text-neutral-400 text-size-extra-small">
-            <span class="h-px flex-1 bg-neutral-200" />
-            <span class="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 transition-colors hover:bg-neutral-500/5 hover:text-neutral-600">
+          <summary class="flex cursor-pointer list-none items-center gap-2 text-ink-subtle text-ui-xs">
+            <span class="h-px flex-1 bg-surface-active" />
+            <span class="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 transition-colors hover:bg-surface-sunken0/5 hover:text-ink-muted">
               <Icon
-                class="h-3 w-3 shrink-0 text-neutral-400"
+                class="h-3 w-3 shrink-0 text-ink-subtle"
                 name={scheduled ? "refresh" : "bolt"}
               />
-              <span class="font-medium text-neutral-600">{author.name}</span>
+              <span class="font-medium text-ink-muted">{author.name}</span>
               <span>{scheduled ? "ran a scheduled task" : "posted an event"}</span>
-              <span class="text-neutral-300">{formatTime(message.timestamp, lang)}</span>
+              <span class="text-ink-disabled">{formatTime(message.timestamp, lang)}</span>
               <Icon
                 class="h-3 w-3 shrink-0 transition-transform group-open/trigger:rotate-90"
                 name="chevron-right-small"
               />
             </span>
-            <span class="h-px flex-1 bg-neutral-200" />
+            <span class="h-px flex-1 bg-surface-active" />
           </summary>
-          <div class="mt-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-size-extra-small leading-relaxed">
-            <div class="mb-1 font-medium text-neutral-400">
+          <div class="mt-1 rounded-control border border-line bg-surface-sunken px-3 py-2 text-ui-xs leading-relaxed">
+            <div class="mb-1 font-medium text-ink-subtle">
               {scheduled ? "Trigger prompt" : "Event"}
             </div>
-            <pre class="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-neutral-500">
+            <pre class="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-ink-subtle">
               {message.content}
             </pre>
             <Show when={message.eventFields?.length || message.quiet}>
@@ -765,7 +765,7 @@ export function AIChatMessages(props: Props) {
       <>
         <MarkdownContent
           content={message.content}
-          class="text-size-medium leading-relaxed"
+          class="text-ui-lg leading-relaxed"
         />
         <Show when={message.eventFields?.length || message.quiet}>
           <EventFields fields={message.eventFields ?? []} quiet={!!message.quiet} />
@@ -774,13 +774,13 @@ export function AIChatMessages(props: Props) {
           <div class="mt-2 mb-1 space-y-1.5">
             <For each={message.attachments}>
               {(attachment) => (
-                <div class="max-w-[28rem] overflow-hidden rounded-lg border border-neutral-200 bg-neutral-10 text-size-small">
+                <div class="max-w-[28rem] overflow-hidden rounded-card border border-line bg-surface text-ui-sm">
                   <Show when={attachment.isImage}>
                     <a href={attachment.url} target="_blank" rel="noopener noreferrer">
                       <img
                         src={attachmentPreviewUrl(attachment)}
                         alt={attachment.name}
-                        class="block max-h-80 w-full bg-neutral-50 object-contain"
+                        class="block max-h-80 w-full bg-surface-sunken object-contain"
                         decoding="async"
                         loading="lazy"
                       />
@@ -808,10 +808,10 @@ export function AIChatMessages(props: Props) {
                     href={attachment.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="block px-2 py-1.5 transition-colors hover:bg-neutral-50"
+                    class="block px-2 py-1.5 transition-colors hover:bg-surface-sunken"
                   >
                     <span class="font-medium">{attachment.name}</span>
-                    <span class="ml-1 text-neutral-500">
+                    <span class="ml-1 text-ink-subtle">
                       {formatFileSize(attachment.size)}
                     </span>
                   </a>
@@ -832,14 +832,14 @@ export function AIChatMessages(props: Props) {
     return (
       <button
         type="button"
-        class="mt-1 flex items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-100"
+        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface0"
         onClick={() => open(seq)}
       >
-        <Icon class="h-3.5 w-3.5 text-neutral-500" name="comment" />
-        <span class="font-medium text-primary-700">
+        <Icon class="h-3.5 w-3.5 text-ink-subtle" name="comment" />
+        <span class="font-medium text-accent-text">
           {thread.messageCount === 1 ? "1 reply" : `${thread.messageCount ?? 0} replies`}
         </span>
-        <Icon class="h-3 w-3 text-neutral-400" name="chevron-right-small" />
+        <Icon class="h-3 w-3 text-ink-subtle" name="chevron-right-small" />
       </button>
     );
   }
@@ -867,14 +867,14 @@ export function AIChatMessages(props: Props) {
                 event.preventDefault();
                 open(document);
               }}
-              class="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-100"
+              class="flex min-w-0 max-w-full items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface0"
             >
-              <Icon class="h-3.5 w-3.5 shrink-0 text-neutral-500" name="document" />
-              <span class="min-w-0 truncate font-medium text-primary-700">
+              <Icon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" name="document" />
+              <span class="min-w-0 truncate font-medium text-accent-text">
                 {document.title ?? "Document"}
               </span>
               <Icon
-                class="h-3 w-3 shrink-0 text-neutral-400"
+                class="h-3 w-3 shrink-0 text-ink-subtle"
                 name="chevron-right-small"
               />
             </a>
@@ -916,11 +916,11 @@ export function AIChatMessages(props: Props) {
 
   function renderToolbar(message: AIChatMessage) {
     return (
-      <div class="absolute top-1 right-2 z-10 flex pointer-coarse:hidden items-center rounded-md bg-neutral-10 opacity-0 shadow-xs ring-1 ring-neutral-500/15 transition-opacity focus-within:opacity-100 group-hover/message:opacity-100">
+      <div class="absolute top-1 right-2 z-10 flex pointer-coarse:hidden items-center rounded-control bg-surface opacity-0 shadow-xs ring-1 ring-line transition-opacity focus-within:opacity-100 group-hover/message:opacity-100">
         <For each={messageActions(message)}>
           {(action) => (
             <IconButton
-              class="h-7 w-7 text-neutral-500 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
+              class="h-7 w-7 text-ink-subtle [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
               icon={action.icon}
               label={action.label}
               tooltipPos="top"
@@ -991,7 +991,7 @@ export function AIChatMessages(props: Props) {
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: the long press is a touch shortcut to the actions the toolbar and menu offer as buttons.
       <div
-        class="group/message relative mx-2 flex gap-4 rounded-lg px-2 py-0.5 transition-colors hover:bg-neutral-500/5"
+        class="group/message relative mx-2 flex gap-4 rounded-card px-2 py-0.5 transition-colors hover:bg-surface-sunken0/5"
         classList={{
           "mt-4": start(),
           "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]":
@@ -1007,7 +1007,7 @@ export function AIChatMessages(props: Props) {
           <Show
             when={start()}
             fallback={
-              <span class="-ml-2 block whitespace-nowrap pt-1 text-right text-[0.6rem] text-neutral-400 opacity-0 group-hover/message:opacity-100">
+              <span class="-ml-2 block whitespace-nowrap pt-1 text-right text-[0.6rem] text-ink-subtle opacity-0 group-hover/message:opacity-100">
                 {formatTime(message.timestamp, lang)}
               </span>
             }
@@ -1018,15 +1018,15 @@ export function AIChatMessages(props: Props) {
         <div class="min-w-0 flex-1">
           <Show when={start()}>
             <div class="flex items-baseline gap-2">
-              <span class="font-semibold text-neutral-900 text-size-medium">
+              <span class="font-semibold text-ink text-ui-lg">
                 {sender().name}
               </span>
               <Show when={sender().tag}>
-                <span class="rounded bg-primary-500/15 px-1 font-semibold text-[0.6rem] text-primary-700 uppercase">
+                <span class="rounded bg-accent-soft px-1 font-semibold text-[0.6rem] text-accent-text uppercase">
                   {sender().tag}
                 </span>
               </Show>
-              <span class="text-neutral-400 text-size-extra-small">
+              <span class="text-ink-subtle text-ui-xs">
                 {formatTime(message.timestamp, lang)}
               </span>
             </div>
@@ -1061,20 +1061,20 @@ export function AIChatMessages(props: Props) {
 
   const chevron = (open: boolean) => (
     <Icon
-      class={`h-3.5 w-3.5 shrink-0 text-neutral-400 transition-transform ${open ? "rotate-90" : ""}`}
+      class={`h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform ${open ? "rotate-90" : ""}`}
       name="chevron-right-small"
     />
   );
 
   function renderToolOutput(message: AIChatMessage) {
     return (
-      <pre class="mx-2 mb-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-500/10 px-2.5 py-2 font-mono text-neutral-600 text-size-extra-small leading-relaxed">
+      <pre class="mx-2 mb-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-control bg-surface-sunken0/10 px-2.5 py-2 font-mono text-ink-muted text-ui-xs leading-relaxed">
         <For each={toolPreview(message).split("\n")}>
           {(line) => (
             <div
               classList={{
-                "text-neutral-400": line.startsWith("$"),
-                "text-red-600": line.startsWith("stderr:"),
+                "text-ink-subtle": line.startsWith("$"),
+                "text-danger-text": line.startsWith("stderr:"),
               }}
             >
               {line || " "}
@@ -1091,21 +1091,21 @@ export function AIChatMessages(props: Props) {
       <div class="min-w-0">
         <button
           type="button"
-          class="flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-neutral-500/5"
+          class="flex w-full min-w-0 items-center gap-2 rounded-card px-2 py-1.5 text-left transition-colors hover:bg-surface-sunken0/5"
           onClick={() => toggleToolMessageExpanded(key)}
         >
           <Icon
-            class="h-3.5 w-3.5 shrink-0 text-neutral-400"
+            class="h-3.5 w-3.5 shrink-0 text-ink-subtle"
             name={toolIcon(message.toolName)}
           />
-          <span class="shrink-0 font-medium text-neutral-800 text-size-small">
+          <span class="shrink-0 font-medium text-ink text-ui-sm">
             {toolLabel(message.toolName)}
           </span>
-          <span class="min-w-0 flex-1 truncate font-mono text-neutral-500 text-size-extra-small">
+          <span class="min-w-0 flex-1 truncate font-mono text-ink-subtle text-ui-xs">
             {collapsedToolInput(message)}
           </span>
           <Show when={message.isError}>
-            <Icon class="h-3.5 w-3.5 shrink-0 text-red-600" name="cancel" />
+            <Icon class="h-3.5 w-3.5 shrink-0 text-danger-text" name="cancel" />
           </Show>
           {chevron(open())}
         </button>
@@ -1121,21 +1121,21 @@ export function AIChatMessages(props: Props) {
       <div class="my-1 min-w-0">
         <button
           type="button"
-          class="-ml-1.5 inline-flex max-w-full items-center gap-2 rounded-lg py-1 pr-1.5 pl-1.5 text-left text-neutral-500 text-size-small transition-colors hover:bg-neutral-500/5 hover:text-neutral-700 pointer-coarse:py-2"
+          class="-ml-1.5 inline-flex max-w-full items-center gap-2 rounded-card py-1 pr-1.5 pl-1.5 text-left text-ink-subtle text-ui-sm transition-colors hover:bg-surface-sunken0/5 hover:text-ink-muted pointer-coarse:py-2"
           onClick={() => toggleToolMessageExpanded(run().key)}
         >
           <Icon
-            class="h-3.5 w-3.5 shrink-0 text-neutral-400"
+            class="h-3.5 w-3.5 shrink-0 text-ink-subtle"
             name={toolIcon(run().items[0].message.toolName)}
           />
           <span class="min-w-0 truncate font-medium">{describeToolRun(run())}</span>
           <Show when={failed()}>
-            <span class="shrink-0 font-medium text-red-600">{failed()} failed</span>
+            <span class="shrink-0 font-medium text-danger-text">{failed()} failed</span>
           </Show>
           {chevron(open())}
         </button>
         <Show when={open()}>
-          <div class="mt-1 mb-1.5 overflow-hidden rounded-xl border border-neutral-200/70 bg-neutral-10 p-1 shadow-xs">
+          <div class="mt-1 mb-1.5 overflow-hidden rounded-panel border border-line bg-surface p-1 shadow-xs">
             <Index each={run().items}>
               {(item) => renderToolRow(item().message, item().key)}
             </Index>
@@ -1347,7 +1347,7 @@ export function AIChatMessages(props: Props) {
       {}
       <Show when={showLoadingOlder()}>
         <div class="pointer-events-none sticky top-2 z-20 flex h-0 justify-center">
-          <span class="mt-1 flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-10/95 px-2.5 py-1 font-medium text-neutral-500 text-size-extra-small shadow-xs backdrop-blur">
+          <span class="mt-1 flex items-center gap-1.5 rounded-full border border-line bg-surface/95 px-2.5 py-1 font-medium text-ink-subtle text-ui-xs shadow-xs backdrop-blur">
             <Icon class="h-3 w-3 animate-spin" name="spinner" />
             Loading earlier messages…
           </span>
@@ -1358,21 +1358,21 @@ export function AIChatMessages(props: Props) {
         class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4"
       >
         <Show when={props.messages.length === 0 && showLoading()}>
-          <div class="flex flex-1 flex-col items-center justify-center gap-2 text-neutral-400">
+          <div class="flex flex-1 flex-col items-center justify-center gap-2 text-ink-subtle">
             <Icon class="h-5 w-5 animate-spin" name="spinner" />
-            <span class="text-size-small">Loading messages…</span>
+            <span class="text-ui-sm">Loading messages…</span>
           </div>
         </Show>
         <Show when={props.error && props.messages.length === 0}>
           <div class="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-            <p class="font-medium text-neutral-800 text-size-medium">
+            <p class="font-medium text-ink text-ui-lg">
               Couldn't load messages
             </p>
-            <p class="max-w-md text-neutral-500 text-size-small">{props.error}</p>
+            <p class="max-w-md text-ink-subtle text-ui-sm">{props.error}</p>
             <Show when={props.onRetry}>
               <button
                 type="button"
-                class="mt-1 rounded-lg bg-primary-600 px-3 py-1.5 font-medium text-size-small text-white transition-colors hover:bg-primary-700"
+                class="mt-1 rounded-card bg-accent px-3 py-1.5 font-medium text-ui-sm text-white transition-colors hover:bg-accent-hover"
                 onClick={() => props.onRetry?.()}
               >
                 Try again
@@ -1389,24 +1389,24 @@ export function AIChatMessages(props: Props) {
           }
         >
           <div class="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <div class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-500/10">
+            <div class="flex h-10 w-10 items-center justify-center rounded-full bg-accent-soft">
               <Show
                 when={props.bot?.avatar}
-                fallback={<Icon class="h-5 w-5 text-primary-600" name="agent-chat" />}
+                fallback={<Icon class="h-5 w-5 text-accent-text" name="agent-chat" />}
               >
                 <span class="text-size-large">{props.bot?.avatar}</span>
               </Show>
             </div>
             <div>
-              <p class="font-medium text-neutral-800 text-size-medium">
+              <p class="font-medium text-ink text-ui-lg">
                 {props.emptyTitle}
               </p>
-              <p class="mt-1 text-neutral-500 text-size-small">{props.emptyHint}</p>
+              <p class="mt-1 text-ink-subtle text-ui-sm">{props.emptyHint}</p>
             </div>
           </div>
         </Show>
         <Show when={props.sessionStartedAt}>
-          <div class="text-center text-neutral-400 text-size-extra-small">
+          <div class="text-center text-ink-subtle text-ui-xs">
             {formatSessionStartTime(props.sessionStartedAt, lang)}
           </div>
         </Show>
@@ -1418,7 +1418,7 @@ export function AIChatMessages(props: Props) {
                 classList={{ "animate-message-slide-in": message.seq === undefined }}
               >
                 <Show when={message.role === "system"}>
-                  <div class="my-2 text-center text-neutral-500 text-size-small">
+                  <div class="my-2 text-center text-ink-subtle text-ui-sm">
                     {message.content}
                   </div>
                 </Show>
@@ -1426,11 +1426,11 @@ export function AIChatMessages(props: Props) {
                 <Show when={message.role === "status"}>
                   {renderRow(
                     message,
-                    <div class="my-1 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2">
-                      <div class="mb-1 font-medium text-neutral-500 text-size-extra-small">
+                    <div class="my-1 rounded-control border border-line bg-surface-sunken px-3 py-2">
+                      <div class="mb-1 font-medium text-ink-subtle text-ui-xs">
                         Agent log
                       </div>
-                      <pre class="whitespace-pre-wrap font-mono text-neutral-700 text-size-extra-small leading-relaxed">
+                      <pre class="whitespace-pre-wrap font-mono text-ink-muted text-ui-xs leading-relaxed">
                         {message.content}
                       </pre>
                     </div>,
@@ -1442,10 +1442,10 @@ export function AIChatMessages(props: Props) {
                   {renderRow(
                     message,
                     <details
-                      class="group/thinking my-1 border-neutral-200 border-l-2 pl-3"
+                      class="group/thinking my-1 border-line border-l-2 pl-3"
                       open={message.seq === undefined}
                     >
-                      <summary class="flex cursor-pointer list-none items-center gap-1.5 font-medium text-neutral-500 text-size-small hover:text-neutral-800">
+                      <summary class="flex cursor-pointer list-none items-center gap-1.5 font-medium text-ink-subtle text-ui-sm hover:text-ink">
                         <Icon class="h-3.5 w-3.5" name="thinking" />
                         Thinking
                         <Icon
@@ -1453,7 +1453,7 @@ export function AIChatMessages(props: Props) {
                           name="chevron-right-small"
                         />
                       </summary>
-                      <pre class="thinking-content mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap font-sans text-neutral-500 text-size-small leading-relaxed">
+                      <pre class="thinking-content mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap font-sans text-ink-subtle text-ui-sm leading-relaxed">
                         {message.content}
                       </pre>
                     </details>,
@@ -1467,14 +1467,14 @@ export function AIChatMessages(props: Props) {
                     <Show
                       when={!message.stopped}
                       fallback={
-                        <div class="text-neutral-400 text-size-small">
+                        <div class="text-ink-subtle text-ui-sm">
                           {message.content}
                         </div>
                       }
                     >
                       <MarkdownContent
                         content={message.content}
-                        class={`text-size-medium leading-relaxed ${message.isError ? "text-red-600" : "text-neutral-800"}`}
+                        class={`text-ui-lg leading-relaxed ${message.isError ? "text-danger-text" : "text-ink"}`}
                       />
                     </Show>,
                     true,
@@ -1512,7 +1512,7 @@ export function AIChatMessages(props: Props) {
                     when={internalAuthorOf(message)}
                     fallback={renderRow(
                       message,
-                      <div class="text-neutral-800">{renderUserContent(message)}</div>,
+                      <div class="text-ink">{renderUserContent(message)}</div>,
                       true,
                     )}
                   >
@@ -1553,7 +1553,7 @@ export function AIChatMessages(props: Props) {
                   }}
                 >
                   <Icon name={action.icon} class="h-4 w-4 flex-none" />
-                  <span class="text-neutral-900">{action.label}</span>
+                  <span class="text-ink">{action.label}</span>
                 </ContextMenuItem>
               )}
             </For>

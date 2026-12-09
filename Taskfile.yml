@@ -232,6 +232,12 @@ tasks:
       - echo "== biome =="
       - bunx biome check --diagnostic-level=error {{.CLI_ARGS}}
 
+  styles:audit:
+    desc: Report palette steps, hex colours and hard-coded shadows outside the design tokens.
+    dir: ./server
+    cmds:
+      - bun scripts/check-styles.ts {{.CLI_ARGS}}
+
   test:
     dir: ./server
     dotenv:

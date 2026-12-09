@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import type { ChatSession } from "#api/client.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
 import { Icon } from "./Icon.tsx";
@@ -14,13 +14,13 @@ interface Props {
 }
 
 const rowClass =
-  "button-with-icon flex min-h-[32px] w-full cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-md px-3xs font-normal text-neutral-800 text-size-normal max-md:min-h-11";
+  "button-with-icon flex min-h-[32px] w-full cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-control px-2 font-normal text-ui text-ink-muted transition-colors max-md:min-h-11 @max-rail:mx-auto @max-rail:w-10 @max-rail:justify-center @max-rail:px-0";
 
 export function BotChannelList(props: Props) {
   const channels = () => props.channels.filter((channel) => !channel.archived);
   return (
     <Show when={channels().length > 0 || props.canCreate}>
-      <div class="flex flex-none flex-col gap-0.5 px-3xs @max-xs:px-3xs">
+      <div class="flex flex-none flex-col gap-0.5 px-2">
         <SectionLabel text="Bots" />
         <For each={channels()}>
           {(channel) => {
@@ -31,25 +31,25 @@ export function BotChannelList(props: Props) {
                 href={props.hrefOf(channel.id)}
                 data-tooltip={channel.title}
                 data-tooltip-pos="right"
-                class={twMerge(
+                class={cn(
                   rowClass,
                   props.activeId === channel.id
-                    ? "bg-primary-100 text-primary-700"
-                    : "hover:bg-primary-50 active:bg-primary-100",
+                    ? "bg-surface-selected text-ink"
+                    : "hover:bg-surface-hover hover:text-ink active:bg-surface-active",
                 )}
               >
                 {}
-                <div class="flex min-w-0 flex-1 items-center text-size-normal">
+                <div class="flex min-w-0 flex-1 items-center text-ui @max-rail:flex-none">
                   <BotAvatar
                     avatar={channel.avatar}
-                    class="h-[1.35em] w-[1.35em] rounded-full text-size-small"
+                    class="h-[1.35em] w-[1.35em] rounded-full text-ui-sm"
                   />
-                  <span class="@max-xs:hidden ml-3xs min-w-0 flex-1 truncate">
+                  <span class="@max-rail:hidden ml-2.5 min-w-0 flex-1 truncate">
                     {channel.title}
                   </span>
                   <Show when={channel.managedBy}>
                     <span
-                      class="@max-xs:hidden ml-1.5 shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
+                      class="@max-rail:hidden ml-1.5 shrink-0 rounded-pill bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-subtle text-ui-xs"
                       title={`Managed by ${manager()?.title ?? "another bot"}`}
                     >
                       Managed
@@ -58,7 +58,7 @@ export function BotChannelList(props: Props) {
                 </div>
                 <Show when={channel.running}>
                   <span
-                    class="@max-xs:hidden h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary-500"
+                    class="@max-rail:hidden h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent"
                     title="Answering"
                   />
                 </Show>
@@ -72,11 +72,11 @@ export function BotChannelList(props: Props) {
             type="button"
             data-tooltip="Create bot"
             data-tooltip-pos="right"
-            class={`${rowClass} text-neutral-500 hover:bg-primary-50 active:bg-primary-100`}
+            class={`${rowClass} hover:bg-surface-hover hover:text-ink active:bg-surface-active`}
             onClick={() => props.onCreate()}
           >
             <Icon name="add" />
-            <span class="@max-xs:hidden">Create bot</span>
+            <span class="@max-rail:hidden">Create bot</span>
           </button>
         </Show>
       </div>

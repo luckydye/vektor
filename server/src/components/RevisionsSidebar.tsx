@@ -345,11 +345,11 @@ export function RevisionsSidebar(props: Props) {
                             <button
                               type="button"
                               slot="trigger"
-                              class="inline-flex h-7 w-7 items-center justify-center rounded-sm transition-colors hover:bg-neutral-200"
+                              class="inline-flex h-7 w-7 items-center justify-center rounded-control transition-colors hover:bg-surface-hover"
                               title="Revision actions"
                             >
                               <Icon
-                                class="h-[18px] w-[12px] text-neutral-500"
+                                class="h-[18px] w-[12px] text-ink-subtle"
                                 name="context-menu-more"
                               />
                             </button>

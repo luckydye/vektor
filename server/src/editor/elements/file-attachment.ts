@@ -101,7 +101,7 @@ if (
             :host {
               display: inline-flex;
               flex-direction: column;
-              border: 1px solid var(--color-neutral-200, #e5e7eb);
+              border: 1px solid var(--color-line);
               border-radius: var(--radius-md);
               overflow: hidden;
               max-width: 300px;
@@ -122,7 +122,7 @@ if (
               display: flex;
               align-items: center;
               justify-content: center;
-              background: var(--color-neutral-50, #f9fafb);
+              background: var(--color-surface-sunken);
               padding: 16px;
               position: relative;
             }
@@ -135,7 +135,7 @@ if (
               min-width: 160px;
               min-height: 120px;
               padding: 0;
-              background: var(--color-neutral-100, #f1f5f9);
+              background: var(--color-surface-sunken);
               /* Native drag handle so the preview can be resized in-place. */
               resize: both;
               overflow: hidden;
@@ -144,7 +144,7 @@ if (
               font-family: ui-monospace, monospace;
               font-size: 11px;
               line-height: 1.4;
-              color: var(--color-neutral-700, #374151);
+              color: var(--color-ink-muted);
               margin: 0;
               padding: 0;
               white-space: pre-wrap;
@@ -172,7 +172,7 @@ if (
               align-items: center;
               gap: 8px;
               padding: 8px 12px;
-              border-top: 1px solid var(--color-neutral-100, #e5e7eb);
+              border-top: 1px solid var(--color-line);
               background: var(--color-background, #fff);
             }
             .icon-small {
@@ -186,7 +186,7 @@ if (
             }
             .filename {
               font-size: 13px;
-              color: var(--color-neutral-700, #374151);
+              color: var(--color-ink-muted);
               overflow: hidden;
               text-overflow: ellipsis;
               white-space: nowrap;

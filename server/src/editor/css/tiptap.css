@@ -1,7 +1,7 @@
 @reference "../../styles/index.css";
 
 .tiptap img.ProseMirror-selectednode {
-  @apply outline outline-2 outline-blue-500 outline-offset-2;
+  @apply outline outline-2 outline-accent outline-offset-2;
 }
 
 .custom-drag-handle {
@@ -33,7 +33,7 @@
   pointer-events: none;
   z-index: 9998 !important;
   opacity: 1 !important;
-  background-color: var(--color-primary-500, #3b82f6) !important;
+  background-color: var(--color-accent) !important;
   height: 1px !important;
   border-radius: var(--radius-full);
   box-shadow: none !important;
@@ -52,7 +52,7 @@
   max-width: 100%;
   padding: 0.5rem 0.75rem;
   margin-left: -0.5rem;
-  color: var(--color-neutral-500);
+  color: var(--color-ink-subtle);
   background-color: transparent;
   border-radius: var(--radius-md);
   transition: all 0.15s ease;
@@ -67,12 +67,12 @@
 }
 
 .trailing-node-plus-button:hover {
-  color: var(--color-neutral-700);
-  background-color: var(--color-neutral-100);
+  color: var(--color-ink-muted);
+  background-color: var(--color-surface-sunken);
 }
 
 .trailing-node-plus-button:active {
-  background-color: var(--color-neutral-200);
+  background-color: var(--color-surface-active);
 }
 
 .trailing-node-plus-button svg {

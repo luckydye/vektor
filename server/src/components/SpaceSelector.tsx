@@ -55,10 +55,10 @@ export function SpaceSelector(props: Props) {
             class="w-full"
             attr:aria-label={t("Select Space")}
           >
-            <div class="flex items-center gap-3xs rounded-md px-4xs py-4xs transition-colors hover:bg-primary-100 group-[[opened]]:bg-primary-50">
-              <div class="flex w-full cursor-pointer gap-3xs">
+            <div class="flex items-center gap-3xs rounded-control px-1.5 py-1.5 transition-colors hover:bg-surface-hover group-[[opened]]:bg-surface-selected @max-rail:justify-center @max-rail:p-1">
+              <div class="flex w-full cursor-pointer gap-3xs @max-rail:w-auto">
                 <div
-                  class="flex aspect-square w-[2.375rem] flex-none items-center justify-center overflow-hidden rounded-md"
+                  class="flex aspect-square w-9 flex-none items-center justify-center overflow-hidden rounded-control"
                   classList={{ "bg-primary-500": !props.current?.logoSvg }}
                   style={
                     props.current?.logoSvg
@@ -72,12 +72,12 @@ export function SpaceSelector(props: Props) {
                   />
                 </div>
 
-                <div class="relative h-9 flex-1 text-left">
+                <div class="relative h-9 flex-1 text-left @max-rail:hidden">
                   <div class="left-0 h-full w-full">
-                    <div class="overflow-hidden text-ellipsis whitespace-nowrap font-normal text-foreground text-size-medium leading-[1.35em]">
+                    <div class="overflow-hidden text-ellipsis whitespace-nowrap font-semibold text-ink text-ui leading-[1.35em]">
                       {props.current?.name || t("Select Space")}
                     </div>
-                    <div class="overflow-hidden text-ellipsis whitespace-nowrap text-neutral-600 text-size-normal leading-[1.35em]">
+                    <div class="overflow-hidden text-ellipsis whitespace-nowrap text-ink-subtle text-ui-sm leading-[1.35em]">
                       {memberCountLabel(props.current?.members, lang)}
                     </div>
                   </div>
@@ -89,8 +89,8 @@ export function SpaceSelector(props: Props) {
           {}
           <a-popover class="group popover-sheet" placements="bottom-start">
             <div class="w-max min-w-(--trigger-width) opacity-0 transition-opacity duration-100 group-[[enabled]]:opacity-100">
-              <div class="max-h-[500px] origin-top scale-95 overflow-y-auto rounded-lg border border-neutral-100 bg-neutral-50 shadow-xl transition-all duration-150 group-[[enabled]]:scale-100">
-                <div class="flex flex-col gap-[4px] p-[4px]">
+              <div class="max-h-[500px] origin-top scale-95 overflow-y-auto rounded-card border border-line bg-surface shadow-e3 transition-all duration-150 group-[[enabled]]:scale-100">
+                <div class="flex flex-col gap-0.5 p-1.5">
                   <Index each={props.spaces}>
                     {(space) => (
                       <button
@@ -99,9 +99,9 @@ export function SpaceSelector(props: Props) {
                           props.onSelect?.(space());
                           dismissPopover(event.target);
                         }}
-                        class="flex w-full items-center gap-2.5 rounded-md px-4xs py-4xs text-left transition-colors hover:bg-black/6 active:bg-black/10 max-md:min-h-13 max-md:gap-3xs dark:hover:bg-white/10 dark:active:bg-white/16"
+                        class="menu-item max-md:min-h-13"
                         classList={{
-                          "bg-primary-100": space().id === props.current?.id,
+                          "menu-item-selected": space().id === props.current?.id,
                         }}
                       >
                         <div
@@ -120,29 +120,29 @@ export function SpaceSelector(props: Props) {
                           />
                         </div>
                         <div class="min-w-0 flex-1">
-                          <div class="truncate font-medium text-foreground text-size-small max-md:text-size-large">
+                          <div class="truncate font-medium text-ink text-ui max-md:text-ui-lg">
                             {space().name}
                           </div>
                         </div>
                         <Show when={space().pinned}>
                           <Icon
                             name="pin-to-home"
-                            class="h-3.5 w-3.5 flex-none text-neutral-500"
+                            class="h-3.5 w-3.5 flex-none text-ink-subtle"
                           />
                         </Show>
                       </button>
                     )}
                   </Index>
 
-                  <div class="mt-[4px] flex flex-col gap-[4px] border-neutral-100 border-t pt-[4px]">
+                  <div class="mt-1 flex flex-col gap-0.5 border-line border-t pt-1">
                     <Show when={props.allSpacesHref}>
                       {(href) => (
                         <a
                           href={href()}
-                          class="flex w-full items-center gap-2.5 rounded-md px-3xs py-4xs text-neutral-500 transition-colors hover:bg-black/6 active:bg-black/10 max-md:min-h-12 dark:hover:bg-white/10 dark:active:bg-white/16"
+                          class="menu-item max-md:min-h-12"
                         >
                           <Icon name="grid-grid" />
-                          <span class="font-medium text-size-small leading-none max-md:text-size-large">
+                          <span class="font-medium text-ui leading-none max-md:text-ui-lg">
                             {t("All spaces")}
                           </span>
                         </a>
@@ -156,10 +156,10 @@ export function SpaceSelector(props: Props) {
                           props.onCreate?.();
                           dismissPopover(event.target);
                         }}
-                        class="flex w-full items-center gap-2.5 rounded-md px-3xs py-4xs text-neutral-500 transition-colors hover:bg-black/6 active:bg-black/10 max-md:min-h-12 dark:hover:bg-white/10 dark:active:bg-white/16"
+                        class="menu-item max-md:min-h-12"
                       >
                         <Icon name="add" />
-                        <span class="font-medium text-size-small leading-none max-md:text-size-large">
+                        <span class="font-medium text-ui leading-none max-md:text-ui-lg">
                           {t("Create new Space")}
                         </span>
                       </button>
@@ -172,10 +172,10 @@ export function SpaceSelector(props: Props) {
                           dismissPopover(event.target);
                           props.onLeave?.();
                         }}
-                        class="flex w-full items-center gap-2.5 rounded-md px-3xs py-4xs text-red-600 transition-colors hover:bg-red-50 active:bg-red-100 max-md:min-h-12 dark:hover:bg-red-950/40 dark:active:bg-red-900/40"
+                        class="menu-item menu-item-danger max-md:min-h-12"
                       >
                         <Icon name="sign-out" />
-                        <span class="font-medium text-size-small leading-none max-md:text-size-large">
+                        <span class="font-medium text-ui leading-none max-md:text-ui-lg">
                           {t("Leave space")}
                         </span>
                       </button>

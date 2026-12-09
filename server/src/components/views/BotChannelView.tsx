@@ -238,7 +238,7 @@ export function BotChannelView() {
           : undefined
       }
     >
-      <inset-view class="flex min-h-0 flex-1 md:mr-(--inset-right) md:ml-(--inset-left)">
+      <inset-view class="content-pane flex min-h-0 flex-1">
         <Show
           when={channel()}
           fallback={

@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { useCategories } from "#composeables/useCategories.ts";
 import { useDocument } from "#composeables/useDocument.ts";
 import { useDocuments } from "#composeables/useDocuments.ts";
@@ -428,7 +428,7 @@ export function DocumentProperties(props: Props) {
 
   return (
     <div
-      class={twMerge(
+      class={cn(
         "pointer-events-none -mx-0.5 flex gap-3xs",
         props.layout === "labeled"
           ? "flex-col items-start"
@@ -464,7 +464,7 @@ export function DocumentProperties(props: Props) {
 
             return (
               <div
-                class={twMerge(
+                class={cn(
                   "pointer-events-auto",
                   props.layout === "labeled" ? "flex min-h-8 items-center gap-3xs" : "",
                   sheet && "flex min-h-12 items-center gap-3xs",
@@ -473,7 +473,7 @@ export function DocumentProperties(props: Props) {
               >
                 <Show when={props.layout === "labeled" || sheet}>
                   <span
-                    class={twMerge(
+                    class={cn(
                       "w-28 shrink-0 truncate text-interactive text-neutral-700",
                       sheet && "text-neutral-500",
                     )}
@@ -491,7 +491,7 @@ export function DocumentProperties(props: Props) {
                     badgeOnly
                       ? "max-md:hidden"
                       : sheet
-                        ? twMerge("max-w-none", isEmpty() && "text-neutral-400")
+                        ? cn("max-w-none", isEmpty() && "text-neutral-400")
                         : undefined
                   }
                   sheet={sheet}
@@ -530,7 +530,7 @@ export function DocumentProperties(props: Props) {
 
       <Show when={!props.readonly && props.part !== "category"}>
         <div
-          class={twMerge(
+          class={cn(
             "pointer-events-auto",
             props.layout === "labeled" && "relative ml-28 pl-3xs",
             props.layout !== "labeled" && props.layout !== "sheet" && "relative",

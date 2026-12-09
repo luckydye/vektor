@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+@import "./tokens.css";
 @import "./theme.css";
 @import "./tooltip.css";
 @import "./components.css";
@@ -78,13 +79,42 @@
 body {
   line-height: 1.35;
   height: 100vh;
-  background: var(--color-neutral-10);
-  color: var(--color-forground);
+  background: var(--color-app);
+  color: var(--color-ink);
 }
 
 * {
-  scrollbar-color: var(--color-neutral-200) transparent;
+  scrollbar-color: var(--color-line-strong) transparent;
   scrollbar-width: thin;
+}
+
+/* The sidebar scrollbar sits right beside the resize affordance; only show it
+   while the sidebar is hovered so the two lines never read as one control. */
+.sidebar-scroll {
+  scrollbar-color: transparent transparent;
+}
+
+.sidebar:hover .sidebar-scroll,
+.sidebar-scroll:focus-within {
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+::selection {
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+/* Base layer so component `outline-none` utilities can opt out and draw their
+   own focus treatment (fields use a ring, menus a row highlight). */
+@layer base {
+  :where(:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  :where(:focus:not(:focus-visible)) {
+    outline: none;
+  }
 }
 
 a-popover:not(:defined) {
@@ -137,7 +167,7 @@ title-bar {
     align-items: center;
     justify-content: center;
     padding-inline: var(--spacing-4xs);
-    background: var(--color-neutral-25);
+    background: var(--color-surface);
     app-region: drag;
     -webkit-app-region: drag;
     user-select: none;
@@ -145,7 +175,7 @@ title-bar {
 
   .title-bar-label {
     overflow: hidden;
-    color: var(--color-neutral-500);
+    color: var(--color-ink-subtle);
     font-size: var(--text-size-small);
     text-overflow: ellipsis;
     white-space: nowrap;

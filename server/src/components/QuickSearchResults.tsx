@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import {
   type QuickSearchResult,
   quickSearchResultDescription,
@@ -65,7 +65,7 @@ export function QuickSearchResults(props: Props) {
                 onClick={() => props.onRun(result, index())}
               >
                 <Icon
-                  class={twMerge(
+                  class={cn(
                     "flex-none",
                     isSelected() ? "text-primary-600" : "text-neutral-400",
                   )}

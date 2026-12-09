@@ -10,7 +10,7 @@ import {
   Show,
 } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { canEdit } from "#acl/permissions.ts";
 import { api } from "#api/client.ts";
 import { BottomBanner } from "#components/BottomBanner.tsx";
@@ -470,7 +470,7 @@ export function DocumentPageView(props: Props) {
         documentDetailsVisible() ? t("Hide properties") : t("Show properties")
       }
       data-tooltip-pos="bottom"
-      class="inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2"
+      class="inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-control px-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
       onClick={() => setDocumentDetailsVisible(!documentDetailsVisible())}
     >
       <Show when={!documentDetailsVisible()}>
@@ -478,7 +478,7 @@ export function DocumentPageView(props: Props) {
       </Show>
       <Icon
         name="chevron-down"
-        class={twMerge("h-4 w-4", documentDetailsVisible() ? "rotate-90" : "-rotate-90")}
+        class={cn("h-4 w-4", documentDetailsVisible() ? "rotate-90" : "-rotate-90")}
       />
     </button>
   );
@@ -491,8 +491,8 @@ export function DocumentPageView(props: Props) {
   const breadcrumbs = (): JSX.Element => (
     <div class="flex min-w-0 items-center gap-2">
       <div
-        class={twMerge(
-          "pointer-events-auto flex min-w-0 items-center gap-1 rounded-lg border border-neutral-100 bg-background dark:border-neutral-200",
+        class={cn(
+          "pointer-events-auto flex min-w-0 items-center gap-1 rounded-control border border-line bg-surface",
           hasToolbarProperties() && !inlineAddProperty() ? "h-9 px-1 pr-2" : "h-9 px-1",
           !hasToolbarProperties() && "max-md:hidden",
         )}
@@ -521,7 +521,7 @@ export function DocumentPageView(props: Props) {
       </div>
       {}
       <Show when={hasToolbarProperties() && hasToolbarPropertyChips()}>
-        <div class="pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-lg border border-neutral-100 bg-background px-1 max-md:hidden dark:border-neutral-200">
+        <div class="pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-control border border-line bg-surface px-1 max-md:hidden">
           <Show when={documentDetailsVisible()}>
             <div class="min-w-0">{documentPropertiesBlock("toolbar", "others")}</div>
             <div class="mx-0.5 h-4 w-px shrink-0 bg-neutral-200" />
@@ -534,11 +534,20 @@ export function DocumentPageView(props: Props) {
 
   const documentToolbar = (transparent = false): JSX.Element => (
     <div
-      class={twMerge(
-        "@container page-spacing sticky top-0 z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-3xs",
-        !transparent && "border-neutral-50 border-b bg-neutral-10",
+      class={cn(
+        "@container page-spacing sticky top-0 z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-2",
+        !transparent &&
+          "border-line border-b bg-surface-elevated/92 backdrop-blur-sm md:border-b-0 md:bg-transparent md:backdrop-blur-none",
       )}
     >
+      {/* The header bar spans the whole content card, while its contents stay
+          aligned with the document column. */}
+      <Show when={!transparent}>
+        <span
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-y-0 left-1/2 hidden w-screen -translate-x-1/2 border-line border-b bg-surface-elevated/92 backdrop-blur-sm md:block"
+        />
+      </Show>
       <div class="flex min-w-0 flex-1 items-center gap-3">
         <Show when={isWorkflow()}>
           <div id="workflow-breadcrumb-slot" class="shrink-0 empty:hidden" />
@@ -568,14 +577,14 @@ export function DocumentPageView(props: Props) {
 
   const documentDetails = (layout?: "labeled"): JSX.Element => (
     <div
-      class={twMerge(
+      class={cn(
         "relative z-20 flex min-w-0 shrink-0 flex-col",
         layout === "labeled" && "flex-1",
       )}
     >
       <inset-view
-        class={twMerge(
-          "page-spacing flex flex-row justify-between gap-6 bg-neutral-10 py-3xs md:gap-4",
+        class={cn(
+          "page-spacing flex flex-row justify-between gap-6 bg-surface-elevated py-2 md:gap-4",
           alignDetailsWithBody(layout) && "pl-6! print:pl-0!",
         )}
       >
@@ -583,7 +592,7 @@ export function DocumentPageView(props: Props) {
       </inset-view>
       <inset-view
         id="document-properties"
-        class={twMerge(
+        class={cn(
           "page-spacing mb-xl block",
           alignDetailsWithBody(layout) && "pl-6! print:pl-0!",
         )}
@@ -650,20 +659,20 @@ export function DocumentPageView(props: Props) {
       >
         {}
         <div
-          class={twMerge(
+          class={cn(
             isFullHeightView() &&
               "flex h-[100dvh] flex-col overflow-hidden max-md:h-(--app-height)",
           )}
         >
           <inset-view
-            class={twMerge(
+            class={cn(
               "block min-h-0 flex-1",
               isFullHeightView() && "flex flex-col",
-              !isCanvas() && "md:mr-(--inset-right) md:ml-(--inset-left)",
+              !isCanvas() && "content-pane",
             )}
           >
             <div
-              class={twMerge(
+              class={cn(
                 "relative mx-auto h-full w-full",
                 isFullHeightView() && "flex min-h-0 flex-1 flex-col",
                 isDatabase() || isRecord() || effectiveLayout() === "full"
@@ -676,7 +685,7 @@ export function DocumentPageView(props: Props) {
                 data-updated-at={doc()?.updatedAt as string | undefined}
                 data-created-at={doc()?.createdAt as string | undefined}
                 data-layout={effectiveLayout()}
-                class={twMerge(
+                class={cn(
                   "relative flex h-full w-full min-w-0 max-w-full flex-col",
                   isFullHeightView() && "min-h-0 flex-1",
                   effectiveLayout() !== "full" &&
@@ -738,7 +747,7 @@ export function DocumentPageView(props: Props) {
                 </Show>
 
                 <div
-                  class={twMerge(
+                  class={cn(
                     isFullHeightView() && "flex min-h-0 flex-1 flex-col",
                     hasDocumentAside() &&
                       effectiveLayout() === "full" &&
@@ -746,14 +755,14 @@ export function DocumentPageView(props: Props) {
                   )}
                 >
                   <div
-                    class={twMerge(
+                    class={cn(
                       "min-w-0",
                       !isCanvas() && "pb-2xs",
                       isFullHeightView() && "flex min-h-0 flex-1 flex-col",
                     )}
                   >
                     <div
-                      class={twMerge(
+                      class={cn(
                         "h-full max-w-none overflow-x-auto text-neutral-700",
                         isFullHeightView()
                           ? "flex min-h-0 flex-1 flex-col overflow-hidden"

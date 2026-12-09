@@ -1,6 +1,6 @@
 import { createRenderEffect } from "solid-js";
 import { isServer } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import {
   activityIcon,
   addAttachmentsIcon,
@@ -321,7 +321,7 @@ export function Icon(props: Props) {
     if (props.name) return icons[props.name] ?? FALLBACK;
     return "";
   };
-  const className = () => twMerge("svg-icon", props.class);
+  const className = () => cn("svg-icon", props.class);
 
   if (isServer) {
     return <span class={className()} innerHTML={svg()} aria-hidden="true" />;

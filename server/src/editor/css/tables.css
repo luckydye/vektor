@@ -6,13 +6,13 @@
   margin-bottom: 1rem;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--color-neutral-100);
-  border-radius: var(--radius-md);
-  background: var(--color-neutral-10);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
 }
 
 .spreadsheet-table-wrapper.ProseMirror-selectednode {
-  outline: 2px solid var(--color-primary-500);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 
@@ -22,8 +22,8 @@
   min-height: 0;
   flex: 1 1 0;
   flex-direction: column;
-  color: var(--color-neutral-400);
-  font-size: var(--text-size-small);
+  color: var(--color-ink-subtle);
+  font-size: var(--text-ui-sm);
 }
 
 .spreadsheet-host {
@@ -39,13 +39,13 @@
   max-width: 100%;
   margin-bottom: 1.5rem;
   overflow-x: auto;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
 }
 
 table {
-  border: 1px solid var(--color-neutral-100);
+  border: 1px solid var(--color-line);
   border-collapse: separate;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   border-spacing: 0;
   table-layout: fixed;
   width: auto;
@@ -59,8 +59,8 @@ table {
   td,
   th {
     border: 0;
-    border-right: 1px solid var(--color-neutral-100);
-    border-bottom: 1px solid var(--color-neutral-100);
+    border-right: 1px solid var(--color-line);
+    border-bottom: 1px solid var(--color-line);
     box-sizing: border-box;
     min-width: 1em;
     padding: 0.625rem 0.75rem;
@@ -85,14 +85,14 @@ table {
   }
 
   th {
-    background-color: var(--color-neutral-50);
-    color: var(--color-neutral-700);
+    background-color: var(--color-surface-sunken);
+    color: var(--color-ink-muted);
     font-weight: 600;
     text-align: left;
   }
 
   .selectedCell:before {
-    background: color-mix(in srgb, var(--color-primary-100) 55%, transparent);
+    background: color-mix(in srgb, var(--color-accent-soft) 55%, transparent);
     content: "";
     inset: 0;
     pointer-events: none;
@@ -116,7 +116,7 @@ table {
   }
 
   .column-resize-handle {
-    background-color: var(--color-primary-500);
+    background-color: var(--color-accent);
     bottom: 0;
     pointer-events: none;
     position: absolute;
@@ -145,15 +145,15 @@ table {
   position: fixed;
   z-index: 40;
   display: none;
-  background-color: var(--color-neutral-200);
-  border: 1px solid var(--color-neutral-300);
+  background-color: var(--color-surface-active);
+  border: 1px solid var(--color-line-emphasis);
   border-radius: var(--radius-full);
   transition: background-color 0.12s ease;
 }
 
 .table-reorder-handle:hover {
-  background-color: var(--color-primary-400);
-  border-color: var(--color-primary-500);
+  background-color: var(--color-accent-hover);
+  border-color: var(--color-accent);
 }
 
 .table-reorder-handle-col {
@@ -174,7 +174,7 @@ table {
   position: fixed;
   z-index: 41;
   display: none;
-  background-color: var(--color-primary-500);
+  background-color: var(--color-accent);
   border-radius: var(--radius-full);
   pointer-events: none;
 }
@@ -190,7 +190,7 @@ table {
   align-items: center;
   justify-content: center;
   padding: 0;
-  color: var(--color-neutral-400);
+  color: var(--color-ink-subtle);
   background-color: transparent;
   border: 0;
   border-radius: var(--radius-full);
@@ -203,8 +203,8 @@ table {
 }
 
 .table-insert-control:hover {
-  color: var(--color-primary-700);
-  background-color: var(--color-primary-100);
+  color: var(--color-accent-text);
+  background-color: var(--color-accent-soft);
   opacity: 1;
 }
 

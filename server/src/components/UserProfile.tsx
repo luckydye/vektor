@@ -86,14 +86,14 @@ export function UserProfile() {
       <button
         slot="trigger"
         type="button"
-        class="focus-ring mx-4xs my-2 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-md"
+        class="focus-ring mx-1.5 my-1 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-control"
       >
         <vektor-avatar prop:user={user()} />
-        <span class="min-w-0 flex-1 truncate text-left font-medium text-neutral-900 text-size-normal md:hidden">
+        <span class="min-w-0 flex-1 truncate text-left font-medium text-ink text-ui md:hidden">
           {user()?.name || t("Anonymous User")}
         </span>
         <Icon
-          class="h-4 w-4 flex-none text-neutral-400 md:hidden"
+          class="h-4 w-4 flex-none text-ink-subtle md:hidden"
           name="chevron-right-thin"
         />
       </button>
@@ -105,19 +105,19 @@ export function UserProfile() {
         on:exit={() => setOpenSection(null)}
       >
         <div
-          class={`overflow-hidden rounded-xl opacity-0 transition-[width,opacity] duration-150 ease-out group-[[enabled]]:opacity-100 max-md:overflow-visible max-md:rounded-none ${width()} max-md:max-w-none`}
+          class={`overflow-hidden rounded-panel opacity-0 transition-[width,opacity] duration-150 ease-out group-[[enabled]]:opacity-100 max-md:overflow-visible max-md:rounded-none ${width()} max-md:max-w-none`}
         >
           <div
-            class={`relative origin-bottom-left scale-95 rounded-xl surface-menu transition-all duration-150 group-[[enabled]]:scale-100 max-md:bg-background ${width()} max-md:w-full max-md:max-w-none`}
+            class={`relative origin-bottom-left scale-95 rounded-panel surface-menu transition-all duration-150 group-[[enabled]]:scale-100 max-md:bg-surface ${width()} max-md:w-full max-md:max-w-none`}
           >
             <Show when={!isPreferencesOpen()}>
-              <div class="space-y-5xs p-5xs">
+              <div class="space-y-0.5 p-1.5">
                 <For each={preferenceSections}>
                   {(section) => (
                     <button
                       type="button"
                       onClick={() => setOpenSection(section.id)}
-                      class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                      class="menu-item"
                     >
                       <Icon class="h-4 w-4 flex-none" name={section.icon} />
                       <span>{t(section.label)}</span>
@@ -126,7 +126,7 @@ export function UserProfile() {
                 </For>
                 <a
                   href="https://github.com/luckydye/vektor"
-                  class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-neutral-900 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                  class="menu-item"
                 >
                   <Icon class="h-4 w-4 flex-none" name="source-code" />
                   <span>{t("Source")}</span>
@@ -136,7 +136,7 @@ export function UserProfile() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    class="flex w-full items-center gap-2.5 rounded-md px-3xs py-5xs pr-4xs text-left text-interactive text-red-600 hover:bg-black/6 active:bg-black/10 dark:hover:bg-white/10 dark:active:bg-white/16"
+                    class="menu-item menu-item-danger"
                   >
                     <Icon class="h-4 w-4 flex-none" name="sign-out" />
                     <span>{t("Sign Out")}</span>
@@ -144,13 +144,13 @@ export function UserProfile() {
                 </Show>
               </div>
 
-              <div class="border-(--menu-surface-border) border-t p-4">
+              <div class="border-line border-t p-4">
                 <div class="flex items-center gap-3">
                   <div class="min-w-0 flex-1">
-                    <p class="truncate font-medium text-foreground text-size-medium">
+                    <p class="truncate font-medium text-ink text-ui">
                       {user()?.name || t("Anonymous User")}
                     </p>
-                    <p class="truncate text-neutral-600 text-size-normal">
+                    <p class="truncate text-ink-subtle text-ui-sm">
                       {user()?.email || t("No email")}
                     </p>
                   </div>

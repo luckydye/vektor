@@ -200,7 +200,7 @@ export function CosmeticsPanel(props: Props) {
                     aria-pressed={active()}
                     aria-controls="cosmetics-inventory"
                     onClick={() => selectSlot(slot.id)}
-                    class="flex cursor-pointer items-center gap-2.5 rounded-lg border p-1.5 text-left transition-colors"
+                    class="flex cursor-pointer items-center gap-2.5 rounded-control border border-line p-1.5 text-left text-ink transition-colors"
                     classList={{
                       "border-primary-500 bg-primary-500/10": active(),
                       "border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50":

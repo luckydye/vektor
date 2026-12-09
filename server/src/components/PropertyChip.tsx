@@ -7,7 +7,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import type { Property, TriggerSpec } from "#documents/properties.ts";
 import { CategoryBadge, type CategoryBadgeData } from "./CategoryBadge.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -291,7 +291,7 @@ export function PropertyChip(props: Props) {
               when={valueLabels().length > 0}
               fallback={
                 <span
-                  class={twMerge(
+                  class={cn(
                     "max-w-[150px] overflow-hidden text-ellipsis whitespace-nowrap capitalize",
                     textClass(),
                     props.labelClass,
@@ -302,7 +302,7 @@ export function PropertyChip(props: Props) {
               }
             >
               <span
-                class={twMerge(
+                class={cn(
                   "flex min-w-0 max-w-[260px] items-center gap-5xs overflow-hidden",
                   props.labelClass,
                 )}

@@ -8,7 +8,7 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
 import { formatFileSize } from "#utils/utils.ts";
@@ -253,7 +253,7 @@ export function FilePreviews(props: Props) {
   return (
     <>
       <div
-        class={twMerge(
+        class={cn(
           "grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3",
           props.class,
         )}

@@ -40,6 +40,7 @@ import { Button } from "./Button.tsx";
 import { CosmeticsPanel } from "./CosmeticsPanel.tsx";
 import { DesktopAppPreferences } from "./DesktopAppPreferences.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { IconButton } from "./IconButton.tsx";
 import { MobileAppPreferences } from "./MobileAppPreferences.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 import { confirmDialog } from "#composeables/useDialogs.ts";
@@ -419,14 +420,11 @@ export function UserPreferencesPanel(props: Props) {
   return (
     <>
       <div class="flex items-center gap-2 border-(--menu-surface-border) border-b px-4 py-3">
-        <button
-          type="button"
+        <IconButton
+          icon="chevron-left-large"
+          label={t("Back to profile menu")}
           onClick={() => props.onClose?.()}
-          class="inline-flex h-7 w-7 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
-          aria-label={t("Back to profile menu")}
-        >
-          <Icon class="h-4 w-4" name="chevron-left-large" />
-        </button>
+        />
         <p class="flex-1 font-medium text-base text-foreground">
           {t(sectionLabels[props.section])}
         </p>

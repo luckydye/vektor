@@ -37,7 +37,7 @@ interface Props {
 }
 
 const DOCK_THRESHOLD = 100;
-const DOCK_MARGIN = 6;
+const DOCK_MARGIN = 8;
 const MIN_WIDTH = 280;
 const MIN_HEIGHT = 200;
 
@@ -312,62 +312,67 @@ export function DockedPanel(props: Props) {
       }
     >
       <Show when={isOpen()}>
-        <div
-          class="docked-panel fixed z-50 flex flex-col overflow-hidden rounded-lg border border-neutral-100 bg-neutral-10 shadow-xl"
-          style={overlayStyle()}
-        >
-          <div class="flex h-12 shrink-0 items-center gap-2 border-neutral-100 border-b px-2.5">
-            <Show when={props.headerStart}>
-              <div class="flex min-w-0 flex-1 items-center">{props.headerStart}</div>
-            </Show>
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: the title is the drag surface; the buttons beside it are controls. */}
-            <div
-              class="flex min-w-0 cursor-move select-none items-center gap-1.5"
-              classList={{
-                "flex-1": !props.headerStart,
-                "max-w-[45%] shrink-0": !!props.headerStart,
-              }}
-              onMouseDown={onDragStart}
-            >
-              <Icon class="h-3 w-3 shrink-0 text-neutral-300" name="drag-dots" />
-              <span
-                class="min-w-0 truncate font-semibold text-neutral-800 text-size-small"
-                title={props.title}
+        <div class="docked-panel fixed z-50 flex flex-col" style={overlayStyle()}>
+          <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-e3">
+            <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b px-2.5">
+              <Show when={props.headerStart}>
+                <div class="flex min-w-0 flex-1 items-center">{props.headerStart}</div>
+              </Show>
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: the title is the drag surface; the buttons beside it are controls. */}
+              <div
+                class="flex min-w-0 cursor-move select-none items-center gap-1.5"
+                classList={{
+                  "flex-1": !props.headerStart,
+                  "max-w-[45%] shrink-0": !!props.headerStart,
+                }}
+                onMouseDown={onDragStart}
               >
-                {props.title}
-              </span>
+                <Icon class="h-3 w-3 shrink-0 text-ink-disabled" name="drag-dots" />
+                <span
+                  class="min-w-0 truncate font-semibold text-ink text-ui-sm"
+                  title={props.title}
+                >
+                  {props.title}
+                </span>
+              </div>
+              <div class="panel-close flex shrink-0 items-center gap-0.5">
+                {props.actions}
+                <IconButton
+                  icon="cancel"
+                  label={t("Close")}
+                  class="text-ink-subtle"
+                  onClick={onClose}
+                />
+              </div>
             </div>
-            <div class="panel-close flex shrink-0 items-center gap-0.5">
-              {props.actions}
-              <IconButton
-                icon="cancel"
-                label={t("Close")}
-                class="text-neutral-400"
-                onClick={onClose}
-              />
-            </div>
-          </div>
 
-          <div class="min-h-0 flex-1 overflow-hidden">{props.children}</div>
+            <div class="min-h-0 flex-1 overflow-hidden">{props.children}</div>
 
-          <Show
-            when={mode() === "docked"}
-            fallback={
-              // biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only resize affordance; keyboard resizing has no equivalent here.
+            <Show when={mode() !== "docked"}>
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only resize affordance; keyboard resizing has no equivalent here. */}
               <div
                 class="absolute right-0 bottom-0 h-4 w-4 cursor-se-resize"
                 onMouseDown={onResizeCornerStart}
               >
-                <Icon class="h-4 w-4 text-neutral-400" name="resize-handle" />
+                <Icon class="h-4 w-4 text-ink-subtle" name="resize-handle" />
               </div>
-            }
-          >
+            </Show>
+          </div>
+
+          {/* The docked resize affordance sits in the gap between the panel and
+              the content card, so neither surface has a handle on top of it. */}
+          <Show when={mode() === "docked"}>
             {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only resize affordance; keyboard resizing has no equivalent here. */}
             <div
-              class="absolute top-0 h-full w-1.5 cursor-ew-resize transition-colors hover:bg-primary-200/30"
-              classList={{ "left-0": side() === "right", "right-0": side() !== "right" }}
+              class="group absolute top-0 h-full w-2 cursor-ew-resize"
+              classList={{ "-left-2": side() === "right", "-right-2": side() !== "right" }}
               onMouseDown={onResizeEdgeStart}
-            />
+            >
+              <span
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-line-emphasis opacity-0 transition-[opacity,background-color] group-hover:bg-accent group-hover:opacity-100"
+              />
+            </div>
           </Show>
         </div>
       </Show>

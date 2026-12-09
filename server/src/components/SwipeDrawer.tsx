@@ -1,6 +1,6 @@
 import type { JSX } from "solid-js";
 import { Portal } from "solid-js/web";
-import { twMerge } from "tailwind-merge";
+import { cn } from "#utils/cn.ts";
 import { useSwipeDrawer } from "#composeables/useSwipeDrawer.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { useVisualViewport } from "#composeables/useVisualViewport.ts";
@@ -35,7 +35,7 @@ export function SwipeDrawer(props: Props) {
         role="dialog"
         aria-label={props.title}
         inert={!isVisible()}
-        class={twMerge(
+        class={cn(
           "fixed right-0 z-90 flex touch-pan-y p-1.5 transition-transform will-change-transform",
           isVisible() ? "translate-x-0" : "translate-x-full",
         )}
@@ -49,7 +49,7 @@ export function SwipeDrawer(props: Props) {
         onTouchStart={drawer.startFromDrawer}
       >
         <div
-          class={twMerge(
+          class={cn(
             "flex h-full w-full flex-col overflow-hidden rounded-lg border border-neutral-50 bg-neutral-10 transition-shadow",
             isVisible() && "shadow-2xl",
           )}

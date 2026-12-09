@@ -526,7 +526,7 @@ export function DocumentActions(props: Props) {
       <Show when={canUseDocumentEditor() && !editing()}>
         <button
           type="button"
-          class="button-outline h-9 rounded-lg! max-md:hidden"
+          class="button-outline h-9 rounded-control! max-md:hidden"
           onClick={startEditing}
         >
           <Icon name="edit-document" />
@@ -556,7 +556,7 @@ export function DocumentActions(props: Props) {
               </p>
             </Show>
             <Button
-              class="h-9 rounded-lg!"
+              class="h-9 rounded-control!"
               disabled={publishDisabled()}
               onClick={(e) => void publishDocument(e)}
             >
@@ -568,7 +568,7 @@ export function DocumentActions(props: Props) {
           </div>
 
           <Show when={showCancel()}>
-            <Button variant="outline" class="h-9 rounded-lg!" onClick={cancelEditing}>
+            <Button variant="outline" class="h-9 rounded-control!" onClick={cancelEditing}>
               <Icon name="cancel" />
               <span>{t("Cancel")}</span>
             </Button>
@@ -588,7 +588,7 @@ export function DocumentActions(props: Props) {
         <ContextMenu
           ariaLabel={t("Document actions")}
           triggerVariant="outline"
-          triggerClass="h-9 w-9 justify-center rounded-lg! px-0 text-neutral-600!"
+          triggerClass="h-9 w-9 justify-center rounded-control! px-0 text-ink-muted!"
         >
           <Show when={showTableOfContents()}>
             <ContextMenuItem onClick={toggleTableOfContentsFromMenu}>
@@ -683,7 +683,7 @@ export function DocumentActions(props: Props) {
             <ContextMenuSeparator />
             <For each={actionsDev()}>
               {([name, options]) => (
-                <MenuActionItem name={name} options={options} class="text-neutral-400" />
+                <MenuActionItem name={name} options={options} class="text-ink-subtle" />
               )}
             </For>
           </Show>
