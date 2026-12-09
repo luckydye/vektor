@@ -329,7 +329,7 @@ function shapeArticle(view: CanvasView, shape: CanvasShape) {
 }
 
 function transformControls(view: CanvasView) {
-  if (view.state.editMode) return nothing;
+  if (view.state.editMode || view.state.propertyEdit) return nothing;
   const transformElement = view.selectedTransformElement();
   const resizeElement = view.selectedResizeOnlyElement();
   const scalable = view.selectedScalableSelection();
@@ -416,6 +416,7 @@ function transformControls(view: CanvasView) {
 }
 
 function selectionToolbar(view: CanvasView) {
+  if (view.state.editMode || view.state.propertyEdit) return nothing;
   const position = view.selectionToolbarPosition();
   if (!position) return nothing;
   const action = (label: string, icon: unknown, run: () => void) => html`

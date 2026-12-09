@@ -10,11 +10,11 @@ import { CanvasRichTextElement } from "#canvas/runtime/elementBase.ts";
 import type {
   CanvasClientPoint,
   CanvasEditSession,
-  CanvasExtensionHost,
   CanvasPaintHelpers,
   CanvasShape,
 } from "#canvas/runtime/extensionApi.ts";
 import { CanvasElement } from "#canvas/runtime/extensionApi.ts";
+import { clampFontScale } from "#canvas/runtime/geometry.ts";
 import { iconMarkup } from "#components/Icon.tsx";
 
 function textEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEditSession {
@@ -100,6 +100,31 @@ export const CanvasText = CanvasElement.create({
     };
   },
 
+  addEditing() {
+    const { fontSize } = this.options;
+    return {
+      handles: () => [
+        {
+          id: "fontSize",
+          label: "Font size",
+          at: () => ({ x: 1, y: 0 }),
+          offset: { x: 16, y: -16 },
+          cursor: "ew-resize",
+          value: (shape: CanvasShape) => fontSize * (Number(shape.data.fontScale) || 1),
+          min: 4,
+          max: 400,
+          step: 1,
+          precision: 0,
+          unit: "px",
+          apply: (shape: CanvasShape, value: number, host) =>
+            host.updateData(shape.id, {
+              fontScale: clampFontScale(value / fontSize),
+            }),
+        },
+      ],
+    };
+  },
+
   addBehavior() {
     const { minSize, placeholder } = this.options;
     return {
@@ -128,16 +153,6 @@ export const CanvasText = CanvasElement.create({
           };
         },
       },
-    };
-  },
-
-  addEvents() {
-    return {
-      click: (
-        shape: CanvasShape,
-        host: CanvasExtensionHost,
-        hit: { event: PointerEvent },
-      ) => host.beginEdit(textEditor(shape, hit.event)),
     };
   },
 

@@ -14,6 +14,7 @@ export {
   HostElement,
 } from "#canvas/runtime/elementBase.ts";
 export type {
+  CanvasEditHandle,
   CanvasElementExtension,
   CanvasSerializedShape,
   CanvasShape,

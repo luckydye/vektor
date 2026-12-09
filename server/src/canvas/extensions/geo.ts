@@ -1,3 +1,4 @@
+import { beginPointEdit } from "#canvas/extensions/pointEdit.ts";
 import {
   editorTheme,
   shapePlacement,
@@ -25,6 +26,7 @@ import { type CanvasGpu, parseColor } from "#canvas/render/webgl.ts";
 import { CanvasRichTextElement } from "#canvas/runtime/elementBase.ts";
 import type {
   CanvasClientPoint,
+  CanvasEditHandle,
   CanvasEditSession,
   CanvasHitTestHelpers,
   CanvasPaintHelpers,
@@ -34,7 +36,6 @@ import type {
 import { CanvasElement } from "#canvas/runtime/extensionApi.ts";
 import { shared } from "#canvas/runtime/state.ts";
 import { iconMarkup } from "#components/Icon.tsx";
-import { beginPointEdit } from "#canvas/extensions/pointEdit.ts";
 import type { TranslationKey } from "#utils/lang.ts";
 
 const HIT_SLOP = 6;
@@ -266,6 +267,47 @@ export const CanvasGeo = CanvasElement.create({
     };
   },
 
+  addEditing() {
+    return {
+      handles: (shape: CanvasShape) => {
+        const handles: CanvasEditHandle[] = [];
+        if (geoStyle(shape.data).kind === "rect") {
+          handles.push({
+            id: "radius",
+            label: "Corner radius",
+            at: () => ({ x: 0, y: 0 }),
+            offset: { x: 14, y: 14 },
+            cursor: "ew-resize",
+            value: (current) => geoStyle(current.data).radius,
+            min: 0,
+            max: (current) => Math.min(current.frame.width, current.frame.height) / 2,
+            step: 1,
+            precision: 0,
+            unit: "px",
+            apply: (current, value, host) =>
+              host.updateData(current.id, { radius: Math.round(value) }),
+          });
+        }
+        handles.push({
+          id: "strokeWidth",
+          label: "Outline width",
+          at: () => ({ x: 1, y: 0.5 }),
+          offset: { x: 16, y: 0 },
+          cursor: "ew-resize",
+          value: (current) => geoStyle(current.data).strokeWidth,
+          min: 0,
+          max: 48,
+          step: 1,
+          precision: 0,
+          unit: "px",
+          apply: (current, value, host) =>
+            host.updateData(current.id, { strokeWidth: Math.round(value) }),
+        });
+        return handles;
+      },
+    };
+  },
+
   addProperties() {
     return [
       {
@@ -285,42 +327,11 @@ export const CanvasGeo = CanvasElement.create({
         default: "rect",
       },
       {
-        kind: "select",
-        id: "radius",
-        label: "Corner radius",
-        options: [
-          { value: 0, label: "None" },
-          { value: 8, label: "Small" },
-          { value: 16, label: "Medium" },
-          { value: 32, label: "Large" },
-        ],
-        default: 0,
-        when: (shape: CanvasShape) => {
-          const style = geoStyle(shape.data);
-          return (
-            style.kind === "rect" &&
-            !(shape.style.color === "transparent" && style.strokeWidth === 0)
-          );
-        },
-      },
-      {
         kind: "swatches",
         id: "stroke",
         label: "Outline",
         options: STROKE_COLORS,
         default: "#334155",
-      },
-      {
-        kind: "select",
-        id: "strokeWidth",
-        label: "Outline width",
-        options: [
-          { value: 0, label: "None" },
-          { value: 1, label: "Thin" },
-          { value: 2, label: "Medium" },
-          { value: 4, label: "Thick" },
-        ],
-        default: 2,
       },
       {
         kind: "select",

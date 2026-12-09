@@ -217,6 +217,31 @@ export interface CanvasTextEdit {
   commit: (value: string) => void;
 }
 
+/**
+ * A directly manipulable value handle shown on the element while it is in edit
+ * mode. Handles are positioned in the element's own coordinate space, so they
+ * follow its rotation and zoom.
+ */
+export interface CanvasEditHandle {
+  id: string;
+  label: TranslationKey;
+  /** Anchor in normalised element-local coordinates (0..1, may exceed). */
+  at: (shape: CanvasShape) => CanvasPoint;
+  /** Screen-pixel offset from the anchor, in the element's rotated frame. */
+  offset?: CanvasPoint;
+  cursor?: string;
+  show?: (shape: CanvasShape) => boolean;
+  value: (shape: CanvasShape) => number;
+  min?: number;
+  max?: number | ((shape: CanvasShape) => number);
+  step?: number;
+  precision?: number;
+  unit?: string;
+  /** Screen axis the pointer drag maps to. Defaults to horizontal. */
+  axis?: "x" | "y";
+  apply: (shape: CanvasShape, value: number, host: CanvasExtensionHost) => void;
+}
+
 interface CanvasTextEditState {
   field: string;
   value: string;
@@ -446,6 +471,9 @@ export interface CanvasElementExtension {
     Record<CanvasInputKind, CanvasInputHandler | readonly CanvasInputHandler[]>
   >;
   properties?: readonly CanvasElementProperty[];
+  editing?: {
+    handles?: (shape: CanvasShape) => readonly CanvasEditHandle[];
+  };
   contextMenu?: (
     shape: CanvasShape,
     host: CanvasExtensionHost,
@@ -478,6 +506,7 @@ interface CanvasElementConfig<TOptions, TStorage> {
   addEvents?: Method<TOptions, TStorage, NonNullable<Element["events"]>>;
   addInput?: Method<TOptions, TStorage, NonNullable<Element["input"]>>;
   addProperties?: Method<TOptions, TStorage, readonly CanvasElementProperty[]>;
+  addEditing?: Method<TOptions, TStorage, NonNullable<Element["editing"]>>;
 
   isValid?: (this: ExtensionThis<TOptions, TStorage>, shape: CanvasShape) => boolean;
   contextMenu?: (
@@ -525,6 +554,7 @@ function buildElement<TOptions, TStorage>(
     events: config.addEvents?.call(self),
     input: config.addInput?.call(self),
     properties: config.addProperties?.call(self),
+    editing: config.addEditing?.call(self),
     isValid:
       config.isValid && ((shape: CanvasShape) => config.isValid?.call(self, shape)),
     contextMenu:

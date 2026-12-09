@@ -36,6 +36,22 @@ export const SEED = {
         data: { title: "Seeded section" },
         updatedAt: 3_000,
       },
+      {
+        id: "shape-fixture-geo",
+        type: "geo",
+        frame: { x: 340, y: -160, width: 200, height: 140, rotation: 0 },
+        style: { color: "#ffffff" },
+        data: {
+          kind: "rect",
+          text: "",
+          radius: 0,
+          stroke: "#334155",
+          strokeWidth: 2,
+          dash: "solid",
+          fontSize: 18,
+        },
+        updatedAt: 5_000,
+      },
     ],
     strokes: [
       {

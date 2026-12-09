@@ -829,5 +829,8 @@
   "Workflow Runs": "Workflow Runs",
   "The latest runs across all workflows": "The latest runs across all workflows",
   "Archive": "Archive",
-  "Restore or delete archived documents": "Restore or delete archived documents"
+  "Restore or delete archived documents": "Restore or delete archived documents",
+  "Element": "Element",
+  "Edit text": "Edit text",
+  "Font size": "Font size"
 }

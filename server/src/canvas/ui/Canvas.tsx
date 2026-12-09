@@ -1,7 +1,7 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
 import type * as Y from "yjs";
 import { canEdit } from "#acl/permissions.ts";
-import { CanvasProperties } from "#canvas/ui/CanvasProperties.tsx";
+import { CanvasElementEditor } from "#canvas/ui/CanvasElementEditor.tsx";
 import { CanvasToolbar } from "#canvas/ui/CanvasToolbar.tsx";
 import { CanvasToolProperties } from "#canvas/ui/CanvasToolProperties.tsx";
 import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";
@@ -168,9 +168,9 @@ export function Canvas(props: Props) {
   return (
     <div classList={{ "canvas-root": true, "is-dark": isDark() }}>
       <CanvasToolProperties chrome={chrome} />
-      <CanvasProperties chrome={chrome} />
       <CanvasToolbar chrome={chrome} />
       <vektor-canvas ref={host as never} />
+      <CanvasElementEditor chrome={chrome} />
     </div>
   );
 }

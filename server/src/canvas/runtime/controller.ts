@@ -44,12 +44,18 @@ import {
   navigateAccessibilityTree,
 } from "#canvas/runtime/accessibility.ts";
 import { createCanvasDocument } from "#canvas/runtime/canvasDocument.ts";
+import {
+  editHandleDragValue,
+  editHandleLimits,
+  formatEditHandleValue,
+  normalizeEditValue,
+} from "#canvas/runtime/editHandles.ts";
 import type { CanvasElementContext } from "#canvas/runtime/elementBase.ts";
 import type {
   CanvasClientPoint,
+  CanvasEditHandle,
   CanvasEditSession,
   CanvasElementExtension,
-  CanvasElementProperty,
   CanvasExportOptions,
   CanvasExtensionHost,
   CanvasFrame,
@@ -77,8 +83,9 @@ import {
   strokeBounds as boundsOfPoints,
   buildTransform,
   type CanvasPoint,
-  clampFontScale,
+  type CanvasRect,
   CORNER_HANDLES,
+  clampFontScale,
   type FitReference,
   hitTestCanvasStroke,
   isPointInRect,
@@ -176,6 +183,51 @@ export interface CanvasDomRefs {
     | (HTMLElement & { editor: unknown; dismiss: () => void; reposition: () => void })
     | null;
   activeEditorElement: HTMLElement | null;
+}
+
+export interface CanvasEditHandleView {
+  id: string;
+  label: string;
+  cursor: string;
+  x: number;
+  y: number;
+  value: number;
+  text: string;
+}
+
+export interface CanvasEditChipView {
+  id: string;
+  kind: "palette" | "select" | "toggle" | "text" | "inspector";
+  label: string;
+  color?: string;
+  value?: string;
+  current?: string | number | boolean;
+  checked?: boolean;
+  palette?: readonly string[];
+  options?: readonly { value: string | number; label: string }[];
+  inspectorId?: string;
+}
+
+export type CanvasEditMenuView = { chipId: string; x: number } | null;
+
+export interface CanvasEditInputView {
+  handleId: string;
+  value: string;
+}
+
+export interface CanvasEditFrameView {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
+export interface CanvasEditAnchorView {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 function shapeArticleStyle(
@@ -352,6 +404,12 @@ export function createCanvasController(
     textEdit: null as
       | (CanvasTextEdit & { selectionStart: number; selectionEnd: number })
       | null,
+    propertyEdit: null as
+      | { kind: "shape"; shapeId: string }
+      | { kind: "stroke"; strokeId: string }
+      | null,
+    editMenu: null as CanvasEditMenuView,
+    editInput: null as CanvasEditInputView | null,
     marqueeRect: null as Rect | null,
     isPanning: false,
     activeTool: "select" as CanvasToolId,
@@ -641,6 +699,379 @@ export function createCanvasController(
     return element?.kind === "shape" ? (shapesById().get(element.id) ?? null) : null;
   };
 
+  const editingShape = () => {
+    const editing = state.propertyEdit;
+    return editing?.kind === "shape" ? (shapesById().get(editing.shapeId) ?? null) : null;
+  };
+
+  const editingStroke = () => {
+    const editing = state.propertyEdit;
+    return editing?.kind === "stroke"
+      ? (strokesById().get(editing.strokeId) ?? null)
+      : null;
+  };
+
+  function editingElementId(): string | null {
+    const editing = state.propertyEdit;
+    if (!editing) return null;
+    return editing.kind === "shape" ? editing.shapeId : editing.strokeId;
+  }
+
+  function enterElementEdit(shape: CanvasShape): boolean {
+    if (shape.locked || !host.canEdit) return false;
+    if (editingElementId() !== shape.id) {
+      stopActiveEdit();
+      selectOnly(shape.id);
+      state.propertyEdit = { kind: "shape", shapeId: shape.id };
+      state.editMenu = null;
+      state.editInput = null;
+    }
+    invalidate();
+    return true;
+  }
+
+  function enterStrokeEdit(stroke: CanvasStroke): boolean {
+    if (stroke.locked || !host.canEdit) return false;
+    if (editingElementId() !== stroke.id) {
+      stopActiveEdit();
+      selectOnly(stroke.id);
+      state.propertyEdit = { kind: "stroke", strokeId: stroke.id };
+      state.editMenu = null;
+      state.editInput = null;
+    }
+    invalidate();
+    return true;
+  }
+
+  function exitElementEdit() {
+    if (!state.propertyEdit) return;
+    state.propertyEdit = null;
+    state.editMenu = null;
+    state.editInput = null;
+    stopActiveEdit();
+    invalidate();
+  }
+
+  function elementEditHandles(): CanvasEditHandleView[] {
+    const shape = editingShape();
+    if (!shape) return [];
+    const bounds = shapeBounds(shape);
+    const handles = extensionManager.get(shape.type).editing?.handles?.(shape) ?? [];
+    const result: CanvasEditHandleView[] = [];
+    for (const handle of handles) {
+      if (handle.show && !handle.show(shape)) continue;
+      const local = handle.at(shape);
+      const at = worldToScreen(
+        pointOnRotatedShape(bounds, {
+          x: local.x * bounds.width,
+          y: local.y * bounds.height,
+        }),
+      );
+      const offset = handle.offset
+        ? rotateVector(handle.offset, shape.frame.rotation)
+        : { x: 0, y: 0 };
+      const limits = editHandleLimits(handle, shape);
+      const value = handle.value(shape);
+      result.push({
+        id: handle.id,
+        label: t(handle.label),
+        cursor: handle.cursor ?? "ew-resize",
+        x: at.x + offset.x,
+        y: at.y + offset.y,
+        value,
+        text: formatEditHandleValue(value, limits.precision, handle.unit),
+      });
+    }
+    return result;
+  }
+
+  function editHandleFor(shape: CanvasShape, handleId: string): CanvasEditHandle | null {
+    const handles = extensionManager.get(shape.type).editing?.handles?.(shape) ?? [];
+    return handles.find((handle) => handle.id === handleId) ?? null;
+  }
+
+  function editingBounds(): CanvasRect | null {
+    const shape = editingShape();
+    if (shape) return shapeBounds(shape);
+    const stroke = editingStroke();
+    if (!stroke) return null;
+    const bounds = strokeBounds(stroke);
+    return bounds ? { ...bounds, rotation: stroke.rotation ?? 0 } : null;
+  }
+
+  function elementEditFrame(): CanvasEditFrameView | null {
+    const bounds = editingBounds();
+    if (!bounds) return null;
+    const at = worldToScreen({ x: bounds.x, y: bounds.y });
+    const scale = transform().scale;
+    return {
+      x: at.x,
+      y: at.y,
+      width: bounds.width * scale,
+      height: bounds.height * scale,
+      rotation: bounds.rotation ?? 0,
+    };
+  }
+
+  function elementEditAnchor(): CanvasEditAnchorView | null {
+    const bounds = editingBounds();
+    if (!bounds) return null;
+    const aabb = rotatedShapeBounds(bounds);
+    const topLeft = worldToScreen({ x: aabb.x, y: aabb.y });
+    const bottomRight = worldToScreen({
+      x: aabb.x + aabb.width,
+      y: aabb.y + aabb.height,
+    });
+    return {
+      x: topLeft.x,
+      y: topLeft.y,
+      width: bottomRight.x - topLeft.x,
+      height: bottomRight.y - topLeft.y,
+    };
+  }
+
+  function elementEditChips(): CanvasEditChipView[] {
+    const shape = editingShape();
+    const stroke = editingStroke();
+    if (!shape && !stroke) return [];
+    if (stroke) {
+      return [
+        {
+          id: "strokeColor",
+          kind: "palette",
+          label: t("Color"),
+          color: stroke.style.color,
+          palette: PEN_COLORS,
+        },
+      ];
+    }
+    if (!shape) return [];
+    const extension = extensionManager.get(shape.type);
+    const chips: CanvasEditChipView[] = [];
+    const palette = extension.creation?.palette;
+    if (palette && palette.length > 0) {
+      chips.push({
+        id: "fill",
+        kind: "palette",
+        label: t("Color"),
+        color: shape.style.color,
+        palette,
+      });
+    }
+    for (const property of extension.properties ?? []) {
+      if (property.when && !property.when(shape)) continue;
+      const value = shape.data[property.id] ?? property.default;
+      if (property.kind === "swatches") {
+        chips.push({
+          id: `property:${property.id}`,
+          kind: "palette",
+          label: t(property.label),
+          color: typeof value === "string" ? value : property.default,
+          palette: property.options,
+        });
+      } else if (property.kind === "select") {
+        const selected = property.options.find((option) => option.value === value);
+        chips.push({
+          id: `property:${property.id}`,
+          kind: "select",
+          label: t(property.label),
+          value: selected ? t(selected.label) : String(value),
+          current:
+            typeof value === "string" || typeof value === "number"
+              ? value
+              : String(value),
+          options: property.options.map((option) => ({
+            value: option.value,
+            label: t(option.label),
+          })),
+        });
+      } else {
+        chips.push({
+          id: `property:${property.id}`,
+          kind: "toggle",
+          label: t(property.label),
+          checked: value === true,
+        });
+      }
+    }
+    if (extension.render.editor) {
+      chips.push({ id: "text", kind: "text", label: t("Edit text") });
+    }
+    for (const inspector of selectedInspectors()) {
+      chips.push({
+        id: `inspector:${inspector.id}`,
+        kind: "inspector",
+        label: inspector.title,
+        inspectorId: inspector.id,
+      });
+    }
+    return chips;
+  }
+
+  function hasElementEditing(shape: CanvasShape): boolean {
+    const extension = extensionManager.get(shape.type);
+    if (extension.render.editor) return true;
+    if ((extension.creation?.palette?.length ?? 0) > 0) return true;
+    if (extension.properties?.some((property) => property.when?.(shape) ?? true)) {
+      return true;
+    }
+    if (
+      extension.editing?.handles?.(shape).some((handle) => handle.show?.(shape) ?? true)
+    ) {
+      return true;
+    }
+    return host.plugins.inspectorsFor(shape.type).length > 0;
+  }
+
+  function beginEditHandleDrag(handleId: string, event: PointerEvent) {
+    const shape = editingShape();
+    if (!shape || shape.locked || !host.canEdit) return;
+    const handle = editHandleFor(shape, handleId);
+    if (!handle) return;
+    stopActiveEdit();
+    const limits = editHandleLimits(handle, shape);
+    const startValue = handle.value(shape);
+    const scale = transform().scale;
+    let moved = false;
+    state.editMenu = null;
+    state.editInput = null;
+    beginPointerGesture(event, {
+      onMove: (input) => {
+        const delta = {
+          x: input.event.clientX - event.clientX,
+          y: input.event.clientY - event.clientY,
+        };
+        if (!moved && Math.hypot(delta.x, delta.y) < 3) return;
+        if (!moved) {
+          moved = true;
+          doc.store.beginGesture();
+        }
+        const next = normalizeEditValue(
+          editHandleDragValue(startValue, delta, scale, handle.axis ?? "x"),
+          limits,
+        );
+        handle.apply(shape, next, extHost);
+        invalidate();
+      },
+      onEnd: () => {
+        if (moved) {
+          doc.store.endGesture(true);
+          invalidate();
+        } else {
+          openEditInput(handleId);
+        }
+      },
+      onCancel: () => {
+        if (!moved) return;
+        doc.store.endGesture(false);
+        invalidate();
+      },
+    });
+  }
+
+  function openEditInput(handleId: string) {
+    const shape = editingShape();
+    if (!shape) return;
+    const handle = editHandleFor(shape, handleId);
+    if (!handle) return;
+    const limits = editHandleLimits(handle, shape);
+    const value = normalizeEditValue(handle.value(shape), limits);
+    state.editMenu = null;
+    state.editInput = {
+      handleId,
+      value: limits.precision > 0 ? value.toFixed(limits.precision) : String(value),
+    };
+    invalidate();
+  }
+
+  function setEditInputValue(value: string) {
+    if (!state.editInput) return;
+    state.editInput = { ...state.editInput, value };
+    invalidate();
+  }
+
+  function commitEditInput() {
+    const input = state.editInput;
+    if (!input) return;
+    state.editInput = null;
+    const shape = editingShape();
+    const handle = shape ? editHandleFor(shape, input.handleId) : null;
+    const parsed = Number.parseFloat(input.value.replace(",", "."));
+    if (shape && handle && Number.isFinite(parsed)) {
+      const limits = editHandleLimits(handle, shape);
+      handle.apply(shape, normalizeEditValue(parsed, limits), extHost);
+    }
+    invalidate();
+  }
+
+  function cancelEditInput() {
+    if (!state.editInput) return;
+    state.editInput = null;
+    invalidate();
+  }
+
+  function applyEditChipValue(chip: CanvasEditChipView, value: unknown) {
+    const stroke = editingStroke();
+    if (stroke) {
+      if (chip.id === "strokeColor") {
+        doc.setStrokeStyle(stroke.id, { color: String(value) });
+      }
+      invalidate();
+      return;
+    }
+    const shape = editingShape();
+    if (!shape) return;
+    if (chip.id === "fill") {
+      updateShapeStyle(shape.id, { color: String(value) });
+    } else if (chip.id.startsWith("property:")) {
+      updateShapeData(shape.id, { [chip.id.slice("property:".length)]: value });
+    }
+    invalidate();
+  }
+
+  function editShapeText() {
+    const shape = editingShape();
+    if (!shape) return;
+    const extension = extensionManager.get(shape.type);
+    const session = extension.render.editor?.(shape, null);
+    if (session) beginEdit(session);
+    else extension.events?.editChrome?.(shape, extHost);
+  }
+
+  function openEditChip(chipId: string, x = 0) {
+    const chip = elementEditChips().find((entry) => entry.id === chipId);
+    if (!chip) return;
+    const wasOpen = state.editMenu?.chipId === chipId;
+    stopActiveEdit();
+    state.editInput = null;
+    state.editMenu = null;
+    if (chip.kind === "toggle") {
+      applyEditChipValue(chip, !chip.checked);
+      return;
+    }
+    if (chip.kind === "text") {
+      editShapeText();
+      return;
+    }
+    state.editMenu = wasOpen ? null : { chipId, x };
+    invalidate();
+  }
+
+  function chooseEditOption(value: unknown) {
+    const menu = state.editMenu;
+    if (!menu) return;
+    const chip = elementEditChips().find((entry) => entry.id === menu.chipId);
+    state.editMenu = null;
+    if (chip) applyEditChipValue(chip, value);
+    invalidate();
+  }
+
+  function closeEditMenu() {
+    if (!state.editMenu) return;
+    state.editMenu = null;
+    invalidate();
+  }
+
   function cornerHandlesFor(bounds: Rect, rotation: number) {
     const frame = { ...bounds, rotation };
     return CORNER_HANDLES.map((handle) => ({
@@ -798,17 +1229,6 @@ export function createCanvasController(
       }) ?? { width: 1, height: 1 }
     );
   }
-
-  const selectedStrokeColor = () => {
-    let color: string | null = null;
-    for (const id of state.selectedIds) {
-      const stroke = strokesById().get(id);
-      if (!stroke) continue;
-      if (color === null) color = stroke.style.color;
-      else if (stroke.style.color !== color) return null;
-    }
-    return color;
-  };
 
   const shapeIndex = indexById<CanvasShape>();
   const strokeIndex = indexById<CanvasStroke>();
@@ -2400,11 +2820,6 @@ export function createCanvasController(
     return dragState && "elementId" in dragState ? dragState.elementId : undefined;
   }
 
-  function setSelectedElementColor(type: CanvasShapeType, color: string) {
-    const shape = selectedShape();
-    if (shape?.type === type) updateShapeStyle(shape.id, { color });
-  }
-
   function toolPropertyValue(tool: CanvasToolId, id: string): CanvasToolPropertyValue {
     const current = state.toolProperties[tool]?.[id];
     if (current !== undefined) return current;
@@ -2425,28 +2840,10 @@ export function createCanvasController(
   const activeToolColorPalettes = () =>
     colorPalettes.filter((entry) => state.activeTool === entry.type);
 
-  const selectedShapeColorPalette = () =>
-    colorPalettes.find((entry) => entry.type === selectedShape()?.type);
-
-  const selectedElementProperties = () => {
-    const shape = selectedShape();
-    return shape
-      ? (extensionManager.get(shape.type).properties ?? []).filter(
-          (property) => property.when?.(shape) ?? true,
-        )
-      : [];
-  };
-
   const selectedInspectors = () => {
     const shape = selectedShape();
     return shape ? host.plugins.inspectorsFor(shape.type) : [];
   };
-
-  const hasSelectedElementProperties = () =>
-    selectedShapeColorPalette() !== undefined ||
-    selectedStrokeColor() !== null ||
-    selectedElementProperties().length > 0 ||
-    selectedInspectors().length > 0;
 
   const hasToolProperties = () =>
     activeToolProperties().length > 0 || activeToolColorPalettes().length > 0;
@@ -2459,14 +2856,6 @@ export function createCanvasController(
 
   function setActivePenColor(color: string) {
     state.penColor = color;
-  }
-
-  function setSelectedStrokeColor(color: string) {
-    doc.transact(() => {
-      for (const id of state.selectedIds) {
-        if (strokesById().has(id)) doc.setStrokeStyle(id, { color });
-      }
-    });
   }
 
   function updateShapeFrame(id: string, patch: Partial<CanvasFrame>) {
@@ -3448,6 +3837,22 @@ export function createCanvasController(
     localPointer = screenToWorld(point);
     state.localPointerScreen = point;
 
+    if (event.button === 0 && state.propertyEdit && !state.editMode) {
+      const editing = state.propertyEdit;
+      const hit = hitTestShape(localPointer);
+      const keep =
+        editing.kind === "shape"
+          ? hit?.shape.id === editing.shapeId
+          : hitTestCanvasStroke(state.strokes, localPointer, transform().scale) ===
+            editing.strokeId;
+      if (!keep) {
+        exitElementEdit();
+      } else if (state.editMenu) {
+        state.editMenu = null;
+        invalidate();
+      }
+    }
+
     if (event.button === 1 || event.button === 2) {
       startPan(event);
       event.preventDefault();
@@ -3514,8 +3919,28 @@ export function createCanvasController(
     refreshViewportRect();
     if (state.activeTool === "draw") return;
 
+    const editing = state.activeEditSession;
+    if (editing) {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest(`.canvas-shape[data-shape-id="${CSS.escape(editing.shapeId)}"]`)
+      ) {
+        return;
+      }
+    }
+
     const point = screenPoint(event);
     const worldPoint = screenToWorld(point);
+    const strokeId = hitTestCanvasStroke(state.strokes, worldPoint, transform().scale);
+    if (strokeId) {
+      const stroke = strokesById().get(strokeId);
+      if (stroke && !stroke.locked && host.canEdit) {
+        event.preventDefault();
+        enterStrokeEdit(stroke);
+      }
+      return;
+    }
     const hit = hitTestShape(worldPoint);
     const events = hit && extensionManager.get(hit.shape.type).events;
     if (hit?.region === "title" && events?.editChrome) {
@@ -3523,9 +3948,19 @@ export function createCanvasController(
       events.editChrome(hit.shape, extHost);
       return;
     }
-    if (hit && events?.doubleClick && !hit.shape.locked && host.canEdit) {
+    if (hit && !hit.shape.locked && host.canEdit) {
       event.preventDefault();
-      events.doubleClick(hit.shape, extHost);
+      if (hasElementEditing(hit.shape)) enterElementEdit(hit.shape);
+      if (events?.doubleClick) {
+        events.doubleClick(hit.shape, extHost);
+      } else if (
+        state.propertyEdit?.kind === "shape" &&
+        state.propertyEdit.shapeId === hit.shape.id
+      ) {
+        const extension = extensionManager.get(hit.shape.type);
+        const session = extension.render.editor?.(hit.shape, event);
+        if (session) beginEdit(session);
+      }
       return;
     }
 
@@ -3534,10 +3969,6 @@ export function createCanvasController(
       target instanceof Element &&
       target.closest(".canvas-shape, .canvas-transform-controls, .canvas-context-menu")
     ) {
-      return;
-    }
-
-    if (hit || hitTestCanvasStroke(state.strokes, worldPoint, transform().scale)) {
       return;
     }
 
@@ -4151,6 +4582,18 @@ export function createCanvasController(
       event.stopPropagation();
       return;
     }
+    if (event.key === "Escape" && state.propertyEdit) {
+      if (state.editMenu) {
+        state.editMenu = null;
+        invalidate();
+      } else if (state.editInput) {
+        cancelEditInput();
+      } else if (!cancelToolPointerGesture("escape")) {
+        exitElementEdit();
+      }
+      event.preventDefault();
+      return;
+    }
     if (event.key !== "Escape") return;
     if (cancelToolPointerGesture("escape") || cancelTransformDrag()) {
       event.preventDefault();
@@ -4212,10 +4655,18 @@ export function createCanvasController(
       if (editing && (ids.size !== 1 || !ids.has(editing.shapeId))) stopActiveEdit();
     });
 
+    watch("selection:property", state.selectedIds, (ids) => {
+      const editing = editingElementId();
+      if (editing && (ids.size !== 1 || !ids.has(editing))) {
+        exitElementEdit();
+      }
+    });
+
     watch("activeTool", state.activeTool, (tool) => {
       if (tool !== "select") {
         stopActiveEdit();
         exitEditMode();
+        exitElementEdit();
       }
     });
 
@@ -4226,6 +4677,17 @@ export function createCanvasController(
         finishTextEdit(false);
       }
       if (state.editMode && !shapesById().has(state.editMode.shapeId)) exitEditMode();
+      const propertyEdit = state.propertyEdit;
+      if (propertyEdit?.kind === "shape" && !shapesById().has(propertyEdit.shapeId)) {
+        exitElementEdit();
+      }
+    });
+
+    watch("strokes:edit", state.strokes, () => {
+      const propertyEdit = state.propertyEdit;
+      if (propertyEdit?.kind === "stroke" && !strokesById().has(propertyEdit.strokeId)) {
+        exitElementEdit();
+      }
     });
 
     watch("gridType", host.gridType, (value) => applyGridType(value), {
@@ -4483,16 +4945,25 @@ export function createCanvasController(
     domShapes,
     uploadPlaceholders: () => uploadPlaceholders.get(),
     hasToolProperties,
-    hasSelectedElementProperties,
     activeToolColorPalettes,
-    selectedShapeColorPalette,
     selectedShape,
     shapeById: (id: string) => shapesById().get(id) ?? null,
-    selectedElementProperties,
-    elementPropertyValue: (property: CanvasElementProperty) =>
-      selectedShape()?.data[property.id] ?? property.default,
     selectedInspectors,
-    selectedStrokeColor,
+    elementEditShape: editingShape,
+    elementEditHandles,
+    elementEditFrame,
+    elementEditAnchor,
+    elementEditChips,
+    beginEditHandleDrag,
+    openEditInput,
+    openEditChip,
+    chooseEditOption,
+    closeEditMenu,
+    setEditInputValue,
+    commitEditInput,
+    cancelEditInput,
+    exitElementEdit,
+    enterElementEdit,
     selectedTransformElement,
     selectedResizeOnlyElement,
     selectedScalableSelection,
@@ -4520,8 +4991,6 @@ export function createCanvasController(
     setToolProperty,
     setActiveElementColor,
     setActivePenColor,
-    setSelectedElementColor,
-    setSelectedStrokeColor,
     updateShapeData: (id: string, patch: Record<string, unknown>) =>
       doc.transact(() => hostContext.updateData(id, patch)),
     resizeShape,

@@ -69,7 +69,7 @@ test("upgrades the host element and paints the document", async ({ page }) => {
     "the host element must register, or the canvas is an empty box",
   ).toBe(true);
 
-  await expect(page.locator(SHAPES)).toHaveCount(4);
+  await expect(page.locator(SHAPES)).toHaveCount(5);
   await expect(page.locator(NOTE)).toHaveCount(1);
   expect(await paintedPixels(page, "canvas-scene")).toBeGreaterThan(0);
   expect(errors).toEqual([]);
@@ -248,20 +248,111 @@ test("shows tool properties only while a tool has them", async ({ page }) => {
   await expect(bar).toHaveCount(0);
 });
 
-test("shows the appearance panel only while something is selected", async ({ page }) => {
+test("edits an element in place without a properties panel", async ({ page }) => {
   await openCanvas(page);
-  const sidebar = page.locator(".canvas-properties-sidebar");
-  await expect(sidebar).toHaveCount(0);
+  const editor = page.locator(".canvas-edit-layer");
+  await expect(page.locator(".canvas-properties-sidebar")).toHaveCount(0);
 
-  const grab = await grabPoint(page);
-  await page.mouse.click(grab.x, grab.y);
+  const geo = page.locator('.canvas-text-mirror [data-shape-id="shape-fixture-geo"]');
+  const box = await geo.boundingBox();
+  if (!box) throw new Error("geo fixture has no box");
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 
-  await expect(sidebar).toBeVisible();
-  await expect(sidebar.locator(".canvas-color-swatch")).not.toHaveCount(0);
+  await page.mouse.click(point.x, point.y);
+  await expect(editor, "selecting alone must not open the editor").toHaveCount(0);
 
-  const box = await viewport(page);
-  await page.mouse.click(box.x + box.width - 40, box.y + box.height / 2);
-  await expect(sidebar, "clearing the selection must hide it").toHaveCount(0);
+  await page.mouse.dblclick(point.x, point.y);
+  await expect(editor).toBeVisible();
+  await expect(page.locator(".canvas-edit-chip-row")).toBeVisible();
+  await expect(
+    page.locator('.canvas-edit-chip[aria-label="Outline"]'),
+    "element properties are edited on the element",
+  ).toBeVisible();
+
+  const radius = page.locator('.canvas-edit-handle[aria-label^="Corner radius"]');
+  await expect(radius).toBeVisible();
+  const handle = await radius.boundingBox();
+  if (!handle) throw new Error("radius handle has no box");
+
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 32, handle.y + handle.height / 2);
+  await page.mouse.up();
+  await expect(
+    radius.locator(".canvas-edit-handle-value"),
+    "dragging the corner handle changes the radius",
+  ).toHaveText(/^[1-9]\d* px$/);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(
+    radius.locator(".canvas-edit-handle-value"),
+    "a whole handle drag must undo as one step",
+  ).toHaveText("0 px");
+
+  await page.mouse.click(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  const input = page.locator(".canvas-edit-input");
+  await expect(input).toBeVisible();
+  await input.fill("24");
+  await input.press("Enter");
+  await expect(radius.locator(".canvas-edit-handle-value")).toHaveText("24 px");
+
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+
+  const viewportBox = await viewport(page);
+  await page.mouse.click(viewportBox.x + 40, viewportBox.y + 40);
+  await expect(editor).toHaveCount(0);
+});
+
+test("edits a text element in place", async ({ page }) => {
+  await openCanvas(page);
+  const text = page.locator(
+    '.canvas-text-mirror [data-shape-id="shape-fixture-text"]',
+  );
+  const box = await text.boundingBox();
+  if (!box) throw new Error("text fixture has no box");
+
+  await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
+  await expect(page.locator(".canvas-edit-layer")).toBeVisible();
+  const fontSize = page.locator('.canvas-edit-handle[aria-label^="Font size"]');
+  await expect(fontSize).toBeVisible();
+  await expect(fontSize.locator(".canvas-edit-handle-value")).toHaveText(/\d+ px/);
+  await expect(
+    page.locator('.canvas-edit-chip[aria-label="Edit text"]'),
+  ).toBeVisible();
+});
+
+test("edits a drawing on the canvas", async ({ page }) => {
+  await openCanvas(page);
+  const note = await page.locator(NOTE).boundingBox();
+  if (!note) throw new Error("note fixture has no box");
+  const scale = note.width / 220;
+  const x = note.x + 620 * scale;
+  const y = note.y + 300 * scale;
+
+  await page.mouse.dblclick(x, y);
+  await expect(page.locator(".canvas-edit-layer")).toBeVisible();
+  await expect(
+    page.locator('.canvas-edit-chip[aria-label="Color"]'),
+    "a drawing gets its colour on the stroke",
+  ).toBeVisible();
+  await expect(page.locator(".canvas-edit-handle")).toHaveCount(0);
+});
+
+test("opens the element palette from the element", async ({ page }) => {
+  await openCanvas(page);
+  const geo = page.locator('.canvas-text-mirror [data-shape-id="shape-fixture-geo"]');
+  const box = await geo.boundingBox();
+  if (!box) throw new Error("geo fixture has no box");
+
+  await page.mouse.dblclick(box.x + 30, box.y + box.height / 2);
+  const fill = page.locator('.canvas-edit-chip[aria-label="Color"]');
+  await fill.click();
+  const menu = page.locator(".canvas-edit-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.locator(".canvas-color-swatch")).not.toHaveCount(0);
+  await menu.locator(".canvas-color-swatch").nth(2).click();
+  await expect(menu).toHaveCount(0);
 });
 
 test("inserts a shape by dragging with a tool, and undoes it", async ({ page }) => {

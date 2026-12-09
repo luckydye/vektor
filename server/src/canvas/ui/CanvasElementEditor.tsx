@@ -1,0 +1,441 @@
+import {
+  createEffect,
+  createMemo,
+  For,
+  Index,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
+import type { CanvasEditChipView } from "#canvas/runtime/controller.ts";
+import {
+  type CanvasEditMode,
+  type CanvasInspectorHandle,
+  createInspectorHandle,
+  slotDisabled,
+} from "#canvas/runtime/plugins.ts";
+import type { CanvasChrome } from "#canvas/ui/Canvas.tsx";
+import { Icon } from "#components/Icon.tsx";
+import { useTranslation } from "#composeables/useTranslation.ts";
+
+export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
+  const t = useTranslation();
+  const { view, frame, run } = props.chrome;
+
+  const editing = frame(() => view()?.state.propertyEdit ?? null);
+  const editingShapeId = () => {
+    const current = editing();
+    return current?.kind === "shape" ? current.shapeId : "";
+  };
+  const box = frame(() => view()?.elementEditFrame() ?? null);
+  const anchor = frame(() => view()?.elementEditAnchor() ?? null);
+  const handles = frame(() => view()?.elementEditHandles() ?? []);
+  const chips = createMemo(() => view()?.elementEditChips() ?? [], undefined, {
+    equals: (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
+  });
+  const menu = frame(() => view()?.state.editMenu ?? null);
+  const input = frame(() => view()?.state.editInput ?? null);
+  const screen = frame(() => view()?.state.screen ?? { width: 0, height: 0 });
+  const screenHeight = () => screen().height;
+
+  const menuChip = () => {
+    const id = menu()?.chipId;
+    return id ? (chips().find((chip) => chip.id === id) ?? null) : null;
+  };
+  const inputHandle = () => {
+    const id = input()?.handleId;
+    return id ? (handles().find((handle) => handle.id === id) ?? null) : null;
+  };
+  const chipsBelow = () => {
+    const current = anchor();
+    if (!current) return true;
+    return current.y + current.height + 120 < screenHeight();
+  };
+  const close = () => run((canvas) => canvas.exitElementEdit());
+
+  return (
+    <Show when={editing()}>
+      <div class="canvas-edit-layer">
+        <Show when={box()}>
+          {(frameBox) => (
+            <div
+              class="canvas-edit-frame"
+              style={{
+                left: `${frameBox().x}px`,
+                top: `${frameBox().y}px`,
+                width: `${frameBox().width}px`,
+                height: `${frameBox().height}px`,
+                transform: `rotate(${frameBox().rotation}deg)`,
+              }}
+            />
+          )}
+        </Show>
+
+        <Index each={handles()}>
+          {(handle) => (
+            <Show when={handle()}>
+              {(current) => (
+                <button
+                  type="button"
+                  class="canvas-edit-handle"
+                  style={{
+                    left: `${current().x}px`,
+                    top: `${current().y}px`,
+                    cursor: current().cursor,
+                  }}
+                  aria-label={`${current().label}: ${current().text}`}
+                  data-tooltip={current().label}
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    run((canvas) => canvas.beginEditHandleDrag(current().id, event));
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    run((canvas) => canvas.openEditInput(current().id));
+                  }}
+                >
+                  <span class="canvas-edit-handle-value">{current().text}</span>
+                </button>
+              )}
+            </Show>
+          )}
+        </Index>
+
+        <Show when={anchor()}>
+          {(current) => (
+            <div
+              class="canvas-edit-chips"
+              classList={{ "is-above": !chipsBelow() }}
+              style={{
+                left: `${current().x + current().width / 2}px`,
+                top: `${
+                  chipsBelow() ? current().y + current().height + 10 : current().y - 10
+                }px`,
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <div class="canvas-edit-chip-row" role="toolbar" aria-label={t("Element")}>
+                <Index each={chips()}>
+                  {(chip) => (
+                    <Show when={chip()}>
+                      {(current) => (
+                        <EditChip
+                          chip={current()}
+                          active={menu()?.chipId === current().id}
+                          onOpen={(x) =>
+                            run((canvas) => canvas.openEditChip(current().id, x))
+                          }
+                        />
+                      )}
+                    </Show>
+                  )}
+                </Index>
+              </div>
+
+              <Show when={menuChip()}>
+                {(chip) => (
+                  <div
+                    class="canvas-edit-popover"
+                    classList={{ "is-above": !chipsBelow() }}
+                    style={{ left: `${menu()?.x ?? 0}px` }}
+                    onPointerDown={(event) => event.stopPropagation()}
+                  >
+                    <Show
+                      when={
+                        chip().kind === "palette" || chip().kind === "select"
+                          ? chip()
+                          : null
+                      }
+                    >
+                      {(currentChip) => (
+                        <div class="canvas-edit-menu" role="menu">
+                          <span class="canvas-edit-menu-title">
+                            {currentChip().label}
+                          </span>
+                          <Switch>
+                            <Match when={currentChip().kind === "palette"}>
+                              <div class="canvas-edit-swatches">
+                                <For each={currentChip().palette ?? []}>
+                                  {(color) => (
+                                    <button
+                                      type="button"
+                                      classList={{
+                                        "canvas-color-swatch": true,
+                                        "canvas-color-swatch-none":
+                                          color === "transparent",
+                                        active: currentChip().color === color,
+                                      }}
+                                      style={{ background: color }}
+                                      aria-label={`${currentChip().label} ${color}`}
+                                      aria-pressed={currentChip().color === color}
+                                      onClick={() =>
+                                        run((canvas) => canvas.chooseEditOption(color))
+                                      }
+                                    />
+                                  )}
+                                </For>
+                              </div>
+                            </Match>
+                            <Match when={currentChip().kind === "select"}>
+                              <div class="canvas-edit-options">
+                                <For each={currentChip().options ?? []}>
+                                  {(option) => (
+                                    <button
+                                      type="button"
+                                      classList={{
+                                        "canvas-edit-option": true,
+                                        active: currentChip().current === option.value,
+                                      }}
+                                      aria-pressed={
+                                        currentChip().current === option.value
+                                      }
+                                      onClick={() =>
+                                        run((canvas) =>
+                                          canvas.chooseEditOption(option.value),
+                                        )
+                                      }
+                                    >
+                                      {option.label}
+                                    </button>
+                                  )}
+                                </For>
+                              </div>
+                            </Match>
+                          </Switch>
+                        </div>
+                      )}
+                    </Show>
+
+                    <Show when={chip().kind === "inspector" && chip().inspectorId}>
+                      {(inspectorId) => (
+                        <InspectorPanel
+                          chrome={props.chrome}
+                          inspectorId={inspectorId()}
+                          shapeId={editingShapeId()}
+                          onClose={() => run((canvas) => canvas.closeEditMenu())}
+                        />
+                      )}
+                    </Show>
+                  </div>
+                )}
+              </Show>
+            </div>
+          )}
+        </Show>
+
+        <Show when={input()}>
+          {(current) => (
+            <Show when={inputHandle()}>
+              {(handle) => (
+                <input
+                  class="canvas-edit-input"
+                  style={{
+                    left: `${handle().x}px`,
+                    top: `${handle().y - 14}px`,
+                  }}
+                  aria-label={handle().label}
+                  value={current().value}
+                  inputMode="decimal"
+                  ref={(element) => {
+                    queueMicrotask(() => {
+                      element.focus({ preventScroll: true });
+                      element.select();
+                    });
+                  }}
+                  onInput={(event) =>
+                    run((canvas) => canvas.setEditInputValue(event.currentTarget.value))
+                  }
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      run((canvas) => canvas.commitEditInput());
+                    } else if (event.key === "Escape") {
+                      event.preventDefault();
+                      run((canvas) => canvas.cancelEditInput());
+                    }
+                  }}
+                  onBlur={() => run((canvas) => canvas.commitEditInput())}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
+
+        <Show when={anchor()}>
+          {(current) => (
+            <button
+              type="button"
+              class="canvas-edit-done"
+              style={{
+                left: `${Math.max(12, Math.min(current().x + current().width - 18, screen().width - 36))}px`,
+                top: `${Math.max(12, current().y - 20)}px`,
+              }}
+              aria-label={t("Done")}
+              data-tooltip={t("Done")}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={close}
+            >
+              <Icon name="confirmation" />
+            </button>
+          )}
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
+function EditChip(props: {
+  chip: CanvasEditChipView;
+  active: boolean;
+  onOpen: (x: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      classList={{
+        "canvas-edit-chip": true,
+        "is-icon":
+          props.chip.kind === "palette" ||
+          props.chip.kind === "text" ||
+          props.chip.kind === "inspector",
+        active: props.active,
+      }}
+      aria-label={props.chip.label}
+      aria-pressed={
+        props.chip.kind === "toggle" ? props.chip.checked === true : undefined
+      }
+      aria-expanded={props.active}
+      data-tooltip={props.chip.label}
+      onClick={(event) => {
+        const chip = event.currentTarget;
+        const container = chip.closest<HTMLElement>(".canvas-edit-chips");
+        const rect = chip.getBoundingClientRect();
+        const base = container?.getBoundingClientRect();
+        props.onOpen(rect.left + rect.width / 2 - (base?.left ?? 0));
+      }}
+    >
+      <Show when={props.chip.kind === "palette"}>
+        <span
+          classList={{
+            "canvas-edit-chip-swatch": true,
+            "canvas-color-swatch-none": props.chip.color === "transparent",
+          }}
+          style={{ background: props.chip.color }}
+        />
+      </Show>
+      <Show when={props.chip.kind === "text"}>
+        <Icon class="canvas-edit-chip-icon" name="text-tool" />
+      </Show>
+      <Show when={props.chip.kind === "inspector"}>
+        <Icon class="canvas-edit-chip-icon" name="settings" />
+      </Show>
+      <Show when={props.chip.kind === "select"}>
+        <span class="canvas-edit-chip-label">{props.chip.label}</span>
+        <span class="canvas-edit-chip-value">{props.chip.value}</span>
+      </Show>
+      <Show when={props.chip.kind === "toggle"}>
+        <span class="canvas-edit-chip-label">{props.chip.label}</span>
+        <span
+          classList={{
+            "canvas-edit-chip-check": true,
+            checked: props.chip.checked === true,
+          }}
+          aria-hidden="true"
+        />
+      </Show>
+    </button>
+  );
+}
+
+function InspectorPanel(props: {
+  chrome: CanvasChrome;
+  inspectorId: string;
+  shapeId: string;
+  onClose: () => void;
+}) {
+  const t = useTranslation();
+  const { view, frame, run } = props.chrome;
+  const inspector = () =>
+    view()
+      ?.selectedInspectors()
+      .find((entry) => entry.id === props.inspectorId) ?? null;
+  const updatedAt = frame(() => view()?.shapeById(props.shapeId)?.updatedAt);
+  const disabled = frame(() => {
+    const shape = view()?.shapeById(props.shapeId);
+    return shape ? slotDisabled(shape, inspector()?.owner ?? "") : false;
+  });
+  let host!: HTMLDivElement;
+  let handle: (CanvasInspectorHandle & { notify: () => void }) | null = null;
+  let editMode: CanvasEditMode | null = null;
+
+  createEffect(
+    on(
+      () => inspector(),
+      (current) => {
+        if (!current || !host) return;
+        const container = document.createElement("div");
+        const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+        shadow.replaceChildren(container);
+        handle = createInspectorHandle({
+          owner: current.owner,
+          shape: () => {
+            const shape = view()?.shapeById(props.shapeId);
+            if (!shape) throw new Error(`Inspected shape ${props.shapeId} is gone`);
+            return shape;
+          },
+          write: (patch) => run((canvas) => canvas.updateShapeData(props.shapeId, patch)),
+          beginEdit: (mode) => {
+            editMode = mode;
+            return run((canvas) => canvas.beginEditMode(props.shapeId, mode)) ?? null;
+          },
+          setSize: (size) => run((canvas) => canvas.resizeShape(props.shapeId, size)),
+        });
+        const mounted = handle;
+        const cleanup = current.render(container, mounted);
+        onCleanup(() => {
+          cleanup();
+          const mode = editMode;
+          editMode = null;
+          if (mode) run((canvas) => canvas.endEditMode(mode));
+        });
+      },
+      { defer: true },
+    ),
+  );
+
+  createEffect(on(updatedAt, () => handle?.notify(), { defer: true }));
+
+  return (
+    <section class="canvas-edit-inspector" aria-label={inspector()?.title}>
+      <header class="canvas-edit-inspector-head">
+        <h2 class="canvas-edit-inspector-title">{inspector()?.title ?? t("Element")}</h2>
+        <button
+          type="button"
+          class="canvas-edit-inspector-action"
+          aria-pressed={!disabled()}
+          aria-label={disabled() ? t("Show edits") : t("Hide edits")}
+          data-tooltip={disabled() ? t("Show edits") : t("Hide edits")}
+          onClick={() => handle?.update({ disabled: !disabled() })}
+        >
+          <Icon name={disabled() ? "eye-off" : "eye"} />
+        </button>
+        <button
+          type="button"
+          class="canvas-edit-inspector-action"
+          aria-label={t("Close")}
+          data-tooltip={t("Close")}
+          onClick={props.onClose}
+        >
+          <Icon name="cancel" />
+        </button>
+      </header>
+      <div class="canvas-edit-inspector-body" ref={host} />
+    </section>
+  );
+}
