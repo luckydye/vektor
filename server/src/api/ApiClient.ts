@@ -866,6 +866,72 @@ export class ApiClient {
     );
   }
 
+  /**
+   * Applies `update` to the pinned and category-document snapshots of a space.
+   * Listings that do not contain the document come back unchanged, so the
+   * cache only rewrites what actually moved.
+   */
+  private async updateCachedDocumentLists(
+    spaceId: string,
+    update: (documents: DocumentWithProperties[]) => DocumentWithProperties[],
+  ): Promise<void> {
+    await Promise.all([
+      this.pinnedDocumentsList(spaceId).update(update),
+      this.listCache.updateSpace<Record<string, DocumentWithProperties[]>>(
+        spaceId,
+        "category-documents",
+        (documentsByCategory) => {
+          let changed = false;
+          const next: Record<string, DocumentWithProperties[]> = {};
+          for (const [slug, documents] of Object.entries(documentsByCategory)) {
+            const updated = update(documents);
+            changed ||= updated !== documents;
+            next[slug] = updated;
+          }
+          return changed ? next : documentsByCategory;
+        },
+      ),
+    ]);
+  }
+
+  private async replaceCachedDocument(
+    spaceId: string,
+    document: DocumentWithProperties,
+    options: { append?: boolean } = {},
+  ): Promise<void> {
+    // Lists hold metadata; the body stays in the object store.
+    const listed: DocumentWithProperties = { ...document, content: "" };
+    const replace = (documents: DocumentWithProperties[]) =>
+      documents.some((item) => item.id === listed.id)
+        ? documents.map((item) => (item.id === listed.id ? listed : item))
+        : documents;
+
+    await Promise.all([
+      this.documentsList(spaceId).update((documents) => {
+        if (documents.some((item) => item.id === listed.id)) {
+          return documents.map((item) => (item.id === listed.id ? listed : item));
+        }
+        return options.append && !listed.archived ? [...documents, listed] : documents;
+      }),
+      this.updateCachedDocumentLists(spaceId, replace),
+    ]);
+  }
+
+  private async removeCachedDocument(
+    spaceId: string,
+    documentId: string,
+  ): Promise<void> {
+    const remove = (documents: DocumentWithProperties[]) =>
+      documents.some((document) => document.id === documentId)
+        ? documents.filter((document) => document.id !== documentId)
+        : documents;
+
+    await Promise.all([
+      this.documentsList(spaceId).update(remove),
+      this.updateCachedDocumentLists(spaceId, remove),
+    ]);
+  }
+
   private extensionsList(
     spaceId: string,
   ): CachedList<{ extensions: ExtensionInfo[]; errors: ExtensionManifestError[] }> {
@@ -1568,6 +1634,7 @@ export class ApiClient {
         body,
       );
       await this.documentCache.writeDocument(spaceId, response.document);
+      await this.replaceCachedDocument(spaceId, response.document, { append: true });
       return response.document;
     },
   };
@@ -1699,7 +1766,12 @@ export class ApiClient {
             body,
           ),
         async () => {
-          await this.document.get(spaceId, documentId).catch(() => undefined);
+          const document = await this.document
+            .get(spaceId, documentId)
+            .catch(() => undefined);
+          if (document) {
+            await this.replaceCachedDocument(spaceId, document, { append: true });
+          }
         },
       );
     },
@@ -1747,7 +1819,10 @@ export class ApiClient {
             this.baseUrl,
             `/api/v1/spaces/${spaceId}/documents/${documentId}`,
           ),
-        async () => await this.documentCache.archiveDocument(spaceId, documentId),
+        async () => {
+          await this.documentCache.archiveDocument(spaceId, documentId);
+          await this.removeCachedDocument(spaceId, documentId);
+        },
       );
     },
 
@@ -1761,6 +1836,7 @@ export class ApiClient {
           ),
         async () => {
           await this.documentCache.removeDocument(spaceId, documentId);
+          await this.removeCachedDocument(spaceId, documentId);
           await this.commentsList(spaceId, documentId).clear();
         },
       );
@@ -1772,7 +1848,12 @@ export class ApiClient {
         `/api/v1/spaces/${spaceId}/documents/${documentId}`,
         { restore: true },
       );
-      await this.document.get(spaceId, documentId).catch(() => undefined);
+      const document = await this.document
+        .get(spaceId, documentId)
+        .catch(() => undefined);
+      if (document) {
+        await this.replaceCachedDocument(spaceId, document, { append: true });
+      }
       return response;
     },
 

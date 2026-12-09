@@ -100,15 +100,19 @@ export class DocumentCache {
     );
   }
 
-  async removeDocument(spaceId: string, documentId: string): Promise<void> {
-    await this.db.writeRemote([{ remove: [spaceId, documentId] }]);
+  async removeDocument(spaceId: string, documentIdOrSlug: string): Promise<void> {
+    await this.db.writeRemote(
+      async () => await this.removalWrites(spaceId, documentIdOrSlug),
+    );
   }
 
   async removeDocumentOptimistic(
     spaceId: string,
-    documentId: string,
+    documentIdOrSlug: string,
   ): Promise<ObjectOperation | null> {
-    return await this.db.writeOptimistic(async () => [{ remove: [spaceId, documentId] }]);
+    return await this.db.writeOptimistic(
+      async () => await this.removalWrites(spaceId, documentIdOrSlug),
+    );
   }
 
   async rollback(operation: ObjectOperation | null): Promise<void> {
@@ -143,6 +147,14 @@ export class DocumentCache {
     return record
       ? [{ put: { ...record, archived: true } satisfies DocumentRecord }]
       : [];
+  }
+
+  private async removalWrites(
+    spaceId: string,
+    documentIdOrSlug: string,
+  ): Promise<ObjectWrite[]> {
+    const record = await this.documentRecord(spaceId, documentIdOrSlug);
+    return record ? [{ remove: [spaceId, record.id] }] : [];
   }
 
   private async documentRecord(

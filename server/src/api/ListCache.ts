@@ -26,6 +26,7 @@ interface ListRecord<T> {
 export interface CachedList<T> {
   read(): Promise<T | undefined>;
   write(value: T): Promise<void>;
+  update(update: (value: T) => T): Promise<void>;
   clear(): Promise<void>;
   subscribe(callback: Listener<T>): () => void;
 }
@@ -37,6 +38,7 @@ class StoredList<T> {
     private readonly db: IndexedDBDatabase,
     readonly key: string,
     private readonly onChanged: (key: string) => void,
+    private readonly serialize: <R>(run: () => Promise<R>) => Promise<R>,
   ) {}
 
   async read(): Promise<T | undefined> {
@@ -49,27 +51,31 @@ class StoredList<T> {
   }
 
   async write(value: T): Promise<void> {
-    try {
-      await this.db.write([
-        {
-          store: STORE_NAME,
-          put: { key: this.key, value, updatedAt: Date.now() } satisfies ListRecord<T>,
-        },
-      ]);
-    } catch {
-      // A blocked or unavailable cache must never break the fetch.
-    }
+    await this.serialize(async () => await this.store(value));
     this.notify(value);
     this.onChanged(this.key);
   }
 
   async clear(): Promise<void> {
-    try {
-      await this.db.write([{ store: STORE_NAME, delete: this.key }]);
-    } catch {
-      // Ignore cache failures.
-    }
+    await this.serialize(async () => await this.store(undefined));
     this.notify(undefined);
+    this.onChanged(this.key);
+  }
+
+  async update(update: (value: T) => T): Promise<void> {
+    let changed = false;
+    const next = await this.serialize(async () => {
+      const current = await this.read();
+      if (current === undefined) return undefined;
+      const value = update(current);
+      if (value === current) return current;
+      changed = true;
+      await this.store(value);
+      return value;
+    });
+
+    if (!changed) return;
+    this.notify(next);
     this.onChanged(this.key);
   }
 
@@ -83,6 +89,21 @@ class StoredList<T> {
   notify(value: T | undefined): void {
     for (const listener of [...this.listeners]) listener(value);
   }
+
+  private async store(value: T | undefined): Promise<void> {
+    try {
+      await this.db.write([
+        value === undefined
+          ? { store: STORE_NAME, delete: this.key }
+          : {
+              store: STORE_NAME,
+              put: { key: this.key, value, updatedAt: Date.now() },
+            },
+      ]);
+    } catch {
+      // A blocked or unavailable cache must never break the fetch.
+    }
+  }
 }
 
 export class ListCache {
@@ -94,6 +115,14 @@ export class ListCache {
   private readonly lists = new Map<string, StoredList<unknown>>();
   private readonly channel: BroadcastChannel | null =
     typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(CHANNEL_NAME);
+  private writeChain: Promise<unknown> = Promise.resolve();
+
+  /** Serializes mutations so read-modify-writes cannot clobber a fetch. */
+  private readonly serialize = <R>(run: () => Promise<R>): Promise<R> => {
+    const next = this.writeChain.catch(() => undefined).then(run);
+    this.writeChain = next;
+    return next;
+  };
 
   constructor() {
     if (!this.channel) return;
@@ -125,18 +154,19 @@ export class ListCache {
   }
 
   private async clearSpaceKeys(spaceId: string, broadcast: boolean): Promise<void> {
-    let keys: string[] = [];
-    try {
-      const records = await this.db.getAll<ListRecord<unknown>>(STORE_NAME);
-      keys = records
-        .map((record) => record.key)
-        .filter((key) => key.includes(`:${spaceId}`));
-      if (keys.length > 0) {
-        await this.db.write(keys.map((key) => ({ store: STORE_NAME, delete: key })));
+    await this.serialize(async () => {
+      try {
+        const records = await this.db.getAll<ListRecord<unknown>>(STORE_NAME);
+        const keys = records
+          .map((record) => record.key)
+          .filter((key) => key.includes(`:${spaceId}`));
+        if (keys.length > 0) {
+          await this.db.write(keys.map((key) => ({ store: STORE_NAME, delete: key })));
+        }
+      } catch {
+        // Ignore cache failures.
       }
-    } catch {
-      // Ignore cache failures.
-    }
+    });
 
     for (const list of this.lists.values()) {
       if (list.key.includes(`:${spaceId}`)) list.notify(undefined);
@@ -148,12 +178,63 @@ export class ListCache {
     const key = `${this.scope}:${name}`;
     let list = this.lists.get(key);
     if (!list) {
-      list = new StoredList<unknown>(this.db, key, (changed) =>
-        this.notifyOtherTabs(changed),
+      list = new StoredList<unknown>(
+        this.db,
+        key,
+        (changed) => this.notifyOtherTabs(changed),
+        this.serialize,
       );
       this.lists.set(key, list);
     }
     return list as CachedList<T>;
+  }
+
+  /**
+   * Applies `update` to every cached list named `<name>:<spaceId>:…`, e.g. all
+   * category-document snapshots of one space. `update` runs under the write
+   * lock, so it must not call back into the cache.
+   */
+  async updateSpace<T>(
+    spaceId: string,
+    name: string,
+    update: (value: T) => T,
+  ): Promise<void> {
+    const prefix = `${this.scope}:${name}:${spaceId}:`;
+    const changes = new Map<string, T>();
+
+    await this.serialize(async () => {
+      let records: ListRecord<T>[] = [];
+      try {
+        records = await this.db.getAll<ListRecord<T>>(STORE_NAME);
+      } catch {
+        return;
+      }
+
+      for (const record of records) {
+        if (!record.key.startsWith(prefix)) continue;
+        const value = update(record.value);
+        if (value === record.value) continue;
+        changes.set(record.key, value);
+      }
+      if (changes.size === 0) return;
+
+      try {
+        await this.db.write(
+          [...changes].map(([key, value]) => ({
+            store: STORE_NAME,
+            put: { key, value, updatedAt: Date.now() },
+          })),
+        );
+      } catch {
+        changes.clear();
+      }
+    });
+
+    for (const [key, value] of changes) {
+      const list = this.lists.get(key);
+      if (list) list.notify(value);
+      this.notifyOtherTabs(key);
+    }
   }
 
   private notifyOtherTabs(key: string): void {

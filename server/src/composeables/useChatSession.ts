@@ -417,8 +417,11 @@ export function useChatSession(options: {
             (message) => message.seq !== undefined && message.seq < firstLoadedSeq,
           );
     // Keep optimistic/streaming messages appended after the request started and
-    // any older pages the user already scrolled to.
-    const pending = messages.filter((message) => message.seq === undefined);
+    // any older pages the user already scrolled to. Screens are stream-only and
+    // re-added below, deduplicated per session.
+    const pending = messages.filter(
+      (message) => message.seq === undefined && message.role !== "screen",
+    );
     if (screens.length || older.length || pending.length) {
       setMessages([...older, ...loaded, ...pending, ...screens]);
     } else {

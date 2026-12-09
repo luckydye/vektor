@@ -5,7 +5,6 @@ import {
   createRenderEffect,
   createSignal,
   onCleanup,
-  onMount,
   untrack,
   useContext,
 } from "solid-js";
@@ -30,7 +29,7 @@ export function access<T>(value: MaybeAccessor<T>): T {
 
 interface UseQueryOptions<TData> {
   enabled?: MaybeAccessor<boolean>;
-  initialData?: () => TData | Promise<TData | undefined> | undefined;
+  initialData?: () => Promise<TData | undefined>;
   placeholderData?: (previousData: TData | undefined) => TData | undefined;
   queryFn: () => Promise<TData>;
   queryKey: MaybeAccessor<QueryKey>;
@@ -126,10 +125,6 @@ function resolveEnabled(enabled: MaybeAccessor<boolean> | undefined): boolean {
   return enabled === undefined ? true : access(enabled);
 }
 
-function isThenable<T>(value: T | Promise<T> | undefined): value is Promise<T> {
-  return typeof (value as { then?: unknown } | undefined)?.then === "function";
-}
-
 export interface QueryResult<TData> {
   data: Accessor<TData | undefined>;
   error: Accessor<Error | null>;
@@ -157,17 +152,6 @@ export function useQuery<TData = unknown>(
   let hasPlaceholder = false;
   let placeholderData: TData | undefined;
   let previousData: TData | undefined;
-  let hydrated = false;
-  let pendingSeed: (() => void) | null = null;
-
-  // Cached data must not be painted before hydration finishes, or the client
-  // DOM no longer matches what the server rendered.
-  onMount(() => {
-    hydrated = true;
-    const seed = pendingSeed;
-    pendingSeed = null;
-    seed?.();
-  });
 
   const cleanup = () => {
     if (!currentEntry) return;
@@ -241,27 +225,14 @@ export function useQuery<TData = unknown>(
     };
 
     if (!hadCachedData && options.initialData) {
-      const initialData = options.initialData();
-      if (isThenable(initialData)) {
-        void initialData
-          .then((value) => {
-            if (entry !== currentEntry || entry.hasData || value === undefined) return;
-            queryClient.setQueryData(queryKey, value);
-          })
-          .catch(() => undefined);
-      } else if (initialData !== undefined) {
-        const seed = () => {
-          if (entry !== currentEntry || entry.hasData) return;
-          // A synchronous cache hit paints immediately and still refreshes.
-          entry.data = initialData;
-          entry.hasData = true;
-          entry.error = null;
-          entry.updatedAt = 0;
-          currentObserver?.();
-        };
-        if (hydrated) seed();
-        else pendingSeed = seed;
-      }
+      void options
+        .initialData()
+        .then((initialData) => {
+          if (entry !== currentEntry || entry.hasData || initialData === undefined)
+            return;
+          queryClient.setQueryData(queryKey, initialData);
+        })
+        .catch(() => undefined);
     }
 
     entry.observers.add(currentObserver);
