@@ -1,22 +1,14 @@
 import { diffWords } from "diff";
-import {
-  type Accessor,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  untrack,
-} from "solid-js";
+import { type Accessor, createEffect, createSignal, on, untrack } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import {
   type AIChatMessage,
   api,
   type ChatDocumentRef,
   type ChatMessageRow,
-  isUploadAborted,
 } from "#api/client.ts";
 import type { AIChatMessagesHandle } from "#components/AIChatMessages.tsx";
-import type { MessageInputHandle } from "#components/MessageInput.tsx";
+import type { ChatComposerHandle } from "#components/ChatComposer.tsx";
 import {
   type ChatAttachment,
   type ImageChatAttachment,
@@ -24,26 +16,12 @@ import {
 } from "#composeables/useAIChat.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSync } from "#composeables/useSync.ts";
-import { useUploads } from "#composeables/useUploads.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import {
-  readStored,
-  removeStored,
-  storedText,
-  writeStored,
-} from "#utils/clientStorage.ts";
 import { formatFileSize } from "#utils/utils.ts";
 
 const PAGE_SIZE = 200;
 
 type UploadedAttachment = ChatAttachment & { url: string };
-
-const VISION_IMAGE_MEDIA_TYPES = new Set<ImageChatAttachment["mediaType"]>([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
 
 function buildAttachmentContext(attachments: UploadedAttachment[]): string {
   if (attachments.length === 0) return "";
@@ -370,7 +348,7 @@ function attachmentsOnlyText(count: number): string {
 }
 
 function chatDraftKey(spaceId: string | null, sessionId: string | null): string | null {
-  return spaceId && sessionId ? `chat-draft:${spaceId}:${sessionId}` : null;
+  return spaceId && sessionId ? `chat:${spaceId}:${sessionId}` : null;
 }
 
 export function useChatSession(options: {
@@ -380,37 +358,45 @@ export function useChatSession(options: {
   currentUserId: Accessor<string | null>;
 }) {
   const { currentSpaceId } = useSpace();
-  const { uploadFiles } = useUploads();
   const [messages, setMessages] = createStore<AIChatMessage[]>([]);
   const [hasMore, setHasMore] = createSignal(false);
   const [isGenerating, setIsGenerating] = createSignal(false);
-  const [messageInput, setMessageInputValue] = createSignal("");
-  function setMessageInput(value: string) {
-    setMessageInputValue(value);
-    const key = chatDraftKey(currentSpaceId(), options.sessionId());
-    if (!key) return;
-    if (value) writeStored(key, value, storedText);
-    else removeStored(key);
-  }
+  const [isLoading, setIsLoading] = createSignal(false);
+  const [loadError, setLoadError] = createSignal<string | null>(null);
+  let loadToken = 0;
   const [messagesRef, setMessagesRef] = createSignal<AIChatMessagesHandle | null>(null);
-  const [messageInputEl, setMessageInputEl] = createSignal<MessageInputHandle | null>(
-    null,
-  );
-  const [uploadingIn, setUploadingIn] = createSignal<string | null>(null);
-  const isUploadingFiles = () => uploadingIn() === options.sessionId();
-  const [uploadError, setUploadError] = createSignal("");
+  const [composerEl, setComposerEl] = createSignal<ChatComposerHandle | null>(null);
+  const draftKey = () => chatDraftKey(currentSpaceId(), options.sessionId());
 
   const queued = () => options.queued() ?? [];
 
-  async function load(unlessStreaming = false) {
+  async function performLoad(unlessStreaming = false) {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
     if (!spaceId || !sessionId) return;
-    const page = await api.chatSessions.messages(spaceId, sessionId, {
-      limit: PAGE_SIZE,
-    });
+    const token = ++loadToken;
+    setIsLoading(true);
+    setLoadError(null);
+    let page: Awaited<ReturnType<typeof api.chatSessions.messages>>;
+    try {
+      page = await api.chatSessions.messages(spaceId, sessionId, {
+        limit: PAGE_SIZE,
+      });
+    } catch (error) {
+      if (token === loadToken) {
+        setIsLoading(false);
+        setLoadError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not load messages.",
+        );
+      }
+      throw error;
+    }
+    if (token === loadToken) setIsLoading(false);
     if (options.sessionId() !== sessionId) return;
     if (unlessStreaming && isGenerating()) return;
+    setLoadError(null);
     const screens = [
       ...new Map(
         messages.flatMap((message) =>
@@ -421,10 +407,82 @@ export function useChatSession(options: {
       ).values(),
     ];
     const loaded = rowsToMessages(page.messages);
-    if (screens.length) setMessages([...loaded, ...screens]);
-    else setMessages(reconcile(loaded));
+    const firstLoadedSeq = page.messages.length
+      ? Math.min(...page.messages.map((row) => row.seq))
+      : undefined;
+    const older =
+      firstLoadedSeq === undefined
+        ? []
+        : messages.filter(
+            (message) => message.seq !== undefined && message.seq < firstLoadedSeq,
+          );
+    // Optimistic/streaming messages have no seq yet. Keep the ones the server
+    // has not returned, and drop the copies it has already persisted so the
+    // finished turn is not rendered twice. Only match rows newer than the last
+    // message that was already synced, so identical older messages cannot
+    // consume a fresh pending one.
+    const firstPendingIndex = messages.findIndex(
+      (message) => message.seq === undefined && message.role !== "screen",
+    );
+    let pendingBoundary = -1;
+    if (firstPendingIndex > 0) {
+      for (const message of messages.slice(0, firstPendingIndex)) {
+        if (message.seq !== undefined && message.seq > pendingBoundary) {
+          pendingBoundary = message.seq;
+        }
+      }
+    }
+    const pendingCounts = new Map<string, number>();
+    if (firstPendingIndex !== -1) {
+      for (const message of loaded) {
+        if (message.seq === undefined || message.seq <= pendingBoundary) continue;
+        const key = `${message.role}\u0000${message.content}`;
+        pendingCounts.set(key, (pendingCounts.get(key) ?? 0) + 1);
+      }
+    }
+    // Screens are stream-only and re-added below, deduplicated per session.
+    const pending = messages.filter((message) => {
+      if (message.seq !== undefined || message.role === "screen") return false;
+      const key = `${message.role}\u0000${message.content}`;
+      const remaining = pendingCounts.get(key) ?? 0;
+      if (remaining === 0) return true;
+      pendingCounts.set(key, remaining - 1);
+      return false;
+    });
+    if (screens.length || older.length || pending.length) {
+      setMessages([...older, ...loaded, ...pending, ...screens]);
+    } else {
+      setMessages(reconcile(loaded));
+    }
     setHasMore(page.hasMore);
     messagesRef()?.scrollToBottomIfFollowing();
+  }
+
+  let activeLoad: Promise<void> | null = null;
+  let activeLoadSession: string | null = null;
+  let reloadAfterLoad = false;
+  let reloadUnlessStreaming = true;
+
+  function load(unlessStreaming = false): Promise<void> {
+    const sessionId = options.sessionId();
+    if (activeLoad && activeLoadSession === sessionId) {
+      reloadAfterLoad = true;
+      reloadUnlessStreaming &&= unlessStreaming;
+      return activeLoad;
+    }
+    const run = performLoad(unlessStreaming);
+    activeLoad = run;
+    activeLoadSession = sessionId;
+    return run.finally(() => {
+      if (activeLoad !== run) return;
+      activeLoad = null;
+      activeLoadSession = null;
+      if (!reloadAfterLoad) return;
+      reloadAfterLoad = false;
+      const nextUnlessStreaming = reloadUnlessStreaming;
+      reloadUnlessStreaming = true;
+      void load(nextUnlessStreaming).catch(() => undefined);
+    });
   }
 
   async function loadOlder() {
@@ -477,75 +535,43 @@ export function useChatSession(options: {
       discardQueued();
       setMessages([]);
       setHasMore(false);
-      const draftKey = chatDraftKey(currentSpaceId(), sessionId);
-      setMessageInputValue(draftKey ? (readStored(draftKey, storedText) ?? "") : "");
-      setUploadError("");
+      setLoadError(null);
+      setIsLoading(Boolean(sessionId));
       if (!sessionId) return;
       const running = untrack(options.running);
-      void (running ? follow() : load()).then(() => messagesRef()?.scrollToBottom());
+      void (running ? follow() : load())
+        .then(() => messagesRef()?.scrollToBottom())
+        .catch(() => undefined);
     }),
   );
 
+  let lastRunning = untrack(() => options.running());
+
   createEffect(
-    on(
-      options.running,
-      (running) => {
-        if (isGenerating()) return;
-        void (running ? follow() : load());
-      },
-      { defer: true },
-    ),
+    on(options.running, (running) => {
+      if (running === lastRunning) return;
+      lastRunning = running;
+      if (isGenerating()) return;
+      void (running ? follow() : load()).catch(() => undefined);
+    }),
   );
 
   useSync(currentSpaceId, [realtimeTopics.chat], () => {
-    if (!isGenerating() && options.sessionId()) void load(true);
+    if (!isGenerating() && options.sessionId()) {
+      void load(true).catch(() => undefined);
+    }
   });
 
-  const canSend = createMemo(() => !isUploadingFiles());
-
-  async function sendMessage() {
-    if (!canSend()) return;
+  async function sendMessage(
+    payload: { markdown?: string; attachments?: UploadedAttachment[] } = {},
+  ) {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
     if (!spaceId || !sessionId) return;
 
-    const message = messageInput().trim();
-    const attachmentsToUpload = [...(messageInputEl()?.pendingAttachments() ?? [])];
-    setUploadError("");
-
-    let uploadedAttachments: UploadedAttachment[] = [];
-    if (attachmentsToUpload.length > 0) {
-      setUploadingIn(sessionId);
-      try {
-        const results = await uploadFiles(
-          attachmentsToUpload.map((attachment) => attachment.file),
-          { spaceId, errorToast: false },
-        );
-        if (options.sessionId() !== sessionId) return;
-        uploadedAttachments = results.map((result, index) => {
-          const attachment = attachmentsToUpload[index];
-          return {
-            key: result.key as string,
-            url: result.url as string,
-            name: attachment.name,
-            type: attachment.type,
-            size: attachment.size,
-            isImage: VISION_IMAGE_MEDIA_TYPES.has(
-              attachment.type as ImageChatAttachment["mediaType"],
-            ),
-          };
-        });
-      } catch (error) {
-        if (!isUploadAborted(error) && options.sessionId() === sessionId) {
-          setUploadError(
-            error instanceof Error ? error.message : "Failed to upload attachments",
-          );
-        }
-        return;
-      } finally {
-        if (uploadingIn() === sessionId) setUploadingIn(null);
-      }
-    }
+    const message = (payload.markdown ?? "").trim();
+    const uploadedAttachments = payload.attachments ?? [];
+    if (!message && uploadedAttachments.length === 0) return;
 
     const userDisplayText = message || attachmentsOnlyText(uploadedAttachments.length);
     const additionalContext = [
@@ -575,8 +601,6 @@ export function useChatSession(options: {
         attachments: uploadedAttachments,
       });
     }
-    setMessageInput("");
-    messageInputEl()?.clearAttachments();
     messagesRef()?.scrollToBottom();
 
     await completeResponse(
@@ -625,11 +649,11 @@ export function useChatSession(options: {
     const placeholder =
       reverted.attachments.length > 0 &&
       reverted.content === attachmentsOnlyText(reverted.attachments.length);
-    setMessageInput(placeholder ? "" : reverted.content);
-    messageInputEl()?.clearAttachments();
-    messageInputEl()?.addFiles(files);
+    const composer = composerEl();
+    composer?.setContent({ markdown: placeholder ? "" : reverted.content });
+    composer?.addFiles(files);
     await load();
-    messageInputEl()?.focus();
+    composer?.focus();
   }
 
   return {
@@ -638,15 +662,14 @@ export function useChatSession(options: {
     messages,
     hasMore,
     loadOlder,
+    reload: () => load(),
     isGenerating,
-    messageInput,
-    setMessageInput,
+    isLoading,
+    loadError,
+    draftKey,
     setMessagesRef,
-    messageInputEl,
-    setMessageInputEl,
-    isUploadingFiles,
-    uploadError,
-    canSend,
+    composerEl,
+    setComposerEl,
     sendMessage,
     cancelGeneration,
     canRevert,

@@ -30,7 +30,7 @@ export function useCategories() {
     initialData: async () => {
       const spaceIdValue = spaceId();
       if (!spaceIdValue) return undefined;
-      return await api.categories.getCached(spaceIdValue);
+      return api.categories.getCached(spaceIdValue);
     },
     subscribe: (callback) => {
       const spaceIdValue = spaceId();

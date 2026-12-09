@@ -45,10 +45,11 @@ markdownRenderer.link = function ({ href, title, tokens }) {
 };
 
 export function mentionsToText(markdown: string): string {
-  return markdown.replace(
-    /(?:@\[([^\]]+)\]|\[@([^\]]+)\])\((?:mention|doc):(?:\\.|[^)\\])*(?:\)|$)/g,
-    (_, label: string | undefined, atLabel: string | undefined) => `@${label ?? atLabel}`,
-  );
+  return markdown
+    .replace(/(?:@?\[@?([^\]]+)\])\((?:mention):(?:\\.|[^)\\])*(?:\)|$)/g, " @$1")
+    .replace(/(?:@?\[@?([^\]]+)\])\((?:doc):(?:\\.|[^)\\])*(?:\)|$)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function renderMessageMarkdown(content: string): string {

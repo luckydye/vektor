@@ -206,7 +206,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     return web.html(
       "spaces",
       {
-        replicaScope: user?.id ? `user:${user.id}` : "public",
+        cacheScope: user?.id ? `user:${user.id}` : "public",
         lang,
         initialTab,
       },
@@ -509,7 +509,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         initialSpace,
         initialDocument,
         initialSidebarWidth,
-        replicaScope: user?.id ? `user:${user.id}` : "public",
+        cacheScope: user?.id ? `user:${user.id}` : "public",
         lang,
       },
       {
