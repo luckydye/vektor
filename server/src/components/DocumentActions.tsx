@@ -21,7 +21,6 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
-import { config } from "#config";
 import { propertyValueToScalar } from "#documents/properties.ts";
 import { templatePropertyKey, templatePropertyValue } from "#documents/templates.ts";
 import { type ActionOptions, Actions } from "#utils/actions.ts";
@@ -544,19 +543,6 @@ export function DocumentActions(props: Props) {
 
       <Show when={canUseDocumentEditor() && editing()}>
         <div class="flex items-center gap-2">
-          <Show when={config().TRANSCRIBE_ENABLED}>
-            <button
-              type="button"
-              class="button-outline h-9 rounded-lg!"
-              title={t("Dictate")}
-              onClick={() => {
-                if (Actions.get("format:dictation")) Actions.run("format:dictation");
-              }}
-            >
-              <Icon name="microphone" />
-              <span class="max-md:hidden">{t("Dictate")}</span>
-            </button>
-          </Show>
           {}
           <div class="relative flex">
             {}

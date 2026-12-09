@@ -8,7 +8,6 @@ import {
   TextSelection,
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { config } from "#config";
 import { indentEditor, outdentEditor } from "#editor/indent.ts";
 import { Actions } from "#utils/actions.ts";
 import {
@@ -61,7 +60,6 @@ import { TableReorder } from "./extensions/TableReorder.ts";
 import { TicketLink } from "./extensions/TicketLink.ts";
 import { TableEditing } from "./extensions/table.ts";
 import { VideoUpload } from "./extensions/VideoUpload.ts";
-import { VoiceInput } from "./extensions/VoiceInput.ts";
 
 export type EditorContext = {
   spaceId?: string;
@@ -467,8 +465,6 @@ export function documentExtensions(
     DatePicker,
     FigmaEmbed,
     mentions,
-    // Only offered when the deployment actually has a transcription engine.
-    ...(config().TRANSCRIBE_ENABLED ? [VoiceInput] : []),
   ];
 }
 

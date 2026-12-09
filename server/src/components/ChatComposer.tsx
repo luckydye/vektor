@@ -2,8 +2,11 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { SpaceMember } from "#api/ApiClient.ts";
 import { api } from "#api/client.ts";
 import type { ChatAttachment } from "#composeables/useAIChat.ts";
+import { useToast } from "#composeables/useToast.ts";
 import { type UploadResult, useUploads } from "#composeables/useUploads.ts";
+import { config } from "#config";
 import { propertyValueToText } from "#documents/properties.ts";
+import { Dictation } from "#transcribe/dictation.ts";
 import type {
   ComposerDraftInput,
   ComposerSendDetail,
@@ -134,6 +137,8 @@ interface Props {
   /** `enter` sends on Enter; `mod+enter` keeps Enter for newlines. */
   submitKey?: "enter" | "mod+enter";
   allowAttachments?: boolean;
+  /** Show the dictation button; only does anything when the deployment has a transcriber. */
+  dictation?: boolean;
   /** Hide this document from the @ menu (comments on it). */
   excludeDocumentId?: string;
   onSubmit: (payload: ComposerPayload) => void;
@@ -179,6 +184,7 @@ export function ChatComposer(props: Props) {
   onMount(() => {
     let disposed = false;
     let composer: HearthComposer | null = null;
+    let dictation: Dictation | null = null;
     const pointer = window.matchMedia("(pointer: coarse)");
     const syncSubmitKey = () => {
       if (composer) composer.submitOnEnter = !pointer.matches;
@@ -229,6 +235,16 @@ export function ChatComposer(props: Props) {
       });
       element.addEventListener("composer-stop", () => props.onStop?.());
 
+      dictation = new Dictation({
+        onState: (state) => {
+          element.dictationState = state;
+        },
+        onTranscript: (text) => element.insertText(text),
+        onError: (message) => useToast().error(message),
+        onEmpty: () => useToast().show("Nothing was recognised", "info"),
+      });
+      element.addEventListener("composer-dictate", () => void dictation?.toggle());
+
       host?.append(element);
       setElement(element);
       props.ref?.(handle);
@@ -236,6 +252,7 @@ export function ChatComposer(props: Props) {
 
     onCleanup(() => {
       disposed = true;
+      dictation?.cancel();
       pointer.removeEventListener("change", syncSubmitKey);
     });
   });
@@ -247,6 +264,7 @@ export function ChatComposer(props: Props) {
     composer.mode = props.mode ?? "channel";
     composer.submitKey = props.submitKey ?? "enter";
     composer.allowAttachments = props.allowAttachments ?? true;
+    composer.allowDictation = Boolean(props.dictation) && Boolean(config().TRANSCRIBE_ENABLED);
   });
 
   createEffect(() => {

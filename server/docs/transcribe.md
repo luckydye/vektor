@@ -1,11 +1,9 @@
 # Voice input
 
-Dictation for the document editor: `Mod`+`Shift`+`Space` starts recording,
-the same shortcut (or `Enter`) stops and inserts the transcript, `Escape`
-discards the take. The text arrives as one transaction, so a single undo
-removes it. While editing, the document header has a **Dictate** button for the
-same action (mobile shells have no keyboard shortcut), and the action is in the
-command palette and the editor status bar as `format:dictation`.
+Dictation for the message composer: when the deployment offers a transcriber,
+the composer footer shows a microphone button. Clicking it starts recording,
+clicking it again stops the take and inserts the transcript at the caret, and
+the status line shows the recording state with a running timer.
 
 Recording happens in the browser. Inference runs either in the tab (tstt
 compiled to WebAssembly, when the deployment offers a model) or on the server
@@ -21,9 +19,9 @@ the desktop and mobile shells keep one code path through their webviews.
 | `src/transcribe/on-device.ts` | Loads the local model in a worker, prepares audio, falls back to the server |
 | `src/transcribe/tstt.worker.ts` | Worker: streams the model into wasm, decodes one clip at a time |
 | `src/transcribe/vendor/tstt-wasm.js` | Upstream tstt wasm binding (MIT, verbatim) |
-| `src/editor/extensions/VoiceInput.ts` | Tiptap extension, shortcut, status pill, single-transaction insert |
-| `src/editor/formattingActions.ts` | `format:dictation` action: header button, palette, status bar |
-| `src/components/DocumentActions.tsx` | **Dictate** button while editing |
+| `src/transcribe/dictation.ts` | State machine: start/stop a take, transcribe, hand over the text |
+| `src/components/ChatComposer.tsx` | Wires the controller to the composer's mic button and toast errors |
+| `src/components/composer/hearth-composer.js` | Mic button, recording state in the status line, caret insert |
 | `src/api/routes/transcribe.ts` | `POST /api/v1/transcribe` |
 | `src/api/routes/transcribe/on-device*.ts` | Model description and asset delivery |
 | `src/transcribe/local.ts` | Warm Parakeet worker, request queue, idle unload |
@@ -42,9 +40,8 @@ VEKTOR_TRANSCRIBE_MAX_SECONDS=300
 
 Build the worker and fetch the model as described in
 `native/transcribe/README.md`. Without a configured engine (server binary or
-on-device model) the extension is not registered, the button never appears and
-the route answers `503` — so a plain `docker compose up` keeps working
-unchanged.
+on-device model) the button never appears on the composer and the route
+answers `503` — so a plain `docker compose up` keeps working unchanged.
 Measured on a 4 vCPU VM without a GPU (`bench/transcribe.ts`):
 
 | audio | first call (model load) | warm | RTF |
@@ -141,7 +138,7 @@ the checkpoint was not trained with any.
 ## On device
 
 tstt also compiles to WebAssembly. When `VEKTOR_TRANSCRIBE_TSTT_WASM` and
-`VEKTOR_TRANSCRIBE_TSTT_MODEL` are set, the editor downloads the engine
+`VEKTOR_TRANSCRIBE_TSTT_MODEL` are set, the composer downloads the engine
 (130 KB) and the model once, caches them, and transcribes in a Web Worker: the
 audio never leaves the tab. `VEKTOR_TRANSCRIBE_TSTT_LANGUAGE` (default `en`)
 tells the client which language the model covers.
@@ -160,11 +157,11 @@ VEKTOR_TRANSCRIBE_TSTT_LANGUAGE=de
 - `GET /api/v1/transcribe/on-device` describes the model;
   `/on-device/wasm` and `/on-device/model` serve the files with an immutable,
   versioned cache key. Both need a signed-in user.
-- The editor starts the download when recording starts, so the network time
+- The composer starts the download when recording starts, so the network time
   overlaps the take. A 124 MB model is ~1 s on localhost and is cached by the
   browser afterwards.
-- The local path is only used when the browser language (or the editor's
-  `language` option) matches the model's primary subtag. Otherwise — and on
+- The local path is only used when the browser language (or the dictation
+  controller's `language` option) matches the model's primary subtag. Otherwise — and on
   any wasm, worker or model error — the take goes to `POST
   /api/v1/transcribe` as before. German browsers with an English model, and
   vice versa, keep working through the server.

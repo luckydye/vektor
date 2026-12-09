@@ -27,6 +27,10 @@ and `part`s so a host app can theme it without forking it.
   newlines and sends on `Ctrl/⌘+Enter` (for comment boxes).
 - `allow-attachments="false"` hides the attach button, the tray and drop/paste
   handling for composers that cannot upload (comments).
+- `allow-dictation` shows a microphone button that emits `composer-dictate`
+  instead of recording itself. The host owns the microphone: set `dictationState`
+  to `starting`, `recording` or `transcribing` to paint the button and the
+  status line, and call `insertText()` with the transcript.
 
 ## Use it
 
@@ -172,6 +176,7 @@ inline file references become real editor content.
 | `persist-key` | Enables per-session draft persistence. |
 | `max-file-size` | Maximum attachment size in bytes (default `10485760`). |
 | `accept` | `accept` attribute for the hidden file input. |
+| `allow-dictation` | Shows the microphone button (off by default). |
 
 ### Properties
 
@@ -194,6 +199,8 @@ inline file references become real editor content.
 | `attachmentList` | Read-only copies of the current attachments. |
 | `queuedMessages` | Read-only copies of the queued payloads. |
 | `canSend` | True when there is sendable text or a completed file and no upload is running. |
+| `allowDictation` | Boolean mirror of the `allow-dictation` attribute. |
+| `dictationState` | `idle`, `starting`, `recording` or `transcribing`; drives the mic button and status line. |
 
 ### Methods
 
@@ -207,6 +214,7 @@ inline file references become real editor content.
 | `clearQueue()` | Drop every queued message. |
 | `flushQueue()` | Send the next queued message immediately. |
 | `addFiles(files)` | Add files as if they were dropped or pasted. |
+| `insertText(text)` | Insert plain text at the caret (or the end) and refresh the draft. |
 | `setContent(content, { focus })` | Replace text and attachments from `{ markdown, html, attachments }`. |
 | `restoreDraft(draft, { focus })` | Restore a draft/message snapshot and persist it. |
 
@@ -225,6 +233,7 @@ All events bubble and are composed.
 | `composer-queue-change` | `{ queue: [{ id, preview, attachmentCount }] }` |
 | `composer-draft-change` | `{ key, hasDraft }` |
 | `composer-attachment-error` | `{ name, message }` |
+| `composer-dictate` | `{}` — the mic button was clicked; the host toggles recording. |
 
 ## Theming
 

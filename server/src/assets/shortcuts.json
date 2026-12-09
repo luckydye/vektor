@@ -12,7 +12,6 @@
   "mod-shift-s": "format:strikethrough",
   "mod-comma": "format:subscript",
   "mod-period": "format:superscript",
-  "mod-shift-space": "format:dictation",
 
   "mod-alt-digit0": "format:heading:paragraph",
   "mod-alt-digit1": "format:heading:1",

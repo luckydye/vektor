@@ -245,6 +245,7 @@ export function ChatConversation(props: Props) {
           persistKey={chat().draftKey() ?? undefined}
           spaceId={chat().currentSpaceId() ?? undefined}
           mode={props.bot ? "bot" : "channel"}
+          dictation
           onSubmit={(payload) => void chat().sendMessage(payload)}
           onStop={chat().cancelGeneration}
         />
