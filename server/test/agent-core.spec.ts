@@ -643,6 +643,139 @@ describe("agent model loop", () => {
     expect(String(requests[0]?.init?.body)).toBe("report body");
   });
 
+  it("reads an uploaded file into the workspace through the read_file tool", async () => {
+    const originalFetch = globalThis.fetch;
+    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    globalThis.fetch = async (input, init) => {
+      requests.push({ url: String(input), init });
+      return new Response("<html><body>resume body</body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      });
+    };
+    const bash = createAgentShell(
+      {
+        current: {
+          apiUrl: "http://vektor.test",
+          spaceId: "space",
+          jobToken: "token",
+        },
+      },
+      platform.fetch,
+    );
+    const responses: Array<{ message: ChatMessage; finishReason: string }> = [
+      {
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "read-file-1",
+              type: "function",
+              function: {
+                name: "read_file",
+                arguments: JSON.stringify({ path: "44/44c9cc9f8c3f.html" }),
+              },
+            },
+          ],
+        },
+        finishReason: "tool_calls",
+      },
+      {
+        message: { role: "assistant", content: "Done." },
+        finishReason: "stop",
+      },
+    ];
+    const toolResults: Array<{ content: string; isError: boolean }> = [];
+
+    try {
+      await runAgentPrompt({
+        fetch: platform.fetch,
+        messages: [{ role: "user", content: "Review the uploaded resume" }],
+        apiUrl: "http://vektor.test",
+        spaceId: "space",
+        jobToken: "token",
+        provider,
+        bash,
+        modelCaller: async (options) => {
+          const response = responses.shift();
+          if (!response) throw new Error("No mock model response remaining");
+          if (response.message.content) {
+            await options.onText?.(response.message.content);
+          }
+          return response;
+        },
+        onEvent: (event) => {
+          if (event.type === "tool_result") toolResults.push(event);
+        },
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(toolResults[0]?.isError).toBe(false);
+    const result = JSON.parse(toolResults[0]?.content ?? "{}") as {
+      path: string;
+      savedTo: string;
+      mimeType: string;
+      size: number;
+      preview: string;
+    };
+    expect(result.path).toBe("44/44c9cc9f8c3f.html");
+    expect(result.savedTo.endsWith("uploads/44/44c9cc9f8c3f.html")).toBe(true);
+    expect(result.mimeType).toBe("text/html");
+    expect(result.size).toBe(37);
+    expect(result.preview).toContain("resume body");
+    expect(requests).toHaveLength(1);
+    const requested = new URL(String(requests[0]?.url));
+    expect(requested.pathname).toBe(
+      "/api/v1/spaces/space/uploads/44/44c9cc9f8c3f.html",
+    );
+    expect(new Headers(requests[0]?.init?.headers).get("X-Job-Token")).toBe("token");
+
+    const stored = await bash.fs.readFileBuffer(
+      bash.fs.resolvePath(bash.getCwd(), "uploads/44/44c9cc9f8c3f.html"),
+    );
+    expect(new TextDecoder().decode(stored)).toContain("resume body");
+  });
+
+  it("returns upload bytes as base64 when read_file has no workspace", async () => {
+    const originalFetch = globalThis.fetch;
+    let requestUrl = "";
+    globalThis.fetch = async (input) => {
+      requestUrl = String(input);
+      return new Response("file body", {
+        status: 200,
+        headers: { "Content-Type": "text/plain" },
+      });
+    };
+
+    let result: unknown;
+    try {
+      result = await callTool(
+        {
+          apiUrl: "http://vektor.test",
+          spaceId: "space",
+          jobToken: "token",
+        },
+        "read_file",
+        { path: "44/44c9cc9f8c3f.txt" },
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(result).toEqual({
+      path: "44/44c9cc9f8c3f.txt",
+      mimeType: "text/plain",
+      size: 9,
+      base64: Buffer.from("file body").toString("base64"),
+    });
+    expect(requestUrl).toBe(
+      "http://vektor.test/api/v1/spaces/space/uploads/44/44c9cc9f8c3f.txt",
+    );
+  });
+
   it("keeps extension installation available through the shell command", async () => {
     const originalFetch = globalThis.fetch;
     const requests: Array<{ url: string; init?: RequestInit }> = [];

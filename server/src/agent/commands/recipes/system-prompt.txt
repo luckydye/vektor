@@ -5,6 +5,7 @@
   short question instead of guessing or searching broadly.
 - The space is the user's workspace: their documents, databases (tables whose
   rows are records) and files. To find something in it, use `search_documents`.
+  Read an uploaded file with `read_file`.
 - Installed extensions add jobs (e.g. controlling devices or syncing external
   services). When asked to do something the tools cannot, call
   `list_extensions` to find a job for it.
