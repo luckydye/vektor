@@ -7,9 +7,12 @@ import {
   readDecisionModel,
   scoreCandidates,
 } from "#agent/decision.ts";
+import type { ChatImage } from "#api/provider/types.ts";
 import { CANVAS_OPERATION_SCHEMA } from "#canvas/agent/schema.ts";
 import type { ChatSessionSummary, StoredChatMessage } from "#db/space/chatSessions.ts";
 import type { JobDefinition } from "#extensions/manifest.ts";
+import { mimeTypeForExtension } from "#files/fileTypes.ts";
+import { isSafeUploadPath, uploadKeyFromUrl } from "#files/uploads.ts";
 import { readJobTokenClaims } from "#jobs/jobToken.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 
@@ -25,7 +28,7 @@ type McpTool = {
 
 type ToolImage = {
   kind: "image";
-  mediaType: "image/png";
+  mediaType: ChatImage["mediaType"];
   data: string;
   key: string;
   description: string;
@@ -37,6 +40,32 @@ export function isToolImage(value: unknown): value is ToolImage {
     value !== null &&
     (value as { kind?: unknown }).kind === "image"
   );
+}
+
+export interface ToolWorkspace {
+  /** Write bytes under a workspace-relative path; returns the path to reference. */
+  writeFile(path: string, bytes: Buffer): Promise<string>;
+}
+
+export function toolWorkspace(
+  fs: {
+    resolvePath(base: string, path: string): string;
+    mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
+    writeFile(path: string, content: Uint8Array): Promise<void>;
+  },
+  getCwd: () => string,
+): ToolWorkspace {
+  return {
+    writeFile: async (path, bytes) => {
+      const target = fs.resolvePath(getCwd(), path);
+      const directory = target.slice(0, target.lastIndexOf("/"));
+      if (directory) {
+        await fs.mkdir(directory, { recursive: true });
+      }
+      await fs.writeFile(target, bytes);
+      return target;
+    },
+  };
 }
 
 export type AgentSpace = { id: string; name: string; jobToken: string };
@@ -234,6 +263,16 @@ export async function listTools(config: VektorMcpConfig): Promise<McpTool[]> {
 }
 
 const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
+const MAX_READ_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_READ_IMAGE_BYTES = 20 * 1024 * 1024;
+const READ_FILE_PREVIEW_CHARS = 1500;
+const VIEWABLE_IMAGE_MEDIA_TYPES: Record<string, ChatImage["mediaType"]> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+};
 
 async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
   return [
@@ -245,7 +284,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
         '({"key":"_type","value":"database"}), a last-update range ({"key":"_date","value":"week"}) or any ' +
         "property. parentId alone lists a document's children, such as a database's rows. " +
         "Date ranges over properties (e.g. a database's date column) go in filters, not in q. " +
-        'Results can include uploaded files (type "file", id is the file path, fileUrl set), which read_document cannot open.',
+        'Results can include uploaded files (type "file", id is the file path, fileUrl set); read them with read_file.',
       inputSchema: {
         type: "object",
         properties: {
@@ -318,6 +357,24 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
           },
         },
         required: ["documentId"],
+      },
+    },
+    {
+      name: "read_file",
+      description:
+        "Read an uploaded file by path — the id of a type \"file\" search_documents result (its fileUrl works " +
+        "too). Saves the bytes into the workspace at uploads/<path> and returns size, MIME type and a short " +
+        "text preview; process the file with bash or javascript (grep, unzip, html-to-markdown, …). Images " +
+        "return an image result instead. Without a workspace the bytes are returned as base64.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: 'Upload path or fileUrl, e.g. "44/44c9….html".',
+          },
+        },
+        required: ["path"],
       },
     },
     {
@@ -1302,6 +1359,7 @@ export async function callTool(
   baseConfig: VektorMcpConfig,
   name: string,
   rawArgs: unknown,
+  workspace?: ToolWorkspace,
 ) {
   const { space: spaceId, ...args } = assertObject(rawArgs ?? {}, "tool arguments");
   const config = spaceId === undefined ? baseConfig : spaceConfig(baseConfig, spaceId);
@@ -1349,6 +1407,71 @@ export async function callTool(
             columns: await databaseColumns(config, response.document),
           }
         : visible;
+    }
+    case "read_file": {
+      const raw = expectString(args, "path");
+      const path =
+        uploadKeyFromUrl(config.spaceId, raw) ?? (isSafeUploadPath(raw) ? raw : null);
+      if (!path) {
+        throw new Error(
+          `Invalid upload path "${raw}" — pass the id of a search_documents file result`,
+        );
+      }
+      const extension = path.split(".").pop()?.toLowerCase() ?? "";
+      const response = await apiResponse(
+        config,
+        `/api/v1/spaces/${config.spaceId}/uploads/${path}`,
+        { headers: { Accept: "*/*" } },
+      );
+      const bytes = Buffer.from(await response.arrayBuffer());
+
+      const mediaType = VIEWABLE_IMAGE_MEDIA_TYPES[extension];
+      if (mediaType) {
+        if (bytes.length > MAX_READ_IMAGE_BYTES) {
+          throw new Error(
+            `"${path}" is too large to view (${bytes.length} bytes, limit ${MAX_READ_IMAGE_BYTES})`,
+          );
+        }
+        return {
+          kind: "image",
+          mediaType,
+          data: bytes.toString("base64"),
+          key: path,
+          description: `Image ${path}.`,
+        } satisfies ToolImage;
+      }
+
+      if (bytes.length > MAX_READ_FILE_BYTES) {
+        return {
+          path,
+          mimeType: mimeTypeForExtension(extension),
+          size: bytes.length,
+          note: "File exceeds 25 MB and was not saved to the workspace.",
+        };
+      }
+
+      if (!workspace) {
+        return {
+          path,
+          mimeType: mimeTypeForExtension(extension),
+          size: bytes.length,
+          base64: bytes.toString("base64"),
+        };
+      }
+
+      const savedTo = await workspace.writeFile(`uploads/${path}`, bytes);
+      const text = new TextDecoder().decode(bytes);
+      const preview =
+        !text.includes("\0") && text.trim()
+          ? text.slice(0, READ_FILE_PREVIEW_CHARS)
+          : undefined;
+      return {
+        path,
+        savedTo,
+        mimeType: mimeTypeForExtension(extension),
+        size: bytes.length,
+        ...(preview !== undefined ? { preview } : {}),
+      };
     }
     case "read_canvas":
       return await apiRequest(

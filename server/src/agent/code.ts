@@ -8,6 +8,8 @@ import type { SafeFetch } from "#utils/ssrf.ts";
 import {
   callTool as callVektorTool,
   isToolImage,
+  toolWorkspace,
+  type ToolWorkspace,
   type VektorMcpConfig,
 } from "./tools.ts";
 
@@ -197,6 +199,7 @@ export class CodeVm {
   readonly #bash: Bash;
   readonly #config: { current: VektorMcpConfig };
   readonly #safeFetch: SafeFetch;
+  readonly #workspace: ToolWorkspace;
   readonly #capabilities: CapabilityTable;
 
   #native: NativeExecAddon | null = null;
@@ -214,6 +217,7 @@ export class CodeVm {
     this.#bash = options.bash;
     this.#config = options.config;
     this.#safeFetch = options.fetch;
+    this.#workspace = toolWorkspace(this.#bash.fs, () => this.#bash.getCwd());
 
     this.#capabilities = {
       vektor: (async (name: unknown, args: unknown) => {
@@ -221,6 +225,7 @@ export class CodeVm {
           this.#config.current,
           String(name),
           args ?? {},
+          this.#workspace,
         );
         if (isToolImage(result)) {
           return { kind: result.kind, key: result.key, description: result.description };

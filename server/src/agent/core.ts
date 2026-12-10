@@ -4,6 +4,7 @@ import {
   callTool as callVektorTool,
   isToolImage,
   listTools as listVektorTools,
+  toolWorkspace,
   uploadFile,
   type VektorMcpConfig,
 } from "#agent/tools.ts";
@@ -465,6 +466,7 @@ export async function runAgentPrompt(options: {
       userId: options.userId,
       host,
     });
+  const workspace = toolWorkspace(bash.fs, () => bash.getCwd());
   const codeVm =
     options.codeVm ?? new CodeVm({ bash, config: { current: mcpConfig }, fetch });
   const agentMessages: ChatMessage[] = [
@@ -597,7 +599,7 @@ export async function runAgentPrompt(options: {
               contentType: "image/png",
             });
           } else if (vektorToolNames.has(toolCall.function.name)) {
-            result = await callVektorTool(mcpConfig, toolCall.function.name, record);
+            result = await callVektorTool(mcpConfig, toolCall.function.name, record, workspace);
           } else {
             throw new Error(
               `Unknown tool "${toolCall.function.name}". Use the bash tool for shell commands.`,

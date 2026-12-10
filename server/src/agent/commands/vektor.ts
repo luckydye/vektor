@@ -1,5 +1,11 @@
 import { defineCommand } from "just-bash";
-import { callTool, isToolImage, listTools, type VektorMcpConfig } from "#agent/tools.ts";
+import {
+  callTool,
+  isToolImage,
+  toolWorkspace,
+  listTools,
+  type VektorMcpConfig,
+} from "#agent/tools.ts";
 import { handleCommit } from "./commit.ts";
 import { handleExtension } from "./extension.ts";
 import { handleUpload } from "./upload.ts";
@@ -53,7 +59,12 @@ export function vektorCommand(mcpConfigRef: { current: VektorMcpConfig }) {
 
     const json = (rawArguments ?? ctx.stdin).trim() || "{}";
     try {
-      const result = await callTool(mcpConfigRef.current, name, JSON.parse(json));
+      const result = await callTool(
+        mcpConfigRef.current,
+        name,
+        JSON.parse(json),
+        toolWorkspace(ctx.fs, () => ctx.cwd),
+      );
       const printed = isToolImage(result)
         ? { description: result.description, key: result.key }
         : result;

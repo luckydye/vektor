@@ -1,7 +1,7 @@
 import { type Attribution, appPrincipal } from "#acl/apps.ts";
 import { runAgentInWorker } from "#agent/agent.ts";
-import { type AgentSpace, uploadFile } from "#agent/tools.ts";
-import type { AIProvider, ChatImage, ChatMessage } from "#api/provider/types.ts";
+import { type AgentSpace } from "#agent/tools.ts";
+import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
 import { getLocalOrigin } from "#config";
 import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
 
@@ -10,6 +10,10 @@ import { getOAuthIntegrationByExternalAccount } from "#db/space/oauthIntegration
 import { getSpaceSecretMetadata, getSpaceSecretValue } from "#db/space/spaceSecrets.ts";
 import { getSpace } from "#db/space/spaces.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
+import {
+  attachmentInputs,
+  type DiscordAttachment,
+} from "#integrations/discordAttachments.ts";
 import { createJobToken } from "#jobs/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -36,15 +40,6 @@ const KEY_ARGUMENTS = [
   "command",
 ];
 const MAX_FOOTER_LENGTH = 400;
-const IMAGE_MEDIA_TYPES = new Set<string>([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const MAX_IMAGE_AGE_MS = 12 * 60 * 60 * 1000;
-const DISCORD_EPOCH = 1420070400000n;
 
 interface DiscordMessage {
   id: string;
@@ -53,12 +48,7 @@ interface DiscordMessage {
   content: string;
   author: { id: string; username: string; global_name?: string | null; bot?: boolean };
   mentions: Array<{ id: string }>;
-  attachments?: Array<{
-    url: string;
-    filename: string;
-    content_type?: string;
-    size: number;
-  }>;
+  attachments?: DiscordAttachment[];
 }
 
 interface GatewayPayload {
@@ -112,36 +102,6 @@ export async function sendDiscordDirectMessage(
       allowed_mentions: { parse: [] },
     });
   }
-}
-
-function imageAttachments(message: DiscordMessage) {
-  return (message.attachments ?? []).filter(
-    (attachment) =>
-      IMAGE_MEDIA_TYPES.has(attachment.content_type ?? "") &&
-      attachment.size <= MAX_IMAGE_BYTES,
-  );
-}
-
-async function messageImages(
-  platform: Platform,
-  space: AgentSpace,
-  message: DiscordMessage,
-): Promise<Array<ChatImage & { url: string }>> {
-  const sentAt = Number((BigInt(message.id) >> 22n) + DISCORD_EPOCH);
-  if (Date.now() - sentAt > MAX_IMAGE_AGE_MS) return [];
-  return await Promise.all(
-    imageAttachments(message).map(async (attachment) => {
-      const res = await platform.fetch(attachment.url, { method: "GET" });
-      if (!res.ok) throw new Error(`Discord image download failed (${res.status})`);
-      const mediaType = attachment.content_type as ChatImage["mediaType"];
-      const data = Buffer.from(await res.arrayBuffer()).toString("base64");
-      const upload = (await uploadFile(
-        { apiUrl: getLocalOrigin(), spaceId: space.id, jobToken: space.jobToken },
-        { filename: attachment.filename, contentBase64: data, contentType: mediaType },
-      )) as { url: string };
-      return { mediaType, data, url: upload.url };
-    }),
-  );
 }
 
 function isBefore(a: string, b: string): boolean {
@@ -232,7 +192,7 @@ function connectDiscordBot(
       .replaceAll(`<@${botId}>`, "")
       .replaceAll(`<@!${botId}>`, "")
       .trim();
-    if (!text && imageAttachments(message).length === 0) return null;
+    if (!text && (message.attachments ?? []).length === 0) return null;
     return `@${message.author.username}:${text ? ` ${text}` : ""}`;
   }
 
@@ -241,13 +201,26 @@ function connectDiscordBot(
     message: DiscordMessage,
     line: string,
   ): Promise<ChatMessage> {
-    const uploaded = await messageImages(platform, space, message);
-    if (uploaded.length === 0) return { role: "user", content: line };
-    const urls = uploaded.map((image) => `- ${image.url}`).join("\n");
+    const { images, files } = await attachmentInputs(space, message, platform.fetch);
+    const lines = [
+      ...images.map(
+        (image) =>
+          `- ${image.name} (${image.mediaType}): included directly as an image input`,
+      ),
+      ...files.map(
+        (file) =>
+          `- ${file.name} (${file.contentType}, ${file.size} bytes): ${file.url}`,
+      ),
+    ];
+    if (lines.length === 0) return { role: "user", content: line };
     return {
       role: "user",
-      content: `${line}\nAttached images, uploaded to "${space.name}":\n${urls}`,
-      images: uploaded.map(({ mediaType, data }) => ({ mediaType, data })),
+      content: `${line}\nAttached files, uploaded to "${space.name}":\n${lines.join("\n")}`,
+      ...(images.length
+        ? {
+            images: images.map(({ mediaType, data }) => ({ mediaType, data })),
+          }
+        : {}),
     };
   }
 
