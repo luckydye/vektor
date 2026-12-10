@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  on,
+  Show,
+} from "solid-js";
 import type { ChatSession } from "#api/client.ts";
 import type { BotDraft } from "#composeables/useBotChannels.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
@@ -18,6 +26,7 @@ const targetValue = (node: string | null, agent: string | null) =>
   node ? `${node}\u0000${agent ?? ""}` : SERVER;
 
 export function BotEditorDialog(props: Props) {
+  const id = `bot-editor-${createUniqueId()}`;
   const [title, setTitle] = createSignal("");
   const [avatar, setAvatar] = createSignal("");
   const [rolePrompt, setRolePrompt] = createSignal("");
@@ -105,7 +114,7 @@ export function BotEditorDialog(props: Props) {
       }}
       footer={
         <DialogFooter
-          form="bot-editor-form"
+          form={`${id}-form`}
           confirmLabel={isNew() ? "Create" : "Update"}
           pendingLabel="Saving..."
           pending={pending()}
@@ -113,9 +122,9 @@ export function BotEditorDialog(props: Props) {
         />
       }
     >
-      <form id="bot-editor-form" onSubmit={handleSubmit} class="space-y-5">
+      <form id={`${id}-form`} onSubmit={handleSubmit} class="space-y-5">
         <div>
-          <label for="bot-name" class="form-label">
+          <label for={`${id}-name`} class="form-label">
             Name
           </label>
           <div class="flex gap-2">
@@ -137,7 +146,7 @@ export function BotEditorDialog(props: Props) {
               />
             </label>
             <input
-              id="bot-name"
+              id={`${id}-name`}
               type="text"
               required
               value={title()}
@@ -149,11 +158,11 @@ export function BotEditorDialog(props: Props) {
         </div>
 
         <div>
-          <label for="bot-role" class="form-label">
+          <label for={`${id}-role`} class="form-label">
             Role
           </label>
           <textarea
-            id="bot-role"
+            id={`${id}-role`}
             rows={4}
             value={rolePrompt()}
             placeholder="What the bot does and how it answers"
@@ -166,11 +175,11 @@ export function BotEditorDialog(props: Props) {
         <div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label for="bot-target" class="form-label">
+              <label for={`${id}-target`} class="form-label">
                 Runs on
               </label>
               <select
-                id="bot-target"
+                id={`${id}-target`}
                 class="form-control"
                 value={target()}
                 disabled={!isNew()}
@@ -182,11 +191,11 @@ export function BotEditorDialog(props: Props) {
               </select>
             </div>
             <div>
-              <label for="bot-access" class="form-label">
+              <label for={`${id}-access`} class="form-label">
                 Who can post
               </label>
               <select
-                id="bot-access"
+                id={`${id}-access`}
                 class="form-control"
                 value={access()}
                 disabled={!!node()}

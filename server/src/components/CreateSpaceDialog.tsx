@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, on, Show } from "solid-js";
 import { isHexColor } from "#utils/color.ts";
 import { slugify, spaceSlugRejection } from "#utils/slug.ts";
 import { Dialog } from "./Dialog.tsx";
@@ -19,6 +19,7 @@ interface Props {
 }
 
 export function CreateSpaceDialog(props: Props) {
+  const id = `create-space-${createUniqueId()}`;
   const [name, setName] = createSignal("");
   const [slug, setSlug] = createSignal("");
   const [brandColor, setBrandColor] = createSignal(DEFAULT_BRAND_COLOR);
@@ -89,7 +90,7 @@ export function CreateSpaceDialog(props: Props) {
       }}
       footer={
         <DialogFooter
-          form="create-space-form"
+          form={`${id}-form`}
           confirmLabel="Create"
           pendingLabel="Creating…"
           pending={pending()}
@@ -97,9 +98,9 @@ export function CreateSpaceDialog(props: Props) {
         />
       }
     >
-      <form id="create-space-form" onSubmit={handleSubmit} class="space-y-4">
+      <form id={`${id}-form`} onSubmit={handleSubmit} class="space-y-4">
         <div>
-          <label for="space-name" class="form-label">
+          <label for={`${id}-name`} class="form-label">
             Space Name
           </label>
           <div class="flex gap-2">
@@ -111,7 +112,7 @@ export function CreateSpaceDialog(props: Props) {
               onUpdateLogo={setLogoSvg}
             />
             <input
-              id="space-name"
+              id={`${id}-name`}
               type="text"
               required
               value={name()}
@@ -126,11 +127,11 @@ export function CreateSpaceDialog(props: Props) {
         </div>
 
         <div>
-          <label for="space-slug" class="form-label">
+          <label for={`${id}-slug`} class="form-label">
             Slug
           </label>
           <input
-            id="space-slug"
+            id={`${id}-slug`}
             type="text"
             required
             pattern="[a-z0-9-]+"
