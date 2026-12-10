@@ -14,6 +14,7 @@ tasks:
       - task: native:exec
       - task: native:embedding
       - task: native:core
+      - task: native:pdf
 
   native:image:
     desc: Build the native image addon (Rust → .node) for the host platform.
@@ -25,6 +26,20 @@ tasks:
       - src/**/*.rs
     generates:
       - ../../src/files/native/image-*.node
+    cmds:
+      - bun i
+      - bun run build
+
+  native:pdf:
+    desc: Build the native pdf addon (Rust → .node) for the host platform.
+    dir: ./server/native/pdf
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - src/**/*.rs
+    generates:
+      - ../../src/files/native/pdf-*.node
     cmds:
       - bun i
       - bun run build

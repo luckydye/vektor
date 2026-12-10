@@ -12,6 +12,7 @@ import { CANVAS_OPERATION_SCHEMA } from "#canvas/agent/schema.ts";
 import type { ChatSessionSummary, StoredChatMessage } from "#db/space/chatSessions.ts";
 import type { JobDefinition } from "#extensions/manifest.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
+import { inspectPdf, renderPdfPage } from "#files/pdf.ts";
 import { isSafeUploadPath, uploadKeyFromUrl } from "#files/uploads.ts";
 import { readJobTokenClaims } from "#jobs/jobToken.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
@@ -32,6 +33,8 @@ type ToolImage = {
   data: string;
   key: string;
   description: string;
+  /** Structured metadata returned alongside the image, for results that are more than a picture. */
+  meta?: unknown;
 };
 
 export function isToolImage(value: unknown): value is ToolImage {
@@ -365,7 +368,9 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
         "Read an uploaded file by path — the id of a type \"file\" search_documents result (its fileUrl works " +
         "too). Saves the bytes into the workspace at uploads/<path> and returns size, MIME type and a short " +
         "text preview; process the file with bash or javascript (grep, unzip, html-to-markdown, …). Images " +
-        "return an image result instead. Without a workspace the bytes are returned as base64.",
+        "return an image result instead. PDFs render their first page as an image and extract the text layer " +
+        "to uploads/<path>.md; scanned PDFs carry no text and must be read from the image. Without a workspace " +
+        "the bytes are returned as base64.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1448,6 +1453,56 @@ export async function callTool(
           size: bytes.length,
           note: "File exceeds 25 MB and was not saved to the workspace.",
         };
+      }
+
+      if (extension === "pdf") {
+        const inspection = await inspectPdf(bytes);
+        if (!inspection) {
+          throw new Error("PDF reading is unavailable — the native pdf addon is not built");
+        }
+        if (!workspace) {
+          return {
+            path,
+            mimeType: mimeTypeForExtension(extension),
+            size: bytes.length,
+            pageCount: inspection.pageCount,
+            needsOcr: inspection.needsOcr,
+            ...(inspection.markdown ? { text: inspection.markdown } : {}),
+          };
+        }
+        const savedTo = await workspace.writeFile(`uploads/${path}`, bytes);
+        const textSavedTo = inspection.markdown
+          ? await workspace.writeFile(
+              `uploads/${path}.md`,
+              Buffer.from(inspection.markdown),
+            )
+          : undefined;
+        const page = await renderPdfPage(bytes, 1, 1600);
+        if (!page) {
+          throw new Error("PDF reading is unavailable — the native pdf addon is not built");
+        }
+        const scanned = inspection.needsOcr
+          ? " Scanned document — the text layer is missing or unreliable, read the image."
+          : "";
+        return {
+          kind: "image",
+          mediaType: "image/png",
+          data: page.png.toString("base64"),
+          key: path,
+          description: `Page 1 of ${inspection.pageCount} of ${path}.${scanned}`,
+          meta: {
+            path,
+            savedTo,
+            mimeType: mimeTypeForExtension(extension),
+            size: bytes.length,
+            pageCount: inspection.pageCount,
+            needsOcr: inspection.needsOcr,
+            ...(textSavedTo ? { textSavedTo } : {}),
+            ...(inspection.markdown
+              ? { preview: inspection.markdown.slice(0, READ_FILE_PREVIEW_CHARS) }
+              : {}),
+          },
+        } satisfies ToolImage;
       }
 
       if (!workspace) {

@@ -18,7 +18,7 @@ import {
   getFileIndexEntries,
   upsertFileIndexEntry,
 } from "#db/space/files.ts";
-import { extractFileTextFromBuffer } from "#files/extractText.ts";
+import { extractFileText } from "#files/extractText.ts";
 import {
   readImageDimensions,
   readStoredImageDimensions,
@@ -150,7 +150,7 @@ export const POST: ApiRouteHandler = (context) =>
       const stored =
         size > MAX_TEXT_EXTRACTION_SIZE ? null : await storage.read(spaceId, key);
       const extractedText = stored
-        ? extractFileTextFromBuffer(stored, originalName, contentType)
+        ? await extractFileText(stored, originalName, contentType)
         : null;
 
       const dimensions = stored

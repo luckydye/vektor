@@ -619,7 +619,9 @@ export async function runAgentPrompt(options: {
             images: [{ mediaType: result.mediaType, data: result.data }],
             imageAttachments: [{ key: result.key, mediaType: result.mediaType }],
           });
-          result = `${result.description} The image follows the tool results.`;
+          const meta =
+            result.meta === undefined ? "" : ` ${JSON.stringify(result.meta)}`;
+          result = `${result.description}${meta} The image follows the tool results.`;
         }
         const content = typeof result === "string" ? result : JSON.stringify(result);
 

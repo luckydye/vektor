@@ -1,11 +1,13 @@
 import type * as NativeEmbedding from "#native/embedding/index.d.ts";
 import type * as NativeExec from "#native/exec/index.d.ts";
 import type * as NativeImage from "#native/image/generated/index.d.ts";
+import type * as NativePdf from "#native/pdf/generated/index.d.ts";
 import { appLogger } from "#observability/logger.ts";
 
 type NativeImageAddon = typeof NativeImage;
 export type NativeExecAddon = typeof NativeExec;
 type NativeEmbeddingAddon = typeof NativeEmbedding;
+type NativePdfAddon = typeof NativePdf;
 
 function valueType(value: unknown): string {
   return value === null ? "null" : typeof value;
@@ -113,4 +115,22 @@ export function getNativeImage(): Promise<NativeImageAddon | null> {
     return null;
   });
   return nativeImage;
+}
+
+const loadNativePdf = lazyAddon<NativePdfAddon>(
+  () => import("#files/native/pdf.ts"),
+  "pdf",
+  "pdfInspect",
+);
+
+let nativePdf: Promise<NativePdfAddon | null> | undefined;
+
+export function getNativePdf(): Promise<NativePdfAddon | null> {
+  nativePdf ??= loadNativePdf().catch((error: unknown) => {
+    appLogger.warn("[native] pdf addon unavailable — PDF extraction and rendering disabled", {
+      error,
+    });
+    return null;
+  });
+  return nativePdf;
 }

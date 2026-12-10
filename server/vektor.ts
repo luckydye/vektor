@@ -204,18 +204,21 @@ Env vars (override the stored config):
 }
 
 async function verifyNativeAddons(): Promise<void> {
-  const { getNativeEmbedding, getNativeImage, getNativeExec } = await import(
-    "./src/platform/bun/native.ts"
-  );
+  const { getNativeEmbedding, getNativeImage, getNativeExec, getNativePdf } =
+    await import("./src/platform/bun/native.ts");
 
   await getNativeEmbedding();
   const nativeImage = await getNativeImage();
   if (!nativeImage) {
     throw new Error("Native image runtime unavailable");
   }
+  const nativePdf = await getNativePdf();
+  if (!nativePdf) {
+    throw new Error("Native pdf runtime unavailable");
+  }
   await getNativeExec();
 
-  console.log("[native-self-test] embedding, image, and exec loaded");
+  console.log("[native-self-test] embedding, image, pdf, and exec loaded");
 }
 
 async function main(): Promise<void> {

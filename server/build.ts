@@ -200,6 +200,23 @@ if (!existsSync(coreShimPath)) {
 }
 console.log(`[native-core] embedding ${coreAddonFilename}`);
 
+const pdfAddonFilename = `pdf-${process.platform}-${process.arch}.node`;
+const pdfAddonPath = `${import.meta.dir}/src/files/native/${pdfAddonFilename}`;
+if (!existsSync(pdfAddonPath)) {
+  throw new Error(
+    `[native-pdf] addon not found at ${pdfAddonPath}\n` +
+      `Build it first:  cd native/pdf && bun run build`,
+  );
+}
+const pdfShimPath = `${import.meta.dir}/src/files/native/pdf.ts`;
+if (!existsSync(pdfShimPath)) {
+  throw new Error(
+    `[native-pdf] shim not found at ${pdfShimPath}\n` +
+      `Build it first:  cd native/pdf && bun run build`,
+  );
+}
+console.log(`[native-pdf] embedding ${pdfAddonFilename}`);
+
 const libsqlNativeAddonPath = getLibsqlNativeAddonPath();
 
 const result = await Bun.build({

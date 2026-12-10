@@ -1,5 +1,6 @@
 import { xlsxToText } from "#utils/xlsx.ts";
 import { unzipSync } from "#utils/zip.ts";
+import { inspectPdf } from "#files/pdf.ts";
 
 const TEXT_MIME_TYPES = new Set([
   "text/plain",
@@ -57,6 +58,25 @@ function extractPptxText(buffer: Buffer): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * Best-effort text extraction for an uploaded file. PDFs go through the native
+ * pdf addon (text-layer markdown; empty for scanned documents), everything
+ * else through the built-in extractors. Never throws.
+ */
+export async function extractFileText(
+  buffer: Buffer,
+  originalName: string,
+  mimeType: string | undefined,
+): Promise<string | null> {
+  const ext = extension(originalName);
+  if (ext === "pdf" || mimeType === "application/pdf") {
+    const inspection = await inspectPdf(buffer).catch(() => null);
+    if (!inspection) return null;
+    return inspection.markdown;
+  }
+  return extractFileTextFromBuffer(buffer, originalName, mimeType);
 }
 
 export function extractFileTextFromBuffer(

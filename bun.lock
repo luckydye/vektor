@@ -10,7 +10,7 @@
     },
     "server": {
       "name": "@vektorapp/server",
-      "version": "0.0.270",
+      "version": "0.0.286",
       "dependencies": {
         "@atrium-ui/elements": "4.13.0",
         "@better-auth/oauth-provider": "1.6.20",

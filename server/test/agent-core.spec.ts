@@ -15,6 +15,7 @@ import {
 import { toOpenAIResponsesInput } from "#api/provider/openaiCompatible.ts";
 import type { ChatMessage } from "#api/provider/types.ts";
 import { platform } from "./helpers/platform.ts";
+import { minimalPdf } from "./helpers/pdf.ts";
 
 const provider = {
   provider: "ollama" as const,
@@ -648,9 +649,9 @@ describe("agent model loop", () => {
     const requests: Array<{ url: string; init?: RequestInit }> = [];
     globalThis.fetch = async (input, init) => {
       requests.push({ url: String(input), init });
-      return new Response("<html><body>resume body</body></html>", {
+      return new Response("# Resume\n\nresume body", {
         status: 200,
-        headers: { "Content-Type": "text/html" },
+        headers: { "Content-Type": "text/markdown" },
       });
     };
     const bash = createAgentShell(
@@ -674,7 +675,7 @@ describe("agent model loop", () => {
               type: "function",
               function: {
                 name: "read_file",
-                arguments: JSON.stringify({ path: "44/44c9cc9f8c3f.html" }),
+                arguments: JSON.stringify({ path: "44/44c9cc9f8c3f.md" }),
               },
             },
           ],
@@ -721,20 +722,20 @@ describe("agent model loop", () => {
       size: number;
       preview: string;
     };
-    expect(result.path).toBe("44/44c9cc9f8c3f.html");
-    expect(result.savedTo.endsWith("uploads/44/44c9cc9f8c3f.html")).toBe(true);
-    expect(result.mimeType).toBe("text/html");
-    expect(result.size).toBe(37);
+    expect(result.path).toBe("44/44c9cc9f8c3f.md");
+    expect(result.savedTo.endsWith("uploads/44/44c9cc9f8c3f.md")).toBe(true);
+    expect(result.mimeType).toBe("text/markdown");
+    expect(result.size).toBe(21);
     expect(result.preview).toContain("resume body");
     expect(requests).toHaveLength(1);
     const requested = new URL(String(requests[0]?.url));
     expect(requested.pathname).toBe(
-      "/api/v1/spaces/space/uploads/44/44c9cc9f8c3f.html",
+      "/api/v1/spaces/space/uploads/44/44c9cc9f8c3f.md",
     );
     expect(new Headers(requests[0]?.init?.headers).get("X-Job-Token")).toBe("token");
 
     const stored = await bash.fs.readFileBuffer(
-      bash.fs.resolvePath(bash.getCwd(), "uploads/44/44c9cc9f8c3f.html"),
+      bash.fs.resolvePath(bash.getCwd(), "uploads/44/44c9cc9f8c3f.md"),
     );
     expect(new TextDecoder().decode(stored)).toContain("resume body");
   });
@@ -774,6 +775,101 @@ describe("agent model loop", () => {
     expect(requestUrl).toBe(
       "http://vektor.test/api/v1/spaces/space/uploads/44/44c9cc9f8c3f.txt",
     );
+  });
+
+  it("reads a PDF as an image result with extracted text in the workspace", async () => {
+    const originalFetch = globalThis.fetch;
+    const pdfBytes = minimalPdf([
+      "BT /F1 24 Tf 72 720 Td (Resume of Max) Tj ET",
+      "BT /F1 14 Tf 72 680 Td (Rust developer) Tj ET",
+    ]);
+    globalThis.fetch = async () =>
+      new Response(pdfBytes, {
+        status: 200,
+        headers: { "Content-Type": "application/pdf" },
+      });
+    const bash = createAgentShell(
+      {
+        current: {
+          apiUrl: "http://vektor.test",
+          spaceId: "space",
+          jobToken: "token",
+        },
+      },
+      platform.fetch,
+    );
+    const responses: Array<{ message: ChatMessage; finishReason: string }> = [
+      {
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "read-pdf-1",
+              type: "function",
+              function: {
+                name: "read_file",
+                arguments: JSON.stringify({ path: "44/abcd1234ef56.pdf" }),
+              },
+            },
+          ],
+        },
+        finishReason: "tool_calls",
+      },
+      {
+        message: { role: "assistant", content: "Done." },
+        finishReason: "stop",
+      },
+    ];
+    const toolResults: Array<{ content: string; isError: boolean }> = [];
+    let calls = 0;
+
+    try {
+      await runAgentPrompt({
+        fetch: platform.fetch,
+        messages: [{ role: "user", content: "Review the CV" }],
+        apiUrl: "http://vektor.test",
+        spaceId: "space",
+        jobToken: "token",
+        provider,
+        bash,
+        modelCaller: async (options) => {
+          if (calls === 1) {
+            const imageMessage = options.messages.find(
+              (message) => message.images?.length,
+            );
+            expect(imageMessage?.images?.[0]?.mediaType).toBe("image/png");
+          }
+          calls += 1;
+          const response = responses.shift();
+          if (!response) throw new Error("No mock model response remaining");
+          if (response.message.content) {
+            await options.onText?.(response.message.content);
+          }
+          return response;
+        },
+        onEvent: (event) => {
+          if (event.type === "tool_result") toolResults.push(event);
+        },
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(toolResults[0]?.isError).toBe(false);
+    expect(toolResults[0]?.content).toContain("Page 1 of 1 of 44/abcd1234ef56.pdf");
+    expect(toolResults[0]?.content).toContain('"needsOcr":false');
+    expect(toolResults[0]?.content).toContain("uploads/44/abcd1234ef56.pdf.md");
+
+    const storedPdf = await bash.fs.readFileBuffer(
+      bash.fs.resolvePath(bash.getCwd(), "uploads/44/abcd1234ef56.pdf"),
+    );
+    expect([...storedPdf.slice(0, 4)]).toEqual([...pdfBytes.slice(0, 4)]);
+    const storedMarkdown = await bash.fs.readFile(
+      bash.fs.resolvePath(bash.getCwd(), "uploads/44/abcd1234ef56.pdf.md"),
+      "utf8",
+    );
+    expect(storedMarkdown).toContain("Resume of Max");
   });
 
   it("keeps extension installation available through the shell command", async () => {

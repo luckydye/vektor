@@ -228,7 +228,12 @@ export class CodeVm {
           this.#workspace,
         );
         if (isToolImage(result)) {
-          return { kind: result.kind, key: result.key, description: result.description };
+          return {
+            kind: result.kind,
+            key: result.key,
+            description: result.description,
+            ...(result.meta === undefined ? {} : { meta: result.meta }),
+          };
         }
         return result;
       }) as never,
