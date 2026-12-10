@@ -65,6 +65,12 @@ function generateDarkColorPalette(baseColor: string): Record<string, string> {
   return palette;
 }
 
+function hexToRgba(color: string, alpha: number): string {
+  const hex = color.replace("#", "");
+  const channel = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return `rgba(${channel(0)}, ${channel(2)}, ${channel(4)}, ${alpha})`;
+}
+
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   r /= 255;
   g /= 255;
@@ -149,9 +155,9 @@ export function generatePaletteCss(baseColor: string) {
       `--color-accent-softer: ${light[10]};`,
       `--color-accent-line: ${light[200]};`,
       `--color-ink-on-accent: ${getTextColor(light[500])};`,
-      `--color-surface-hover: color-mix(in oklab, ${baseColor} 5%, transparent);`,
-      `--color-surface-selected: color-mix(in oklab, ${baseColor} 9%, transparent);`,
-      `--color-surface-active: color-mix(in oklab, ${baseColor} 14%, transparent);`,
+      `--color-surface-hover: ${hexToRgba(baseColor, 0.05)};`,
+      `--color-surface-selected: ${hexToRgba(baseColor, 0.09)};`,
+      `--color-surface-active: ${hexToRgba(baseColor, 0.14)};`,
       declare("primary", light),
     ].join("\n  "),
     dark: [
@@ -162,9 +168,9 @@ export function generatePaletteCss(baseColor: string) {
       `--color-accent-softer: ${dark[10]};`,
       `--color-accent-line: ${dark[200]};`,
       `--color-ink-on-accent: ${getTextColor(dark[500])};`,
-      `--color-surface-hover: color-mix(in oklab, ${baseColor} 9%, transparent);`,
-      `--color-surface-selected: color-mix(in oklab, ${baseColor} 16%, transparent);`,
-      `--color-surface-active: color-mix(in oklab, ${baseColor} 22%, transparent);`,
+      `--color-surface-hover: ${hexToRgba(baseColor, 0.09)};`,
+      `--color-surface-selected: ${hexToRgba(baseColor, 0.16)};`,
+      `--color-surface-active: ${hexToRgba(baseColor, 0.22)};`,
       declare("primary", dark),
     ].join("\n  "),
   };
