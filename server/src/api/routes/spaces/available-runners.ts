@@ -1,5 +1,5 @@
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
-import { Permission } from "#acl/permissions.ts";
+import { channelOfBotPrincipal, Permission } from "#acl/permissions.ts";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -8,7 +8,22 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { agentRunners, jobRunners } from "#runners/runners.ts";
+import { getChatSession } from "#db/space/chatSessions.ts";
+import type { Platform } from "#platform/platform.ts";
+import { agentRunners, jobRunners, runnerTarget } from "#runners/runners.ts";
+
+async function scopeUser(
+  platform: Platform,
+  spaceId: string,
+  auth: Awaited<ReturnType<typeof authenticateJobTokenOrSpaceRole>>,
+): Promise<string | null> {
+  if (auth.type === "user") return auth.user.id;
+  if (!auth.userId) return null;
+  const channelId = channelOfBotPrincipal(auth.userId);
+  if (!channelId) return auth.userId;
+  const channel = await getChatSession({ platform, spaceId }, channelId);
+  return channel?.createdBy ?? null;
+}
 
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
@@ -23,7 +38,7 @@ export const GET: ApiRouteHandler = (context) =>
       spaceId,
       Permission.VIEWER,
     );
-    const userId = auth.type === "user" ? auth.user.id : auth.userId;
+    const userId = await scopeUser(context.var.platform, spaceId, auth);
     if (!userId)
       throw forbiddenResponse("Runs here are a user's; this job token has none");
     const scope = { spaceId, userId };
@@ -31,11 +46,10 @@ export const GET: ApiRouteHandler = (context) =>
       const runners = await jobRunners(context.var.platform, scope);
       return jsonResponse({ runners: runners.map((runner) => runner.name) });
     }
-    const runners = await agentRunners(context.var.platform, scope);
+    const targets = (await agentRunners(context.var.platform, scope)).map(runnerTarget);
     return jsonResponse({
-      runners: runners.map((runner) => runner.name),
-      agents: Object.fromEntries(
-        runners.map((runner) => [runner.name, runner.description.agents]),
-      ),
+      runners: targets.map((target) => target.name),
+      agents: Object.fromEntries(targets.map((target) => [target.name, target.agents])),
+      targets,
     });
   }, "Failed to list runners");

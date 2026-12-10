@@ -116,6 +116,11 @@ class NodeRegistry {
         name: node.hello.name,
         description: { agents: node.hello.adapters },
         maxSessions: node.hello.maxSessions,
+        machine: {
+          os: node.hello.os,
+          workdir: node.hello.workdir,
+          shared: node.hello.shared,
+        },
         send: async (request, signal) => this.send(node.key, request, signal),
         screens: {
           open: (sessionId, viewer) => this.openScreen(node.key, sessionId, viewer),

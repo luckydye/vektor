@@ -15,6 +15,7 @@ import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import { inspectPdf, renderPdfPage } from "#files/pdf.ts";
 import { isSafeUploadPath, uploadKeyFromUrl } from "#files/uploads.ts";
 import { readJobTokenClaims } from "#jobs/jobToken.ts";
+import type { RunnerTarget } from "#runners/contract.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 
 type McpTool = {
@@ -966,10 +967,22 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             },
           },
           {
+            name: "list_nodes",
+            description:
+              "List the machines and runners that can run agents for you, with the agents each offers and its " +
+              "other capabilities: OS, working directory, session limit, and whether it runs jobs for the " +
+              "whole space. Use a name as spawn_bot's node.",
+            inputSchema: {
+              type: "object" as const,
+              properties: {},
+            },
+          },
+          {
             name: "spawn_bot",
             description:
               "Spawn a bot with its own channel and environment. Give it a name and role, and optionally " +
-              "a task to start now. Archive it with archive_bot when it is done, or remove_bot to delete it.",
+              "a task to start now. It runs where you run unless you pass another node from list_nodes. " +
+              "Archive it with archive_bot when it is done, or remove_bot to delete it.",
             inputSchema: {
               type: "object" as const,
               properties: {
@@ -985,6 +998,15 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
                 task: {
                   type: "string",
                   description: "What to ask it to do now. Omit to message it later.",
+                },
+                node: {
+                  type: "string",
+                  description:
+                    "Name of the machine to run it on, from list_nodes. Defaults to the machine you run on.",
+                },
+                nodeAgent: {
+                  type: "string",
+                  description: "The agent to run on that machine. Required with node.",
                 },
               },
               required: ["name"],
@@ -1841,6 +1863,13 @@ export async function callTool(
         note: "Shown in the channel with what changed; your role text changes once an editor applies it. Meanwhile do what was asked in this conversation, and do not dwell on the proposal.",
       };
     }
+    case "list_nodes": {
+      const { targets } = (await apiRequest(
+        config,
+        `/api/v1/spaces/${config.spaceId}/available-runners?for=agents`,
+      )) as { targets: RunnerTarget[] };
+      return { targets };
+    }
     case "list_bots": {
       const { sessions } = (await apiRequest(
         config,
@@ -1898,18 +1927,22 @@ export async function callTool(
       const name = expectString(args, "name");
       const rolePrompt = expectString(args, "rolePrompt", { optional: true });
       const task = expectString(args, "task", { optional: true });
+      const node = expectString(args, "node", { optional: true });
+      const nodeAgent = expectString(args, "nodeAgent", { optional: true });
       const { bot } = (await apiRequest(
         config,
         `/api/v1/spaces/${config.spaceId}/chat/sessions`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, rolePrompt, task }),
+          body: JSON.stringify({ name, rolePrompt, task, node, nodeAgent }),
         },
       )) as { bot: ChatSessionSummary };
       return {
         botId: bot.id,
         name: bot.title,
+        node: bot.node,
+        nodeAgent: bot.nodeAgent,
         note: "Started; give it a task with send_bot_message or wait for the one it has, then archive_bot when done.",
       };
     }

@@ -3,6 +3,7 @@ import { channelOfBotPrincipal, sourceOfEventAuthor } from "#acl/permissions.ts"
 import { api, type ChatSession, type CurrentUser, type User } from "#api/client.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import type { RunnerTarget } from "#runners/contract.ts";
 import { useQuery, useQueryClient } from "./query.ts";
 import { useCosmetics } from "./useCosmetics.ts";
 import { useSpace } from "./useSpace.ts";
@@ -168,11 +169,11 @@ export function useBotActions() {
   };
 }
 
-export function useAgentRunnerAgents(enabled: Accessor<boolean>) {
+export function useAgentRunnerTargets(enabled: Accessor<boolean>) {
   const { currentSpaceId } = useSpace();
-  const { data } = useQuery<Record<string, string[]>>({
+  const { data } = useQuery<RunnerTarget[]>({
     queryKey: createMemo(() => ["runner-agents", currentSpaceId()]),
-    queryFn: async () => await api.runners.agents(currentSpaceId() as string),
+    queryFn: async () => await api.runners.agentTargets(currentSpaceId() as string),
     enabled: createMemo(() => !!currentSpaceId() && enabled()),
   });
   return data;

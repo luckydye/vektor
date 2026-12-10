@@ -37,6 +37,9 @@ import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
 import { runChatOnRunner } from "#runners/chat.ts";
+import type { RunnerTarget } from "#runners/contract.ts";
+import { agentRunners, runnerTarget } from "#runners/runners.ts";
+import { targetFacts } from "#runners/targets.ts";
 import { type AgentEvent, runAgentInWorker } from "./agent.ts";
 import { callModel } from "./model.ts";
 import { scheduleProfileUpdate } from "./profileUpdater.ts";
@@ -469,7 +472,21 @@ type RoundContext = {
   jobToken: string;
   bot: { name: string; rolePrompt: string | null } | null;
   root: StoredChatMessage | null;
+  machine: RunnerTarget | null;
 };
+
+async function machineOf(
+  platform: Platform,
+  spaceId: string,
+  userId: string,
+  name: string,
+): Promise<RunnerTarget> {
+  const runner = (await agentRunners(platform, { spaceId, userId })).find(
+    (candidate) => candidate.name === name,
+  );
+  if (!runner) throw new Error(`No node or runner "${name}" is available.`);
+  return runnerTarget(runner);
+}
 
 async function roundContext(
   platform: Platform,
@@ -477,9 +494,10 @@ async function roundContext(
   session: StoredChatSession,
   loop: ChatLoop,
 ): Promise<RoundContext> {
+  let context: Omit<RoundContext, "machine">;
   if (session.visibility === "private") {
     if (!loop.jobToken) throw new Error("A private round needs its poster's job token");
-    return {
+    context = {
       channel: session,
       ownerId: session.createdBy,
       principal: session.createdBy,
@@ -487,38 +505,44 @@ async function roundContext(
       bot: null,
       root: null,
     };
+  } else {
+    const channel = session.parentSessionId
+      ? await getChatSession(store, session.parentSessionId)
+      : session;
+    if (!channel) throw new Error(`Channel ${session.parentSessionId} was deleted`);
+    const owner = channel.createdBy;
+    if (
+      !(await canAccess(
+        platform,
+        store.spaceId,
+        { type: ResourceType.SPACE, id: store.spaceId },
+        owner,
+        Permission.EDITOR,
+      ))
+    ) {
+      throw new Error("This bot's owner is no longer an editor of the space.");
+    }
+    const principal = botPrincipal(channel.id);
+    const root =
+      session.threadRootSeq === null
+        ? null
+        : await getChatMessage(store, channel.id, session.threadRootSeq);
+    context = {
+      channel,
+      ownerId: owner,
+      principal,
+      jobToken: createJobToken(store.spaceId, principal, {
+        app: "agent",
+      }),
+      bot: { name: channel.title, rolePrompt: channel.rolePrompt },
+      root,
+    };
   }
-
-  const channel = session.parentSessionId
-    ? await getChatSession(store, session.parentSessionId)
-    : session;
-  if (!channel) throw new Error(`Channel ${session.parentSessionId} was deleted`);
-  const owner = channel.createdBy;
-  if (
-    !(await canAccess(
-      platform,
-      store.spaceId,
-      { type: ResourceType.SPACE, id: store.spaceId },
-      owner,
-      Permission.EDITOR,
-    ))
-  ) {
-    throw new Error("This bot's owner is no longer an editor of the space.");
-  }
-  const principal = botPrincipal(channel.id);
-  const root =
-    session.threadRootSeq === null
-      ? null
-      : await getChatMessage(store, channel.id, session.threadRootSeq);
   return {
-    channel,
-    ownerId: owner,
-    principal,
-    jobToken: createJobToken(store.spaceId, principal, {
-      app: "agent",
-    }),
-    bot: { name: channel.title, rolePrompt: channel.rolePrompt },
-    root,
+    ...context,
+    machine: session.node
+      ? await machineOf(platform, store.spaceId, context.ownerId, session.node)
+      : null,
   };
 }
 
@@ -617,8 +641,14 @@ async function sessionSections(
         'Messages from "<name> (bot)" come from another bot: use list_bots to find its channel, and ' +
         "send_bot_message to answer it; never loop back and forth without a person. " +
         "When a task needs a separate specialist, spawn_bot gives you a temporary bot with its own channel " +
-        "and environment; give it a complete role and task, and archive_bot the ones you no longer need " +
+        "and environment. It runs where you run unless you give it another `node` from `list_nodes`, " +
+        "which lists each machine's agents and other capabilities. " +
+        "Give it a complete role and task, and archive_bot the ones you no longer need " +
         "(remove_bot deletes one for good).\n" +
+        (session.node
+          ? ""
+          : "You run on the Vektor server, not on one of the space's machines; `list_nodes` shows the " +
+            "machines your owner can lend you.\n") +
         "Your role below is written by the people who run you. When someone lastingly contradicts or refines it — " +
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
@@ -629,6 +659,17 @@ async function sessionSections(
             "[name](url) links any other file. Never inline a file's base64 contents.\n\n"
           : "") +
         (context.bot.rolePrompt?.trim() || "You are a general assistant."),
+    );
+  }
+  if (context.machine) {
+    const machine = context.machine;
+    sections.push(
+      `## Machine\nYou run as "${session.nodeAgent ?? "an agent"}" on the ${machine.kind} "${machine.name}": ` +
+        `${targetFacts(machine).join(" · ")}.` +
+        (context.bot
+          ? " `list_nodes` compares the machines your owner has. This bot stays here; spawn_bot runs a " +
+            "new bot here too unless you pass another node."
+          : ""),
     );
   }
   const memory: string[] = [];

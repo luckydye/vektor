@@ -173,17 +173,34 @@ export const POST: ApiRouteHandler = (context) =>
     }
     const rolePrompt = optionalText(body, "rolePrompt");
     const task = optionalText(body, "task");
+    const node = optionalText(body, "node");
+    const nodeAgent = optionalText(body, "nodeAgent");
+    if (node || nodeAgent) {
+      if (!node || !nodeAgent) {
+        throw badRequestResponse("node and nodeAgent go together");
+      }
+      const owner = parent?.createdBy ?? principal;
+      const runner = (await agentRunners(platform, { spaceId, userId: owner })).find(
+        (candidate) => candidate.name === node,
+      );
+      if (!runner) {
+        throw badRequestResponse(`No node or runner "${node}" can run agents for you`);
+      }
+      if (!runner.description.agents.includes(nodeAgent)) {
+        throw badRequestResponse(`"${node}" has no "${nodeAgent}" agent`);
+      }
+    }
 
     const bot = await createChatSession(store, {
       title: name,
       createdBy: parent?.createdBy ?? principal,
       source: parent?.source ?? "chat",
       visibility: "space",
-      access: !parent || parent.node ? "editor" : parent.access,
+      access: node !== undefined || !parent || parent.node ? "editor" : parent.access,
       rolePrompt: rolePrompt ?? null,
       avatar: null,
-      node: parent?.node ?? null,
-      nodeAgent: parent?.nodeAgent ?? null,
+      node: node ?? parent?.node ?? null,
+      nodeAgent: nodeAgent ?? parent?.nodeAgent ?? null,
       managedBy: parent?.id ?? null,
       parentSessionId: null,
       threadRootSeq: null,

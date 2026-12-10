@@ -35,7 +35,7 @@ import {
   type YjsJoinPayload,
   type YjsRoomGenerationPayload,
 } from "#realtime/protocol.ts";
-import type { RunnerDescription } from "#runners/contract.ts";
+import type { RunnerDescription, RunnerTarget } from "#runners/contract.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesPredicate } from "#series/predicates.ts";
 import type { SeriesQuery, SeriesQueryResult } from "#series/query.ts";
@@ -2951,12 +2951,12 @@ export class ApiClient {
       return runners;
     },
 
-    agents: async (spaceId: string): Promise<Record<string, string[]>> => {
-      const { agents } = await this.apiGet<{ agents: Record<string, string[]> }>(
+    agentTargets: async (spaceId: string): Promise<RunnerTarget[]> => {
+      const { targets } = await this.apiGet<{ targets: RunnerTarget[] }>(
         this.baseUrl,
         `/api/v1/spaces/${encodeURIComponent(spaceId)}/available-runners?for=agents`,
       );
-      return agents;
+      return targets;
     },
 
     describe: async (spaceId: string, runnerId: string): Promise<RunnerSummary> => {

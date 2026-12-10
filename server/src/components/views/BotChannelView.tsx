@@ -15,7 +15,7 @@ import {
 } from "#components/DocumentPanel.tsx";
 import { Icon } from "#components/Icon.tsx";
 import {
-  useAgentRunnerAgents,
+  useAgentRunnerTargets,
   useBotActions,
   useBotChannels,
   useChatPeople,
@@ -134,7 +134,7 @@ export function BotChannelView() {
       { defer: true },
     ),
   );
-  const agentsByRunner = useAgentRunnerAgents(showEditor);
+  const targets = useAgentRunnerTargets(showEditor);
 
   usePageTitle(() => channel()?.title);
 
@@ -439,7 +439,7 @@ export function BotChannelView() {
                 show={showEditor()}
                 onUpdateShow={setShowEditor}
                 bot={current()}
-                agentsByRunner={agentsByRunner() ?? {}}
+                targets={targets() ?? []}
                 onSave={(draft) => actions.update(current().id, draft)}
               />
             </>

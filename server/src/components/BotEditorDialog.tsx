@@ -9,6 +9,8 @@ import {
 } from "solid-js";
 import type { ChatSession } from "#api/client.ts";
 import type { BotDraft } from "#composeables/useBotChannels.ts";
+import type { RunnerTarget } from "#runners/contract.ts";
+import { targetFacts } from "#runners/targets.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { DialogFooter } from "./DialogFooter.tsx";
@@ -17,13 +19,15 @@ interface Props {
   show: boolean;
   onUpdateShow: (value: boolean) => void;
   bot?: ChatSession;
-  agentsByRunner: Record<string, string[]>;
+  targets: RunnerTarget[];
   onSave: (draft: BotDraft) => Promise<void>;
 }
 
 const SERVER = "";
 const targetValue = (node: string | null, agent: string | null) =>
   node ? `${node}\u0000${agent ?? ""}` : SERVER;
+
+type TargetOption = { value: string; label: string; facts: string[] };
 
 export function BotEditorDialog(props: Props) {
   const id = `bot-editor-${createUniqueId()}`;
@@ -38,7 +42,11 @@ export function BotEditorDialog(props: Props) {
   const isNew = () => !props.bot;
   const node = () => (target() === SERVER ? null : target().split("\u0000")[0]);
   const nodeAgent = () => (target() === SERVER ? null : target().split("\u0000")[1]);
-  const targets = createMemo(() => {
+  const factsOf = (name: string | null) => {
+    const found = props.targets.find((candidate) => candidate.name === name);
+    return found ? targetFacts(found) : [];
+  };
+  const targets = createMemo((): TargetOption[] => {
     if (props.bot) {
       return [
         {
@@ -46,19 +54,24 @@ export function BotEditorDialog(props: Props) {
           label: props.bot.node
             ? `${props.bot.nodeAgent} on ${props.bot.node}`
             : "Vektor",
+          facts: factsOf(props.bot.node),
         },
       ];
     }
     return [
-      { value: SERVER, label: "Vektor" },
-      ...Object.entries(props.agentsByRunner).flatMap(([runner, agents]) =>
-        agents.map((agent) => ({
-          value: targetValue(runner, agent),
-          label: `${agent} on ${runner}`,
+      { value: SERVER, label: "Vektor", facts: [] },
+      ...props.targets.flatMap((candidate) =>
+        candidate.agents.map((agent) => ({
+          value: targetValue(candidate.name, agent),
+          label: `${agent} on ${candidate.name}${candidate.os ? ` · ${candidate.os}` : ""}`,
+          facts: targetFacts(candidate),
         })),
       ),
     ];
   });
+  const selectedTarget = createMemo(() =>
+    targets().find((option) => option.value === target()),
+  );
 
   createEffect(
     on(
@@ -217,6 +230,8 @@ export function BotEditorDialog(props: Props) {
                   : "The bot can only read the space, like a viewer."
               }
             >
+              {selectedTarget()?.facts.join(" · ")}
+              {selectedTarget()?.facts.length ? ". " : ""}
               Every editor runs commands on {node()} through this bot. Where a bot runs is
               fixed once it exists.
             </Show>

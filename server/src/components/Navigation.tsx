@@ -12,7 +12,7 @@ import {
 import { cn } from "#utils/cn.ts";
 import { canAccessSettings, canEdit, isOwner } from "#acl/permissions.ts";
 import {
-  useAgentRunnerAgents,
+  useAgentRunnerTargets,
   useBotActions,
   useBotChannels,
 } from "#composeables/useBotChannels.ts";
@@ -113,7 +113,7 @@ export function Navigation(props: {
   const botChannels = useBotChannels();
   const botActions = useBotActions();
   const [showBotEditor, setShowBotEditor] = createSignal(false);
-  const agentsByRunner = useAgentRunnerAgents(showBotEditor);
+  const targets = useAgentRunnerTargets(showBotEditor);
 
   const userCanLeaveSpace = createMemo(() => {
     const space = currentSpace();
@@ -395,7 +395,7 @@ export function Navigation(props: {
             <BotEditorDialog
               show={showBotEditor()}
               onUpdateShow={setShowBotEditor}
-              agentsByRunner={agentsByRunner() ?? {}}
+              targets={targets() ?? []}
               onSave={async (draft) =>
                 navigate(`/bots/${await botActions.create(draft)}`)
               }

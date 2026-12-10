@@ -34,6 +34,17 @@ export type RunnerDescription = { agents: string[] };
 
 export const NO_AGENTS: RunnerDescription = { agents: [] };
 
+/** What a machine can run, as shown to people and to the models that pick one. */
+export type RunnerTarget = {
+  name: string;
+  kind: "node" | "runner";
+  agents: string[];
+  os?: string;
+  workdir?: string;
+  maxSessions?: number;
+  shared?: boolean;
+};
+
 export type JobResult = { output?: unknown; error?: string };
 
 type SessionStopReason = "end_turn" | "cancelled" | "error";

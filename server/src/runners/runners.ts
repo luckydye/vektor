@@ -12,6 +12,7 @@ import {
   type RunnerDescription,
   type RunnerHost,
   type RunnerRequest,
+  type RunnerTarget,
 } from "./contract.ts";
 
 export type Runner = {
@@ -19,9 +20,21 @@ export type Runner = {
   name: string;
   description: RunnerDescription;
   maxSessions?: number;
+  /** The machine behind a node; HTTP runners say nothing about theirs. */
+  machine?: { os: string; workdir: string; shared: boolean };
   send(request: RunnerRequest, signal?: AbortSignal): Promise<void>;
   screens?: NodeScreens;
 };
+
+export function runnerTarget(runner: Runner): RunnerTarget {
+  return {
+    name: runner.name,
+    kind: runner.machine ? "node" : "runner",
+    agents: runner.description.agents,
+    ...(runner.machine ?? {}),
+    ...(runner.maxSessions === undefined ? {} : { maxSessions: runner.maxSessions }),
+  };
+}
 
 type LiveRun = {
   token: string;

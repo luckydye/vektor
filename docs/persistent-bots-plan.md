@@ -114,6 +114,7 @@ Built fresh every turn. In channels, attached documents are visible to the model
 ## Nodes
 
 - A bot is created on a runner the creator may use (`agentRunners`: their own nodes, plus the space's HTTP runners when they own the space), with a pinned `nodeAgent`. `access` is forced to `editor`. A warning says space editors will run commands on that machine.
+- Bots know their machine: the prompt names it and its agents, OS, working directory, session limit and shared-jobs flag. `list_nodes` lists the owner's targets, and `spawn_bot` takes a `node` and `nodeAgent` from that list; without them a child bot runs where its parent runs.
 - Threads copy `node` + `nodeAgent`. A missing node or agent fails the turn with an error row; nothing falls back silently.
 - Runner sessions are keyed by session (drop `userId` from `chatKey`) and opened with the owner's scope and the bot's token. Identity never changes between turns, so the screen checks still hold, and only the owner sees the screen.
 - `promptChat` and `open` take the pinned agent instead of `agents[0]`.
