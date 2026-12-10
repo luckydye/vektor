@@ -13,7 +13,8 @@ const APP_DIR = new URL("..", import.meta.url).pathname;
 const OUT_DIR =
   process.env.VEKTOR_WEBSITE_IMAGES ?? `${APP_DIR}../../vektor-cloud/src/assets/images`;
 
-const KANBAN_DIR = `${APP_DIR}../../vektor-cloud/data/extensions/kanban`;
+const KANBAN_DIR =
+  process.env.VEKTOR_KANBAN_DIR ?? `${APP_DIR}../../vektor-cloud/data/extensions/kanban`;
 
 const VIEWPORT = { width: 1440, height: 1000 };
 const SCALE = Number(process.env.VEKTOR_SHOT_SCALE ?? 1);
@@ -29,6 +30,7 @@ interface Shot {
   ready: string;
   settleMs?: number;
   prepare?: (page: Page) => Promise<void>;
+  after?: (page: Page) => Promise<void>;
 }
 
 const SHOTS: Shot[] = [
@@ -43,7 +45,7 @@ const SHOTS: Shot[] = [
     ready: "vektor-canvas",
     settleMs: 1600,
     prepare: async (page) => {
-      await page.getByRole("button", { name: "Fit to view" }).click();
+      await page.keyboard.press("f");
       await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
       await page.mouse.move(VIEWPORT.width / 2, 120);
     },
@@ -53,6 +55,14 @@ const SHOTS: Shot[] = [
     path: (seeded) => `/${seeded.space}/doc/${seeded.roadmap}`,
     ready: "text=Onboarding templates",
     settleMs: 900,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "Collapse sidebar" }).click();
+      await page.waitForTimeout(400);
+    },
+    after: async (page) => {
+      await page.getByRole("button", { name: "Expand sidebar" }).click();
+      await page.waitForTimeout(400);
+    },
   },
   {
     name: "vektor-workspace",
@@ -762,6 +772,8 @@ async function capture(browser: Browser, seeded: Seeded, theme: Theme): Promise<
     const file = `${shot.name}-${theme}.webp`;
     await Bun.write(`${OUT_DIR}/${file}`, webp);
     console.log(`  ${file}  (${Math.round(webp.length / 1024)} KB)`);
+
+    if (shot.after) await shot.after(page);
   }
 
   await context.close();
