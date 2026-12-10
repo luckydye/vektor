@@ -265,7 +265,7 @@ test("edits an element in place without a properties panel", async ({ page }) =>
   await expect(editor).toBeVisible();
   await expect(page.locator(".canvas-edit-chip-row")).toBeVisible();
   await expect(
-    page.locator('.canvas-edit-chip[aria-label="Outline"]'),
+    page.locator('.canvas-edit-chip[aria-label="Outline"]:has(.canvas-edit-chip-swatch)'),
     "element properties are edited on the element",
   ).toBeVisible();
 
@@ -317,9 +317,6 @@ test("edits a text element in place", async ({ page }) => {
   const fontSize = page.locator('.canvas-edit-handle[aria-label^="Font size"]');
   await expect(fontSize).toBeVisible();
   await expect(fontSize.locator(".canvas-edit-handle-value")).toHaveText(/\d+ px/);
-  await expect(
-    page.locator('.canvas-edit-chip[aria-label="Edit text"]'),
-  ).toBeVisible();
 });
 
 test("edits a drawing on the canvas", async ({ page }) => {

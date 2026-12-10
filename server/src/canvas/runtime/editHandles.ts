@@ -46,14 +46,28 @@ export function normalizeEditValue(
   return round(clamped, limits.precision);
 }
 
+export function editHandleDragVector(
+  start: number,
+  delta: CanvasPoint,
+  scale: number,
+  direction: CanvasPoint,
+): number {
+  const length = direction.x ** 2 + direction.y ** 2;
+  if (length === 0) throw new Error("Edit handle drag direction must not be zero");
+  const pixels = delta.x * direction.x + delta.y * direction.y;
+  return start + pixels / (scale > 0 ? scale : 1) / length;
+}
+
 export function editHandleDragValue(
   start: number,
   delta: CanvasPoint,
   scale: number,
   axis: "x" | "y" = "x",
 ): number {
-  const pixels = axis === "y" ? delta.y : delta.x;
-  return start + pixels / (scale > 0 ? scale : 1);
+  return editHandleDragVector(start, delta, scale, {
+    x: axis === "x" ? 1 : 0,
+    y: axis === "y" ? 1 : 0,
+  });
 }
 
 export function formatEditHandleValue(

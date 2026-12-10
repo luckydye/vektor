@@ -40,6 +40,9 @@ import type { TranslationKey } from "#utils/lang.ts";
 
 const HIT_SLOP = 6;
 
+/** Distance from the corner to the 45° point of the corner arc, per radius px. */
+const RADIUS_HANDLE_INSET = 1 - Math.SQRT1_2;
+
 function outlineWorld(shape: CanvasShape, tolerance: number) {
   const style = geoStyle(shape.data);
   const outline = geoOutline(style.kind, shape.frame, shape.data);
@@ -275,7 +278,19 @@ export const CanvasGeo = CanvasElement.create({
           handles.push({
             id: "radius",
             label: "Corner radius",
-            at: () => ({ x: 0, y: 0 }),
+            at: (current) => {
+              const inset =
+                Math.min(
+                  geoStyle(current.data).radius,
+                  current.frame.width / 2,
+                  current.frame.height / 2,
+                ) * RADIUS_HANDLE_INSET;
+              return {
+                x: inset / current.frame.width,
+                y: inset / current.frame.height,
+              };
+            },
+            drag: () => ({ x: RADIUS_HANDLE_INSET, y: RADIUS_HANDLE_INSET }),
             offset: { x: 14, y: 14 },
             cursor: "ew-resize",
             value: (current) => geoStyle(current.data).radius,
@@ -336,7 +351,7 @@ export const CanvasGeo = CanvasElement.create({
       {
         kind: "select",
         id: "dash",
-        label: "Outline style",
+        label: "Outline",
         options: [
           { value: "solid", label: "Solid" },
           { value: "dashed", label: "Dashed" },

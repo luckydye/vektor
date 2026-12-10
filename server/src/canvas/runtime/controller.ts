@@ -46,6 +46,7 @@ import {
 import { createCanvasDocument } from "#canvas/runtime/canvasDocument.ts";
 import {
   editHandleDragValue,
+  editHandleDragVector,
   editHandleLimits,
   formatEditHandleValue,
   normalizeEditValue,
@@ -197,7 +198,7 @@ export interface CanvasEditHandleView {
 
 export interface CanvasEditChipView {
   id: string;
-  kind: "palette" | "select" | "toggle" | "text" | "inspector";
+  kind: "palette" | "select" | "toggle" | "inspector";
   label: string;
   color?: string;
   value?: string;
@@ -894,9 +895,6 @@ export function createCanvasController(
         });
       }
     }
-    if (extension.render.editor) {
-      chips.push({ id: "text", kind: "text", label: t("Edit text") });
-    }
     for (const inspector of selectedInspectors()) {
       chips.push({
         id: `inspector:${inspector.id}`,
@@ -947,7 +945,14 @@ export function createCanvasController(
           doc.store.beginGesture();
         }
         const next = normalizeEditValue(
-          editHandleDragValue(startValue, delta, scale, handle.axis ?? "x"),
+          handle.drag
+            ? editHandleDragVector(
+                startValue,
+                delta,
+                scale,
+                rotateVector(handle.drag(shape), shape.frame.rotation),
+              )
+            : editHandleDragValue(startValue, delta, scale, handle.axis ?? "x"),
           limits,
         );
         handle.apply(shape, next, extHost);
@@ -1029,15 +1034,6 @@ export function createCanvasController(
     invalidate();
   }
 
-  function editShapeText() {
-    const shape = editingShape();
-    if (!shape) return;
-    const extension = extensionManager.get(shape.type);
-    const session = extension.render.editor?.(shape, null);
-    if (session) beginEdit(session);
-    else extension.events?.editChrome?.(shape, extHost);
-  }
-
   function openEditChip(chipId: string, x = 0) {
     const chip = elementEditChips().find((entry) => entry.id === chipId);
     if (!chip) return;
@@ -1047,10 +1043,6 @@ export function createCanvasController(
     state.editMenu = null;
     if (chip.kind === "toggle") {
       applyEditChipValue(chip, !chip.checked);
-      return;
-    }
-    if (chip.kind === "text") {
-      editShapeText();
       return;
     }
     state.editMenu = wasOpen ? null : { chipId, x };

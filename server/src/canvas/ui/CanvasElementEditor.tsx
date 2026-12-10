@@ -135,6 +135,16 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                     </Show>
                   )}
                 </Index>
+                <span class="canvas-edit-chip-divider" aria-hidden="true" />
+                <button
+                  type="button"
+                  class="canvas-edit-chip is-icon"
+                  aria-label={t("Done")}
+                  data-tooltip={t("Done")}
+                  onClick={close}
+                >
+                  <Icon class="canvas-edit-chip-icon" name="confirmation" />
+                </button>
               </div>
 
               <Show when={menuChip()}>
@@ -266,25 +276,6 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
             </Show>
           )}
         </Show>
-
-        <Show when={anchor()}>
-          {(current) => (
-            <button
-              type="button"
-              class="canvas-edit-done"
-              style={{
-                left: `${Math.max(12, Math.min(current().x + current().width - 18, screen().width - 36))}px`,
-                top: `${Math.max(12, current().y - 20)}px`,
-              }}
-              aria-label={t("Done")}
-              data-tooltip={t("Done")}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={close}
-            >
-              <Icon name="confirmation" />
-            </button>
-          )}
-        </Show>
       </div>
     </Show>
   );
@@ -301,9 +292,7 @@ function EditChip(props: {
       classList={{
         "canvas-edit-chip": true,
         "is-icon":
-          props.chip.kind === "palette" ||
-          props.chip.kind === "text" ||
-          props.chip.kind === "inspector",
+          props.chip.kind === "palette" || props.chip.kind === "inspector",
         active: props.active,
       }}
       aria-label={props.chip.label}
@@ -328,9 +317,6 @@ function EditChip(props: {
           }}
           style={{ background: props.chip.color }}
         />
-      </Show>
-      <Show when={props.chip.kind === "text"}>
-        <Icon class="canvas-edit-chip-icon" name="text-tool" />
       </Show>
       <Show when={props.chip.kind === "inspector"}>
         <Icon class="canvas-edit-chip-icon" name="settings" />

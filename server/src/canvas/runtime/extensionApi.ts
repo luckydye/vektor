@@ -239,6 +239,12 @@ export interface CanvasEditHandle {
   unit?: string;
   /** Screen axis the pointer drag maps to. Defaults to horizontal. */
   axis?: "x" | "y";
+  /**
+   * Local direction the pointer drag maps to, as the handle displacement per
+   * unit of value. Overrides `axis` so the handle follows the pointer along
+   * that direction.
+   */
+  drag?: (shape: CanvasShape) => CanvasPoint;
   apply: (shape: CanvasShape, value: number, host: CanvasExtensionHost) => void;
 }
 
