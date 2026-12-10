@@ -592,15 +592,17 @@ export function useChatSession(options: {
           : [],
     );
 
-    if (!isGenerating()) {
-      setMessages(messages.length, {
-        role: "user",
-        content: userDisplayText,
-        timestamp: Date.now(),
-        authorId: options.currentUserId(),
-        attachments: uploadedAttachments,
-      });
-    }
+    // Always show the message immediately, including when it is queued behind
+    // the running turn. It stays pending until the server persists it, and
+    // performLoad replaces it with the stored row. Hiding queued messages made
+    // them look eaten until a manual reload.
+    setMessages(messages.length, {
+      role: "user",
+      content: userDisplayText,
+      timestamp: Date.now(),
+      authorId: options.currentUserId(),
+      attachments: uploadedAttachments,
+    });
     messagesRef()?.scrollToBottom();
 
     await completeResponse(

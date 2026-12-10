@@ -105,10 +105,16 @@ export function useAIChat(options: {
     });
   }
 
-  function removeThinkingMessages(startIndex: number) {
+  /**
+   * Thinking rows from history are persisted and carry a seq. Rows without one
+   * are the live "thinking" bubble of the current turn. Match on that instead
+   * of an index: a refresh can replace the list and move the transient row
+   * below the turn's start index, which used to leave it on screen forever.
+   */
+  function removeThinkingMessages() {
     options.setMessages((list) =>
       list.filter(
-        (message, index) => !(index >= startIndex && message.role === "thinking"),
+        (message) => !(message.role === "thinking" && message.seq === undefined),
       ),
     );
   }
@@ -132,11 +138,9 @@ export function useAIChat(options: {
     pushMessage({ role: "status", content: text, timestamp: Date.now() });
   }
 
-  function clearTransientStatusMessages(startIndex: number) {
+  function clearTransientStatusMessages() {
     options.setMessages((list) =>
-      list.filter(
-        (message, index) => !(index >= startIndex && message.role === "status"),
-      ),
+      list.filter((message) => !(message.role === "status" && message.seq === undefined)),
     );
   }
 
@@ -144,10 +148,9 @@ export function useAIChat(options: {
     event: AgentEvent,
     assistantMessageIndex: MessageIndex,
     thinkingMessageIndex: MessageIndex,
-    responseStartIndex: number,
   ) {
     if (event.type === "text") {
-      removeThinkingMessages(responseStartIndex);
+      removeThinkingMessages();
       appendAssistantMessageChunk(event.text, assistantMessageIndex);
     } else if (event.type === "thinking") {
       appendThinkingMessageChunk(event.text, thinkingMessageIndex);
@@ -165,19 +168,32 @@ export function useAIChat(options: {
         },
       });
     } else {
-      removeThinkingMessages(responseStartIndex);
+      removeThinkingMessages();
       assistantMessageIndex.value = null;
       thinkingMessageIndex.value = null;
       if (event.type === "tool_call") {
-        clearTransientStatusMessages(responseStartIndex);
+        clearTransientStatusMessages();
       }
       appendToolEventMessage(event);
     }
     options.scrollToBottomIfFollowing();
   }
 
-  let queuedStream: { stream: Promise<AcpStream>; controller: AbortController } | null =
-    null;
+  type QueuedPrompt = {
+    sessionId: string;
+    spaceId: string;
+    params: Record<string, unknown>;
+  };
+
+  /**
+   * Prompts submitted while a turn runs wait here and are sent one at a time,
+   * in order. The previous implementation held a single "queued stream" slot
+   * and aborted the previous request when another arrived, so all but the last
+   * queued message lost their stream (they were still posted server-side, but
+   * the UI could not show or follow them).
+   */
+  let queuedPrompts: QueuedPrompt[] = [];
+  let turnActive = false;
 
   function open(
     method: "session/prompt" | "session/load",
@@ -188,8 +204,40 @@ export function useAIChat(options: {
   }
 
   function discardQueued() {
-    queuedStream?.controller.abort();
-    queuedStream = null;
+    queuedPrompts = [];
+    // Queued prompts are shown optimistically before they are persisted.
+    // Dropping the prompt without dropping its row would leave a ghost that
+    // every later reload keeps re-adding as a pending message.
+    options.setMessages((list) =>
+      list.filter((message) => message.seq !== undefined || message.role === "screen"),
+    );
+  }
+
+  function pumpQueuedPrompts() {
+    if (turnActive) return;
+    const sessionId = options.currentSessionId();
+    if (!sessionId) return;
+    const index = queuedPrompts.findIndex((prompt) => prompt.sessionId === sessionId);
+    if (index === -1) return;
+    const [next] = queuedPrompts.splice(index, 1);
+    turnActive = true;
+    const controller = new AbortController();
+    void readTurn(
+      next.sessionId,
+      open(
+        "session/prompt",
+        {
+          sessionId: next.sessionId,
+          spaceId: next.spaceId,
+          ...next.params,
+        },
+        controller.signal,
+      ),
+      controller,
+    ).finally(() => {
+      turnActive = false;
+      pumpQueuedPrompts();
+    });
   }
 
   async function streamTurn(
@@ -199,21 +247,24 @@ export function useAIChat(options: {
     const sessionId = options.currentSessionId();
     const spaceId = options.currentSpaceId();
     if (!sessionId || !spaceId) return;
-    if (options.isGenerating()) {
-      if (method !== "session/prompt") return;
-      queuedStream?.controller.abort();
-      const controller = new AbortController();
-      const stream = open(method, { sessionId, spaceId, ...params }, controller.signal);
-      stream.catch(() => {});
-      queuedStream = { stream, controller };
+    if (method === "session/prompt") {
+      queuedPrompts.push({ sessionId, spaceId, params });
+      pumpQueuedPrompts();
       return;
     }
+    if (turnActive) return;
+    turnActive = true;
     const controller = new AbortController();
-    await readTurn(
-      sessionId,
-      open(method, { sessionId, spaceId, ...params }, controller.signal),
-      controller,
-    );
+    try {
+      await readTurn(
+        sessionId,
+        open(method, { sessionId, spaceId, ...params }, controller.signal),
+        controller,
+      );
+    } finally {
+      turnActive = false;
+      pumpQueuedPrompts();
+    }
   }
 
   async function readTurn(
@@ -223,20 +274,31 @@ export function useAIChat(options: {
   ) {
     options.setIsGenerating(true);
     abortController = controller;
-    const responseStartIndex = options.messages().length;
     const assistantMessageIndex: MessageIndex = { value: null };
     const thinkingMessageIndex: MessageIndex = { value: null };
+
+    const finishTurnVisuals = () => {
+      if (options.currentSessionId() !== sessionId) return;
+      clearTransientStatusMessages();
+      removeThinkingMessages();
+      options.scrollToBottomIfFollowing();
+    };
+    const settleGenerating = () => {
+      if (abortController !== controller) return;
+      abortController = null;
+      options.setIsGenerating(false);
+    };
 
     try {
       await readAcpStream(await stream, (event) => {
         if (options.currentSessionId() !== sessionId) return;
-        applyStreamEvent(
-          event,
-          assistantMessageIndex,
-          thinkingMessageIndex,
-          responseStartIndex,
-        );
+        applyStreamEvent(event, assistantMessageIndex, thinkingMessageIndex);
       });
+      // The turn is over as far as the reader is concerned. Stop "generating"
+      // before reloading messages: a slow reload must not leave the composer
+      // and the bot's typing state stuck after the last chunk was rendered.
+      finishTurnVisuals();
+      settleGenerating();
       await options.refreshCurrentSession();
     } catch (error) {
       if (
@@ -252,22 +314,9 @@ export function useAIChat(options: {
         });
       }
     } finally {
-      if (options.currentSessionId() === sessionId) {
-        clearTransientStatusMessages(responseStartIndex);
-        removeThinkingMessages(responseStartIndex);
-        options.scrollToBottomIfFollowing();
-      }
-      if (abortController === controller) {
-        abortController = null;
-        options.setIsGenerating(false);
-      }
+      finishTurnVisuals();
+      settleGenerating();
     }
-
-    const stillCurrent = options.currentSessionId() === sessionId;
-    const next = stillCurrent ? queuedStream : null;
-    if (next) queuedStream = null;
-    if (!next) return;
-    await readTurn(sessionId, next.stream, next.controller);
   }
 
   async function completeResponse(
@@ -295,6 +344,10 @@ export function useAIChat(options: {
     abortController = null;
     options.setIsGenerating(false);
     controller?.abort();
+    // Do not wait for an aborted stream to unwind before dropping its live
+    // rows: some transports can keep the body open for a while.
+    removeThinkingMessages();
+    clearTransientStatusMessages();
   }
 
   function cancelGeneration() {
