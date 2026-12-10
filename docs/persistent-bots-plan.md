@@ -12,7 +12,7 @@ A bot is a session with a persona. A thread is a session with a parent. No `bot`
 | --- | --- | --- |
 | Bot channel | `visibility: space`, no parent | the UI |
 | Thread | `visibility: space`, `parentSessionId` + `threadRootSeq` | the UI |
-| Private session | `visibility: private` | jobs, schedules, the `vektor agent` CLI; never listed |
+| Private session | `visibility: private` | jobs and schedules; never listed |
 
 - One bot = one channel. `title` is the bot's name.
 - Threads:

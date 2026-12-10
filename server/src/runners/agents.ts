@@ -85,7 +85,7 @@ async function open(
     throw new Error(
       request.runner
         ? `No runner or node "${request.runner}" is available.`
-        : "No runner or node can run an agent for you. Start a node with `vektor agent serve`.",
+        : "No runner or node can run an agent for you. Start a node with `vektor node`.",
     );
   }
   const agent = request.agent ?? runner.description.agents[0];

@@ -20,7 +20,7 @@ export function runOnRunner(
       throw new Error(
         scope.runner
           ? `No runner or node "${scope.runner}" is available for this job.`
-          : "No runner or node is available to run this job. Add a runner in the space settings, or start a node with `vektor agent serve`.",
+          : "No runner or node is available to run this job. Add a runner in the space settings, or start a node with `vektor node`.",
       );
     }
     const run = startRun(runner, {

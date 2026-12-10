@@ -1,6 +1,5 @@
 #!/usr/bin/env bun
 
-import { commandAgent } from "./src/cli/agent.ts";
 import {
   commandCategoryCreate,
   commandCategoryEdit,
@@ -23,7 +22,7 @@ import {
 } from "./src/cli/extension.ts";
 import { commandLogin, commandLogout } from "./src/cli/login.ts";
 import { commandMcp } from "./src/cli/mcp.ts";
-import { commandAgentServe, type ServeOptions } from "./src/cli/node/serve.ts";
+import { commandNode, type NodeOptions } from "./src/cli/node/run.ts";
 import { configPath, resolveConfig } from "./src/cli/resolve.ts";
 import {
   commandSpaceAttach,
@@ -76,7 +75,7 @@ function stripFlag(
   return { argv: result, value };
 }
 
-const SERVE_BOOLEAN_FLAGS = new Set([
+const NODE_BOOLEAN_FLAGS = new Set([
   "readonly",
   "auto-approve",
   "allow-shell",
@@ -84,19 +83,34 @@ const SERVE_BOOLEAN_FLAGS = new Set([
   "persist-environments",
 ]);
 
-function parseServeArgs(args: string[]): ServeOptions {
+const MANAGER_FLAGS = new Set([
+  "run-args",
+  "resume-args",
+  "inner",
+  "env",
+  "copy-file",
+  "env-workdir",
+  "persist-environments",
+]);
+
+function parseNodeArgs(args: string[]): NodeOptions {
   const flags = new Map<string, string[]>();
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (!arg.startsWith("--")) throw new Error(`Unexpected argument: ${arg}`);
     const key = arg.slice(2);
-    if (SERVE_BOOLEAN_FLAGS.has(key)) {
+    if (NODE_BOOLEAN_FLAGS.has(key)) {
       flags.set(key, ["true"]);
       continue;
     }
     const value = args[++i];
     if (value === undefined) throw new Error(`--${key} needs a value`);
     flags.set(key, [...(flags.get(key) ?? []), value]);
+  }
+  for (const flag of MANAGER_FLAGS) {
+    if (flags.has(flag) && !flags.has("manager")) {
+      throw new Error(`--${flag} only applies to a --manager`);
+    }
   }
   const one = (key: string) => flags.get(key)?.at(-1);
 
@@ -163,8 +177,10 @@ Commands:
   vektor logout
   vektor serve [--port <port>] [--host <host>] [--no-auth] [--in-memory] [--email-auth]
   vektor mcp
-  vektor agent [prompt...] [--doc <slug|id>] [--once]
-  vektor agent serve [--name <name>] [--workdir <dir>] [--max-sessions <n>] [--adapters <a,b>] [--cmd <name=command args>]... [--readonly] [--auto-approve] [--allow-shell] [--shared] [--manager <name=command>]... [--run-args <args>] [--resume-args <args>] [--persist-environments] [--inner <command>] [--env <NAME[=value]>]... [--copy-file <path>]...
+  vektor node [--name <name>] [--workdir <dir>] [--max-sessions <n>] [--shared]
+              [--adapters <a,b>] [--cmd <name=command>]... [--readonly] [--auto-approve] [--allow-shell]
+              [--manager <name=command>]... [--run-args <args>] [--resume-args <args>] [--persist-environments]
+              [--inner <command>] [--env <NAME[=value]>]... [--copy-file <path>]... [--env-workdir <dir>]
   vektor workflow run <docId> [--input key=value ...] [--node <name>] [--json]
   vektor workflow logs <runId>
   vektor extension create <id>
@@ -190,6 +206,7 @@ Commands:
   vektor space ls
 
 Configuration:
+  Manager options (--run-args through --env-workdir) apply to every --manager.
   vektor login stores the space and access token in
   ${configPath()}
   The server URL is never stored — set VEKTOR_HOST yourself.
@@ -276,18 +293,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (command === "agent" && rest[0] === "serve") {
-    await commandAgentServe(parseServeArgs(rest.slice(1)));
-    return;
-  }
-
-  if (command === "agent") {
-    const { positional, flags } = parseFlags(rest);
-    await commandAgent({
-      prompt: positional.length > 0 ? positional.join(" ") : undefined,
-      doc: flags.doc,
-      once: "once" in flags,
-    });
+  if (command === "node") {
+    await commandNode(parseNodeArgs(rest));
     return;
   }
 
@@ -545,7 +552,7 @@ async function main(): Promise<void> {
   }
 
   throw new Error(
-    `Unknown command: ${command}\n\nTry: login, logout, serve, mcp, workflow, extension, cat, upload, write, set, ls, query, category, space`,
+    `Unknown command: ${command}\n\nTry: login, logout, serve, node, mcp, workflow, extension, cat, upload, write, set, ls, query, category, space`,
   );
 }
 

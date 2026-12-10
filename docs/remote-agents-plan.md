@@ -2,12 +2,12 @@
 
 Chats can run on other devices, and inside disposable VMs. A remote agent is self-sufficient: it brings its own model, tools and credentials, and can be any ACP-speaking agent (OpenCode, Claude via an adapter, the built-in Vektor loop) rather than only ours.
 
-Agents run on runners, by the contract in [runners.md](runners.md): a node (`vektor agent serve`), or an HTTP runner that offers agents. This page covers what is particular to nodes.
+Agents run on runners, by the contract in [runners.md](runners.md): a node (`vektor node`), or an HTTP runner that offers agents. This page covers what is particular to nodes.
 
 ## Nodes
 
 ```
-vektor agent serve   (on any device, logged in)
+vektor node   (on any device, logged in)
   ├─ adapter: vektor    the server's own agent, over its ACP endpoint
   ├─ adapter: opencode  `opencode acp` as stdio subprocess
   ├─ adapter: <cmd>     any stdio ACP command

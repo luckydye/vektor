@@ -1,12 +1,12 @@
 # Environment manager protocol
 
-How a CLI lets `vektor agent serve` run agents in environments it manages (VMs, containers, remote boxes). The node is the only caller; the CLI needs nothing from Vektor. The verbs follow the shape of `vm`, so it works as it is.
+How a CLI lets `vektor node` run agents in environments it manages (VMs, containers, remote boxes). The node is the only caller; the CLI needs nothing from Vektor. The verbs follow the shape of `vm`, so it works as it is.
 
 ```
-vektor agent serve --manager <name>="<command...>" [--run-args "<args>"] [--resume-args "<args>"] [--persist-environments] [--inner "<agent command>"]
+vektor node --manager <name>="<command...>" [--run-args "<args>"] [--resume-args "<args>"] [--persist-environments] [--inner "<agent command>"]
 ```
 
-`<command...>` is the manager's command prefix, one or more words. The node adds the subcommands below; one adapter named `<name>` is offered to the server per `--manager`.
+`<command...>` is the manager's command prefix, one or more words. The node adds the subcommands below; one adapter named `<name>` is offered to the server per `--manager`. Everything a manager needs (`--run-args`, `--resume-args`, `--inner`, `--env`, `--copy-file`, `--env-workdir`, `--persist-environments`) is shared by every `--manager` in one invocation; start a second node for a manager that needs different ones.
 
 ## Subcommands
 
@@ -34,7 +34,7 @@ vektor agent serve --manager <name>="<command...>" [--run-args "<args>"] [--resu
 For `vm`, `--persist` and `--base` are create-only and fail on an existing VM, so put them in `--run-args` and only the start-safe flags in `--resume-args`:
 
 ```
-vektor agent serve --manager opencode=vm \
+vektor node --manager opencode=vm \
   --run-args "--persist --base vektor-agent --wait-network" \
   --resume-args "--wait-network" \
   --persist-environments
@@ -82,5 +82,5 @@ Environments are disposable, so the node auto-approves the agent's permission re
 ## Example: vm
 
 ```
-vektor agent serve --manager claude=vm --run-args "--persist --base vektor-agent --wait-network" --resume-args "--wait-network" --persist-environments
+vektor node --manager claude=vm --run-args "--persist --base vektor-agent --wait-network" --resume-args "--wait-network" --persist-environments
 ```

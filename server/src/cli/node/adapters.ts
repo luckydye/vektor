@@ -1,4 +1,4 @@
-import { acpCall, streamAcpPrompt } from "#cli/agent.ts";
+import { acpCall, streamAcpPrompt } from "#cli/acp.ts";
 import { openAcpSession, spawnTransport } from "./acpClient.ts";
 import type { Adapter, AdapterSession } from "./types.ts";
 

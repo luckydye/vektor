@@ -123,7 +123,7 @@ export function SpaceRunners(props: Props) {
       </Show>
 
       <p class="text-neutral-500 text-size-small">
-        A node is a device running <code>vektor agent serve</code>, logged in to this
+        A node is a device running <code>vektor node</code>, logged in to this
         space with <code>vektor login</code>. A runner is an HTTP endpoint you add here.
       </p>
 

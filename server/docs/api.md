@@ -305,8 +305,8 @@ registered in `src/api/routes.ts`, exporting one function per HTTP method.
 ### `POST /chat/acp`
 
 Agent Control Protocol JSON-RPC 2.0 endpoint for agent sessions. Sessions live on
-the server; the bot channels in the UI, job runs (`agentPrompt`), schedules and the
-`vektor agent` CLI are all clients of them.
+the server; the bot channels in the UI, job runs (`agentPrompt`) and schedules are all
+clients of them.
 
 A session is one of:
 

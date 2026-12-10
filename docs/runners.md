@@ -5,7 +5,7 @@ A runner runs a space's extension jobs and workflow scripts outside the Vektor s
 There are two kinds, with one contract:
 
 - **HTTP runners.** An endpoint a space owner adds under Space settings → AI → Runners. The server POSTs each request to it.
-- **Nodes.** `vektor agent serve` on any device. The node dials in, so it needs no public address, and gets the same requests over its socket.
+- **Nodes.** `vektor node` on any device. The node dials in, so it needs no public address, and gets the same requests over its socket.
 
 A run names a runner or node by name: `node` on `POST /api/v1/spaces/:spaceId/jobs/run` and `POST /api/v1/spaces/:spaceId/workflows/runs`, `vektor workflow run --node <name>`, or the picker next to "Run workflow". Without one it runs on the server, or on the least busy runner when the integrated runner is off. A workflow's `runJob` calls run on the workflow's runner.
 
@@ -116,7 +116,7 @@ eval(job.prelude)(job.host, {
 })(job.script, job.inputs);
 ```
 
-Nodes (`vektor agent serve`) offer the standard set only.
+Nodes (`vektor node`) offer the standard set only.
 
 ## What runs where
 

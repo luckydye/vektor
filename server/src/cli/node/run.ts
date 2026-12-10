@@ -35,7 +35,7 @@ const MIN_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
 const MAX_SCREEN_BUFFER_BYTES = 8 * 1024 * 1024;
 
-export type ServeOptions = {
+export type NodeOptions = {
   name?: string;
   workdir: string;
   maxSessions: number;
@@ -55,7 +55,7 @@ type WebSocketInit = ConstructorParameters<typeof WebSocket>[1] & {
 
 type Connection = { host: string; token: string | undefined; spaceId: string };
 
-function buildAdapters(options: ServeOptions, connection: Connection) {
+function buildAdapters(options: NodeOptions, connection: Connection) {
   const available = new Map<string, Adapter>();
   available.set("vektor", vektorAdapter(connection));
   if (Bun.which("opencode"))
@@ -71,7 +71,8 @@ function buildAdapters(options: ServeOptions, connection: Connection) {
   }
   available.set("echo", echoAdapter);
 
-  const names = options.adapters ?? [...available.keys()];
+  const names =
+    options.adapters ?? [...available.keys()].filter((name) => name !== "echo");
   const missing = names.filter((name) => !available.has(name));
   if (missing.length) {
     throw new Error(
@@ -124,7 +125,7 @@ function batched<T>(send: (items: T[]) => Promise<unknown>) {
   };
 }
 
-export async function commandAgentServe(options: ServeOptions): Promise<void> {
+export async function commandNode(options: NodeOptions): Promise<void> {
   const connection = await resolveConfig();
   if (!connection.token && !process.env.VEKTOR_NO_AUTH) {
     log("Not logged in; the server will refuse the node unless it runs with --no-auth.");
