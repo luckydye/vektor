@@ -67,6 +67,8 @@ type ChatLoop = {
     reject: (error: Error) => void;
   }>;
   pending: QueuedChatPost[];
+  /** Serialises appending queued user rows so their order is deterministic. */
+  appendTail: Promise<void>;
   jobToken: string | null;
   stopping: boolean;
   ended: Promise<void>;
@@ -90,7 +92,11 @@ export function chatRound(spaceId: string, sessionId: string): ChatRound | null 
 
 function isChatRunning(spaceId: string, sessionId: string): boolean {
   const loop = loops.get(loopKey(spaceId, sessionId));
-  return !!loop && !loop.done;
+  // A loop outlives its last round while it compacts memory and unwinds. Only
+  // an unfinished round is a running chat: otherwise the "ended" sync event
+  // makes clients refetch while the loop is still alive, and they cache
+  // running=true with no later event to clear it.
+  return !!loop && !loop.done && !!loop.round && !loop.round.done;
 }
 
 function chatQueue(spaceId: string, sessionId: string): string[] {
@@ -109,6 +115,9 @@ async function stopChat(spaceId: string, sessionId: string): Promise<void> {
   loop.stopping = true;
   cancelChatRound(spaceId, sessionId);
   await loop.ended;
+  // Let appends that were already waiting for the round settle; the revert
+  // below then removes anything they wrote.
+  await loop.appendTail.catch(() => undefined);
 }
 
 export async function revertChat(
@@ -156,10 +165,27 @@ export function postChatMessage(
     waiting.loop.pending.push({ id: waiting.id, text: post.text });
     announce(session, "queued");
   }
-  const after = running && !running.done ? running.promise : Promise.resolve();
-  return after.then(() =>
-    appendPost(platform, session, post, jobToken, waiting ?? undefined),
-  );
+  if (!loop) return appendPost(platform, session, post, jobToken);
+
+  // Queued posts all wait for the same round promise. Appending them directly
+  // let their async writes race, so the transcript could end up in a different
+  // order than the queue. Chain the writes through the loop instead.
+  const gate = waiting ? (running as ChatRound).promise : Promise.resolve();
+  let appended!: () => void;
+  const appendedRows = new Promise<void>((resolve) => {
+    appended = resolve;
+  });
+  const next = Promise.all([loop.appendTail, gate]).then(async () => {
+    let seq: number;
+    try {
+      seq = await appendPostRows(platform, session, post, waiting ?? undefined);
+    } finally {
+      appended();
+    }
+    return waitForRound(platform, session, seq, jobToken);
+  });
+  loop.appendTail = appendedRows;
+  return next;
 }
 
 async function appendPost(
@@ -167,37 +193,54 @@ async function appendPost(
   session: StoredChatSession,
   post: ChatPost,
   jobToken: string,
-  waiting?: { loop: ChatLoop; id: string },
 ): Promise<ChatRound> {
+  const seq = await appendPostRows(platform, session, post);
+  return waitForRound(platform, session, seq, jobToken);
+}
+
+async function appendPostRows(
+  platform: Platform,
+  session: StoredChatSession,
+  post: ChatPost,
+  waiting?: { loop: ChatLoop; id: string },
+): Promise<number> {
   const store = { platform, spaceId: session.spaceId };
-  if (await isChatSessionArchived(store, session)) {
-    throw new Error("This bot is archived; restore it before posting");
-  }
-  const [seq] = await appendChatMessages(store, session.id, [
-    {
-      role: "user",
-      authorId: post.authorId,
-      content: post.text,
-      metadata: {
-        ...(post.attachments?.length ? { attachments: post.attachments } : {}),
-        ...(post.imageAttachments?.length
-          ? { imageAttachments: post.imageAttachments }
-          : {}),
-        ...(post.documentId ? { documentId: post.documentId } : {}),
-        ...(post.timeZone ? { timeZone: post.timeZone } : {}),
-        ...(post.fromBot ? { fromBot: post.fromBot } : {}),
+  let seq: number;
+  try {
+    if (waiting?.loop.stopping) {
+      throw new Error("The chat was rewound before this message was posted");
+    }
+    if (await isChatSessionArchived(store, session)) {
+      throw new Error("This bot is archived; restore it before posting");
+    }
+    [seq] = await appendChatMessages(store, session.id, [
+      {
+        role: "user",
+        authorId: post.authorId,
+        content: post.text,
+        metadata: {
+          ...(post.attachments?.length ? { attachments: post.attachments } : {}),
+          ...(post.imageAttachments?.length
+            ? { imageAttachments: post.imageAttachments }
+            : {}),
+          ...(post.documentId ? { documentId: post.documentId } : {}),
+          ...(post.timeZone ? { timeZone: post.timeZone } : {}),
+          ...(post.fromBot ? { fromBot: post.fromBot } : {}),
+        },
       },
-    },
-    ...(post.additionalContext
-      ? [
-          {
-            role: "user" as const,
-            content: `Additional context for the preceding message:\n${post.additionalContext}`,
-            visible: false,
-          },
-        ]
-      : []),
-  ]).finally(() => {
+      ...(post.additionalContext
+        ? [
+            {
+              role: "user" as const,
+              content: `Additional context for the preceding message:\n${post.additionalContext}`,
+              visible: false,
+            },
+          ]
+        : []),
+    ]);
+  } finally {
+    // A queued entry must leave the list even if archiving or the append
+    // fails, otherwise the channel shows it as queued for the loop's lifetime.
     if (waiting) {
       const index = waiting.loop.pending.findIndex((entry) => entry.id === waiting.id);
       if (index >= 0) {
@@ -205,8 +248,8 @@ async function appendPost(
         announce(session, "queued");
       }
     }
-  });
-  return waitForRound(platform, session, seq, jobToken);
+  }
+  return seq;
 }
 
 type ChatEvent = {
@@ -308,6 +351,7 @@ function waitForRound(
       wanted: 0,
       waiters: [],
       pending: [],
+      appendTail: Promise.resolve(),
       jobToken: null,
       stopping: false,
       ended: Promise.resolve(),
