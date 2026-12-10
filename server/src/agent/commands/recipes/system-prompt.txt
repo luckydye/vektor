@@ -39,7 +39,7 @@
   payloads, and `Uint8Array`/`DataView` for parsing. The `code` recipe has
   examples.
 - The shell has no node/npm/bun/python, and the `javascript` tool has no
-  imports or Node built-ins.
+  imports or Node built-ins. It does have `zlib.inflate` for zlib-wrapped bytes.
 - zip/unzip/zipinfo work on the virtual filesystem only. List an archive with
   `zipinfo a.zip` (`unzip -l a.zip` fails). `zip` always recurses.
 - `vektor upload <file>` returns JSON with `url` and `key`. Never share sandbox

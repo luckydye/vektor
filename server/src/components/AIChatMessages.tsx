@@ -595,6 +595,64 @@ const LONG_PRESS_SLOP = 10;
 
 type MessageAction = { icon: IconName; label: string; run: () => void };
 
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.setAttribute("readonly", "");
+  field.style.cssText = "position:fixed;top:0;opacity:0;pointer-events:none";
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+  }
+}
+
+function formatTurnForClipboard(messages: readonly AIChatMessage[]): string {
+  const sections: string[] = [];
+  const push = (heading: string, body: string) => {
+    if (body.trim()) sections.push(`## ${heading}\n\n${body}`);
+  };
+
+  for (const message of messages) {
+    if (message.role === "tool") {
+      const name = message.toolName ?? "tool";
+      const heading = message.isError
+        ? `Tool error: ${name}`
+        : message.toolPhase === "call"
+          ? `Tool call: ${name}`
+          : `Tool result: ${name}`;
+      push(heading, message.content);
+    } else if (message.role === "thinking") {
+      push("Thinking", message.content);
+    } else if (message.role === "user") {
+      push("User", message.content);
+    } else if (message.role === "assistant") {
+      push("Assistant", message.content);
+    } else if (message.role === "system") {
+      push("System", message.content);
+    }
+    for (const attachment of message.attachments ?? []) {
+      push(
+        "Attachment",
+        `${attachment.name} (${attachment.type}, ${formatFileSize(attachment.size)})\n${attachment.url}`,
+      );
+    }
+  }
+
+  return sections.join("\n\n");
+}
+
 export function AIChatMessages(props: Props) {
   const lang = useLocale();
   let messagesContainer: HTMLDivElement | undefined;
@@ -603,12 +661,14 @@ export function AIChatMessages(props: Props) {
   const [expandedToolMessages, setExpandedToolMessages] = createSignal(new Set<string>());
   const [copiedAssistantMessageTimestamp, setCopiedAssistantMessageTimestamp] =
     createSignal<number | null>(null);
+  const [copiedToolRunKey, setCopiedToolRunKey] = createSignal<string | null>(null);
   const [showLoading, setShowLoading] = createSignal(false);
 
   let scrollAnimationFrame: number | null = null;
   let settleAnimationFrame: number | null = null;
   let lastUserScrollAt = 0;
   let clearCopiedAssistantMessageTimer: ReturnType<typeof setTimeout> | null = null;
+  let clearCopiedToolRunTimer: ReturnType<typeof setTimeout> | null = null;
 
   const toolRuns = createMemo(() => groupToolRuns(props.messages));
 
@@ -1117,23 +1177,33 @@ export function AIChatMessages(props: Props) {
   function renderToolRun(run: () => ToolRun) {
     const failed = () => run().items.filter(({ message }) => message.isError).length;
     const open = () => isToolMessageExpanded(run().key);
+    const copied = () => copiedToolRunKey() === run().key;
     return (
-      <div class="my-1 min-w-0">
-        <button
-          type="button"
-          class="-ml-1.5 inline-flex max-w-full items-center gap-2 rounded-card py-1 pr-1.5 pl-1.5 text-left text-ink-subtle text-ui-sm transition-colors hover:bg-surface-sunken0/5 hover:text-ink-muted pointer-coarse:py-2"
-          onClick={() => toggleToolMessageExpanded(run().key)}
-        >
-          <Icon
-            class="h-3.5 w-3.5 shrink-0 text-ink-subtle"
-            name={toolIcon(run().items[0].message.toolName)}
+      <div class="group/run my-1 min-w-0">
+        <div class="flex min-w-0 items-center">
+          <button
+            type="button"
+            class="-ml-1.5 flex min-w-0 flex-1 items-center gap-2 rounded-card py-1 pr-1.5 pl-1.5 text-left text-ink-subtle text-ui-sm transition-colors hover:bg-surface-sunken0/5 hover:text-ink-muted pointer-coarse:py-2"
+            onClick={() => toggleToolMessageExpanded(run().key)}
+          >
+            <Icon
+              class="h-3.5 w-3.5 shrink-0 text-ink-subtle"
+              name={toolIcon(run().items[0].message.toolName)}
+            />
+            <span class="min-w-0 truncate font-medium">{describeToolRun(run())}</span>
+            <Show when={failed()}>
+              <span class="shrink-0 font-medium text-danger-text">{failed()} failed</span>
+            </Show>
+            {chevron(open())}
+          </button>
+          <IconButton
+            class="ml-1 h-6 w-6 shrink-0 text-ink-subtle opacity-0 transition-opacity [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 focus-visible:opacity-100 group-hover/run:opacity-100 pointer-coarse:opacity-100"
+            icon={copied() ? "confirmation" : "copy"}
+            label={copied() ? "Copied!" : "Copy turn"}
+            tooltipPos="top"
+            onClick={() => void copyToolRun(run())}
           />
-          <span class="min-w-0 truncate font-medium">{describeToolRun(run())}</span>
-          <Show when={failed()}>
-            <span class="shrink-0 font-medium text-danger-text">{failed()} failed</span>
-          </Show>
-          {chevron(open())}
-        </button>
+        </div>
         <Show when={open()}>
           <div class="mt-1 mb-1.5 overflow-hidden rounded-panel border border-line bg-surface p-1 shadow-xs">
             <Index each={run().items}>
@@ -1145,27 +1215,34 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  async function copyAssistantMessage(message: AIChatMessage) {
-    let copied = false;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(message.content);
-        copied = true;
-      }
-    } catch {}
+  function turnMessagesFor(anchor: AIChatMessage): AIChatMessage[] {
+    const index = props.messages.indexOf(anchor);
+    if (index < 0) return [];
+    let start = index;
+    while (start > 0 && props.messages[start].role !== "user") start--;
+    let end = index + 1;
+    while (end < props.messages.length && props.messages[end].role !== "user") end++;
+    return props.messages.slice(start, end);
+  }
 
-    if (!copied) {
-      const textarea = document.createElement("textarea");
-      textarea.value = message.content;
-      textarea.setAttribute("readonly", "");
-      textarea.style.cssText = "position:fixed;opacity:0;pointer-events:none";
-      document.body.append(textarea);
-      textarea.select();
-      copied = document.execCommand("copy");
-      textarea.remove();
+  async function copyToolRun(run: ToolRun) {
+    const anchor = run.items[0]?.message;
+    if (!anchor) return;
+    if (!(await copyToClipboard(formatTurnForClipboard(turnMessagesFor(anchor))))) {
+      return;
     }
+    setCopiedToolRunKey(run.key);
+    if (clearCopiedToolRunTimer !== null) {
+      clearTimeout(clearCopiedToolRunTimer);
+    }
+    clearCopiedToolRunTimer = setTimeout(() => {
+      setCopiedToolRunKey(null);
+      clearCopiedToolRunTimer = null;
+    }, 2000);
+  }
 
-    if (!copied) return;
+  async function copyAssistantMessage(message: AIChatMessage) {
+    if (!(await copyToClipboard(message.content))) return;
     setCopiedAssistantMessageTimestamp(message.timestamp);
     if (clearCopiedAssistantMessageTimer !== null) {
       clearTimeout(clearCopiedAssistantMessageTimer);

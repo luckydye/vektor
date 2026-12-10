@@ -27,6 +27,17 @@ parsing. Do not build shell pipelines with `jq`, `awk`, `sed`, `od`, `tr` or
     await writeFile("out.json", JSON.stringify(value));
     await writeBytes("out.bin", new Uint8Array([0, 1, 2]));
 
+## Compressed data
+
+PDF content streams and PNG IDAT chunks are zlib-deflated. Decode them on the
+host; there is no `DecompressionStream`, `Blob` or `Response` in the VM.
+Archives (zip) go through the shell's `zip`/`unzip` instead:
+
+    const bytes = await readBytes("file.pdf");
+    const data = await zlib.inflate(bytes); // zlib-wrapped (PDF FlateDecode)
+
+Decoded output is capped at 64 MB.
+
 ## Vektor tools
 
     const docs = await vektor("search_documents", { limit: 10 });

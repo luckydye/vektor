@@ -1,5 +1,7 @@
 import { posix } from "node:path";
+import { inflateSync } from "node:zlib";
 import type { Bash } from "just-bash";
+import { MAX_PAYLOAD_BYTES } from "#jobs/runtime/portable.ts";
 import { RUNTIME_PRELUDE } from "#jobs/runtime/prelude.ts";
 import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import type { VmEvent } from "#native/exec/index.d.ts";
@@ -49,6 +51,14 @@ const CODE_PRELUDE = `${RUNTIME_PRELUDE}
   g.exists = (path) => call("exists", String(path));
   g.fileInfo = (path) => call("fileInfo", String(path));
 
+  // Compressed payloads are decoded on the host: PDF FlateDecode streams and
+  // PNG IDAT chunks are zlib-wrapped, and a guest inflate would spend the whole
+  // timeout in the interpreter. Archives stay with the shell's zip/unzip; there
+  // is no DecompressionStream, Blob or Response in this VM.
+  g.zlib = {
+    inflate: (bytes) => callBytes("inflate", bytes),
+  };
+
   g.fetch = async (url, init) => {
     const options = init || {};
     const raw = await call("fetch", String(url), {
@@ -87,6 +97,7 @@ const CODE_PRELUDE = `${RUNTIME_PRELUDE}
     try { Object.freeze(value); } catch {}
   };
   freeze(g.console);
+  freeze(g.zlib);
   for (const name of [
     "Object", "Array", "Function", "String", "Number", "Boolean", "RegExp",
     "Date", "Promise", "Error", "TypeError", "RangeError", "SyntaxError",
@@ -243,6 +254,11 @@ export class CodeVm {
 
       readBytes: (async (path: unknown) =>
         await this.#bash.fs.readFileBuffer(this.#resolvePath(path))) as never,
+
+      inflate: (async (bytes: unknown) =>
+        inflateSync(bytes as Uint8Array, {
+          maxOutputLength: MAX_PAYLOAD_BYTES,
+        })) as never,
 
       writeFile: (async (path: unknown, content: unknown) => {
         if (typeof content !== "string") {
