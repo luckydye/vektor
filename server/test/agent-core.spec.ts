@@ -860,6 +860,9 @@ describe("agent model loop", () => {
     expect(toolResults[0]?.content).toContain("Page 1 of 1 of 44/abcd1234ef56.pdf");
     expect(toolResults[0]?.content).toContain('"needsOcr":false');
     expect(toolResults[0]?.content).toContain("uploads/44/abcd1234ef56.pdf.md");
+    // The text layer must not be pre-chewed into the tool result — the image is
+    // the primary artifact and the full markdown lives in the workspace.
+    expect(toolResults[0]?.content).not.toContain("Resume of Max");
 
     const storedPdf = await bash.fs.readFileBuffer(
       bash.fs.resolvePath(bash.getCwd(), "uploads/44/abcd1234ef56.pdf"),

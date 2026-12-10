@@ -368,15 +368,19 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
         "Read an uploaded file by path — the id of a type \"file\" search_documents result (its fileUrl works " +
         "too). Saves the bytes into the workspace at uploads/<path> and returns size, MIME type and a short " +
         "text preview; process the file with bash or javascript (grep, unzip, html-to-markdown, …). Images " +
-        "return an image result instead. PDFs render their first page as an image and extract the text layer " +
-        "to uploads/<path>.md; scanned PDFs carry no text and must be read from the image. Without a workspace " +
-        "the bytes are returned as base64.",
+        "return an image result instead. PDFs render the requested page (default 1) as an image — read it — " +
+        "and extract the text layer to uploads/<path>.md for the full text; scanned PDFs have no text layer. " +
+        "Without a workspace the bytes are returned as base64.",
       inputSchema: {
         type: "object",
         properties: {
           path: {
             type: "string",
             description: 'Upload path or fileUrl, e.g. "44/44c9….html".',
+          },
+          page: {
+            type: "number",
+            description: "PDF page to render, 1-indexed. Defaults to 1.",
           },
         },
         required: ["path"],
@@ -1477,19 +1481,22 @@ export async function callTool(
               Buffer.from(inspection.markdown),
             )
           : undefined;
-        const page = await renderPdfPage(bytes, 1, 1600);
-        if (!page) {
+        const page = expectNumber(args, "page", { optional: true }) ?? 1;
+        const rendered = await renderPdfPage(bytes, page, 1600);
+        if (!rendered) {
           throw new Error("PDF reading is unavailable — the native pdf addon is not built");
         }
-        const scanned = inspection.needsOcr
-          ? " Scanned document — the text layer is missing or unreliable, read the image."
-          : "";
+        const textNote = inspection.needsOcr
+          ? " Scanned document — the pages carry no text layer, read the images."
+          : textSavedTo
+            ? ` The extracted text layer is at ${textSavedTo}.`
+            : "";
         return {
           kind: "image",
           mediaType: "image/png",
-          data: page.png.toString("base64"),
+          data: rendered.png.toString("base64"),
           key: path,
-          description: `Page 1 of ${inspection.pageCount} of ${path}.${scanned}`,
+          description: `Page ${page} of ${inspection.pageCount} of ${path}.${textNote}`,
           meta: {
             path,
             savedTo,
@@ -1498,9 +1505,6 @@ export async function callTool(
             pageCount: inspection.pageCount,
             needsOcr: inspection.needsOcr,
             ...(textSavedTo ? { textSavedTo } : {}),
-            ...(inspection.markdown
-              ? { preview: inspection.markdown.slice(0, READ_FILE_PREVIEW_CHARS) }
-              : {}),
           },
         } satisfies ToolImage;
       }
