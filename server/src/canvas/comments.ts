@@ -1,6 +1,19 @@
 /** Author id used for comments written by the assistant in a canvas thread. */
 export const CANVAS_COMMENT_ASSISTANT = "ai:comments";
 
+/** Title of the private chat session that answers a canvas comment. */
+export const CANVAS_COMMENT_SESSION_TITLE = "Canvas comment reply";
+
+/** Tools available while answering a canvas comment. */
+export const CANVAS_COMMENT_TOOLS = [
+  "get_current_document",
+  "read_document",
+  "search_documents",
+  "read_canvas",
+  "edit_canvas",
+  "view_canvas",
+] as const;
+
 export interface CanvasCommentBounds {
   x: number;
   y: number;

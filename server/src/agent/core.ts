@@ -158,9 +158,11 @@ function documentEditingSection(
   const recipeName = recipeForDocumentType(documentType);
   const recipe = getRecipe(recipeName);
   const mutationInstructions =
-    documentType === "database" || documentType === "record"
-      ? `- Its data lives in properties: change columns (the database's \`_schema\`) and cells (a row's properties) with \`update_document_properties\`, never with \`edit_document\`.`
-      : `- To change it, ALWAYS use \`edit_document\` with documentId \`${documentId}\`. NEVER edit document content with
+    documentType === "canvas"
+      ? `- To change it, use \`edit_canvas\` with documentId \`${documentId}\`. Read elements with \`read_canvas\` and look at the result with \`view_canvas\`.`
+      : documentType === "database" || documentType === "record"
+        ? `- Its data lives in properties: change columns (the database's \`_schema\`) and cells (a row's properties) with \`update_document_properties\`, never with \`edit_document\`.`
+        : `- To change it, ALWAYS use \`edit_document\` with documentId \`${documentId}\`. NEVER edit document content with
   sed, perl, python, or by piping through grep/awk — those corrupt unicode (emoji,
   umlauts) and bypass collaborative editing. There is no temp-file step.`;
 
@@ -222,6 +224,7 @@ async function prepareAgentTurn(options: {
   spaces?: AgentSpace[];
   integrationSurface: IntegrationAgentSurface;
   subagentTools?: object[];
+  allowedTools?: readonly string[];
 }) {
   const {
     apiUrl,
@@ -257,89 +260,104 @@ async function prepareAgentTurn(options: {
     documentId,
     connectedProviders,
     spaces,
+    allowedTools: options.allowedTools,
   };
   const { integrationSurface } = options;
   const vektorTools = await listVektorTools(mcpConfig);
   const vektorToolNames = new Set(vektorTools.map((tool) => tool.name));
+  const allowed = options.allowedTools ? new Set(options.allowedTools) : null;
+  const allow = (name: string) => !allowed || allowed.has(name);
   const tools = [
-    {
-      type: "function",
-      function: {
-        name: "javascript",
-        description:
-          "Run JavaScript in a sandbox to transform data or script tool calls. Top-level await works; " +
-          "`return` a value to get it back as the result. Globals: `input` (the optional input value), " +
-          "`vektor(name, args)` calls any Vektor tool, `fetch` makes safe HTTP requests and returns " +
-          "`text()`, `json()`, `bytes()` or `arrayBuffer()`, and the bash workspace is available through " +
-          "`readFile`/`writeFile` (UTF-8 text), `readBytes`/`writeBytes` (binary `Uint8Array`), " +
-          "`listFiles`, `exists` and `fileInfo`. Use this for binary/image/HTTP parsing instead of " +
-          "`curl` + `od`/`awk` shell pipelines. Check `fileInfo` before reading a large file. All helpers " +
-          "are async, so await them. Large return values are summarized instead of being put in context; " +
-          "write full results to a file. The VM is reused for this chat to avoid cold starts, but calls " +
-          "are isolated: `globalThis` is read-only and local state does not carry over. Pass data with " +
-          "`input` or files. No imports, require, node or bun built-ins. Prefer this over bash for any " +
-          "data transformation beyond a one-line filter.",
-        parameters: {
-          type: "object",
-          properties: {
-            code: {
-              type: "string",
+    ...(allow("javascript")
+      ? [
+          {
+            type: "function",
+            function: {
+              name: "javascript",
               description:
-                "JavaScript source. Use `await` and `return`; write files with `writeFile` when the result is large.",
-            },
-            input: {
-              type: ["object", "array", "string", "number", "boolean", "null"],
-              description:
-                "Optional JSON value available as `input` in the script. Prefer `vektor` for data that is already in Vektor.",
+                "Run JavaScript in a sandbox to transform data or script tool calls. Top-level await works; " +
+                "`return` a value to get it back as the result. Globals: `input` (the optional input value), " +
+                "`vektor(name, args)` calls any Vektor tool, `fetch` makes safe HTTP requests and returns " +
+                "`text()`, `json()`, `bytes()` or `arrayBuffer()`, and the bash workspace is available through " +
+                "`readFile`/`writeFile` (UTF-8 text), `readBytes`/`writeBytes` (binary `Uint8Array`), " +
+                "`listFiles`, `exists` and `fileInfo`. Use this for binary/image/HTTP parsing instead of " +
+                "`curl` + `od`/`awk` shell pipelines. Check `fileInfo` before reading a large file. All helpers " +
+                "are async, so await them. Large return values are summarized instead of being put in context; " +
+                "write full results to a file. The VM is reused for this chat to avoid cold starts, but calls " +
+                "are isolated: `globalThis` is read-only and local state does not carry over. Pass data with " +
+                "`input` or files. No imports, require, node or bun built-ins. Prefer this over bash for any " +
+                "data transformation beyond a one-line filter.",
+              parameters: {
+                type: "object",
+                properties: {
+                  code: {
+                    type: "string",
+                    description:
+                      "JavaScript source. Use `await` and `return`; write files with `writeFile` when the result is large.",
+                  },
+                  input: {
+                    type: ["object", "array", "string", "number", "boolean", "null"],
+                    description:
+                      "Optional JSON value available as `input` in the script. Prefer `vektor` for data that is already in Vektor.",
+                  },
+                },
+                required: ["code"],
+              },
             },
           },
-          required: ["code"],
-        },
-      },
-    },
-    {
-      type: "function",
-      function: {
-        name: "bash",
-        description:
-          "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
-          "It has no node, python or PDF utilities. " +
-          "Besides the usual utilities it has vektor (every Vektor tool, plus upload, commit and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
-          "Use the javascript tool for JSON, binary, image or HTTP data work; do not build " +
-          "jq/awk/sed/od/tr pipelines. " +
-          "Output past about 6000 characters is cut in the middle.",
-        parameters: {
-          type: "object",
-          properties: { command: { type: "string" } },
-          required: ["command"],
-        },
-      },
-    },
-    {
-      type: "function",
-      function: {
-        name: "recipes",
-        description:
-          "List, search, or fetch a step-by-step playbook for a common task (editing " +
-          "documents, canvases, workflows, uploads, etc). Call with no arguments to list " +
-          "all recipes.",
-        parameters: {
-          type: "object",
-          properties: {
-            name: {
-              type: "string",
-              description: 'Exact recipe name to fetch, e.g. "canvas".',
-            },
-            search: {
-              type: "string",
-              description: "Search terms to find a recipe by keyword.",
+        ]
+      : []),
+    ...(allow("bash")
+      ? [
+          {
+            type: "function",
+            function: {
+              name: "bash",
+              description:
+                "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
+                "It has no node, python or PDF utilities. " +
+                "Besides the usual utilities it has vektor (every Vektor tool, plus upload, commit and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
+                "Use the javascript tool for JSON, binary, image or HTTP data work; do not build " +
+                "jq/awk/sed/od/tr pipelines. " +
+                "Output past about 6000 characters is cut in the middle.",
+              parameters: {
+                type: "object",
+                properties: { command: { type: "string" } },
+                required: ["command"],
+              },
             },
           },
-        },
-      },
-    },
-    webSearchTool,
-    ...(options.subagentTools ?? []),
+        ]
+      : []),
+    ...(allow("recipes")
+      ? [
+          {
+            type: "function",
+            function: {
+              name: "recipes",
+              description:
+                "List, search, or fetch a step-by-step playbook for a common task (editing " +
+                "documents, canvases, workflows, uploads, etc). Call with no arguments to list " +
+                "all recipes.",
+              parameters: {
+                type: "object",
+                properties: {
+                  name: {
+                    type: "string",
+                    description: 'Exact recipe name to fetch, e.g. "canvas".',
+                  },
+                  search: {
+                    type: "string",
+                    description: "Search terms to find a recipe by keyword.",
+                  },
+                },
+              },
+            },
+          },
+        ]
+      : []),
+    ...(allow(webSearchTool.function.name) ? [webSearchTool] : []),
+    ...(allowed ? [] : (options.subagentTools ?? [])),
     ...vektorTools.map((tool) => ({
       type: "function",
       function: {
@@ -388,6 +406,7 @@ export async function runAgentPrompt(options: {
   jobToken: string;
   spaces?: AgentSpace[];
   integrationSurface?: IntegrationAgentSurface;
+  allowedTools?: readonly string[];
   host?: AgentHost;
   fetch: SafeFetch;
   bash?: Bash;

@@ -10,6 +10,10 @@ import {
   sourceOfEventAuthor,
 } from "#acl/permissions.ts";
 import type { ChatImage, ChatMessage } from "#api/provider/types.ts";
+import {
+  CANVAS_COMMENT_SESSION_TITLE,
+  CANVAS_COMMENT_TOOLS,
+} from "#canvas/comments.ts";
 import { getLocalOrigin } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
@@ -943,6 +947,10 @@ async function runRound(
         closing = [{ role: "assistant", content: result.content }];
     } else {
       const isPrivate = session.visibility === "private";
+      const allowedTools =
+        isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE
+          ? CANVAS_COMMENT_TOOLS
+          : undefined;
       const [userProfile, integrations, provider, sections] = await Promise.all([
         isPrivate
           ? invoke<string | null>(store, "preferences.profile", {
@@ -974,6 +982,7 @@ async function runRound(
         documentId: latest.metadata.documentId,
         jobToken: context.jobToken,
         shellSnapshot: session.shellSnapshot,
+        allowedTools,
         signal,
         onEvent: (event) => emitRoundEvent(round, event),
         onStep: (step) =>

@@ -4,6 +4,7 @@ import { ResourceType } from "#acl/permissions.ts";
 import { postChatMessage } from "#agent/chatTurns.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
+  CANVAS_COMMENT_SESSION_TITLE,
   type CanvasCommentAnchor,
   canvasCommentReference,
   parseCanvasCommentReference,
@@ -140,6 +141,7 @@ function commentContext(
     anchor.ids.length > 0
       ? `selected element ids: ${anchor.ids.join(", ")}`
       : "The thread is not attached to specific elements.",
+    "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to the selected elements.",
     anchor.imageKey
       ? "The attached image is the rendered selection."
       : bounds
@@ -149,6 +151,7 @@ function commentContext(
       ? `Previous comments in this thread:\n${history}`
       : "This is the first comment in the thread.",
     "Reply with one concise comment. If the canvas should change, use edit_canvas and only touch the selected elements unless the comment asks for more. Do not write a chat-style preamble.",
+    "If the comment asks to delete something, delete the selected canvas elements with edit_canvas. Never delete, archive, or replace the document itself.",
   ].join("\n\n");
 }
 
@@ -188,7 +191,7 @@ export async function replyToCanvasComment(options: {
   });
   if (!before || before.archived) return;
   const session = await createChatSession(store, {
-    title: "Canvas comment reply",
+    title: CANVAS_COMMENT_SESSION_TITLE,
     createdBy: options.userId,
     source: options.source,
     visibility: "private",

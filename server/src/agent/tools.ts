@@ -83,6 +83,7 @@ export type VektorMcpConfig = {
   connectedProviders?: string[];
   spaces?: AgentSpace[];
   localFiles?: boolean;
+  allowedTools?: readonly string[];
 };
 
 export function assertObject(value: unknown, label: string): Record<string, unknown> {
@@ -249,7 +250,9 @@ function managesBots(config: VektorMcpConfig): boolean {
 }
 
 export async function listTools(config: VektorMcpConfig): Promise<McpTool[]> {
-  const tools = await listSpaceTools(config);
+  const tools = (await listSpaceTools(config)).filter(
+    (tool) => !config.allowedTools || config.allowedTools.includes(tool.name),
+  );
   if (!config.spaces) return tools;
   return tools.map((tool) => ({
     ...tool,
@@ -545,7 +548,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "delete_document",
       description:
-        "Delete a document from the current Vektor space. By default archives the document (recoverable). Set permanent to true to delete permanently, which needs owner permission.",
+        "Delete a document from the current Vektor space. By default archives the document (recoverable). Set permanent to true to delete permanently, which needs owner permission. Do not use this to remove canvas elements; use edit_canvas with a delete operation instead.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1394,6 +1397,9 @@ export async function callTool(
 ) {
   const { space: spaceId, ...args } = assertObject(rawArgs ?? {}, "tool arguments");
   const config = spaceId === undefined ? baseConfig : spaceConfig(baseConfig, spaceId);
+  if (config.allowedTools && !config.allowedTools.includes(name)) {
+    throw new Error(`The ${name} tool is not available in this context`);
+  }
 
   switch (name) {
     case "search_documents": {

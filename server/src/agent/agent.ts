@@ -179,6 +179,7 @@ export async function runAgentInWorker(
     jobToken: string;
     spaces?: AgentSpace[];
     shellSnapshot?: string | null;
+    allowedTools?: readonly string[];
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
     onSetup?: (setup: AgentTurnSetup) => void;
