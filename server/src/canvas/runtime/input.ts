@@ -83,6 +83,8 @@ interface ZoomCameraAtPointOptions extends ViewportZoomLimits {
 
 interface ViewportControlsOptions extends ViewportZoomLimits {
   target: Window | HTMLElement;
+  /** Wider element that also receives zoom gestures from floating canvas UI. */
+  wheelTarget?: Window | HTMLElement;
   getCamera: () => ViewportCamera;
   setCamera: (camera: ViewportCamera) => void;
   getScreen: () => ScreenSize;
@@ -184,6 +186,7 @@ function zoomCameraAtPoint({
 
 export function createViewportControls({
   target,
+  wheelTarget = target,
   getCamera,
   setCamera,
   getScreen,
@@ -418,6 +421,16 @@ export function createViewportControls({
   }
 
   function handleViewportWheel(e: WheelEvent) {
+    if (
+      wheelTarget !== target &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      target instanceof HTMLElement &&
+      e.target instanceof Node &&
+      !target.contains(e.target)
+    ) {
+      return;
+    }
     e.preventDefault();
     if (nativeGesture) return;
     const pointer = targetPoint(target, e.clientX, e.clientY);
@@ -505,19 +518,19 @@ export function createViewportControls({
     capture: true,
     passive: false,
   });
-  target.addEventListener("wheel", handleViewportWheel as EventListener, {
+  wheelTarget.addEventListener("wheel", handleViewportWheel as EventListener, {
     capture: true,
     passive: false,
   });
-  target.addEventListener("gesturestart", beginNativeGesture, {
+  wheelTarget.addEventListener("gesturestart", beginNativeGesture, {
     capture: true,
     passive: false,
   });
-  target.addEventListener("gesturechange", updateNativeGesture, {
+  wheelTarget.addEventListener("gesturechange", updateNativeGesture, {
     capture: true,
     passive: false,
   });
-  target.addEventListener("gestureend", endNativeGesture, {
+  wheelTarget.addEventListener("gestureend", endNativeGesture, {
     capture: true,
     passive: false,
   });
@@ -536,16 +549,18 @@ export function createViewportControls({
       target.removeEventListener("pointercancel", endTouchPointer as EventListener, {
         capture: true,
       });
-      target.removeEventListener("wheel", handleViewportWheel as EventListener, {
+      wheelTarget.removeEventListener("wheel", handleViewportWheel as EventListener, {
         capture: true,
       });
-      target.removeEventListener("gesturestart", beginNativeGesture, {
+      wheelTarget.removeEventListener("gesturestart", beginNativeGesture, {
         capture: true,
       });
-      target.removeEventListener("gesturechange", updateNativeGesture, {
+      wheelTarget.removeEventListener("gesturechange", updateNativeGesture, {
         capture: true,
       });
-      target.removeEventListener("gestureend", endNativeGesture, { capture: true });
+      wheelTarget.removeEventListener("gestureend", endNativeGesture, {
+        capture: true,
+      });
       nativeGesture = null;
       touchPointers.clear();
       touchStarts.clear();

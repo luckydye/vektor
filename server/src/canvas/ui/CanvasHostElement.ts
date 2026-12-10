@@ -203,6 +203,9 @@ export class CanvasHostElement extends HostElement {
         presenceChanged: (states) => element.onpresence?.(states),
         collaborationChanged: (ydoc) => element.oncollaboration?.(ydoc),
         requestRender: () => element.requestRender(),
+        get canvasRoot() {
+          return element.parentElement;
+        },
       },
       this.dom,
       lang,

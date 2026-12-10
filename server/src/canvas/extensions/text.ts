@@ -192,6 +192,7 @@ export const CanvasText = CanvasElement.create({
 class CanvasTextElement extends CanvasRichTextElement {
   protected readonly showHandle = false;
   protected readonly removeWhenEmpty = true;
+  protected readonly tracksSize = true;
 }
 
 if (typeof customElements !== "undefined" && !customElements.get("canvas-text")) {

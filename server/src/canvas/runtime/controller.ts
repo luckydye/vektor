@@ -277,6 +277,8 @@ interface CanvasHost {
   readonly spaces: ReadonlyArray<{ id: string; slug?: string | null }> | undefined;
   readonly uploadFile: CanvasUploader | undefined;
   readonly createCollaboration: CanvasCollaborationFactory | undefined;
+  /** Element wrapping the canvas plus its floating UI, if mounted. */
+  readonly canvasRoot: HTMLElement | null;
 
   save(snapshot: unknown): Promise<unknown>;
   error(message: string): void;
@@ -1167,7 +1169,7 @@ export function createCanvasController(
         const next = new Map(state.intrinsicShapeSizes);
         next.set(id, measured);
         state.intrinsicShapeSizes = next;
-        renderScene();
+        invalidate();
         if (host.canEdit) {
           const bounds = summaryBounds(id);
           if (bounds) doc.sync.checkExtent(id, bounds);
@@ -1283,6 +1285,7 @@ export function createCanvasController(
   function setSelection(ids: Set<string>) {
     state.selectedIds = ids;
     renderInk();
+    invalidate();
   }
 
   function deselect(id: string) {
@@ -1303,9 +1306,11 @@ export function createCanvasController(
 
   function intrinsicShapeSize(shape: CanvasShape) {
     const measurement = extensionManager.get(shape.type).behavior.measurement;
+    const reported = state.intrinsicShapeSizes.get(shape.id);
+    if (reported && state.activeEditSession?.shapeId === shape.id) return reported;
     return (
       measurement?.measure?.(shape) ??
-      state.intrinsicShapeSizes.get(shape.id) ??
+      reported ??
       measurement?.fallback?.(shape) ??
       extensionManager.get(shape.type).defaults.size
     );
@@ -4855,6 +4860,7 @@ export function createCanvasController(
 
     viewportControls = createViewportControls({
       target: dom.viewport ?? window,
+      wheelTarget: host.canvasRoot ?? dom.viewport ?? window,
       getCamera: () => state.camera,
       setCamera: (nextCamera) => {
         state.camera = nextCamera;

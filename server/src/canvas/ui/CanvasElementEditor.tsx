@@ -86,7 +86,6 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                     cursor: current().cursor,
                   }}
                   aria-label={`${current().label}: ${current().text}`}
-                  data-tooltip={current().label}
                   onPointerDown={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -99,7 +98,9 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                     run((canvas) => canvas.openEditInput(current().id));
                   }}
                 >
-                  <span class="canvas-edit-handle-value">{current().text}</span>
+                  <Show when={input()?.handleId !== current().id}>
+                    <span class="canvas-edit-handle-value">{current().text}</span>
+                  </Show>
                 </button>
               )}
             </Show>
@@ -247,8 +248,8 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                 <input
                   class="canvas-edit-input"
                   style={{
-                    left: `${handle().x}px`,
-                    top: `${handle().y - 14}px`,
+                    left: `${handle().x + 14}px`,
+                    top: `${handle().y}px`,
                   }}
                   aria-label={handle().label}
                   value={current().value}

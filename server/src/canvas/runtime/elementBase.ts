@@ -101,9 +101,11 @@ export abstract class CanvasElementBase extends HostElement {
 export abstract class CanvasRichTextElement extends CanvasElementBase {
   protected abstract readonly showHandle: boolean;
   protected abstract readonly removeWhenEmpty: boolean;
+  protected readonly tracksSize: boolean = false;
 
   private editorEl: RichTextEditorElementApi | null = null;
   private pendingCaret: { clientX: number; clientY: number } | null = null;
+  private sizeObserver: ResizeObserver | null = null;
 
   set caret(value: { clientX: number; clientY: number } | null) {
     this.pendingCaret = value;
@@ -154,8 +156,31 @@ export abstract class CanvasRichTextElement extends CanvasElementBase {
     this.appendChild(editor);
     this.editorEl = editor;
 
+    if (this.tracksSize && typeof ResizeObserver !== "undefined") {
+      this.sizeObserver = new ResizeObserver(() => this.reportBoxSize());
+      if (this.parentElement) this.sizeObserver.observe(this.parentElement);
+      this.reportBoxSize();
+    }
+
     requestAnimationFrame(() => {
       if (this.isConnected) this.placeCaret();
+    });
+  }
+
+  disconnectedCallback() {
+    this.sizeObserver?.disconnect();
+    this.sizeObserver = null;
+    super.disconnectedCallback();
+  }
+
+  private reportBoxSize() {
+    const id = this.shapeData?.id;
+    const box = this.parentElement;
+    if (!id || !box || !this.services) return;
+    if (box.offsetWidth === 0 || box.offsetHeight === 0) return;
+    this.services.reportSize(id, {
+      width: box.offsetWidth,
+      height: box.offsetHeight,
     });
   }
 

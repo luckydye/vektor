@@ -188,15 +188,25 @@ vektor-canvas {
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   white-space: nowrap;
-  opacity: 0;
   transform: translateY(-50%);
+  cursor: pointer;
+  opacity: 0;
   pointer-events: none;
-  transition: opacity 100ms ease;
+  transition:
+    opacity 100ms ease,
+    border-color 100ms ease,
+    background 100ms ease;
 }
 
 .canvas-edit-handle:hover .canvas-edit-handle-value,
 .canvas-edit-handle:focus-visible .canvas-edit-handle-value {
   opacity: 1;
+  pointer-events: auto;
+}
+
+.canvas-edit-handle-value:hover {
+  border-color: var(--color-accent);
+  background: var(--canvas-tool-hover-bg);
 }
 
 .canvas-edit-chips {
@@ -381,16 +391,17 @@ vektor-canvas {
 .canvas-edit-input {
   position: absolute;
   z-index: 5;
-  width: 78px;
-  border: 1.5px solid var(--color-accent);
-  border-radius: 6px;
+  width: 52px;
+  border: 1px solid var(--color-accent);
+  border-radius: 5px;
   background: var(--canvas-panel-bg);
-  padding: 4px 7px;
+  padding: 2px 6px;
   color: var(--canvas-text);
-  font-size: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+  line-height: 1.4;
   text-align: center;
-  transform: translate(-50%, -100%);
+  transform: translateY(-50%);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.18);
   pointer-events: auto;
 }
