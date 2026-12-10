@@ -355,7 +355,7 @@ export function createCanvasController(
     | { store: "stroke"; initialPoints: FreehandPoint[] };
 
   type RotateTarget =
-    | { store: "shape" }
+    | { store: "shape"; startRotation: number }
     | {
         store: "stroke";
         startRotation: number;
@@ -1106,7 +1106,10 @@ export function createCanvasController(
   }
 
   function articleStyle(shape: CanvasShape): Record<string, string> {
-    return shapeArticleStyle(shape, extensionManager);
+    const style = shapeArticleStyle(shape, extensionManager);
+    const bounds = shapeBounds(shape);
+    style["transform-origin"] = `${bounds.width / 2}px ${bounds.height / 2}px`;
+    return style;
   }
 
   function beginEdit(session: CanvasEditSession) {
@@ -3274,14 +3277,15 @@ export function createCanvasController(
     if (event.button !== 0 || !canRotate || !canMoveShape(shape)) return;
     selectOnly(shape.id);
     const bounds = shapeBounds(shape);
+    const center = {
+      x: shape.frame.x + bounds.width / 2,
+      y: shape.frame.y + bounds.height / 2,
+    };
     dragState = {
       type: "rotate",
       pointerId: event.pointerId,
       elementId: shape.id,
-      center: {
-        x: shape.frame.x + bounds.width / 2,
-        y: shape.frame.y + bounds.height / 2,
-      },
+      center,
       initial: {
         x: shape.frame.x,
         y: shape.frame.y,
@@ -3289,7 +3293,10 @@ export function createCanvasController(
         height: bounds.height,
         rotation: shape.frame.rotation,
       },
-      target: { store: "shape" },
+      target: {
+        store: "shape",
+        startRotation: rotationFromPointer(center, screenToWorld(screenPoint(event))),
+      },
     };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     event.preventDefault();
@@ -4247,9 +4254,9 @@ export function createCanvasController(
     rotate: {
       move(drag, { event, world }) {
         const raw = rotationFromPointer(drag.center, world);
-        const rotation = event.shiftKey ? snapRotation(raw) : raw;
 
         if (drag.target.store === "stroke") {
+          const rotation = event.shiftKey ? snapRotation(raw) : raw;
           const stroke = strokesById().get(drag.elementId);
           if (!stroke || !canMoveStroke(stroke)) return;
           const { startRotation, initialRotation, initialPoints } = drag.target;
@@ -4276,7 +4283,12 @@ export function createCanvasController(
 
         const shape = shapesById().get(drag.elementId);
         if (!shape || !canMoveShape(shape)) return;
-        updateShapeFrame(drag.elementId, { rotation: Math.round(rotation * 10) / 10 });
+        const delta = ((raw - drag.target.startRotation + 540) % 360) - 180;
+        const rotation = normalizeRotation(drag.initial.rotation + delta);
+        updateShapeFrame(drag.elementId, {
+          rotation:
+            Math.round((event.shiftKey ? snapRotation(rotation) : rotation) * 10) / 10,
+        });
       },
       commit: commitElementTransform,
       revert: revertElementTransform,

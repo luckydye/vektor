@@ -1486,6 +1486,13 @@ export async function callTool(
         if (!rendered) {
           throw new Error("PDF reading is unavailable — the native pdf addon is not built");
         }
+        // Persist the render as its own upload: chat history re-hydrates
+        // images from their attachment key, which must point at image bytes.
+        const upload = (await uploadFile(config, {
+          filename: `${basename(path)}-page-${page}.png`,
+          contentBase64: rendered.png.toString("base64"),
+          contentType: "image/png",
+        })) as { key: string };
         const textNote = inspection.needsOcr
           ? " Scanned document — the pages carry no text layer, read the images."
           : textSavedTo
@@ -1495,7 +1502,7 @@ export async function callTool(
           kind: "image",
           mediaType: "image/png",
           data: rendered.png.toString("base64"),
-          key: path,
+          key: upload.key,
           description: `Page ${page} of ${inspection.pageCount} of ${path}.${textNote}`,
           meta: {
             path,

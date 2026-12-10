@@ -648,7 +648,17 @@ async function sessionSections(
   return sections.join("\n\n");
 }
 
-async function hydrateMessageImages(
+const IMAGE_SIGNATURES: Array<{ mediaType: string; test: (bytes: Buffer) => boolean }> = [
+  { mediaType: "image/png", test: (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) },
+  { mediaType: "image/jpeg", test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { mediaType: "image/gif", test: (b) => b.subarray(0, 3).toString("latin1") === "GIF" },
+  {
+    mediaType: "image/webp",
+    test: (b) => b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP",
+  },
+];
+
+export async function hydrateMessageImages(
   platform: Platform,
   spaceId: string,
   messages: ChatMessage[],
@@ -660,6 +670,12 @@ async function hydrateMessageImages(
         message.imageAttachments.map(async (attachment): Promise<ChatImage | null> => {
           const file = await platform.blobStore.read(spaceId, attachment.key);
           if (!file || file.byteLength > MAX_CHAT_IMAGE_BYTES) return null;
+          // The attachment must actually be the image its metadata claims — a
+          // mismatched key would feed arbitrary bytes to the model as an image.
+          const matches = IMAGE_SIGNATURES.some(
+            (signature) => signature.mediaType === attachment.mediaType && signature.test(file),
+          );
+          if (!matches) return null;
           return { mediaType: attachment.mediaType, data: file.toString("base64") };
         }),
       );

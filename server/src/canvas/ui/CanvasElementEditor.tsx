@@ -135,7 +135,9 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                     </Show>
                   )}
                 </Index>
-                <span class="canvas-edit-chip-divider" aria-hidden="true" />
+                <Show when={chips().length > 0}>
+                  <span class="canvas-edit-chip-divider" aria-hidden="true" />
+                </Show>
                 <button
                   type="button"
                   class="canvas-edit-chip is-icon"

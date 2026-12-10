@@ -783,11 +783,21 @@ describe("agent model loop", () => {
       "BT /F1 24 Tf 72 720 Td (Resume of Max) Tj ET",
       "BT /F1 14 Tf 72 680 Td (Rust developer) Tj ET",
     ]);
-    globalThis.fetch = async () =>
-      new Response(pdfBytes, {
+    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    globalThis.fetch = async (input, init) => {
+      requests.push({ url: String(input), init });
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/uploads") && (init?.method ?? "GET") === "POST") {
+        return Response.json({
+          url: "/api/v1/spaces/space/uploads/aa/aabbccdd.png",
+          key: "aa/aabbccdd.png",
+        });
+      }
+      return new Response(pdfBytes, {
         status: 200,
         headers: { "Content-Type": "application/pdf" },
       });
+    };
     const bash = createAgentShell(
       {
         current: {
@@ -839,6 +849,9 @@ describe("agent model loop", () => {
               (message) => message.images?.length,
             );
             expect(imageMessage?.images?.[0]?.mediaType).toBe("image/png");
+            // The attachment key must point at the uploaded PNG render, not at
+            // the PDF — chat history re-hydrates images from that key.
+            expect(imageMessage?.imageAttachments?.[0]?.key).toBe("aa/aabbccdd.png");
           }
           calls += 1;
           const response = responses.shift();
@@ -873,6 +886,43 @@ describe("agent model loop", () => {
       "utf8",
     );
     expect(storedMarkdown).toContain("Resume of Max");
+
+    const uploadRequest = requests.find(
+      ({ url, init }) =>
+        new URL(url).pathname.endsWith("/uploads") && (init?.method ?? "GET") === "POST",
+    );
+    expect(uploadRequest).toBeDefined();
+    expect(new Headers(uploadRequest?.init?.headers).get("content-type")).toBe(
+      "image/png",
+    );
+  });
+
+  it("drops image attachments whose bytes are not the claimed media type", async () => {
+    const { hydrateMessageImages } = await import("#agent/chatTurns.ts");
+    const pdfBytes = Buffer.from(minimalPdf(["BT /F1 12 Tf 72 700 Td (x) Tj ET"]));
+    const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const platform = {
+      blobStore: {
+        read: async (_spaceId: string, key: string) =>
+          key.endsWith(".pdf") ? pdfBytes : pngSignature,
+      },
+    } as unknown as import("#platform/platform.ts").Platform;
+
+    const hydrated = await hydrateMessageImages(platform, "space", [
+      {
+        role: "user",
+        content: "stale render keyed at the pdf itself",
+        imageAttachments: [{ key: "d0/old.pdf", mediaType: "image/png" }],
+      },
+      {
+        role: "user",
+        content: "real image",
+        imageAttachments: [{ key: "d0/good.png", mediaType: "image/png" }],
+      },
+    ]);
+
+    expect(hydrated[0]?.images).toEqual([]);
+    expect(hydrated[1]?.images?.[0]?.mediaType).toBe("image/png");
   });
 
   it("keeps extension installation available through the shell command", async () => {
