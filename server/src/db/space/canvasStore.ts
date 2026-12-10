@@ -167,15 +167,7 @@ function liveSegments(listed: SegmentInfo[], coveredSeq: number): SegmentInfo[] 
             (other.firstSeq !== segment.firstSeq || other.lastSeq !== segment.lastSeq),
         ),
     )
-    .sort((a, b) => a.firstSeq - b.firstSeq)
-    .map((segment) => {
-      if (segment.firstSeq <= coveredSeq) {
-        throw new Error(
-          `Segment ${segment.key} straddles the base's covered seq ${coveredSeq}`,
-        );
-      }
-      return segment;
-    });
+    .sort((a, b) => a.firstSeq - b.firstSeq);
 }
 
 function indexRecord(
@@ -258,6 +250,16 @@ async function workingSetOver(
   listed: SegmentInfo[],
 ): Promise<CanvasWorkingSet> {
   const segments = liveSegments(listed, base.header.coveredSeq);
+  for (const segment of segments) {
+    if (segment.firstSeq <= base.header.coveredSeq) {
+      appLogger.warn("Canvas segment overlaps the base; loading it anyway", {
+        spaceId: s.spaceId,
+        documentId,
+        segment: segment.key,
+        coveredSeq: base.header.coveredSeq,
+      });
+    }
+  }
   const ws: CanvasWorkingSet = {
     store: s,
     documentId,

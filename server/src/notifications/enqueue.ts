@@ -1,4 +1,5 @@
 import { config } from "#config";
+import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
 import { getUserIdsByEmail } from "#db/auth/users.ts";
 
 import { listDocumentContributorIds } from "#db/space/auditLogs.ts";
@@ -145,7 +146,9 @@ export async function enqueueCommentCreatedEmails(
       platform,
       params.spaceId,
       { ...source, kind: "comment_created" },
-      [...contributors, ...threadParticipants].filter((userId) => !announced.has(userId)),
+      [...contributors, ...threadParticipants].filter(
+        (userId) => userId !== CANVAS_COMMENT_ASSISTANT && !announced.has(userId),
+      ),
     ),
   ]);
 

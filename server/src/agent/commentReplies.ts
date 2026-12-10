@@ -1,0 +1,278 @@
+import { inArray } from "drizzle-orm";
+import { authenticateChatCaller } from "#acl/guards.ts";
+import { ResourceType } from "#acl/permissions.ts";
+import { postChatMessage } from "#agent/chatTurns.ts";
+import {
+  CANVAS_COMMENT_ASSISTANT,
+  type CanvasCommentAnchor,
+  canvasCommentReference,
+  parseCanvasCommentReference,
+} from "#canvas/comments.ts";
+import { getAuthDb } from "#db/client/db.ts";
+import { many } from "#db/client/query.ts";
+import { user as userTable } from "#db/schema/auth.ts";
+import {
+  createComment,
+  getComment,
+  listComments,
+  type Comment,
+} from "#db/space/comments.ts";
+import { createChatSession } from "#db/space/chatSessions.ts";
+import { isSafeUploadPath } from "#files/uploads.ts";
+import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
+import { sendSyncEvent } from "#realtime/events.ts";
+import { realtimeTopics } from "#realtime/protocol.ts";
+
+export interface CanvasCommentReply {
+  reference: string;
+  anchor: CanvasCommentAnchor;
+  source: Parameters<typeof createChatSession>[1]["source"];
+  jobToken: string;
+}
+
+interface ThreadInfo {
+  assistant: boolean;
+  imageKey: string | null;
+  anchor: CanvasCommentAnchor | null;
+}
+
+async function threadInfo(
+  platform: Platform,
+  spaceId: string,
+  documentId: string,
+  selector: string,
+): Promise<ThreadInfo> {
+  const comments = await listComments(
+    { platform, spaceId },
+    ResourceType.DOCUMENT,
+    documentId,
+  );
+  let assistant = false;
+  let imageKey: string | null = null;
+  let anchor: CanvasCommentAnchor | null = null;
+  for (const comment of comments) {
+    const candidate = parseCanvasCommentReference(comment.reference);
+    if (candidate?.selector !== selector) continue;
+    anchor ??= candidate;
+    assistant ||= candidate.assistant === true;
+    if (candidate.imageKey) imageKey = candidate.imageKey;
+  }
+  return { assistant, imageKey, anchor };
+}
+
+export async function prepareCanvasCommentReply(options: {
+  platform: Platform;
+  credentials: Parameters<typeof authenticateChatCaller>[1];
+  spaceId: string;
+  documentId: string;
+  anchor: CanvasCommentAnchor;
+  userId: string;
+}): Promise<CanvasCommentReply | null> {
+  const thread = await threadInfo(
+    options.platform,
+    options.spaceId,
+    options.documentId,
+    options.anchor.selector,
+  );
+  if (!options.anchor.assistant && !thread.assistant) return null;
+  const caller = await authenticateChatCaller(
+    options.platform,
+    options.credentials,
+    options.spaceId,
+  );
+  const anchor: CanvasCommentAnchor = {
+    ...(thread.anchor ?? options.anchor),
+    ...options.anchor,
+    assistant: true,
+    bounds: options.anchor.bounds ?? thread.anchor?.bounds ?? null,
+    ids:
+      options.anchor.ids.length > 0 ? options.anchor.ids : (thread.anchor?.ids ?? []),
+    ...(options.anchor.imageKey || thread.imageKey
+      ? { imageKey: options.anchor.imageKey ?? thread.imageKey ?? undefined }
+      : {}),
+  };
+  return {
+    anchor,
+    reference: canvasCommentReference(anchor),
+    source: caller.source,
+    jobToken: caller.jobToken,
+  };
+}
+
+async function authorNames(
+  platform: Platform,
+  comments: readonly Comment[],
+): Promise<Map<string, string>> {
+  const ids = [
+    ...new Set(
+      comments
+        .map((comment) => comment.createdBy)
+        .filter((id) => id !== CANVAS_COMMENT_ASSISTANT),
+    ),
+  ];
+  const names = new Map<string, string>();
+  if (ids.length > 0) {
+    const users = await many(
+      getAuthDb(platform)
+        .select({ id: userTable.id, name: userTable.name })
+        .from(userTable)
+        .where(inArray(userTable.id, ids)),
+    );
+    for (const user of users) names.set(user.id, user.name);
+  }
+  names.set(CANVAS_COMMENT_ASSISTANT, "Assistant");
+  return names;
+}
+
+function commentContext(
+  anchor: CanvasCommentAnchor,
+  documentId: string,
+  history: string,
+): string {
+  const bounds = anchor.bounds;
+  return [
+    "You are replying in a comment thread attached to a canvas document.",
+    `documentId: ${documentId}`,
+    bounds
+      ? `selection bounds: x=${bounds.x}, y=${bounds.y}, width=${bounds.width}, height=${bounds.height}`
+      : `thread anchor point: x=${anchor.x}, y=${anchor.y}`,
+    anchor.ids.length > 0
+      ? `selected element ids: ${anchor.ids.join(", ")}`
+      : "The thread is not attached to specific elements.",
+    anchor.imageKey
+      ? "The attached image is the rendered selection."
+      : bounds
+        ? "Call view_canvas with the bounds above if you need to see the area."
+        : "Call view_canvas around the anchor point if you need to see the area.",
+    history
+      ? `Previous comments in this thread:\n${history}`
+      : "This is the first comment in the thread.",
+    "Reply with one concise comment. If the canvas should change, use edit_canvas and only touch the selected elements unless the comment asks for more. Do not write a chat-style preamble.",
+  ].join("\n\n");
+}
+
+export async function replyToCanvasComment(options: {
+  platform: Platform;
+  spaceId: string;
+  documentId: string;
+  reference: string;
+  anchor: CanvasCommentAnchor;
+  source: Parameters<typeof createChatSession>[1]["source"];
+  comment: Comment;
+  userId: string;
+  jobToken: string;
+}): Promise<void> {
+  const store = { platform: options.platform, spaceId: options.spaceId };
+  const comments = await listComments(store, ResourceType.DOCUMENT, options.documentId);
+  const index = comments.findIndex((comment) => comment.id === options.comment.id);
+  const earlier = index >= 0 ? comments.slice(0, index) : comments;
+  const thread = earlier.filter((comment) => {
+    const candidate = parseCanvasCommentReference(comment.reference);
+    return candidate?.selector === options.anchor.selector;
+  });
+  const names = await authorNames(options.platform, thread);
+  const historyText = thread
+    .map(
+      (comment) =>
+        `${names.get(comment.createdBy) ?? "Someone"}: ${comment.content ?? ""}`,
+    )
+    .join("\n");
+  const history =
+    historyText.length > 20_000
+      ? historyText.slice(historyText.length - 20_000)
+      : historyText;
+  const before = await getComment(store, options.comment.id, {
+    type: ResourceType.DOCUMENT,
+    id: options.documentId,
+  });
+  if (!before || before.archived) return;
+  const session = await createChatSession(store, {
+    title: "Canvas comment reply",
+    createdBy: options.userId,
+    source: options.source,
+    visibility: "private",
+    access: "editor",
+    rolePrompt: null,
+    avatar: null,
+    node: null,
+    nodeAgent: null,
+    managedBy: null,
+    parentSessionId: null,
+    threadRootSeq: null,
+  });
+  const imageKey =
+    options.anchor.imageKey && isSafeUploadPath(options.anchor.imageKey)
+      ? options.anchor.imageKey
+      : null;
+  const round = await postChatMessage(
+    options.platform,
+    session,
+    {
+      authorId: options.userId,
+      text: options.comment.content ?? "",
+      attachments: [],
+      imageAttachments: imageKey
+        ? [{ key: imageKey, mediaType: "image/png" as const }]
+        : [],
+      additionalContext: commentContext(options.anchor, options.documentId, history),
+      documentId: options.documentId,
+    },
+    options.jobToken,
+  );
+  await round.promise;
+  if (round.error) throw new Error(round.error);
+  const current = await getComment(store, options.comment.id, {
+    type: ResourceType.DOCUMENT,
+    id: options.documentId,
+  });
+  if (!current || current.archived) return;
+  const text = round.events
+    .flatMap((event) => (event.type === "text" ? [event.text] : []))
+    .join("")
+    .trim();
+  const comment = await createComment(
+    store,
+    ResourceType.DOCUMENT,
+    options.documentId,
+    text || "Done.",
+    CANVAS_COMMENT_ASSISTANT,
+    null,
+    "comment",
+    options.reference,
+  );
+  sendSyncEvent(options.spaceId, {
+    topic: realtimeTopics.document(options.documentId),
+    data: {
+      kind: "comment_created",
+      commentId: comment.id,
+      documentId: options.documentId,
+      parentId: null,
+      reference: options.reference,
+    },
+  });
+}
+
+const replyQueues = new Map<string, Promise<void>>();
+
+export function queueCanvasCommentReply(
+  key: string,
+  task: () => Promise<void>,
+): Promise<void> {
+  const previous = replyQueues.get(key) ?? Promise.resolve();
+  const next = previous.then(task, task);
+  const tracked = next.catch(() => undefined);
+  replyQueues.set(key, tracked);
+  void tracked.finally(() => {
+    if (replyQueues.get(key) === tracked) replyQueues.delete(key);
+  });
+  return next;
+}
+
+export function logCanvasCommentReplyFailure(
+  error: unknown,
+  spaceId: string,
+  documentId: string,
+): void {
+  appLogger.error("Canvas comment reply failed", { error, spaceId, documentId });
+}

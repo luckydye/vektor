@@ -656,15 +656,16 @@ vektor-canvas {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   border: 1px solid var(--canvas-toolbar-border);
   border-radius: 12px;
   background: var(--canvas-toolbar-bg);
-  padding: 4px;
+  padding: 3px;
   backdrop-filter: blur(4px);
   pointer-events: auto;
   will-change: transform;
   translate: 8px 8px;
+  box-shadow: var(--canvas-surface-shadow);
 }
 
 .canvas-selection-toolbar {
@@ -702,6 +703,14 @@ vektor-canvas {
 .canvas-selection-action:hover {
   background: var(--canvas-tool-hover-bg);
   color: var(--canvas-text);
+}
+
+.canvas-selection-action.danger {
+  color: var(--color-danger-text);
+}
+
+.canvas-selection-action.danger:hover {
+  color: var(--color-danger-text);
 }
 
 .canvas-selection-action:active {

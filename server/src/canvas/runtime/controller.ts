@@ -3,6 +3,10 @@ import type { CanvasTransport } from "#canvas/document/canvasSync.ts";
 import type { CanvasCollaborationFactory } from "#canvas/document/collaboration.ts";
 import { dataRefs } from "#canvas/document/format/object.ts";
 import type { BBox } from "#canvas/document/format/records.ts";
+import {
+  canvasCommentAnchor,
+  type CanvasCommentAnchor,
+} from "#canvas/comments.ts";
 import { shapeFromSource } from "#canvas/document/serialization.ts";
 import { cloneFreehandPoint, toCanvasStroke } from "#canvas/document/strokes.ts";
 import type { DocumentPreviewSource } from "#canvas/extensions/documentLink.ts";
@@ -259,6 +263,11 @@ function shapeIsContainer(
   return Boolean(shape && extensions.get(shape.type).behavior.container);
 }
 
+export interface CanvasCommentDraft {
+  anchor: CanvasCommentAnchor;
+  image?: Blob;
+}
+
 interface CanvasHost {
   readonly spaceId: string;
   readonly documentId: string | undefined;
@@ -271,6 +280,7 @@ interface CanvasHost {
   readonly currentUserId: string | undefined;
   readonly cursorColor: string;
   readonly canEdit: boolean;
+  readonly canComment: boolean;
   readonly cursorCompanion: string | null;
   readonly gridType: string | undefined;
   readonly documents: DocumentPreviewSource[];
@@ -284,6 +294,7 @@ interface CanvasHost {
   error(message: string): void;
   presenceChanged(states: CanvasPresenceState[]): void;
   collaborationChanged(ydoc: Y.Doc | null): void;
+  comment(draft: CanvasCommentDraft): void;
   requestRender(): void;
 }
 
@@ -2192,7 +2203,13 @@ export function createCanvasController(
     drawStrokes(target, ink.strokes, defaultInkColor(), ink.moved);
   }
 
-  async function exportRegion(options: CanvasExportOptions) {
+  async function captureRegion(options: {
+    region: Rect;
+    scale: number;
+    format: "png" | "jpg";
+    exclude?: string;
+    background?: boolean;
+  }): Promise<Blob> {
     const { region, scale } = options;
     const width = Math.round(region.width * scale);
     const height = Math.round(region.height * scale);
@@ -2231,7 +2248,7 @@ export function createCanvasController(
       for (;;) {
         dirty = false;
         beginPass(target, view);
-        if (options.format === "jpg") {
+        if (options.format === "jpg" || options.background) {
           drawRoundedRect(target, rectQuad(0, 0, width, height), {
             fill: parseColor(themeColor("--canvas-bg")),
           });
@@ -2248,12 +2265,84 @@ export function createCanvasController(
       }
       resolvePass(target);
       const type = options.format === "png" ? "image/png" : "image/jpeg";
-      const blob = await target.canvas.convertToBlob({ type, quality: 0.92 });
-      downloadBlob(blob, `${options.name}.${options.format}`);
+      return await target.canvas.convertToBlob({ type, quality: 0.92 });
     } finally {
       processing.clear();
       destroyCanvasGpu(target);
     }
+  }
+
+  async function exportRegion(options: CanvasExportOptions) {
+    const blob = await captureRegion(options);
+    downloadBlob(blob, `${options.name}.${options.format}`);
+  }
+
+  let commentRequestToken = 0;
+
+  function selectionCommentAnchor(): CanvasCommentAnchor | null {
+    const bounds = unionBounds(
+      selection.selectedElements(selectionModel).flatMap((element) =>
+        element.bounds ? [element.bounds] : [],
+      ),
+    );
+    if (!bounds) return null;
+    return canvasCommentAnchor({
+      ids: [...state.selectedIds],
+      x: bounds.x + bounds.width,
+      y: bounds.y + 16,
+      bounds,
+      assistant: true,
+    });
+  }
+
+  function requestSelectionComment() {
+    const token = ++commentRequestToken;
+    state.contextMenuPos = null;
+    contextMenuInsertWorld.current = null;
+    const anchor = selectionCommentAnchor();
+    if (!anchor) return;
+    if (!host.canEdit) {
+      host.comment({ anchor });
+      return;
+    }
+    saveImmediately();
+    const padding = 24;
+    const bounds = anchor.bounds;
+    if (!bounds) return;
+    const region = {
+      x: bounds.x - padding,
+      y: bounds.y - padding,
+      width: bounds.width + padding * 2,
+      height: bounds.height + padding * 2,
+    };
+    const scale = Math.min(2, 2000 / Math.max(region.width, region.height, 1));
+    void captureRegion({ region, scale, format: "png", background: true })
+      .then((image) => {
+        if (token === commentRequestToken) host.comment({ anchor, image });
+      })
+      .catch((error) =>
+        host.error(error instanceof Error ? error.message : String(error)),
+      );
+  }
+
+  function requestCommentAtContextMenu() {
+    if (state.selectedIds.size > 0) {
+      requestSelectionComment();
+      return;
+    }
+    const point = contextMenuInsertWorld.current;
+    if (!point) return;
+    commentRequestToken += 1;
+    state.contextMenuPos = null;
+    contextMenuInsertWorld.current = null;
+    host.comment({
+      anchor: canvasCommentAnchor({
+        ids: [],
+        x: point.x,
+        y: point.y,
+        assistant: true,
+      }),
+    });
   }
 
   let overlayPainted = false;
@@ -4542,11 +4631,7 @@ export function createCanvasController(
     return extensionManager.get(shape.type).contextMenu?.(shape, extHost) ?? [];
   }
 
-  function uploadFromContextMenu() {
-    const insertAt = contextMenuInsertWorld.current ?? insertionPointFromEvent();
-    state.contextMenuPos = null;
-    contextMenuInsertWorld.current = null;
-
+  function pickAndUploadFiles(insertAt: CanvasPoint) {
     const input = document.createElement("input");
     input.type = "file";
     input.multiple = true;
@@ -4560,6 +4645,10 @@ export function createCanvasController(
     };
 
     input.click();
+  }
+
+  function uploadFromToolbar() {
+    pickAndUploadFiles(insertionPointFromEvent());
   }
 
   function refreshUndoState() {
@@ -4605,6 +4694,24 @@ export function createCanvasController(
     }
     if (event.key !== "Escape") return;
     if (cancelToolPointerGesture("escape") || cancelTransformDrag()) {
+      event.preventDefault();
+      return;
+    }
+    if (state.contextMenuPos) {
+      state.contextMenuPos = null;
+      contextMenuInsertWorld.current = null;
+      invalidate();
+      event.preventDefault();
+      return;
+    }
+    if (state.menu) {
+      state.menu = null;
+      invalidate();
+      event.preventDefault();
+      return;
+    }
+    if (state.selectedIds.size > 0) {
+      clearSelection();
       event.preventDefault();
     }
   }
@@ -4801,6 +4908,7 @@ export function createCanvasController(
       t("Tidy up"),
       t("Arrange the selected elements so they do not overlap"),
       tidySelection,
+      ["shift-t"],
     );
     registerAction("canvas:fit", t("Fit view"), t("Frame all content"), () => fitView(), [
       "f",
@@ -4908,6 +5016,7 @@ export function createCanvasController(
   }
 
   function destroy(): void {
+    commentRequestToken += 1;
     cancelToolPointerGesture("unmount");
     viewportControls?.dispose();
     resizeObserver?.disconnect();
@@ -4991,7 +5100,10 @@ export function createCanvasController(
     boxHandlePositions,
     selectionHandlePositions,
     selectionToolbarPosition,
-    canTidySelection: () => tidyItems() != null,
+    canEdit: () => host.canEdit,
+    canCommentOnCanvas: () => host.canComment && host.documentId != null,
+    requestSelectionComment,
+    requestCommentAtContextMenu,
     clearSelection,
     worldToScreen,
 
@@ -5033,9 +5145,8 @@ export function createCanvasController(
     copySelectionToClipboard,
     cutSelectionToClipboard,
     pasteFromContextMenu,
-    uploadFromContextMenu,
+    uploadFromToolbar,
     deleteSelection,
-    tidySelection,
     stopActiveEdit,
     setActiveEditorRef,
 

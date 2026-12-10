@@ -24,6 +24,17 @@ import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
 import { createAuditLog } from "#db/space/auditLogs.ts";
 import { createComment, getComment, listComments } from "#db/space/comments.ts";
+import { getDocument } from "#db/space/documents.ts";
+import {
+  logCanvasCommentReplyFailure,
+  prepareCanvasCommentReply,
+  queueCanvasCommentReply,
+  replyToCanvasComment,
+} from "#agent/commentReplies.ts";
+import {
+  CANVAS_COMMENT_ASSISTANT,
+  parseCanvasCommentReference,
+} from "#canvas/comments.ts";
 import { enqueueCommentCreatedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -62,6 +73,16 @@ export const GET: ApiRouteHandler = (context) =>
     const userMap = new Map(users.map((u) => [u.id, u]));
 
     const enrichedComments = comments.map((comment) => {
+      if (comment.createdBy === CANVAS_COMMENT_ASSISTANT) {
+        return {
+          ...comment,
+          createdByUser: {
+            id: CANVAS_COMMENT_ASSISTANT,
+            name: "Assistant",
+            image: null,
+          },
+        };
+      }
       const commentUser = userMap.get(comment.createdBy);
       return {
         ...comment,
@@ -123,6 +144,30 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
+    const anchor = parseCanvasCommentReference(
+      typeof reference === "string" ? reference : null,
+    );
+    let reply: Awaited<ReturnType<typeof prepareCanvasCommentReply>> = null;
+    let storedReference = typeof reference === "string" ? reference : undefined;
+    if (anchor) {
+      const document = await getDocument(store, documentId);
+      if (document?.type === "canvas") {
+        try {
+          reply = await prepareCanvasCommentReply({
+            platform: context.var.platform,
+            credentials: context.var.credentials,
+            spaceId,
+            documentId,
+            anchor,
+            userId: user.id,
+          });
+          if (reply) storedReference = reply.reference;
+        } catch (error) {
+          logCanvasCommentReplyFailure(error, spaceId, documentId);
+        }
+      }
+    }
+
     const comment = await createComment(
       store,
       ResourceType.DOCUMENT,
@@ -131,7 +176,7 @@ export const POST: ApiRouteHandler = (context) =>
       user.id,
       typeof parentId === "string" ? parentId : null,
       typeof type === "string" ? type : undefined,
-      typeof reference === "string" ? reference : undefined,
+      storedReference,
     );
 
     await createAuditLog(store, {
@@ -176,6 +221,24 @@ export const POST: ApiRouteHandler = (context) =>
         reference: comment.reference ?? null,
       },
     });
+
+    if (reply) {
+      void queueCanvasCommentReply(
+        `${documentId}:${reply.anchor.selector}`,
+        () =>
+          replyToCanvasComment({
+            platform: context.var.platform,
+            spaceId,
+            documentId,
+            reference: reply.reference,
+            anchor: reply.anchor,
+            source: reply.source,
+            comment,
+            userId: user.id,
+            jobToken: reply.jobToken,
+          }),
+      ).catch((error) => logCanvasCommentReplyFailure(error, spaceId, documentId));
+    }
 
     return jsonResponse({ comment });
   }, "Failed to create comment");

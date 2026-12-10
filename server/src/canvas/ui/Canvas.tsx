@@ -1,6 +1,8 @@
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createEffect, onCleanup, onMount, Show } from "solid-js";
 import type * as Y from "yjs";
-import { canEdit } from "#acl/permissions.ts";
+import { canComment, canEdit } from "#acl/permissions.ts";
+import { canvasCommentReference } from "#canvas/comments.ts";
+import { CanvasComments } from "#canvas/ui/CanvasComments.tsx";
 import { CanvasElementEditor } from "#canvas/ui/CanvasElementEditor.tsx";
 import { CanvasToolbar } from "#canvas/ui/CanvasToolbar.tsx";
 import { CanvasToolProperties } from "#canvas/ui/CanvasToolProperties.tsx";
@@ -25,7 +27,10 @@ import "#canvas/ui/CanvasHostElement.ts";
 import { type Accessor, createMemo, createSignal } from "solid-js";
 import type { CanvasTransport } from "#canvas/document/canvasSync.ts";
 import type { CanvasDocumentCollaboration } from "#canvas/document/collaboration.ts";
-import type { CanvasView } from "#canvas/runtime/controller.ts";
+import type {
+  CanvasCommentDraft,
+  CanvasView,
+} from "#canvas/runtime/controller.ts";
 import type { CanvasPlugins } from "#canvas/runtime/plugins.ts";
 import type { CanvasHostElement } from "#canvas/ui/CanvasHostElement.ts";
 
@@ -96,6 +101,42 @@ export function Canvas(props: Props) {
   const { cursorColorOverride } = useCanvasCursorColor();
   const { uploadFile } = useUploads();
 
+  let commentStartToken = 0;
+
+  async function startCanvasComment(draft: CanvasCommentDraft) {
+    if (!props.documentId) return;
+    const token = ++commentStartToken;
+    let anchor = draft.anchor;
+    if (draft.image) {
+      try {
+        const result = await uploadFile(
+          new File([draft.image], "canvas-selection.png", { type: "image/png" }),
+          {
+            spaceId: props.spaceId,
+            documentId: props.documentId,
+            progressToast: false,
+            errorToast: false,
+          },
+        );
+        if (token !== commentStartToken) return;
+        if (typeof result.key !== "string") {
+          throw new Error("The selection image did not upload.");
+        }
+        anchor = { ...anchor, imageKey: result.key };
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Could not attach the selection",
+        );
+        return;
+      }
+    }
+    window.dispatchEvent(
+      new CustomEvent("canvas-comment:create", {
+        detail: { reference: canvasCommentReference(anchor) },
+      }),
+    );
+  }
+
   function createCollaboration(options: {
     spaceId: string;
     documentId: string;
@@ -149,6 +190,7 @@ export function Canvas(props: Props) {
     host.cursorcolor = cursorColorOverride() ?? getAvatarColor(currentUser()?.id);
     host.cursorcompanion = appearance().cursorCompanion ?? null;
     host.canedit = canEdit(currentSpace()?.userRole);
+    host.cancomment = canComment(currentSpace()?.userRole);
     host.gridtype = documentData()?.properties?.gridtype as string | undefined;
     host.documents = () => documents();
     host.spaces = () => spaces();
@@ -158,18 +200,31 @@ export function Canvas(props: Props) {
     host.error = (message) => toast.error(message);
     host.onpresence = (states) => props.onPresence?.(states);
     host.oncollaboration = (ydoc) => props.onCollaboration?.(ydoc);
+    host.oncomment = (draft) => void startCanvasComment(draft);
     host.onframe = chrome.onFrame;
     host.changed();
   });
 
   onMount(() => host?.changed());
-  onCleanup(() => host?.destroy());
+  onCleanup(() => {
+    commentStartToken += 1;
+    host?.destroy();
+  });
 
   return (
     <div classList={{ "canvas-root": true, "is-dark": isDark() }}>
       <CanvasToolProperties chrome={chrome} />
       <CanvasToolbar chrome={chrome} />
       <vektor-canvas ref={host as never} />
+      <Show when={props.documentId}>
+        {(documentId) => (
+          <CanvasComments
+            spaceId={props.spaceId}
+            documentId={documentId()}
+            chrome={chrome}
+          />
+        )}
+      </Show>
       <CanvasElementEditor chrome={chrome} />
     </div>
   );

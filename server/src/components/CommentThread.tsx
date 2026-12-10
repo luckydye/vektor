@@ -1,4 +1,5 @@
 import { createEffect, createMemo, For, on, Show } from "solid-js";
+import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
 import { useMembers } from "#composeables/useMembers.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
@@ -35,6 +36,8 @@ interface Props {
   activeReference?: string | null;
   isSubmitting?: boolean;
   isDeletingComment?: boolean;
+  emptyTitle?: string;
+  emptyHint?: string;
   onSubmit?: (payload: { content: string; reference: string | null }) => void;
   onDelete?: (commentId: string) => void;
   onResolve?: () => void;
@@ -123,27 +126,43 @@ export function CommentThread(props: Props) {
         <Show when={props.comments.length === 0}>
           <div class="flex h-24 flex-col items-center justify-center text-center text-neutral-400">
             <p class="font-medium text-neutral-500 text-size-medium">
-              {t("No comments yet")}
+              {props.emptyTitle ?? t("No comments yet")}
             </p>
-            <p class="text-size-small opacity-75">{t("Start the conversation!")}</p>
+            <p class="text-size-small opacity-75">
+              {props.emptyHint ?? t("Start the conversation!")}
+            </p>
           </div>
         </Show>
 
         <For each={props.comments}>
           {(comment) => (
             <div class="group flex gap-2">
-              <vektor-avatar
-                size="24"
-                attr:user-id={comment.createdBy}
-                prop:user={getUser(comment)}
-                class="mt-0.5 shrink-0"
-              />
+              <Show
+                when={comment.createdBy === CANVAS_COMMENT_ASSISTANT}
+                fallback={
+                  <vektor-avatar
+                    size="24"
+                    attr:user-id={comment.createdBy}
+                    prop:user={getUser(comment)}
+                    class="mt-0.5 shrink-0"
+                  />
+                }
+              >
+                <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text">
+                  <Icon class="h-3.5 w-3.5" name="agent-chat" />
+                </span>
+              </Show>
 
               <div class="min-w-0 flex-1">
                 <div class="mb-0.5 flex items-baseline gap-2">
                   <span class="truncate font-semibold text-neutral-900 text-size-small">
                     {getUserName(comment)}
                   </span>
+                  <Show when={comment.createdBy === CANVAS_COMMENT_ASSISTANT}>
+                    <span class="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 font-medium text-accent-text text-ui-xs">
+                      {t("AI")}
+                    </span>
+                  </Show>
                   <span class="whitespace-nowrap text-neutral-400 text-size-extra-small">
                     {getRelativeTime(comment.createdAt)}
                   </span>

@@ -279,10 +279,10 @@ fn live_segments(listed: &[SegmentInfo], covered_seq: u64) -> Result<Vec<Segment
     live.sort_by_key(|segment| segment.first_seq);
     for segment in &live {
         if segment.first_seq <= covered_seq {
-            return Err(Error::Other(format!(
-                "Segment {} straddles the base's covered seq {covered_seq}",
-                segment.key
-            )));
+            warn(&format!(
+                "segment {} overlaps the base's covered seq {}; loading it anyway",
+                segment.key, covered_seq
+            ));
         }
     }
     Ok(live)

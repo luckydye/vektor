@@ -90,23 +90,29 @@ function hide() {
   layer.setAttribute("aria-hidden", "true");
 }
 
-function triggerFrom(target: EventTarget | null): HTMLElement | null {
-  if (!(target instanceof Element)) return null;
-  return target.closest<HTMLElement>("[data-tooltip]");
+function triggerFrom(event: Event): HTMLElement | null {
+  for (const node of event.composedPath()) {
+    if (node instanceof Element && node.hasAttribute("data-tooltip")) {
+      return node as HTMLElement;
+    }
+  }
+  return event.target instanceof Element
+    ? event.target.closest<HTMLElement>("[data-tooltip]")
+    : null;
 }
 
 let keyboardFocus = false;
 
 document.addEventListener("pointerover", (event) => {
   if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
-  const trigger = triggerFrom(event.target);
+  const trigger = triggerFrom(event);
   if (trigger === activeTrigger) return;
   if (trigger) show(trigger);
   else hide();
 });
 
 document.addEventListener("focusin", (event) => {
-  const trigger = triggerFrom(event.target);
+  const trigger = triggerFrom(event);
   if (trigger && keyboardFocus) show(trigger);
 });
 

@@ -1,7 +1,11 @@
 import { render } from "lit-html";
 import type * as Y from "yjs";
 import type { CanvasTransport } from "#canvas/document/canvasSync.ts";
-import type { CanvasDomRefs, CanvasView } from "#canvas/runtime/controller.ts";
+import type {
+  CanvasCommentDraft,
+  CanvasDomRefs,
+  CanvasView,
+} from "#canvas/runtime/controller.ts";
 import {
   type CanvasController,
   createCanvasController,
@@ -81,6 +85,7 @@ export class CanvasHostElement extends HostElement {
   cursorcolor = "#3b82f6";
   cursorcompanion: string | null = null;
   canedit = false;
+  cancomment = false;
   gridtype: string | undefined;
   uploadfile: CanvasUploader | undefined;
   createcollaboration: CanvasCollaborationFactory | undefined;
@@ -92,6 +97,7 @@ export class CanvasHostElement extends HostElement {
   error: ((message: string) => void) | undefined;
   onpresence: ((states: CanvasPresenceState[]) => void) | undefined;
   oncollaboration: ((ydoc: Y.Doc | null) => void) | undefined;
+  oncomment: ((draft: CanvasCommentDraft) => void) | undefined;
   plugins: CanvasPlugins | undefined;
 
   onframe: (() => void) | undefined;
@@ -180,6 +186,9 @@ export class CanvasHostElement extends HostElement {
         get canEdit() {
           return element.canedit;
         },
+        get canComment() {
+          return element.cancomment;
+        },
         get cursorCompanion() {
           return element.cursorcompanion;
         },
@@ -202,6 +211,7 @@ export class CanvasHostElement extends HostElement {
         error: (message) => element.error?.(message),
         presenceChanged: (states) => element.onpresence?.(states),
         collaborationChanged: (ydoc) => element.oncollaboration?.(ydoc),
+        comment: (draft) => element.oncomment?.(draft),
         requestRender: () => element.requestRender(),
         get canvasRoot() {
           return element.parentElement;
@@ -442,14 +452,19 @@ function selectionToolbar(view: CanvasView) {
       @pointerdown=${stopPointer}
     >
       ${
-        view.canTidySelection()
+        view.canCommentOnCanvas()
           ? html`${action(
-              t("Tidy up"),
-              svgIcon(iconMarkup("tidy-up"), "svg-icon canvas-selection-icon"),
-              () => view.tidySelection(),
+              t("Comment with AI"),
+              html`<svg class="canvas-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.2 8.2 0 0 1-8.5 8.2 9.7 9.7 0 0 1-3.2-.6L3.5 21l1.8-4.6a8 8 0 0 1-1.3-4.9A8.2 8.2 0 0 1 12.5 3.3a8.2 8.2 0 0 1 8 8.2Z"/><path d="M12 7.8 13 10.3 15.5 11.3 13 12.3 12 14.8 11 12.3 8.5 11.3 11 10.3 12 7.8Z"/></svg>`,
+              () => view.requestSelectionComment(),
             )}<div class="canvas-selection-rule"></div>`
           : nothing
       }
+      ${action(
+        t("Copy"),
+        html`<svg class="canvas-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a2 2 0 0 0-2 2v9"/></svg>`,
+        () => view.copySelectionToClipboard(),
+      )}
       ${action(
         t("Cut"),
         html`<svg class="canvas-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8.5 7.5 11 8M8.5 16.5l11-8"/></svg>`,
@@ -459,11 +474,6 @@ function selectionToolbar(view: CanvasView) {
         t("Delete"),
         html`<svg class="canvas-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7M6.5 7l.8 12.1A1.5 1.5 0 0 0 8.8 20.5h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v6M14 11v6"/></svg>`,
         () => view.deleteSelection(),
-      )}
-      ${action(
-        t("Clear selection"),
-        html`<svg class="canvas-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3"/><path d="m9 9 6 6M15 9l-6 6"/></svg>`,
-        () => view.clearSelection(),
       )}
     </div>
   `;
@@ -559,66 +569,90 @@ function contextMenu(view: CanvasView) {
       @pointerdown=${stopPointer}
     >
       ${
+        view.canCommentOnCanvas()
+          ? html`<button
+              type="button"
+              class="canvas-selection-action"
+              aria-label=${t("Comment with AI")}
+              data-tooltip=${t("Comment with AI")}
+              @click=${() => view.requestCommentAtContextMenu()}
+            >
+              <svg
+                class="canvas-selection-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20.5 11.5a8.2 8.2 0 0 1-8.5 8.2 9.7 9.7 0 0 1-3.2-.6L3.5 21l1.8-4.6a8 8 0 0 1-1.3-4.9A8.2 8.2 0 0 1 12.5 3.3a8.2 8.2 0 0 1 8 8.2Z" />
+                <path d="M12 7.8 13 10.3 15.5 11.3 13 12.3 12 14.8 11 12.3 8.5 11.3 11 10.3 12 7.8Z" />
+              </svg>
+            </button><div class="canvas-selection-rule"></div>`
+          : nothing
+      }
+      ${
         hasSelection
           ? html`
               <button
                 type="button"
-                class="canvas-tool"
+                class="canvas-selection-action"
                 aria-label=${t("Lock")}
+                data-tooltip=${t("Lock")}
                 @click=${run(() => view.lockSelectedElements())}
               >
-                ${svgIcon(iconMarkup("lock-element"), "svg-icon canvas-tool-icon")}
+                ${svgIcon(iconMarkup("lock-element"), "svg-icon canvas-selection-icon")}
               </button>
-              <span class="canvas-divider"></span>
+              <div class="canvas-selection-rule"></div>
               <button
                 type="button"
-                class="canvas-tool"
+                class="canvas-selection-action"
                 aria-label=${t("Copy")}
+                data-tooltip=${t("Copy")}
                 @click=${run(() => view.copySelectionToClipboard())}
               >
-                ${svgIcon(iconMarkup("copy"), "svg-icon canvas-tool-icon")}
+                ${svgIcon(iconMarkup("copy"), "svg-icon canvas-selection-icon")}
               </button>
               <button
                 type="button"
-                class="canvas-tool"
+                class="canvas-selection-action"
                 aria-label=${t("Cut")}
+                data-tooltip=${t("Cut")}
                 @click=${run(() => view.cutSelectionToClipboard())}
               >
-                ${svgIcon(iconMarkup("cut"), "svg-icon canvas-tool-icon")}
+                ${svgIcon(iconMarkup("cut"), "svg-icon canvas-selection-icon")}
               </button>
-              <span class="canvas-divider"></span>
+              <div class="canvas-selection-rule"></div>
             `
           : nothing
       }
       <button
         type="button"
-        class="canvas-tool"
+        class="canvas-selection-action"
         aria-label=${t("Paste")}
+        data-tooltip=${t("Paste")}
         @click=${() => view.pasteFromContextMenu()}
       >
-        ${svgIcon(iconMarkup("paste"), "svg-icon canvas-tool-icon")}
-      </button>
-      <button
-        type="button"
-        class="canvas-tool"
-        aria-label=${t("Upload file")}
-        @click=${() => view.uploadFromContextMenu()}
-      >
-        ${svgIcon(iconMarkup("upload-file"), "svg-icon canvas-tool-icon")}
+        ${svgIcon(iconMarkup("paste"), "svg-icon canvas-selection-icon")}
       </button>
       ${
         extensionEntries.length > 0
           ? html`
-              <span class="canvas-divider"></span>
+              <div class="canvas-selection-rule"></div>
               ${extensionEntries.map(
                 (entry) => html`
                   <button
                     type="button"
-                    class=${entry.danger ? "canvas-tool danger" : "canvas-tool"}
+                    class=${entry.danger
+                      ? "canvas-selection-action danger"
+                      : "canvas-selection-action"}
                     aria-label=${t(entry.label)}
+                    data-tooltip=${t(entry.label)}
                     @click=${run(() => entry.run())}
                   >
-                    ${svgIcon(entry.icon, "svg-icon canvas-tool-icon")}
+                    ${svgIcon(entry.icon, "svg-icon canvas-selection-icon")}
                   </button>
                 `,
               )}
@@ -628,14 +662,18 @@ function contextMenu(view: CanvasView) {
       ${
         hasSelection
           ? html`
-              <span class="canvas-divider"></span>
+              <div class="canvas-selection-rule"></div>
               <button
                 type="button"
-                class="canvas-tool danger"
+                class="canvas-selection-action danger"
                 aria-label=${t("Delete")}
+                data-tooltip=${t("Delete")}
                 @click=${run(() => view.deleteSelection())}
               >
-                ${svgIcon(iconMarkup("delete-element"), "svg-icon canvas-tool-icon")}
+                ${svgIcon(
+                  iconMarkup("delete-element"),
+                  "svg-icon canvas-selection-icon",
+                )}
               </button>
             `
           : nothing

@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { SHAPE_LIBRARY } from "#canvas/extensions/geo.ts";
 import "@atrium-ui/elements/popover";
 import { type CanvasChrome, swallowPointer } from "#canvas/ui/Canvas.tsx";
@@ -13,6 +13,7 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
   const activeTool = frame(() => view()?.state.activeTool);
   const canUndo = frame(() => view()?.state.canUndo ?? false);
   const canRedo = frame(() => view()?.state.canRedo ?? false);
+  const canEdit = frame(() => view()?.canEdit ?? false);
   const activeShapeId = frame(() => view()?.activeShapeId);
   const tools = frame(() => view()?.tools ?? []);
 
@@ -67,6 +68,18 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
           </div>
         </a-popover>
       </a-popover-trigger>
+
+      <Show when={canEdit()}>
+        <button
+          type="button"
+          class="canvas-tool"
+          aria-label={t("Upload file")}
+          data-tooltip={t("Upload file")}
+          onClick={() => run((canvas) => canvas.uploadFromToolbar())}
+        >
+          <Icon class="canvas-tool-icon" name="upload-file" />
+        </button>
+      </Show>
 
       <span class="canvas-divider" />
 
