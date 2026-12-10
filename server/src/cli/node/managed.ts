@@ -1,8 +1,12 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { openAcpSession, spawnTransport } from "./acpClient.ts";
+import {
+  environmentName,
+  hasEnvironment,
+  rememberEnvironment,
+  touchEnvironment,
+} from "./environments.ts";
 import type { Adapter, ScreenSession } from "./types.ts";
 
 export type ManagedOptions = {
@@ -17,35 +21,6 @@ export type ManagedOptions = {
   host: string;
   cwd?: string;
 };
-
-function environmentName(name: string, spaceId: string, environmentId: string): string {
-  const digest = createHash("sha256")
-    .update(`${name}\0${spaceId}\0${environmentId}`)
-    .digest("hex");
-  return `vektor-${digest.slice(0, 16)}`;
-}
-
-function environmentsDir(): string {
-  const base = process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config");
-  return join(base, "vektor", "environments");
-}
-
-function hasEnvironment(name: string): boolean {
-  return existsSync(join(environmentsDir(), name));
-}
-
-function rememberEnvironment(
-  name: string,
-  init: { spaceId: string; environmentId?: string },
-): void {
-  const dir = environmentsDir();
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileSync(
-    join(dir, name),
-    `${JSON.stringify({ spaceId: init.spaceId, environmentId: init.environmentId })}\n`,
-    { mode: 0o600 },
-  );
-}
 
 function lastLine(output: string): string | undefined {
   return output.split("\n").at(-1)?.trim();
@@ -72,6 +47,10 @@ async function run(argv: string[], stdin?: string): Promise<string> {
     );
   }
   return stdout.trim();
+}
+
+export async function stopEnvironment(manager: string[], id: string): Promise<void> {
+  await run([...manager, "stop", id]);
 }
 
 function openScreen(manager: string[], id: string): ScreenSession {
@@ -119,16 +98,20 @@ const WRITE_FILE =
 const localPath = (path: string) =>
   path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
 
+const starting = new Set<string>();
+
+export function environmentInUse(name: string): boolean {
+  return starting.has(name);
+}
+
 export function managedAdapter(options: ManagedOptions): Adapter {
   const { manager } = options;
   const starts = new Map<string, Promise<string>>();
 
-  function startEnvironment(
-    name: string,
-    init: { spaceId: string; environmentId?: string },
-  ) {
+  function startEnvironment(name: string) {
     const create = [...manager, "run", name, ...options.runArgs];
     const previous = starts.get(name);
+    starting.add(name);
     const next = (
       previous ? previous.catch(() => undefined) : Promise.resolve(undefined)
     ).then(async () => {
@@ -149,12 +132,13 @@ export function managedAdapter(options: ManagedOptions): Adapter {
         }
       }
       if (!id) throw new Error(`${manager[0]} run printed no environment id.`);
-      rememberEnvironment(name, init);
+      rememberEnvironment(name, options.name, id);
       return id;
     });
     starts.set(name, next);
     void next
       .finally(() => {
+        starting.delete(name);
         if (starts.get(name) === next) starts.delete(name);
       })
       .catch(() => {});
@@ -168,10 +152,10 @@ export function managedAdapter(options: ManagedOptions): Adapter {
           ? environmentName(options.name, init.spaceId, init.environmentId)
           : undefined;
       const id = name
-        ? await startEnvironment(name, init)
+        ? await startEnvironment(name)
         : lastLine(await run([...manager, "run", ...options.runArgs]));
       if (!id) throw new Error(`${manager[0]} run printed no environment id.`);
-      const stop = () => run([...manager, "stop", id]).catch(() => {});
+      const stop = () => stopEnvironment(manager, id).catch(() => {});
 
       try {
         for (const file of options.files) {
@@ -210,6 +194,10 @@ export function managedAdapter(options: ManagedOptions): Adapter {
         );
         return {
           ...session,
+          async prompt(text, onUpdate) {
+            if (name) touchEnvironment(name);
+            return session.prompt(text, onUpdate);
+          },
           screen: () => openScreen(manager, id),
           async close() {
             try {

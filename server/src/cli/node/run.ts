@@ -18,8 +18,14 @@ import type {
   PromptResult,
   RunnerHost,
 } from "#runners/contract.ts";
-import { commandAdapter, echoAdapter, vektorAdapter } from "./adapters.ts";
-import { type ManagedOptions, managedAdapter } from "./managed.ts";
+import { commandAdapter, vektorAdapter } from "./adapters.ts";
+import { environments, forgetEnvironment } from "./environments.ts";
+import {
+  type ManagedOptions,
+  environmentInUse,
+  managedAdapter,
+  stopEnvironment,
+} from "./managed.ts";
 import { terminalConfirm } from "./policy.ts";
 import type {
   Adapter,
@@ -34,6 +40,7 @@ const WS_CLOSE_FORBIDDEN = 4403;
 const MIN_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
 const MAX_SCREEN_BUFFER_BYTES = 8 * 1024 * 1024;
+const REAP_INTERVAL_MS = 60 * 60_000;
 
 export type NodeOptions = {
   name?: string;
@@ -45,8 +52,9 @@ export type NodeOptions = {
   autoApprove: boolean;
   allowShell: boolean;
   managers: Record<string, string[]>;
-  managed: Omit<ManagedOptions, "name" | "manager" | "host">;
+  managed: Omit<ManagedOptions, "name" | "manager" | "host" | "inner">;
   shared: boolean;
+  environmentTtlMs: number;
 };
 
 type WebSocketInit = ConstructorParameters<typeof WebSocket>[1] & {
@@ -57,22 +65,28 @@ type Connection = { host: string; token: string | undefined; spaceId: string };
 
 function buildAdapters(options: NodeOptions, connection: Connection) {
   const available = new Map<string, Adapter>();
-  available.set("vektor", vektorAdapter(connection));
-  if (Bun.which("opencode"))
-    available.set("opencode", commandAdapter(["opencode", "acp"]));
   for (const [name, command] of Object.entries(options.commands)) {
     available.set(name, commandAdapter(command));
   }
   for (const [name, manager] of Object.entries(options.managers)) {
+    const inner = options.commands[name];
+    if (!inner) {
+      throw new Error(`--manager ${name} needs --cmd ${name}="<agent command>"`);
+    }
     available.set(
       name,
-      managedAdapter({ ...options.managed, name, manager, host: connection.host }),
+      managedAdapter({
+        ...options.managed,
+        name,
+        manager,
+        inner,
+        host: connection.host,
+      }),
     );
   }
-  available.set("echo", echoAdapter);
+  if (available.size === 0) available.set("vektor", vektorAdapter(connection));
 
-  const names =
-    options.adapters ?? [...available.keys()].filter((name) => name !== "echo");
+  const names = options.adapters ?? [...available.keys()];
   const missing = names.filter((name) => !available.has(name));
   if (missing.length) {
     throw new Error(
@@ -102,6 +116,28 @@ const log = (message: string) => process.stderr.write(`${message}\n`);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+async function reapEnvironments(
+  managers: Record<string, string[]>,
+  ttlMs: number,
+): Promise<void> {
+  for (const environment of environments()) {
+    if (Date.now() - environment.usedAt.getTime() < ttlMs) continue;
+    const manager = managers[environment.manager];
+    if (!manager) continue;
+    if (environmentInUse(environment.name)) continue;
+    log(
+      `stopping environment ${environment.name} (${environment.manager}), idle since ${environment.usedAt.toISOString()}`,
+    );
+    try {
+      await stopEnvironment(manager, environment.id);
+    } catch (error) {
+      log(`could not stop ${environment.name}: ${message(error)}`);
+      continue;
+    }
+    forgetEnvironment(environment.name);
+  }
+}
 
 function batched<T>(send: (items: T[]) => Promise<unknown>) {
   let queue: T[] = [];
@@ -146,6 +182,15 @@ export async function commandNode(options: NodeOptions): Promise<void> {
   const screens = new Map<string, ScreenSession>();
   const jobVm = createBoaJobVm({ execAllowlist: JOB_EXEC_ALLOWLIST });
   let socket: WebSocket | null = null;
+
+  if (options.environmentTtlMs > 0 && Object.keys(options.managers).length > 0) {
+    const reap = () =>
+      reapEnvironments(options.managers, options.environmentTtlMs).catch((error) =>
+        log(`environment reap failed: ${message(error)}`),
+      );
+    void reap();
+    setInterval(() => void reap(), REAP_INTERVAL_MS).unref?.();
+  }
 
   function send(frame: NodeToServerFrame) {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));

@@ -86,12 +86,26 @@ const NODE_BOOLEAN_FLAGS = new Set([
 const MANAGER_FLAGS = new Set([
   "run-args",
   "resume-args",
-  "inner",
   "env",
   "copy-file",
   "env-workdir",
   "persist-environments",
+  "environment-ttl",
 ]);
+
+const DURATION_MS: Record<string, number> = {
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+function parseEnvironmentTtl(spec: string): number {
+  if (spec === "0") return 0;
+  const match = /^(\d+)([smhd])$/.exec(spec);
+  if (!match) throw new Error("--environment-ttl expects 7d, 12h, 30m, 45s or 0");
+  return Number(match[1]) * DURATION_MS[match[2]];
+}
 
 function parseNodeArgs(args: string[]): NodeOptions {
   const flags = new Map<string, string[]>();
@@ -141,6 +155,7 @@ function parseNodeArgs(args: string[]): NodeOptions {
     adapters: one("adapters")?.split(","),
     commands: namedCommands("cmd"),
     managers: namedCommands("manager"),
+    environmentTtlMs: parseEnvironmentTtl(one("environment-ttl") ?? "7d"),
     readonly: flags.has("readonly"),
     autoApprove: flags.has("auto-approve"),
     allowShell: flags.has("allow-shell"),
@@ -159,7 +174,6 @@ function parseNodeArgs(args: string[]): NodeOptions {
         return { from, to };
       }),
       runArgs: one("run-args")?.split(/\s+/).filter(Boolean) ?? [],
-      inner: (one("inner") ?? "opencode acp").split(/\s+/),
       resumeArgs: one("resume-args")?.split(/\s+/).filter(Boolean) ?? [],
       persistent: flags.has("persist-environments"),
       cwd: one("env-workdir"),
@@ -180,7 +194,7 @@ Commands:
   vektor node [--name <name>] [--workdir <dir>] [--max-sessions <n>] [--shared]
               [--adapters <a,b>] [--cmd <name=command>]... [--readonly] [--auto-approve] [--allow-shell]
               [--manager <name=command>]... [--run-args <args>] [--resume-args <args>] [--persist-environments]
-              [--inner <command>] [--env <NAME[=value]>]... [--copy-file <path>]... [--env-workdir <dir>]
+              [--env <NAME[=value]>]... [--copy-file <path>]... [--env-workdir <dir>] [--environment-ttl <7d|0>]
   vektor workflow run <docId> [--input key=value ...] [--node <name>] [--json]
   vektor workflow logs <runId>
   vektor extension create <id>

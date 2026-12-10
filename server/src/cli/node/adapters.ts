@@ -2,22 +2,6 @@ import { acpCall, streamAcpPrompt } from "#cli/acp.ts";
 import { openAcpSession, spawnTransport } from "./acpClient.ts";
 import type { Adapter, AdapterSession } from "./types.ts";
 
-export const echoAdapter: Adapter = {
-  async open() {
-    return {
-      async prompt(text, onUpdate) {
-        onUpdate({
-          sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: `echo: ${text}` },
-        });
-        return { stopReason: "end_turn" };
-      },
-      cancel() {},
-      async close() {},
-    };
-  },
-};
-
 export function commandAdapter(command: string[]): Adapter {
   return {
     open: (init) => openAcpSession(spawnTransport(command, { cwd: init.cwd }), init),

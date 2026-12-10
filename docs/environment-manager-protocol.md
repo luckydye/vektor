@@ -3,10 +3,10 @@
 How a CLI lets `vektor node` run agents in environments it manages (VMs, containers, remote boxes). The node is the only caller; the CLI needs nothing from Vektor. The verbs follow the shape of `vm`, so it works as it is.
 
 ```
-vektor node --manager <name>="<command...>" [--run-args "<args>"] [--resume-args "<args>"] [--persist-environments] [--inner "<agent command>"]
+vektor node --cmd <name>="<agent command>" --manager <name>="<command...>" [--run-args "<args>"] [--resume-args "<args>"] [--persist-environments]
 ```
 
-`<command...>` is the manager's command prefix, one or more words. The node adds the subcommands below; one adapter named `<name>` is offered to the server per `--manager`. Everything a manager needs (`--run-args`, `--resume-args`, `--inner`, `--env`, `--copy-file`, `--env-workdir`, `--persist-environments`) is shared by every `--manager` in one invocation; start a second node for a manager that needs different ones.
+`<command...>` is the manager's command prefix, one or more words. The node adds the subcommands below; one adapter named `<name>` is offered to the server per `--manager`, running that name's `--cmd` inside the environment. A `--manager` without its `--cmd` is an error. Everything a manager needs (`--run-args`, `--resume-args`, `--env`, `--copy-file`, `--env-workdir`, `--persist-environments`, `--environment-ttl`) is shared by every `--manager` in one invocation; start a second node for a manager that needs different ones.
 
 ## Subcommands
 
@@ -24,17 +24,19 @@ vektor node --manager <name>="<command...>" [--run-args "<args>"] [--resume-args
 
 ## Persistent environments
 
-`--persist-environments` gives every bot one stable environment name, derived from its channel and space. Its channel and all its threads share it. The node remembers that a name was created, on the node under `~/.config/vektor/environments` (or `$XDG_CONFIG_HOME/vektor/environments`), so it does not retry create-only flags on every start:
+`--persist-environments` gives every bot one stable environment name, derived from its manager, space and channel. Its channel and all its threads share it. The node remembers each environment as a one-line file, `<manager>\t<id>`, under `~/.config/vektor/environments` (or `$XDG_CONFIG_HOME/vektor/environments`), so it does not retry create-only flags on every start:
 
 - The first open runs `<mgr> run <name> <--run-args>`.
 - Later opens run `<mgr> run <name> <--resume-args>`.
 - If the environment went away, the node falls back to the create form and remembers it again.
-- The node does not call `stop` when a session ends, so the environment outlives the conversation. A manager with an idle policy (for example `vm`'s suspend-after-15-minutes) can park it, and the next session resumes it. Stop it with the manager when it is no longer wanted.
+- Every create and resume rewrites the file, and every turn touches it, so its mtime is when the environment was last used.
+- The node does not call `stop` when a session ends, so the environment outlives the conversation. A manager with an idle policy (for example `vm`'s suspend-after-15-minutes) can park it, and the next session resumes it.
+- `vektor node` reaps environments idle longer than `--environment-ttl` (default `7d`; `7d`, `12h`, `30m`, `45s`, or `0` to keep them forever): at startup and hourly it runs `<mgr> stop <id>` and deletes the file. A failed `stop` keeps the file and retries next sweep. Environments whose manager is not part of the current `vektor node` are left alone.
 
 For `vm`, `--persist` and `--base` are create-only and fail on an existing VM, so put them in `--run-args` and only the start-safe flags in `--resume-args`:
 
 ```
-vektor node --manager opencode=vm \
+vektor node --cmd opencode="opencode acp" --manager opencode=vm \
   --run-args "--persist --base vektor-agent --wait-network" \
   --resume-args "--wait-network" \
   --persist-environments
@@ -61,7 +63,7 @@ The chat shows a managed task's screen and lets its user drive it. `stream` writ
 ## What the environment must provide
 
 - `env` and `pwd` on its PATH, plus `sh`, `mkdir`, `dirname` and `cat` when `--copy-file` is used. The task's variables are set with `run <id> -- env K=V... <agent command>`.
-- The agent command (`--inner`, default `opencode acp`) and the `vektor` binary, whose `vektor mcp` gives the agent Vektor's tools and messaging.
+- The agent command (the `--cmd` that pairs with `--manager`) and the `vektor` binary, whose `vektor mcp` gives the agent Vektor's tools and messaging.
 - A network route to the Vektor server. The environment calls it directly with the task's short-lived job token, never the node's login.
 
 The node does not pass MCP servers over ACP. The agent reads them from its own config — for OpenCode, `~/.config/opencode/opencode.json` — and the node supplies `VEKTOR_HOST`, `VEKTOR_SPACE_ID` and `VEKTOR_JOB_TOKEN` in its environment.
@@ -82,5 +84,5 @@ Environments are disposable, so the node auto-approves the agent's permission re
 ## Example: vm
 
 ```
-vektor node --manager claude=vm --run-args "--persist --base vektor-agent --wait-network" --resume-args "--wait-network" --persist-environments
+vektor node --cmd claude="claude acp" --manager claude=vm --run-args "--persist --base vektor-agent --wait-network" --resume-args "--wait-network" --persist-environments
 ```
