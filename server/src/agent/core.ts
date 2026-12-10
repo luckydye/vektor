@@ -16,7 +16,6 @@ import { htmlTableToCsvCommand, htmlToCsvCommand } from "./commands/htmlToCsv.ts
 import { integrationCommand } from "./commands/integration.ts";
 import systemPromptRaw from "./commands/recipes/system-prompt.txt" with { type: "text" };
 import { getRecipe, queryRecipes } from "./commands/recipes.ts";
-import { runtimeStubCommands } from "./commands/runtimeStubs.ts";
 import { createSandboxFetch } from "./commands/sandboxFetch.ts";
 import { vektorCommand } from "./commands/vektor.ts";
 import { unzipCommand, zipCommand, zipinfoCommand } from "./commands/zip.ts";
@@ -304,6 +303,7 @@ async function prepareAgentTurn(options: {
         name: "bash",
         description:
           "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
+          "It has no node, python or PDF utilities. " +
           "Besides the usual utilities it has vektor (every Vektor tool, plus upload, commit and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
           "Use the javascript tool for JSON, binary, image or HTTP data work; do not build " +
           "jq/awk/sed/od/tr pipelines. " +
@@ -694,7 +694,6 @@ export function createAgentShell(
           userId: bootstrap.userId ?? null,
         });
       }),
-      ...runtimeStubCommands,
     ],
   });
 }
