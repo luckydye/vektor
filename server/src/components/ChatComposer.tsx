@@ -134,6 +134,8 @@ interface Props {
   persistKey?: string;
   spaceId?: string;
   mode?: "channel" | "bot";
+  /** Compact comment-style composer spacing. */
+  compact?: boolean;
   /** `enter` sends on Enter; `mod+enter` keeps Enter for newlines. */
   submitKey?: "enter" | "mod+enter";
   allowAttachments?: boolean;
@@ -203,6 +205,7 @@ export function ChatComposer(props: Props) {
       syncSubmitKey();
       applyTheme(element);
       element.mode = props.mode ?? "channel";
+      element.toggleAttribute("compact", Boolean(props.compact));
       element.placeholder = props.placeholder ?? "";
       element.upload = async (file, { onProgress, signal }) => {
         const spaceId = props.spaceId;
@@ -262,6 +265,7 @@ export function ChatComposer(props: Props) {
     if (!composer) return;
     composer.placeholder = props.placeholder ?? "";
     composer.mode = props.mode ?? "channel";
+    composer.toggleAttribute("compact", Boolean(props.compact));
     composer.submitKey = props.submitKey ?? "enter";
     composer.allowAttachments = props.allowAttachments ?? true;
     composer.allowDictation = Boolean(props.dictation) && Boolean(config().TRANSCRIBE_ENABLED);

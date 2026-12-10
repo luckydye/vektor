@@ -62,6 +62,7 @@ export function CanvasComments(props: Props) {
   const transform = props.chrome.frame(
     () => props.chrome.view()?.transform() ?? { scale: 1, dx: 0, dy: 0 },
   );
+  const viewport = () => props.chrome.view()?.viewportElement() ?? null;
 
   const threads = createMemo(() => {
     const bySelector = new Map<
@@ -225,36 +226,46 @@ export function CanvasComments(props: Props) {
 
       <Show when={activeSelector()} keyed>
         {(selector) => (
-          <Portal>
-            <div
-              class="comment-thread-enter fixed z-50"
-              style={{
-                left: `${cardPosition()?.left ?? 0}px`,
-                top: `${cardPosition()?.top ?? 0}px`,
-              }}
-            >
-              <CommentThread
-                spaceId={props.spaceId}
-                documentId={props.documentId}
-                comments={activeComments()}
-                activeReference={selector}
-                isSubmitting={isSubmitting()}
-                isDeletingComment={isDeletingComment()}
-                emptyTitle={
-                  activeAnchor()?.assistant ? "Ask about this selection" : undefined
-                }
-                emptyHint={
-                  activeAnchor()?.assistant
-                    ? "The assistant sees the selection and replies here."
-                    : undefined
-                }
-                onSubmit={(payload) => void submit(payload.content)}
-                onDelete={(id) => void deleteComment(id)}
-                onResolve={() => void resolve()}
-                onClose={close}
-              />
-            </div>
-          </Portal>
+          <Show when={viewport()}>
+            {(mount) => (
+              <Portal mount={mount()}>
+                <div
+                  class="comment-thread-enter fixed z-50 touch-auto select-text"
+                  style={{
+                    left: `${cardPosition()?.left ?? 0}px`,
+                    top: `${cardPosition()?.top ?? 0}px`,
+                  }}
+                  on:pointerdown={(event: PointerEvent) => {
+                    if (event.button === 0) event.stopPropagation();
+                  }}
+                  on:contextmenu={(event: MouseEvent) => event.stopPropagation()}
+                >
+                  <CommentThread
+                    spaceId={props.spaceId}
+                    documentId={props.documentId}
+                    comments={activeComments()}
+                    activeReference={selector}
+                    isSubmitting={isSubmitting()}
+                    isDeletingComment={isDeletingComment()}
+                    emptyTitle={
+                      activeAnchor()?.assistant
+                        ? "Ask about this selection"
+                        : undefined
+                    }
+                    emptyHint={
+                      activeAnchor()?.assistant
+                        ? "The assistant sees the selection and replies here."
+                        : undefined
+                    }
+                    onSubmit={(payload) => void submit(payload.content)}
+                    onDelete={(id) => void deleteComment(id)}
+                    onResolve={() => void resolve()}
+                    onClose={close}
+                  />
+                </div>
+              </Portal>
+            )}
+          </Show>
         )}
       </Show>
     </>

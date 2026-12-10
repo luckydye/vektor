@@ -5106,6 +5106,7 @@ export function createCanvasController(
     requestCommentAtContextMenu,
     clearSelection,
     worldToScreen,
+    viewportElement: () => dom.viewport,
 
     setActiveTool: (tool: CanvasToolId) => {
       state.activeTool = tool;

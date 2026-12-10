@@ -696,6 +696,32 @@ button:focus-visible {
   padding: 5px 10px 9px 12px;
 }
 
+:host([compact]) .editor-wrap {
+  padding: 8px 12px 4px;
+}
+
+:host([compact]) .editor {
+  min-height: 20px;
+}
+
+:host([compact]) .placeholder {
+  top: 9px;
+  left: 12px;
+  right: 12px;
+}
+
+:host([compact]) .footer {
+  min-height: 32px;
+  padding: 2px 6px 6px 8px;
+  gap: 8px;
+}
+
+:host([compact]) .send,
+:host([compact]) .stop {
+  width: 30px;
+  height: 30px;
+}
+
 .attach {
   display: grid;
   place-items: center;

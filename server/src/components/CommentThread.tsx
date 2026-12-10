@@ -94,8 +94,8 @@ export function CommentThread(props: Props) {
   );
 
   return (
-    <div class="flex h-full max-h-[min(600px,calc(100dvh-1rem))] w-80 flex-col rounded-lg border border-neutral-100 bg-background shadow-xl">
-      <div class="flex items-center justify-between rounded-t-lg border-neutral-100 border-b bg-neutral-50/80 p-3 backdrop-blur-sm">
+    <div class="flex h-full max-h-[min(600px,calc(100dvh-1rem))] w-80 flex-col rounded-[18px] border border-neutral-100 bg-background shadow-xl">
+      <div class="flex items-center justify-between rounded-t-[18px] border-neutral-100 border-b bg-neutral-50/80 px-3 py-1.5 backdrop-blur-sm">
         <div class="flex items-center gap-2">
           <h3 class="font-semibold text-neutral-800 text-size-medium">{t("Thread")}</h3>
           <Show when={props.comments.length > 0}>
@@ -196,6 +196,7 @@ export function CommentThread(props: Props) {
           excludeDocumentId={props.documentId}
           submitKey="mod+enter"
           allowAttachments={false}
+          compact
           onSubmit={(payload) => handleSubmit(payload.markdown)}
         />
       </div>
