@@ -2280,17 +2280,28 @@ export function createCanvasController(
   let commentRequestToken = 0;
 
   function selectionCommentAnchor(): CanvasCommentAnchor | null {
+    const selected = selection.selectedElements(selectionModel);
     const bounds = unionBounds(
-      selection.selectedElements(selectionModel).flatMap((element) =>
-        element.bounds ? [element.bounds] : [],
-      ),
+      selected.flatMap((element) => (element.bounds ? [element.bounds] : [])),
     );
     if (!bounds) return null;
+    const elements = selected.map((element) => {
+      const shape = element.kind === "shape" ? shapesById().get(element.id) : undefined;
+      const text = shape?.data.text ?? shape?.data.title;
+      const label = typeof text === "string" ? text.trim().slice(0, 80) : undefined;
+      return {
+        id: element.id,
+        type: element.type,
+        kind: element.kind,
+        ...(label ? { label } : {}),
+      };
+    });
     return canvasCommentAnchor({
       ids: [...state.selectedIds],
       x: bounds.x + bounds.width,
       y: bounds.y + 16,
       bounds,
+      elements,
       assistant: true,
     });
   }

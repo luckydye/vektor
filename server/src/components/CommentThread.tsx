@@ -1,5 +1,9 @@
 import { createEffect, createMemo, For, on, Show } from "solid-js";
-import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
+import {
+  CANVAS_COMMENT_ASSISTANT,
+  type CanvasCommentAnchor,
+  parseCanvasCommentReference,
+} from "#canvas/comments.ts";
 import { useMembers } from "#composeables/useMembers.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
@@ -36,6 +40,7 @@ interface Props {
   activeReference?: string | null;
   isSubmitting?: boolean;
   isDeletingComment?: boolean;
+  replying?: boolean;
   emptyTitle?: string;
   emptyHint?: string;
   onSubmit?: (payload: { content: string; reference: string | null }) => void;
@@ -82,6 +87,23 @@ export function CommentThread(props: Props) {
   }
 
   const commentCount = createMemo(() => props.comments.length);
+  const firstCommentId = createMemo(() => props.comments[0]?.id);
+
+  function canvasSelection(comment: Comment): CanvasCommentAnchor | null {
+    if (comment.createdBy === CANVAS_COMMENT_ASSISTANT) return null;
+    if (comment.id !== firstCommentId()) return null;
+    const anchor = parseCanvasCommentReference(comment.reference);
+    if (!anchor || (!anchor.imageKey && anchor.ids.length === 0)) return null;
+    return anchor;
+  }
+
+  function selectionLabel(anchor: CanvasCommentAnchor): string {
+    const labels = anchor.elements?.map((element) => element.label || element.type) ?? [];
+    if (labels.length > 0) {
+      return `${labels.slice(0, 3).join(", ")}${labels.length > 3 ? ` +${labels.length - 3}` : ""}`;
+    }
+    return `${anchor.ids.length} selected`;
+  }
 
   createEffect(
     on(
@@ -122,7 +144,11 @@ export function CommentThread(props: Props) {
         </div>
       </div>
 
-      <div ref={commentListRef} class="flex-1 space-y-4 overflow-y-auto p-3">
+      <div
+        ref={commentListRef}
+        data-canvas-wheel-scroll
+        class="min-h-0 flex-1 space-y-4 overflow-y-auto p-3"
+      >
         <Show when={props.comments.length === 0}>
           <div class="flex h-24 flex-col items-center justify-center text-center text-neutral-400">
             <p class="font-medium text-neutral-500 text-size-medium">
@@ -183,13 +209,45 @@ export function CommentThread(props: Props) {
                   class="comment-markdown break-words text-neutral-700 text-size-medium leading-relaxed"
                   innerHTML={renderMessageMarkdown(comment.content)}
                 />
+
+                <Show when={canvasSelection(comment)}>
+                  {(anchor) => (
+                    <div class="mt-2 flex items-center gap-2 rounded-md border border-neutral-100 bg-neutral-50/60 p-1.5">
+                      <Show when={anchor().imageKey}>
+                        <img
+                          src={`/api/v1/spaces/${encodeURIComponent(props.spaceId)}/uploads/${anchor().imageKey}`}
+                          alt={t("Selected canvas elements")}
+                          class="h-10 w-12 shrink-0 rounded bg-neutral-100 object-contain"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                        />
+                      </Show>
+                      <div class="min-w-0 text-neutral-500 text-size-extra-small">
+                        <div class="font-medium text-neutral-700">{t("Selection")}</div>
+                        <div class="truncate">{selectionLabel(anchor())}</div>
+                      </div>
+                    </div>
+                  )}
+                </Show>
               </div>
             </div>
           )}
         </For>
       </div>
 
-      <div class="p-5xs">
+      <Show when={props.replying}>
+        <div
+          class="flex shrink-0 items-center gap-2 px-4 pb-2 text-neutral-500 text-size-small"
+          role="status"
+          aria-live="polite"
+        >
+          <Icon class="h-3.5 w-3.5 animate-spin" name="spinner" />
+          <span>{t("Assistant is replying…")}</span>
+        </div>
+      </Show>
+
+      <div class="p-5xs" data-canvas-wheel-scroll>
         <ChatComposer
           placeholder={t("Reply…")}
           spaceId={props.spaceId}

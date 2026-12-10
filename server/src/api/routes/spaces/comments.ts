@@ -223,21 +223,36 @@ export const POST: ApiRouteHandler = (context) =>
     });
 
     if (reply) {
+      const prepared = reply;
+      const sendActivity = (state: "started" | "finished") => {
+        sendSyncEvent(spaceId, {
+          topic: realtimeTopics.document(documentId),
+          data: {
+            kind: "comment_ai",
+            documentId,
+            selector: prepared.anchor.selector,
+            state,
+          },
+        });
+      };
+      sendActivity("started");
       void queueCanvasCommentReply(
-        `${documentId}:${reply.anchor.selector}`,
+        `${documentId}:${prepared.anchor.selector}`,
         () =>
           replyToCanvasComment({
             platform: context.var.platform,
             spaceId,
             documentId,
-            reference: reply.reference,
-            anchor: reply.anchor,
-            source: reply.source,
+            reference: prepared.reference,
+            anchor: prepared.anchor,
+            source: prepared.source,
             comment,
             userId: user.id,
-            jobToken: reply.jobToken,
+            jobToken: prepared.jobToken,
           }),
-      ).catch((error) => logCanvasCommentReplyFailure(error, spaceId, documentId));
+      )
+        .catch((error) => logCanvasCommentReplyFailure(error, spaceId, documentId))
+        .finally(() => sendActivity("finished"));
     }
 
     return jsonResponse({ comment });

@@ -422,6 +422,15 @@ export function createViewportControls({
 
   function handleViewportWheel(e: WheelEvent) {
     if (
+      e
+        .composedPath()
+        .some(
+          (node) => node instanceof Element && node.hasAttribute("data-canvas-wheel-scroll"),
+        )
+    ) {
+      return;
+    }
+    if (
       wheelTarget !== target &&
       !e.ctrlKey &&
       !e.metaKey &&

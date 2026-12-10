@@ -2,16 +2,21 @@ import { inArray } from "drizzle-orm";
 import { authenticateChatCaller } from "#acl/guards.ts";
 import { ResourceType } from "#acl/permissions.ts";
 import { postChatMessage } from "#agent/chatTurns.ts";
+import { describeCanvas } from "#canvas/agent/format.ts";
+import type { StoredSnapshot } from "#canvas/agent/model.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
   CANVAS_COMMENT_SESSION_TITLE,
   type CanvasCommentAnchor,
+  type CanvasCommentElement,
   canvasCommentReference,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
+import { serverFonts } from "#canvas/raster/text.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
+import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
 import {
   createComment,
   getComment,
@@ -126,12 +131,65 @@ async function authorNames(
   return names;
 }
 
+async function enrichSelection(
+  store: { platform: Platform; spaceId: string },
+  documentId: string,
+  anchor: CanvasCommentAnchor,
+): Promise<CanvasCommentAnchor> {
+  if (anchor.ids.length === 0 || anchor.elements?.length === anchor.ids.length) {
+    return anchor;
+  }
+  try {
+    const snapshot = (await readCanvasSnapshot(
+      store,
+      documentId,
+    )) as unknown as StoredSnapshot;
+    const described = describeCanvas(snapshot, await serverFonts()).elements;
+    const byId = new Map(described.map((element) => [element.id, element]));
+    const existing = new Map((anchor.elements ?? []).map((element) => [element.id, element]));
+    const elements: CanvasCommentElement[] = anchor.ids.map((id) => {
+      const current = existing.get(id);
+      if (current) return current;
+      const element = byId.get(id);
+      const raw =
+        typeof element?.text === "string"
+          ? element.text
+          : typeof element?.title === "string"
+            ? element.title
+            : typeof element?.label === "string"
+              ? element.label
+              : undefined;
+      const label = raw?.trim().slice(0, 80) || undefined;
+      const isStroke = id.startsWith("stroke-");
+      return {
+        id,
+        type: element?.type ?? (isStroke ? "ink" : "element"),
+        kind: isStroke ? "stroke" : "shape",
+        ...(label ? { label } : {}),
+      };
+    });
+    return { ...anchor, elements };
+  } catch (error) {
+    appLogger.warn("Could not describe a canvas selection for a comment reply", {
+      error,
+      documentId,
+    });
+    return anchor;
+  }
+}
+
 function commentContext(
   anchor: CanvasCommentAnchor,
   documentId: string,
   history: string,
 ): string {
   const bounds = anchor.bounds;
+  const selected = anchor.elements
+    ?.map(
+      (element) =>
+        `- ${element.id} (${element.kind}:${element.type}${element.label ? `, "${element.label}"` : ""})`,
+    )
+    .join("\n");
   return [
     "You are replying in a comment thread attached to a canvas document.",
     `documentId: ${documentId}`,
@@ -139,9 +197,11 @@ function commentContext(
       ? `selection bounds: x=${bounds.x}, y=${bounds.y}, width=${bounds.width}, height=${bounds.height}`
       : `thread anchor point: x=${anchor.x}, y=${anchor.y}`,
     anchor.ids.length > 0
-      ? `selected element ids: ${anchor.ids.join(", ")}`
+      ? selected
+        ? `selected elements:\n${selected}`
+        : `selected element ids: ${anchor.ids.join(", ")}`
       : "The thread is not attached to specific elements.",
-    "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to the selected elements.",
+    "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to exactly these elements.",
     anchor.imageKey
       ? "The attached image is the rendered selection."
       : bounds
@@ -190,6 +250,7 @@ export async function replyToCanvasComment(options: {
     id: options.documentId,
   });
   if (!before || before.archived) return;
+  const anchor = await enrichSelection(store, options.documentId, options.anchor);
   const session = await createChatSession(store, {
     title: CANVAS_COMMENT_SESSION_TITLE,
     createdBy: options.userId,
@@ -205,9 +266,7 @@ export async function replyToCanvasComment(options: {
     threadRootSeq: null,
   });
   const imageKey =
-    options.anchor.imageKey && isSafeUploadPath(options.anchor.imageKey)
-      ? options.anchor.imageKey
-      : null;
+    anchor.imageKey && isSafeUploadPath(anchor.imageKey) ? anchor.imageKey : null;
   const round = await postChatMessage(
     options.platform,
     session,
@@ -218,7 +277,7 @@ export async function replyToCanvasComment(options: {
       imageAttachments: imageKey
         ? [{ key: imageKey, mediaType: "image/png" as const }]
         : [],
-      additionalContext: commentContext(options.anchor, options.documentId, history),
+      additionalContext: commentContext(anchor, options.documentId, history),
       documentId: options.documentId,
     },
     options.jobToken,

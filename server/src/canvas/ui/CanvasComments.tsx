@@ -15,6 +15,8 @@ import {
   resolveReferenceSelector,
   useComments,
 } from "#composeables/useComments.ts";
+import { useSync } from "#composeables/useSync.ts";
+import { realtimeTopics } from "#realtime/protocol.ts";
 
 interface Props {
   spaceId: string;
@@ -63,6 +65,63 @@ export function CanvasComments(props: Props) {
     () => props.chrome.view()?.transform() ?? { scale: 1, dx: 0, dy: 0 },
   );
   const viewport = () => props.chrome.view()?.viewportElement() ?? null;
+
+  const [replyingCounts, setReplyingCounts] = createSignal<ReadonlyMap<string, number>>(
+    new Map(),
+  );
+  const replyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function clearReplyTimer(selector: string) {
+    const existing = replyTimers.get(selector);
+    if (existing) clearTimeout(existing);
+    replyTimers.delete(selector);
+  }
+
+  function markReplying(selector: string, delta: 1 | -1) {
+    clearReplyTimer(selector);
+    const current = replyingCounts().get(selector) ?? 0;
+    const nextCount = Math.max(0, current + delta);
+    setReplyingCounts((counts) => {
+      const next = new Map(counts);
+      if (nextCount === 0) next.delete(selector);
+      else next.set(selector, nextCount);
+      return next;
+    });
+    if (nextCount > 0) {
+      replyTimers.set(
+        selector,
+        setTimeout(() => {
+          replyTimers.delete(selector);
+          setReplyingCounts((counts) => {
+            if (!counts.has(selector)) return counts;
+            const next = new Map(counts);
+            next.delete(selector);
+            return next;
+          });
+        }, 5 * 60_000),
+      );
+    }
+  }
+
+  useSync(
+    () => props.spaceId,
+    () => [realtimeTopics.document(props.documentId)],
+    (_, event) => {
+      for (const topicEvent of event.events) {
+        const data = topicEvent.data as
+          | { kind?: unknown; selector?: unknown; state?: unknown }
+          | undefined;
+        if (data?.kind !== "comment_ai" || typeof data.selector !== "string") continue;
+        if (data.state === "started") markReplying(data.selector, 1);
+        else if (data.state === "finished") markReplying(data.selector, -1);
+      }
+    },
+  );
+
+  onCleanup(() => {
+    for (const timer of replyTimers.values()) clearTimeout(timer);
+    replyTimers.clear();
+  });
 
   const threads = createMemo(() => {
     const bySelector = new Map<
@@ -247,6 +306,7 @@ export function CanvasComments(props: Props) {
                     activeReference={selector}
                     isSubmitting={isSubmitting()}
                     isDeletingComment={isDeletingComment()}
+                    replying={(replyingCounts().get(selector) ?? 0) > 0}
                     emptyTitle={
                       activeAnchor()?.assistant
                         ? "Ask about this selection"

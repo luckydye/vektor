@@ -21,6 +21,13 @@ export interface CanvasCommentBounds {
   height: number;
 }
 
+export interface CanvasCommentElement {
+  id: string;
+  type: string;
+  kind: "shape" | "stroke";
+  label?: string;
+}
+
 export interface CanvasCommentAnchor {
   kind: "canvas";
   selector: string;
@@ -28,6 +35,7 @@ export interface CanvasCommentAnchor {
   y: number;
   ids: string[];
   bounds: CanvasCommentBounds | null;
+  elements?: CanvasCommentElement[];
   assistant?: boolean;
   imageKey?: string;
 }
@@ -37,6 +45,7 @@ export interface CanvasCommentAnchorInput {
   x: number;
   y: number;
   bounds?: CanvasCommentBounds | null;
+  elements?: readonly CanvasCommentElement[];
   assistant?: boolean;
 }
 
@@ -55,6 +64,24 @@ function parseBounds(value: unknown): CanvasCommentBounds | null {
   return { x, y, width, height };
 }
 
+function parseElements(value: unknown): CanvasCommentElement[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const elements: CanvasCommentElement[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    if (typeof record.id !== "string" || typeof record.type !== "string") continue;
+    if (record.kind !== "shape" && record.kind !== "stroke") continue;
+    elements.push({
+      id: record.id,
+      type: record.type,
+      kind: record.kind,
+      ...(typeof record.label === "string" ? { label: record.label } : {}),
+    });
+  }
+  return elements.length > 0 ? elements : undefined;
+}
+
 export function canvasCommentAnchor(input: CanvasCommentAnchorInput): CanvasCommentAnchor {
   const ids = [...new Set(input.ids)].sort();
   return {
@@ -67,6 +94,7 @@ export function canvasCommentAnchor(input: CanvasCommentAnchorInput): CanvasComm
     y: input.y,
     ids,
     bounds: input.bounds ?? null,
+    ...(input.elements?.length ? { elements: [...input.elements] } : {}),
     ...(input.assistant ? { assistant: true } : {}),
   };
 }
@@ -95,6 +123,7 @@ export function parseCanvasCommentReference(
     return null;
   }
   const ids = record.ids as string[];
+  const elements = parseElements(record.elements);
   return {
     kind: "canvas",
     selector: record.selector,
@@ -102,6 +131,7 @@ export function parseCanvasCommentReference(
     y,
     ids: [...ids],
     bounds: parseBounds(record.bounds),
+    ...(elements ? { elements } : {}),
     ...(record.assistant === true ? { assistant: true } : {}),
     ...(typeof record.imageKey === "string" ? { imageKey: record.imageKey } : {}),
   };
