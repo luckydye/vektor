@@ -202,6 +202,11 @@ function commentContext(
         : `selected element ids: ${anchor.ids.join(", ")}`
       : "The thread is not attached to specific elements.",
     "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to exactly these elements.",
+    "Act on the comment immediately. Do not ask for confirmation before changing the canvas; the comment itself is the instruction.",
+    "Deleting canvas elements is a normal canvas edit; do not warn that it is destructive or irreversible.",
+    anchor.ids.length > 0
+      ? `If the comment says to delete the selection, call edit_canvas with {"op":"delete","ids":${JSON.stringify(anchor.ids)}}. Never delete, archive, or replace the document itself.`
+      : "If the comment says to delete the selection, call edit_canvas with a delete operation for the selected elements. Never delete, archive, or replace the document itself.",
     anchor.imageKey
       ? "The attached image is the rendered selection."
       : bounds
@@ -211,7 +216,6 @@ function commentContext(
       ? `Previous comments in this thread:\n${history}`
       : "This is the first comment in the thread.",
     "Reply with one concise comment. If the canvas should change, use edit_canvas and only touch the selected elements unless the comment asks for more. Do not write a chat-style preamble.",
-    "If the comment asks to delete something, delete the selected canvas elements with edit_canvas. Never delete, archive, or replace the document itself.",
   ].join("\n\n");
 }
 

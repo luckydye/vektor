@@ -272,6 +272,7 @@ export interface CanvasReloadPayload {
 interface CanvasOpsPayload {
   epoch?: string;
   opId: string;
+  source?: "user" | "ai";
   records: Uint8Array[];
 }
 
@@ -303,6 +304,7 @@ export function encodeCanvasOps(ops: CanvasOpsPayload): Uint8Array {
     writeVarint(head, bytes.length);
     head.push(...bytes);
   }
+  head.push(ops.source === "ai" ? 1 : 0);
   const length = ops.records.reduce((sum, record) => sum + record.length, head.length);
   const payload = new Uint8Array(length);
   payload.set(head);
@@ -327,6 +329,8 @@ export function decodeCanvasOps(
   };
   const epoch = withEpoch ? text() : undefined;
   const opId = text();
+  if (at.offset >= payload.length) throw new Error("Truncated canvas ops frame");
+  const source = payload[at.offset++] === 1 ? "ai" : "user";
   const records: Uint8Array[] = [];
   while (at.offset < payload.length) {
     const start = at.offset;
@@ -336,7 +340,7 @@ export function decodeCanvasOps(
     if (at.offset > payload.length) throw new Error("Truncated canvas ops frame");
     records.push(payload.slice(start, at.offset));
   }
-  return { epoch, opId, records };
+  return { epoch, opId, source, records };
 }
 
 function wsEncodeYjsBinary(

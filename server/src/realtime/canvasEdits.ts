@@ -45,6 +45,7 @@ export async function writeCanvasSnapshot(
   spaceId: string,
   documentId: string,
   next: { shapes?: unknown; strokes?: unknown },
+  options: { source?: "user" | "ai" } = {},
 ): Promise<string[]> {
   const store = { platform, spaceId };
   const ws = await canvasWorkingSet(store, documentId);
@@ -151,6 +152,7 @@ export async function writeCanvasSnapshot(
     epoch: null,
     opId: `server-${crypto.randomUUID()}`,
     records,
+    source: options.source ?? "user",
   });
   if (!submitted) throw new Error("The canvas was replaced while it was being edited");
   if (submitted.dropped > 0)

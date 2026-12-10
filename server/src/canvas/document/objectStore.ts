@@ -305,7 +305,31 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     return found;
   }
 
-  function applyRemote(records: readonly ObjectRecord[]): void {
+  function applyRemote(
+    records: readonly ObjectRecord[],
+    source: "user" | "ai" = "user",
+  ): void {
+    const previous = new Map<string, Map<string, PropertyValue | undefined>>();
+    if (source === "ai") {
+      for (const record of records) {
+        const object = objects.get(record.id);
+        const keys = new Set<string>();
+        for (const group of record.groups) {
+          for (const [key] of group.entries) keys.add(key);
+        }
+        if (record.full) {
+          for (const key of object?.properties.keys() ?? []) keys.add(key);
+          keys.add("deleted");
+        }
+        const values = new Map<string, PropertyValue | undefined>();
+        for (const key of keys) {
+          values.set(key, object ? readProperty(object.properties, key) : undefined);
+        }
+        if (record.full && !object) values.set("deleted", true);
+        previous.set(record.id, values);
+      }
+    }
+
     const changed = new Set<string>();
     for (const record of records) {
       let object = objects.get(record.id);
@@ -323,6 +347,30 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
         changed.add(record.id);
       }
     }
+
+    if (source === "ai") {
+      const entry: UndoEntry = new Map();
+      for (const record of records) {
+        const object = objects.get(record.id);
+        const values = previous.get(record.id);
+        if (!object || !values) continue;
+        const keys = new Map<string, UndoKey>();
+        for (const [key, value] of values) {
+          const current = object.properties.get(key);
+          if (!current) continue;
+          keys.set(key, {
+            previous: value,
+            stamp: { counter: current.counter, writer: current.writer },
+          });
+        }
+        if (keys.size > 0) entry.set(record.id, keys);
+      }
+      if (entry.size > 0) {
+        undoStack.push(entry);
+        redoStack.length = 0;
+      }
+    }
+
     notify(changed, "remote");
   }
 

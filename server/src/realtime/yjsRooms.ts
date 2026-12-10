@@ -630,7 +630,7 @@ export async function transformDocumentContent(
       throw new Error("canvas edit must produce valid JSON");
     }
     const changed = new Set(
-      await writeCanvasSnapshot(platform, spaceId, documentId, next),
+      await writeCanvasSnapshot(platform, spaceId, documentId, next, { source: "ai" }),
     );
     const after = await readCanvasSnapshot(store, documentId);
     showAgentOnCanvas(

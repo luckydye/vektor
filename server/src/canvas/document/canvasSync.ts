@@ -24,7 +24,7 @@ export interface CanvasJoined {
 export interface CanvasTransport {
   join(handlers: {
     joined(payload: CanvasJoined): void;
-    ops(opId: string, records: Uint8Array[]): void;
+    ops(opId: string, records: Uint8Array[], source: "user" | "ai"): void;
     flushed(payload: { seq: number; bounds: BBox }): void;
     reload(payload: { epoch: string; seq: number }): void;
     error(error: Error): void;
@@ -114,7 +114,11 @@ export function createCanvasSync(options: CanvasSyncOptions) {
   let loadedRects: BBox[] = [];
   let requestCounter = 0;
   const outstanding = new Set<number>();
-  let kept: { record: ObjectRecord; waiting: Set<number> }[] = [];
+  let kept: {
+    record: ObjectRecord;
+    source: "user" | "ai";
+    waiting: Set<number>;
+  }[] = [];
   const partial = new Set<string>();
   let resend: SentFrame[] = [];
   const bodyResend = new Map<string, number>();
@@ -195,7 +199,11 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     }
   }
 
-  function onOps(opId: string, records: Uint8Array[]): void {
+  function onOps(
+    opId: string,
+    records: Uint8Array[],
+    source: "user" | "ai",
+  ): void {
     const own = resend.find((frame) => frame.opId === opId);
     const decoded = records.map((bytes) => decodeObjectPayload(recordPayload(bytes)));
     for (const record of decoded) receivedSeq = Math.max(receivedSeq, record.seq);
@@ -207,11 +215,11 @@ export function createCanvasSync(options: CanvasSyncOptions) {
       }
       if (own.records.length === 0) resend = resend.filter((frame) => frame !== own);
     }
-    applyLive(decoded);
+    applyLive(decoded, source);
     if (own) for (const record of decoded) correctOnEcho(record);
   }
 
-  function applyLive(records: ObjectRecord[]): void {
+  function applyLive(records: ObjectRecord[], source: "user" | "ai"): void {
     const apply: ObjectRecord[] = [];
     const fetch: string[] = [];
     for (const record of records) {
@@ -231,12 +239,16 @@ export function createCanvasSync(options: CanvasSyncOptions) {
       }
       if (relevant) {
         fetch.push(record.id);
-        kept.push({ record, waiting: new Set([...outstanding, requestCounter + 1]) });
+        kept.push({
+          record,
+          source,
+          waiting: new Set([...outstanding, requestCounter + 1]),
+        });
         continue;
       }
-      if (outstanding.size > 0) kept.push({ record, waiting: new Set(outstanding) });
+      if (outstanding.size > 0) kept.push({ record, source, waiting: new Set(outstanding) });
     }
-    if (apply.length > 0) store.applyRemote(apply);
+    if (apply.length > 0) store.applyRemote(apply, source);
     if (fetch.length > 0) void request({ ids: fetch }).catch(options.onError);
   }
 
@@ -319,7 +331,7 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     if (mode === "load" && cursor !== epoch) throw new CanvasEpochChanged();
     for (const record of records) noteSummary(record);
     if (mode === "live") {
-      applyLive(records);
+      applyLive(records, "user");
       return records;
     }
     const gone = (record: ObjectRecord) =>
@@ -349,7 +361,15 @@ export function createCanvasSync(options: CanvasSyncOptions) {
       markPartial(records, query);
       const now = kept.filter((entry) => held(entry.record.id));
       kept = kept.filter((entry) => !held(entry.record.id));
-      if (now.length > 0) store.applyRemote(now.map((entry) => entry.record));
+      if (now.length > 0) {
+        const bySource = new Map<"user" | "ai", ObjectRecord[]>();
+        for (const entry of now) {
+          const records = bySource.get(entry.source) ?? [];
+          records.push(entry.record);
+          bySource.set(entry.source, records);
+        }
+        for (const [source, records] of bySource) store.applyRemote(records, source);
+      }
     } finally {
       outstanding.delete(id);
       for (const entry of kept) entry.waiting.delete(id);

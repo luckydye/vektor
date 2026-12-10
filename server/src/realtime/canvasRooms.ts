@@ -100,7 +100,12 @@ export function setCanvasRoomWriteBlocked(
 export function submitCanvasOps(
   platform: Platform,
   room: CanvasRoom,
-  ops: { epoch: string | null; opId: string; records: Uint8Array[] },
+  ops: {
+    epoch: string | null;
+    opId: string;
+    records: Uint8Array[];
+    source?: "user" | "ai";
+  },
 ): Promise<{ seq: number; dropped: number } | null> {
   const run = room.ordering.then(async () => {
     if (room.writeBlocked) throw new Error("Cannot edit readonly document");
@@ -112,7 +117,7 @@ export function submitCanvasOps(
       frame(
         room,
         WsMsgType.CanvasOps,
-        encodeCanvasOps({ opId: ops.opId, records: accepted }),
+        encodeCanvasOps({ opId: ops.opId, records: accepted, source: ops.source }),
       ),
     );
     scheduleFlush(platform, room, ws);

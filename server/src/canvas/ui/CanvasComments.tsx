@@ -272,11 +272,25 @@ export function CanvasComments(props: Props) {
                   );
                 }}
               >
-                <Icon class="h-3.5 w-3.5" name="comment" />
-                <span class="font-semibold text-ui-xs">{thread.comments.length}</span>
-                <Show when={thread.anchor.assistant}>
-                  <Icon class="h-3.5 w-3.5 text-accent-text" name="agent-chat" />
+                <Show
+                  when={thread.anchor.assistant}
+                  fallback={<Icon class="h-3.5 w-3.5" name="comment" />}
+                >
+                  <svg
+                    class="h-3.5 w-3.5 text-accent-text"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M20.5 11.5a8.2 8.2 0 0 1-8.5 8.2 9.7 9.7 0 0 1-3.2-.6L3.5 21l1.8-4.6a8 8 0 0 1-1.3-4.9A8.2 8.2 0 0 1 12.5 3.3a8.2 8.2 0 0 1 8 8.2Z" />
+                    <path d="M12 7.8 13 10.3 15.5 11.3 13 12.3 12 14.8 11 12.3 8.5 11.3 11 10.3 12 7.8Z" />
+                  </svg>
                 </Show>
+                <span class="font-semibold text-ui-xs">{thread.comments.length}</span>
               </button>
             );
           }}

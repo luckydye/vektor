@@ -134,7 +134,7 @@ export const POST: ApiRouteHandler = (context) =>
 
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { spaceId, id, document, snapshot } = await canvasRequest(
+    const { spaceId, id, document, snapshot, auth } = await canvasRequest(
       context,
       Permission.EDITOR,
     );
@@ -154,6 +154,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       spaceId,
       id,
       edited.snapshot,
+      { source: auth.type === "job" ? "ai" : "user" },
     );
     showAgentOnCanvas(
       context.var.platform,

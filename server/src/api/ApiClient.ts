@@ -727,7 +727,7 @@ interface YjsRoomEntry {
 
 interface CanvasRoomHandlers {
   joined(payload: CanvasJoined): void;
-  ops(opId: string, records: Uint8Array[]): void;
+  ops(opId: string, records: Uint8Array[], source: "user" | "ai"): void;
   flushed(payload: CanvasFlushedPayload): void;
   reload(payload: CanvasReloadPayload): void;
   error(error: Error): void;
@@ -3231,7 +3231,7 @@ export class ApiClient {
       if (!room) return;
       if (type === WsMsgType.CanvasOps) {
         const ops = decodeCanvasOps(frame.payload, false);
-        room.ops(ops.opId, ops.records);
+        room.ops(ops.opId, ops.records, ops.source ?? "user");
         return;
       }
       const json = JSON.parse(new TextDecoder().decode(frame.payload));

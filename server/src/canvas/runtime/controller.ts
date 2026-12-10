@@ -4663,15 +4663,17 @@ export function createCanvasController(
   }
 
   function refreshUndoState() {
-    state.canUndo = doc.store.canUndo();
-    state.canRedo = doc.store.canRedo();
+    state.canUndo = host.canEdit && doc.store.canUndo();
+    state.canRedo = host.canEdit && doc.store.canRedo();
   }
 
   function undo() {
+    if (!host.canEdit) return;
     doc.store.undo();
   }
 
   function redo() {
+    if (!host.canEdit) return;
     doc.store.redo();
   }
 
