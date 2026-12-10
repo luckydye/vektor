@@ -4667,7 +4667,12 @@ export function createCanvasController(
   function handleKeydown(event: KeyboardEvent) {
     const origin = event.composedPath()[0];
     const target = origin instanceof HTMLElement ? origin : null;
-    if (target?.closest("textarea, input, select, document-view")) return;
+    if (
+      target?.closest("textarea, input, select, document-view") ||
+      target?.isContentEditable
+    ) {
+      return;
+    }
     if (handlePresentingKey(event)) return;
     const editing = state.editMode;
     if (editing && event.key === "Escape") {

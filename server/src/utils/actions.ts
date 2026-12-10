@@ -134,6 +134,7 @@ export class Actions {
   static handleKey(event: KeyboardEvent, _keydown: boolean | undefined) {
     if (event.defaultPrevented) return;
 
+    const origin = event.composedPath()[0];
     let activeElement = document.activeElement as HTMLElement | null;
     while (activeElement?.shadowRoot?.activeElement) {
       activeElement = activeElement.shadowRoot.activeElement as HTMLElement;
@@ -145,7 +146,10 @@ export class Actions {
       return;
     }
 
-    const isEditable = activeElement?.isContentEditable || activeNodeName === "TEXTAREA";
+    const isEditable =
+      activeElement?.isContentEditable ||
+      (origin instanceof HTMLElement && origin.isContentEditable) ||
+      activeNodeName === "TEXTAREA";
     const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
     if (isEditable && !hasModifier && event.key.length === 1) {
       return;
@@ -155,6 +159,7 @@ export class Actions {
     if (actionId) {
       const action = Actions.get(actionId);
       if (action) {
+        if (isEditable && action.group === "canvas") return;
         Actions.run(actionId);
         event.preventDefault();
         event.stopPropagation();
