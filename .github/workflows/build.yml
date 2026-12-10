@@ -54,6 +54,12 @@ jobs:
           bun i
           bun run build
 
+      - name: Build native pdf addon
+        working-directory: server/native/pdf
+        run: |
+          bun i
+          bun run build
+
       - name: Build web assets + compile binary
         working-directory: server
         run: |
