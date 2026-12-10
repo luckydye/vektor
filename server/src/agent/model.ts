@@ -10,6 +10,42 @@ import type { SafeFetch } from "#utils/ssrf.ts";
 
 export type SettleAITokens = (actualTokens?: number) => Promise<void>;
 
+const PROVIDER_RETRY_DELAYS_MS = [500, 1_500, 3_000, 6_000];
+
+const NETWORK_ERROR_CODES =
+  /^(ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EPIPE|ENETUNREACH|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|UND_ERR_)/;
+
+const NETWORK_ERROR_MESSAGE =
+  /network error|fetch failed|failed to fetch|connection (reset|refused|closed)/i;
+
+function isNetworkError(error: unknown): boolean {
+  for (let current = error, depth = 0; current instanceof Error && depth < 4; depth++) {
+    if (current.name === "AbortError") return false;
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && NETWORK_ERROR_CODES.test(code)) return true;
+    if (NETWORK_ERROR_MESSAGE.test(current.message)) return true;
+    current = current.cause;
+  }
+  return false;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    let timer: ReturnType<typeof setTimeout>;
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
+
 export async function callModel(options: {
   fetch: SafeFetch;
   spaceId: string;
@@ -22,12 +58,9 @@ export async function callModel(options: {
   onThinking?: (text: string) => void | Promise<void>;
   reserveAITokens: (inputTokens: number) => Promise<SettleAITokens>;
 }): Promise<{ message: ChatMessage; finishReason: string }> {
-  if (options.provider.provider === "integration") return callModelProvider(options);
-
-  const inputTokens = estimateModelInput(options.messages, options.tools);
-  const settle = await options.reserveAITokens(inputTokens);
   let output = "";
   let thinking = "";
+  const streamed = () => output.length > 0 || thinking.length > 0;
   const trackedOptions = {
     ...options,
     onText: async (text: string) => {
@@ -39,8 +72,15 @@ export async function callModel(options: {
       await options.onThinking?.(text);
     },
   };
+
+  if (options.provider.provider === "integration") {
+    return await callProviderWithRetry(trackedOptions, streamed);
+  }
+
+  const inputTokens = estimateModelInput(options.messages, options.tools);
+  const settle = await options.reserveAITokens(inputTokens);
   try {
-    const result = await callModelProvider(trackedOptions);
+    const result = await callProviderWithRetry(trackedOptions, streamed);
     await settle(
       inputTokens +
         estimateTokens(result.message) +
@@ -52,6 +92,27 @@ export async function callModel(options: {
       output || thinking ? inputTokens + estimateTokens(output + thinking) : 0,
     );
     throw error;
+  }
+}
+
+async function callProviderWithRetry(
+  options: Parameters<typeof callModel>[0],
+  streamed: () => boolean,
+): ReturnType<typeof callModel> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await callModelProvider(options);
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      if (streamed()) throw error;
+      if (attempt >= PROVIDER_RETRY_DELAYS_MS.length) {
+        throw new Error(
+          "The AI provider could not be reached after several attempts. Check the connection and try again.",
+          { cause: error },
+        );
+      }
+      await sleep(PROVIDER_RETRY_DELAYS_MS[attempt]!, options.signal);
+    }
   }
 }
 
