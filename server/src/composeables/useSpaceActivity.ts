@@ -1,9 +1,11 @@
 import { createMemo } from "solid-js";
+import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { type AuditLog, api } from "#api/client.ts";
 import { documentTitle } from "#documents/title.ts";
 import { t } from "#utils/lang.ts";
 import { userDisplayName } from "#utils/userDisplay.ts";
 import { spacePath } from "#utils/utils.ts";
+import { useBotChannels } from "./useBotChannels.ts";
 import { access, type MaybeAccessor, useQuery } from "./query.ts";
 import { useDocuments } from "./useDocuments.ts";
 import { useSpace } from "./useSpace.ts";
@@ -22,6 +24,7 @@ export function useSpaceActivity(
 ) {
   const { currentSpace } = useSpace();
   const { documents } = useDocuments();
+  const botChannels = useBotChannels();
 
   const {
     data,
@@ -51,9 +54,21 @@ export function useSpaceActivity(
     () => new Map(documents().map((document) => [document.id, document])),
   );
 
+  const botNames = createMemo(
+    () => new Map((botChannels() ?? []).map((channel) => [channel.id, channel.title])),
+  );
+
   function getUser(userId?: string | null): ActivityUser | undefined {
     if (!userId) return undefined;
     return data()?.usersMap.get(userId);
+  }
+
+  function getUserName(userId?: string | null): string {
+    if (userId) {
+      const botChannelId = channelOfBotPrincipal(userId);
+      if (botChannelId) return botNames().get(botChannelId) ?? userId;
+    }
+    return userDisplayName(getUser(userId), userId, lang);
   }
 
   function getDocumentName(docId: string): string {
@@ -72,8 +87,7 @@ export function useSpaceActivity(
     isLoading,
     error: createMemo(() => queryError()?.message ?? null),
     getUser,
-    getUserName: (userId?: string | null) =>
-      userDisplayName(getUser(userId), userId, lang),
+    getUserName,
     getDocumentName,
     getDocumentHref,
   };

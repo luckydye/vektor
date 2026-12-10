@@ -9,8 +9,10 @@ import {
   Show,
 } from "solid-js";
 import { isServer } from "solid-js/web";
+import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import type { AuditLog } from "#api/client.ts";
 import { useAuditLogs } from "#composeables/useAuditLogs.ts";
+import { useBotChannels } from "#composeables/useBotChannels.ts";
 import { useRevisions } from "#composeables/useRevisions.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
@@ -66,6 +68,7 @@ export function RevisionsSidebar(props: Props) {
   const navigate = useNavigate();
   const location = useLocation();
   const { members } = useMembers();
+  const botChannels = useBotChannels();
 
   const [publishedRev, setPublishedRev] = createSignal<number | null>(null);
   const [isPublishing, setIsPublishing] = createSignal(false);
@@ -89,6 +92,13 @@ export function RevisionsSidebar(props: Props) {
   }
 
   function getUserName(userId?: string | null): string {
+    if (userId) {
+      const botChannelId = channelOfBotPrincipal(userId);
+      if (botChannelId) {
+        const channel = botChannels()?.find((candidate) => candidate.id === botChannelId);
+        return channel?.title ?? userId;
+      }
+    }
     return userDisplayName(getUser(userId), userId, lang);
   }
 
