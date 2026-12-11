@@ -592,6 +592,7 @@ export interface Comment {
     name: string | null;
     image: string | null;
   } | null;
+  replying?: boolean;
 }
 
 export interface ChatDocumentRef {
@@ -2756,6 +2757,14 @@ export class ApiClient {
         if (previous) await list.write(previous);
         throw error;
       }
+    },
+
+    stop: async (spaceId: string, documentId: string, selector: string) => {
+      return await this.apiPost<{ stopped: boolean }>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/documents/${encodeURIComponent(documentId)}/comments/stop`,
+        { selector },
+      );
     },
   };
 

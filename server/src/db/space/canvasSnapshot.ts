@@ -1,5 +1,12 @@
+import { bodyMarkdown } from "#canvas/document/bodyText.ts";
+import {
+  EXTENSION_STATE_TYPE,
+  objectToItem,
+  objectType,
+} from "#canvas/document/format/object.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
+import { canvasWorkingSet, readAllCanvasObjects } from "#db/space/canvasStore.ts";
 import type { StoredDocumentContent } from "./documents.ts";
 
 export interface CanvasSnapshot {
@@ -12,7 +19,17 @@ export async function readCanvasSnapshot(
   s: SpaceStore,
   documentId: string,
 ): Promise<CanvasSnapshot> {
-  return invoke<CanvasSnapshot>(s, "canvas.snapshot", { documentId });
+  const ws = await canvasWorkingSet(s, documentId);
+  const objects = await readAllCanvasObjects(ws);
+  const shapes: Record<string, unknown>[] = [];
+  const strokes: Record<string, unknown>[] = [];
+  for (const object of objects) {
+    if (objectType(object) === EXTENSION_STATE_TYPE) continue;
+    const { kind, item } = objectToItem(object, bodyMarkdown(object.body));
+    if (kind === "shape") shapes.push(item);
+    else strokes.push(item);
+  }
+  return { version: 1, shapes, strokes };
 }
 
 export function parseCanvasSnapshot(content: string): {

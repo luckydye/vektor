@@ -28,6 +28,7 @@ import * as chatSessionRevert from "./routes/spaces/chat-session-revert.ts";
 import * as chatSessionRoleProposals from "./routes/spaces/chat-session-role-proposals.ts";
 import * as chatSessions from "./routes/spaces/chat-sessions.ts";
 import * as spaceComments from "./routes/spaces/comments.ts";
+import * as commentsStop from "./routes/spaces/comments-stop.ts";
 import * as document from "./routes/spaces/document.ts";
 import * as documentAccess from "./routes/spaces/document-access.ts";
 import * as documentBreadcrumbs from "./routes/spaces/document-breadcrumbs.ts";
@@ -156,6 +157,10 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/spaces/[spaceId]/categories/[id]", module: category },
 
   { pattern: "/api/v1/spaces/[spaceId]/comments", module: spaceComments },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]/comments/stop",
+    module: commentsStop,
+  },
 
   { pattern: "/api/v1/spaces/[spaceId]/documents", module: documents },
   { pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]", module: document },

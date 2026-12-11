@@ -39,6 +39,7 @@ type ChatMessageMetadata = {
   stopped?: true;
   documentId?: string;
   timeZone?: string;
+  idAliases?: Record<string, string>;
   event?: { source: string; sentBy: string; data?: unknown };
   fromBot?: string;
   quiet?: boolean;

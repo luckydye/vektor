@@ -24,6 +24,7 @@ export const CANVAS_OPERATION_SCHEMA = {
       type: "string",
       enum: [
         "add",
+        "patch",
         "update",
         "delete",
         "front",
@@ -34,8 +35,24 @@ export const CANVAS_OPERATION_SCHEMA = {
         "chart",
       ],
       description:
-        "add: a new element. update: change fields of `id` (or every one of `ids`). delete/front/back: `ids`. " +
+        "add: a new element (kind stroke for ink). patch: merge `props` into `id`/`ids`; use the props from read_canvas for any field. " +
+        "update: shorthand for common shape fields. delete/front/back: `ids`. " +
         "align: `ids` along `edge`. distribute: `ids` along `axis`. diagram/chart: laid out for you.",
+    },
+    kind: {
+      enum: ["shape", "stroke"],
+      description: "add: shape (default) or stroke for freehand ink.",
+    },
+    props: {
+      type: "object",
+      additionalProperties: true,
+      description:
+        "patch: fields to merge into the element. Use the props returned by read_canvas, e.g. frame, style, data or points.",
+    },
+    style: {
+      type: "object",
+      additionalProperties: true,
+      description: "add: style object for an ink stroke (color, width, opacity).",
     },
     type: {
       enum: ELEMENT_TYPES,
@@ -80,9 +97,13 @@ export const CANVAS_OPERATION_SCHEMA = {
     background: { type: "string", description: "frame/slide: opaque background colour." },
     stroke: {
       type: "string",
-      description: "Outline or line colour, #334155 by default.",
+      description:
+        'Outline or line colour, #334155 by default. Ink drawings use it as their colour.',
     },
-    strokeWidth: { type: "number", description: "2 by default; 0 for no outline." },
+    strokeWidth: {
+      type: "number",
+      description: "2 by default; 0 for no outline. Ink drawings use it as their width.",
+    },
     dash: { type: "string", enum: ["solid", "dashed", "dotted"] },
     radius: { type: "number", description: "rect corner radius." },
     fontSize: {
@@ -99,8 +120,9 @@ export const CANVAS_OPERATION_SCHEMA = {
     },
     points: {
       type: "array",
-      items: point,
-      description: "path: [[x, y], …] relative to x, y.",
+      items: { type: ["array", "object"] },
+      description:
+        "path: [[x, y], …] relative to x, y. Ink: [[x, y], …] or [{x, y, width}].",
     },
     closed: { type: "boolean", description: "path: false draws an open polyline." },
     from: end,

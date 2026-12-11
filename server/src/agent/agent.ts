@@ -170,6 +170,7 @@ export async function runAgentInWorker(
     apiUrl: string;
     spaceId: string;
     documentId?: string;
+    skipDocumentContext?: boolean;
     connectedProviders: string[];
     userProfile?: string;
     timeZone?: string;
@@ -180,6 +181,7 @@ export async function runAgentInWorker(
     spaces?: AgentSpace[];
     shellSnapshot?: string | null;
     allowedTools?: readonly string[];
+    idAliases?: Record<string, string>;
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
     onSetup?: (setup: AgentTurnSetup) => void;

@@ -26,6 +26,7 @@ import { createAuditLog } from "#db/space/auditLogs.ts";
 import { createComment, getComment, listComments } from "#db/space/comments.ts";
 import { getDocument } from "#db/space/documents.ts";
 import {
+  canvasCommentReplyPending,
   logCanvasCommentReplyFailure,
   prepareCanvasCommentReply,
   queueCanvasCommentReply,
@@ -73,9 +74,14 @@ export const GET: ApiRouteHandler = (context) =>
     const userMap = new Map(users.map((u) => [u.id, u]));
 
     const enrichedComments = comments.map((comment) => {
+      const anchor = parseCanvasCommentReference(comment.reference);
+      const replying = anchor
+        ? canvasCommentReplyPending(documentId, anchor.selector)
+        : false;
       if (comment.createdBy === CANVAS_COMMENT_ASSISTANT) {
         return {
           ...comment,
+          ...(replying ? { replying: true } : {}),
           createdByUser: {
             id: CANVAS_COMMENT_ASSISTANT,
             name: "Assistant",
@@ -86,6 +92,7 @@ export const GET: ApiRouteHandler = (context) =>
       const commentUser = userMap.get(comment.createdBy);
       return {
         ...comment,
+        ...(replying ? { replying: true } : {}),
         createdByUser: commentUser
           ? {
               id: commentUser.id,

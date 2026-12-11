@@ -143,6 +143,21 @@ export function useComments(options: {
     },
   });
 
+  const stopReplyMutation = useMutation({
+    mutationFn: async (selector: string) => {
+      const spaceId = options.spaceId();
+      const documentId = options.documentId();
+      if (!spaceId || !documentId) {
+        throw new Error("Space ID and Document ID are required");
+      }
+      return await api.comments.stop(spaceId, documentId, selector);
+    },
+    onError: (error) => {
+      console.error("Error stopping the comment reply:", error);
+      useToast().error("Could not stop the reply. Please try again.");
+    },
+  });
+
   const activeComments = createMemo(() => {
     if (!activeReference()) return [];
     return comments().filter(
@@ -273,6 +288,10 @@ export function useComments(options: {
     return await resolveThreadMutation.mutateAsync({ reference });
   }
 
+  async function stopReply(selector: string) {
+    return await stopReplyMutation.mutateAsync(selector);
+  }
+
   return {
     comments,
     activeReference,
@@ -282,6 +301,7 @@ export function useComments(options: {
     error,
     isSubmitting: submitCommentMutation.isPending,
     isDeletingComment: deleteCommentMutation.isPending,
+    isStoppingReply: stopReplyMutation.isPending,
     activeComments,
     refetch,
     isResolvingThread: resolveThreadMutation.isPending,
@@ -289,6 +309,7 @@ export function useComments(options: {
     deleteComment,
     moveThread,
     resolveThread,
+    stopReply,
     handleOpenComment,
     setupListeners,
     cleanupListeners,

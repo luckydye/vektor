@@ -12,6 +12,7 @@ import {
 import type { ChatImage, ChatMessage } from "#api/provider/types.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
+  CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
   CANVAS_COMMENT_TOOLS,
 } from "#canvas/comments.ts";
 import { getLocalOrigin } from "#config";
@@ -56,6 +57,7 @@ export type ChatRound = {
   promise: Promise<void>;
   done: boolean;
   error: string | null;
+  stopped: boolean;
   abort: () => void;
 };
 
@@ -113,7 +115,10 @@ function chatQueue(spaceId: string, sessionId: string): string[] {
 
 export function cancelChatRound(spaceId: string, sessionId: string): void {
   const round = chatRound(spaceId, sessionId);
-  if (round && !round.done) round.abort();
+  if (round && !round.done) {
+    round.stopped = true;
+    round.abort();
+  }
 }
 
 async function stopChat(spaceId: string, sessionId: string): Promise<void> {
@@ -155,6 +160,7 @@ type ChatPost = {
   additionalContext?: string;
   documentId?: string;
   timeZone?: string;
+  idAliases?: Record<string, string>;
   fromBot?: string;
 };
 
@@ -232,6 +238,7 @@ async function appendPostRows(
             : {}),
           ...(post.documentId ? { documentId: post.documentId } : {}),
           ...(post.timeZone ? { timeZone: post.timeZone } : {}),
+          ...(post.idAliases ? { idAliases: post.idAliases } : {}),
           ...(post.fromBot ? { fromBot: post.fromBot } : {}),
         },
       },
@@ -430,6 +437,7 @@ async function runLoop(
         }),
         done: false,
         error: null,
+        stopped: false,
         abort: () => controller.abort(),
       };
       loop.round = round;
@@ -947,10 +955,9 @@ async function runRound(
         closing = [{ role: "assistant", content: result.content }];
     } else {
       const isPrivate = session.visibility === "private";
-      const allowedTools =
-        isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE
-          ? CANVAS_COMMENT_TOOLS
-          : undefined;
+      const canvasComment =
+        isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
+      const allowedTools = canvasComment ? CANVAS_COMMENT_TOOLS : undefined;
       const [userProfile, integrations, provider, sections] = await Promise.all([
         isPrivate
           ? invoke<string | null>(store, "preferences.profile", {
@@ -961,6 +968,9 @@ async function runRound(
         resolveUserAIProvider(platform, spaceId, context.ownerId),
         sessionSections(store, session, context, names),
       ]);
+      const sectionText = canvasComment
+        ? [sections, CANVAS_COMMENT_SYSTEM_INSTRUCTIONS].filter(Boolean).join("\n\n")
+        : sections;
       const messages = await hydrateMessageImages(
         platform,
         spaceId,
@@ -972,7 +982,7 @@ async function runRound(
         chatId: session.id,
         messages,
         userProfile: userProfile ?? undefined,
-        sessionSections: sections || undefined,
+        sessionSections: sectionText || undefined,
         timeZone: latest.metadata.timeZone,
         connectedProviders: integrations.map((integration) => integration.provider),
         provider,
@@ -980,9 +990,11 @@ async function runRound(
         apiUrl: getLocalOrigin(),
         spaceId,
         documentId: latest.metadata.documentId,
+        skipDocumentContext: canvasComment,
         jobToken: context.jobToken,
         shellSnapshot: session.shellSnapshot,
         allowedTools,
+        idAliases: latest.metadata.idAliases,
         signal,
         onEvent: (event) => emitRoundEvent(round, event),
         onStep: (step) =>

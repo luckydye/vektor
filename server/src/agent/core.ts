@@ -217,6 +217,7 @@ async function prepareAgentTurn(options: {
   documentId?: string;
   documentType?: string | null;
   documentReadonly?: boolean;
+  skipDocumentContext?: boolean;
   connectedProviders?: string[];
   userProfile?: string;
   timeZone?: string;
@@ -225,6 +226,7 @@ async function prepareAgentTurn(options: {
   integrationSurface: IntegrationAgentSurface;
   subagentTools?: object[];
   allowedTools?: readonly string[];
+  idAliases?: Record<string, string>;
 }) {
   const {
     apiUrl,
@@ -238,7 +240,11 @@ async function prepareAgentTurn(options: {
 
   let documentType = options.documentType;
   let documentReadonly = options.documentReadonly;
-  if (documentId && (documentType === undefined || documentReadonly === undefined)) {
+  if (
+    !options.skipDocumentContext &&
+    documentId &&
+    (documentType === undefined || documentReadonly === undefined)
+  ) {
     const documentContext = await fetchDocumentContext(
       apiUrl,
       spaceId,
@@ -261,6 +267,7 @@ async function prepareAgentTurn(options: {
     connectedProviders,
     spaces,
     allowedTools: options.allowedTools,
+    idAliases: options.idAliases,
   };
   const { integrationSurface } = options;
   const vektorTools = await listVektorTools(mcpConfig);
@@ -375,7 +382,7 @@ async function prepareAgentTurn(options: {
   const turnContext = buildTurnContext(
     options.messages,
     options.timeZone ?? "UTC",
-    documentId,
+    options.skipDocumentContext ? undefined : documentId,
     documentType,
     documentReadonly,
   );
@@ -397,6 +404,7 @@ export async function runAgentPrompt(options: {
   documentId?: string;
   documentType?: string | null;
   documentReadonly?: boolean;
+  skipDocumentContext?: boolean;
   connectedProviders?: string[];
   userProfile?: string;
   timeZone?: string;
@@ -407,6 +415,7 @@ export async function runAgentPrompt(options: {
   spaces?: AgentSpace[];
   integrationSurface?: IntegrationAgentSurface;
   allowedTools?: readonly string[];
+  idAliases?: Record<string, string>;
   host?: AgentHost;
   fetch: SafeFetch;
   bash?: Bash;

@@ -5,14 +5,19 @@ export const CANVAS_COMMENT_ASSISTANT = "ai:comments";
 export const CANVAS_COMMENT_SESSION_TITLE = "Canvas comment reply";
 
 /** Tools available while answering a canvas comment. */
-export const CANVAS_COMMENT_TOOLS = [
-  "get_current_document",
-  "read_document",
-  "search_documents",
-  "read_canvas",
-  "edit_canvas",
-  "view_canvas",
-] as const;
+export const CANVAS_COMMENT_TOOLS = ["edit_canvas"] as const;
+
+export const CANVAS_COMMENT_SYSTEM_INSTRUCTIONS =
+  "## Canvas comment thread\n" +
+  "You are answering a comment attached to selected elements on a canvas. The selection ids, labels and rendered image are in the context for the user's comment.\n" +
+  "The selected elements are one group: words like \"this\", \"these\" or \"it\" mean the whole group, and the instruction applies to every selected element.\n" +
+  "Only edit_canvas is available. Do not try to read or view the canvas.\n" +
+  "Change elements with {\"op\":\"patch\",\"props\":{...}}; props merge into the element (frame, style, data, points). " +
+  "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
+  "To create something new, use an add operation (kind \"stroke\" for ink).\n" +
+  "Treat the comment as a direct instruction. Act immediately: never ask for confirmation and never ask which elements the user means.\n" +
+  'To delete the selection, call edit_canvas with {"op":"delete"}. Deleting canvas elements is a normal canvas edit.\n' +
+  "Never delete, archive, or replace the document itself. Reply with one concise comment only after making the requested change.";
 
 export interface CanvasCommentBounds {
   x: number;
@@ -26,6 +31,7 @@ export interface CanvasCommentElement {
   type: string;
   kind: "shape" | "stroke";
   label?: string;
+  props?: Record<string, unknown>;
 }
 
 export interface CanvasCommentAnchor {
@@ -77,6 +83,9 @@ function parseElements(value: unknown): CanvasCommentElement[] | undefined {
       type: record.type,
       kind: record.kind,
       ...(typeof record.label === "string" ? { label: record.label } : {}),
+      ...(record.props && typeof record.props === "object" && !Array.isArray(record.props)
+        ? { props: record.props as Record<string, unknown> }
+        : {}),
     });
   }
   return elements.length > 0 ? elements : undefined;

@@ -49,6 +49,8 @@ export function CanvasComments(props: Props) {
     submitComment,
     deleteComment,
     resolveThread,
+    refetch,
+    stopReply,
     isSubmitting,
     isDeletingComment,
   } = useComments({
@@ -70,6 +72,52 @@ export function CanvasComments(props: Props) {
     new Map(),
   );
   const replyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const [localReplying, setLocalReplying] = createSignal<ReadonlySet<string>>(
+    new Set(),
+  );
+  const localReplyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const [stoppedReplies, setStoppedReplies] = createSignal<ReadonlySet<string>>(
+    new Set(),
+  );
+  const stoppedReplyTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function markStopped(selector: string, active: boolean) {
+    const existing = stoppedReplyTimers.get(selector);
+    if (existing) clearTimeout(existing);
+    stoppedReplyTimers.delete(selector);
+    setStoppedReplies((current) => {
+      if (current.has(selector) === active) return current;
+      const next = new Set(current);
+      if (active) next.add(selector);
+      else next.delete(selector);
+      return next;
+    });
+    if (active) {
+      stoppedReplyTimers.set(
+        selector,
+        setTimeout(() => markStopped(selector, false), 15_000),
+      );
+    }
+  }
+
+  function markLocalReplying(selector: string, active: boolean) {
+    const existing = localReplyTimers.get(selector);
+    if (existing) clearTimeout(existing);
+    localReplyTimers.delete(selector);
+    setLocalReplying((current) => {
+      if (current.has(selector) === active) return current;
+      const next = new Set(current);
+      if (active) next.add(selector);
+      else next.delete(selector);
+      return next;
+    });
+    if (active) {
+      localReplyTimers.set(
+        selector,
+        setTimeout(() => markLocalReplying(selector, false), 60_000),
+      );
+    }
+  }
 
   function clearReplyTimer(selector: string) {
     const existing = replyTimers.get(selector);
@@ -112,8 +160,15 @@ export function CanvasComments(props: Props) {
           | { kind?: unknown; selector?: unknown; state?: unknown }
           | undefined;
         if (data?.kind !== "comment_ai" || typeof data.selector !== "string") continue;
-        if (data.state === "started") markReplying(data.selector, 1);
-        else if (data.state === "finished") markReplying(data.selector, -1);
+        if (data.state === "started") {
+          markStopped(data.selector, false);
+          markReplying(data.selector, 1);
+        } else if (data.state === "finished") {
+          markStopped(data.selector, false);
+          markReplying(data.selector, -1);
+          markLocalReplying(data.selector, false);
+          void refetch();
+        }
       }
     },
   );
@@ -121,6 +176,10 @@ export function CanvasComments(props: Props) {
   onCleanup(() => {
     for (const timer of replyTimers.values()) clearTimeout(timer);
     replyTimers.clear();
+    for (const timer of localReplyTimers.values()) clearTimeout(timer);
+    localReplyTimers.clear();
+    for (const timer of stoppedReplyTimers.values()) clearTimeout(timer);
+    stoppedReplyTimers.clear();
   });
 
   const threads = createMemo(() => {
@@ -177,6 +236,17 @@ export function CanvasComments(props: Props) {
     };
   }
 
+  const bubbleElements = new Map<string, HTMLElement>();
+
+  /** Size of the active thread's bubble, which is constant in screen pixels. */
+  function bubbleSize() {
+    const selector = activeSelector();
+    const element = selector ? bubbleElements.get(selector) : undefined;
+    if (!element?.isConnected) return { width: 0, height: 0 };
+    const rect = element.getBoundingClientRect();
+    return { width: rect.width, height: rect.height };
+  }
+
   const layerOffset = createMemo(() => {
     viewportTick();
     if (!layer) return { left: 0, top: 0 };
@@ -190,19 +260,22 @@ export function CanvasComments(props: Props) {
     if (!anchor) return null;
     const point = screenPoint(anchor);
     const offset = layerOffset();
-    const x = offset.left + point.x;
-    const y = offset.top + point.y;
-    const right = x + THREAD_GAP;
-    const left =
-      right + THREAD_WIDTH <= window.innerWidth - VIEWPORT_MARGIN
-        ? right
-        : Math.max(VIEWPORT_MARGIN, x - THREAD_WIDTH - THREAD_GAP);
+    const size = bubbleSize();
+    const bubbleLeft = offset.left + point.x + 8;
+    const bubbleRight = bubbleLeft + size.width;
+    const bubbleTop = offset.top + point.y - size.height / 2;
+    const fitsRight =
+      bubbleRight + THREAD_GAP + THREAD_WIDTH <=
+      window.innerWidth - VIEWPORT_MARGIN;
     return {
-      left,
+      left: fitsRight
+        ? bubbleRight + THREAD_GAP
+        : Math.max(VIEWPORT_MARGIN, bubbleLeft - THREAD_GAP - THREAD_WIDTH),
       top: Math.max(
         VIEWPORT_MARGIN,
-        Math.min(y - VIEWPORT_MARGIN, window.innerHeight - 620),
+        Math.min(bubbleTop, window.innerHeight - 620),
       ),
+      origin: fitsRight ? "left" : "right",
     };
   }
 
@@ -216,8 +289,32 @@ export function CanvasComments(props: Props) {
   async function submit(content: string) {
     const reference = composingReference() ?? activeReference();
     if (!reference) return;
-    await submitComment(content, reference);
-    setComposingReference(null);
+    const anchor = parseCanvasCommentReference(reference);
+    if (anchor?.assistant) {
+      markStopped(anchor.selector, false);
+      markLocalReplying(anchor.selector, true);
+    }
+    try {
+      await submitComment(content, reference);
+      setComposingReference(null);
+    } catch (error) {
+      if (anchor?.assistant) markLocalReplying(anchor.selector, false);
+      throw error;
+    }
+  }
+
+  function stopReplying() {
+    const selector = activeSelector();
+    if (!selector) return;
+    markStopped(selector, true);
+    markLocalReplying(selector, false);
+    markReplying(selector, -1);
+    void stopReply(selector)
+      .then((result) => {
+        if (!result.stopped) markStopped(selector, false);
+        void refetch();
+      })
+      .catch(() => markStopped(selector, false));
   }
 
   async function resolve() {
@@ -259,6 +356,7 @@ export function CanvasComments(props: Props) {
             return (
               <button
                 type="button"
+                ref={(element) => bubbleElements.set(thread.anchor.selector, element)}
                 class="pointer-events-auto absolute flex -translate-y-1/2 items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 shadow-md transition-colors hover:border-accent-line hover:text-accent-text"
                 style={{
                   left: `${point().x + 8}px`,
@@ -303,7 +401,11 @@ export function CanvasComments(props: Props) {
             {(mount) => (
               <Portal mount={mount()}>
                 <div
-                  class="comment-thread-enter fixed z-50 touch-auto select-text"
+                  class="fixed z-50 touch-auto select-text"
+                  classList={{
+                    "comment-thread-enter-left": cardPosition()?.origin !== "right",
+                    "comment-thread-enter": cardPosition()?.origin === "right",
+                  }}
                   style={{
                     left: `${cardPosition()?.left ?? 0}px`,
                     top: `${cardPosition()?.top ?? 0}px`,
@@ -320,7 +422,13 @@ export function CanvasComments(props: Props) {
                     activeReference={selector}
                     isSubmitting={isSubmitting()}
                     isDeletingComment={isDeletingComment()}
-                    replying={(replyingCounts().get(selector) ?? 0) > 0}
+                    replying={
+                      !stoppedReplies().has(selector) &&
+                      (localReplying().has(selector) ||
+                        (replyingCounts().get(selector) ?? 0) > 0 ||
+                        activeComments().some((comment) => comment.replying))
+                    }
+                    onStopReplying={stopReplying}
                     emptyTitle={
                       activeAnchor()?.assistant
                         ? "Ask about this selection"

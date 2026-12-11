@@ -84,6 +84,7 @@ export type VektorMcpConfig = {
   spaces?: AgentSpace[];
   localFiles?: boolean;
   allowedTools?: readonly string[];
+  idAliases?: Record<string, string>;
 };
 
 export function assertObject(value: unknown, label: string): Record<string, unknown> {
@@ -442,8 +443,9 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "read_canvas",
       description:
-        "Read a canvas document as elements: {elements, bounds}. Each element has an id, a type and its geometry; " +
-        "x and y are relative to the frame or slide named by `in`. Use the ids with edit_canvas.",
+        "Read a canvas document as {elements, bounds}. Every element has an id, a kind (shape or stroke), a type and props: " +
+        "the fields that patch accepts (frame, style, data, points). Elements inside a frame name it as `in`. " +
+        "Use the ids and props with edit_canvas.",
       inputSchema: {
         type: "object",
         properties: { documentId: { type: "string" } },
@@ -453,7 +455,8 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "edit_canvas",
       description:
-        "Edit a canvas document by element id: add shapes, text, notes, arrows, frames and slides, or lay out a diagram or chart. " +
+        "Edit any canvas element. patch merges props into an element, add creates a shape or ink stroke, delete removes ids. " +
+        "props are the same fields read_canvas returns (frame, style, data, points), so any element field can be changed without a special operation. " +
         "Operations run in order and a failing one rejects the batch. Returns {created, warnings, frames, placed}: fix every warning, then look with view_canvas.",
       inputSchema: {
         type: "object",
@@ -1389,6 +1392,55 @@ async function awaitWorkflowRun(config: VektorMcpConfig, runId: string) {
   };
 }
 
+function translateCanvasIds(
+  operations: unknown,
+  aliases: Record<string, string> | undefined,
+): unknown {
+  if (!aliases || !Array.isArray(operations)) return operations;
+  const selection = [...new Set(Object.values(aliases))];
+  const translate = (value: unknown): unknown =>
+    typeof value === "string" ? (aliases[value] ?? value) : value;
+  const targets = new Set([
+    "patch",
+    "update",
+    "delete",
+    "align",
+    "distribute",
+    "front",
+    "back",
+  ]);
+  return operations.map((operation) => {
+    if (!operation || typeof operation !== "object" || Array.isArray(operation)) {
+      return operation;
+    }
+    const next = { ...(operation as Record<string, unknown>) };
+    const targetsSelection = targets.has(String(next.op));
+    // A comment edits the elements it is attached to, so the model does not
+    // have to reproduce their ids. Adds and generated content pass through.
+    if (targetsSelection) {
+      next.ids = selection;
+      delete next.id;
+    }
+    for (const key of ["from", "to"]) {
+      const value = next[key];
+      if (typeof value === "string") {
+        next[key] = translate(value);
+      } else if (value && typeof value === "object" && !Array.isArray(value)) {
+        const endpoint = { ...(value as Record<string, unknown>) };
+        if (typeof endpoint.id === "string") endpoint.id = translate(endpoint.id);
+        next[key] = endpoint;
+      }
+    }
+    if (typeof next.in === "string") {
+      const parent = translate(next.in);
+      if (!targetsSelection) next.in = parent;
+      else if (typeof parent === "string" && selection.includes(parent)) next.in = parent;
+      else delete next.in;
+    }
+    return next;
+  });
+}
+
 export async function callTool(
   baseConfig: VektorMcpConfig,
   name: string,
@@ -1574,13 +1626,21 @@ export async function callTool(
       );
     case "edit_canvas": {
       const documentId = expectString(args, "documentId");
+      const operations = translateCanvasIds(args.operations, config.idAliases);
+      if (config.idAliases && Array.isArray(operations) && operations.length === 0) {
+        return {
+          created: [],
+          warnings: ["The comment produced no canvas operation."],
+          frames: {},
+        };
+      }
       return await apiRequest(
         config,
         `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/canvas`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ operations: args.operations }),
+          body: JSON.stringify({ operations }),
         },
       );
     }

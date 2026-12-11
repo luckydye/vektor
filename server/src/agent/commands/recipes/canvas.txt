@@ -6,9 +6,13 @@ keywords: canvas, whiteboard, board, diagram, flowchart, chart, graph, slides, p
 Use read_canvas, edit_canvas and view_canvas; never edit canvas JSON with
 edit_document. A new canvas: write_document {"type":"canvas","title":"…","content":"{}"}.
 
-1. read_canvas to learn the ids and frames already there.
-2. edit_canvas. Give elements short ids ("s2-chart"); use `in` so x, y are
-   relative to a slide or frame. Fields are listed in edit_canvas's schema.
+1. read_canvas to learn the ids and props already there. Shapes have props.frame,
+   props.style and props.data. Ink has props.style (color, width, opacity) and
+   points. Elements inside a frame name it as `in`.
+2. edit_canvas. Change any field with {"op":"patch","props":{…}}; props are
+   merged into the element, so they use the same shape as read_canvas. Create
+   with {"op":"add",…} (kind "stroke" for ink). Give new elements short ids and
+   use `in` so x, y are relative to a slide or frame. delete takes ids.
 3. Fix every warning it returns, in the next edit_canvas call.
 4. view_canvas {"frame": "<id>"} for each frame you changed, fix what looks
    wrong, and look again. Report done only after looking.

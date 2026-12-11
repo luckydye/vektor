@@ -1,7 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { authenticateChatCaller } from "#acl/guards.ts";
 import { ResourceType } from "#acl/permissions.ts";
-import { postChatMessage } from "#agent/chatTurns.ts";
+import { postChatMessage, cancelChatRound } from "#agent/chatTurns.ts";
 import { describeCanvas } from "#canvas/agent/format.ts";
 import type { StoredSnapshot } from "#canvas/agent/model.ts";
 import {
@@ -136,7 +136,7 @@ async function enrichSelection(
   documentId: string,
   anchor: CanvasCommentAnchor,
 ): Promise<CanvasCommentAnchor> {
-  if (anchor.ids.length === 0 || anchor.elements?.length === anchor.ids.length) {
+  if (anchor.ids.length === 0) {
     return anchor;
   }
   try {
@@ -149,8 +149,14 @@ async function enrichSelection(
     const existing = new Map((anchor.elements ?? []).map((element) => [element.id, element]));
     const elements: CanvasCommentElement[] = anchor.ids.map((id) => {
       const current = existing.get(id);
-      if (current) return current;
       const element = byId.get(id);
+      const props =
+        element?.props && typeof element.props === "object"
+          ? (element.props as Record<string, unknown>)
+          : undefined;
+      if (current) {
+        return { ...current, ...(props ? { props } : {}) };
+      }
       const raw =
         typeof element?.text === "string"
           ? element.text
@@ -166,6 +172,9 @@ async function enrichSelection(
         type: element?.type ?? (isStroke ? "ink" : "element"),
         kind: isStroke ? "stroke" : "shape",
         ...(label ? { label } : {}),
+        ...(element?.props && typeof element.props === "object"
+          ? { props: element.props as Record<string, unknown> }
+          : {}),
       };
     });
     return { ...anchor, elements };
@@ -185,10 +194,18 @@ function commentContext(
 ): string {
   const bounds = anchor.bounds;
   const selected = anchor.elements
-    ?.map(
-      (element) =>
-        `- ${element.id} (${element.kind}:${element.type}${element.label ? `, "${element.label}"` : ""})`,
-    )
+    ?.map((element) => {
+      const label = element.label ? `, "${element.label}"` : "";
+      const { points: _points, ...props } = (element.props ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const shown =
+        Object.keys(props).length > 0
+          ? `, props: ${JSON.stringify(props).slice(0, 400)}`
+          : "";
+      return `- ${element.kind}:${element.type}${label}${shown}`;
+    })
     .join("\n");
   return [
     "You are replying in a comment thread attached to a canvas document.",
@@ -202,11 +219,12 @@ function commentContext(
         : `selected element ids: ${anchor.ids.join(", ")}`
       : "The thread is not attached to specific elements.",
     "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to exactly these elements.",
+    "The selected elements are one group. Apply the instruction to every selected element; do not ask which one is meant.",
     "Act on the comment immediately. Do not ask for confirmation before changing the canvas; the comment itself is the instruction.",
     "Deleting canvas elements is a normal canvas edit; do not warn that it is destructive or irreversible.",
-    anchor.ids.length > 0
-      ? `If the comment says to delete the selection, call edit_canvas with {"op":"delete","ids":${JSON.stringify(anchor.ids)}}. Never delete, archive, or replace the document itself.`
-      : "If the comment says to delete the selection, call edit_canvas with a delete operation for the selected elements. Never delete, archive, or replace the document itself.",
+    "To change an element, use edit_canvas with {\"op\":\"patch\",\"props\":{...}}. props are merged into the element, so use the same keys as in the selected elements above (frame, style, data, points). " +
+      "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
+      "To create something new, use an add operation (kind \"stroke\" for ink). Never delete, archive, or replace the document itself.",
     anchor.imageKey
       ? "The attached image is the rendered selection."
       : bounds
@@ -255,6 +273,25 @@ export async function replyToCanvasComment(options: {
   });
   if (!before || before.archived) return;
   const anchor = await enrichSelection(store, options.documentId, options.anchor);
+  const idAliases: Record<string, string> = {};
+  const aliasOf = new Map<string, string>();
+  anchor.ids.forEach((id, index) => {
+    const alias = `sel${index + 1}`;
+    idAliases[alias] = id;
+    aliasOf.set(id, alias);
+  });
+  const elementById = new Map(
+    (anchor.elements ?? []).map((element) => [element.id, element]),
+  );
+  const promptElements = anchor.ids.flatMap((id, index) => {
+    const element = elementById.get(id);
+    return element ? [{ ...element, id: `sel${index + 1}` }] : [];
+  });
+  const promptAnchor: CanvasCommentAnchor = {
+    ...anchor,
+    ids: anchor.ids.map((id) => aliasOf.get(id) ?? id),
+    ...(promptElements.length > 0 ? { elements: promptElements } : {}),
+  };
   const session = await createChatSession(store, {
     title: CANVAS_COMMENT_SESSION_TITLE,
     createdBy: options.userId,
@@ -269,6 +306,12 @@ export async function replyToCanvasComment(options: {
     parentSessionId: null,
     threadRootSeq: null,
   });
+  const sessionKey = replySessionKey(
+    options.spaceId,
+    options.documentId,
+    options.anchor.selector,
+  );
+  activeReplySessions.set(sessionKey, session.id);
   const imageKey =
     anchor.imageKey && isSafeUploadPath(anchor.imageKey) ? anchor.imageKey : null;
   const round = await postChatMessage(
@@ -281,12 +324,15 @@ export async function replyToCanvasComment(options: {
       imageAttachments: imageKey
         ? [{ key: imageKey, mediaType: "image/png" as const }]
         : [],
-      additionalContext: commentContext(anchor, options.documentId, history),
+      additionalContext: commentContext(promptAnchor, options.documentId, history),
       documentId: options.documentId,
+      idAliases,
     },
     options.jobToken,
   );
   await round.promise;
+  activeReplySessions.delete(sessionKey);
+  if (round.stopped) return;
   if (round.error) throw new Error(round.error);
   const current = await getComment(store, options.comment.id, {
     type: ResourceType.DOCUMENT,
@@ -320,6 +366,34 @@ export async function replyToCanvasComment(options: {
 }
 
 const replyQueues = new Map<string, Promise<void>>();
+const activeReplies = new Map<string, number>();
+const activeReplySessions = new Map<string, string>();
+
+function replySessionKey(spaceId: string, documentId: string, selector: string): string {
+  return `${spaceId}:${documentId}:${selector}`;
+}
+
+/** Whether an AI reply for a canvas comment thread is still running. */
+export function canvasCommentReplyPending(
+  documentId: string,
+  selector: string,
+): boolean {
+  return (activeReplies.get(`${documentId}:${selector}`) ?? 0) > 0;
+}
+
+/** Stop the AI reply that is running for a canvas comment thread. */
+export function stopCanvasCommentReply(
+  spaceId: string,
+  documentId: string,
+  selector: string,
+): boolean {
+  const sessionId = activeReplySessions.get(
+    replySessionKey(spaceId, documentId, selector),
+  );
+  if (!sessionId) return false;
+  cancelChatRound(spaceId, sessionId);
+  return true;
+}
 
 export function queueCanvasCommentReply(
   key: string,
@@ -328,8 +402,12 @@ export function queueCanvasCommentReply(
   const previous = replyQueues.get(key) ?? Promise.resolve();
   const next = previous.then(task, task);
   const tracked = next.catch(() => undefined);
+  activeReplies.set(key, (activeReplies.get(key) ?? 0) + 1);
   replyQueues.set(key, tracked);
   void tracked.finally(() => {
+    const remaining = (activeReplies.get(key) ?? 1) - 1;
+    if (remaining > 0) activeReplies.set(key, remaining);
+    else activeReplies.delete(key);
     if (replyQueues.get(key) === tracked) replyQueues.delete(key);
   });
   return next;

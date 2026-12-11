@@ -269,6 +269,20 @@
   }
 }
 
+@utility comment-thread-enter-left {
+  opacity: 1;
+  transform: scale(1) translateX(0);
+  transform-origin: left top;
+  transition:
+    opacity 160ms var(--emphasized-curve, ease-out),
+    transform 160ms var(--emphasized-curve, ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.96) translateX(-6px);
+  }
+}
+
 @utility popover-enter {
   opacity: 1;
   transform: scale(1);

@@ -546,6 +546,8 @@
   "Failed to duplicate document": "Failed to duplicate document",
   "Remove from templates": "Remove from templates",
   "Stop offering this document when creating a new one": "Stop offering this document when creating a new one",
+  "Stop replying": "Stop replying",
+  "Could not stop the reply. Please try again.": "Could not stop the reply. Please try again.",
   "Mute email notifications": "Mute email notifications",
   "Enable email notifications": "Enable email notifications",
   "Stop publication and comment emails for this document": "Stop publication and comment emails for this document",

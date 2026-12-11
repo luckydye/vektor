@@ -41,6 +41,7 @@ interface Props {
   isSubmitting?: boolean;
   isDeletingComment?: boolean;
   replying?: boolean;
+  onStopReplying?: () => void;
   emptyTitle?: string;
   emptyHint?: string;
   onSubmit?: (payload: { content: string; reference: string | null }) => void;
@@ -244,6 +245,14 @@ export function CommentThread(props: Props) {
         >
           <Icon class="h-3.5 w-3.5 animate-spin" name="spinner" />
           <span>{t("Assistant is replying…")}</span>
+          <Show when={props.onStopReplying}>
+            <IconButton
+              class="ml-auto"
+              icon="stop"
+              label={t("Stop replying")}
+              onClick={() => props.onStopReplying?.()}
+            />
+          </Show>
         </div>
       </Show>
 

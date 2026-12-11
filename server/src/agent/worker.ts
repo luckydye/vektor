@@ -31,6 +31,7 @@ type AgentTurnRequest = {
   apiUrl: string;
   spaceId: string;
   documentId?: string;
+  skipDocumentContext?: boolean;
   connectedProviders: string[];
   integrationSurface: IntegrationAgentSurface;
   userProfile?: string;
@@ -43,6 +44,7 @@ type AgentTurnRequest = {
   spaces?: AgentSpace[];
   shellSnapshot?: string | null;
   allowedTools?: readonly string[];
+  idAliases?: Record<string, string>;
 };
 
 export type AgentHostCall =
@@ -245,6 +247,7 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
       documentId: options.documentId,
       connectedProviders: options.connectedProviders,
       allowedTools: options.allowedTools,
+      idAliases: options.idAliases,
     };
     existing.updatedAt = now;
     return existing;
@@ -261,6 +264,7 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
       documentId: options.documentId,
       connectedProviders: options.connectedProviders,
       allowedTools: options.allowedTools,
+      idAliases: options.idAliases,
     } satisfies VektorMcpConfig,
   };
   const bash = createAgentShell(mcpConfigRef, workerFetch, {
