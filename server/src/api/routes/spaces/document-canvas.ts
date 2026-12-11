@@ -162,5 +162,5 @@ export const PATCH: ApiRouteHandler = (context) =>
       id,
       edited.snapshot.shapes.filter((shape) => changed.includes(shape.id)),
     );
-    return jsonResponse(edited.result);
+    return jsonResponse({ ...edited.result, changed });
   }, "Failed to edit canvas");

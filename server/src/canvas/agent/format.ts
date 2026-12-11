@@ -932,18 +932,82 @@ function patchElements(state: EditState, spec: Record<string, unknown>, at: stri
   const props = spec.props;
   if (!props || typeof props !== "object" || Array.isArray(props))
     fail(`${at}: patch needs props, an object of element fields.`);
+  const { byId } = scene(state);
+  const colors = ["stroke", "fill", "color", "textColor"];
+  const widths = ["strokeWidth", "width"];
   for (const rawId of ids) {
     const id = String(rawId);
     const shape = state.snapshot.shapes.find((candidate) => candidate.id === id);
     const stroke = shape ? undefined : storedInk(state, id);
     const target = shape ?? stroke;
     if (!target) fail(`No element "${id}". Read the canvas for the current ids.`);
+    const described = shape ? byId.get(id) : undefined;
+    const type = described ? agentType(described) : undefined;
+    const allowed = type ? new Set(FIELDS[type] ?? []) : new Set<string>();
+    const apply = (area: string, key: string, value: unknown) => {
+      if (["color", "fill", "stroke", "textColor", "background"].includes(key)) {
+        if (typeof value !== "string") fail(`${at}: ${key} must be a colour string.`);
+        try {
+          parseColor(value);
+        } catch {
+          fail(`${at}: ${key} "${value}" is not a colour; use #rrggbb or rgba().`);
+        }
+      }
+      const current = target[area];
+      const base =
+        current && typeof current === "object" && !Array.isArray(current)
+          ? (current as Record<string, unknown>)
+          : {};
+      target[area] =
+        value && typeof value === "object" && !Array.isArray(value)
+          ? mergeFields(base, value as Record<string, unknown>, at, `${area}.${key}`)
+          : { ...base, [key]: value };
+    };
     for (const [key, value] of Object.entries(props as Record<string, unknown>)) {
       if (key === "id" || key === "type") continue;
-      target[key] =
-        value && typeof value === "object" && !Array.isArray(value)
-          ? mergeFields(target[key], value as Record<string, unknown>, at, key)
-          : value;
+      if (shape && ["frame", "style", "data"].includes(key)) {
+        target[key] =
+          value && typeof value === "object" && !Array.isArray(value)
+            ? mergeFields(target[key], value as Record<string, unknown>, at, key)
+            : value;
+        continue;
+      }
+      if (stroke && ["style", "points", "rotation", "kind"].includes(key)) {
+        target[key] =
+          key === "style" && value && typeof value === "object" && !Array.isArray(value)
+            ? mergeFields(target.style, value as Record<string, unknown>, at, key)
+            : value;
+        continue;
+      }
+      if (shape && key === "fill") {
+        apply("style", "color", value);
+        continue;
+      }
+      if (shape && ["x", "y", "w", "h", "rotation"].includes(key)) {
+        apply("frame", key === "w" ? "width" : key === "h" ? "height" : key, value);
+        continue;
+      }
+      if (shape && allowed.has(key)) {
+        apply("data", key, value);
+        continue;
+      }
+      if (stroke && colors.includes(key)) {
+        apply("style", "color", value);
+        continue;
+      }
+      if (stroke && widths.includes(key)) {
+        apply("style", "width", value);
+        continue;
+      }
+      if (stroke && key === "opacity") {
+        apply("style", "opacity", value);
+        continue;
+      }
+      if (shape && (key === "z" || key === "locked")) {
+        target[key] = value;
+        continue;
+      }
+      fail(`${at}: "${key}" is not a field of this ${stroke ? "ink drawing" : type}.`);
     }
     target.updatedAt = state.now;
     state.touched.add(id);
