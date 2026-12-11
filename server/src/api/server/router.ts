@@ -217,10 +217,7 @@ async function routeApiRequest(
     if (error instanceof AclFailure) {
       return aclFailureResponse(error);
     }
-    appLogger.error("Unhandled API route error", {
-      path: pathname,
-      error: error instanceof Error ? error.message : String(error),
-    });
+    appLogger.error("Unhandled API route error", { path: pathname, error });
     return jsonError(500, "Internal server error");
   }
 }

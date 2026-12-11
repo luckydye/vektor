@@ -1,3 +1,4 @@
+import { flushErrorReports, recordErrorReport } from "./errorReport.ts";
 import { flushOtlpLogs, type LogLevel, recordOtlpLog, serializeError } from "./otlp.ts";
 
 function serializeAttributeValue(value: unknown): unknown {
@@ -126,9 +127,10 @@ export const appLogger = {
   },
   error(message: string, attributes?: Record<string, unknown>) {
     log("error", stderrBuffer, message, attributes);
+    recordErrorReport(message, attributes);
   },
-  flush(): Promise<void> {
+  async flush(): Promise<void> {
     flushLogs();
-    return flushOtlpLogs();
+    await Promise.all([flushOtlpLogs(), flushErrorReports()]);
   },
 };

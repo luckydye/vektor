@@ -79,6 +79,7 @@
     "#web/*": "./src/web/*",
     "#native/*": "./native/*",
     "#generated/*": "./generated/*",
+    "#package.json": "./package.json",
     "#docs/*": "./docs/*",
     "#dist/*": "./dist/*",
     "#test/*": "./test/*",

@@ -7,6 +7,15 @@ Collaboration software has drifted toward centralized clouds, where your knowled
 And it should do this without asking you to settle. Real-time, multiplayer editing that feels as good as the hosted tools, wrapped in something trivial to stand up alone and just as easy to share with others. Because owning your data should never mean choosing between staying in control and actually enjoying the tools you use every day.
 
 
+## Error reports
+
+Errors logged at error level are appended to `errors.log` in the data
+directory and posted to a central endpoint, with the report in the query string
+so a stock nginx access log keeps it. Set `VEKTOR_ERROR_REPORT_MACHINE` to name
+the deployment, `VEKTOR_ERROR_REPORT_URL` to change the endpoint, or
+`VEKTOR_ERROR_REPORTS=0` to keep reports local. See
+[docs/error-reporting.md](docs/error-reporting.md).
+
 ## Features
 
 - **Real-time collaboration** — multiple users edit the same document simultaneously, changes appear instantly

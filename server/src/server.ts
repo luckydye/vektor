@@ -25,6 +25,7 @@ import { restoreInterruptedChatTurns } from "./db/space/chatSessions.ts";
 import { purgeExpiredSpaces } from "./db/space/spaces.ts";
 import { startDiscordBots, stopDiscordBots } from "./integrations/discordBot.ts";
 import { isEmailDeliveryAvailable } from "./notifications/email.ts";
+import { startErrorReporting } from "./observability/errorReport.ts";
 import { appLogger } from "./observability/logger.ts";
 import {
   METRICS_CONTENT_TYPE,
@@ -151,7 +152,18 @@ function isBenignConnectionError(reason: unknown): boolean {
 }
 
 export async function startServer(platform: Platform): Promise<void> {
+  startErrorReporting();
+
   const app = new Hono<ApiBindings>({ strict: false });
+
+  app.onError((error, c) => {
+    appLogger.error("Unhandled web request error", {
+      method: c.req.method,
+      path: c.req.path,
+      error,
+    });
+    return c.text("Internal server error", 500);
+  });
 
   app.use("*", compress());
 
@@ -226,9 +238,7 @@ export async function startServer(platform: Platform): Promise<void> {
         await sendWebResponse(res, response);
       }
     } catch (error) {
-      appLogger.error("Unhandled HTTP server error", {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      appLogger.error("Unhandled HTTP server error", { error });
       if (!res.headersSent && !res.writableEnded) {
         await sendWebResponse(
           res,
@@ -253,9 +263,7 @@ export async function startServer(platform: Platform): Promise<void> {
     }
     devWeb.middleware(req, res, (error?: unknown) => {
       if (error) {
-        appLogger.error("Dev server middleware failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
+        appLogger.error("Dev server middleware failed", { error });
         if (!res.headersSent) res.statusCode = 500;
         res.end();
         return;
@@ -381,5 +389,12 @@ export async function startServer(platform: Platform): Promise<void> {
 }
 
 if (import.meta.main) {
-  await startServer(createBunPlatform());
+  startErrorReporting();
+  try {
+    await startServer(createBunPlatform());
+  } catch (error) {
+    appLogger.error("Server failed to start", { error });
+    await appLogger.flush();
+    process.exit(1);
+  }
 }

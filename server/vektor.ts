@@ -294,11 +294,25 @@ async function main(): Promise<void> {
     if ("no-auth" in flags) process.env.VEKTOR_NO_AUTH = "1";
     if ("email-auth" in flags) process.env.VEKTOR_EMAIL_AUTH = "1";
     if ("in-memory" in flags) process.env.VEKTOR_IN_MEMORY_DB = "1";
-    const [{ startServer }, { createBunPlatform }] = await Promise.all([
+    const [
+      { startServer },
+      { createBunPlatform },
+      { startErrorReporting },
+      { appLogger },
+    ] = await Promise.all([
       import("./src/server.ts"),
       import("./src/platform/bun/index.ts"),
+      import("./src/observability/errorReport.ts"),
+      import("./src/observability/logger.ts"),
     ]);
-    await startServer(createBunPlatform());
+    startErrorReporting();
+    try {
+      await startServer(createBunPlatform());
+    } catch (error) {
+      appLogger.error("Server failed to start", { error });
+      await appLogger.flush();
+      process.exit(1);
+    }
     return;
   }
 
