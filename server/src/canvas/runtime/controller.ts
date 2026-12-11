@@ -2326,7 +2326,9 @@ export function createCanvasController(
       width: bounds.width + padding * 2,
       height: bounds.height + padding * 2,
     };
-    const scale = Math.min(2, 2000 / Math.max(region.width, region.height, 1));
+    // The selection image is only a reference for the model; a smaller render
+    // cuts vision tokens and time-to-first-token without losing the layout.
+    const scale = Math.min(2, 1024 / Math.max(region.width, region.height, 1));
     void captureRegion({ region, scale, format: "png", background: true })
       .then((image) => {
         if (token === commentRequestToken) host.comment({ anchor, image });

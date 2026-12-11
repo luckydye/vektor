@@ -935,6 +935,16 @@ function patchElements(state: EditState, spec: Record<string, unknown>, at: stri
   const { byId } = scene(state);
   const colors = ["stroke", "fill", "color", "textColor"];
   const widths = ["strokeWidth", "width"];
+  const propsRecord = props as Record<string, unknown>;
+  const styled =
+    propsRecord.style && typeof propsRecord.style === "object"
+      ? (propsRecord.style as Record<string, unknown>)
+      : undefined;
+  const hasInkColor =
+    "stroke" in propsRecord ||
+    "color" in propsRecord ||
+    (styled ? "color" in styled : false);
+  const hasInkWidth = "strokeWidth" in propsRecord || "width" in propsRecord;
   for (const rawId of ids) {
     const id = String(rawId);
     const shape = state.snapshot.shapes.find((candidate) => candidate.id === id);
@@ -992,10 +1002,12 @@ function patchElements(state: EditState, spec: Record<string, unknown>, at: stri
         continue;
       }
       if (stroke && colors.includes(key)) {
+        if (hasInkColor && (key === "fill" || key === "textColor")) continue;
         apply("style", "color", value);
         continue;
       }
       if (stroke && widths.includes(key)) {
+        if (hasInkWidth && key === "width") continue;
         apply("style", "width", value);
         continue;
       }
