@@ -922,7 +922,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
           {
             name: "direct_message",
             description:
-              "Send a direct message to the person who owns you, through this space's Discord bot. " +
+              "Send a direct message to the person who owns you, through this space's Discord or Slack bot. " +
               "Use it to reach them outside the conversation, such as when a long task finishes or a schedule fires. " +
               "The DM starts with your bot name.",
             inputSchema: {
@@ -931,6 +931,12 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
                 message: {
                   type: "string",
                   description: "What to tell the person.",
+                },
+                service: {
+                  type: "string",
+                  enum: ["discord", "slack"],
+                  description:
+                    "Which chat app to send through. Required when the space configures both.",
                 },
               },
               required: ["message"],
@@ -1975,18 +1981,19 @@ export async function callTool(
       const channelId = botChannelOf(config);
       if (!channelId) throw new Error("Only a bot can send a direct message.");
       const message = expectString(args, "message");
+      const service = expectString(args, "service", { optional: true });
       await apiRequest(
         config,
         `/api/v1/spaces/${config.spaceId}/chat/sessions/${encodeURIComponent(channelId)}/direct-message`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: message }),
+          body: JSON.stringify({ text: message, ...(service ? { service } : {}) }),
         },
       );
       return {
         sent: true,
-        note: "Delivered to the person who owns you as a Discord direct message.",
+        note: "Delivered to the person who owns you as a direct message.",
       };
     }
     case "spawn_bot": {

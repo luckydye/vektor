@@ -1,7 +1,7 @@
 import { type Attribution, appPrincipal } from "#acl/apps.ts";
 import { runAgentInWorker } from "#agent/agent.ts";
 import { type AgentSpace } from "#agent/tools.ts";
-import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
+import type { ChatMessage } from "#api/provider/types.ts";
 import { getLocalOrigin } from "#config";
 import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
 
@@ -9,11 +9,11 @@ import { getExtension } from "#db/space/extensions.ts";
 import { getOAuthIntegrationByExternalAccount } from "#db/space/oauthIntegrations.ts";
 import { getSpaceSecretMetadata, getSpaceSecretValue } from "#db/space/spaceSecrets.ts";
 import { getSpace } from "#db/space/spaces.ts";
-import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
+import { resolveLinkedAIProvider } from "#integrations/aiProvider.ts";
 import {
   attachmentInputs,
-  type DiscordAttachment,
-} from "#integrations/discordAttachments.ts";
+  type ChatAttachment,
+} from "#integrations/chatAttachments.ts";
 import { createJobToken } from "#jobs/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -40,6 +40,14 @@ const KEY_ARGUMENTS = [
   "command",
 ];
 const MAX_FOOTER_LENGTH = 400;
+const DISCORD_EPOCH = 1420070400000n;
+
+interface DiscordAttachment {
+  url: string;
+  filename: string;
+  content_type?: string;
+  size: number;
+}
 
 interface DiscordMessage {
   id: string;
@@ -49,6 +57,19 @@ interface DiscordMessage {
   author: { id: string; username: string; global_name?: string | null; bot?: boolean };
   mentions: Array<{ id: string }>;
   attachments?: DiscordAttachment[];
+}
+
+function discordSentAt(message: DiscordMessage): number {
+  return Number((BigInt(message.id) >> 22n) + DISCORD_EPOCH);
+}
+
+function discordAttachments(message: DiscordMessage): ChatAttachment[] {
+  return (message.attachments ?? []).map((attachment) => ({
+    url: attachment.url,
+    name: attachment.filename,
+    size: attachment.size,
+    ...(attachment.content_type ? { contentType: attachment.content_type } : {}),
+  }));
 }
 
 interface GatewayPayload {
@@ -136,18 +157,6 @@ function toolFooter(messages: ChatMessage[], spaces: AgentSpace[]): string | nul
   return `-# ${footer.length > MAX_FOOTER_LENGTH ? `${footer.slice(0, MAX_FOOTER_LENGTH)}…` : footer}`;
 }
 
-async function linkedAIProvider(
-  platform: Platform,
-  spaces: Array<{ id: string; linkedUserId: string | null }>,
-): Promise<AIProvider | null> {
-  for (const space of spaces) {
-    if (!space.linkedUserId) continue;
-    const provider = await resolveUserAIProvider(platform, space.id, space.linkedUserId);
-    if (provider.provider === "integration") return provider;
-  }
-  return null;
-}
-
 function discordContext(spaces: AgentSpace[]): string {
   const where =
     "These messages come from a Discord channel, each prefixed with its author. Your reply is posted there, so use Discord markdown. A last line starting with -# in your earlier replies lists the tools you called that turn; call them again if you need their results. " +
@@ -201,7 +210,12 @@ function connectDiscordBot(
     message: DiscordMessage,
     line: string,
   ): Promise<ChatMessage> {
-    const { images, files } = await attachmentInputs(space, message, platform.fetch);
+    const { images, files } = await attachmentInputs(
+      space,
+      discordAttachments(message),
+      discordSentAt(message),
+      platform.fetch,
+    );
     const lines = [
       ...images.map(
         (image) =>
@@ -339,7 +353,7 @@ function connectDiscordBot(
         channelHistory(primary, message),
         userMessage(primary, message, line),
       ]);
-      const provider = await linkedAIProvider(platform, spaceList);
+      const provider = await resolveLinkedAIProvider(platform, spaceList);
       const result = await runAgentInWorker(platform, {
         chatId: `discord-${message.channel_id}`,
         messages: [

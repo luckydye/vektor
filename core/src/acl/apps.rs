@@ -6,7 +6,10 @@ pub struct ServerApp {
     pub label: &'static str,
 }
 
-pub const SERVER_APPS: &[ServerApp] = &[ServerApp { id: "discord", label: "Discord bot" }];
+pub const SERVER_APPS: &[ServerApp] = &[
+    ServerApp { id: "discord", label: "Discord bot" },
+    ServerApp { id: "slack", label: "Slack bot" },
+];
 
 const DELEGATE_APP_LABELS: &[(&str, &str)] =
     &[("agent", "Agent"), ("mcp", "MCP client"), ("workflow", "Workflow")];
@@ -56,6 +59,7 @@ mod tests {
         assert!(app_of_principal("app:other").is_none());
         assert!(app_of_principal("user_1").is_none());
         assert_eq!(app_label("discord"), "Discord bot");
+        assert_eq!(app_label("slack"), "Slack bot");
         assert_eq!(app_label("mcp"), "MCP client");
         assert_eq!(app_label("my-ext"), "my-ext");
     }

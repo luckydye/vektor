@@ -51,3 +51,15 @@ export async function resolveUserAIProvider(
     model: selected.aiModel,
   };
 }
+
+export async function resolveLinkedAIProvider(
+  platform: Platform,
+  spaces: Array<{ id: string; linkedUserId: string | null }>,
+): Promise<AIProvider | null> {
+  for (const space of spaces) {
+    if (!space.linkedUserId) continue;
+    const provider = await resolveUserAIProvider(platform, space.id, space.linkedUserId);
+    if (provider.provider === "integration") return provider;
+  }
+  return null;
+}

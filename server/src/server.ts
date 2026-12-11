@@ -24,6 +24,7 @@ import { migrateCanvases } from "./db/space/canvasMigration.ts";
 import { restoreInterruptedChatTurns } from "./db/space/chatSessions.ts";
 import { purgeExpiredSpaces } from "./db/space/spaces.ts";
 import { startDiscordBots, stopDiscordBots } from "./integrations/discordBot.ts";
+import { startSlackBots, stopSlackBots } from "./integrations/slackBot.ts";
 import { isEmailDeliveryAvailable } from "./notifications/email.ts";
 import { appLogger } from "./observability/logger.ts";
 import {
@@ -285,6 +286,7 @@ export async function startServer(platform: Platform): Promise<void> {
     );
   }
   startDiscordBots(platform);
+  startSlackBots(platform);
   startEventTriggers(platform);
   const stopMetricsMonitor = startMetricsMonitor();
   const stopYRoomSweep = startYRoomSweep();
@@ -310,6 +312,7 @@ export async function startServer(platform: Platform): Promise<void> {
     stopCanvasRoomSweep();
     stopRetentionSweep();
     stopDiscordBots();
+    stopSlackBots();
     stopEventTriggers();
     stopSerializationPool();
     stopAgentWorker(platform);

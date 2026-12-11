@@ -1,4 +1,7 @@
-export const SERVER_APPS = [{ id: "discord", label: "Discord bot" }] as const;
+export const SERVER_APPS = [
+  { id: "discord", label: "Discord bot" },
+  { id: "slack", label: "Slack bot" },
+] as const;
 
 type ServerApp = (typeof SERVER_APPS)[number];
 

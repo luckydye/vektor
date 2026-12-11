@@ -31,7 +31,7 @@ One Worker is the whole Vektor instance. Each space is a Durable Object with its
 
 The Worker authenticates against the InstanceDO, resolves the space, and hands the request to that space's DO. The space-scoped Hono API, SQLite, realtime and background work all run inside the DO. Cross-space reads (space list, cross-space search) use the index in the InstanceDO rather than fanning out to every DO.
 
-Out of scope for a first cut, each needing its own design (see Gaps §5–6): the job VM / `exec`, the agent worker, the Discord bot, and git hosting.
+Out of scope for a first cut, each needing its own design (see Gaps §5–6): the job VM / `exec`, the agent worker, the Discord and Slack bots, and git hosting.
 
 ## Already in place
 
@@ -60,7 +60,7 @@ Out of scope for a first cut, each needing its own design (see Gaps §5–6): th
 - better-auth's `drizzleAdapter` needs an in-process database. Run the auth routes inside the InstanceDO (forwarded by the Worker). A drizzle `sqlite-proxy` over RPC is the alternative, but transactions are awkward there.
 - Every request checks a session, so all traffic would funnel through one single-threaded object. Mitigate with better-auth's cookie cache or signed session cookies, and cache slug-to-space lookups in the Worker.
 - `prepareAuthDb` generates `CREATE TABLE` on every boot via `generateCreateTableSQL`. In the InstanceDO this should become real migrations run under `blockConcurrencyWhile`, like the space migrator.
-- Several features read across spaces: `listActiveSpaceIds`, `listIndexedSpaces`, `search/crossSpace.ts`, `db/space/spaces.ts:283`, `discordBot`, the startup sweeps in `server.ts` (~216, ~345) and `api/ReplicaDb.ts`. Each opens N spaces in one process. On DOs that is N RPCs, a fan-out, or a denormalized index in the InstanceDO. `IndexedSpaceMetadata` is the natural place to extend.
+- Several features read across spaces: `listActiveSpaceIds`, `listIndexedSpaces`, `search/crossSpace.ts`, `db/space/spaces.ts:283`, `discordBot`, `slackBot`, the startup sweeps in `server.ts` (~216, ~345) and `api/ReplicaDb.ts`. Each opens N spaces in one process. On DOs that is N RPCs, a fan-out, or a denormalized index in the InstanceDO. `IndexedSpaceMetadata` is the natural place to extend.
 
 ### 3. Realtime (largest piece)
 
@@ -97,7 +97,7 @@ Out of scope for a first cut, each needing its own design (see Gaps §5–6): th
 ### 6. Other
 
 - `agent/` runs in a Bun worker (`stopAgentWorker`). It needs to become a DO or Workflow, and sub-agent state needs a durable home.
-- The Discord bot holds long-lived gateway connections and needs a dedicated DO.
+- The Discord bot holds a long-lived gateway connection and the Slack bot holds a long-lived Socket Mode connection, so both need a dedicated DO.
 - Metrics (Prometheus) and the logger use Node APIs.
 - `AsyncLocalStorage` works under `nodejs_compat`, so the transaction scope carries over.
 - DO SQLite caps (per-DO size, per-row/blob size, no extensions) should be checked against the `blob("snapshot")` columns and embedding storage.
@@ -108,6 +108,6 @@ Out of scope for a first cut, each needing its own design (see Gaps §5–6): th
 2. Write the Worker + DO entry (HTTP routed per space, auth in the InstanceDO), swapping in R2 and no-op image/embedding.
 3. Port realtime to hibernating WebSockets plus alarms.
 4. Add the cross-space index in the InstanceDO, then the mailer and password hasher.
-5. Later, each needing its own design: job VM / `exec`, agent worker, Discord bot, git hosting.
+5. Later, each needing its own design: job VM / `exec`, agent worker, Discord and Slack bots, git hosting.
 
 Biggest risks for the first cut: the realtime port and the cross-space fan-out. The job VM is the biggest risk after it.

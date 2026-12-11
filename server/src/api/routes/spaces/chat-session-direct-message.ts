@@ -18,8 +18,19 @@ import {
   DISCORD_EXTENSION_ID,
   sendDiscordDirectMessage,
 } from "#integrations/discordBot.ts";
+import {
+  SLACK_BOT_TOKEN_SECRET,
+  SLACK_EXTENSION_ID,
+  sendSlackDirectMessage,
+} from "#integrations/slackBot.ts";
 
 const MAX_TEXT_CHARS = 20_000;
+
+type ChatApp = "discord" | "slack";
+
+function isChatApp(value: unknown): value is ChatApp {
+  return value === "discord" || value === "slack";
+}
 
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
@@ -38,40 +49,77 @@ export const POST: ApiRouteHandler = (context) =>
       throw forbiddenResponse("Only this bot can message its owner");
     }
 
-    const { text } = await parseJsonBody<Record<string, unknown>>(context.req.raw);
+    const { text, service: requestedService } = await parseJsonBody<
+      Record<string, unknown>
+    >(context.req.raw);
     if (typeof text !== "string" || !text.trim()) {
       throw badRequestResponse("text is required");
     }
     if (text.length > MAX_TEXT_CHARS) {
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
+    let requested: ChatApp | undefined;
+    if (requestedService !== undefined) {
+      if (!isChatApp(requestedService)) {
+        throw badRequestResponse('service must be "discord" or "slack"');
+      }
+      requested = requestedService;
+    }
 
     const store = { platform, spaceId };
-    if (!(await getExtension(store, DISCORD_EXTENSION_ID))) {
-      throw badRequestResponse("The Discord extension is not enabled in this space");
+    const tokens = new Map<ChatApp, string>();
+    if (await getExtension(store, DISCORD_EXTENSION_ID)) {
+      const token = await getSpaceSecretValue(store, DISCORD_BOT_TOKEN_SECRET);
+      if (token) tokens.set("discord", token);
     }
-    const botToken = await getSpaceSecretValue(store, DISCORD_BOT_TOKEN_SECRET);
-    if (!botToken) {
+    if (await getExtension(store, SLACK_EXTENSION_ID)) {
+      const token = await getSpaceSecretValue(store, SLACK_BOT_TOKEN_SECRET);
+      if (token) tokens.set("slack", token);
+    }
+
+    const available = [...tokens.keys()];
+    if (available.length === 0) {
       throw badRequestResponse(
-        "This space has no DISCORD_BOT_TOKEN secret, so the Discord bot cannot send messages",
+        "This space has no Discord or Slack bot token, so there is no chat app to send through",
       );
     }
+    const service = requested ?? (available.length === 1 ? available[0] : null);
+    if (!service) {
+      throw badRequestResponse(
+        "This space configures both Discord and Slack; pass service to choose one",
+      );
+    }
+    const botToken = tokens.get(service);
+    if (!botToken) {
+      throw badRequestResponse(`The ${service} bot is not configured in this space`);
+    }
+
     const linked = await getOAuthIntegrationForUser(
       store,
       session.createdBy,
-      DISCORD_EXTENSION_ID,
+      service,
     );
     if (!linked) {
+      const label = service === "discord" ? "Discord" : "Slack";
       throw badRequestResponse(
-        "The bot's owner has not linked their Discord account in this space. " +
-          "Link it under Settings → Integrations → Discord.",
+        `The bot's owner has not linked their ${label} account in this space. ` +
+          `Link it under Settings → Integrations → ${label}.`,
       );
     }
 
-    await sendDiscordDirectMessage(
-      botToken,
-      linked.externalAccountId,
-      `**${session.title}**\n${text.trim()}`,
-    );
+    const messageText = text.trim();
+    if (service === "discord") {
+      await sendDiscordDirectMessage(
+        botToken,
+        linked.externalAccountId,
+        `**${session.title}**\n${messageText}`,
+      );
+    } else {
+      await sendSlackDirectMessage(
+        botToken,
+        linked.externalAccountId,
+        `*${session.title}*\n${messageText}`,
+      );
+    }
     return jsonResponse({ sent: true });
-  }, "Failed to send Discord direct message");
+  }, "Failed to send direct message");
