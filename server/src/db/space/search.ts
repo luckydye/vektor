@@ -1,7 +1,8 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { FileRow, PropertyRow } from "./rows.ts";
+import { recordSearchDuration } from "#observability/metrics.ts";
 import type { DocumentMeta } from "./documents.ts";
+import type { FileRow, PropertyRow } from "./rows.ts";
 
 export type SearchResult = DocumentMeta & {
   rank: number;
@@ -132,6 +133,7 @@ export async function searchDocuments(
   query: string,
   options: SearchDocumentsOptions = {},
 ): Promise<{ results: SearchResult[]; nextCursor: string | null }> {
+  const startedAt = performance.now();
   const page = await invoke<CoreSearchPage>(s, "search.query", {
     docIds,
     query,
@@ -142,6 +144,7 @@ export async function searchDocuments(
     strict: options.strict ?? false,
     queryEmbedding: options.queryEmbedding,
   });
+  recordSearchDuration((performance.now() - startedAt) / 1000);
   return {
     results: page.results.map(toSearchResult),
     nextCursor: page.nextCursor,

@@ -3,8 +3,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
-import { createEmbeddedClientAssetMiddleware } from "#platform/bun/clientAssets.ts";
 import { shutdownCore } from "#core/client.ts";
+import { createEmbeddedClientAssetMiddleware } from "#platform/bun/clientAssets.ts";
 import { createBunPlatform } from "#platform/bun/index.ts";
 import { attachNodeWebSocketServer } from "#platform/bun/nodeServer.ts";
 import { attachRealtimeWebSocketServer } from "#platform/bun/realtimeServer.ts";
@@ -28,9 +28,14 @@ import { isEmailDeliveryAvailable } from "./notifications/email.ts";
 import { startErrorReporting } from "./observability/errorReport.ts";
 import { appLogger } from "./observability/logger.ts";
 import {
+  abortHttpRequest,
+  bindHttpRequest,
+  finishHttpRequest,
+  type HttpRequestMetric,
   METRICS_CONTENT_TYPE,
-  recordHttpRequest,
   renderPrometheusMetrics,
+  setHttpRoute,
+  startHttpRequest,
   startMetricsMonitor,
 } from "./observability/metrics.ts";
 import { flushAllCanvasRooms, startCanvasRoomSweep } from "./realtime/canvasRooms.ts";
@@ -104,14 +109,22 @@ function purgeExpiredSpacesLogged(platform: Platform): void {
   );
 }
 
-function logRequest(req: IncomingMessage, res: ServerResponse): void {
+function logRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  metric: HttpRequestMetric,
+): void {
   const startTime = Date.now();
   const request = {
     method: req.method,
     host: req.headers.host,
     path: new URL(req.url ?? "/", "http://localhost").pathname,
   };
-  recordHttpRequest();
+  // "close" fires exactly once per response, after "finish" when it completed.
+  res.once("close", () => {
+    if (res.writableFinished) finishHttpRequest(metric, res.statusCode);
+    else abortHttpRequest();
+  });
   appLogger.info("HTTP request", { ...request, time: new Date(startTime).toString() });
 
   res.on("finish", () => {
@@ -185,11 +198,12 @@ export async function startServer(platform: Platform): Promise<void> {
     await generateOpenApiModule();
   }
 
-  app.get("/metrics", async (c) =>
-    c.body(await renderPrometheusMetrics(platform), 200, {
+  app.get("/metrics", async (c) => {
+    setHttpRoute(c.req.raw, "/metrics");
+    return c.body(await renderPrometheusMetrics(platform), 200, {
       "Content-Type": METRICS_CONTENT_TYPE,
-    }),
-  );
+    });
+  });
 
   app.use(
     "*",
@@ -228,9 +242,12 @@ export async function startServer(platform: Platform): Promise<void> {
   const host = config().SERVER_HOST ?? "0.0.0.0";
   const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Content-Security-Policy", APP_CSP);
-    logRequest(req, res);
+    const metric = startHttpRequest((req.method ?? "GET").toUpperCase());
+    logRequest(req, res, metric);
     try {
-      const response = await app.fetch(createHonoRequest(req), {
+      const request = createHonoRequest(req);
+      bindHttpRequest(request, metric);
+      const response = await app.fetch(request, {
         clientAddress: req.socket.remoteAddress ?? null,
       });
 

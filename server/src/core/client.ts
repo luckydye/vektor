@@ -6,6 +6,7 @@ import type {
 } from "#core/native/index.d.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
+import { trackEmbedding } from "#observability/metrics.ts";
 import { getNativeEmbedding } from "#platform/bun/native.ts";
 import { EMBEDDING_MODEL } from "#search/model.ts";
 import { isInTransaction } from "#utils/transactionScope.ts";
@@ -56,7 +57,11 @@ export function corePlatform(): Promise<CorePlatformHandle> {
       let onEmbed: ((texts: string[]) => Promise<number[][]>) | undefined;
       try {
         const embedding = await getNativeEmbedding();
-        onEmbed = (texts) => embedding.embed(texts) as Promise<number[][]>;
+        onEmbed = (texts) =>
+          trackEmbedding(
+            texts.length,
+            () => embedding.embed(texts) as Promise<number[][]>,
+          );
       } catch {}
       return CorePlatform.open(onChanges, platformOptions(), onEmbed);
     })().catch((error: unknown) => {

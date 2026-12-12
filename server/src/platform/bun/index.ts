@@ -6,6 +6,7 @@ import { invoke, setCoreChangeHandler } from "#core/client.ts";
 import { createPlatformState } from "#db/client/db.ts";
 import type { BlobStore } from "#files/storage.ts";
 import { invalidateCache } from "#git/cache.ts";
+import { trackEmbedding } from "#observability/metrics.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
 import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
@@ -92,7 +93,10 @@ export function createBunPlatform(): Platform {
       model: EMBEDDING_MODEL,
       async embed(texts) {
         assertOutsideTransaction("platform.embedder.embed");
-        return texts.length === 0 ? [] : (await getNativeEmbedding()).embed(texts);
+        if (texts.length === 0) return [];
+        return trackEmbedding(texts.length, async () =>
+          (await getNativeEmbedding()).embed(texts),
+        );
       },
     },
 

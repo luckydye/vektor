@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { corePlatform } from "#core/client.ts";
 import { getAuthDb } from "#db/client/connection.ts";
@@ -5,45 +7,88 @@ import { one } from "#db/client/query.ts";
 import { spaceIndex, user } from "#db/schema/auth.ts";
 import { activeRuns } from "#jobs/runStore.ts";
 import { getJobQueueStats } from "#jobs/scheduler.ts";
+import pkg from "#package.json" with { type: "json" };
 import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";
 import { getOpStats } from "./trace.ts";
 
-const REQUEST_RATE_WINDOW_SECONDS = 60;
+/** Route label of requests outside the API router: web pages and static assets. */
+export const WEB_ROUTE = "web";
+/** Route label of API paths no route matched. */
+export const UNMATCHED_ROUTE = "unmatched";
 
-let httpRequestsTotal = 0;
+const DURATION_BUCKETS_SECONDS = [
+  0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30,
+];
 
-const requestBuckets = new Array<number>(REQUEST_RATE_WINDOW_SECONDS).fill(0);
-const requestBucketSeconds = new Array<number>(REQUEST_RATE_WINDOW_SECONDS).fill(-1);
+interface Histogram {
+  bucketCounts: number[];
+  sum: number;
+  count: number;
+}
 
+function createHistogram(): Histogram {
+  return { bucketCounts: DURATION_BUCKETS_SECONDS.map(() => 0), sum: 0, count: 0 };
+}
+
+function observe(histogram: Histogram, seconds: number): void {
+  for (const [index, bound] of DURATION_BUCKETS_SECONDS.entries()) {
+    if (seconds <= bound) histogram.bucketCounts[index] += 1;
+  }
+  histogram.sum += seconds;
+  histogram.count += 1;
+}
+
+export interface HttpRequestMetric {
+  route: string;
+  method: string;
+  startedAt: number;
+}
+
+const httpRequestCounts = new Map<
+  string,
+  { labels: Record<string, string>; value: number }
+>();
+const httpRequestDurations = new Map<string, Histogram>();
+const requestMetrics = new WeakMap<Request, HttpRequestMetric>();
+let httpInFlightRequests = 0;
+let httpAbortedRequestsTotal = 0;
 let activeWebSocketConnections = 0;
+let embeddingQueueDepth = 0;
+const searchDurations = createHistogram();
 
-function currentSecond(): number {
-  return Math.floor(Date.now() / 1000);
+export function startHttpRequest(method: string): HttpRequestMetric {
+  httpInFlightRequests += 1;
+  return { route: WEB_ROUTE, method, startedAt: performance.now() };
 }
 
-export function recordHttpRequest(): void {
-  httpRequestsTotal += 1;
-
-  const second = currentSecond();
-  const index = second % REQUEST_RATE_WINDOW_SECONDS;
-  if (requestBucketSeconds[index] !== second) {
-    requestBucketSeconds[index] = second;
-    requestBuckets[index] = 0;
-  }
-  requestBuckets[index] += 1;
+/** Lets the router label a request it handles with its templated route. */
+export function bindHttpRequest(request: Request, metric: HttpRequestMetric): void {
+  requestMetrics.set(request, metric);
 }
 
-function httpRequestsPerSecond(): number {
-  const now = currentSecond();
-  let sum = 0;
-  for (let i = 0; i < REQUEST_RATE_WINDOW_SECONDS; i += 1) {
-    const second = requestBucketSeconds[i];
-    if (second >= 0 && now - second < REQUEST_RATE_WINDOW_SECONDS) {
-      sum += requestBuckets[i];
-    }
-  }
-  return sum / REQUEST_RATE_WINDOW_SECONDS;
+export function setHttpRoute(request: Request, route: string): void {
+  const metric = requestMetrics.get(request);
+  if (metric) metric.route = route;
+}
+
+export function finishHttpRequest(metric: HttpRequestMetric, status: number): void {
+  httpInFlightRequests -= 1;
+  const labels = { route: metric.route, method: metric.method, status: String(status) };
+  const key = `${labels.route} ${labels.method} ${labels.status}`;
+  const counter = httpRequestCounts.get(key) ?? { labels, value: 0 };
+  counter.value += 1;
+  httpRequestCounts.set(key, counter);
+
+  const histogram = httpRequestDurations.get(metric.route) ?? createHistogram();
+  observe(histogram, (performance.now() - metric.startedAt) / 1000);
+  httpRequestDurations.set(metric.route, histogram);
+}
+
+/** The client went away before the response was complete. */
+export function abortHttpRequest(): void {
+  httpInFlightRequests -= 1;
+  httpAbortedRequestsTotal += 1;
 }
 
 export function incrementWebSocketConnections(): void {
@@ -54,63 +99,44 @@ export function decrementWebSocketConnections(): void {
   activeWebSocketConnections = Math.max(0, activeWebSocketConnections - 1);
 }
 
+/** Counts texts waiting for or inside the embedding model while `embed` runs. */
+export async function trackEmbedding<T>(
+  texts: number,
+  embed: () => Promise<T>,
+): Promise<T> {
+  embeddingQueueDepth += texts;
+  try {
+    return await embed();
+  } finally {
+    embeddingQueueDepth -= texts;
+  }
+}
+
+export function recordSearchDuration(seconds: number): void {
+  observe(searchDurations, seconds);
+}
+
 const MONITOR_INTERVAL_MS = 500;
 const MONITOR_WINDOW_SECONDS = 60;
 const MONITOR_SAMPLES = Math.ceil((MONITOR_WINDOW_SECONDS * 1000) / MONITOR_INTERVAL_MS);
 
 let eventLoopDelayLastMs = 0;
-
-const cpuMicrosDeltas = new Array<number>(MONITOR_SAMPLES).fill(0);
-const wallMsDeltas = new Array<number>(MONITOR_SAMPLES).fill(0);
 const eventLoopDelaysMs = new Array<number>(MONITOR_SAMPLES).fill(0);
 let sampleIndex = 0;
-let samplesFilled = 0;
-
 let lastSampleWallMs = 0;
-let lastCpu: NodeJS.CpuUsage = { user: 0, system: 0 };
 
 function sampleMonitor(): void {
   const nowWall = performance.now();
-  const wallDelta = nowWall - lastSampleWallMs;
+  const delay = Math.max(0, nowWall - lastSampleWallMs - MONITOR_INTERVAL_MS);
   lastSampleWallMs = nowWall;
-
-  const delay = Math.max(0, wallDelta - MONITOR_INTERVAL_MS);
   eventLoopDelayLastMs = delay;
-
-  const cpu = process.cpuUsage();
-  const cpuDelta = cpu.user + cpu.system - (lastCpu.user + lastCpu.system);
-  lastCpu = cpu;
-
-  cpuMicrosDeltas[sampleIndex] = cpuDelta;
-  wallMsDeltas[sampleIndex] = wallDelta;
   eventLoopDelaysMs[sampleIndex] = delay;
   sampleIndex = (sampleIndex + 1) % MONITOR_SAMPLES;
-  samplesFilled = Math.min(samplesFilled + 1, MONITOR_SAMPLES);
 }
 
 export function startMetricsMonitor(): () => void {
   lastSampleWallMs = performance.now();
-  lastCpu = process.cpuUsage();
   return every(MONITOR_INTERVAL_MS, sampleMonitor);
-}
-
-function rollingEventLoopDelayMaxSeconds(): number {
-  let maxMs = 0;
-  for (let i = 0; i < samplesFilled; i += 1) {
-    if (eventLoopDelaysMs[i] > maxMs) maxMs = eventLoopDelaysMs[i];
-  }
-  return maxMs / 1000;
-}
-
-function rollingCpuUtilizationRatio(): number {
-  let cpuMicros = 0;
-  let wallMs = 0;
-  for (let i = 0; i < samplesFilled; i += 1) {
-    cpuMicros += cpuMicrosDeltas[i];
-    wallMs += wallMsDeltas[i];
-  }
-  if (wallMs <= 0) return 0;
-  return cpuMicros / 1000 / wallMs;
 }
 
 async function activeSpaceCount(platform: Platform): Promise<number> {
@@ -130,19 +156,75 @@ async function userCount(platform: Platform): Promise<number> {
   return row?.total ?? 0;
 }
 
+interface CgroupMemory {
+  anonBytes: number;
+  limitBytes: number | null;
+}
+
+/** Memory of the cgroup vektor runs in (its systemd unit or container), on cgroup v2 hosts. */
+async function readCgroupMemory(): Promise<CgroupMemory | null> {
+  if (process.platform !== "linux") return null;
+  const membership = (await readFile("/proc/self/cgroup", "utf8"))
+    .split("\n")
+    .find((line) => line.startsWith("0::"));
+  if (!membership) return null;
+
+  const directory = join("/sys/fs/cgroup", membership.slice("0::".length));
+  const [stat, max] = await Promise.all([
+    readFile(join(directory, "memory.stat"), "utf8"),
+    readFile(join(directory, "memory.max"), "utf8"),
+  ]);
+  const anon = /^anon (\d+)$/m.exec(stat)?.[1];
+  if (anon === undefined) throw new Error(`No anon entry in ${directory}/memory.stat`);
+  return {
+    anonBytes: Number(anon),
+    limitBytes: max.trim() === "max" ? null : Number(max.trim()),
+  };
+}
+
+function buildInfoLabels(): Record<string, string> {
+  if (import.meta.env.DEV) return { version: pkg.version, commit: "dev" };
+  const commit = import.meta.env.VEKTOR_COMMIT;
+  if (!commit) throw new Error("VEKTOR_COMMIT was not defined at build time");
+  return { version: pkg.version, commit };
+}
+
 interface MetricLine {
   name: string;
+  /** The metric family a sample belongs to, when it differs from its name (histogram series). */
+  family?: string;
   help: string;
-  type: "counter" | "gauge";
+  type: "counter" | "gauge" | "histogram";
   value: number;
   labels?: Record<string, string>;
 }
 
-function formatLabels(labels: Record<string, string>): string {
-  const pairs = Object.entries(labels).map(
-    ([key, value]) => `${key}="${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`,
-  );
-  return `{${pairs.join(",")}}`;
+function histogramLines(
+  name: string,
+  help: string,
+  histogram: Histogram,
+  labels: Record<string, string> = {},
+): MetricLine[] {
+  const line = (
+    suffix: string,
+    value: number,
+    extra: Record<string, string> = {},
+  ): MetricLine => ({
+    name: `${name}${suffix}`,
+    family: name,
+    help,
+    type: "histogram",
+    value,
+    labels: { ...labels, ...extra },
+  });
+  return [
+    ...DURATION_BUCKETS_SECONDS.map((bound, index) =>
+      line("_bucket", histogram.bucketCounts[index], { le: String(bound) }),
+    ),
+    line("_bucket", histogram.count, { le: "+Inf" }),
+    line("_sum", histogram.sum),
+    line("_count", histogram.count),
+  ];
 }
 
 function opStatsMetrics(): MetricLine[] {
@@ -168,39 +250,128 @@ function opStatsMetrics(): MetricLine[] {
   return lines;
 }
 
+function memoryMetrics(memory: CgroupMemory | null): MetricLine[] {
+  if (!memory) return [];
+  const lines: MetricLine[] = [
+    {
+      name: "vektor_memory_anon_bytes",
+      help: "Anonymous (non-reclaimable) memory of vektor's cgroup: the memory the OOM killer counts.",
+      type: "gauge",
+      value: memory.anonBytes,
+    },
+  ];
+  if (memory.limitBytes === null) return lines;
+  return [
+    ...lines,
+    {
+      name: "vektor_memory_limit_bytes",
+      help: "Memory limit (memory.max) of vektor's cgroup.",
+      type: "gauge",
+      value: memory.limitBytes,
+    },
+    {
+      name: "vektor_memory_headroom_bytes",
+      help: "Memory limit minus anonymous memory: how much more vektor can allocate before the OOM killer.",
+      type: "gauge",
+      value: memory.limitBytes - memory.anonBytes,
+    },
+  ];
+}
+
 async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
-  const memory = process.memoryUsage();
-  const cpu = process.cpuUsage();
-  const [spaces, users] = await Promise.all([
+  const [spaces, users, memory, core] = await Promise.all([
     activeSpaceCount(platform),
     userCount(platform),
+    readCgroupMemory(),
+    corePlatform(),
   ]);
   const jobQueue = getJobQueueStats();
+  const search = core.searchStats();
 
   return [
+    {
+      name: "vektor_build_info",
+      help: "Always 1; labels carry the running version and commit.",
+      type: "gauge",
+      value: 1,
+      labels: buildInfoLabels(),
+    },
     {
       name: "vektor_process_uptime_seconds",
       help: "Process uptime in seconds.",
       type: "gauge",
       value: process.uptime(),
     },
+    ...memoryMetrics(memory),
+    ...[...httpRequestCounts.values()].map(
+      ({ labels, value }): MetricLine => ({
+        name: "vektor_http_requests_total",
+        help: "HTTP requests answered, by templated route, method and status.",
+        type: "counter",
+        value,
+        labels,
+      }),
+    ),
+    ...[...httpRequestDurations].flatMap(([route, histogram]) =>
+      histogramLines(
+        "vektor_http_request_duration_seconds",
+        "Time to answer an HTTP request, by templated route.",
+        histogram,
+        { route },
+      ),
+    ),
     {
-      name: "vektor_http_requests_total",
-      help: "Total number of HTTP requests handled since start.",
-      type: "counter",
-      value: httpRequestsTotal,
+      name: "vektor_http_in_flight_requests",
+      help: "HTTP requests currently being answered.",
+      type: "gauge",
+      value: httpInFlightRequests,
     },
     {
-      name: "vektor_http_requests_per_second",
-      help: `Average HTTP requests per second over the last ${REQUEST_RATE_WINDOW_SECONDS}s.`,
-      type: "gauge",
-      value: httpRequestsPerSecond(),
+      name: "vektor_http_aborted_requests_total",
+      help: "HTTP requests whose client disconnected before the response completed. Spikes mean reload storms.",
+      type: "counter",
+      value: httpAbortedRequestsTotal,
     },
     {
       name: "vektor_websocket_active_connections",
       help: "Currently open realtime WebSocket connections.",
       type: "gauge",
       value: activeWebSocketConnections,
+    },
+    ...histogramLines(
+      "vektor_search_duration_seconds",
+      "Time to answer a document search in one space.",
+      searchDurations,
+    ),
+    {
+      name: "vektor_search_candidates_total",
+      help: "Document rows scored by query searches.",
+      type: "counter",
+      value: search.candidates,
+    },
+    {
+      name: "vektor_search_embeddings_loaded_bytes_total",
+      help: "Stored embedding text read by query searches, in bytes.",
+      type: "counter",
+      value: search.embeddingBytes,
+    },
+    {
+      name: "vektor_embedding_queue_depth",
+      help: "Texts waiting for or being embedded by the embedding model.",
+      type: "gauge",
+      value: embeddingQueueDepth,
+    },
+    {
+      name: "vektor_event_loop_delay_seconds",
+      help: "Most recent event loop delay sample, in seconds (time a scheduled timer fired late).",
+      type: "gauge",
+      value: eventLoopDelayLastMs / 1000,
+    },
+    {
+      name: "vektor_event_loop_delay_max_seconds",
+      help: `Peak event loop delay over the last ${MONITOR_WINDOW_SECONDS}s, in seconds. Sustained multi-second values mean the single-threaded loop was blocked, stalling all clients.`,
+      type: "gauge",
+      value: Math.max(...eventLoopDelaysMs) / 1000,
     },
     {
       name: "vektor_spaces_total",
@@ -215,76 +386,10 @@ async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
       value: users,
     },
     {
-      name: "vektor_process_cpu_user_seconds_total",
-      help: "Total user CPU time consumed by the process, in seconds.",
-      type: "counter",
-      value: cpu.user / 1e6,
-    },
-    {
-      name: "vektor_process_cpu_system_seconds_total",
-      help: "Total system CPU time consumed by the process, in seconds.",
-      type: "counter",
-      value: cpu.system / 1e6,
-    },
-    {
-      name: "vektor_process_cpu_seconds_total",
-      help: "Total CPU time (user + system) consumed by the process, in seconds.",
-      type: "counter",
-      value: (cpu.user + cpu.system) / 1e6,
-    },
-    {
-      name: "vektor_process_cpu_utilization_ratio",
-      help: `Rolling ${MONITOR_WINDOW_SECONDS}s CPU usage as a fraction of one core (1.0 = one core fully busy).`,
-      type: "gauge",
-      value: rollingCpuUtilizationRatio(),
-    },
-    {
-      name: "vektor_event_loop_delay_seconds",
-      help: "Most recent event loop delay sample, in seconds (time a scheduled timer fired late).",
-      type: "gauge",
-      value: eventLoopDelayLastMs / 1000,
-    },
-    {
-      name: "vektor_event_loop_delay_max_seconds",
-      help: `Peak event loop delay over the last ${MONITOR_WINDOW_SECONDS}s, in seconds. Sustained multi-second values mean the single-threaded loop was blocked, stalling all clients.`,
-      type: "gauge",
-      value: rollingEventLoopDelayMaxSeconds(),
-    },
-    {
-      name: "vektor_memory_rss_bytes",
-      help: "Resident set size (total memory allocated for the process).",
-      type: "gauge",
-      value: memory.rss,
-    },
-    {
-      name: "vektor_memory_heap_total_bytes",
-      help: "Total size of the V8 heap.",
-      type: "gauge",
-      value: memory.heapTotal,
-    },
-    {
-      name: "vektor_memory_heap_used_bytes",
-      help: "Used size of the V8 heap.",
-      type: "gauge",
-      value: memory.heapUsed,
-    },
-    {
-      name: "vektor_memory_external_bytes",
-      help: "Memory used by C++ objects bound to JavaScript objects.",
-      type: "gauge",
-      value: memory.external,
-    },
-    {
-      name: "vektor_memory_array_buffers_bytes",
-      help: "Memory allocated for ArrayBuffers and SharedArrayBuffers.",
-      type: "gauge",
-      value: memory.arrayBuffers,
-    },
-    {
       name: "vektor_space_databases_open",
       help: "Space database connections held open. Each local one owns worker threads.",
       type: "gauge",
-      value: (await corePlatform()).openSpaceCount(),
+      value: core.openSpaceCount(),
     },
     {
       name: "vektor_job_queue_active",
@@ -326,19 +431,26 @@ async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
   ];
 }
 
+function formatLabels(labels: Record<string, string>): string {
+  const pairs = Object.entries(labels).map(
+    ([key, value]) => `${key}="${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`,
+  );
+  return pairs.length > 0 ? `{${pairs.join(",")}}` : "";
+}
+
 export const METRICS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8";
 
 export async function renderPrometheusMetrics(platform: Platform): Promise<string> {
   const lines: string[] = [];
-  const seenNames = new Set<string>();
+  const seenFamilies = new Set<string>();
   for (const metric of await collectMetrics(platform)) {
-    if (!seenNames.has(metric.name)) {
-      seenNames.add(metric.name);
-      lines.push(`# HELP ${metric.name} ${metric.help}`);
-      lines.push(`# TYPE ${metric.name} ${metric.type}`);
+    const family = metric.family ?? metric.name;
+    if (!seenFamilies.has(family)) {
+      seenFamilies.add(family);
+      lines.push(`# HELP ${family} ${metric.help}`);
+      lines.push(`# TYPE ${family} ${metric.type}`);
     }
-    const labels = metric.labels ? formatLabels(metric.labels) : "";
-    lines.push(`${metric.name}${labels} ${metric.value}`);
+    lines.push(`${metric.name}${formatLabels(metric.labels ?? {})} ${metric.value}`);
   }
   return `${lines.join("\n")}\n`;
 }

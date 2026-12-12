@@ -17,6 +17,7 @@ use crate::documents::properties::{DocumentProperties, DATE_FILTER_KEY, DOCUMENT
 use crate::documents::stored_content::read_document_content;
 use crate::documents::sql::non_archived_column_condition;
 use crate::search::embedding::embed_search_query;
+use crate::search::stats::record_search_scan;
 use crate::search::ranking::{
     build_search_snippet, candidate_scoring_text, rank_keyword_match, CandidateText, RankingOptions,
     SearchRanker,
@@ -623,11 +624,15 @@ async fn rank_candidates(s: &SpaceStore, ranker: &mut SearchRanker<'_, Candidate
         "SELECT d.id, d.type, title.value, substr(coalesce(d.search_text, d.content), 1, ?), d.search_embedding, d.search_embedding_model, d.created_by, d.parent_id, d.created_at, d.updated_at FROM document d LEFT JOIN property title ON title.document_id = d.id AND title.key = 'title' WHERE {}",
         non_archived_column_condition("d.archived")
     );
+    let mut candidates: u64 = 0;
+    let mut embedding_bytes: u64 = 0;
     s.db.query_all(&sql, params![SCORING_TEXT_LIMIT], |r| {
         let title = candidate_title(r.opt_string(2)?);
         let scoring_text = r.opt_string(3)?.unwrap_or_default();
         let embedding = r.opt_string(4)?;
         let embedding_model = r.opt_string(5)?;
+        candidates += 1;
+        embedding_bytes += embedding.as_ref().map_or(0, |embedding| embedding.len() as u64);
         let candidate = Candidate {
             id: r.string(0)?,
             doc_type: r.opt_string(1)?,
@@ -648,6 +653,7 @@ async fn rank_candidates(s: &SpaceStore, ranker: &mut SearchRanker<'_, Candidate
         Ok(())
     })
     .await?;
+    record_search_scan(candidates, embedding_bytes);
     Ok(())
 }
 

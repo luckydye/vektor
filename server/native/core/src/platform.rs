@@ -16,6 +16,7 @@ use vektor_core::platform::state::{
     configured_blob_store, configured_locator, Platform, SpaceInspection,
 };
 use vektor_core::search::embedding::Embedder;
+use vektor_core::search::stats::search_stats;
 
 use crate::napi_err;
 use crate::reservations::{Reservations, Transactions};
@@ -391,4 +392,20 @@ impl CorePlatform {
     pub fn open_space_count(&self) -> u32 {
         self.inner.open_space_count() as u32
     }
+
+    #[napi]
+    pub fn search_stats(&self) -> CoreSearchStats {
+        let stats = search_stats();
+        CoreSearchStats {
+            candidates: stats.candidates as f64,
+            embedding_bytes: stats.embedding_bytes as f64,
+        }
+    }
+}
+
+/// Process-wide totals of the work query searches did.
+#[napi(object)]
+pub struct CoreSearchStats {
+    pub candidates: f64,
+    pub embedding_bytes: f64,
 }

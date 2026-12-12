@@ -219,6 +219,12 @@ console.log(`[native-pdf] embedding ${pdfAddonFilename}`);
 
 const libsqlNativeAddonPath = getLibsqlNativeAddonPath();
 
+const gitCommit = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: appDir });
+if (gitCommit.exitCode !== 0) {
+  throw new Error(`git rev-parse HEAD failed: ${gitCommit.stderr.toString().trim()}`);
+}
+const commit = gitCommit.stdout.toString().trim();
+
 const result = await Bun.build({
   entrypoints: [
     "./vektor.ts",
@@ -228,7 +234,10 @@ const result = await Bun.build({
   compile: true,
   // @ts-expect-error — `outfile` is valid alongside `compile` at runtime (see
   outfile: "./vektor",
-  define: { "import.meta.env.DEV": "false" },
+  define: {
+    "import.meta.env.DEV": "false",
+    "import.meta.env.VEKTOR_COMMIT": JSON.stringify(commit),
+  },
   plugins: [
     {
       name: "embed-libsql-native-addon",

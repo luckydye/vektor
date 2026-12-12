@@ -13,6 +13,7 @@ import type { ApiRoute } from "#api/routes.ts";
 import { authTrustedOrigins } from "#auth";
 import { getPublicEnv } from "#config";
 import { appLogger } from "#observability/logger.ts";
+import { setHttpRoute, UNMATCHED_ROUTE } from "#observability/metrics.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { type CompiledRoute, compileRoute, matchRoute, sortRoutes } from "./matcher.ts";
@@ -156,8 +157,10 @@ async function routeApiRequest(
 
   const match = matchRoute(compiledRoutes, pathname);
   if (!match) {
+    setHttpRoute(c.req.raw, UNMATCHED_ROUTE);
     return jsonError(404, "Not found");
   }
+  setHttpRoute(c.req.raw, match.pattern);
   c.set("params", match.params);
 
   const method = c.req.method.toUpperCase();
