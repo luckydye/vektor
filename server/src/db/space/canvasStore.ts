@@ -126,6 +126,14 @@ export function openCanvasWorkingSetKeys(): string[] {
   return [...workingSets.keys()];
 }
 
+/**
+ * This process is the only writer of canvases. Without an open working set,
+ * storage holds the whole canvas; with one, unflushed edits live only here.
+ */
+export function canvasWorkingSetIsOpen(spaceId: string, documentId: string): boolean {
+  return workingSets.has(workingSetKey(spaceId, documentId));
+}
+
 export async function canvasBaseKey(s: SpaceStore, documentId: string): Promise<string> {
   return invoke<string>(s, "canvas.baseKey", { documentId });
 }
@@ -781,6 +789,21 @@ export function compactCanvas(ws: CanvasWorkingSet): Promise<void> {
     ) {
       await rewriteBase(ws);
     }
+  });
+}
+
+/**
+ * Folds every flushed segment into a fresh base and returns its key: an
+ * immutable snapshot a revision can point at. Callers flush first and hold
+ * the room's ordering, so nothing is appended meanwhile.
+ */
+export function snapshotCanvasBase(ws: CanvasWorkingSet): Promise<string> {
+  return compactionStep(ws, async () => {
+    await rewriteBase(ws);
+    if (ws.pending.length > 0 || ws.segments.length > 0) {
+      throw new Error("The canvas changed while its revision was being taken");
+    }
+    return ws.base.key;
   });
 }
 

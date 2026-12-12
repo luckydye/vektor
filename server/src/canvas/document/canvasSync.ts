@@ -35,6 +35,16 @@ export interface CanvasTransport {
     since?: number;
     epoch?: string;
   }): Promise<ReadableStream<Uint8Array>>;
+  outbox(): CanvasOutbox | null;
+}
+
+/** Durable storage for sent frames until the server has persisted them. */
+export interface CanvasOutbox {
+  put(opId: string, records: Uint8Array[]): void;
+  remove(opId: string): void;
+  /** Frames left behind by closed tabs or earlier visits, oldest first. */
+  adopt(): Promise<{ opId: string; records: Uint8Array[]; remove(): void }[]>;
+  release(): void;
 }
 
 export class CanvasCatchUpRefused extends Error {}
@@ -92,6 +102,7 @@ interface SentRecord {
 interface SentFrame {
   opId: string;
   records: SentRecord[];
+  remove(): void;
 }
 
 interface CanvasSyncOptions {
@@ -108,6 +119,7 @@ export type CanvasSync = ReturnType<typeof createCanvasSync>;
 
 export function createCanvasSync(options: CanvasSyncOptions) {
   const { transport, store } = options;
+  const outbox = transport.outbox();
   let epoch: string | null = null;
   let receivedSeq = 0;
   let viewport: BBox | null = null;
@@ -125,6 +137,30 @@ export function createCanvasSync(options: CanvasSyncOptions) {
   const lastSummary = new Map<string, { seq: number; bbox: BBox }>();
   let joinedOnce = false;
   let destroyed = false;
+  let left = false;
+
+  /** Frames adopted from the outbox go first; they are older than this session. */
+  const restored: Promise<ObjectRecord[]> = (
+    outbox ? outbox.adopt() : Promise.resolve([])
+  ).then(
+    (adopted) => {
+      const frames: SentFrame[] = adopted.map((frame) => ({
+        opId: frame.opId,
+        records: frame.records.map((bytes) => ({
+          record: decodeObjectPayload(recordPayload(bytes)),
+          bytes,
+          seq: null,
+        })),
+        remove: frame.remove,
+      }));
+      resend.unshift(...frames);
+      return frames.flatMap((frame) => frame.records.map((sent) => sent.record));
+    },
+    (error: Error) => {
+      options.onError(error);
+      return [];
+    },
+  );
 
   const room = transport.join({
     joined: (payload) => void onJoined(payload).catch(options.onError),
@@ -149,6 +185,12 @@ export function createCanvasSync(options: CanvasSyncOptions) {
   }
 
   async function onJoined(payload: CanvasJoined): Promise<void> {
+    const adopted = await restored;
+    if (destroyed) {
+      epoch = payload.epoch;
+      resendAll();
+      return;
+    }
     options.onBounds(payload.bounds);
     if (!joinedOnce) {
       joinedOnce = true;
@@ -156,6 +198,8 @@ export function createCanvasSync(options: CanvasSyncOptions) {
       receivedSeq = payload.seq;
       if (viewport) setViewport(viewport);
       void request({ ids: [EXTENSION_STATE_ID] }).catch(options.onError);
+      resendAll();
+      if (adopted.length > 0) void showAdopted(adopted).catch(options.onError);
       return;
     }
     try {
@@ -182,11 +226,45 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     await Promise.all(loads);
   }
 
+  /**
+   * Adopted edits are older than anything this session writes; loading their
+   * objects first and applying them on top advances the local clock past
+   * them, so later edits still win.
+   */
+  async function showAdopted(records: ObjectRecord[]): Promise<void> {
+    try {
+      await request({ ids: [...new Set(records.map((record) => record.id))] });
+    } finally {
+      store.applyRemote(records);
+    }
+  }
+
+  function leaveWhenDrained(): void {
+    if (destroyed && resend.length === 0 && !left) {
+      left = true;
+      room.leave();
+      outbox?.release();
+    }
+  }
+
+  function dropSettledFrames(): void {
+    resend = resend.filter((frame) => {
+      if (frame.records.length > 0) return true;
+      frame.remove();
+      return false;
+    });
+    leaveWhenDrained();
+  }
+
   function resendAll(): void {
-    const frames = resend;
-    resend = [];
-    for (const frame of frames) {
-      sendRecords(frame.records.map((sent) => sent.record));
+    if (epoch === null) return;
+    for (const frame of resend) {
+      for (const sent of frame.records) sent.seq = null;
+      room.send(
+        epoch,
+        frame.opId,
+        frame.records.map((sent) => sent.bytes),
+      );
     }
     const bodies = [...bodyResend.keys()].filter((id) => held(id));
     if (bodies.length > 0) {
@@ -199,11 +277,7 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     }
   }
 
-  function onOps(
-    opId: string,
-    records: Uint8Array[],
-    source: "user" | "ai",
-  ): void {
+  function onOps(opId: string, records: Uint8Array[], source: "user" | "ai"): void {
     const own = resend.find((frame) => frame.opId === opId);
     const decoded = records.map((bytes) => decodeObjectPayload(recordPayload(bytes)));
     for (const record of decoded) receivedSeq = Math.max(receivedSeq, record.seq);
@@ -213,8 +287,9 @@ export function createCanvasSync(options: CanvasSyncOptions) {
       for (const sent of own.records) {
         sent.seq = decoded.find((record) => record.id === sent.record.id)?.seq ?? null;
       }
-      if (own.records.length === 0) resend = resend.filter((frame) => frame !== own);
+      dropSettledFrames();
     }
+    if (destroyed) return;
     applyLive(decoded, source);
     if (own) for (const record of decoded) correctOnEcho(record);
   }
@@ -246,7 +321,8 @@ export function createCanvasSync(options: CanvasSyncOptions) {
         });
         continue;
       }
-      if (outstanding.size > 0) kept.push({ record, source, waiting: new Set(outstanding) });
+      if (outstanding.size > 0)
+        kept.push({ record, source, waiting: new Set(outstanding) });
     }
     if (apply.length > 0) store.applyRemote(apply, source);
     if (fetch.length > 0) void request({ ids: fetch }).catch(options.onError);
@@ -275,14 +351,21 @@ export function createCanvasSync(options: CanvasSyncOptions) {
         (sent) => sent.seq === null || sent.seq > payload.seq,
       );
     }
-    resend = resend.filter((frame) => frame.records.length > 0);
     for (const [id, seq] of bodyResend) if (seq <= payload.seq) bodyResend.delete(id);
+    dropSettledFrames();
   }
 
+  /**
+   * A revision restore replaces the server's canvas. Edits that were not yet
+   * persisted are sent again on top of it rather than dropped.
+   */
   async function onReload(payload: { epoch: string; seq: number }): Promise<void> {
     epoch = payload.epoch;
     receivedSeq = payload.seq;
-    resend = [];
+    if (destroyed) {
+      resendAll();
+      return;
+    }
     bodyResend.clear();
     kept = [];
     partial.clear();
@@ -292,6 +375,7 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     options.onReload();
     if (viewport) setViewport(viewport);
     void request({ ids: [EXTENSION_STATE_ID] }).catch(options.onError);
+    resendAll();
   }
 
   function sendRecords(records: ObjectRecord[]): void {
@@ -302,7 +386,11 @@ export function createCanvasSync(options: CanvasSyncOptions) {
       bytes: encodeObjectRecord(record),
       seq: null,
     }));
-    resend.push({ opId, records: sent });
+    resend.push({ opId, records: sent, remove: () => outbox?.remove(opId) });
+    outbox?.put(
+      opId,
+      sent.map((entry) => entry.bytes),
+    );
     for (const record of records) {
       if (record.body.length > 0) bodyResend.set(record.id, Number.POSITIVE_INFINITY);
     }
@@ -476,9 +564,11 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     sendRecords([store.summaryRecord(id)]);
   }
 
+  /** Stops showing the canvas; unsaved edits keep syncing until persisted. */
   function destroy(): void {
     destroyed = true;
-    room.leave();
+    kept = [];
+    void restored.then(leaveWhenDrained);
   }
 
   return {

@@ -224,6 +224,7 @@ describe("collaboration session joins", () => {
       TestWebSocket.instances.at(-1)?.receiveJson(WsMsgType.YjsJoined, {
         documentId: "doc-1",
         generation: "room-generation-1",
+        persisted: "",
       });
       TestWebSocket.instances
         .at(-1)
@@ -243,6 +244,7 @@ describe("collaboration session joins", () => {
       socket?.receiveJson(WsMsgType.YjsJoined, {
         documentId: "doc-1",
         generation: "room-generation-1",
+        persisted: "",
       });
       socket?.receive(
         wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(new Y.Doc())),
@@ -265,6 +267,7 @@ describe("collaboration session joins", () => {
       socket?.receiveJson(WsMsgType.YjsJoined, {
         documentId: "doc-1",
         generation: "room-generation-2",
+        persisted: "",
       });
       socket?.receive(
         wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(new Y.Doc())),
@@ -367,6 +370,7 @@ describe("rejoining a room the server rebuilt from storage", () => {
     TestWebSocket.instances[0]?.receiveJson(WsMsgType.YjsJoined, {
       documentId: "doc-1",
       generation,
+      persisted: "",
     });
 
     const paragraph = new Y.XmlElement("paragraph");
@@ -402,6 +406,7 @@ describe("rejoining a room the server rebuilt from storage", () => {
     TestWebSocket.instances[0]?.receiveJson(WsMsgType.YjsJoined, {
       documentId: "doc-1",
       generation,
+      persisted: "",
     });
 
     TestWebSocket.instances[0]?.receive(
@@ -426,6 +431,7 @@ describe("rejoining a room the server rebuilt from storage", () => {
     TestWebSocket.instances[0]?.receiveJson(WsMsgType.YjsJoined, {
       documentId: "doc-1",
       generation,
+      persisted: "",
     });
     expect(TestWebSocket.sentFrames(WsMsgType.YjsUpdate)).toHaveLength(0);
 
@@ -445,6 +451,7 @@ describe("rejoining a room the server rebuilt from storage", () => {
     firstSocket?.receiveJson(WsMsgType.YjsJoined, {
       documentId: "doc-1",
       generation,
+      persisted: "",
     });
     firstSocket?.receive(
       wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(live)),
@@ -475,6 +482,7 @@ describe("rejoining a room the server rebuilt from storage", () => {
     secondSocket?.receiveJson(WsMsgType.YjsJoined, {
       documentId: "doc-1",
       generation,
+      persisted: "",
     });
     secondSocket?.receive(
       wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(live, Y.encodeStateVector(local))),

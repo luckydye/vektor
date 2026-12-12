@@ -16,6 +16,7 @@ import { createRevision } from "#db/space/revisions.ts";
 import { applyEditOperations, parseEditOperations } from "#documents/edit.ts";
 import { documentIsReadonly } from "#documents/types.ts";
 import type { Platform } from "#platform/platform.ts";
+import { createCanvasRevision } from "#realtime/canvasRooms.ts";
 import { transformDocumentContent } from "#realtime/yjsRooms.ts";
 
 export const POST: ApiRouteHandler = (context) =>
@@ -80,9 +81,16 @@ export const POST: ApiRouteHandler = (context) =>
 
     const userId = auth.type === "user" ? auth.user.id : auth.userId;
     if (!userId) return jsonResponse({ document: written.document, live: result.live });
-    await createRevision(store, id, result.content, userId, {
-      message: "Document edited",
-    });
+    if (existingDoc.type === "canvas") {
+      await createCanvasRevision(store.platform, spaceId, id, userId, {
+        kind: "save",
+        message: "Document edited",
+      });
+    } else {
+      await createRevision(store, id, result.content, userId, {
+        message: "Document edited",
+      });
+    }
     const document = await getDocument(store, id);
     if (!document) {
       throw notFoundResponse("Document");

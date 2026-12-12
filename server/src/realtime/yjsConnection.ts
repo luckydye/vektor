@@ -7,6 +7,7 @@ import { appLogger } from "#observability/logger.ts";
 import { tracedSync } from "#observability/trace.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
+  encodeBase64,
   type RealtimeErrorPayload,
   type RealtimeSocket,
   WsMsgType,
@@ -16,6 +17,7 @@ import {
   wsEncodeYjsSyncRequest,
   wsEncodeYjsUpdate,
   type YjsJoinPayload,
+  type YjsPersistedPayload,
   type YjsRoomGenerationPayload,
 } from "./protocol.ts";
 import {
@@ -242,11 +244,13 @@ export class YjsConnection {
       generation: room.generation,
     });
 
+    if (!room.persisted) throw new Error("A loaded room has no persisted state vector");
     this.websocket.send(
       wsEncode(WsMsgType.YjsJoined, {
         documentId,
         generation: room.generation,
-      } satisfies YjsRoomGenerationPayload),
+        persisted: encodeBase64(room.persisted),
+      } satisfies YjsPersistedPayload),
     );
 
     const stateUpdate = tracedSync("yjs.encodeState", () =>
@@ -274,10 +278,21 @@ export class YjsConnection {
     ) {
       joined = await this.revalidateRoom(roomKey);
     }
-    if (!joined?.canEdit) return;
-
+    if (!joined) return;
     const room = yRooms.get(roomKey);
-    if (!room?.doc || room.writeBlocked || joined.generation !== room.generation) return;
+    if (!joined.canEdit || room?.writeBlocked) {
+      this.websocket.send(
+        wsEncode(WsMsgType.Error, {
+          message: joined.canEdit
+            ? "This document is read-only right now"
+            : "You can no longer edit this document",
+          scope: "yjs-room",
+          documentId,
+        } satisfies RealtimeErrorPayload),
+      );
+      return;
+    }
+    if (!room?.doc || joined.generation !== room.generation) return;
 
     tracedSync("yjs.applyUpdate", () =>
       Y.applyUpdate(room.doc as Y.Doc, update, this.websocket),

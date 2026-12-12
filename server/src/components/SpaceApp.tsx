@@ -3,6 +3,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -130,6 +131,23 @@ export function SpaceApp(props: Props) {
     if (!canEdit(currentSpace()?.userRole) || hasSeenOrganizationTour()) return;
     offeredOrganizationTour = true;
     setShowOrganizationTour(true);
+  });
+
+  createEffect(
+    on(currentSpaceId, (spaceId) => {
+      if (spaceId) void api.drainOutbox(spaceId).catch(console.error);
+    }),
+  );
+
+  onMount(() => {
+    // Everything saves on its own; Cmd/Ctrl-S must not open the browser's "Save page".
+    const ignoreSave = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", ignoreSave, { capture: true });
+    onCleanup(() => window.removeEventListener("keydown", ignoreSave, { capture: true }));
   });
 
   useSync(currentSpaceId, [realtimeTopics.extensions], (topics) => {

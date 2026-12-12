@@ -588,7 +588,6 @@
   "Outdent": "내어쓰기",
   "Outdent the current block or list item": "현재 블록 또는 목록 항목 내어쓰기",
   "Save": "저장",
-  "Save the canvas": "캔버스 저장",
   "Undo the last change": "마지막 변경 실행 취소",
   "Redo the last undone change": "마지막으로 취소한 변경 다시 실행",
   "Delete selection": "선택 영역 삭제",
@@ -790,5 +789,11 @@
   "Workflow Runs": "워크플로 실행",
   "The latest runs across all workflows": "모든 워크플로의 최근 실행",
   "Archive": "보관함",
-  "Restore or delete archived documents": "보관된 문서 복원 또는 삭제"
+  "Restore or delete archived documents": "보관된 문서 복원 또는 삭제",
+  "Offline": "오프라인",
+  "Signed out": "로그아웃됨",
+  "Not saved": "저장되지 않음",
+  "Changes are kept on this device and sync when you are back online.": "변경 사항은 이 기기에 보관되며 다시 온라인이 되면 동기화됩니다.",
+  "Changes are kept on this device and sync after you sign in again.": "변경 사항은 이 기기에 보관되며 다시 로그인하면 동기화됩니다.",
+  "Changes are kept on this device.": "변경 사항이 이 기기에 보관되어 있습니다."
 }

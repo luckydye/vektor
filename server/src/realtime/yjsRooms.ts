@@ -24,17 +24,21 @@ import { every } from "#utils/every.ts";
 import { sanitizeDocumentHtml } from "#utils/html.ts";
 import { writeCanvasSnapshot } from "./canvasEdits.ts";
 import {
+  encodeBase64,
   type PresenceEnvelope,
   type PresenceUser,
   type RealtimeSocket,
   WsMsgType,
   wsEncode,
   wsEncodeYjsUpdate,
+  type YjsPersistedPayload,
 } from "./protocol.ts";
 
 export interface YRoom {
   generation: string;
   doc?: Y.Doc;
+  /** State vector of the doc as it was last loaded from or written to storage. */
+  persisted?: Uint8Array;
   loading?: Promise<Y.Doc>;
   clients: Set<RealtimeSocket>;
   presences: Map<string, PresenceEnvelope>;
@@ -100,7 +104,10 @@ export async function ensureRoomDoc(
   });
   const doc = await room.loading;
   const current = getRoom(spaceId, documentId);
-  current.doc ??= doc;
+  if (!current.doc) {
+    current.doc = doc;
+    current.persisted = Y.encodeStateVector(doc);
+  }
   return current.doc;
 }
 
@@ -240,6 +247,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
 
   const doc = room.doc;
   const format = collaborationContentFormat(meta.type);
+  const vector = Y.encodeStateVector(doc);
   const content = await traced("persist.serialize", () =>
     platform.docSerializer.serialize(format, doc, { sanitize: format === "html" }),
   );
@@ -248,6 +256,17 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   await traced("persist.write", () =>
     updateDocument(store, ids.documentId, content, meta.type),
   );
+  if (yRooms.get(key) === room && room.doc === doc) {
+    room.persisted = vector;
+    broadcastToRoom(
+      room,
+      wsEncode(WsMsgType.YjsPersisted, {
+        documentId: ids.documentId,
+        generation: room.generation,
+        persisted: encodeBase64(vector),
+      } satisfies YjsPersistedPayload),
+    );
+  }
 
   if (format !== "html" || !room.lastEditorId) return;
 

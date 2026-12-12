@@ -167,10 +167,6 @@ class CanvasDocumentEditorElement extends HostElement {
 
   private onKeydown = (event: KeyboardEvent): void => {
     event.stopPropagation();
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
-      event.preventDefault();
-      return;
-    }
     if (event.key === "Escape") this.emit("exit-edit");
   };
 

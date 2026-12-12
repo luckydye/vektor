@@ -44,6 +44,7 @@ import {
   setDocumentParent,
   updateDocument,
 } from "#db/space/documents.ts";
+import { parseCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
 import { getUploadImageAspectRatio } from "#db/space/files.ts";
 import { patchDocumentProperties } from "#db/space/properties.ts";
 import {
@@ -51,6 +52,7 @@ import {
   getCanvasRevisionBaseKey,
   getRevisionContent,
   getRevisionMetadata,
+  type Revision,
   resolvePublishedDocumentContent,
 } from "#db/space/revisions.ts";
 import { getMimeType, prepareDocumentContent } from "#documents/content.ts";
@@ -68,7 +70,9 @@ import { parseJobToken } from "#jobs/jobToken.ts";
 import { enqueueDocumentPublishedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
 import {
+  createCanvasRevision,
   restoreCanvasRevision,
   setCanvasRoomWriteBlocked,
   settleCanvasRoom,
@@ -623,6 +627,9 @@ export const PUT: ApiRouteHandler = (context) =>
         : prepareDocumentContent(rawContent, contentType);
     }
 
+    const isCanvas = existingDoc.type === "canvas";
+    const canvasSnapshot = isCanvas ? parseCanvasContent(content) : null;
+
     const written = await updateDocument(store, id, content, existingDoc.type, expected);
     if (!written.ok) {
       if (written.reason === "missing") throw notFoundResponse("Document");
@@ -630,12 +637,21 @@ export const PUT: ApiRouteHandler = (context) =>
     }
     let document = written.document;
 
-    replaceLiveDocumentContent(spaceId, id, existingDoc.type, content);
+    if (canvasSnapshot) {
+      await writeCanvasSnapshot(store.platform, spaceId, id, canvasSnapshot);
+    } else {
+      replaceLiveDocumentContent(spaceId, id, existingDoc.type, content);
+    }
 
     if (userId) {
-      const revision = await createRevision(store, id, content, userId, {
-        message: "Document updated",
-      });
+      const revision = isCanvas
+        ? await createCanvasRevision(store.platform, spaceId, id, userId, {
+            kind: "save",
+            message: "Document updated",
+          })
+        : await createRevision(store, id, content, userId, {
+            message: "Document updated",
+          });
       if (publish === true) {
         await handlePublishedRevisionPatch(store, id, userId, revision.rev);
       }
@@ -900,6 +916,23 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("JSON body must be an object");
     }
 
+    if (document.type === "canvas") {
+      if (body.html !== undefined) {
+        throw badRequestResponse("A canvas revision is taken from the live canvas");
+      }
+      if (body.message !== undefined && typeof body.message !== "string") {
+        throw badRequestResponse("Message must be a string");
+      }
+      const revision = await createCanvasRevision(
+        context.var.platform,
+        spaceId,
+        documentId,
+        user.id,
+        { kind: "save", message: body.message },
+      );
+      return jsonResponse({ revision: revisionSummary(revision) });
+    }
+
     let revisionContent: string;
     let message: string | undefined;
 
@@ -933,16 +966,28 @@ export const POST: ApiRouteHandler = (context) =>
       message,
     });
 
-    return jsonResponse({
-      revision: {
-        id: revision.id,
-        documentId: revision.documentId,
-        rev: revision.rev,
-        checksum: revision.checksum,
-        parentRev: revision.parentRev,
-        message: revision.message,
-        createdAt: revision.createdAt,
-        createdBy: revision.createdBy,
-      },
-    });
+    return jsonResponse({ revision: revisionSummary(revision) });
   }, "Failed to create revision");
+
+function parseCanvasContent(content: string): ReturnType<typeof parseCanvasSnapshot> {
+  try {
+    return parseCanvasSnapshot(content);
+  } catch (error) {
+    throw badRequestResponse(
+      error instanceof Error ? error.message : "Canvas content must be JSON",
+    );
+  }
+}
+
+function revisionSummary(revision: Revision) {
+  return {
+    id: revision.id,
+    documentId: revision.documentId,
+    rev: revision.rev,
+    checksum: revision.checksum,
+    parentRev: revision.parentRev,
+    message: revision.message,
+    createdAt: revision.createdAt,
+    createdBy: revision.createdBy,
+  };
+}

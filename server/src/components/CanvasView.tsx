@@ -7,7 +7,6 @@ import {
   Show,
 } from "solid-js";
 import { api } from "#api/client.ts";
-import type { CanvasTransport } from "#canvas/document/canvasSync.ts";
 import { Canvas } from "#canvas/index.ts";
 import { localCanvasTransport } from "#canvas/runtime/canvasDocument.ts";
 import {
@@ -23,13 +22,6 @@ interface Props {
   fill?: boolean;
 }
 
-function documentCanvasTransport(spaceId: string, documentId: string): CanvasTransport {
-  return {
-    join: (handlers) => api.joinCanvasRoom(spaceId, documentId, handlers),
-    load: (query) => api.loadCanvas(spaceId, documentId, query),
-  };
-}
-
 export function CanvasView(props: Props) {
   const documentId = createMemo(() => props.documentId);
   const [hasMounted, setHasMounted] = createSignal(false);
@@ -42,7 +34,7 @@ export function CanvasView(props: Props) {
 
   const transport = createMemo(() => {
     const id = documentId();
-    return id ? documentCanvasTransport(props.spaceId, id) : localCanvasTransport();
+    return id ? api.canvasTransport(props.spaceId, id) : localCanvasTransport();
   });
 
   const presenceProfiles = createMemo(() =>

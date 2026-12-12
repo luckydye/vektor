@@ -5,7 +5,6 @@ use crate::digest::sha256_hex;
 use crate::space::audit_logs::{create_audit_log, AuditDetails, AuditEvent, CreateAuditLogParams};
 use crate::canvas::base::is_canvas_base_key;
 use crate::canvas::snapshot::read_base_snapshot;
-use crate::canvas::store::{canvas_revision_base, canvas_working_set, restore_canvas_base};
 use crate::space::change_seq::{touch_document, DocumentWriteValues, RevWrite};
 use crate::db::{create_id, IdType, Row, SpaceStore};
 use crate::{params, Error, Result};
@@ -93,6 +92,8 @@ pub struct CreateRevisionOptions {
     pub message: Option<String>,
     pub parent_rev: Option<i64>,
     pub kind: Option<RevisionKind>,
+    /// Snapshot of a live canvas, taken by the process that holds its working set.
+    pub canvas_base_key: Option<String>,
 }
 
 fn coalesces_with_previous(kind: RevisionKind) -> bool {
@@ -241,7 +242,7 @@ async fn insert_revision(
         .ok_or_else(|| Error::Other(format!("Failed to create revision for document {document_id}")))
 }
 
-async fn canvas_revision_key(s: &SpaceStore, document_id: &str) -> Result<Option<String>> {
+async fn is_canvas_document(s: &SpaceStore, document_id: &str) -> Result<bool> {
     let key: Option<Option<String>> = s
         .db
         .query_opt(
@@ -250,15 +251,11 @@ async fn canvas_revision_key(s: &SpaceStore, document_id: &str) -> Result<Option
             |r| r.opt_string(0),
         )
         .await?;
-    match key.flatten() {
-        Some(key) if is_canvas_base_key(&key) => {
-            let ws = canvas_working_set(s, document_id).await?;
-            Ok(Some(canvas_revision_base(&ws).await?))
-        }
-        _ => Ok(None),
-    }
+    Ok(key.flatten().is_some_and(|key| is_canvas_base_key(&key)))
 }
 
+/// A canvas revision points at a base snapshotted by the server process,
+/// which owns the live canvas; the core never snapshots one itself.
 pub(crate) async fn create_revision(
     s: &SpaceStore,
     document_id: &str,
@@ -266,7 +263,16 @@ pub(crate) async fn create_revision(
     options: CreateRevisionOptions,
 ) -> Result<Revision> {
     let created_by = s.actor().creator()?.to_owned();
-    let canvas_key = canvas_revision_key(s, document_id).await?;
+    let canvas_key = match options.canvas_base_key.clone() {
+        Some(key) if is_canvas_base_key(&key) => Some(key),
+        Some(key) => return Err(Error::Other(format!("{key} is not a canvas base key"))),
+        None if is_canvas_document(s, document_id).await? => {
+            return Err(Error::invalid(
+                "A canvas revision needs a snapshot of the live canvas",
+            ));
+        }
+        None => None,
+    };
     let content: String = canvas_key.clone().unwrap_or_else(|| document_content.to_owned());
     let checksum = sha256_hex(&content);
     let kind = options.kind.unwrap_or(RevisionKind::Save);
@@ -505,6 +511,9 @@ pub struct RestoredRevision {
     pub content: String,
 }
 
+/// Records a restore. Text content is returned for the caller to write; a
+/// canvas must already be restored through its live room, and the new
+/// revision points at the restored revision's own (immutable) base.
 pub(crate) async fn restore_revision(
     s: &SpaceStore,
     document_id: &str,
@@ -514,10 +523,7 @@ pub(crate) async fn restore_revision(
     let Some(content) = get_revision_content(s, document_id, rev).await? else {
         return Ok(None);
     };
-    if let Some(canvas_key) = get_canvas_revision_base_key(s, document_id, rev).await? {
-        let ws = canvas_working_set(s, document_id).await?;
-        restore_canvas_base(&ws, &canvas_key).await?;
-    }
+    let canvas_key = get_canvas_revision_base_key(s, document_id, rev).await?;
 
     let restored_message = match message {
         Some(message) if !message.is_empty() => message.to_owned(),
@@ -538,6 +544,7 @@ pub(crate) async fn restore_revision(
             message: Some(restored_message),
             parent_rev: None,
             kind: Some(RevisionKind::Restore),
+            canvas_base_key: canvas_key,
         },
     )
     .await?;

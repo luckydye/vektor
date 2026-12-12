@@ -13,7 +13,13 @@ import {
   openCanvasWorkingSetKeys,
   pendingBytes,
   restoreCanvasBase,
+  snapshotCanvasBase,
 } from "#db/space/canvasStore.ts";
+import {
+  createRevision,
+  getLatestRevisionCreatedAt,
+  type Revision,
+} from "#db/space/revisions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";
@@ -34,6 +40,8 @@ interface CanvasRoom {
   flushTimer: ReturnType<typeof setTimeout> | null;
   writeBlocked: boolean;
   idleSince: number | null;
+  lastEditorId: string | null;
+  checkpointCheckedAt: number;
 }
 
 const canvasRooms = new Map<string, CanvasRoom>();
@@ -54,6 +62,8 @@ export function canvasRoom(spaceId: string, documentId: string): CanvasRoom {
       flushTimer: null,
       writeBlocked: false,
       idleSince: null,
+      lastEditorId: null,
+      checkpointCheckedAt: 0,
     };
     canvasRooms.set(key, room);
   }
@@ -105,6 +115,7 @@ export function submitCanvasOps(
     opId: string;
     records: Uint8Array[];
     source?: "user" | "ai";
+    editorId?: string;
   },
 ): Promise<{ seq: number; dropped: number } | null> {
   const run = room.ordering.then(async () => {
@@ -112,6 +123,7 @@ export function submitCanvasOps(
     const ws = await roomWorkingSet(platform, room);
     if (ops.epoch !== null && ops.epoch !== ws.epoch) return null;
     const accepted = await appendCanvasRecords(ws, ops.records);
+    if (ops.editorId && accepted.length > 0) room.lastEditorId = ops.editorId;
     broadcast(
       room,
       frame(
@@ -181,7 +193,60 @@ async function flushCanvasRoom(platform: Platform, room: CanvasRoom): Promise<nu
       documentId: room.documentId,
     });
   });
+  void checkpointIfDue(platform, room).catch((error) => {
+    appLogger.warn("Failed to create a canvas checkpoint", {
+      error,
+      spaceId: room.spaceId,
+      documentId: room.documentId,
+    });
+  });
   return flushed.seq;
+}
+
+/**
+ * Takes a revision of the canvas as it is right now. Saves and checkpoints
+ * within three hours of an unpublished latest revision overwrite it (the core
+ * compacts them); restores always add one.
+ */
+export function createCanvasRevision(
+  platform: Platform,
+  spaceId: string,
+  documentId: string,
+  userId: string,
+  options: { kind: "save" | "checkpoint"; message?: string },
+): Promise<Revision> {
+  const room = canvasRoom(spaceId, documentId);
+  const run = room.ordering.then(async () => {
+    const ws = await roomWorkingSet(platform, room);
+    await flushCanvasRoom(platform, room);
+    const canvasBaseKey = await snapshotCanvasBase(ws);
+    return createRevision({ platform, spaceId }, documentId, "", userId, {
+      ...options,
+      canvasBaseKey,
+    });
+  });
+  room.ordering = run.catch(() => undefined);
+  return run;
+}
+
+const CHECKPOINT_INTERVAL_MS = 3 * 60 * 60 * 1000;
+const CHECKPOINT_CHECK_MS = 60 * 1000;
+
+/** Like collaborative text documents: a checkpoint once the latest revision is 3h old. */
+async function checkpointIfDue(platform: Platform, room: CanvasRoom): Promise<void> {
+  const editorId = room.lastEditorId;
+  const now = Date.now();
+  if (!editorId || now - room.checkpointCheckedAt < CHECKPOINT_CHECK_MS) return;
+  room.checkpointCheckedAt = now;
+  const latest = await getLatestRevisionCreatedAt(
+    { platform, spaceId: room.spaceId },
+    room.documentId,
+  );
+  if (latest && now - latest.getTime() < CHECKPOINT_INTERVAL_MS) return;
+  await createCanvasRevision(platform, room.spaceId, room.documentId, editorId, {
+    kind: "checkpoint",
+    message: "Collaboration checkpoint",
+  });
 }
 
 export async function waitForCanvasFlush(

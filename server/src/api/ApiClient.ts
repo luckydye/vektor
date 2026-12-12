@@ -1,13 +1,21 @@
 import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
 import type { Attribution } from "#acl/apps.ts";
 import type { NodeSummary } from "#agent/nodes/protocol.ts";
-import { CanvasCatchUpRefused, type CanvasJoined } from "#canvas/document/canvasSync.ts";
+import {
+  CanvasCatchUpRefused,
+  type CanvasJoined,
+  type CanvasOutbox,
+  type CanvasTransport,
+  createCanvasSync,
+} from "#canvas/document/canvasSync.ts";
+import { createCanvasObjectStore } from "#canvas/document/objectStore.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";
 import {
   type CanvasFlushedPayload,
   type CanvasReloadPayload,
+  decodeBase64,
   decodeCanvasOps,
   encodeCanvasOps,
   type PresenceJoinPayload,
@@ -24,6 +32,7 @@ import {
   realtimeTopics,
   type SyncCursor,
   WS_CLOSE_FORBIDDEN,
+  WS_CLOSE_UNAUTHORIZED,
   WsMsgType,
   wsDecode,
   wsDecodeDocumentFrame,
@@ -33,6 +42,7 @@ import {
   wsEncodeDocumentFrame,
   wsEncodeYjsUpdate,
   type YjsJoinPayload,
+  type YjsPersistedPayload,
   type YjsRoomGenerationPayload,
 } from "#realtime/protocol.ts";
 import type { RunnerDescription, RunnerTarget } from "#runners/contract.ts";
@@ -42,6 +52,9 @@ import type { SeriesQuery, SeriesQueryResult } from "#series/query.ts";
 import { DocumentCache } from "./DocumentCache.ts";
 import { type CachedList, ListCache } from "./ListCache.ts";
 import type { ObjectOperation } from "./ObjectDb.ts";
+import { Outbox, type OutboxEntry, type OutboxOwner } from "./Outbox.ts";
+import { setConnectionState, setPendingEdits, setRejectedEdits } from "./syncStatus.ts";
+import { type TextSnapshot, type TextTracker, trackText } from "./textOutbox.ts";
 
 export type RunnerSummary = {
   id: string;
@@ -724,7 +737,24 @@ interface YjsRoomEntry {
   onReset?: () => void;
   onSynced?: () => void;
   onError?: (error: Error) => void;
+  tracker: TextTracker | null;
+  owner: Promise<OutboxOwner> | null;
+  /** Latest state vector the server reported as persisted. */
+  persisted: Uint8Array | null;
+  /** YjsJoined arrived; the next update carries the room state. */
+  joinPending: boolean;
+  /** Edits handed over from a reset, restored after the first sync. */
+  restoring: TextSnapshot[] | "running" | "done";
+  /** Set for background drains, which leave once everything is persisted. */
+  onSettled: (() => void) | null;
 }
+
+interface TextHandoff {
+  owner: Promise<OutboxOwner>;
+  snapshots: TextSnapshot[];
+}
+
+type CanvasRoomHandle = ReturnType<CanvasTransport["join"]>;
 
 interface CanvasRoomHandlers {
   joined(payload: CanvasJoined): void;
@@ -742,7 +772,7 @@ interface RealtimeConnection {
   subscriptions: Set<RealtimeSubscription>;
   presenceSubscriptions: Set<PresenceSubscription<unknown>>;
   yjsRooms: Map<string, Set<YjsRoomEntry>>;
-  canvasRooms: Map<string, CanvasRoomHandlers>;
+  canvasRooms: Map<string, Set<CanvasRoomHandlers>>;
   presenceJoinPayloads: Map<string, PresenceJoinPayload<unknown>>;
   closed: boolean;
   syncCursor: SyncCursor | null;
@@ -782,6 +812,8 @@ export class ApiClient {
   >();
   private readonly documentCache = new DocumentCache();
   private readonly listCache = new ListCache();
+  readonly outbox = new Outbox();
+  readonly textHandoffs = new Map<string, TextHandoff[]>();
   private readonly extensionListRequests = new Map<
     string,
     Promise<{ extensions: ExtensionInfo[]; errors: ExtensionManifestError[] }>
@@ -807,6 +839,7 @@ export class ApiClient {
   setCacheScope(scope: string | null | undefined): void {
     this.documentCache.setScope(scope);
     this.listCache.setScope(scope);
+    this.outbox.setScope(scope);
   }
 
   /**
@@ -918,10 +951,7 @@ export class ApiClient {
     ]);
   }
 
-  private async removeCachedDocument(
-    spaceId: string,
-    documentId: string,
-  ): Promise<void> {
+  private async removeCachedDocument(spaceId: string, documentId: string): Promise<void> {
     const remove = (documents: DocumentWithProperties[]) =>
       documents.some((document) => document.id === documentId)
         ? documents.filter((document) => document.id !== documentId)
@@ -3185,6 +3215,7 @@ export class ApiClient {
 
     socket.addEventListener("open", () => {
       if (connection.socket !== socket) return;
+      setConnectionState(connection.spaceId, "online");
       setTimeout(() => {
         if (connection.socket === socket) connection.reconnectAttempts = 0;
       }, RECONNECT_SETTLED_MS);
@@ -3221,10 +3252,12 @@ export class ApiClient {
       const detail = wsDecodeJson<RealtimeErrorPayload>(payload);
       console.error("Realtime error frame", { spaceId: connection.spaceId, detail });
       if (detail.documentId) {
-        this.failYjsRoomJoins(connection, detail.documentId, detail.message);
-        connection.canvasRooms
-          .get(detail.documentId)
-          ?.error(new Error(detail.message || "The server refused the canvas"));
+        const message = detail.message || "The server refused the changes";
+        setRejectedEdits(connection.spaceId, detail.documentId, message);
+        this.failYjsRoomJoins(connection, detail.documentId, message);
+        for (const room of connection.canvasRooms.get(detail.documentId) ?? []) {
+          room.error(new Error(message));
+        }
       }
       return;
     }
@@ -3236,18 +3269,19 @@ export class ApiClient {
       type === WsMsgType.CanvasReload
     ) {
       const frame = wsDecodeDocumentFrame(payload);
-      const room = connection.canvasRooms.get(frame.documentId);
-      if (!room) return;
+      const rooms = [...(connection.canvasRooms.get(frame.documentId) ?? [])];
       if (type === WsMsgType.CanvasOps) {
         const ops = decodeCanvasOps(frame.payload, false);
-        room.ops(ops.opId, ops.records, ops.source ?? "user");
+        for (const room of rooms) room.ops(ops.opId, ops.records, ops.source ?? "user");
         return;
       }
       const json = JSON.parse(new TextDecoder().decode(frame.payload));
-      if (type === WsMsgType.CanvasJoined) room.joined(json as CanvasJoined);
-      else if (type === WsMsgType.CanvasFlushed)
-        room.flushed(json as CanvasFlushedPayload);
-      else room.reload(json as CanvasReloadPayload);
+      for (const room of rooms) {
+        if (type === WsMsgType.CanvasJoined) room.joined(json as CanvasJoined);
+        else if (type === WsMsgType.CanvasFlushed)
+          room.flushed(json as CanvasFlushedPayload);
+        else room.reload(json as CanvasReloadPayload);
+      }
       return;
     }
 
@@ -3282,9 +3316,21 @@ export class ApiClient {
     }
 
     if (type === WsMsgType.YjsJoined) {
-      const joined = wsDecodeJson<YjsRoomGenerationPayload>(payload);
+      const joined = wsDecodeJson<YjsPersistedPayload>(payload);
       for (const entry of connection.yjsRooms.get(joined.documentId) ?? []) {
         entry.generation = joined.generation;
+        entry.persisted = decodeBase64(joined.persisted);
+        entry.joinPending = true;
+      }
+      return;
+    }
+
+    if (type === WsMsgType.YjsPersisted) {
+      const persisted = wsDecodeJson<YjsPersistedPayload>(payload);
+      for (const entry of connection.yjsRooms.get(persisted.documentId) ?? []) {
+        entry.persisted = decodeBase64(persisted.persisted);
+        entry.tracker?.stored(persisted.generation, entry.persisted);
+        this.settleYjsEntry(entry);
       }
       return;
     }
@@ -3292,6 +3338,9 @@ export class ApiClient {
     if (type === WsMsgType.YjsReset) {
       const reset = wsDecodeJson<YjsRoomGenerationPayload>(payload);
       for (const entry of connection.yjsRooms.get(reset.documentId) ?? []) {
+        if (entry.onReset)
+          this.handOffYjsEntry(connection.spaceId, reset.documentId, entry);
+        else this.releaseYjsEntry(connection.spaceId, reset.documentId, entry);
         entry.pendingUpdates = [];
         entry.awaitingSyncRequest = false;
         entry.joinedSocket = null;
@@ -3322,6 +3371,11 @@ export class ApiClient {
           entry.onSynced = undefined;
           entry.onError = undefined;
           onSynced?.();
+          if (entry.joinPending && entry.generation && entry.persisted) {
+            entry.joinPending = false;
+            entry.tracker?.joined(entry.generation, entry.persisted);
+            this.restoreYjsEntry(entry);
+          }
         }
       }
       return;
@@ -3440,6 +3494,15 @@ export class ApiClient {
   private handleRealtimeClose(connection: RealtimeConnection, code?: number): void {
     this.stopRealtimeHeartbeat(connection);
     if (connection.closed) return;
+
+    setConnectionState(
+      connection.spaceId,
+      code === WS_CLOSE_FORBIDDEN
+        ? "forbidden"
+        : code === WS_CLOSE_UNAUTHORIZED
+          ? "signed-out"
+          : "offline",
+    );
 
     if (code === WS_CLOSE_FORBIDDEN) {
       this.teardownRealtimeConnection(connection);
@@ -3713,6 +3776,50 @@ export class ApiClient {
     return this.subscribeToTopics(spaceId, [realtimeTopics.workflowRuns], callback);
   }
 
+  restoreYjsEntry(entry: YjsRoomEntry): void {
+    const tracker = entry.tracker;
+    const snapshots = entry.restoring;
+    if (!tracker || !Array.isArray(snapshots)) return;
+    entry.restoring = "running";
+    void tracker
+      .restore(snapshots)
+      .then(() => tracker.adopt())
+      .then(() => {
+        entry.restoring = "done";
+        this.settleYjsEntry(entry);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not restore unsaved document changes", error);
+      });
+  }
+
+  settleYjsEntry(entry: YjsRoomEntry): void {
+    if (entry.onSettled && entry.restoring === "done" && !entry.tracker?.pending()) {
+      entry.onSettled();
+    }
+  }
+
+  /** A reset needs a fresh Y.Doc; its unsaved edits move to the next join. */
+  handOffYjsEntry(spaceId: string, documentId: string, entry: YjsRoomEntry): void {
+    const { tracker, owner } = entry;
+    if (!tracker || !owner) return;
+    const snapshot = tracker.snapshot();
+    const key = `${spaceId}:${documentId}`;
+    this.textHandoffs.set(key, [
+      ...(this.textHandoffs.get(key) ?? []),
+      {
+        owner,
+        snapshots: [
+          ...(Array.isArray(entry.restoring) ? entry.restoring : []),
+          ...(snapshot ? [snapshot] : []),
+        ],
+      },
+    ]);
+    entry.tracker = null;
+    entry.owner = null;
+    void tracker.dispose(false);
+  }
+
   joinYjsRoom(
     spaceId: string,
     documentId: string,
@@ -3720,6 +3827,7 @@ export class ApiClient {
     onSynced?: () => void,
     onError?: (error: Error) => void,
     onReset?: () => void,
+    onSettled?: () => void,
   ): () => void {
     if (!(ydoc instanceof YDoc)) {
       console.warn("Ignoring Yjs room join without a Y.Doc", { documentId, spaceId });
@@ -3727,6 +3835,11 @@ export class ApiClient {
     }
 
     const connection = this.getRealtimeConnection(spaceId);
+
+    const handoffs = this.textHandoffs.get(`${spaceId}:${documentId}`);
+    const handoff = handoffs?.shift();
+    if (handoffs?.length === 0) this.textHandoffs.delete(`${spaceId}:${documentId}`);
+    const owner = this.outbox.ready ? (handoff?.owner ?? this.outbox.claim()) : null;
 
     let ydocs = connection.yjsRooms.get(documentId);
     const entry: YjsRoomEntry = {
@@ -3737,6 +3850,14 @@ export class ApiClient {
       onSynced,
       onError,
       onReset,
+      owner,
+      tracker: owner
+        ? trackText({ outbox: this.outbox, spaceId, documentId, ydoc, owner })
+        : null,
+      persisted: null,
+      joinPending: false,
+      restoring: handoff?.snapshots ?? [],
+      onSettled: onSettled ?? null,
     };
     if (!ydocs) {
       ydocs = new Set();
@@ -3757,6 +3878,11 @@ export class ApiClient {
           entry.onError = undefined;
           entry.onReset = undefined;
           onSynced?.();
+          if (entry.generation && source.persisted && !source.joinPending) {
+            entry.persisted = source.persisted;
+            entry.tracker?.joined(entry.generation, entry.persisted);
+            this.restoreYjsEntry(entry);
+          }
         });
       }
       ydocs.add(entry);
@@ -3764,6 +3890,7 @@ export class ApiClient {
 
     const handleUpdate = (update: Uint8Array, origin: unknown) => {
       if (origin === "remote") return;
+      entry.tracker?.changed();
       const rooms = connection.yjsRooms.get(documentId);
       if (rooms) {
         for (const peer of rooms) {
@@ -3794,7 +3921,134 @@ export class ApiClient {
           connection.yjsRooms.delete(documentId);
         }
       }
+      if (entry.onSettled) void entry.tracker?.dispose(true);
+      else this.releaseYjsEntry(spaceId, documentId, entry);
       this.maybeCloseRealtimeConnection(connection);
+    };
+  }
+
+  /** Stops tracking an entry; a background drain takes over its unsaved edits. */
+  releaseYjsEntry(spaceId: string, documentId: string, entry: YjsRoomEntry): void {
+    const tracker = entry.tracker;
+    if (!tracker) return;
+    entry.tracker = null;
+    const unsaved = tracker.pending();
+    void tracker.dispose(true).then(() => {
+      if (unsaved) this.drainText(spaceId, documentId);
+    });
+  }
+
+  /**
+   * Syncs a document's stored, unsaved changes without showing it: joins
+   * with a hidden Y.Doc that adopts them and leaves once they are persisted.
+   */
+  drainText(spaceId: string, documentId: string): void {
+    const leave = this.joinYjsRoom(
+      spaceId,
+      documentId,
+      new YDoc(),
+      undefined,
+      undefined,
+      () => {
+        leave();
+        this.drainText(spaceId, documentId);
+      },
+      () => leave(),
+    );
+  }
+
+  /** Same as drainText, for a canvas: a headless sync that leaves once drained. */
+  drainCanvas(spaceId: string, documentId: string): void {
+    const store = createCanvasObjectStore({
+      bounds: () => null,
+      send: (records) => sync.send(records),
+    });
+    const sync = createCanvasSync({
+      transport: this.canvasTransport(spaceId, documentId),
+      store,
+      pinned: () => new Set(),
+      bounds: () => null,
+      onBounds: () => {},
+      onReload: () => {},
+      onError: (error) => console.error("Could not sync unsaved canvas changes", error),
+    });
+    sync.destroy();
+  }
+
+  /** Replays every document's unsaved changes stored by earlier tabs of this space. */
+  async drainOutbox(spaceId: string): Promise<void> {
+    if (!this.outbox.ready) return;
+    for (const { documentId, kind } of await this.outbox.documents(spaceId)) {
+      if (kind === "canvas") this.drainCanvas(spaceId, documentId);
+      else this.drainText(spaceId, documentId);
+    }
+  }
+
+  canvasTransport(spaceId: string, documentId: string): CanvasTransport {
+    return {
+      join: (handlers) => this.joinCanvasRoom(spaceId, documentId, handlers),
+      load: (query) => this.loadCanvas(spaceId, documentId, query),
+      outbox: () => (this.outbox.ready ? this.canvasOutbox(spaceId, documentId) : null),
+    };
+  }
+
+  canvasOutbox(spaceId: string, documentId: string): CanvasOutbox {
+    const outbox = this.outbox;
+    const source = {};
+    const owner = outbox.claim();
+    const adopted: OutboxOwner[] = [];
+    let live = 0;
+    const count = (delta: number) => {
+      live += delta;
+      setPendingEdits(source, spaceId, documentId, live > 0);
+    };
+    return {
+      put(opId, records) {
+        count(1);
+        const order = outbox.nextOrder();
+        void owner.then((held) =>
+          outbox.put({
+            spaceId,
+            documentId,
+            owner: held.id,
+            id: opId,
+            kind: "canvas",
+            order,
+            records,
+          }),
+        );
+      },
+      remove(opId) {
+        count(-1);
+        void owner.then((held) =>
+          outbox.remove({ spaceId, documentId, owner: held.id, id: opId }),
+        );
+      },
+      async adopt() {
+        const groups = await outbox.adopt(spaceId, documentId);
+        adopted.push(...groups.map((group) => group.owner));
+        const frames = groups
+          .flatMap((group) => group.entries)
+          .filter(
+            (entry): entry is Extract<OutboxEntry, { kind: "canvas" }> =>
+              entry.kind === "canvas",
+          )
+          .sort((a, b) => a.order - b.order);
+        count(frames.length);
+        return frames.map((entry) => ({
+          opId: entry.id,
+          records: entry.records,
+          remove: () => {
+            count(-1);
+            void outbox.remove(entry);
+          },
+        }));
+      },
+      release() {
+        setPendingEdits(source, spaceId, documentId, false);
+        for (const held of adopted) held.release();
+        void owner.then((held) => held.release());
+      },
     };
   }
 
@@ -3802,12 +4056,11 @@ export class ApiClient {
     spaceId: string,
     documentId: string,
     handlers: CanvasRoomHandlers,
-  ): { send(epoch: string, opId: string, records: Uint8Array[]): void; leave(): void } {
+  ): CanvasRoomHandle {
     const connection = this.getRealtimeConnection(spaceId);
-    if (connection.canvasRooms.has(documentId)) {
-      throw new Error(`Canvas ${documentId} is already joined`);
-    }
-    connection.canvasRooms.set(documentId, handlers);
+    const rooms = connection.canvasRooms.get(documentId) ?? new Set();
+    connection.canvasRooms.set(documentId, rooms);
+    rooms.add(handlers);
     this.sendRealtimeState(
       connection,
       wsEncodeDocumentFrame(WsMsgType.CanvasJoin, documentId, new Uint8Array(0)),
@@ -3824,7 +4077,7 @@ export class ApiClient {
         );
       },
       leave: () => {
-        if (connection.canvasRooms.get(documentId) !== handlers) return;
+        if (!rooms.delete(handlers) || rooms.size > 0) return;
         connection.canvasRooms.delete(documentId);
         this.sendRealtimeState(
           connection,

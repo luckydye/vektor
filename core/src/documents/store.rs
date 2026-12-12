@@ -9,7 +9,6 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::space::audit_logs::{create_audit_log, AuditDetails, AuditEvent, CreateAuditLogParams};
-use crate::canvas::snapshot::parse_canvas_snapshot;
 use crate::space::change_seq::{
     delete_document_row, document_tree_changed, document_tree_version, next_change_seq,
     property_keys_changed, touch_document, touch_documents, DocumentWriteOutcome,
@@ -577,6 +576,8 @@ pub(crate) async fn get_document_by_slug(s: &SpaceStore, slug: &str) -> Result<O
     }
 }
 
+/// A canvas's content is written through its live room by the server process;
+/// for canvases this only records the update on the document.
 pub(crate) async fn update_document(
     s: &SpaceStore,
     id: &str,
@@ -619,11 +620,6 @@ pub(crate) async fn update_document(
     let DocumentWriteResult::Written { change_seq } = written else {
         return Ok(DocumentWriteOutcome::Conflict);
     };
-    if canvas {
-        let snapshot = parse_canvas_snapshot(content)?;
-        let _ = crate::canvas::store::write_canvas_snapshot(s, id, &snapshot).await?;
-    }
-
     s.schedule_search_refresh(id);
 
     Ok(DocumentWriteOutcome::Ok(DocumentWithProperties {
@@ -1161,37 +1157,31 @@ pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions
     Ok(DocumentListing { documents: results, total, next_cursor })
 }
 
+/// One page of the archive, newest first. Paged in SQL: the archive only grows,
+/// so materialising it whole per page made reading it quadratic.
 pub async fn list_archived_documents(
     s: &SpaceStore,
+    parent_id: Option<&str>,
     readable: Option<&HashSet<String>>,
     limit: Option<usize>,
     cursor: Option<&str>,
 ) -> Result<(Vec<DocumentMeta>, Option<String>)> {
-    let sql = format!(
-        "SELECT {} FROM document WHERE {ARCHIVED_DOCUMENT_CONDITION} ORDER BY updated_at DESC, id DESC",
-        DocumentMetaRow::COLUMNS
-    );
-    let mut docs = s.db.query_all(&sql, params![], DocumentMetaRow::from_row).await?;
-    if let Some(readable) = readable {
-        docs.retain(|doc| readable.contains(&doc.id));
+    let mut parts = vec![(ARCHIVED_DOCUMENT_CONDITION.to_owned(), params![])];
+    if let Some(parent_id) = parent_id {
+        parts.push(("document.parent_id = ?".to_owned(), params![parent_id]));
     }
-    let results = attach_properties(s, docs).await?;
-
-    let limit = limit.unwrap_or(DEFAULT_PAGE_LIMIT);
-    let mut start = 0;
-    if let Some(pos) = cursor.and_then(decode_list_cursor) {
-        start = results
-            .iter()
-            .position(|d| pos.is_before(d.updated_at, &d.id))
-            .unwrap_or(results.len());
+    let base = and_conditions(parts);
+    let limit = Some(limit.unwrap_or(DEFAULT_PAGE_LIMIT));
+    match readable {
+        Some(readable) => {
+            let page = readable_document_page(s, &base, readable, limit, cursor).await?;
+            Ok((metas_in_id_order(s, &page.ids).await?, page.next_cursor))
+        }
+        None => {
+            let (rows, next_cursor) = keyset_page(s, base, limit, cursor).await?;
+            Ok((attach_properties(s, rows).await?, next_cursor))
+        }
     }
-    let end = (start + limit).min(results.len());
-    let page: Vec<DocumentMeta> = results[start.min(results.len())..end].to_vec();
-    let next_cursor = match page.last() {
-        Some(last) if start + limit < results.len() => Some(encode_list_cursor(last.updated_at, &last.id)),
-        _ => None,
-    };
-    Ok((page, next_cursor))
 }
 
 pub async fn list_pinned_documents(

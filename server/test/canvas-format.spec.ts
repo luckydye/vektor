@@ -214,6 +214,7 @@ function openClient(server: Server, documentId: string, viewport: BBox): Client 
       if (!response.ok || !response.body) throw new Error(`Load failed: ${response.status}`);
       return response.body;
     },
+    outbox: () => null,
   };
 
   const bounds = (id: string) => {

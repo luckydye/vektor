@@ -14,6 +14,7 @@ import { useQueryClient } from "#composeables/query.ts";
 import { confirmDialog, promptDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { useDocument, useDocumentContext } from "#composeables/useDocument.ts";
+import { useDocumentSyncStatus } from "#composeables/useDocumentSyncStatus.ts";
 import { setCancelCount, setEditing, useEditor } from "#composeables/useEditor.ts";
 import { useHeaderImage } from "#composeables/useHeaderImage.ts";
 import { usePropertyMutations } from "#composeables/useProperties.ts";
@@ -36,6 +37,7 @@ import {
 import { HeaderImageDialog } from "./HeaderImageDialog.tsx";
 import type { IconName } from "./Icon.tsx";
 import { Icon } from "./Icon.tsx";
+import { SyncStatusIndicator } from "./SyncStatusIndicator.tsx";
 import { saveDocumentTitle } from "./TitleEditor.tsx";
 import { WorkflowEditorOverlay } from "./WorkflowEditorOverlay.tsx";
 import { WorkflowRunButton } from "./WorkflowRunButton.tsx";
@@ -101,6 +103,10 @@ export function DocumentActions(props: Props) {
   const userCanManageDocument = createMemo(() => canEdit(currentSpace()?.userRole));
   const documentId = createMemo(() => documentContext().documentId);
   const documentType = createMemo(() => documentContext().documentType);
+  const syncStatus = useDocumentSyncStatus(
+    () => currentSpaceId() ?? undefined,
+    () => documentId() ?? undefined,
+  );
 
   const { document } = useDocument(documentId);
   const { deleteProperty } = usePropertyMutations();
@@ -494,6 +500,7 @@ export function DocumentActions(props: Props) {
       class="pointer-events-auto flex flex-none items-center gap-4xs"
     >
       <div class="mx-xs flex items-center gap-3xs">
+        <SyncStatusIndicator status={syncStatus()} />
         <Show when={documentId()}>{(id) => <Contributors documentId={id()} />}</Show>
         <Show when={userCanManageDocument() && documentId()}>
           {(id) => (
@@ -568,7 +575,11 @@ export function DocumentActions(props: Props) {
           </div>
 
           <Show when={showCancel()}>
-            <Button variant="outline" class="h-9 rounded-control!" onClick={cancelEditing}>
+            <Button
+              variant="outline"
+              class="h-9 rounded-control!"
+              onClick={cancelEditing}
+            >
               <Icon name="cancel" />
               <span>{t("Cancel")}</span>
             </Button>

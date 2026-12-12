@@ -9,7 +9,6 @@ import {
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { indentEditor, outdentEditor } from "#editor/indent.ts";
-import { Actions } from "#utils/actions.ts";
 import {
   canvasClipboardFromDataTransfer,
   canvasClipboardToDocumentHtml,
@@ -232,12 +231,6 @@ const BaseSelectionShortcuts = Extension.create({
       "Mod-a": () => selectNearestParentNode(this.editor),
       Backspace: () => joinEmptyParagraphWithPreviousList(this.editor),
       Escape: () => cancelEditSession(),
-      "Mod-s": () => {
-        const action = Actions.get("document:save:publish");
-        if (!action) return false;
-        action.run();
-        return true;
-      },
     };
   },
 

@@ -6,13 +6,10 @@ use vektor_core::Result;
 
 use super::{to_value, Args};
 
+/// Storage-level canvas operations. Live canvases are read and written by the
+/// server's working sets; nothing here holds or mutates one.
 pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<Option<Value>> {
-    let canvas = || space.canvas();
     let value = match method {
-        "canvas.snapshot" => canvas().snapshot(args.str("documentId")?).await?,
-        "canvas.baseSnapshot" => {
-            canvas_snapshot::read_base_snapshot(space.store(), args.str("baseKey")?).await?
-        }
         "canvas.storeContent" => to_value(
             canvas_snapshot::store_canvas_content(
                 space.store(),
@@ -20,14 +17,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 args.str("content")?,
             )
             .await?,
-        )?,
-        "canvas.setSnapshot" => to_value(
-            canvas()
-                .set_snapshot(
-                    args.str("documentId")?,
-                    args.get("next").unwrap_or(&Value::Null),
-                )
-                .await?,
         )?,
         "canvas.migrate" => {
             migrate::migrate_canvases(space.store()).await?;
@@ -48,11 +37,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "canvas.garbage" => serde_json::json!(
             canvas_store::collect_canvas_garbage(space.store(), args.str("documentId")?).await?
         ),
-        "canvas.open" => to_value(canvas().open())?,
-        "canvas.close" => {
-            canvas().close(args.str("documentId")?);
-            Value::Null
-        }
         _ => return Ok(None),
     };
     Ok(Some(value))

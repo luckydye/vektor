@@ -7,7 +7,8 @@ import {
 import { filterReadableResources, listAccessibleResources } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { decodeSeekCursor, encodeSeekCursor } from "#db/cursor.ts";
+import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
+import { canvasWorkingSetIsOpen } from "#db/space/canvasStore.ts";
 import {
   assertWritableDocumentPropertyKey,
   type DocumentProperties,
@@ -180,6 +181,7 @@ function toDocumentListing(listing: CoreDocumentListing): {
 async function readableDocumentIds(
   s: SpaceStore,
   viewer: AclViewer | null,
+  minPermission: Permission = Permission.VIEWER,
 ): Promise<string[] | undefined> {
   if (!needsDocumentFilter(viewer)) return undefined;
 
@@ -203,6 +205,7 @@ async function readableDocumentIds(
     ResourceType.DOCUMENT,
     ids,
     viewer,
+    minPermission,
   );
   return [...readable];
 }
@@ -243,6 +246,9 @@ export async function getDocumentContent(
   s: SpaceStore,
   id: string,
 ): Promise<string | null> {
+  if (canvasWorkingSetIsOpen(s.spaceId, id)) {
+    return JSON.stringify(await readCanvasSnapshot(s, id));
+  }
   return invoke<string | null>(s, "documents.content", { id });
 }
 
@@ -330,12 +336,6 @@ export async function deleteDocument(
   );
 }
 
-function decodeListCursor(cursor: string): { updatedAt: Date; id: string } | null {
-  const pos = decodeSeekCursor(cursor, "string");
-  if (!pos) return null;
-  return { updatedAt: new Date(pos.t), id: pos.id as string };
-}
-
 interface DocumentSort {
   key: string;
   order: "asc" | "desc";
@@ -374,44 +374,20 @@ export async function listDocuments(
 export async function listArchivedDocuments(
   s: SpaceStore,
   viewer: AclViewer | null,
-  options?: { limit?: number; cursor?: string },
+  options: { limit?: number; cursor?: string; parentId?: string } = {},
 ): Promise<{ documents: DocumentMeta[]; nextCursor: string | null }> {
-  const all = await invoke<CoreDocumentListing>(s, "documents.listArchived", {
-    limit: Number.MAX_SAFE_INTEGER,
-  });
-  let docs = all.documents.map(toDocumentMeta);
-
-  if (viewer) {
-    const readable = await filterReadableResources(
-      s.platform,
-      s.spaceId,
-      ResourceType.DOCUMENT,
-      docs.map((doc) => doc.id),
-      viewer,
-      Permission.EDITOR,
-    );
-    docs = docs.filter((doc) => readable.has(doc.id));
-  }
-
-  const limit = options?.limit ?? 50;
-  let start = 0;
-  const pos = options?.cursor ? decodeListCursor(options.cursor) : null;
-  if (pos) {
-    const idx = docs.findIndex(
-      (doc) =>
-        doc.updatedAt < pos.updatedAt ||
-        (doc.updatedAt.getTime() === pos.updatedAt.getTime() && doc.id < pos.id),
-    );
-    start = idx === -1 ? docs.length : idx;
-  }
-
-  const page = docs.slice(start, start + limit);
-  const last = page[page.length - 1];
-  const nextCursor =
-    start + limit < docs.length && last
-      ? encodeSeekCursor(last.updatedAt.getTime(), last.id)
-      : null;
-  return { documents: page, nextCursor };
+  const readable = await readableDocumentIds(s, viewer, Permission.EDITOR);
+  const page = await invoke<{ documents: CoreDocumentMeta[]; nextCursor: string | null }>(
+    s,
+    "documents.listArchived",
+    {
+      parentId: options.parentId,
+      readable,
+      limit: options.limit ?? 50,
+      cursor: options.cursor,
+    },
+  );
+  return { documents: page.documents.map(toDocumentMeta), nextCursor: page.nextCursor };
 }
 
 export async function listPinnedDocuments(

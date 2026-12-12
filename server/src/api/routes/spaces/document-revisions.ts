@@ -13,8 +13,13 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import { getDocument, updateDocument } from "#db/space/documents.ts";
-import { listRevisionMetadata, restoreRevision } from "#db/space/revisions.ts";
+import {
+  getCanvasRevisionBaseKey,
+  listRevisionMetadata,
+  restoreRevision,
+} from "#db/space/revisions.ts";
 import type { Platform } from "#platform/platform.ts";
+import { restoreCanvasRevision } from "#realtime/canvasRooms.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { replaceLiveDocumentContent } from "#realtime/yjsRooms.ts";
@@ -64,13 +69,19 @@ export const POST: ApiRouteHandler = (context) =>
     const body = await parseJsonBodyOrEmpty<{ message?: string }>(context.req.raw);
     const message = typeof body.message === "string" ? body.message : undefined;
     const store = { platform: context.var.platform, spaceId };
+    const isCanvas = (await getDocument(store, documentId))?.type === "canvas";
+    if (isCanvas) {
+      const baseKey = await getCanvasRevisionBaseKey(store, documentId, rev);
+      if (!baseKey) throw notFoundResponse("Revision");
+      await restoreCanvasRevision(context.var.platform, spaceId, documentId, baseKey);
+    }
     const restored = await restoreRevision(store, documentId, rev, user.id, message);
     if (!restored) {
       throw notFoundResponse("Revision");
     }
 
     const { revision, content } = restored;
-    if ((await getDocument(store, documentId))?.type !== "canvas") {
+    if (!isCanvas) {
       const written = await updateDocument(store, documentId, content);
       if (!written.ok) {
         throw notFoundResponse("Document");

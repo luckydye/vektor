@@ -3,10 +3,7 @@ import type { CanvasTransport } from "#canvas/document/canvasSync.ts";
 import type { CanvasCollaborationFactory } from "#canvas/document/collaboration.ts";
 import { dataRefs } from "#canvas/document/format/object.ts";
 import type { BBox } from "#canvas/document/format/records.ts";
-import {
-  canvasCommentAnchor,
-  type CanvasCommentAnchor,
-} from "#canvas/comments.ts";
+import { canvasCommentAnchor, type CanvasCommentAnchor } from "#canvas/comments.ts";
 import { shapeFromSource } from "#canvas/document/serialization.ts";
 import { cloneFreehandPoint, toCanvasStroke } from "#canvas/document/strokes.ts";
 import type { DocumentPreviewSource } from "#canvas/extensions/documentLink.ts";
@@ -1503,13 +1500,9 @@ export function createCanvasController(
     }, 1600);
   }
 
+  /** Autosave. Document canvases persist every edit through their room already. */
   async function manualSave() {
-    if (!isReady) return;
-
-    if (host.documentId) {
-      markSaved();
-      return;
-    }
+    if (!isReady || host.documentId) return;
 
     state.saveState = "saving";
     dispatchSaveStatus();
@@ -4891,13 +4884,6 @@ export function createCanvasController(
   }
 
   function registerCanvasActions() {
-    registerAction(
-      "canvas:save",
-      t("Save"),
-      t("Save the canvas"),
-      () => void manualSave(),
-      ["mod-s"],
-    );
     registerAction("canvas:undo", t("Undo"), t("Undo the last change"), undo, ["mod-z"]);
     registerAction("canvas:redo", t("Redo"), t("Redo the last undone change"), redo, [
       "mod-shift-z",

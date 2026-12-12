@@ -588,7 +588,6 @@
   "Outdent": "Reducir sangría",
   "Outdent the current block or list item": "Reducir la sangría del bloque o elemento de lista actual",
   "Save": "Guardar",
-  "Save the canvas": "Guardar el lienzo",
   "Undo the last change": "Deshacer el último cambio",
   "Redo the last undone change": "Rehacer el último cambio deshecho",
   "Delete selection": "Eliminar selección",
@@ -790,5 +789,11 @@
   "Workflow Runs": "Ejecuciones de flujos de trabajo",
   "The latest runs across all workflows": "Las últimas ejecuciones de todos los flujos de trabajo",
   "Archive": "Archivo",
-  "Restore or delete archived documents": "Restaurar o eliminar documentos archivados"
+  "Restore or delete archived documents": "Restaurar o eliminar documentos archivados",
+  "Offline": "Sin conexión",
+  "Signed out": "Sesión cerrada",
+  "Not saved": "No guardado",
+  "Changes are kept on this device and sync when you are back online.": "Los cambios se guardan en este dispositivo y se sincronizan cuando vuelvas a estar en línea.",
+  "Changes are kept on this device and sync after you sign in again.": "Los cambios se guardan en este dispositivo y se sincronizan cuando vuelvas a iniciar sesión.",
+  "Changes are kept on this device.": "Los cambios se guardan en este dispositivo."
 }

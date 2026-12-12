@@ -1,13 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
-use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
 use crate::acl::actor::Actor;
 use crate::acl::{access_tokens, permissions::ResourceType, share_links, store as acl};
 use crate::ai::{chat_sessions as chat, usage};
-use crate::canvas::{snapshot as canvas_snapshot, store as canvas};
+use crate::canvas::snapshot as canvas_snapshot;
 use crate::db::SpaceStore;
 use crate::platform::space_work::SpaceWork;
 use crate::documents::{
@@ -312,21 +311,11 @@ pub struct Canvas<'a> {
     s: &'a SpaceStore,
 }
 
+/// Read-only access to committed canvases. Live canvases are owned and written
+/// by the server process through their rooms.
 impl Canvas<'_> {
-    pub async fn working_set(&self, document_id: &str) -> Result<Arc<canvas::CanvasWorkingSet>> {
-        canvas::canvas_working_set(self.s, document_id).await
-    }
-    pub fn close(&self, document_id: &str) {
-        canvas::drop_canvas_working_set(self.s, document_id)
-    }
-    pub fn open(&self) -> Vec<String> {
-        canvas::open_canvas_working_sets(self.s)
-    }
     pub async fn snapshot(&self, document_id: &str) -> Result<Value> {
         canvas_snapshot::read_canvas_snapshot(self.s, document_id).await
-    }
-    pub async fn set_snapshot(&self, document_id: &str, next: &Value) -> Result<Vec<String>> {
-        canvas::write_canvas_snapshot(self.s, document_id, next).await
     }
 }
 

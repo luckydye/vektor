@@ -590,7 +590,6 @@
   "Outdent": "Outdent",
   "Outdent the current block or list item": "Outdent the current block or list item",
   "Save": "Save",
-  "Save the canvas": "Save the canvas",
   "Undo the last change": "Undo the last change",
   "Redo the last undone change": "Redo the last undone change",
   "Delete selection": "Delete selection",
@@ -837,5 +836,11 @@
   "Restore or delete archived documents": "Restore or delete archived documents",
   "Element": "Element",
   "Edit text": "Edit text",
-  "Font size": "Font size"
+  "Font size": "Font size",
+  "Offline": "Offline",
+  "Signed out": "Signed out",
+  "Not saved": "Not saved",
+  "Changes are kept on this device and sync when you are back online.": "Changes are kept on this device and sync when you are back online.",
+  "Changes are kept on this device and sync after you sign in again.": "Changes are kept on this device and sync after you sign in again.",
+  "Changes are kept on this device.": "Changes are kept on this device."
 }

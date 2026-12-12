@@ -584,7 +584,6 @@
   "Outdent": "Ausrücken",
   "Outdent the current block or list item": "Aktuellen Block oder Listeneintrag ausrücken",
   "Save": "Speichern",
-  "Save the canvas": "Canvas speichern",
   "Undo the last change": "Letzte Änderung rückgängig machen",
   "Redo the last undone change": "Letzte rückgängig gemachte Änderung wiederholen",
   "Delete selection": "Auswahl löschen",
@@ -825,5 +824,11 @@
   "Workflow Runs": "Workflow-Ausführungen",
   "The latest runs across all workflows": "Die letzten Ausführungen aller Workflows",
   "Archive": "Archiv",
-  "Restore or delete archived documents": "Archivierte Dokumente wiederherstellen oder löschen"
+  "Restore or delete archived documents": "Archivierte Dokumente wiederherstellen oder löschen",
+  "Offline": "Offline",
+  "Signed out": "Abgemeldet",
+  "Not saved": "Nicht gespeichert",
+  "Changes are kept on this device and sync when you are back online.": "Änderungen bleiben auf diesem Gerät und werden synchronisiert, sobald du wieder online bist.",
+  "Changes are kept on this device and sync after you sign in again.": "Änderungen bleiben auf diesem Gerät und werden synchronisiert, sobald du dich wieder anmeldest.",
+  "Changes are kept on this device.": "Änderungen bleiben auf diesem Gerät."
 }

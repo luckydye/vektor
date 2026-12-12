@@ -221,6 +221,7 @@ export function localCanvasTransport(): CanvasTransport {
       );
       return { send() {}, leave() {} };
     },
+    outbox: () => null,
     async load() {
       const bytes = [preamble(), encodeCursorRecord("local")];
       return new ReadableStream<Uint8Array>({

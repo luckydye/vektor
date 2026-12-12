@@ -588,7 +588,6 @@
   "Outdent": "インデント解除",
   "Outdent the current block or list item": "現在のブロックまたはリスト項目のインデントを解除",
   "Save": "保存",
-  "Save the canvas": "キャンバスを保存",
   "Undo the last change": "直前の変更を元に戻す",
   "Redo the last undone change": "元に戻した変更をやり直す",
   "Delete selection": "選択範囲を削除",
@@ -790,5 +789,11 @@
   "Workflow Runs": "ワークフローの実行",
   "The latest runs across all workflows": "すべてのワークフローの最新の実行",
   "Archive": "アーカイブ",
-  "Restore or delete archived documents": "アーカイブしたドキュメントの復元または削除"
+  "Restore or delete archived documents": "アーカイブしたドキュメントの復元または削除",
+  "Offline": "オフライン",
+  "Signed out": "サインアウト済み",
+  "Not saved": "未保存",
+  "Changes are kept on this device and sync when you are back online.": "変更はこのデバイスに保存され、オンラインに戻ると同期されます。",
+  "Changes are kept on this device and sync after you sign in again.": "変更はこのデバイスに保存され、再度サインインすると同期されます。",
+  "Changes are kept on this device.": "変更はこのデバイスに保存されています。"
 }

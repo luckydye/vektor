@@ -20,6 +20,11 @@ interface CreateRevisionOptions {
   message?: string;
   parentRev?: number | null;
   kind?: RevisionKind;
+  /**
+   * Required for canvases: a base snapshotted from the live working set
+   * (createCanvasRevision). The core rejects canvas revisions without one.
+   */
+  canvasBaseKey?: string;
 }
 
 interface CoreRevision {
@@ -119,6 +124,11 @@ export async function getCanvasRevisionBaseKey(
   });
 }
 
+/**
+ * Records a restore and returns the revision's content for the caller to
+ * write. A canvas must be restored through its room first
+ * (restoreCanvasRevision); the core never writes a live canvas.
+ */
 export async function restoreRevision(
   s: SpaceStore,
   documentId: string,

@@ -122,20 +122,34 @@ export class CanvasConnection {
     ) {
       joined = await this.revalidateRoom(documentId);
     }
-    if (!joined?.canEdit) return;
+    if (!joined) return;
+    if (!joined.canEdit) {
+      this.refuse(documentId, "You can no longer edit this canvas", "canvas-ops");
+      return;
+    }
+    const room = canvasRoom(this.spaceId, documentId);
+    if (room.writeBlocked) {
+      this.refuse(documentId, "This canvas is read-only right now", "canvas-ops");
+      return;
+    }
     const ops = decodeCanvasOps(payload, true);
-    await submitCanvasOps(this.platform, canvasRoom(this.spaceId, documentId), {
+    await submitCanvasOps(this.platform, room, {
       epoch: ops.epoch as string,
       opId: ops.opId,
       records: ops.records,
+      editorId: this.userId ?? undefined,
     });
   }
 
-  refuse(documentId: string, message: string): void {
+  refuse(
+    documentId: string,
+    message: string,
+    scope: "canvas-join" | "canvas-ops" = "canvas-join",
+  ): void {
     this.websocket.send(
       wsEncode(WsMsgType.Error, {
         message,
-        scope: "canvas-join",
+        scope,
         documentId,
       } satisfies RealtimeErrorPayload),
     );
