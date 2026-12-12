@@ -18,7 +18,8 @@ use crate::documents::stored_content::read_document_content;
 use crate::documents::sql::non_archived_column_condition;
 use crate::search::embedding::embed_search_query;
 use crate::search::ranking::{
-    rank_keyword_match, rank_search_candidates, RankingOptions, SearchCandidate,
+    build_search_snippet, candidate_scoring_text, rank_keyword_match, CandidateText, RankingOptions,
+    SearchRanker,
 };
 use crate::{Error, Result};
 use crate::time;
@@ -602,57 +603,82 @@ async fn filter_files(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<Vec<R
 struct Candidate {
     id: String,
     doc_type: Option<String>,
-    title: String,
-    scoring_text: String,
-    search_embedding: Option<String>,
-    search_embedding_model: Option<String>,
     user_id: String,
     parent_id: Option<String>,
     created_at: i64,
     updated_at: i64,
 }
 
-impl SearchCandidate for Candidate {
-    fn title(&self) -> &str {
-        &self.title
-    }
-    fn scoring_text(&self) -> &str {
-        &self.scoring_text
-    }
-    fn search_embedding(&self) -> Option<&str> {
-        self.search_embedding.as_deref()
-    }
-    fn search_embedding_model(&self) -> Option<&str> {
-        self.search_embedding_model.as_deref()
+fn candidate_title(stored_title: Option<String>) -> String {
+    match stored_title {
+        Some(stored) if !stored.is_empty() => stored_value_to_text(&stored),
+        _ => String::new(),
     }
 }
 
-async fn read_candidates(s: &SpaceStore) -> Result<Vec<Candidate>> {
+/// Scores every live document row by row. Holding all rows first costs the full embedding and
+/// text column of the space per query (hundreds of MB in large spaces).
+async fn rank_candidates(s: &SpaceStore, ranker: &mut SearchRanker<'_, Candidate>) -> Result<()> {
     let sql = format!(
         "SELECT d.id, d.type, title.value, substr(coalesce(d.search_text, d.content), 1, ?), d.search_embedding, d.search_embedding_model, d.created_by, d.parent_id, d.created_at, d.updated_at FROM document d LEFT JOIN property title ON title.document_id = d.id AND title.key = 'title' WHERE {}",
         non_archived_column_condition("d.archived")
     );
     s.db.query_all(&sql, params![SCORING_TEXT_LIMIT], |r| {
-        let stored_title = r.opt_string(2)?.unwrap_or_default();
-        let title = if stored_title.is_empty() {
-            String::new()
-        } else {
-            stored_value_to_text(&stored_title)
-        };
-        Ok(Candidate {
+        let title = candidate_title(r.opt_string(2)?);
+        let scoring_text = r.opt_string(3)?.unwrap_or_default();
+        let embedding = r.opt_string(4)?;
+        let embedding_model = r.opt_string(5)?;
+        let candidate = Candidate {
             id: r.string(0)?,
             doc_type: r.opt_string(1)?,
-            title,
-            scoring_text: r.opt_string(3)?.unwrap_or_default(),
-            search_embedding: r.opt_string(4)?,
-            search_embedding_model: r.opt_string(5)?,
             user_id: r.string(6)?,
             parent_id: r.opt_string(7)?,
             created_at: r.opt_ts(8)?.unwrap_or(0),
             updated_at: r.opt_ts(9)?.unwrap_or(0),
-        })
+        };
+        ranker.push(
+            candidate,
+            CandidateText {
+                title: &title,
+                scoring_text: &scoring_text,
+                embedding: embedding.as_deref(),
+                embedding_model: embedding_model.as_deref(),
+            },
+        );
+        Ok(())
     })
-    .await
+    .await?;
+    Ok(())
+}
+
+/// Cuts the snippets of the returned document rows from the same text they were scored on.
+/// Rows whose document was deleted since ranking are dropped.
+async fn attach_document_snippets(s: &SpaceStore, query: &str, rows: &mut Vec<RawResult>) -> Result<()> {
+    let ids: Vec<String> = rows.iter().filter(|r| r.file.is_none()).map(|r| r.id.clone()).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let sql = format!(
+        "SELECT d.id, title.value, substr(coalesce(d.search_text, d.content), 1, {SCORING_TEXT_LIMIT}) FROM document d LEFT JOIN property title ON title.document_id = d.id AND title.key = 'title' WHERE d.id IN ({{ids}})"
+    );
+    let mut texts: HashMap<String, String> = s
+        .db
+        .query_all_in(&sql, &ids, |r| {
+            let title = candidate_title(r.opt_string(1)?);
+            Ok((r.string(0)?, candidate_scoring_text(&title, &r.opt_string(2)?.unwrap_or_default())))
+        })
+        .await?
+        .into_iter()
+        .collect();
+    rows.retain_mut(|row| {
+        if row.file.is_some() {
+            return true;
+        }
+        let Some(text) = texts.remove(&row.id) else { return false };
+        row.snippet = build_search_snippet(query, &text);
+        true
+    });
+    Ok(())
 }
 
 pub(crate) async fn search_documents(
@@ -737,22 +763,20 @@ pub(crate) async fn search_documents(
     }
 
     let embedder = s.deps().embedder.as_deref();
-    let (candidates, query_embedding) = futures::join!(read_candidates(s), async {
-        match (&options.query_embedding, embedder) {
-            (Some(given), _) => given.clone(),
-            (None, Some(embedder)) => embed_search_query(embedder, query).await,
-            (None, None) => None,
-        }
-    });
-    let candidates = candidates?;
+    let query_embedding = match (&options.query_embedding, embedder) {
+        (Some(given), _) => given.clone(),
+        (None, Some(embedder)) => embed_search_query(embedder, query).await,
+        (None, None) => None,
+    };
 
-    let ranked = rank_search_candidates(
+    let mut ranker = SearchRanker::new(
         embedder.map_or("", |embedder| embedder.model()),
         query,
         query_embedding.as_deref(),
-        candidates,
-        &RankingOptions { strict: options.strict },
+        RankingOptions { strict: options.strict },
     );
+    rank_candidates(s, &mut ranker).await?;
+    let ranked = ranker.finish();
 
     let mut all_raw: Vec<RawResult> = ranked
         .into_iter()
@@ -764,7 +788,7 @@ pub(crate) async fn search_documents(
             created_at: ranked.candidate.created_at,
             updated_at: ranked.candidate.updated_at,
             rank: ranked.rank,
-            snippet: ranked.snippet,
+            snippet: String::new(),
             file: None,
         })
         .collect();
@@ -850,7 +874,8 @@ pub(crate) async fn search_documents(
     }
 
     let total = accessible.len();
-    let page_rows: Vec<RawResult> = accessible.into_iter().skip(start_index).take(limit).collect();
+    let mut page_rows: Vec<RawResult> = accessible.into_iter().skip(start_index).take(limit).collect();
+    attach_document_snippets(s, query, &mut page_rows).await?;
     let results = to_search_results(s, page_rows, None).await?;
     let next_cursor = if start_index + limit < total {
         Some(encode_search_cursor(start_index + limit))

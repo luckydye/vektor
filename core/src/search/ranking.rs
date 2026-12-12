@@ -176,84 +176,107 @@ pub fn build_search_snippet(query: &str, text: &str) -> String {
     highlighted
 }
 
-pub trait SearchCandidate {
-    fn title(&self) -> &str;
-    fn scoring_text(&self) -> &str;
-    fn search_embedding(&self) -> Option<&str>;
-    fn search_embedding_model(&self) -> Option<&str>;
+/// The searchable text of one candidate. Only borrowed while the candidate is scored, so the
+/// embedding and the scoring text are never held for the whole corpus at once.
+pub struct CandidateText<'a> {
+    pub title: &'a str,
+    pub scoring_text: &'a str,
+    pub embedding: Option<&'a str>,
+    pub embedding_model: Option<&'a str>,
 }
 
 #[derive(Debug, Clone)]
 pub struct RankedCandidate<T> {
     pub candidate: T,
     pub rank: f64,
-    pub snippet: String,
 }
 
-fn text_for_scoring<T: SearchCandidate>(candidate: &T) -> String {
-    let parts: Vec<&str> = vec![candidate.title(), candidate.scoring_text()]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect();
-    parts.join("\n\n")
+/// The text a candidate is keyword-scored on, and the text its snippet is cut from.
+pub fn candidate_scoring_text(title: &str, scoring_text: &str) -> String {
+    [title, scoring_text].into_iter().filter(|part| !part.is_empty()).collect::<Vec<&str>>().join("\n\n")
 }
 
-pub fn rank_search_candidates<T: SearchCandidate>(
-    embedding_model: &str,
-    query: &str,
-    query_embedding: Option<&[f64]>,
-    candidates: Vec<T>,
-    options: &RankingOptions,
-) -> Vec<RankedCandidate<T>> {
-    struct Scored<T> {
-        candidate: T,
-        text: String,
-        keyword_score: f64,
-        similarity: Option<f64>,
+struct ScoredCandidate<T> {
+    candidate: T,
+    keyword_score: f64,
+    similarity: Option<f64>,
+}
+
+/// Ranks candidates one at a time as they stream in. Keeps every similarity (for the corpus
+/// baseline) but no text: snippets are only built for the page that is returned.
+pub struct SearchRanker<'a, T> {
+    embedding_model: &'a str,
+    query: &'a str,
+    query_embedding: Option<&'a [f64]>,
+    options: RankingOptions,
+    similarities: Vec<f64>,
+    scored: Vec<ScoredCandidate<T>>,
+}
+
+impl<'a, T> SearchRanker<'a, T> {
+    pub fn new(
+        embedding_model: &'a str,
+        query: &'a str,
+        query_embedding: Option<&'a [f64]>,
+        options: RankingOptions,
+    ) -> Self {
+        Self { embedding_model, query, query_embedding, options, similarities: Vec::new(), scored: Vec::new() }
     }
 
-    let mut scored: Vec<Scored<T>> = Vec::with_capacity(candidates.len());
-    for candidate in candidates {
-        let mut similarity: Option<f64> = None;
-        if let Some(query_vector) = query_embedding {
-            if candidate.search_embedding_model() == Some(embedding_model) {
-                if let Some(document_vector) = parse_embedding(candidate.search_embedding()) {
-                    similarity = Some(cosine_similarity(query_vector, &document_vector));
-                }
+    fn min_keyword_score(&self) -> f64 {
+        if self.options.strict { STRICT_MIN_KEYWORD_SCORE } else { 0.0 }
+    }
+
+    pub fn push(&mut self, candidate: T, text: CandidateText<'_>) {
+        let similarity = match self.query_embedding {
+            Some(query_vector) if text.embedding_model == Some(self.embedding_model) => {
+                parse_embedding(text.embedding).map(|vector| cosine_similarity(query_vector, &vector))
             }
+            _ => None,
+        };
+        if let Some(similarity) = similarity {
+            self.similarities.push(similarity);
         }
 
-        let text = text_for_scoring(&candidate);
-        let keyword_score = score_keyword_overlap(query, &text);
-        scored.push(Scored { candidate, text, keyword_score, similarity });
+        let scoring_text = candidate_scoring_text(text.title, text.scoring_text);
+        let keyword_score = score_keyword_overlap(self.query, &scoring_text);
+        let has_keyword_match = keyword_score > 0.0 && keyword_score >= self.min_keyword_score();
+        // The semantic threshold never drops below MIN_SEMANTIC_SIMILARITY, so a candidate at or
+        // under it can only ever match by keyword.
+        let may_match_semantically = similarity.is_some_and(|value| value > MIN_SEMANTIC_SIMILARITY);
+        if !has_keyword_match && !may_match_semantically {
+            return;
+        }
+
+        self.scored.push(ScoredCandidate { candidate, keyword_score, similarity });
     }
 
-    let similarities: Vec<f64> = scored.iter().filter_map(|item| item.similarity).collect();
-    let threshold = semantic_match_threshold(
-        &similarities,
-        if options.strict { STRICT_SEMANTIC_MARGIN } else { MIN_SEMANTIC_MARGIN },
-    );
-    let min_keyword_score = if options.strict { STRICT_MIN_KEYWORD_SCORE } else { 0.0 };
+    pub fn finish(self) -> Vec<RankedCandidate<T>> {
+        let threshold = semantic_match_threshold(
+            &self.similarities,
+            if self.options.strict { STRICT_SEMANTIC_MARGIN } else { MIN_SEMANTIC_MARGIN },
+        );
+        let min_keyword_score = self.min_keyword_score();
 
-    let mut ranked: Vec<RankedCandidate<T>> = Vec::new();
-    for item in scored {
-        let semantic_boost = semantic_relevance(item.similarity, threshold);
-        let has_keyword_match = item.keyword_score > 0.0 && item.keyword_score >= min_keyword_score;
-        if !has_keyword_match && semantic_boost == 0.0 {
-            continue;
+        let mut ranked: Vec<RankedCandidate<T>> = Vec::new();
+        for item in self.scored {
+            let semantic_boost = semantic_relevance(item.similarity, threshold);
+            let has_keyword_match = item.keyword_score > 0.0 && item.keyword_score >= min_keyword_score;
+            if !has_keyword_match && semantic_boost == 0.0 {
+                continue;
+            }
+
+            ranked.push(RankedCandidate {
+                rank: score_to_rank(item.keyword_score + semantic_boost * SEMANTIC_RANKING_WEIGHT),
+                candidate: item.candidate,
+            });
         }
 
-        ranked.push(RankedCandidate {
-            rank: score_to_rank(item.keyword_score + semantic_boost * SEMANTIC_RANKING_WEIGHT),
-            snippet: build_search_snippet(query, &item.text),
-            candidate: item.candidate,
+        ranked.sort_by(|left, right| {
+            left.rank.partial_cmp(&right.rank).unwrap_or(std::cmp::Ordering::Equal)
         });
+        ranked
     }
-
-    ranked.sort_by(|left, right| {
-        left.rank.partial_cmp(&right.rank).unwrap_or(std::cmp::Ordering::Equal)
-    });
-    ranked
 }
 
 #[derive(Debug, Clone)]
@@ -282,26 +305,12 @@ mod tests {
         (a - b).abs() < 1e-12
     }
 
+    #[derive(Clone)]
     struct Doc {
         title: String,
         text: String,
         embedding: Option<String>,
         model: Option<String>,
-    }
-
-    impl SearchCandidate for Doc {
-        fn title(&self) -> &str {
-            &self.title
-        }
-        fn scoring_text(&self) -> &str {
-            &self.text
-        }
-        fn search_embedding(&self) -> Option<&str> {
-            self.embedding.as_deref()
-        }
-        fn search_embedding_model(&self) -> Option<&str> {
-            self.model.as_deref()
-        }
     }
 
     fn doc(title: &str, text: &str, embedding: Option<&str>) -> Doc {
@@ -311,6 +320,26 @@ mod tests {
             embedding: embedding.map(|e| e.to_string()),
             model: embedding.map(|_| "m".to_string()),
         }
+    }
+
+    fn rank_search_candidates(
+        embedding_model: &str,
+        query: &str,
+        query_embedding: Option<&[f64]>,
+        docs: Vec<Doc>,
+        options: &RankingOptions,
+    ) -> Vec<RankedCandidate<Doc>> {
+        let mut ranker = SearchRanker::new(embedding_model, query, query_embedding, *options);
+        for doc in docs {
+            let text = CandidateText {
+                title: &doc.title,
+                scoring_text: &doc.text,
+                embedding: doc.embedding.as_deref(),
+                embedding_model: doc.model.as_deref(),
+            };
+            ranker.push(doc.clone(), text);
+        }
+        ranker.finish()
     }
 
     #[test]
