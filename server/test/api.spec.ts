@@ -895,6 +895,63 @@ describe("API Tests - Documents", () => {
     expect(checkData.document.archived).toBe(true);
   });
 
+  it("pages a parent's archived children without the rest of the archive", async () => {
+    const create = async (body: Record<string, unknown>): Promise<string> => {
+      const response = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
+        method: "POST",
+        body: JSON.stringify({ content: "<p></p>", ...body }),
+      });
+      expect(response.status).toBe(201);
+      return (await response.json()).document.id;
+    };
+    const archive = async (id: string) => {
+      const response = await apiRequest(
+        `/api/v1/spaces/${testSpaceId}/documents/${id}`,
+        { method: "DELETE" },
+      );
+      expect(response.status).toBe(200);
+    };
+
+    const parentId = await create({ properties: { title: "Archive Parent" } });
+    const otherParentId = await create({ properties: { title: "Other Parent" } });
+    const children: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const id = await create({ parentId, properties: { title: `Archived child ${i}` } });
+      await archive(id);
+      children.push(id);
+    }
+    const liveChild = await create({ parentId, properties: { title: "Live child" } });
+    const stranger = await create({
+      parentId: otherParentId,
+      properties: { title: "Other archived child" },
+    });
+    await archive(stranger);
+
+    const seen: { id: string; parentId: string; title: string }[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page++) {
+      const query = new URLSearchParams({ archived: "true", parentId, limit: "3" });
+      if (cursor) query.set("cursor", cursor);
+      const response = await apiRequest(
+        `/api/v1/spaces/${testSpaceId}/documents?${query.toString()}`,
+      );
+      expect(response.status).toBe(200);
+      const data = await response.json();
+      expect(data.documents.length).toBeLessThanOrEqual(3);
+      for (const doc of data.documents) {
+        seen.push({ id: doc.id, parentId: doc.parentId, title: doc.properties.title });
+      }
+      cursor = data.nextCursor;
+      if (!cursor) break;
+    }
+
+    expect(cursor).toBeNull();
+    expect(seen.map((doc) => doc.id).sort()).toEqual([...children].sort());
+    expect(seen.every((doc) => doc.parentId === parentId)).toBe(true);
+    expect(seen.every((doc) => doc.title.startsWith("Archived child"))).toBe(true);
+    expect(seen.some((doc) => doc.id === liveChild || doc.id === stranger)).toBe(false);
+  });
+
   it("should permanently delete a document", async () => {
     const response = await apiRequest(
       `/api/v1/spaces/${testSpaceId}/documents/${childDocumentId}?permanent=true`,
