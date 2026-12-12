@@ -91,15 +91,6 @@ export async function readIndexableDocumentIds(s: SpaceStore): Promise<string[]>
   return invoke<string[]>(s, "search.readIndexableDocumentIds");
 }
 
-export async function readStaleIndexDocumentIds(
-  s: SpaceStore,
-  embeddingModel: string,
-): Promise<string[]> {
-  return invoke<string[]>(s, "search.readStaleIndexDocumentIds", {
-    embeddingModel,
-  });
-}
-
 interface SearchDocumentsOptions {
   limit?: number;
   cursor?: string;

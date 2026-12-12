@@ -15,7 +15,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { searchDocuments } from "#db/space/search.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
-import { refreshStaleDocumentIndexes } from "#search/indexing.ts";
+import { scheduleStaleIndexRefresh } from "#search/indexing.ts";
 
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
@@ -61,7 +61,7 @@ export const GET: ApiRouteHandler = (context) =>
           : null);
 
       if (query.trim() && docIds?.length !== 0) {
-        await refreshStaleDocumentIndexes(store);
+        scheduleStaleIndexRefresh(store);
       }
 
       const { results, nextCursor } = await searchDocuments(store, docIds, query, {
