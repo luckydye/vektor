@@ -317,6 +317,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             let readable = readable(args);
             let (docs, cursor) = documents::list_archived_documents(
                 space.store(),
+                args.opt_str("parentId"),
                 readable.as_ref(),
                 args.opt_usize("limit"),
                 args.opt_str("cursor"),

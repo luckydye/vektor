@@ -136,6 +136,7 @@ export const GET: ApiRouteHandler = (context) =>
       const { documents, nextCursor } = await listArchivedDocuments(store, viewer, {
         limit,
         cursor,
+        parentId: parentIdParam,
       });
       return jsonResponse({ documents, limit, nextCursor });
     }
