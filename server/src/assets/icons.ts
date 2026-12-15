@@ -59,6 +59,7 @@ export { default as eyeIcon } from "./icons/eye.svg?raw";
 export { default as eyeOffIcon } from "./icons/eye-off.svg?raw";
 export { default as fileIcon } from "./icons/file.svg?raw";
 export { default as fileAttachmentIcon } from "#assets/icons/file-attachment.svg?raw";
+export { default as filterIcon } from "./icons/filter.svg?raw";
 export { default as fitViewToElementsIcon } from "#assets/icons/fit-view-to-elements.svg?raw";
 export { default as folderIcon } from "./icons/folder.svg?raw";
 export { default as frameSectionToolIcon } from "#assets/icons/frame-section-tool.svg?raw";

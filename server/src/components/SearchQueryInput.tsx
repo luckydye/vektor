@@ -22,7 +22,7 @@ interface Props {
 }
 
 const FIELD =
-  "w-full rounded-control border border-transparent py-3 pr-12 pl-12 text-base leading-normal";
+  "w-full rounded-control border border-transparent py-3 pr-12 pl-12 text-base leading-normal max-md:h-[2.625rem] max-md:py-0 max-md:pr-10 max-md:pl-10 max-md:leading-[2.625rem]";
 
 const SEGMENT_CLASS: Record<QuerySegment["kind"], string> = {
   text: "text-ink",
@@ -193,6 +193,7 @@ export function SearchQueryInput(props: Props) {
         }}
         onBlur={() => setTimeout(() => setFocused(false), 120)}
         type="text"
+        enterkeyhint="search"
         placeholder={props.placeholder}
         spellcheck={false}
         autocapitalize="off"

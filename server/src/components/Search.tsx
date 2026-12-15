@@ -534,16 +534,16 @@ export function Search(props: Props) {
   return (
     <div>
       {}
-      <div class="sticky top-0 z-10 -mx-xs mb-6 border-line border-b bg-surface-elevated/95 px-xs pt-xs pb-3 backdrop-blur-md lg:-mx-m lg:px-m">
+      <div class="sticky top-0 z-10 -mx-xs mb-6 border-line border-b bg-surface-elevated/95 px-xs pt-xs pb-3 backdrop-blur-md max-md:mb-4 max-md:pb-2.5 lg:-mx-m lg:px-m">
         {}
         <Show when={isSearchBusy()}>
           <div class="absolute bottom-0 left-0 h-0.5 w-full animate-pulse bg-accent" />
         </Show>
 
-        <div class="mb-3 flex gap-3">
+        <div class="mb-3 flex gap-3 max-md:mb-0 max-md:gap-2">
           <div class="relative flex-1 rounded-control border border-line bg-surface-sunken transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
             <Icon
-              class="pointer-events-none absolute top-1/2 left-4 z-10 h-5 w-5 -translate-y-1/2 text-ink-subtle"
+              class="pointer-events-none absolute top-1/2 left-4 z-10 h-5 w-5 -translate-y-1/2 text-ink-subtle max-md:left-3.5 max-md:h-4 max-md:w-4"
               name="search"
             />
             <SearchQueryInput
@@ -558,7 +558,7 @@ export function Search(props: Props) {
             {}
             <Show when={searchQuery()}>
               <IconButton
-                class="absolute top-1/2 right-3 z-10 -translate-y-1/2"
+                class="absolute top-1/2 right-3 z-10 -translate-y-1/2 max-md:right-2"
                 icon="cancel"
                 label={t("Clear search")}
                 onClick={clear}
@@ -570,7 +570,7 @@ export function Search(props: Props) {
             type="button"
             onClick={handleSearch}
             disabled={isSearchBusy() || !canSearch()}
-            class="flex items-center gap-2 whitespace-nowrap rounded-control bg-accent px-5 py-3 font-medium text-ink-on-accent transition-colors enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
+            class="flex items-center gap-2 whitespace-nowrap rounded-control bg-accent px-5 py-3 font-medium max-md:hidden text-ink-on-accent transition-colors enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
           >
             <Show
               when={!isSearchBusy()}
@@ -580,14 +580,26 @@ export function Search(props: Props) {
             </Show>
             {isSearchBusy() ? t("Searching…") : t("Search")}
           </button>
+
+          <div class="md:hidden">
+            <SearchFilters
+              variant="sheet"
+              spaceId={props.spaceId}
+              value={activeFilters()}
+              onInput={setActiveFilters}
+              onSearch={handleSearch}
+            />
+          </div>
         </div>
 
-        <SearchFilters
-          spaceId={props.spaceId}
-          value={activeFilters()}
-          onInput={setActiveFilters}
-          onSearch={handleSearch}
-        />
+        <div class="max-md:hidden">
+          <SearchFilters
+            spaceId={props.spaceId}
+            value={activeFilters()}
+            onInput={setActiveFilters}
+            onSearch={handleSearch}
+          />
+        </div>
       </div>
 
       <Show when={searchError()}>

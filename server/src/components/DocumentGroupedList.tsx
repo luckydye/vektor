@@ -379,7 +379,7 @@ export function DocumentGroupedList(props: Props) {
                           <Show when={group.previews.length > 0}>
                             {}
                             <FilePreviews
-                              class="mb-4 rounded-card border border-line bg-surface px-[2.375rem] py-4"
+                              class="mb-4 rounded-card border border-line bg-surface px-[2.375rem] py-4 max-md:grid-cols-3 max-md:gap-2 max-md:border-0 max-md:bg-transparent max-md:p-0"
                               items={group.previews}
                               selectedIds={selectedIds()}
                               onToggleSelect={toggleSelect}
@@ -394,7 +394,7 @@ export function DocumentGroupedList(props: Props) {
 
                           <Show when={group.docs.length > 0}>
                             {}
-                            <div class="max-h-[55vh] overflow-y-auto overscroll-contain rounded-card border border-line bg-surface">
+                            <div class="max-h-[55vh] overflow-y-auto overscroll-contain rounded-card border border-line bg-surface max-md:max-h-none max-md:overflow-visible">
                               <For each={group.docs}>
                                 {(doc, idx) => (
                                   <page-target
@@ -416,7 +416,7 @@ export function DocumentGroupedList(props: Props) {
                                       {/* biome-ignore lint/a11y/noStaticElementInteractions: the wrapper only stops the row's click from reaching the link; the checkbox is the control. */}
                                       {/* biome-ignore lint/a11y/useKeyWithClickEvents: nothing is activated here, so there is no keyboard equivalent to add. */}
                                       <div
-                                        class="flex shrink-0 items-center self-stretch pl-3"
+                                        class="flex shrink-0 items-center self-stretch pl-3 max-md:hidden"
                                         onClick={(event) => event.stopPropagation()}
                                       >
                                         <input
@@ -438,7 +438,7 @@ export function DocumentGroupedList(props: Props) {
                                       rel={
                                         doc.fileUrl ? "noopener noreferrer" : undefined
                                       }
-                                      class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 focus-visible:outline-none"
+                                      class="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 focus-visible:outline-none max-md:px-4 max-md:py-3"
                                       onKeyDown={(event) => {
                                         if (event.key === "Enter") {
                                           if (props.selectable === false) return;
@@ -456,17 +456,21 @@ export function DocumentGroupedList(props: Props) {
                                       }}
                                     >
                                       <Icon
-                                        class="h-4 w-4 shrink-0 text-ink-disabled"
+                                        class="h-4 w-4 shrink-0 text-ink-disabled max-md:text-ink-subtle"
                                         name={documentTypeIcon(doc.type)}
                                       />
 
                                       <div class="min-w-0 flex-1">
-                                        <p class="truncate font-medium text-ink text-ui-lg">
+                                        <p class="truncate font-medium text-ink text-ui-lg max-md:text-ui">
                                           {docTitle(doc)}
                                         </p>
                                         {}
                                         <p class="truncate text-ink-subtle text-ui-xs capitalize">
                                           {doc.type || t("Document")}
+                                          <span class="md:hidden">
+                                            {" · "}
+                                            {formatDate(doc.updatedAt, lang)}
+                                          </span>
                                         </p>
                                         <Show when={doc.snippet}>
                                           {(snippet) => (
@@ -484,7 +488,7 @@ export function DocumentGroupedList(props: Props) {
                                         </span>
                                       </Show>
 
-                                      <span class="w-20 shrink-0 text-right text-ink-subtle text-ui-xs tabular-nums">
+                                      <span class="w-20 shrink-0 text-right text-ink-subtle text-ui-xs tabular-nums max-md:hidden">
                                         {formatDate(doc.updatedAt, lang)}
                                       </span>
                                     </a>

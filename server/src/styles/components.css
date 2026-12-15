@@ -606,12 +606,23 @@ a-lightbox-blur[enabled] {
   /* The keyboard is up while a text field is focused (the chat composer edits inside its
      shadow root): the dock buttons belong to the page, not over the keyboard. */
   body:has(input:focus, textarea:focus, [contenteditable="true"]:focus) .mobile-dock,
-  body:has(hearth-composer:focus-within) .mobile-dock {
+  body:has(hearth-composer:focus-within) .mobile-dock,
+  body:has(.search-filter-sheet[enabled]) .mobile-dock {
     display: none;
   }
   /* The dock is gone while typing, so the composer does not keep its height below it. */
   .chat-composer-slot:has(hearth-composer:focus-within) {
     padding-bottom: calc(0.5rem + var(--safe-area-bottom));
+  }
+  /* The filter sheet pins its header and "Show results" footer; only the middle scrolls. */
+  .popover-sheet.search-filter-sheet > * > * {
+    display: flex;
+    flex-direction: column;
+    padding: 0.5rem 0 0;
+    overflow: hidden;
+  }
+  .popover-sheet.search-filter-sheet > * > *::before {
+    flex: none;
   }
   .popover-sheet > * > *::before {
     content: "";
