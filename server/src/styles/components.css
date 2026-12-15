@@ -535,25 +535,24 @@ a-lightbox-blur[enabled] {
   }
 }
 
-.profile-sheet-view[data-direction="forward"] {
+.profile-sheet-view[data-direction="forward"],
+.category-sheet-view[data-direction="forward"] {
   animation: profile-sheet-in-forward 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.profile-sheet-view[data-direction="back"] {
+.profile-sheet-view[data-direction="back"],
+.category-sheet-view[data-direction="back"] {
   animation: profile-sheet-in-back 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .profile-sheet-view {
+  .profile-sheet-view,
+  .category-sheet-view {
     animation: none !important;
   }
 }
 
 @media (width < 48rem) {
-  :root:has(.sidebar[data-mobile-open]) .mobile-dock {
-    display: none;
-  }
-
   .menu-item {
     min-height: 2.75rem;
   }
