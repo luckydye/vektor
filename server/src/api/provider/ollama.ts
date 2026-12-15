@@ -7,7 +7,11 @@ import {
   type UrlValidator,
 } from "#utils/ssrf.ts";
 import type { ChatMessage } from "./types.ts";
-import { type PartialToolCall, parseNDJSON } from "./utils.ts";
+import {
+  type PartialToolCall,
+  parseNDJSON,
+  type ToolCallDelta,
+} from "./utils.ts";
 
 type OllamaProvider = { provider: "ollama"; baseUrl: string; model: string };
 
@@ -96,6 +100,7 @@ export async function callOllama(options: {
   signal?: AbortSignal;
   onText?: (text: string) => void | Promise<void>;
   onThinking?: (text: string) => void | Promise<void>;
+  onToolCallDelta?: (delta: ToolCallDelta) => void | Promise<void>;
 }): Promise<{ message: ChatMessage; finishReason: string }> {
   const response = await options.fetch(
     ollamaChatUrl(options.provider.baseUrl),
@@ -146,16 +151,28 @@ export async function callOllama(options: {
         typeof toolCall.function?.index === "number"
           ? toolCall.function.index
           : pendingCalls.size;
-      const pending = pendingCalls.get(index) ?? {
+      const existing = pendingCalls.get(index);
+      const pending = existing ?? {
         id: `ollama_tool_${index}_${crypto.randomUUID()}`,
         name: "",
         arguments: "",
       };
       if (toolCall.function?.name) pending.name = toolCall.function.name;
+      let argumentsDelta = "";
       if (toolCall.function?.arguments !== undefined) {
-        pending.arguments = JSON.stringify(toolCall.function.arguments);
+        const serialized = JSON.stringify(toolCall.function.arguments);
+        if (!existing || !pending.arguments) argumentsDelta = serialized;
+        pending.arguments = serialized;
       }
       pendingCalls.set(index, pending);
+      if (!existing || toolCall.function?.name || argumentsDelta) {
+        await options.onToolCallDelta?.({
+          index,
+          id: pending.id,
+          ...(pending.name ? { name: pending.name } : {}),
+          ...(argumentsDelta ? { argumentsDelta } : {}),
+        });
+      }
     }
 
     if (chunk.done === true) {

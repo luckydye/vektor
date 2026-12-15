@@ -151,40 +151,27 @@ export function describeCanvas(
   );
   const byId = new Map(shapes.map((shape) => [shape.id, shape]));
   const parents = parentFrames(shapes);
-  const raw = new Map<string, Record<string, unknown>>(
-    snapshot.shapes.map((item) => [String(item.id), item] as const),
-  );
-  const elements: AgentElement[] = shapes.map((shape) => {
-    const item = raw.get(shape.id);
-    return {
-      ...describeShape(shape, byId.get(parents.get(shape.id) ?? "")),
-      kind: "shape",
-      ...(item
-        ? {
-            props: {
-              ...(item.frame ? { frame: item.frame } : {}),
-              ...(item.style ? { style: item.style } : {}),
-              ...(item.data ? { data: item.data } : {}),
-            },
-          }
-        : {}),
-    };
-  });
+  const elements: Record<string, unknown>[] = shapes.map((shape) => ({
+    ...describeShape(shape, byId.get(parents.get(shape.id) ?? "")),
+    kind: "shape",
+  }));
   elements.push(
     ...snapshot.strokes.map((stroke) => {
       const points = Array.isArray(stroke.points) ? stroke.points : [];
+      const style =
+        stroke.style && typeof stroke.style === "object"
+          ? (stroke.style as Record<string, unknown>)
+          : {};
       return {
         id: String(stroke.id),
         kind: "stroke",
         type: "ink",
-        points: points.length,
+        pointCount: points.length,
+        ...(typeof style.color === "string" ? { stroke: style.color } : {}),
+        ...(typeof style.width === "number" ? { strokeWidth: style.width } : {}),
+        ...(typeof style.opacity === "number" ? { opacity: style.opacity } : {}),
         ...(typeof stroke.rotation === "number" ? { rotation: stroke.rotation } : {}),
         ...(stroke.locked === true ? { locked: true } : {}),
-        props: {
-          ...(Array.isArray(stroke.points) ? { points: stroke.points } : {}),
-          ...(stroke.style ? { style: stroke.style } : {}),
-          ...(typeof stroke.rotation === "number" ? { rotation: stroke.rotation } : {}),
-        },
       };
     }),
   );
@@ -296,6 +283,8 @@ const FIELDS: Record<string, readonly string[]> = {
     "fill",
     "stroke",
     "strokeWidth",
+    "dash",
+    "radius",
     "padding",
   ],
   frame: [...COMMON, "title", "fill", "background", "clip"],
@@ -350,6 +339,7 @@ function checkFields(spec: Record<string, unknown>, type: string, at: string) {
         "h",
         "rotation",
         "strokeWidth",
+        "opacity",
         "radius",
         "fontSize",
         "padding",
@@ -387,6 +377,54 @@ function storedInk(state: EditState, id: string): Record<string, unknown> | unde
   return state.snapshot.strokes.find((stroke) => stroke.id === id);
 }
 
+function parseInkPoints(raw: unknown, at: string) {
+  if (!Array.isArray(raw)) fail(`${at}: ink needs points, a list of [x, y] or {x, y}.`);
+  const points = raw.flatMap((point) => {
+    if (Array.isArray(point)) {
+      const [x, y, width] = point;
+      return typeof x === "number" && typeof y === "number"
+        ? [{ x, y, ...(typeof width === "number" ? { width } : {}) }]
+        : [];
+    }
+    if (point && typeof point === "object") {
+      const { x, y, width } = point as Record<string, unknown>;
+      return typeof x === "number" && typeof y === "number"
+        ? [{ x, y, ...(typeof width === "number" ? { width } : {}) }]
+        : [];
+    }
+    return [];
+  });
+  if (points.length === 0) fail(`${at}: ink needs at least one [x, y] point.`);
+  return points;
+}
+
+function setInkStyle(
+  style: Record<string, unknown>,
+  key: string,
+  value: unknown,
+  at: string,
+) {
+  if (key === "stroke" || key === "fill" || key === "color") {
+    if (typeof value !== "string") fail(`${at}: ${key} must be a colour string.`);
+    try {
+      parseColor(value);
+    } catch {
+      fail(`${at}: ${key} "${value}" is not a colour; use #rrggbb or rgba().`);
+    }
+    style.color = value;
+  } else if (key === "strokeWidth" || key === "width") {
+    if (typeof value !== "number") fail(`${at}: ${key} must be a number.`);
+    style.width = value;
+  } else if (key === "opacity") {
+    if (typeof value !== "number") fail(`${at}: opacity must be a number.`);
+    style.opacity = value;
+  } else {
+    fail(
+      `${at}: ink drawings only support stroke, strokeWidth and opacity; "${key}" is not available.`,
+    );
+  }
+}
+
 function updateInk(
   state: EditState,
   spec: Record<string, unknown>,
@@ -397,28 +435,40 @@ function updateInk(
     typeof stroke.style === "object" && stroke.style !== null
       ? (stroke.style as Record<string, unknown>)
       : {};
+  let changed = false;
   for (const [key, value] of Object.entries(spec)) {
     if (key === "id" || key === "op") continue;
-    if (key === "stroke" || key === "fill" || key === "color") {
-      if (typeof value !== "string") fail(`${at}: ${key} must be a colour string.`);
-      try {
-        parseColor(value);
-      } catch {
-        fail(`${at}: ${key} "${value}" is not a colour; use #rrggbb or rgba().`);
+    if (key === "kind" && (value === "stroke" || value === "shape")) continue;
+    if (key === "type" && (value === "ink" || value === "stroke")) continue;
+    if (key === "group") continue;
+    if (key === "style" && value && typeof value === "object" && !Array.isArray(value)) {
+      for (const [styleKey, styleValue] of Object.entries(
+        value as Record<string, unknown>,
+      )) {
+        setInkStyle(style, styleKey, styleValue, at);
       }
-      style.color = value;
-    } else if (key === "strokeWidth" || key === "width") {
-      if (typeof value !== "number") fail(`${at}: ${key} must be a number.`);
-      style.width = value;
-    } else if (key === "opacity") {
-      if (typeof value !== "number") fail(`${at}: opacity must be a number.`);
-      style.opacity = value;
+      changed = true;
+    } else if (["stroke", "fill", "color", "strokeWidth", "width", "opacity"].includes(key)) {
+      setInkStyle(style, key, value, at);
+      changed = true;
+    } else if (key === "points") {
+      stroke.points = parseInkPoints(value, at);
+      changed = true;
+    } else if (key === "rotation") {
+      if (typeof value !== "number") fail(`${at}: rotation must be a number.`);
+      stroke.rotation = value;
+      changed = true;
+    } else if (key === "locked") {
+      if (typeof value !== "boolean") fail(`${at}: locked must be true or false.`);
+      stroke.locked = value;
+      changed = true;
     } else {
       fail(
-        `${at}: ink drawings only support stroke, strokeWidth and opacity; "${key}" is not available.`,
+        `${at}: ink drawings only support stroke, strokeWidth, opacity, points, rotation and locked; "${key}" is not available.`,
       );
     }
   }
+  if (!changed) fail(`${at}: patch needs at least one field to change.`);
   stroke.style = style;
   stroke.updatedAt = state.now;
   state.touched.add(String(stroke.id));
@@ -626,8 +676,11 @@ function addElement(state: EditState, spec: Record<string, unknown>, at: string)
   const id = spec.id === undefined ? freshId(state, type) : spec.id;
   if (typeof id !== "string" || !id || id.startsWith("stroke-"))
     fail(`${at}: id must be a non-empty string.`);
-  if (state.snapshot.shapes.some((shape) => shape.id === id)) {
-    fail(`${at}: id "${id}" already exists; use op "update" to change it.`);
+  if (
+    state.snapshot.shapes.some((shape) => shape.id === id) ||
+    state.snapshot.strokes.some((stroke) => stroke.id === id)
+  ) {
+    fail(`${at}: id "${id}" already exists; use op "patch" to change it.`);
   }
   const origin = originOf(state, spec.in, at);
   const onSlide =
@@ -804,68 +857,178 @@ function addElement(state: EditState, spec: Record<string, unknown>, at: string)
   }
 }
 
-function updateElement(state: EditState, spec: Record<string, unknown>, at: string) {
-  if (typeof spec.id !== "string") fail(`${at}: update needs the id of an element.`);
-  const ink = storedInk(state, spec.id);
+function updateElement(state: EditState, rawSpec: Record<string, unknown>, at: string) {
+  if (typeof rawSpec.id !== "string") fail(`${at}: update needs the id of an element.`);
+  const id = rawSpec.id;
+  const ink = storedInk(state, id);
   if (ink) {
-    updateInk(state, spec, ink, at);
+    updateInk(state, rawSpec, ink, at);
     return;
   }
-  const shape = stored(state, spec.id);
-  const current = scene(state).byId.get(spec.id);
-  if (!current) fail(`${at}: "${spec.id}" cannot be read.`);
-  const type = agentType(current);
-  if (spec.type !== undefined && spec.type !== type) {
-    const geo = new Set<string>([...GEO_KINDS, "circle"]);
-    if (!(geo.has(type) && geo.has(spec.type as string) && spec.type !== "path")) {
-      fail(
-        `${at}: a ${type} cannot become a ${String(spec.type)}; delete it and add a new one.`,
-      );
-    }
-    shape.data.kind = spec.type === "circle" ? "ellipse" : spec.type;
-  }
-  checkFields(spec, (spec.type as string | undefined) ?? type, at);
-  const origin = updateOrigin(state, spec.id, spec, at);
-  if (typeof spec.in === "string") state.placed.set(spec.id, spec.in);
-  if (shape.type === "line") {
-    lineData(state, spec, origin, at, shape.data);
-  } else {
-    if (typeof spec.x === "number") shape.frame.x = origin.x + spec.x;
-    if (typeof spec.y === "number") shape.frame.y = origin.y + spec.y;
-    if ("in" in spec && typeof spec.x !== "number")
-      fail(`${at}: moving into a frame needs x and y within it.`);
-    if (typeof spec.w === "number") shape.frame.width = spec.w;
-    if (typeof spec.h === "number") shape.frame.height = spec.h;
-    if (typeof spec.rotation === "number") shape.frame.rotation = spec.rotation;
-    if (typeof spec.fill === "string") shape.style.color = spec.fill;
-    if (shape.type === "section") {
-      if ("title" in spec) {
-        shape.data.text = spec.title;
-        const title = state.snapshot.shapes.find(
-          (candidate) => candidate.id === `${spec.id}-title`,
+  const shape = stored(state, id);
+  const current = scene(state).byId.get(id);
+  if (!current) fail(`${at}: "${id}" cannot be read.`);
+
+  const entry: Record<string, unknown> = { ...rawSpec };
+  delete entry.id;
+  delete entry.op;
+  if (entry.kind === "shape" || entry.kind === "stroke") delete entry.kind;
+  delete entry.group;
+  const rawFrame = entry.frame;
+  const rawStyle = entry.style;
+  const rawData = entry.data;
+  delete entry.frame;
+  delete entry.style;
+  delete entry.data;
+  const rawZ = entry.z;
+  const rawLocked = entry.locked;
+  delete entry.z;
+  delete entry.locked;
+
+  const currentType = agentType(current);
+  const requestedType =
+    typeof entry.type === "string" && entry.type !== currentType ? entry.type : undefined;
+  if (requestedType !== undefined) {
+    if (shape.type === "line") {
+      if (requestedType !== "arrow" && requestedType !== "line") {
+        fail(
+          `${at}: a ${currentType} cannot become a ${requestedType}; delete it and add a new one.`,
         );
-        if (shape.data.slide === true && title) {
-          title.data.text = `**${String(spec.title)}**`;
-          fitHeight(state, title, {});
+      }
+      if (entry.startHead === undefined && entry.endHead === undefined) {
+        const style = lineStyle(shape.data);
+        if (requestedType === "arrow" && style.end === "none") entry.endHead = "arrow";
+        if (requestedType === "line") {
+          entry.startHead = "none";
+          entry.endHead = "none";
         }
       }
-      if ("clip" in spec) shape.data.clip = spec.clip === true;
-      if (typeof spec.background === "string") shape.data.background = spec.background;
+    } else {
+      const geo = new Set<string>([...GEO_KINDS, "circle", "text"]);
+      const isGeoShape = shape.type === "geo" || shape.type === "text";
+      if (!(isGeoShape && geo.has(currentType) && geo.has(requestedType))) {
+        fail(
+          `${at}: a ${currentType} cannot become a ${requestedType}; delete it and add a new one.`,
+        );
+      }
+    }
+  }
+  const fieldType =
+    typeof entry.type === "string" ? entry.type : currentType;
+  checkFields({ id, ...entry }, fieldType, at);
+  const origin = updateOrigin(state, id, entry, at);
+  if (entry.in === null) state.placed.delete(id);
+  else if (typeof entry.in === "string") state.placed.set(id, entry.in);
+
+  if (shape.type === "line") {
+    lineData(state, entry, origin, at, shape.data);
+    if (rawData && typeof rawData === "object" && !Array.isArray(rawData)) {
+      shape.data = mergeFields(shape.data, rawData as Record<string, unknown>, at, "data");
+    }
+    if (rawStyle && typeof rawStyle === "object" && !Array.isArray(rawStyle)) {
+      shape.style = mergeFields(
+        shape.style,
+        rawStyle as Record<string, unknown>,
+        at,
+        "style",
+      ) as StoredShape["style"];
+    }
+  } else {
+    const oldX = shape.frame.x;
+    const oldY = shape.frame.y;
+    const baseX = typeof entry.x === "number" ? origin.x + entry.x : oldX;
+    const baseY = typeof entry.y === "number" ? origin.y + entry.y : oldY;
+    const wasText = currentType === "text";
+    if (entry.type === "text" && !wasText) {
+      shape.data.kind = "rect";
+      shape.style.color = "transparent";
+      if (!("strokeWidth" in entry)) shape.data.strokeWidth = 0;
+      if (!("padding" in entry)) shape.data.padding = 0;
+      if (!("align" in entry)) shape.data.align = "start";
+      if (!("valign" in entry)) shape.data.valign = "top";
+    } else if (
+      typeof requestedType === "string" &&
+      (shape.type === "geo" || shape.type === "text")
+    ) {
+      shape.data.kind = requestedType === "circle" ? "ellipse" : requestedType;
+    }
+    if (typeof entry.x === "number") shape.frame.x = origin.x + entry.x;
+    if (typeof entry.y === "number") shape.frame.y = origin.y + entry.y;
+    if ("in" in entry && typeof entry.x !== "number" && typeof entry.y !== "number")
+      fail(`${at}: moving into a frame needs x and y within it.`);
+    if (typeof entry.w === "number") shape.frame.width = entry.w;
+    if (typeof entry.h === "number") shape.frame.height = entry.h;
+    if (typeof entry.rotation === "number") shape.frame.rotation = entry.rotation;
+    if (typeof entry.fill === "string") shape.style.color = entry.fill;
+
+    if (shape.type === "section") {
+      if ("title" in entry) {
+        shape.data.text = entry.title;
+        const title = state.snapshot.shapes.find(
+          (candidate) => candidate.id === `${id}-title`,
+        );
+        if (shape.data.slide === true && title) {
+          title.data.text = `**${String(entry.title)}**`;
+          fitHeight(state, title, {});
+          title.updatedAt = state.now;
+          state.touched.add(title.id);
+        }
+      }
+      if ("clip" in entry) shape.data.clip = entry.clip === true;
+      if (typeof entry.background === "string") shape.data.background = entry.background;
     } else if (shape.type === "geo") {
-      geoData(spec, shape.data);
-      if (type === "text") {
-        if ("w" in spec) delete shape.data.autoWidth;
+      const isPath =
+        entry.type === "path" ||
+        shape.data.kind === "path" ||
+        (Array.isArray(entry.points) && geoStyle(shape.data).kind === "path");
+      if (isPath && Array.isArray(entry.points)) {
+        const points = entry.points;
+        if (
+          points.length < 2 ||
+          !points.every(
+            (point) =>
+              Array.isArray(point) &&
+              point.length === 2 &&
+              point.every((value) => typeof value === "number"),
+          )
+        ) {
+          fail(`${at}: a path needs points, [[x, y], …] relative to its x, y.`);
+        }
+        const xs = (points as number[][]).map((point) => point[0]);
+        const ys = (points as number[][]).map((point) => point[1]);
+        const x0 = Math.min(...xs);
+        const y0 = Math.min(...ys);
+        const width = Math.max(1, Math.max(...xs) - x0);
+        const height = Math.max(1, Math.max(...ys) - y0);
+        shape.frame.x = baseX + x0;
+        shape.frame.y = baseY + y0;
+        shape.frame.width = width;
+        shape.frame.height = height;
+        shape.data.points = (points as number[][]).map(([x, y]) => ({
+          x: (x - x0) / width,
+          y: (y - y0) / height,
+        }));
+      }
+      geoData(entry, shape.data);
+      if (isPath && "closed" in entry) shape.data.closed = entry.closed !== false;
+      if (isPath) delete shape.data.autoWidth;
+      const style = geoStyle(shape.data);
+      const isText =
+        style.kind === "rect" &&
+        shape.style.color === "transparent" &&
+        style.strokeWidth === 0;
+      if (isText) {
+        if ("w" in entry) delete shape.data.autoWidth;
         else if (
           shape.data.autoWidth &&
-          ("text" in spec || "fontSize" in spec || "padding" in spec)
+          ("text" in entry || "fontSize" in entry || "padding" in entry)
         )
           fitWidth(state, shape);
-        fitHeight(state, shape, spec);
+        if (!("h" in entry)) fitHeight(state, shape, entry);
       } else if (
-        !("h" in spec) &&
-        ["text", "fontSize", "padding", "type", "w"].some((key) => key in spec)
+        !("h" in entry) &&
+        ["text", "fontSize", "padding", "type", "w"].some((key) => key in entry)
       ) {
-        const style = geoStyle(shape.data);
         if (style.kind !== "path" && String(shape.data.text ?? "").trim()) {
           const fitted = sizeForText(
             {
@@ -881,15 +1044,45 @@ function updateElement(state: EditState, spec: Record<string, unknown>, at: stri
         }
       }
     } else if (shape.type === "text") {
-      if ("text" in spec) shape.data.text = spec.text;
-      if (typeof spec.fontSize === "number") shape.data.fontScale = spec.fontSize / 15;
-    } else if ("text" in spec) {
-      shape.data.text = spec.text;
+      if ("text" in entry) shape.data.text = entry.text;
+      if (typeof entry.fontSize === "number") shape.data.fontScale = entry.fontSize / 15;
+    } else if ("text" in entry) {
+      shape.data.text = entry.text;
     }
-    if (shape.type === "image" && typeof spec.src === "string") shape.data.src = spec.src;
+    if (shape.type === "image") {
+      if (typeof entry.src === "string") shape.data.src = entry.src;
+      if (typeof entry.alt === "string") shape.data.alt = entry.alt;
+    }
+    if (rawFrame && typeof rawFrame === "object" && !Array.isArray(rawFrame)) {
+      shape.frame = mergeFields(
+        shape.frame,
+        rawFrame as Record<string, unknown>,
+        at,
+        "frame",
+      ) as StoredShape["frame"];
+    }
+    if (rawStyle && typeof rawStyle === "object" && !Array.isArray(rawStyle)) {
+      shape.style = mergeFields(
+        shape.style,
+        rawStyle as Record<string, unknown>,
+        at,
+        "style",
+      ) as StoredShape["style"];
+    }
+    if (rawData && typeof rawData === "object" && !Array.isArray(rawData)) {
+      shape.data = mergeFields(shape.data, rawData as Record<string, unknown>, at, "data");
+    }
+  }
+  if (rawZ !== undefined) {
+    if (typeof rawZ !== "number") fail(`${at}: z must be a number.`);
+    shape.z = rawZ;
+  }
+  if (rawLocked !== undefined) {
+    if (typeof rawLocked !== "boolean") fail(`${at}: locked must be true or false.`);
+    shape.locked = rawLocked;
   }
   shape.updatedAt = state.now;
-  state.touched.add(spec.id);
+  state.touched.add(id);
 }
 
 const COLOR_FIELDS = new Set(["color", "fill", "stroke", "textColor", "background"]);
@@ -929,139 +1122,96 @@ function patchElements(state: EditState, spec: Record<string, unknown>, at: stri
       ? [spec.id]
       : [];
   if (ids.length === 0) fail(`${at}: patch needs id or ids.`);
-  const props = spec.props;
-  if (!props || typeof props !== "object" || Array.isArray(props))
-    fail(`${at}: patch needs props, an object of element fields.`);
-  const { byId } = scene(state);
-  const colors = ["stroke", "fill", "color", "textColor"];
-  const widths = ["strokeWidth", "width"];
-  const propsRecord = props as Record<string, unknown>;
-  const styled =
-    propsRecord.style && typeof propsRecord.style === "object"
-      ? (propsRecord.style as Record<string, unknown>)
-      : undefined;
-  const hasInkColor =
-    "stroke" in propsRecord ||
-    "color" in propsRecord ||
-    (styled ? "color" in styled : false);
-  const hasInkWidth = "strokeWidth" in propsRecord || "width" in propsRecord;
-  for (const rawId of ids) {
-    const id = String(rawId);
-    const shape = state.snapshot.shapes.find((candidate) => candidate.id === id);
-    const stroke = shape ? undefined : storedInk(state, id);
-    const target = shape ?? stroke;
-    if (!target) fail(`No element "${id}". Read the canvas for the current ids.`);
-    const described = shape ? byId.get(id) : undefined;
-    const type = described ? agentType(described) : undefined;
-    const allowed = type ? new Set(FIELDS[type] ?? []) : new Set<string>();
-    const apply = (area: string, key: string, value: unknown) => {
-      if (["color", "fill", "stroke", "textColor", "background"].includes(key)) {
-        if (typeof value !== "string") fail(`${at}: ${key} must be a colour string.`);
-        try {
-          parseColor(value);
-        } catch {
-          fail(`${at}: ${key} "${value}" is not a colour; use #rrggbb or rgba().`);
-        }
-      }
-      const current = target[area];
-      const base =
-        current && typeof current === "object" && !Array.isArray(current)
-          ? (current as Record<string, unknown>)
-          : {};
-      target[area] =
-        value && typeof value === "object" && !Array.isArray(value)
-          ? mergeFields(base, value as Record<string, unknown>, at, `${area}.${key}`)
-          : { ...base, [key]: value };
-    };
-    for (const [key, value] of Object.entries(props as Record<string, unknown>)) {
-      if (key === "id" || key === "type") continue;
-      if (shape && ["frame", "style", "data"].includes(key)) {
-        target[key] =
-          value && typeof value === "object" && !Array.isArray(value)
-            ? mergeFields(target[key], value as Record<string, unknown>, at, key)
-            : value;
-        continue;
-      }
-      if (stroke && ["style", "points", "rotation", "kind"].includes(key)) {
-        target[key] =
-          key === "style" && value && typeof value === "object" && !Array.isArray(value)
-            ? mergeFields(target.style, value as Record<string, unknown>, at, key)
-            : value;
-        continue;
-      }
-      if (shape && key === "fill") {
-        apply("style", "color", value);
-        continue;
-      }
-      if (shape && ["x", "y", "w", "h", "rotation"].includes(key)) {
-        apply("frame", key === "w" ? "width" : key === "h" ? "height" : key, value);
-        continue;
-      }
-      if (shape && allowed.has(key)) {
-        apply("data", key, value);
-        continue;
-      }
-      if (stroke && colors.includes(key)) {
-        if (hasInkColor && (key === "fill" || key === "textColor")) continue;
-        apply("style", "color", value);
-        continue;
-      }
-      if (stroke && widths.includes(key)) {
-        if (hasInkWidth && key === "width") continue;
-        apply("style", "width", value);
-        continue;
-      }
-      if (stroke && key === "opacity") {
-        apply("style", "opacity", value);
-        continue;
-      }
-      if (shape && (key === "z" || key === "locked")) {
-        target[key] = value;
-        continue;
-      }
-      fail(`${at}: "${key}" is not a field of this ${stroke ? "ink drawing" : type}.`);
+  if (ids.some((id) => typeof id !== "string"))
+    fail(`${at}: ids must be a list of element ids.`);
+  const fields: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(spec)) {
+    if (key === "op" || key === "id" || key === "ids" || key === "props") continue;
+    fields[key] = value;
+  }
+  if (spec.props !== undefined) {
+    if (!spec.props || typeof spec.props !== "object" || Array.isArray(spec.props))
+      fail(`${at}: props must be an object of element fields.`);
+    Object.assign(fields, spec.props as Record<string, unknown>);
+  }
+  if (Object.keys(fields).length === 0)
+    fail(`${at}: patch needs at least one field to change.`);
+  for (const rawId of ids as string[]) {
+    const id = rawId;
+    const ink = storedInk(state, id);
+    if (ink) {
+      updateInk(state, { ...fields, id }, ink, `${at} (${id})`);
+      continue;
     }
-    target.updatedAt = state.now;
-    state.touched.add(id);
+    const exists = state.snapshot.shapes.some((shape) => shape.id === id);
+    if (!exists) {
+      const group = state.snapshot.shapes.some((shape) => shape.data.group === id);
+      if (group)
+        fail(
+          `${at}: "${id}" is a group (diagram/chart); patch its element ids or replace it with the same operation and id.`,
+        );
+      fail(`${at}: No element "${id}". Read the canvas for the current ids.`);
+    }
+    updateElement(state, { ...fields, id }, `${at} (${id})`);
   }
 }
 
 function addInk(state: EditState, spec: Record<string, unknown>, at: string) {
-  const raw = Array.isArray(spec.points) ? spec.points : [];
-  const points = raw.flatMap((point) => {
-    if (Array.isArray(point)) {
-      const [x, y, width] = point;
-      return typeof x === "number" && typeof y === "number"
-        ? [{ x, y, ...(typeof width === "number" ? { width } : {}) }]
-        : [];
-    }
-    if (point && typeof point === "object") {
-      const { x, y, width } = point as Record<string, unknown>;
-      return typeof x === "number" && typeof y === "number"
-        ? [{ x, y, ...(typeof width === "number" ? { width } : {}) }]
-        : [];
-    }
-    return [];
-  });
-  if (points.length === 0) fail(`${at}: ink needs points.`);
+  const points = parseInkPoints(spec.points, at);
   const id = spec.id === undefined ? freshId(state, "ink") : spec.id;
   if (typeof id !== "string" || !id) fail(`${at}: id must be a non-empty string.`);
+  if (id.startsWith("stroke-")) fail(`${at}: id must not start with "stroke-".`);
   if (
     state.snapshot.shapes.some((shape) => shape.id === id) ||
     state.snapshot.strokes.some((stroke) => stroke.id === id)
   )
     fail(`${at}: id "${id}" already exists.`);
-  const style =
-    spec.style && typeof spec.style === "object" && !Array.isArray(spec.style)
-      ? (spec.style as Record<string, unknown>)
-      : {};
-  state.snapshot.strokes.push({
+  const style: Record<string, unknown> = {
+    ...FREEHAND_STYLE,
+  };
+  if (spec.style && typeof spec.style === "object" && !Array.isArray(spec.style)) {
+    for (const [key, value] of Object.entries(spec.style as Record<string, unknown>)) {
+      setInkStyle(style, key, value, at);
+    }
+  }
+  for (const key of ["stroke", "fill", "color", "strokeWidth", "width", "opacity"]) {
+    if (key in spec) setInkStyle(style, key, spec[key], at);
+  }
+  for (const key of Object.keys(spec)) {
+    if (
+      ![
+        "op",
+        "id",
+        "type",
+        "kind",
+        "in",
+        "points",
+        "style",
+        "stroke",
+        "fill",
+        "color",
+        "strokeWidth",
+        "width",
+        "opacity",
+        "rotation",
+        "locked",
+      ].includes(key)
+    ) {
+      fail(`${at}: ink has no field "${key}".`);
+    }
+  }
+  const stroke: Record<string, unknown> = {
     id,
     points,
-    style: { ...FREEHAND_STYLE, ...style },
+    style,
     updatedAt: state.now,
     z: state.now,
-  });
+  };
+  if ("rotation" in spec) {
+    if (typeof spec.rotation !== "number") fail(`${at}: rotation must be a number.`);
+    stroke.rotation = spec.rotation;
+  }
+  state.snapshot.strokes.push(stroke);
   state.created.push(id);
   state.touched.add(id);
 }
@@ -1084,12 +1234,20 @@ function deleteElements(state: EditState, ids: unknown, at: string) {
   for (const shape of state.snapshot.shapes) {
     if (shape.type !== "line" || gone.has(shape.id)) continue;
     const resolved = resolveLine(shape.data, (id) => byId.get(id), 0.5);
+    let detached = false;
     for (const [key, at] of [
       ["start", resolved.points[0]],
       ["end", resolved.points[resolved.points.length - 1]],
     ] as const) {
       const end = lineEnd(shape.data[key]);
-      if (end.shape && gone.has(end.shape)) shape.data[key] = { x: at.x, y: at.y };
+      if (end.shape && gone.has(end.shape)) {
+        shape.data[key] = { x: at.x, y: at.y };
+        detached = true;
+      }
+    }
+    if (detached) {
+      shape.updatedAt = state.now;
+      state.touched.add(shape.id);
     }
   }
   state.snapshot.shapes = state.snapshot.shapes.filter((shape) => !gone.has(shape.id));
@@ -1180,6 +1338,7 @@ interface CanvasEditResult {
   warnings: string[];
   placed?: Record<string, { x: number; y: number; w: number; h: number }>;
   frames: Record<string, { x: number; y: number; w: number; h: number }>;
+  bounds?: { x: number; y: number; w: number; h: number };
 }
 
 export function applyCanvasOperations(
@@ -1210,14 +1369,10 @@ export function applyCanvasOperations(
     const op = generated ? given.type : written;
     const { type: _type, ...rest } = given;
     const spec = generated ? rest : given;
-    if (op === "add" && spec.kind === "stroke") addInk(state, spec, at);
+    if (op === "add" && (spec.type === "ink" || spec.kind === "stroke"))
+      addInk(state, spec, at);
     else if (op === "add") addElement(state, spec, at);
-    else if (op === "patch") patchElements(state, spec, at);
-    else if (op === "update" && Array.isArray(spec.ids)) {
-      const { ids, ...fields } = spec;
-      for (const id of ids)
-        updateElement(state, { ...fields, id }, `${at} (${String(id)})`);
-    } else if (op === "update") updateElement(state, spec, at);
+    else if (op === "patch" || op === "update") patchElements(state, spec, at);
     else if (op === "align") alignElements(state, spec, at);
     else if (op === "distribute") distributeElements(state, spec, at);
     else if (op === "delete") deleteElements(state, spec.ids, at);
@@ -1363,8 +1518,10 @@ function checkLayout(state: EditState) {
       inkBounds(state, shape, shapeBounds(shape, lookup)),
     ]),
   );
+  const touchedRects: Rect[] = [];
   for (const shape of touched) {
     const bounds = shapeBounds(shape, lookup);
+    touchedRects.push(ink.get(shape.id) ?? bounds);
     const parent = byId.get(parents.get(shape.id) ?? "");
     if (parent) frames[parent.id] = roundRect(parent.frame);
     if (shape.type === "section") frames[shape.id] = roundRect(shape.frame);
@@ -1457,6 +1614,11 @@ function checkLayout(state: EditState) {
       )
         continue;
       if (parents.get(other.id) !== parents.get(shape.id)) continue;
+      if (
+        typeof shape.data.group === "string" &&
+        shape.data.group === other.data.group
+      )
+        continue;
       if (state.touched.has(other.id) && other.id < shape.id) continue;
       const theirs = ink.get(other.id) ?? shapeBounds(other, lookup);
       const hit = overlap(mine, theirs);
@@ -1471,7 +1633,11 @@ function checkLayout(state: EditState) {
       );
     }
   }
-  return { warnings, frames };
+  return {
+    warnings,
+    frames,
+    ...(touchedRects.length > 0 ? { bounds: roundRect(union(touchedRects)) } : {}),
+  };
 }
 
 export { CanvasEditError };

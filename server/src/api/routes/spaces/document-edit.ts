@@ -54,6 +54,12 @@ export const POST: ApiRouteHandler = (context) =>
       throw forbiddenResponse("Cannot edit readonly document");
     }
 
+    if (existingDoc.type === "canvas" && auth.type === "job") {
+      throw badRequestResponse(
+        "Canvas documents can only be edited with the edit_canvas tool.",
+      );
+    }
+
     const body = await parseJsonBody<{ operations?: unknown }>(context.req.raw);
 
     let result: Awaited<ReturnType<typeof transformDocumentContent>>;

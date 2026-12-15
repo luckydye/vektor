@@ -1,6 +1,6 @@
 import { getOpenCodeSessionHeaders } from "./openaiCompatible.ts";
 import type { ChatMessage } from "./types.ts";
-import { type PartialToolCall, parseSSE } from "./utils.ts";
+import { type PartialToolCall, parseSSE, type ToolCallDelta } from "./utils.ts";
 
 type AnthropicCompatibleProvider = {
   provider: "anthropic" | "opencode-zen" | "opencode-go";
@@ -215,6 +215,7 @@ export async function callAnthropic(options: {
   tools: unknown[];
   signal?: AbortSignal;
   onText?: (text: string) => void | Promise<void>;
+  onToolCallDelta?: (delta: ToolCallDelta) => void | Promise<void>;
 }): Promise<{ message: ChatMessage; finishReason: string }> {
   const { system, messages: anthropicMessages } = toAnthropicMessages(options.messages);
   const anthropicTools = (
@@ -268,6 +269,11 @@ export async function callAnthropic(options: {
       ).content_block;
       if (block?.type === "tool_use") {
         toolCalls.push({ id: block.id ?? "", name: block.name ?? "", arguments: "" });
+        await options.onToolCallDelta?.({
+          index: toolCalls.length - 1,
+          id: block.id ?? "",
+          name: block.name ?? "",
+        });
       }
     } else if (type === "content_block_delta") {
       const delta = (
@@ -282,6 +288,10 @@ export async function callAnthropic(options: {
         toolCalls.length > 0
       ) {
         toolCalls[toolCalls.length - 1]!.arguments += delta.partial_json;
+        await options.onToolCallDelta?.({
+          index: toolCalls.length - 1,
+          argumentsDelta: delta.partial_json,
+        });
       }
     } else if (type === "message_delta") {
       const stopReason = (chunk as { delta?: { stop_reason?: string } }).delta

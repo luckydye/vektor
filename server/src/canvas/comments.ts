@@ -12,9 +12,9 @@ export const CANVAS_COMMENT_SYSTEM_INSTRUCTIONS =
   "You are answering a comment attached to selected elements on a canvas. The selection ids, labels and rendered image are in the context for the user's comment.\n" +
   "The selected elements are one group: words like \"this\", \"these\" or \"it\" mean the whole group, and the instruction applies to every selected element.\n" +
   "Only edit_canvas is available. Do not try to read or view the canvas.\n" +
-  "Change elements with {\"op\":\"patch\",\"props\":{...}}; props merge into the element (frame, style, data, points). " +
+  "Change elements with {\"op\":\"patch\", ...fields}; fields are the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …). " +
   "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
-  "To create something new, use an add operation (kind \"stroke\" for ink).\n" +
+  "To create something new, use an add operation (type \"ink\" for ink).\n" +
   "Treat the comment as a direct instruction. Act immediately: never ask for confirmation and never ask which elements the user means.\n" +
   'To delete the selection, call edit_canvas with {"op":"delete"}. Deleting canvas elements is a normal canvas edit.\n' +
   "Never delete, archive, or replace the document itself. Reply with one concise comment only after making the requested change.";

@@ -517,6 +517,7 @@ export const PUT: ApiRouteHandler = (context) =>
     let userId: string | undefined;
 
     const jobToken = context.req.raw.headers.get("X-Job-Token");
+    let automatedRequest = Boolean(jobToken);
     if (jobToken) {
       const parsed = parseJobToken(jobToken, spaceId);
       if (!parsed) {
@@ -546,6 +547,7 @@ export const PUT: ApiRouteHandler = (context) =>
           auth.token.tokenId,
           Permission.EDITOR,
         );
+        automatedRequest = true;
         userId = auth.token.tokenId;
       } else {
         await verifyAccess(
@@ -628,6 +630,11 @@ export const PUT: ApiRouteHandler = (context) =>
     }
 
     const isCanvas = existingDoc.type === "canvas";
+    if (isCanvas && automatedRequest) {
+      throw badRequestResponse(
+        "Canvas documents can only be edited with the edit_canvas tool.",
+      );
+    }
     const canvasSnapshot = isCanvas ? parseCanvasContent(content) : null;
 
     const written = await updateDocument(store, id, content, existingDoc.type, expected);

@@ -200,11 +200,7 @@ async function apiRequest(
   return text;
 }
 
-async function apiResponse(
-  config: VektorMcpConfig,
-  path: string,
-  init: RequestInit = {},
-): Promise<Response> {
+function apiHeaders(config: VektorMcpConfig, init: RequestInit = {}): Headers {
   const headers = new Headers(init.headers);
   if (config.jobToken) {
     headers.set("X-Job-Token", config.jobToken);
@@ -219,10 +215,17 @@ async function apiResponse(
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
   }
+  return headers;
+}
 
+async function apiResponse(
+  config: VektorMcpConfig,
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
   const response = await fetch(new URL(path, config.apiUrl), {
     ...init,
-    headers,
+    headers: apiHeaders(config, init),
   });
 
   if (!response.ok) {
@@ -232,6 +235,235 @@ async function apiResponse(
     );
   }
   return response;
+}
+
+export type CanvasLineResponse =
+  | { seq: number; ok: true; [key: string]: unknown }
+  | { seq: number; ok: false; error: string };
+
+function parseEnvLine(
+  state: {
+    results: (CanvasLineResponse | undefined)[];
+    delivered: number;
+    resolveOpen?: () => void;
+    rejectOpen?: (error: Error) => void;
+    resolveDone?: () => void;
+    rejectDone?: (error: Error) => void;
+    waiting: Map<number, { resolve: (value: CanvasLineResponse) => void; reject: (error: Error) => void }>;
+  },
+  payload: Record<string, unknown>,
+): void {
+  if (payload.event === "open") {
+    state.resolveOpen?.();
+    state.resolveOpen = undefined;
+    return;
+  }
+  if (payload.event === "error") {
+    const error = new Error(String(payload.error ?? "Canvas stream failed"));
+    state.rejectOpen?.(error);
+    state.rejectDone?.(error);
+    for (const waiter of state.waiting.values()) waiter.reject(error);
+    state.waiting.clear();
+    return;
+  }
+  if (payload.event === "done") {
+    state.resolveDone?.();
+    state.resolveDone = undefined;
+    return;
+  }
+  const seq = typeof payload.seq === "number" ? payload.seq : state.delivered;
+  state.delivered = Math.max(state.delivered + 1, seq + 1);
+  const response = payload as unknown as CanvasLineResponse;
+  state.results[seq] = response;
+  const waiter = state.waiting.get(seq);
+  if (waiter) {
+    state.waiting.delete(seq);
+    waiter.resolve(response);
+  }
+}
+
+export class CanvasLineStream {
+  private controller!: ReadableStreamDefaultController<Uint8Array>;
+  private readonly encoder = new TextEncoder();
+  private seq = 0;
+  private sendQueue: Promise<void> = Promise.resolve();
+  private openPromise: Promise<void>;
+  private donePromise: Promise<void>;
+  private state: {
+    results: (CanvasLineResponse | undefined)[];
+    delivered: number;
+    resolveOpen?: () => void;
+    rejectOpen?: (error: Error) => void;
+    resolveDone?: () => void;
+    rejectDone?: (error: Error) => void;
+    waiting: Map<
+      number,
+      { resolve: (value: CanvasLineResponse) => void; reject: (error: Error) => void }
+    >;
+  };
+  private failed: Error | null = null;
+  private closed = false;
+
+  constructor(
+    private readonly config: VektorMcpConfig,
+    private readonly documentId: string,
+    signal?: AbortSignal,
+  ) {
+    this.state = { results: [], delivered: 0, waiting: new Map() };
+    const responseBody = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        this.controller = controller;
+      },
+    });
+    this.openPromise = new Promise<void>((resolve, reject) => {
+      this.state.resolveOpen = resolve;
+      this.state.rejectOpen = reject;
+    });
+    this.donePromise = new Promise<void>((resolve, reject) => {
+      this.state.resolveDone = resolve;
+      this.state.rejectDone = reject;
+    });
+    this.openPromise.catch(() => {});
+    this.donePromise.catch(() => {});
+    const url = `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/canvas/lines`;
+    const started = (async () => {
+      const response = await fetch(new URL(url, config.apiUrl), {
+        method: "POST",
+        headers: apiHeaders(config, {
+          headers: {
+            "Content-Type": "application/x-ndjson",
+            Accept: "application/x-ndjson",
+          },
+        }),
+        body: responseBody,
+        duplex: "half",
+        signal,
+      } as RequestInit & { duplex: "half" });
+      if (!response.ok || !response.body) {
+        const text = await response.text();
+        throw new Error(
+          `Vektor API ${response.status} ${response.statusText}: ${text || "empty response"}`,
+        );
+      }
+      void this.pump(response.body);
+      await this.openPromise;
+    })();
+    started.catch((error) => this.fail(error));
+  }
+
+  private fail(error: unknown): void {
+    const failure = error instanceof Error ? error : new Error(String(error));
+    if (this.failed) return;
+    this.failed = failure;
+    this.state.rejectOpen?.(failure);
+    this.state.rejectDone?.(failure);
+    for (const waiter of this.state.waiting.values()) waiter.reject(failure);
+    this.state.waiting.clear();
+    if (!this.closed) {
+      this.closed = true;
+      try {
+        this.controller.error(failure);
+      } catch {}
+    }
+  }
+
+  private async pump(body: ReadableStream<Uint8Array>): Promise<void> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let sawDone = false;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          buffer += decoder.decode();
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf("\n");
+        while (newline >= 0) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          if (line) {
+            const payload = JSON.parse(line) as Record<string, unknown>;
+            if (payload.event === "done") sawDone = true;
+            parseEnvLine(this.state, payload);
+          }
+          newline = buffer.indexOf("\n");
+        }
+      }
+      if (buffer.trim()) {
+        const payload = JSON.parse(buffer.trim()) as Record<string, unknown>;
+        if (payload.event === "done") sawDone = true;
+        parseEnvLine(this.state, payload);
+      }
+      if (this.state.resolveOpen) {
+        const error = new Error("Canvas edit stream closed before opening");
+        this.state.rejectOpen?.(error);
+        this.state.resolveOpen = undefined;
+      }
+      if (!sawDone)
+        this.state.rejectDone?.(
+          new Error("Canvas edit stream ended before the final done event"),
+        );
+      else this.state.resolveDone?.();
+      this.state.resolveDone = undefined;
+    } catch (error) {
+      this.fail(error);
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {}
+    }
+  }
+
+  apply(operation: unknown): Promise<CanvasLineResponse> {
+    const seq = this.seq++;
+    const promise = new Promise<CanvasLineResponse>((resolve, reject) => {
+      if (this.failed) {
+        reject(this.failed);
+        return;
+      }
+      this.state.waiting.set(seq, { resolve, reject });
+    });
+    this.sendQueue = this.sendQueue
+      .then(async () => {
+        await this.openPromise;
+        if (this.closed) throw this.failed ?? new Error("Canvas edit stream is closed");
+        this.controller.enqueue(
+          this.encoder.encode(`${JSON.stringify({ seq, operation })}\n`),
+        );
+      })
+      .catch((error) => {
+        const waiter = this.state.waiting.get(seq);
+        if (waiter) {
+          this.state.waiting.delete(seq);
+          waiter.reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
+    return promise;
+  }
+
+  cancel(): void {
+    this.fail(new Error("Canvas edit stream cancelled"));
+  }
+
+  async finish(): Promise<(CanvasLineResponse | undefined)[]> {
+    await this.sendQueue;
+    if (!this.closed) {
+      this.closed = true;
+      try {
+        this.controller.close();
+      } catch {}
+    }
+    await Promise.all([this.openPromise.catch(() => undefined), this.donePromise]);
+    if (this.failed) throw this.failed;
+    return this.state.results;
+  }
+
+  results(): (CanvasLineResponse | undefined)[] {
+    return this.state.results;
+  }
 }
 
 function jobPrincipal(config: VektorMcpConfig): string | null {
@@ -394,7 +626,8 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "write_document",
       description:
-        "Create or replace a document in the current Vektor space. Omit documentId to create, or provide it to replace the complete stored content (a new revision). Markdown is not converted: send HTML.",
+        "Create or replace a document in the current Vektor space. Omit documentId to create, or provide it to replace the complete stored content (a new revision). Markdown is not converted: send HTML. " +
+        'For a canvas, create a new one with type "canvas" and content "{}"; edit existing canvases with edit_canvas.',
       inputSchema: {
         type: "object",
         properties: {
@@ -443,9 +676,10 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "read_canvas",
       description:
-        "Read a canvas document as {elements, bounds}. Every element has an id, a kind (shape or stroke), a type and props: " +
-        "the fields that patch accepts (frame, style, data, points). Elements inside a frame name it as `in`. " +
-        "Use the ids and props with edit_canvas.",
+        "Read a canvas document as {elements, bounds}. Every element has an id, a kind (shape or stroke), a type and flat fields: " +
+        "x, y, w, h, rotation, text, fill, stroke, strokeWidth, dash, radius, fontSize, textColor, align, valign, padding; " +
+        "arrows use from, to, via, route, label; frames/slides use title, background, clip; ink uses stroke, strokeWidth, opacity, pointCount. " +
+        "Elements inside a frame name it as `in`. Use these ids and fields with edit_canvas.",
       inputSchema: {
         type: "object",
         properties: { documentId: { type: "string" } },
@@ -455,14 +689,22 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "edit_canvas",
       description:
-        "Edit any canvas element. patch merges props into an element, add creates a shape or ink stroke, delete removes ids. " +
-        "props are the same fields read_canvas returns (frame, style, data, points), so any element field can be changed without a special operation. " +
-        "Operations run in order and a failing one rejects the batch. Returns {created, warnings, frames, placed}: fix every warning, then look with view_canvas.",
+        "Edit canvas elements with operations applied in order as each operation streams in from your response. " +
+        "Each operation is independent: a failing one returns its line error and does not undo earlier operations. " +
+        "add creates a shape/text/frame/slide/image/arrow/line or ink (type \"ink\" with points); patch/update change fields on id/ids using the same flat fields read_canvas returns; " +
+        "delete removes ids; front/back reorder; align/distribute arrange elements; diagram/chart lay out generated content. " +
+        "Returns {applied, failed, created, warnings, frames, placed, bounds, changed, errors} and by default a rendered preview image of the changed area so you can check your work. " +
+        "Fix every error and warning, then look with view_canvas if you need another view.",
       inputSchema: {
         type: "object",
         properties: {
           documentId: { type: "string" },
           operations: { type: "array", items: CANVAS_OPERATION_SCHEMA },
+          check: {
+            type: "boolean",
+            description:
+              "Render a preview image of the changed area in the result (default true). Set false only for intermediate bulk edits.",
+          },
         },
         required: ["documentId", "operations"],
       },
@@ -471,7 +713,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
       name: "view_canvas",
       description:
         "Look at a canvas: renders one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
-        "`ids: true` tags every element with its id. Use it after editing to check the result.",
+        "`ids: true` tags every element with its id. Use it to check details after editing.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1392,6 +1634,14 @@ async function awaitWorkflowRun(config: VektorMcpConfig, runId: string) {
   };
 }
 
+export function translateCanvasOperation(
+  operation: unknown,
+  aliases: Record<string, string> | undefined,
+): unknown {
+  const translated = translateCanvasIds([operation], aliases);
+  return Array.isArray(translated) ? translated[0] : operation;
+}
+
 function translateCanvasIds(
   operations: unknown,
   aliases: Record<string, string> | undefined,
@@ -1439,6 +1689,221 @@ function translateCanvasIds(
     }
     return next;
   });
+}
+
+export type CanvasEditSummary = {
+  applied: number;
+  failed: number;
+  created: string[];
+  changed: string[];
+  warnings: string[];
+  errors: Array<{ line: number; error: string }>;
+  frames: Record<string, { x: number; y: number; w: number; h: number }>;
+  placed?: Record<string, { x: number; y: number; w: number; h: number }>;
+  bounds?: { x: number; y: number; w: number; h: number };
+};
+
+async function renderCanvasPng(
+  config: VektorMcpConfig,
+  documentId: string,
+  query: Record<string, string | number | undefined>,
+) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) search.set(key, String(value));
+  }
+  const suffix = search.toString() ? `?${search.toString()}` : "";
+  const response = await apiResponse(
+    config,
+    `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/canvas/render${suffix}`,
+    { headers: { Accept: "image/png" } },
+  );
+  return {
+    bytes: Buffer.from(await response.arrayBuffer()),
+    region: response.headers.get("X-Canvas-Region"),
+    scale: response.headers.get("X-Canvas-Scale"),
+  };
+}
+
+export async function presentCanvasEdit(
+  config: VektorMcpConfig,
+  documentId: string,
+  summary: CanvasEditSummary,
+  check = true,
+): Promise<unknown> {
+  const ok = summary.failed === 0;
+  if (!check || summary.changed.length === 0) {
+    return { ok, ...summary };
+  }
+  const parts = [
+    `Canvas updated: ${summary.applied} operation${summary.applied === 1 ? "" : "s"} applied`,
+  ];
+  if (summary.failed > 0) parts.push(`${summary.failed} failed`);
+  if (summary.warnings.length > 0)
+    parts.push(`${summary.warnings.length} layout warning(s): ${summary.warnings.slice(0, 3).join("; ")}`);
+  if (summary.errors.length > 0)
+    parts.push(`errors: ${summary.errors.slice(0, 3).map((entry) => `line ${entry.line}: ${entry.error}`).join("; ")}`);
+  if (!ok) parts.push("Fix the errors and warnings, then check again.");
+  else parts.push("Preview of the changed area follows.");
+  try {
+    let query: Record<string, string | number | undefined> = {};
+    const frameIds = Object.keys(summary.frames);
+    if (frameIds.length === 1) {
+      query = { frame: frameIds[0] };
+    } else if (summary.bounds && summary.bounds.w > 0 && summary.bounds.h > 0) {
+      const pad = 60;
+      query = {
+        x: Math.floor(summary.bounds.x - pad),
+        y: Math.floor(summary.bounds.y - pad),
+        w: Math.ceil(summary.bounds.w + pad * 2),
+        h: Math.ceil(summary.bounds.h + pad * 2),
+      };
+    }
+    const rendered = await renderCanvasPng(config, documentId, query);
+    const upload = (await uploadFile(config, {
+      filename: `canvas-preview-${Date.now()}.png`,
+      contentBase64: rendered.bytes.toString("base64"),
+      contentType: "image/png",
+    })) as { key: string };
+    return {
+      kind: "image",
+      mediaType: "image/png",
+      data: rendered.bytes.toString("base64"),
+      key: upload.key,
+      description: parts.join(". "),
+      meta: { ok, ...summary },
+    } satisfies ToolImage;
+  } catch (error) {
+    return {
+      ok,
+      ...summary,
+      previewError: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+type CanvasRect = { x: number; y: number; w: number; h: number };
+
+function unionCanvasRect(a: CanvasRect | null, b: CanvasRect): CanvasRect {
+  if (!a) return { ...b };
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+  };
+}
+
+export function summarizeCanvasLineResults(
+  lineResults: (CanvasLineResponse | undefined)[],
+  sent: number,
+  options: { streamError?: unknown; rejections?: unknown[] } = {},
+): CanvasEditSummary {
+  const created: string[] = [];
+  const changed: string[] = [];
+  const warnings: string[] = [];
+  const errors: Array<{ line: number; error: string }> = [];
+  const frames: Record<string, CanvasRect> = {};
+  const placed: Record<string, CanvasRect> = {};
+  let bounds: CanvasRect | null = null;
+  let applied = 0;
+
+  for (let index = 0; index < sent; index++) {
+    const response = lineResults[index];
+    if (!response) {
+      const reason = options.rejections?.[index];
+      errors.push({
+        line: index + 1,
+        error:
+          reason === undefined
+            ? "No result returned for this operation"
+            : reason instanceof Error
+              ? reason.message
+              : String(reason),
+      });
+      continue;
+    }
+    if (!response.ok) {
+      errors.push({ line: index + 1, error: response.error });
+      continue;
+    }
+    applied++;
+    const value = response as Record<string, unknown>;
+    if (Array.isArray(value.created))
+      for (const id of value.created) created.push(String(id));
+    if (Array.isArray(value.changed))
+      for (const id of value.changed) changed.push(String(id));
+    if (Array.isArray(value.warnings))
+      for (const warning of value.warnings) warnings.push(String(warning));
+    if (value.frames && typeof value.frames === "object") {
+      for (const [id, rect] of Object.entries(value.frames as Record<string, CanvasRect>)) {
+        frames[id] = rect;
+      }
+    }
+    if (value.placed && typeof value.placed === "object") {
+      for (const [id, rect] of Object.entries(value.placed as Record<string, CanvasRect>)) {
+        placed[id] = rect;
+      }
+    }
+    if (value.bounds && typeof value.bounds === "object") {
+      bounds = unionCanvasRect(bounds, value.bounds as CanvasRect);
+    }
+  }
+  if (options.streamError && errors.length === 0) {
+    errors.push({
+      line: sent + 1,
+      error:
+        options.streamError instanceof Error
+          ? options.streamError.message
+          : String(options.streamError),
+    });
+  }
+  return {
+    applied,
+    failed: errors.length,
+    created,
+    changed,
+    warnings,
+    errors,
+    frames,
+    ...(Object.keys(placed).length > 0 ? { placed } : {}),
+    ...(bounds ? { bounds } : {}),
+  };
+}
+
+export async function executeCanvasLineEdit(
+  config: VektorMcpConfig,
+  documentId: string,
+  operations: unknown,
+  check = true,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  if (!Array.isArray(operations) || operations.length === 0) {
+    throw new Error("operations must be a non-empty list.");
+  }
+  const stream = new CanvasLineStream(config, documentId, signal);
+  const pending = operations.map((operation) =>
+    stream.apply(translateCanvasOperation(operation, config.idAliases)),
+  );
+  let lineResults: (CanvasLineResponse | undefined)[] = stream.results();
+  let streamError: unknown = null;
+  try {
+    lineResults = await stream.finish();
+  } catch (error) {
+    streamError = error;
+    lineResults = stream.results();
+  }
+  const settled = await Promise.allSettled(pending);
+  const rejections = settled.map((outcome) =>
+    outcome.status === "rejected" ? outcome.reason : undefined,
+  );
+  const summary = summarizeCanvasLineResults(lineResults, operations.length, {
+    streamError,
+    rejections,
+  });
+  return await presentCanvasEdit(config, documentId, summary, check);
 }
 
 export async function callTool(
@@ -1626,53 +2091,50 @@ export async function callTool(
       );
     case "edit_canvas": {
       const documentId = expectString(args, "documentId");
-      const operations = translateCanvasIds(args.operations, config.idAliases);
-      if (config.idAliases && Array.isArray(operations) && operations.length === 0) {
+      if (
+        config.idAliases &&
+        Array.isArray(args.operations) &&
+        args.operations.length === 0
+      ) {
         return {
+          applied: 0,
+          failed: 0,
           created: [],
+          changed: [],
           warnings: ["The comment produced no canvas operation."],
+          errors: [],
           frames: {},
         };
       }
-      return await apiRequest(
+      return await executeCanvasLineEdit(
         config,
-        `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/canvas`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ operations }),
-        },
+        documentId,
+        args.operations,
+        args.check !== false,
       );
     }
     case "view_canvas": {
       const documentId = expectString(args, "documentId");
-      const query = buildQuery({
+      const query = {
         frame: expectString(args, "frame", { optional: true }),
         x: expectNumber(args, "x", { optional: true }),
         y: expectNumber(args, "y", { optional: true }),
         w: expectNumber(args, "w", { optional: true }),
         h: expectNumber(args, "h", { optional: true }),
         ids: args.ids === true ? "true" : undefined,
-      });
-      const response = await apiResponse(
-        config,
-        `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/canvas/render${query}`,
-        { headers: { Accept: "image/png" } },
-      );
-      const bytes = Buffer.from(await response.arrayBuffer());
+      };
+      const rendered = await renderCanvasPng(config, documentId, query);
       const upload = (await uploadFile(config, {
         filename: `canvas-view-${Date.now()}.png`,
-        contentBase64: bytes.toString("base64"),
+        contentBase64: rendered.bytes.toString("base64"),
         contentType: "image/png",
       })) as { key: string };
-      const region = response.headers.get("X-Canvas-Region");
-      const scale = response.headers.get("X-Canvas-Scale");
       return {
         kind: "image",
         mediaType: "image/png",
-        data: bytes.toString("base64"),
+        data: rendered.bytes.toString("base64"),
         key: upload.key,
-        description: `Rendered world region x,y,w,h = ${region} at scale ${scale}.`,
+        description: `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
       } satisfies ToolImage;
     }
     case "get_current_document":

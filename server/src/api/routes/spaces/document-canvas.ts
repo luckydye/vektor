@@ -3,7 +3,6 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
   errorResponse,
-  forbiddenResponse,
   jsonResponse,
   notFoundResponse,
   parseJsonBody,
@@ -11,11 +10,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import {
-  applyCanvasOperations,
-  CanvasEditError,
-  describeCanvas,
-} from "#canvas/agent/format.ts";
+import { describeCanvas } from "#canvas/agent/format.ts";
 import type { StoredSnapshot } from "#canvas/agent/model.ts";
 import type { BBox } from "#canvas/document/format/records.ts";
 import { serverFonts } from "#canvas/raster/text.ts";
@@ -29,9 +24,6 @@ import {
   loadCanvas,
 } from "#db/space/canvasStore.ts";
 import { getDocument } from "#db/space/documents.ts";
-import { documentIsReadonly } from "#documents/types.ts";
-import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
-import { showAgentOnCanvas } from "#realtime/yjsRooms.ts";
 
 export async function canvasRequest(context: ApiContext, permission: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
@@ -132,35 +124,4 @@ export const POST: ApiRouteHandler = (context) =>
     });
   }, "Failed to load canvas");
 
-export const PATCH: ApiRouteHandler = (context) =>
-  withApiErrorHandling(async () => {
-    const { spaceId, id, document, snapshot, auth } = await canvasRequest(
-      context,
-      Permission.EDITOR,
-    );
-    if (documentIsReadonly(document))
-      throw forbiddenResponse("Cannot edit readonly document");
-    const body = await parseJsonBody<{ operations?: unknown }>(context.req.raw);
-    const faces = await serverFonts();
-    let edited: ReturnType<typeof applyCanvasOperations>;
-    try {
-      edited = applyCanvasOperations(await snapshot(), body.operations, faces);
-    } catch (error) {
-      if (error instanceof CanvasEditError) throw badRequestResponse(error.message);
-      throw error;
-    }
-    const changed = await writeCanvasSnapshot(
-      context.var.platform,
-      spaceId,
-      id,
-      edited.snapshot,
-      { source: auth.type === "job" ? "ai" : "user" },
-    );
-    showAgentOnCanvas(
-      context.var.platform,
-      spaceId,
-      id,
-      edited.snapshot.shapes.filter((shape) => changed.includes(shape.id)),
-    );
-    return jsonResponse({ ...edited.result, changed });
-  }, "Failed to edit canvas");
+

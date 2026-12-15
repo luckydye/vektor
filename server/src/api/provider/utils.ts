@@ -1,5 +1,12 @@
 export type PartialToolCall = { id: string; name: string; arguments: string };
 
+export type ToolCallDelta = {
+  index: number;
+  id?: string;
+  name?: string;
+  argumentsDelta?: string;
+};
+
 export async function* parseSSE(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<Record<string, unknown>> {
