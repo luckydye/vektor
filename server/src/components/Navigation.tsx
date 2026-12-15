@@ -63,6 +63,7 @@ export function Navigation(props: {
       return match ? `x/${match[1]}` : "";
     }
     if (path.includes("/settings")) return "settings";
+    if (path.endsWith("/search")) return "search";
     const bot = path.match(/\/bots\/([^/]+)/);
     if (bot) return `bots/${bot[1]}`;
     if (path === "" || path === spacePath(currentSpace()?.slug, "").replace(/\/+$/, "")) {
@@ -281,6 +282,13 @@ export function Navigation(props: {
                 text={t("Activity")}
                 href={spacePath(currentSpace()?.slug, "/")}
                 isActive={activeRoute() === "home"}
+              />
+              <MenuLink
+                class="md:hidden"
+                icon="search"
+                text={t("Search")}
+                href={spacePath(currentSpace()?.slug, "/search")}
+                isActive={activeRoute() === "search"}
               />
               <Show when={userCanAccessSettings()}>
                 <MenuLink
