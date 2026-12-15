@@ -12,8 +12,8 @@ import {
 import "./AvatarElement.ts";
 import "@atrium-ui/elements/popover";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
-import { IconButton } from "./IconButton.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
 import { SpaceSwitcher } from "./SpaceSwitcher.tsx";
 import {
@@ -264,17 +264,20 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                     class="profile-sheet-view flex flex-col"
                     data-direction={mobileNavDirection()}
                   >
-                    <div class="sticky top-0 z-10 flex items-center gap-1 border-line border-b bg-surface px-2 py-2">
-                      <IconButton
+                    <div class="sticky top-0 z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2 bg-surface px-2 pt-1 pb-2">
+                      <Button
+                        variant="ghost"
                         icon="chevron-left-large"
-                        label={t("Back")}
+                        text={t("Back")}
                         onClick={closeMobilePage}
+                        class="h-11 justify-self-start rounded-full px-2.5"
                       />
-                      <h2 class="min-w-0 flex-1 truncate font-semibold text-ink text-ui-lg">
+                      <h2 class="min-w-0 truncate text-center font-semibold text-ink text-ui-lg">
                         {section() === "spaces"
                           ? t("Spaces")
                           : sectionLabel(section() as PreferencesSection)}
                       </h2>
+                      <span aria-hidden="true" />
                     </div>
                     <div class="px-2 py-3">
                       <Show
