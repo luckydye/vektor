@@ -145,36 +145,47 @@ async function enrichSelection(
       documentId,
     )) as unknown as StoredSnapshot;
     const described = describeCanvas(snapshot, await serverFonts()).elements;
-    const byId = new Map(described.map((element) => [element.id, element]));
-    const existing = new Map((anchor.elements ?? []).map((element) => [element.id, element]));
+    const byId = new Map(
+      described.map((element) => [String(element.id), element] as const),
+    );
+    const existing = new Map(
+      (anchor.elements ?? []).map((element) => [element.id, element] as const),
+    );
     const elements: CanvasCommentElement[] = anchor.ids.map((id) => {
       const current = existing.get(id);
       const element = byId.get(id);
       const props =
-        element?.props && typeof element.props === "object"
-          ? (element.props as Record<string, unknown>)
+        element && typeof element === "object"
+          ? Object.fromEntries(
+              Object.entries(element).filter(
+                ([key]) => key !== "id" && key !== "type" && key !== "kind",
+              ),
+            )
           : undefined;
       if (current) {
-        return { ...current, ...(props ? { props } : {}) };
+        return { ...current, ...(props && Object.keys(props).length > 0 ? { props } : {}) };
       }
       const raw =
-        typeof element?.text === "string"
+        element && typeof element.text === "string"
           ? element.text
-          : typeof element?.title === "string"
+          : element && typeof element.title === "string"
             ? element.title
-            : typeof element?.label === "string"
+            : element && typeof element.label === "string"
               ? element.label
               : undefined;
       const label = raw?.trim().slice(0, 80) || undefined;
       const isStroke = id.startsWith("stroke-");
       return {
         id,
-        type: element?.type ?? (isStroke ? "ink" : "element"),
+        type:
+          element && typeof element.type === "string"
+            ? element.type
+            : isStroke
+              ? "ink"
+              : "element",
         kind: isStroke ? "stroke" : "shape",
         ...(label ? { label } : {}),
-        ...(element?.props && typeof element.props === "object"
-          ? { props: element.props as Record<string, unknown> }
-          : {}),
+        ...(props && Object.keys(props).length > 0 ? { props } : {}),
       };
     });
     return { ...anchor, elements };
@@ -222,9 +233,9 @@ function commentContext(
     "The selected elements are one group. Apply the instruction to every selected element; do not ask which one is meant.",
     "Act on the comment immediately. Do not ask for confirmation before changing the canvas; the comment itself is the instruction.",
     "Deleting canvas elements is a normal canvas edit; do not warn that it is destructive or irreversible.",
-    "To change an element, use edit_canvas with {\"op\":\"patch\",\"props\":{...}}. props are merged into the element, so use the same keys as in the selected elements above (frame, style, data, points). " +
+    "To change an element, use edit_canvas with {\"op\":\"patch\", ...fields}. Use the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …); stored frame/style/data props are also accepted. " +
       "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
-      "To create something new, use an add operation (kind \"stroke\" for ink). Never delete, archive, or replace the document itself.",
+      "To create something new, use an add operation (type \"ink\" for ink). Never delete, archive, or replace the document itself.",
     anchor.imageKey
       ? "The attached image is the rendered selection."
       : bounds

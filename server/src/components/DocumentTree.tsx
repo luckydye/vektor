@@ -161,7 +161,8 @@ export function DocumentTree(props: Props) {
       return !parent;
     });
 
-    const limit = category.documentLimit;
+    const limit =
+      category.id === pushedCategory()?.id ? undefined : category.documentLimit;
     if (!limit || rootDocs.length <= limit) {
       return { docs, rootDocs, hiddenCount: 0, collapsible: false };
     }

@@ -5,6 +5,7 @@ import {
   callOpenAIResponses,
 } from "#api/provider/openaiCompatible.ts";
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
+import type { ToolCallDelta } from "#api/provider/utils.ts";
 import { estimateModelInput, estimateTokens } from "#db/space/aiUsage.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
@@ -56,11 +57,14 @@ export async function callModel(options: {
   signal?: AbortSignal;
   onText?: (text: string) => void | Promise<void>;
   onThinking?: (text: string) => void | Promise<void>;
+  onToolCallDelta?: (delta: ToolCallDelta) => void | Promise<void>;
   reserveAITokens: (inputTokens: number) => Promise<SettleAITokens>;
 }): Promise<{ message: ChatMessage; finishReason: string }> {
   let output = "";
   let thinking = "";
-  const streamed = () => output.length > 0 || thinking.length > 0;
+  let sawToolCallDelta = false;
+  const streamed = () =>
+    output.length > 0 || thinking.length > 0 || sawToolCallDelta;
   const trackedOptions = {
     ...options,
     onText: async (text: string) => {
@@ -70,6 +74,10 @@ export async function callModel(options: {
     onThinking: async (text: string) => {
       thinking += text;
       await options.onThinking?.(text);
+    },
+    onToolCallDelta: async (delta: ToolCallDelta) => {
+      sawToolCallDelta = true;
+      await options.onToolCallDelta?.(delta);
     },
   };
 

@@ -1,4 +1,5 @@
 import { Bash } from "just-bash";
+import { StreamedCanvasEdit } from "#agent/canvasEditStream.ts";
 import {
   type AgentSpace,
   callTool as callVektorTool,
@@ -9,6 +10,7 @@ import {
   type VektorMcpConfig,
 } from "#agent/tools.ts";
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
+import type { ToolCallDelta } from "#api/provider/utils.ts";
 import { getAIProvider } from "#db/space/aiConfig.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import { CodeVm } from "./code.ts";
@@ -159,7 +161,7 @@ function documentEditingSection(
   const recipe = getRecipe(recipeName);
   const mutationInstructions =
     documentType === "canvas"
-      ? `- To change it, use \`edit_canvas\` with documentId \`${documentId}\`. Read elements with \`read_canvas\` and look at the result with \`view_canvas\`.`
+      ? `- To change it, use \`edit_canvas\` with documentId \`${documentId}\`. Read elements with \`read_canvas\`; \`edit_canvas\` returns a preview of the change, and \`view_canvas\` renders any detail you need to inspect.`
       : documentType === "database" || documentType === "record"
         ? `- Its data lives in properties: change columns (the database's \`_schema\`) and cells (a row's properties) with \`update_document_properties\`, never with \`edit_document\`.`
         : `- To change it, ALWAYS use \`edit_document\` with documentId \`${documentId}\`. NEVER edit document content with
@@ -505,6 +507,10 @@ export async function runAgentPrompt(options: {
   const allChunks: string[] = [];
   let emptyResponseRetries = 0;
   const maxEmptyResponseRetries = 2;
+  const activeCanvasEdits = new Set<StreamedCanvasEdit>();
+  const canEditCanvas =
+    vektorToolNames.has("edit_canvas") &&
+    (!mcpConfig.allowedTools || mcpConfig.allowedTools.includes("edit_canvas"));
 
   const turnMessages = () =>
     agentMessages
@@ -516,6 +522,27 @@ export async function runAgentPrompt(options: {
     while (true) {
       const incoming = link.drain();
       if (incoming) agentMessages.push({ role: "user", content: incoming });
+      const toolDeltas = new Map<
+        number,
+        { name: string; args: string; handle?: StreamedCanvasEdit }
+      >();
+      const onToolCallDelta = (delta: ToolCallDelta) => {
+        let state = toolDeltas.get(delta.index);
+        if (!state) {
+          state = { name: "", args: "" };
+          toolDeltas.set(delta.index, state);
+        }
+        if (delta.name !== undefined) state.name = delta.name;
+        if (delta.argumentsDelta) state.args += delta.argumentsDelta;
+        if (!state.handle && state.name === "edit_canvas" && canEditCanvas) {
+          const handle = new StreamedCanvasEdit(mcpConfig, signal);
+          state.handle = handle;
+          activeCanvasEdits.add(handle);
+          if (state.args) handle.push(state.args);
+        } else if (state.handle && delta.argumentsDelta) {
+          state.handle.push(delta.argumentsDelta);
+        }
+      };
       const { message, finishReason } = await modelCaller({
         spaceId,
         provider,
@@ -530,6 +557,7 @@ export async function runAgentPrompt(options: {
         onThinking: async (text) => {
           await onEvent?.({ type: "thinking", text });
         },
+        onToolCallDelta,
       });
 
       agentMessages.push(message);
@@ -563,7 +591,8 @@ export async function runAgentPrompt(options: {
       emptyResponseRetries = 0;
 
       const images: ChatMessage[] = [];
-      for (const toolCall of message.tool_calls) {
+      for (let toolIndex = 0; toolIndex < message.tool_calls.length; toolIndex++) {
+        const toolCall = message.tool_calls[toolIndex]!;
         await onEvent?.({
           type: "tool_call",
           toolCallId: toolCall.id,
@@ -573,7 +602,23 @@ export async function runAgentPrompt(options: {
 
         let result: unknown;
         let isError = false;
+        let handled = false;
+        let streamedFinalized = false;
+        let streamed = toolDeltas.get(toolIndex)?.handle;
         try {
+          if (toolCall.function.name === "edit_canvas" && canEditCanvas) {
+            if (!streamed) {
+              streamed = new StreamedCanvasEdit(mcpConfig, signal);
+              activeCanvasEdits.add(streamed);
+            }
+            const finalized = await streamed.finalize(toolCall.function.arguments);
+            streamedFinalized = true;
+            activeCanvasEdits.delete(streamed);
+            result = finalized.result;
+            isError = finalized.isError;
+            handled = true;
+          }
+          if (!handled) {
           const args = JSON.parse(toolCall.function.arguments || "{}") as unknown;
           const record = (args && typeof args === "object" ? args : {}) as Record<
             string,
@@ -633,9 +678,14 @@ export async function runAgentPrompt(options: {
               `Unknown tool "${toolCall.function.name}". Use the bash tool for shell commands.`,
             );
           }
+          }
         } catch (error) {
           isError = true;
           result = error instanceof Error ? error.message : String(error);
+        }
+        if (streamed) {
+          activeCanvasEdits.delete(streamed);
+          if (!streamedFinalized) streamed.cancel();
         }
 
         signal?.throwIfAborted();
@@ -681,6 +731,11 @@ export async function runAgentPrompt(options: {
           content: modelContent,
         });
       }
+      for (const state of toolDeltas.values()) {
+        if (state.handle && activeCanvasEdits.delete(state.handle)) {
+          state.handle.cancel();
+        }
+      }
       agentMessages.push(...images);
       await options.onStep?.(turnMessages());
     }
@@ -691,6 +746,8 @@ export async function runAgentPrompt(options: {
       turnMessages(),
     );
   } finally {
+    for (const handle of activeCanvasEdits) handle.cancel();
+    activeCanvasEdits.clear();
     if (!options.codeVm) codeVm.dispose();
     hub?.cancelAll();
   }

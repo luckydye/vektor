@@ -154,6 +154,11 @@ pub struct ChannelListing {
     #[serde(flatten)]
     pub session: StoredChatSession,
     pub thread_count: i64,
+    pub unread_count: i64,
+    pub last_message_seq: Option<i64>,
+    pub last_message_at: Option<i64>,
+    pub last_message_preview: Option<String>,
+    pub last_message_author_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -447,26 +452,67 @@ pub async fn count_channels_created_by(s: &SpaceStore, created_by: &str) -> Resu
         .unwrap_or(0))
 }
 
-pub(crate) async fn list_channels(s: &SpaceStore) -> Result<Vec<ChannelListing>> {
+pub(crate) async fn list_channels(
+    s: &SpaceStore,
+    viewer_id: &str,
+) -> Result<Vec<ChannelListing>> {
     let space_id = s.space_id.clone();
     s.db.query_all(
         &format!(
-            "SELECT {}, threads.thread_count FROM chat_session cs \
+            "SELECT {}, threads.thread_count, \
+             COALESCE((SELECT COUNT(*) FROM chat_message m WHERE m.session_id = cs.id AND m.reverted = 0 AND m.pending = 0 AND m.visible = 1 AND m.seq > COALESCE(rs.last_read_seq, 0) AND (m.author_id IS NULL OR m.author_id <> ?)), 0) AS unread_count, \
+             last.seq, last.created_at, substr(last.content, 1, 240), last.author_id \
+             FROM chat_session cs \
+             LEFT JOIN chat_read_state rs ON rs.session_id = cs.id AND rs.user_id = ? \
+             LEFT JOIN chat_message last ON last.seq = (SELECT MAX(m.seq) FROM chat_message m WHERE m.session_id = cs.id AND m.reverted = 0 AND m.pending = 0 AND m.visible = 1) \
              LEFT JOIN (SELECT parent_session_id AS parent_id, count(*) AS thread_count FROM chat_session WHERE {} GROUP BY parent_session_id) threads \
              ON threads.parent_id = cs.id \
              WHERE cs.visibility = 'space' AND cs.parent_session_id IS NULL ORDER BY cs.title ASC",
             StoredChatSession::columns_of("cs"),
             root_not_reverted("chat_session"),
         ),
-        params![],
+        params![viewer_id, viewer_id],
         |r| {
             Ok(ChannelListing {
                 session: StoredChatSession::from_row(r, &space_id)?,
                 thread_count: r.opt_i64(StoredChatSession::COLUMN_COUNT)?.unwrap_or(0),
+                unread_count: r.opt_i64(StoredChatSession::COLUMN_COUNT + 1)?.unwrap_or(0),
+                last_message_seq: r.opt_i64(StoredChatSession::COLUMN_COUNT + 2)?,
+                last_message_at: r
+                    .opt_ts(StoredChatSession::COLUMN_COUNT + 3)?
+                    .map(|secs| secs * 1000),
+                last_message_preview: r.opt_string(StoredChatSession::COLUMN_COUNT + 4)?,
+                last_message_author_id: r.opt_string(StoredChatSession::COLUMN_COUNT + 5)?,
             })
         },
     )
     .await
+}
+
+pub async fn mark_chat_read(
+    s: &SpaceStore,
+    session_id: &str,
+    viewer_id: &str,
+    through_seq: Option<i64>,
+) -> Result<i64> {
+    let seq = match through_seq {
+        Some(seq) => seq,
+        None => s
+            .db
+            .query_scalar_i64(
+                "SELECT COALESCE(MAX(seq), 0) FROM chat_message WHERE session_id = ? AND reverted = 0 AND pending = 0 AND visible = 1",
+                params![session_id],
+            )
+            .await?
+            .unwrap_or(0),
+    };
+    s.db.execute(
+        "INSERT INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) VALUES (?, ?, ?, ?) \
+         ON CONFLICT(user_id, session_id) DO UPDATE SET last_read_seq = MAX(last_read_seq, excluded.last_read_seq), updated_at = excluded.updated_at",
+        params![viewer_id, session_id, seq, s.now_secs()],
+    )
+    .await?;
+    Ok(seq)
 }
 
 pub(crate) async fn list_threads(s: &SpaceStore, parent_session_id: &str) -> Result<Vec<ThreadListing>> {
@@ -529,6 +575,19 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
             .ok_or_else(|| Error::other("Failed to create chat session"))?;
 
         if session.visibility == ChatVisibility::Space && session.parent_session_id.is_none() {
+            tx.db
+                .execute(
+                    "INSERT OR IGNORE INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) \
+                     SELECT DISTINCT user_id, ?, 0, ? FROM acl WHERE resource_type = 'space' AND resource_id = ? AND user_id IS NOT NULL AND revoked_at IS NULL AND coalesce(kind, '') NOT IN ('bot', 'token', 'link')",
+                    params![created.id.clone(), now, space_id.clone()],
+                )
+                .await?;
+            tx.db
+                .execute(
+                    "INSERT OR IGNORE INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) VALUES (?, ?, 0, ?)",
+                    params![created.created_by.clone(), created.id.clone(), now],
+                )
+                .await?;
             let principal = bot_principal(&created.id);
             tx.db
                 .execute(
@@ -683,6 +742,7 @@ pub(crate) async fn delete_chat_session(
         let ids_in = placeholders(all.len());
         let mut p: Params = Vec::new();
         push_all(&mut p, &all);
+        tx.db.execute(&format!("DELETE FROM chat_read_state WHERE session_id IN ({ids_in})"), p.clone()).await?;
         tx.db.execute(&format!("DELETE FROM chat_message WHERE session_id IN ({ids_in})"), p.clone()).await?;
         tx.db.execute(&format!("DELETE FROM chat_session WHERE id IN ({ids_in})"), p.clone()).await?;
 

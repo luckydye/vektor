@@ -160,7 +160,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         let package = get_extension_package(s, &id).await.expect("package");
         read.insert("extensionPackageBytes".into(), json!(package.map(|p| p.len())));
     }
-    record(&mut read, "chatChannels", h.chat().channels().await);
+    record(&mut read, "chatChannels", h.chat().channels(&user_id).await);
     if let Ok(chat_id) = std::env::var("VEKTOR_TS_CHAT_SESSION_ID") {
         record(&mut read, "chatSession", h.chat().get(&chat_id).await);
         record(&mut read, "chatMessages", h.chat().messages(&chat_id, None, 50).await);

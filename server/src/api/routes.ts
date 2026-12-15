@@ -24,6 +24,7 @@ import * as chatSession from "./routes/spaces/chat-session.ts";
 import * as chatSessionDirectMessage from "./routes/spaces/chat-session-direct-message.ts";
 import * as chatSessionEvents from "./routes/spaces/chat-session-events.ts";
 import * as chatSessionMessages from "./routes/spaces/chat-session-messages.ts";
+import * as chatSessionRead from "./routes/spaces/chat-session-read.ts";
 import * as chatSessionRevert from "./routes/spaces/chat-session-revert.ts";
 import * as chatSessionRoleProposals from "./routes/spaces/chat-session-role-proposals.ts";
 import * as chatSessions from "./routes/spaces/chat-sessions.ts";
@@ -33,6 +34,7 @@ import * as document from "./routes/spaces/document.ts";
 import * as documentAccess from "./routes/spaces/document-access.ts";
 import * as documentBreadcrumbs from "./routes/spaces/document-breadcrumbs.ts";
 import * as documentCanvas from "./routes/spaces/document-canvas.ts";
+import * as documentCanvasLines from "./routes/spaces/document-canvas-lines.ts";
 import * as documentCanvasRender from "./routes/spaces/document-canvas-render.ts";
 import * as documentColumnRename from "./routes/spaces/document-column-rename.ts";
 import * as documentContributors from "./routes/spaces/document-contributors.ts";
@@ -141,6 +143,10 @@ export const apiRoutes: ApiRoute[] = [
     module: chatSessionMessages,
   },
   {
+    pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/read",
+    module: chatSessionRead,
+  },
+  {
     pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/events",
     module: chatSessionEvents,
   },
@@ -191,6 +197,10 @@ export const apiRoutes: ApiRoute[] = [
   {
     pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]/canvas",
     module: documentCanvas,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]/canvas/lines",
+    module: documentCanvasLines,
   },
   {
     pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]/canvas/render",

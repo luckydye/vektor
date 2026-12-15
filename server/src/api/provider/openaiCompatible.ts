@@ -1,7 +1,7 @@
 import type { SafeFetch } from "#utils/ssrf.ts";
 import { resolveProviderUrl } from "./ollama.ts";
 import type { ChatMessage } from "./types.ts";
-import { type PartialToolCall, parseSSE } from "./utils.ts";
+import { type PartialToolCall, parseSSE, type ToolCallDelta } from "./utils.ts";
 
 type OpenAICompatibleProvider = {
   provider: "openai" | "openrouter" | "opencode-zen" | "opencode-go";
@@ -137,6 +137,7 @@ export async function callOpenAICompatible(options: {
   tools: unknown[];
   signal?: AbortSignal;
   onText?: (text: string) => void | Promise<void>;
+  onToolCallDelta?: (delta: ToolCallDelta) => void | Promise<void>;
 }): Promise<{ message: ChatMessage; finishReason: string }> {
   const response = await fetch(getOpenAICompatibleChatCompletionsUrl(options.provider), {
     method: "POST",
@@ -187,17 +188,30 @@ export async function callOpenAICompatible(options: {
 
     for (const tc of delta.tool_calls ?? []) {
       let pending = pendingCalls.get(tc.index);
+      let changed = false;
       if (!pending) {
-        pending = {
-          id: tc.id ?? "",
-          name: tc.function?.name ?? "",
-          arguments: tc.function?.arguments ?? "",
-        };
+        pending = { id: tc.id ?? "", name: tc.function?.name ?? "", arguments: "" };
         pendingCalls.set(tc.index, pending);
+        changed = true;
       } else {
         if (tc.id) pending.id = tc.id;
-        if (tc.function?.name) pending.name += tc.function.name;
-        if (tc.function?.arguments) pending.arguments += tc.function.arguments;
+        if (tc.function?.name) {
+          pending.name += tc.function.name;
+          changed = true;
+        }
+      }
+      const argsDelta = tc.function?.arguments ?? "";
+      if (argsDelta) {
+        pending.arguments += argsDelta;
+        changed = true;
+      }
+      if (changed) {
+        await options.onToolCallDelta?.({
+          index: tc.index,
+          ...(pending.id ? { id: pending.id } : {}),
+          ...(pending.name ? { name: pending.name } : {}),
+          ...(argsDelta ? { argumentsDelta: argsDelta } : {}),
+        });
       }
     }
   }
@@ -232,6 +246,7 @@ export async function callOpenAIResponses(options: {
   tools: unknown[];
   signal?: AbortSignal;
   onText?: (text: string) => void | Promise<void>;
+  onToolCallDelta?: (delta: ToolCallDelta) => void | Promise<void>;
 }): Promise<{ message: ChatMessage; finishReason: string }> {
   const response = await options.fetch(
     options.url,
@@ -261,10 +276,44 @@ export async function callOpenAIResponses(options: {
 
   let content = "";
   const output: Array<Record<string, unknown>> = [];
+  let toolCount = 0;
+  const toolIndexes = new Map<string, number>();
+  const toolIndexFor = (key: string, create: boolean): number | undefined => {
+    let index = toolIndexes.get(key);
+    if (index === undefined && create) {
+      index = toolCount++;
+      toolIndexes.set(key, index);
+    }
+    return index;
+  };
   for await (const chunk of parseSSE(response.body)) {
     if (chunk.type === "response.output_text.delta" && typeof chunk.delta === "string") {
       content += chunk.delta;
       await options.onText?.(chunk.delta);
+    }
+    if (chunk.type === "response.output_item.added") {
+      const item = chunk.item as Record<string, unknown> | undefined;
+      if (item?.type === "function_call") {
+        const key = String(item.id ?? item.call_id ?? "");
+        const index = toolIndexFor(key, true) as number;
+        await options.onToolCallDelta?.({
+          index,
+          ...(typeof item.call_id === "string" ? { id: item.call_id } : {}),
+          ...(typeof item.name === "string" ? { name: item.name } : {}),
+          ...(typeof item.arguments === "string" && item.arguments
+            ? { argumentsDelta: item.arguments }
+            : {}),
+        });
+      }
+    }
+    if (
+      chunk.type === "response.function_call_arguments.delta" &&
+      typeof chunk.delta === "string"
+    ) {
+      const key = String(chunk.item_id ?? "");
+      const index = toolIndexFor(key, false);
+      if (index !== undefined)
+        await options.onToolCallDelta?.({ index, argumentsDelta: chunk.delta });
     }
     if (chunk.type === "response.output_item.done" && chunk.item) {
       output.push(chunk.item as Record<string, unknown>);

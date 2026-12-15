@@ -10,14 +10,12 @@ import {
   Show,
 } from "solid-js";
 import { cn } from "#utils/cn.ts";
-import { canAccessSettings, canEdit, isOwner } from "#acl/permissions.ts";
+import { canAccessSettings, canEdit } from "#acl/permissions.ts";
 import {
   useAgentRunnerTargets,
   useBotActions,
   useBotChannels,
 } from "#composeables/useBotChannels.ts";
-import { confirmDialog } from "#composeables/useDialogs.ts";
-import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
 import { useRoute } from "#composeables/useRoute.ts";
 import {
   PALETTE_ACTION_ID,
@@ -25,31 +23,22 @@ import {
   registerInlineQuickSearch,
   useQuickSearch,
 } from "#composeables/useQuickSearch.ts";
-import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
+import { useSpace } from "#composeables/useSpace.ts";
 import { useSpaceSettingsActions } from "#composeables/useSpaceSettingsActions.ts";
 import { extensions } from "#extensions/manager.ts";
 import { Actions } from "#utils/actions.ts";
-import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
 import { spacePath } from "#utils/utils.ts";
-import {
-  type MobileHosts,
-  mobileHosts,
-  openMobileHostPicker,
-  switchMobileHost,
-} from "#utils/nativeApp.ts";
 import { BotChannelList } from "./BotChannelList.tsx";
 import { BotEditorDialog } from "./BotEditorDialog.tsx";
 import { Button } from "./Button.tsx";
-import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { DocumentTree, type DocumentTreeHandle } from "./DocumentTree.tsx";
 import { Icon } from "./Icon.tsx";
 import { MenuLink } from "./MenuLink.tsx";
 import { PinnedDocuments } from "./PinnedDocuments.tsx";
 import { QuickSearchResults } from "./QuickSearchResults.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";
-import { SpaceSelector } from "./SpaceSelector.tsx";
+import { SpaceSwitcher } from "./SpaceSwitcher.tsx";
 import { UserProfile } from "./UserProfile.tsx";
-import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 
 export function Navigation(props: {
@@ -61,17 +50,8 @@ export function Navigation(props: {
   const navigate = useNavigate();
   const [documentTree, setDocumentTree] = createSignal<DocumentTreeHandle | null>(null);
   const { pathname, documentSlug } = useRoute();
-  const {
-    currentSpace,
-    spaces,
-    createSpace,
-    leaveSpace,
-    canCreateSpace,
-    isLoading: spaceIsLoading,
-  } = useSpace();
-  const { pinnedSpaceIds } = usePinnedSpaces();
+  const { currentSpace, isLoading: spaceIsLoading } = useSpace();
 
-  const [showCreateDialog, setShowCreateDialog] = createSignal(false);
   const [extensionMenuLinks, setExtensionMenuLinks] = createSignal<
     Array<{ extensionId: string; route: string; title: string; icon?: string }>
   >([]);
@@ -93,25 +73,6 @@ export function Navigation(props: {
 
   const isLoading = createMemo(() => !pathname() || spaceIsLoading());
 
-  const uiSpaces = createMemo(() =>
-    (spaces() ?? []).map((space: ApiSpace) => ({
-      id: space.id,
-      name: space.name,
-      members: space.memberCount,
-      color: space.preferences?.brandColor,
-      logoSvg: space.preferences?.logoSvg,
-      pinned: pinnedSpaceIds().has(space.id),
-    })),
-  );
-
-  const selectorSpaces = createMemo(() =>
-    spaceSelectorSlots(uiSpaces(), pinnedSpaceIds()),
-  );
-
-  const currentUiSpace = createMemo(
-    () => uiSpaces().find((space) => space.id === currentSpace()?.id) ?? null,
-  );
-
   const userCanAccessSettings = createMemo(
     () => !isLoading() && canAccessSettings(currentSpace()?.userRole),
   );
@@ -120,35 +81,6 @@ export function Navigation(props: {
   const botActions = useBotActions();
   const [showBotEditor, setShowBotEditor] = createSignal(false);
   const targets = useAgentRunnerTargets(showBotEditor);
-
-  const userCanLeaveSpace = createMemo(() => {
-    const space = currentSpace();
-    return !isLoading() && !!space && !isOwner(space.userRole) && !space.adminAccess;
-  });
-
-  async function handleLeaveSpace() {
-    const space = currentSpace();
-    if (!space) return;
-    if (
-      !(await confirmDialog(
-        t("Leave {name}? You will lose access until someone invites you again.").replace(
-          "{name}",
-          space.name,
-        ),
-        { tone: "danger", confirmLabel: t("Leave space") },
-      ))
-    )
-      return;
-
-    try {
-      await leaveSpace(space.id);
-      window.location.href = "/spaces";
-    } catch (error) {
-      useToast().error(
-        error instanceof Error ? error.message : t("Failed to leave space"),
-      );
-    }
-  }
 
   const [searchQuery, setSearchQuery] = createSignal("");
   const [selectedResult, setSelectedResult] = createSignal(0);
@@ -214,19 +146,7 @@ export function Navigation(props: {
     setExtensionMenuLinks(extensions.getMenuLinks());
   }
 
-  // The Android app's servers. Only the client can see the app, so they arrive after mount.
-  const [hosts, setHosts] = createSignal<MobileHosts>();
-  const selectorHosts = () => {
-    const known = hosts();
-    return known?.hosts.map((url) => ({
-      url,
-      label: new URL(url).host,
-      current: url === known.current,
-    }));
-  };
-
   onMount(() => {
-    setHosts(mobileHosts());
     updateExtensionMenuLinks();
     window.addEventListener("extensions:loaded", updateExtensionMenuLinks);
     onCleanup(() =>
@@ -269,48 +189,24 @@ export function Navigation(props: {
         class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1"
         classList={{ hidden: documentTree()?.isCategoryPushed === true }}
       >
-        <CreateSpaceDialog
-          show={showCreateDialog()}
-          onUpdateShow={setShowCreateDialog}
-          onCreate={async (data) => {
-            const newSpace = await createSpace(data.name, data.slug, {
-              brandColor: data.brandColor,
-              logoSvg: data.logoSvg,
-            });
-            window.location.href = `/${newSpace.slug}/`;
-          }}
-        />
-        <SpaceSelector
-          spaces={selectorSpaces()}
-          current={currentUiSpace()}
-          allSpacesHref="/spaces"
-          canCreateSpaces={canCreateSpace() === true}
-          canLeave={userCanLeaveSpace()}
-          loading={isLoading()}
-          onSelect={(space) => {
-            const full = spaces()?.find((s: ApiSpace) => s.id === space.id);
-            if (full) window.location.href = `/${full.slug}/`;
-          }}
-          onCreate={() => setShowCreateDialog(true)}
-          onLeave={() => void handleLeaveSpace()}
-          hosts={selectorHosts()}
-          onSelectHost={switchMobileHost}
-          onAddHost={openMobileHostPicker}
-        />
+        <SpaceSwitcher />
       </div>
 
-      <div class="grid flex-none gap-0.5 px-2 py-2">
+      <div
+        class="grid flex-none gap-0.5 px-2 py-2"
+        classList={{ hidden: documentTree()?.isCategoryPushed === true }}
+      >
         {}
         <button
           type="button"
-          class="button-with-icon sidebar-row-pad sidebar-rail-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:hidden cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]"
+          class="button-with-icon sidebar-row-pad-bordered sidebar-rail-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:hidden cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]"
           title={t("Quick Search")}
           onClick={() => Actions.run(PALETTE_ACTION_ID)}
         >
           <Icon name="search" />
         </button>
 
-        <label class="button-with-icon sidebar-row-pad sidebar-expanded-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
+        <label class="button-with-icon sidebar-row-pad-bordered sidebar-expanded-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
           <Icon name="search" />
           <input
             ref={searchInput}

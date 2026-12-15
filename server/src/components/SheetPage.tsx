@@ -30,7 +30,7 @@ export function SheetPage(props: Props) {
           <Portal mount={mount()}>
             <div
               ref={props.ref}
-              class="sheet-page absolute inset-0 z-10 flex flex-col bg-surface"
+              class="sheet-page absolute inset-0 z-10 flex flex-col bg-surface max-md:pb-[var(--mobile-dock-space)]"
             >
               <div class="flex flex-none items-center gap-1 px-3 pt-4 pb-2">
                 <IconButton

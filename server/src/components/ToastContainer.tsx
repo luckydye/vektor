@@ -67,7 +67,7 @@ export function ToastContainer() {
     <Portal>
       <div
         id="toast-container"
-        class="pointer-events-none fixed bottom-20 left-1/2 z-[9999] flex -translate-x-1/2 flex-col items-center gap-2"
+        class="pointer-events-none fixed bottom-20 left-1/2 z-[9999] flex -translate-x-1/2 flex-col items-center gap-2 max-md:bottom-[calc(var(--mobile-dock-space)+1rem)]"
       >
         <For each={toasts()}>
           {(toast) => {

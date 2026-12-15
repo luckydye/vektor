@@ -9,12 +9,13 @@ const ELEMENT_TYPES = [
   "frame",
   "slide",
   "image",
+  "ink",
 ];
 const point = { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 };
 const end = {
   type: ["string", "array", "object"],
   description:
-    'Arrow end: an element id (attaches and follows it), {"id", "anchor": "top"|"bottom"|"left"|"right"|"center"|[ax, ay] as 0–1 fractions}, or a point [x, y].',
+    'Arrow end: an element id (attaches and follows it), {"id", "anchor": "top"|"bottom"|"left"|"right"|"center"|[ax, ay] as 0–1 fractions}, or a point [x, y] relative to the frame origin.',
 };
 
 export const CANVAS_OPERATION_SCHEMA = {
@@ -35,39 +36,30 @@ export const CANVAS_OPERATION_SCHEMA = {
         "chart",
       ],
       description:
-        "add: a new element (kind stroke for ink). patch: merge `props` into `id`/`ids`; use the props from read_canvas for any field. " +
-        "update: shorthand for common shape fields. delete/front/back: `ids`. " +
-        "align: `ids` along `edge`. distribute: `ids` along `axis`. diagram/chart: laid out for you.",
-    },
-    kind: {
-      enum: ["shape", "stroke"],
-      description: "add: shape (default) or stroke for freehand ink.",
+        "add: a new element (type \"ink\" for freehand strokes). patch/update: change fields of id/ids to the flat fields read_canvas returns. " +
+        "delete/front/back: ids. align: ids along edge. distribute: ids along axis. diagram/chart: laid out for you.",
     },
     props: {
       type: "object",
       additionalProperties: true,
       description:
-        "patch: fields to merge into the element. Use the props returned by read_canvas, e.g. frame, style, data or points.",
-    },
-    style: {
-      type: "object",
-      additionalProperties: true,
-      description: "add: style object for an ink stroke (color, width, opacity).",
+        "patch: optional stored properties ({frame, style, data, points}) for advanced edits. Prefer flat fields.",
     },
     type: {
       enum: ELEMENT_TYPES,
       description:
-        "add: what to make. A slide is a 1920×1080 frame placed after the last one.",
+        'add: what to make; use "ink" for a freehand stroke. A slide is a 1920×1080 frame placed after the last one. patch/update: geo shapes and circle/text can change type.',
     },
     id: {
       type: "string",
       description:
-        'Your own short id, e.g. "s2-title"; for diagram/chart, running it again with the same id replaces it.',
+        'Your own short element id, e.g. "s2-title"; for diagram/chart, running it again with the same id replaces it.',
     },
     ids: {
       type: "array",
       items: { type: "string" },
-      description: "A diagram's or chart's id stands for all its parts.",
+      description:
+        "Elements to target. A diagram's or chart's id stands for all its parts when deleting.",
     },
     in: {
       type: ["string", "null"],
@@ -104,6 +96,7 @@ export const CANVAS_OPERATION_SCHEMA = {
       type: "number",
       description: "2 by default; 0 for no outline. Ink drawings use it as their width.",
     },
+    opacity: { type: "number", description: "ink: 0 to 1 (default 1)." },
     dash: { type: "string", enum: ["solid", "dashed", "dotted"] },
     radius: { type: "number", description: "rect corner radius." },
     fontSize: {
@@ -178,7 +171,11 @@ export const CANVAS_OPERATION_SCHEMA = {
       type: "object",
       description: "diagram: shape fields for every node, w and h included.",
     },
-    kind: { type: "string", enum: ["column", "bar", "line"], description: "chart." },
+    kind: {
+      type: "string",
+      enum: ["column", "bar", "line"],
+      description: "chart kind.",
+    },
     data: {
       type: "array",
       items: { type: "object" },

@@ -13,6 +13,7 @@ import android.security.NetworkSecurityPolicy;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -66,6 +67,11 @@ public final class VektorActivity extends NativeActivity {
     private static VektorActivity instance;
 
     private WebView page;
+    private int pageX;
+    private int pageY;
+    private int pageWidth;
+    private int pageHeight;
+    private int pageImeInset;
     private boolean resumed;
     private boolean pagePaused;
     private final ArrayDeque<String> pendingLocations = new ArrayDeque<>();
@@ -253,9 +259,15 @@ public final class VektorActivity extends NativeActivity {
             params.setFitInsetsTypes(0);
             params.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-            // Moves the panel up so the focused field stays above the keyboard.
-            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
+            // The panel resizes itself from the IME insets below, so the system must not
+            // also pan the window underneath the keyboard.
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
+            view.setOnApplyWindowInsetsListener((v, insets) -> {
+                updateImeInset(insets.getInsets(WindowInsets.Type.ime()).bottom);
+                return insets;
+            });
             getWindowManager().addView(view, params);
+            view.requestApplyInsets();
             view.loadUrl(host.equals(builtInHost) ? url : host);
             page = view;
         });
@@ -365,16 +377,32 @@ public final class VektorActivity extends NativeActivity {
     /** Places the page at `x`, `y` with the given size, in physical pixels. */
     public void placePage(int x, int y, int width, int height) {
         runOnUiThread(() -> {
-            WindowManager.LayoutParams params = (WindowManager.LayoutParams) page.getLayoutParams();
-            if (params.x == x && params.y == y && params.width == width && params.height == height) {
-                return;
-            }
-            params.x = x;
-            params.y = y;
-            params.width = width;
-            params.height = height;
-            getWindowManager().updateViewLayout(page, params);
+            pageX = x;
+            pageY = y;
+            pageWidth = width;
+            pageHeight = height;
+            applyPageLayout();
         });
+    }
+
+    private void updateImeInset(int inset) {
+        if (pageImeInset == inset) return;
+        pageImeInset = Math.max(0, inset);
+        applyPageLayout();
+    }
+
+    private void applyPageLayout() {
+        if (page == null) return;
+        WindowManager.LayoutParams params = (WindowManager.LayoutParams) page.getLayoutParams();
+        int height = Math.max(0, pageHeight - pageImeInset);
+        if (params.x == pageX && params.y == pageY && params.width == pageWidth && params.height == height) {
+            return;
+        }
+        params.x = pageX;
+        params.y = pageY;
+        params.width = pageWidth;
+        params.height = height;
+        getWindowManager().updateViewLayout(page, params);
     }
 
     public void loadPage(String url) {

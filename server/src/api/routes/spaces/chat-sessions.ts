@@ -55,8 +55,8 @@ export const GET: ApiRouteHandler = (context) =>
       });
     }
 
-    await authenticateChatCaller(platform, credentials, spaceId);
-    const channels = await listChannels(store);
+    const { userId } = await authenticateChatCaller(platform, credentials, spaceId);
+    const channels = await listChannels(store, userId);
     const runnersOf = new Map<string, Promise<string[]>>();
     const nodesOf = (owner: string) => {
       let names = runnersOf.get(owner);
@@ -73,6 +73,11 @@ export const GET: ApiRouteHandler = (context) =>
         channels.map(async (channel) => ({
           ...withRunning(toChatSessionSummary(channel)),
           threadCount: channel.threadCount,
+          unreadCount: channel.unreadCount,
+          lastMessageSeq: channel.lastMessageSeq,
+          lastMessageAt: channel.lastMessageAt,
+          lastMessagePreview: channel.lastMessagePreview,
+          lastMessageAuthorId: channel.lastMessageAuthorId,
           ...(channel.node
             ? { nodeOnline: (await nodesOf(channel.createdBy)).includes(channel.node) }
             : {}),

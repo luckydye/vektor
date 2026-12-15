@@ -120,7 +120,16 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Some(session) => to_value(session)?,
             None => Value::Null,
         },
-        "chat.channels" => to_value(chat().channels().await?)?,
+        "chat.channels" => to_value(chat().channels(args.str("viewerId")?).await?)?,
+        "chat.markRead" => to_value(
+            chat()
+                .mark_read(
+                    args.str("sessionId")?,
+                    args.str("viewerId")?,
+                    args.opt_i64("throughSeq"),
+                )
+                .await?,
+        )?,
         "chat.threads" => to_value(chat().threads(args.str("parentSessionId")?).await?)?,
         "chat.create" => to_value(chat().create(session(args)?).await?)?,
         "chat.delete" => to_value(chat().delete(args.str("sessionId")?).await?)?,

@@ -132,7 +132,7 @@ export function SettingsLayout(props: Props) {
                 )}
               </For>
             </div>
-            <div class="space-y-3 px-10 pt-7 pb-16 max-md:px-5">
+            <div class="space-y-3 px-10 pt-7 pb-16 max-md:px-5 max-md:pb-[var(--mobile-dock-space)]">
               <div class="h-6 w-40 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-2/3 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-1/2 animate-pulse rounded bg-skeleton" />
@@ -182,7 +182,7 @@ export function SettingsLayout(props: Props) {
           <For each={props.tabs}>
             {(tab) => (
               <a-tabs-panel class="block min-w-0">
-                <div class="px-10 pt-7 pb-20 max-md:px-5 max-md:pt-5">
+                <div class="px-10 pt-7 pb-20 max-md:px-5 max-md:pt-5 max-md:pb-[var(--mobile-dock-space)]">
                   <Show when={tab.description}>
                     <div class="mb-7">
                       <h1 class="font-semibold text-[1.5rem] text-ink leading-[1.25] tracking-[-0.02em]">

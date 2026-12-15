@@ -543,8 +543,16 @@ impl Chat<'_> {
     pub async fn get(&self, session_id: &str) -> Result<Option<chat::StoredChatSession>> {
         chat::get_chat_session(self.s, session_id).await
     }
-    pub async fn channels(&self) -> Result<Vec<chat::ChannelListing>> {
-        chat::list_channels(self.s).await
+    pub async fn channels(&self, viewer_id: &str) -> Result<Vec<chat::ChannelListing>> {
+        chat::list_channels(self.s, viewer_id).await
+    }
+    pub async fn mark_read(
+        &self,
+        session_id: &str,
+        viewer_id: &str,
+        through_seq: Option<i64>,
+    ) -> Result<i64> {
+        chat::mark_chat_read(self.s, session_id, viewer_id, through_seq).await
     }
     pub async fn threads(&self, parent_session_id: &str) -> Result<Vec<chat::ThreadListing>> {
         chat::list_threads(self.s, parent_session_id).await
