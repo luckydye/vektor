@@ -285,27 +285,30 @@ export function DocumentGroupedList(props: Props) {
                 </span>
               </Show>
             </button>
-            <a-popover placements="bottom-start">
-              <div class="mt-1 w-72 rounded-panel border border-line bg-surface p-2 shadow-e3">
-                <a-calendar
-                  mode="range"
-                  week-start="1"
-                  attr:value={
-                    dateRangeStart() && dateRangeEnd()
-                      ? `${dateRangeStart()?.toISOString().slice(0, 10)}/${dateRangeEnd()?.toISOString().slice(0, 10)}`
-                      : undefined
-                  }
-                  on:change={onCalendarChange}
-                  style={{
-                    "--calendar-bg": "var(--color-surface)",
-                    "--calendar-focus-outline": "var(--color-accent)",
-                    "--calendar-highlight-bg": "var(--color-accent-soft)",
-                    "--calendar-selected-bg": "var(--color-accent)",
-                    "--calendar-selected-color": "var(--color-ink-on-accent)",
-                    "--calendar-range-bg": "var(--color-accent-soft)",
-                    "--calendar-hover-bg": "var(--color-surface-hover)",
-                  }}
-                />
+            <a-popover class="group" placements="bottom-start">
+              <div class="w-max pt-1 opacity-0 transition-opacity duration-100 group-[[enabled]]:opacity-100">
+                <div class="w-72 origin-top-left scale-95 rounded-panel border border-line bg-surface p-2 shadow-e3 transition-all duration-150 group-[[enabled]]:scale-100">
+                  <a-calendar
+                    class="w-full"
+                    mode="range"
+                    week-start="1"
+                    attr:value={
+                      dateRangeStart() && dateRangeEnd()
+                        ? `${dateRangeStart()?.toISOString().slice(0, 10)}/${dateRangeEnd()?.toISOString().slice(0, 10)}`
+                        : undefined
+                    }
+                    on:change={onCalendarChange}
+                    style={{
+                      "--calendar-bg": "var(--color-surface)",
+                      "--calendar-focus-outline": "var(--color-accent)",
+                      "--calendar-highlight-bg": "var(--color-accent-soft)",
+                      "--calendar-selected-bg": "var(--color-accent)",
+                      "--calendar-selected-color": "var(--color-ink-on-accent)",
+                      "--calendar-range-bg": "var(--color-accent-soft)",
+                      "--calendar-hover-bg": "var(--color-surface-hover)",
+                    }}
+                  />
+                </div>
               </div>
             </a-popover>
           </a-popover-trigger>

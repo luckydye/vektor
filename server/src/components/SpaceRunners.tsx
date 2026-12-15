@@ -17,7 +17,7 @@ function offers(runner: RunnerSummary): string {
 }
 
 const inputClass =
-  "focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium";
+  "focus-ring h-9 w-full rounded-control border border-line bg-surface-sunken px-3 text-ink text-ui-lg";
 
 export function SpaceRunners(props: Props) {
   const [name, setName] = createSignal("");
@@ -53,18 +53,18 @@ export function SpaceRunners(props: Props) {
   return (
     <div class="space-y-3">
       <Show when={props.nodes?.length || props.runners?.length}>
-        <ul class="divide-y divide-neutral-200 overflow-hidden rounded-xl border border-neutral-200 bg-background">
+        <ul class="divide-line divide-y">
           <For each={props.nodes}>
             {(node) => (
-              <li class="flex items-center justify-between gap-4 px-5 py-3">
+              <li class="flex items-center justify-between gap-4 py-3.5 first:pt-0">
                 <div class="min-w-0">
-                  <p class="truncate font-medium text-neutral-900 text-size-medium">
+                  <p class="truncate font-medium text-ink text-ui-lg">
                     {node.name}
                   </p>
-                  <p class="truncate text-neutral-500 text-size-small">
+                  <p class="truncate text-ink-subtle text-ui-sm">
                     Node · {node.os} · {node.workdir}
                   </p>
-                  <p class="truncate text-neutral-500 text-size-small">
+                  <p class="truncate text-ink-subtle text-ui-sm">
                     {node.shared ? "jobs for the whole space" : "jobs"} · agents:{" "}
                     {node.adapters.join(", ")} · up to {node.maxSessions} sessions
                   </p>
@@ -74,13 +74,13 @@ export function SpaceRunners(props: Props) {
           </For>
           <For each={props.runners}>
             {(runner) => (
-              <li class="flex items-center justify-between gap-4 px-5 py-3">
+              <li class="flex items-center justify-between gap-4 py-3.5">
                 <div class="min-w-0">
-                  <p class="truncate font-medium text-neutral-900 text-size-medium">
+                  <p class="truncate font-medium text-ink text-ui-lg">
                     {runner.name}
                   </p>
-                  <p class="truncate text-neutral-500 text-size-small">{runner.url}</p>
-                  <p class="truncate text-neutral-500 text-size-small">
+                  <p class="truncate text-ink-subtle text-ui-sm">{runner.url}</p>
+                  <p class="truncate text-ink-subtle text-ui-sm">
                     {offers(runner)}
                   </p>
                 </div>
@@ -108,27 +108,27 @@ export function SpaceRunners(props: Props) {
 
       <Show when={secret()}>
         {(value) => (
-          <div class="rounded-md border border-blue-200 bg-blue-50 p-3 text-size-small">
-            <p class="mb-1 text-neutral-700">
+          <div class="rounded-control border border-info-line bg-info-soft p-3 text-ui-sm">
+            <p class="mb-1 text-info-text">
               The runner's secret, sent as <code>Authorization: Bearer …</code>. It is not
               shown again. Once the runner has it, Check asks what it offers.
             </p>
-            <code class="block break-all font-mono">{value()}</code>
+            <code class="block break-all font-mono text-ink">{value()}</code>
           </div>
         )}
       </Show>
 
       <Show when={error()}>
-        <p class="text-red-600 text-size-small">{error()}</p>
+        <p class="text-danger-text text-ui-sm">{error()}</p>
       </Show>
 
-      <p class="text-neutral-500 text-size-small">
+      <p class="text-ink-subtle text-ui-sm">
         A node is a device running <code>vektor node</code>, logged in to this space with{" "}
         <code>vektor login</code>. A runner is an HTTP endpoint you add here.
       </p>
 
       <form
-        class="flex flex-wrap gap-2"
+        class="flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           void add();

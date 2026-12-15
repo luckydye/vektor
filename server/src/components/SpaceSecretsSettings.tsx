@@ -148,6 +148,7 @@ export function SpaceSecretsSettings() {
       id="secrets"
       title="Secrets"
       description="Values that workflows and extensions in this space can read."
+      icon="lock-element"
       actions={
         <Show when={!isCreatingSecret()}>
           <button

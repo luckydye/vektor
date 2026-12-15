@@ -53,44 +53,41 @@ export function SpaceAISystemPrompt() {
       id="ai-system-prompt"
       title="System prompt"
       description="Extra instructions added to the system prompt of every agent session in this space."
+      icon="edit-document"
     >
       <form onSubmit={(event) => void save(event)}>
-        <div class="overflow-hidden rounded-xl border border-neutral-200 bg-background">
-          <div class="p-5 sm:p-6">
-            <label
-              for="ai-system-prompt-text"
-              class="block font-medium text-neutral-900 text-size-medium"
-            >
-              Instructions for the agent
-            </label>
-            <p class="mt-0.5 text-neutral-500 text-size-small">
-              Use it for how this space works, who the agent is, or rules it should always
-              follow.
-            </p>
-            <textarea
-              id="ai-system-prompt-text"
-              rows="7"
-              maxLength={MAX_AI_SYSTEM_PROMPT_LENGTH}
-              value={prompt()}
-              onInput={(event) => setPrompt(event.currentTarget.value)}
-              placeholder="e.g. Always answer in French. Cite the document you used. Never change a document's sharing settings."
-              class="focus-ring mt-4 w-full resize-y rounded-md border border-neutral-200 bg-background px-3 py-2 font-mono text-size-medium leading-relaxed"
-            />
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 border-neutral-200 border-t bg-neutral-50 px-5 py-3 sm:px-6">
-            <p class="text-neutral-500 text-size-small">
-              {prompt().length.toLocaleString()} /{" "}
-              {MAX_AI_SYSTEM_PROMPT_LENGTH.toLocaleString()} characters
-            </p>
-            <Button
-              type="submit"
-              disabled={saving() || prompt().trim() === storedPrompt().trim()}
-              text={saving() ? "Saving…" : "Save prompt"}
-            />
-          </div>
+        <label
+          for="ai-system-prompt-text"
+          class="block font-medium text-ink text-ui"
+        >
+          Instructions for the agent
+        </label>
+        <p class="mt-0.5 text-ink-subtle text-ui-sm">
+          Use it for how this space works, who the agent is, or rules it should always
+          follow.
+        </p>
+        <textarea
+          id="ai-system-prompt-text"
+          rows="7"
+          maxLength={MAX_AI_SYSTEM_PROMPT_LENGTH}
+          value={prompt()}
+          onInput={(event) => setPrompt(event.currentTarget.value)}
+          placeholder="e.g. Always answer in French. Cite the document you used. Never change a document's sharing settings."
+          class="focus-ring mt-3 w-full resize-y rounded-control border border-line bg-surface-sunken px-3 py-2 font-mono text-ink text-ui-lg leading-relaxed placeholder:text-ink-subtle"
+        />
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-ink-subtle text-ui-sm">
+            {prompt().length.toLocaleString()} /{" "}
+            {MAX_AI_SYSTEM_PROMPT_LENGTH.toLocaleString()} characters
+          </p>
+          <Button
+            type="submit"
+            disabled={saving() || prompt().trim() === storedPrompt().trim()}
+            text={saving() ? "Saving…" : "Save prompt"}
+          />
         </div>
       </form>
-      {error() ? <p class="mt-2 text-red-600 text-size-small">{error()}</p> : null}
+      {error() ? <p class="mt-2 text-danger-text text-ui-sm">{error()}</p> : null}
     </SettingsSection>
   );
 }

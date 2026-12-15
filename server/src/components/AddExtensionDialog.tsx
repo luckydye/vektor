@@ -64,14 +64,14 @@ export function AddExtensionDialog(props: Props) {
         </Show>
 
         <Show when={store.error()}>
-          <div class="mb-3 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2">
-            <p class="text-amber-700 text-size-medium">
+          <div class="mb-3 rounded-control border border-warning-line bg-warning-soft px-3 py-2">
+            <p class="text-warning-text text-ui">
               {store.error()?.message ?? "Could not reach the extension store."}
             </p>
             <button
               type="button"
               onClick={() => void store.refresh()}
-              class="mt-1 text-amber-800 text-size-small underline"
+              class="mt-1 text-ui-sm text-warning-text underline"
             >
               Try again
             </button>
@@ -89,7 +89,7 @@ export function AddExtensionDialog(props: Props) {
         <Show
           when={!store.isLoading()}
           fallback={
-            <p class="py-8 text-center text-neutral text-size-medium">
+            <p class="py-8 text-center text-ink-subtle text-ui-lg">
               Loading the extension store...
             </p>
           }
@@ -97,12 +97,12 @@ export function AddExtensionDialog(props: Props) {
           <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <For each={store.listings()}>
               {(listing) => (
-                <div class="flex flex-col rounded-lg border border-neutral-100 p-4 transition-all hover:border-neutral-200 hover:shadow-sm">
+                <div class="flex flex-col rounded-lg border border-line p-4 transition-colors hover:border-line-strong hover:bg-surface-hover">
                   <div class="flex items-start gap-3">
                     <Show
                       when={listing.extension.icon}
                       fallback={
-                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-neutral-100 font-semibold text-neutral-500 text-size-large">
+                        <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface-sunken font-semibold text-ink-subtle text-size-large">
                           {listing.extension.name.charAt(0).toUpperCase()}
                         </div>
                       }
@@ -119,7 +119,7 @@ export function AddExtensionDialog(props: Props) {
                         when={pageUrl(listing.extension.id)}
                         fallback={
                           <h3
-                            class="truncate font-medium text-neutral-900"
+                            class="truncate font-medium text-ink"
                             title={listing.extension.name}
                           >
                             {listing.extension.name}
@@ -130,14 +130,14 @@ export function AddExtensionDialog(props: Props) {
                           href={pageUrl(listing.extension.id)}
                           target="_blank"
                           rel="noreferrer"
-                          class="group/link flex items-center gap-1 font-medium text-neutral-900"
+                          class="group/link flex items-center gap-1 font-medium text-ink"
                           title={`${listing.extension.name} on the extension store`}
                         >
                           <span class="truncate group-hover/link:underline">
                             {listing.extension.name}
                           </span>
                           <svg
-                            class="h-3.5 w-3.5 shrink-0 text-neutral-300 transition-colors group-hover/link:text-neutral-500"
+                            class="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-colors group-hover/link:text-ink"
                             fill="none"
                             viewBox="0 0 24 24"
                             stroke-width="2"
@@ -152,41 +152,41 @@ export function AddExtensionDialog(props: Props) {
                           </svg>
                         </a>
                       </Show>
-                      <p class="truncate text-neutral-400 text-size-small">
+                      <p class="truncate text-ink-subtle text-ui-sm">
                         {listing.extension.publisher}
                       </p>
                     </div>
                   </div>
 
                   <Show when={listing.extension.description}>
-                    <p class="mt-3 line-clamp-2 text-neutral-500 text-size-small">
+                    <p class="mt-3 line-clamp-2 text-ink-muted text-ui-sm">
                       {listing.extension.description}
                     </p>
                   </Show>
 
                   <div class="mt-3 mb-3 flex flex-wrap items-center gap-1.5">
-                    <span class="whitespace-nowrap rounded-sm bg-neutral-100 px-1.5 py-0.5 font-mono text-neutral-600 text-size-small">
+                    <span class="whitespace-nowrap rounded-sm bg-surface-sunken px-1.5 py-0.5 font-mono text-ink-muted text-ui-sm">
                       v{listing.extension.version}
                     </span>
                     <Show when={listing.extension.capabilities.views}>
-                      <span class="whitespace-nowrap rounded-sm bg-purple-50 px-1.5 py-0.5 text-purple-700 text-size-small">
+                      <span class="whitespace-nowrap rounded-sm bg-accent-soft px-1.5 py-0.5 text-accent-text text-ui-sm">
                         views
                       </span>
                     </Show>
                     <Show when={listing.extension.capabilities.jobs}>
-                      <span class="whitespace-nowrap rounded-sm bg-blue-50 px-1.5 py-0.5 text-blue-700 text-size-small">
+                      <span class="whitespace-nowrap rounded-sm bg-info-soft px-1.5 py-0.5 text-info-text text-ui-sm">
                         jobs
                       </span>
                     </Show>
                     <Show when={listing.extension.capabilities.integrations}>
-                      <span class="whitespace-nowrap rounded-sm bg-emerald-50 px-1.5 py-0.5 text-emerald-700 text-size-small">
+                      <span class="whitespace-nowrap rounded-sm bg-success-soft px-1.5 py-0.5 text-success-text text-ui-sm">
                         integration
                       </span>
                     </Show>
                   </div>
 
-                  <div class="mt-auto flex items-center justify-between gap-2 border-neutral-100 border-t pt-3">
-                    <span class="text-neutral-400 text-size-small">
+                  <div class="mt-auto flex items-center justify-between gap-2 border-line border-t pt-3">
+                    <span class="text-ink-subtle text-ui-sm">
                       {formatDate(listing.extension.publishedAt, lang)}
                     </span>
                     <Show
@@ -196,7 +196,7 @@ export function AddExtensionDialog(props: Props) {
                           type="button"
                           disabled={store.isInstalling()}
                           onClick={() => void handleInstall(listing.extension.id)}
-                          class="rounded-md bg-neutral-900 px-2.5 py-1 text-size-small text-white disabled:opacity-50"
+                          class="button-primary button-small"
                         >
                           {store.installingId() === listing.extension.id
                             ? "Installing..."
@@ -207,7 +207,7 @@ export function AddExtensionDialog(props: Props) {
                       <Show
                         when={listing.updateAvailable}
                         fallback={
-                          <span class="py-1 text-neutral-400 text-size-small">
+                          <span class="py-1 text-ink-subtle text-ui-sm">
                             Installed
                           </span>
                         }
@@ -216,7 +216,7 @@ export function AddExtensionDialog(props: Props) {
                           type="button"
                           disabled={store.isInstalling()}
                           onClick={() => void handleInstall(listing.extension.id)}
-                          class="rounded-md border border-neutral-900 px-2.5 py-1 text-neutral-900 text-size-small disabled:opacity-50"
+                          class="button-outline button-small"
                           title={`Installed v${listing.installed?.version}`}
                         >
                           {store.installingId() === listing.extension.id
@@ -232,7 +232,7 @@ export function AddExtensionDialog(props: Props) {
           </div>
 
           <Show when={store.listings().length === 0 && !store.error()}>
-            <p class="py-10 text-center text-neutral-400 text-size-medium">
+            <p class="py-10 text-center text-ink-subtle text-ui-lg">
               {store.total() === 0
                 ? "The extension store is empty."
                 : "No extensions match that search."}
@@ -247,7 +247,7 @@ export function AddExtensionDialog(props: Props) {
           <p class="mt-4 form-error">{props.uploadError}</p>
         </Show>
 
-        <div classList={{ "mt-5 border-neutral-100 border-t pt-4": storeAllowed() }}>
+        <div classList={{ "mt-5 border-line border-t pt-4": storeAllowed() }}>
           <FileDrop
             accept=".zip,application/zip"
             class="flex-row! cursor-pointer gap-2 rounded-lg px-4! py-3! text-left"
@@ -255,14 +255,14 @@ export function AddExtensionDialog(props: Props) {
           >
             {({ isDragging, openPicker }) => (
               <>
-                <span class="text-neutral-500 text-size-small">Built one yourself?</span>
+                <span class="text-ink-subtle text-ui-sm">Built one yourself?</span>
                 <button
                   type="button"
                   disabled={props.isUploading}
-                  class="text-size-small underline disabled:opacity-50"
+                  class="text-ui-sm underline disabled:opacity-50"
                   classList={{
-                    "text-neutral-900": isDragging(),
-                    "text-neutral": !isDragging(),
+                    "text-ink": isDragging(),
+                    "text-ink-muted hover:text-ink": !isDragging(),
                   }}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -280,7 +280,7 @@ export function AddExtensionDialog(props: Props) {
       </Show>
 
       <Show when={storeAllowed() && store.registry()}>
-        <p class="mt-4 border-neutral-100 border-t pt-3 text-neutral-400 text-size-small">
+        <p class="mt-4 border-line border-t pt-3 text-ink-subtle text-ui-sm">
           {store.total()} available from {store.registry()}
         </p>
       </Show>

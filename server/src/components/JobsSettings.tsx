@@ -211,6 +211,7 @@ export function JobsSettings() {
         id="scheduled-workflows"
         title="Scheduled Workflows"
         description="Workflows that run automatically on a schedule."
+        icon="bolt"
         actions={
           <Show when={!isCreatingSchedule()}>
             <button
@@ -426,6 +427,7 @@ export function JobsSettings() {
         id="workflow-runs"
         title="Recent Workflow Runs"
         description="The latest runs across all workflows in this space."
+        icon="refresh"
         actions={
           <button
             type="button"

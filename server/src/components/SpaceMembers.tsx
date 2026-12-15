@@ -905,7 +905,7 @@ export function SpaceMembers() {
 
         <form
           onSubmit={(event) => void handleInviteRows(event)}
-          class="order-1 -mt-6 overflow-hidden rounded-b-md border border-line border-t-0 bg-background"
+          class="order-1 border-line border-t bg-transparent"
         >
           <div class="divide-y divide-line">
             <Index each={inviteRows()}>
@@ -1124,7 +1124,7 @@ export function SpaceMembers() {
               )}
             </Index>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 border-line border-t px-4 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <button
               type="button"
               onClick={addInviteRow}
@@ -1147,9 +1147,9 @@ export function SpaceMembers() {
         </form>
 
         <Show when={!isLoading() && !loadingUsers()}>
-          <div class="overflow-x-auto rounded-t-md border border-line">
-            <table class="w-full table-fixed text-ui-lg max-md:min-w-[38rem]">
-              <thead class="bg-surface-sunken">
+          <div class="overflow-x-auto">
+            <table class="w-full table-fixed text-ui max-md:min-w-[38rem]">
+              <thead class="border-line border-b">
                 <tr>
                   <th class="w-[32%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
                     Member
@@ -1427,9 +1427,9 @@ export function SpaceMembers() {
             inviteRows().length === 0
           }
         >
-          <div class="order-2 rounded-card border border-line py-12 text-center">
-            <Icon class="mx-auto h-12 w-12 text-ink-subtle" name="users-group" />
-            <p class="mt-4 text-ink-subtle">
+          <div class="order-2 py-8 text-center">
+            <Icon class="mx-auto h-10 w-10 text-ink-subtle" name="users-group" />
+            <p class="mt-3 text-ink-subtle text-ui-sm">
               No members yet. Send an invite to get started.
             </p>
           </div>

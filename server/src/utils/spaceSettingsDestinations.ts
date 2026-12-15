@@ -1,9 +1,34 @@
 export const SPACE_SETTINGS_TABS = [
-  { id: "general", label: "General" },
-  { id: "integrations", label: "Integrations" },
-  { id: "ai", label: "AI" },
-  { id: "jobs", label: "Workflows" },
-  { id: "archive", label: "Archive" },
+  {
+    id: "general",
+    label: "General",
+    icon: "preferences",
+    description: "Space profile, document features, members and sharing.",
+  },
+  {
+    id: "integrations",
+    label: "Integrations",
+    icon: "extension",
+    description: "Extensions and secrets available to workflows in this space.",
+  },
+  {
+    id: "ai",
+    label: "AI",
+    icon: "thinking",
+    description: "AI usage, system prompt and where agents can run.",
+  },
+  {
+    id: "jobs",
+    label: "Workflows",
+    icon: "bolt",
+    description: "Scheduled workflows and recent run history.",
+  },
+  {
+    id: "archive",
+    label: "Archive",
+    icon: "archive",
+    description: "Restore or permanently delete archived documents and bots.",
+  },
 ] as const;
 
 type SpaceSettingsTab = (typeof SPACE_SETTINGS_TABS)[number]["id"];

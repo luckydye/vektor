@@ -116,25 +116,22 @@ export function SpaceAIUsage() {
       id="ai-usage"
       title="AI usage"
       description="Track this space's estimated AI token usage and set its weekly budget."
+      icon="activity"
     >
       <Show
         when={aiUsageDisplay() || !aiLimitError()}
-        fallback={
-          <div class="rounded-xl border border-neutral-200 bg-neutral-50 p-5 text-neutral-500 text-size-small">
-            Usage is unavailable.
-          </div>
-        }
+        fallback={<p class="text-ink-subtle text-ui-sm">Usage is unavailable.</p>}
       >
-        <div class="overflow-hidden rounded-xl border border-neutral-200 bg-background">
-          <div class="p-5 sm:p-6">
+        <div class="space-y-6">
+          <div>
             <div class="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p class="font-medium text-neutral-500 text-size-small">This week</p>
+                <p class="font-medium text-ink-subtle text-ui-sm">This week</p>
                 <div class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span class="font-semibold text-neutral-900 text-size-display">
+                  <span class="font-semibold text-ink text-size-display">
                     <Pending value={aiUsageDisplay()?.used} class="w-8" />
                   </span>
-                  <span class="text-neutral-500 text-size-medium">
+                  <span class="text-ink-muted text-ui-lg">
                     / <Pending value={aiUsageDisplay()?.limit} class="w-20" />
                     {aiUsage()?.limit === null
                       ? " (estimated tokens)"
@@ -142,13 +139,13 @@ export function SpaceAIUsage() {
                   </span>
                 </div>
               </div>
-              <span class="rounded-full bg-primary-50 px-3 py-1 font-medium text-primary-700 text-size-small">
+              <span class="rounded-full bg-accent-soft px-3 py-1 font-medium text-accent-text text-ui-sm">
                 <Pending value={aiUsageDisplay()?.percentLabel} class="w-14" />
               </span>
             </div>
 
             <div
-              class="mt-5 h-2 w-full overflow-hidden rounded-full bg-neutral-100"
+              class="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken"
               role="progressbar"
               aria-label="Weekly AI token usage"
               aria-valuemin="0"
@@ -164,11 +161,11 @@ export function SpaceAIUsage() {
               }
             >
               <div
-                class="h-full rounded-full bg-primary-500 transition-[width] duration-300"
+                class="h-full rounded-full bg-accent transition-[width] duration-300"
                 style={{ width: aiUsageDisplay()?.progressWidth ?? "0%" }}
               />
             </div>
-            <div class="mt-2 flex flex-wrap justify-between gap-x-4 text-neutral-500 text-size-small">
+            <div class="mt-2 flex flex-wrap justify-between gap-x-4 text-ink-subtle text-ui-sm">
               <span>
                 <Pending value={aiUsageDisplay()?.remaining} class="w-20" /> tokens
                 remaining
@@ -178,48 +175,50 @@ export function SpaceAIUsage() {
           </div>
 
           <form
-            class="flex flex-wrap items-end justify-between gap-4 border-neutral-200 border-t bg-neutral-50 px-5 py-4 sm:px-6"
+            class="border-line border-t pt-6"
             onSubmit={(event) => void saveAILimit(event)}
           >
-            <div class="min-w-0 flex-1">
-              <label
-                for="ai-weekly-limit"
-                class="block font-medium text-neutral-900 text-size-medium"
-              >
-                Weekly token limit
-              </label>
-              <p class="mt-0.5 text-neutral-500 text-size-small">
-                Set up to <Pending value={aiUsageDisplay()?.maxLimit} class="w-20" />{" "}
-                tokens per week for this space.
-              </p>
-            </div>
-            <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-              <input
-                id="ai-weekly-limit"
-                type="number"
-                min="1"
-                max={aiUsage()?.maxLimit ?? undefined}
-                required
-                disabled={!aiUsageDisplay()}
-                value={weeklyLimit()}
-                onInput={(event) => setWeeklyLimit(event.currentTarget.value)}
-                class="focus-ring min-w-0 flex-1 rounded-md border border-neutral-200 bg-background px-3 py-1.5 text-size-medium sm:w-40 sm:flex-none"
-              />
-              <Button
-                type="submit"
-                disabled={
-                  !aiUsage() ||
-                  savingAILimit() ||
-                  weeklyLimit() === String(aiUsage()?.limit)
-                }
-                text={savingAILimit() ? "Saving…" : "Save limit"}
-              />
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="min-w-0 flex-1">
+                <label
+                  for="ai-weekly-limit"
+                  class="block font-medium text-ink text-ui"
+                >
+                  Weekly token limit
+                </label>
+                <p class="mt-0.5 text-ink-subtle text-ui-sm">
+                  Set up to <Pending value={aiUsageDisplay()?.maxLimit} class="w-20" />{" "}
+                  tokens per week for this space.
+                </p>
+              </div>
+              <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <input
+                  id="ai-weekly-limit"
+                  type="number"
+                  min="1"
+                  max={aiUsage()?.maxLimit ?? undefined}
+                  required
+                  disabled={!aiUsageDisplay()}
+                  value={weeklyLimit()}
+                  onInput={(event) => setWeeklyLimit(event.currentTarget.value)}
+                  class="focus-ring min-w-0 flex-1 rounded-control border border-line bg-surface-sunken px-3 py-1.5 text-ink text-ui-lg sm:w-40 sm:flex-none"
+                />
+                <Button
+                  type="submit"
+                  disabled={
+                    !aiUsage() ||
+                    savingAILimit() ||
+                    weeklyLimit() === String(aiUsage()?.limit)
+                  }
+                  text={savingAILimit() ? "Saving…" : "Save limit"}
+                />
+              </div>
             </div>
           </form>
         </div>
       </Show>
       <Show when={aiLimitError()}>
-        <p class="mt-2 text-red-600 text-size-small">{aiLimitError()}</p>
+        <p class="mt-2 text-danger-text text-ui-sm">{aiLimitError()}</p>
       </Show>
     </SettingsSection>
   );

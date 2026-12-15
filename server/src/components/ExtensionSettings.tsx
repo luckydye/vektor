@@ -81,15 +81,15 @@ export function ExtensionSettings() {
     <div class="flex flex-1 flex-col">
       <div class="space-y-4">
         <Show when={uploadError()}>
-          <div class="rounded-md border border-red-200 bg-red-50 p-3">
-            <p class="text-red-600 text-size-medium">{uploadError()}</p>
+          <div class="rounded-control border border-danger-line bg-danger-soft p-3">
+            <p class="text-danger-text text-ui">{uploadError()}</p>
           </div>
         </Show>
 
         <Show
           when={!isLoading()}
           fallback={
-            <div class="py-8 text-center text-neutral text-size-medium">
+            <div class="py-8 text-center text-ink-subtle text-ui-lg">
               Loading extensions...
             </div>
           }
@@ -97,7 +97,7 @@ export function ExtensionSettings() {
           <div class="grid @4xl:grid-cols-3 @6xl:grid-cols-4 @xl:grid-cols-2 grid-cols-1 gap-4">
             <For each={extensions()}>
               {(ext) => (
-                <div class="group relative flex flex-col rounded-lg border border-neutral-100 p-4 transition-all hover:border-neutral-200 hover:shadow-sm">
+                <div class="group relative flex flex-col rounded-lg border border-line p-4 transition-colors hover:border-line-strong hover:bg-surface-hover">
                   <div class="flex items-start justify-between gap-3">
                     <div
                       class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg font-semibold text-size-large text-white"
@@ -113,34 +113,34 @@ export function ExtensionSettings() {
                   </div>
 
                   <div class="mt-3 flex-1">
-                    <h3 class="truncate font-medium text-neutral-900" title={ext.name}>
+                    <h3 class="truncate font-medium text-ink" title={ext.name}>
                       {ext.name}
                     </h3>
                     <Show when={ext.description}>
-                      <p class="mt-1 line-clamp-2 text-neutral-500 text-size-small">
+                      <p class="mt-1 line-clamp-2 text-ink-muted text-ui-sm">
                         {ext.description}
                       </p>
                     </Show>
                   </div>
 
                   <div class="mt-3 flex flex-wrap items-center gap-1.5">
-                    <span class="whitespace-nowrap rounded-sm bg-neutral-100 px-1.5 py-0.5 font-mono text-neutral-600 text-size-small">
+                    <span class="whitespace-nowrap rounded-sm bg-surface-sunken px-1.5 py-0.5 font-mono text-ink-muted text-ui-sm">
                       v{ext.version}
                     </span>
                     <Show when={ext.entries.frontend}>
-                      <span class="whitespace-nowrap rounded-sm bg-blue-50 px-1.5 py-0.5 text-blue-700 text-size-small">
+                      <span class="whitespace-nowrap rounded-sm bg-info-soft px-1.5 py-0.5 text-info-text text-ui-sm">
                         frontend
                       </span>
                     </Show>
                     <Show when={ext.entries.view}>
-                      <span class="whitespace-nowrap rounded-sm bg-purple-50 px-1.5 py-0.5 text-purple-700 text-size-small">
+                      <span class="whitespace-nowrap rounded-sm bg-accent-soft px-1.5 py-0.5 text-accent-text text-ui-sm">
                         view
                       </span>
                     </Show>
                   </div>
 
-                  <div class="mt-3 flex items-center justify-between border-neutral-100 border-t pt-3">
-                    <span class="text-neutral-400 text-size-small">
+                  <div class="mt-3 flex items-center justify-between border-line border-t pt-3">
+                    <span class="text-ink-subtle text-ui-sm">
                       {formatDate(ext.updatedAt, lang)}
                     </span>
                     <span class="flex items-center gap-3">
@@ -167,9 +167,9 @@ export function ExtensionSettings() {
 
             <For each={extensionErrors()}>
               {(item) => (
-                <div class="flex flex-col rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <div class="flex flex-col rounded-lg border border-warning-line bg-warning-soft p-4">
                   <div class="flex items-start justify-between gap-3">
-                    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-amber-200 text-amber-800">
+                    <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-warning-line text-warning-text">
                       <svg
                         class="h-6 w-6"
                         fill="none"
@@ -191,18 +191,18 @@ export function ExtensionSettings() {
 
                   <div class="mt-3 flex-1">
                     <h3
-                      class="truncate font-mono text-neutral-900 text-size-small"
+                      class="truncate font-mono text-ink text-ui-sm"
                       title={item.id}
                     >
                       {item.id}
                     </h3>
-                    <p class="mt-1 line-clamp-2 text-amber-700 text-size-small">
+                    <p class="mt-1 line-clamp-2 text-warning-text text-ui-sm">
                       {item.error}
                     </p>
                   </div>
 
-                  <div class="mt-3 flex items-center justify-between border-amber-200 border-t pt-3">
-                    <span class="text-amber-700 text-size-small">Invalid</span>
+                  <div class="mt-3 flex items-center justify-between border-warning-line border-t pt-3">
+                    <span class="text-warning-text text-ui-sm">Invalid</span>
                     <span class="flex items-center gap-3">
                       <button
                         type="button"
@@ -229,9 +229,9 @@ export function ExtensionSettings() {
             <button
               type="button"
               onClick={() => setShowAdd(true)}
-              class="flex min-h-[168px] flex-col items-center justify-center gap-3 rounded-lg border border-neutral-200 border-dashed text-center transition-colors hover:border-neutral-300 hover:bg-neutral-50"
+              class="flex min-h-[168px] flex-col items-center justify-center gap-3 rounded-lg border border-line border-dashed text-center transition-colors hover:border-line-strong hover:bg-surface-hover"
             >
-              <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-400">
+              <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-subtle">
                 {}
                 <svg
                   class="h-6 w-6"
@@ -248,7 +248,7 @@ export function ExtensionSettings() {
                   />
                 </svg>
               </span>
-              <span class="text-neutral text-size-medium">Add extension</span>
+              <span class="text-ink-muted text-ui-lg">Add extension</span>
             </button>
           </div>
         </Show>

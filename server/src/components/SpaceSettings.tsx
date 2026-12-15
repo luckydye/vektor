@@ -1,10 +1,11 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createMemo, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { Permission } from "#acl/permissions.ts";
 import { useRunners } from "#composeables/useRunners.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { ArchivedBots } from "./ArchivedBots.tsx";
 import { ArchivedDocuments } from "./ArchivedDocuments.tsx";
+import { Button } from "./Button.tsx";
 import { ExtensionSettings } from "./ExtensionSettings.tsx";
 import { JobsSettings } from "./JobsSettings.tsx";
 import { SettingsLayout } from "./SettingsLayout.tsx";
@@ -12,6 +13,7 @@ import { SettingsSection } from "./SettingsSection.tsx";
 import { SpaceAISystemPrompt } from "./SpaceAISystemPrompt.tsx";
 import { SpaceAIUsage } from "./SpaceAIUsage.tsx";
 import { SpaceGeneralSettings } from "./SpaceGeneralSettings.tsx";
+import { SpaceLogo } from "./SpaceLogo.tsx";
 import { SpaceRunners } from "./SpaceRunners.tsx";
 import { SpaceSecretsSettings } from "./SpaceSecretsSettings.tsx";
 import {
@@ -26,23 +28,68 @@ export function SpaceSettings() {
   const location = useLocation();
   const navigate = useNavigate();
   const target = createMemo(() => resolveSpaceSettingsHash(location.hash));
+  const [savingGeneral, setSavingGeneral] = createSignal(false);
+
+  const header = () => {
+    const space = currentSpace();
+    if (!space) return undefined;
+    const brandColor = space.preferences?.brandColor || "#42516d";
+    const logoSvg = space.preferences?.logoSvg;
+
+    return (
+      <div class="flex min-w-0 items-center gap-2.5">
+        <div
+          class="flex h-7 w-7 flex-none items-center justify-center overflow-hidden rounded-control"
+          classList={{ "bg-primary-500": !logoSvg }}
+          style={logoSvg ? undefined : { "background-color": brandColor }}
+        >
+          <SpaceLogo
+            logoSvg={logoSvg}
+            class="h-full w-full object-cover"
+            fallbackClass="h-4 w-4 text-white"
+          />
+        </div>
+        <div class="flex min-w-0 items-center gap-1.5 text-ui">
+          <span class="truncate font-medium text-ink">{space.name}</span>
+          <span class="text-ink-subtle">/</span>
+          <span class="whitespace-nowrap text-ink-muted">Space settings</span>
+        </div>
+      </div>
+    );
+  };
+
+  const actions = () => (
+    <Show when={target().tab === "general"}>
+      <Button
+        type="submit"
+        form="space-settings-profile-form"
+        disabled={savingGeneral()}
+        text={savingGeneral() ? "Saving…" : "Save changes"}
+      />
+    </Show>
+  );
 
   return (
     <SettingsLayout
       tabs={SPACE_SETTINGS_TABS}
       activeTab={target().tab}
       activeSection={target().section}
+      header={header()}
+      actions={actions()}
       onTabChange={(id) =>
         navigate(`${location.pathname}${location.search}#${id}`, { resolve: false })
       }
       panels={{
-        general: () => <SpaceGeneralSettings />,
+        general: () => (
+          <SpaceGeneralSettings onSavingChange={setSavingGeneral} />
+        ),
         integrations: () => (
           <>
             <SettingsSection
               id="extensions"
               title="Extensions"
               description="Install and manage extensions to add functionality."
+              icon="extension"
             >
               <ExtensionSettings />
             </SettingsSection>
@@ -55,7 +102,7 @@ export function SpaceSettings() {
           <Show
             when={isOwner()}
             fallback={
-              <p class="text-neutral-500 text-size-small">
+              <p class="text-ink-subtle text-ui">
                 Only space owners manage AI settings and runners.
               </p>
             }
@@ -66,6 +113,7 @@ export function SpaceSettings() {
               id="runners"
               title="Runners"
               description="Where this space's jobs, workflows and your agents can run instead of the server."
+              icon="source-code"
             >
               <SpaceRunners
                 nodes={runners.nodes()}
@@ -84,6 +132,7 @@ export function SpaceSettings() {
               id="archived-documents"
               title="Archived Documents"
               description="Restore or permanently delete archived documents."
+              icon="archive-document"
             >
               <Show when={currentSpace()}>
                 {(space) => <ArchivedDocuments spaceId={space().id} />}
@@ -93,6 +142,7 @@ export function SpaceSettings() {
               id="archived-bots"
               title="Archived Bots"
               description="Restore archived bots, or delete them for good."
+              icon="agent-chat"
             >
               <ArchivedBots />
             </SettingsSection>

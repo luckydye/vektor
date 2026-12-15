@@ -70,7 +70,7 @@ export function ArchivedBots() {
                 <Show when={mayEdit()}>
                   <button
                     type="button"
-                    class="cursor-pointer rounded-md border border-neutral-200 px-2.5 py-1 font-medium text-neutral-700 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-50"
+                    class="cursor-pointer rounded-control border border-line px-2.5 py-1 font-medium text-ink-muted text-ui-sm transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink"
                     onClick={() => void restore(bot.id)}
                   >
                     Restore

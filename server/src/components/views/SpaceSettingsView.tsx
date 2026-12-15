@@ -13,7 +13,7 @@ export function SpaceSettingsView() {
 
   return (
     <Show when={currentSpace()}>
-      <inset-view class="content-pane block h-full px-5 pb-20 *:mx-auto *:w-full *:max-w-(--document-width) print:px-0">
+      <inset-view class="content-pane block h-full print:px-0">
         <Show when={isOwner()} fallback={<NoAccess />}>
           <SpaceSettings />
         </Show>

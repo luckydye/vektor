@@ -40,14 +40,12 @@ import { Button } from "./Button.tsx";
 import { CosmeticsPanel } from "./CosmeticsPanel.tsx";
 import { DesktopAppPreferences } from "./DesktopAppPreferences.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
-import { IconButton } from "./IconButton.tsx";
 import { MobileAppPreferences } from "./MobileAppPreferences.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 
 interface Props {
   section: PreferencesSection;
-  onClose?: () => void;
 }
 
 type ViewTransitionDocument = Document & {
@@ -63,10 +61,6 @@ const sections = [
 ] as const satisfies { id: string; label: TranslationKey; icon: IconName }[];
 
 export type PreferencesSection = (typeof sections)[number]["id"];
-
-const sectionLabels = Object.fromEntries(
-  sections.map((section) => [section.id, section.label]),
-) as Record<PreferencesSection, TranslationKey>;
 
 const app = desktopApp();
 
@@ -418,39 +412,18 @@ export function UserPreferencesPanel(props: Props) {
   );
 
   return (
-    <>
-      <div class="flex items-center gap-2 border-(--menu-surface-border) border-b px-4 py-3">
-        <IconButton
-          icon="chevron-left-large"
-          label={t("Back to profile menu")}
-          onClick={() => props.onClose?.()}
-        />
-        <p class="flex-1 font-medium text-base text-foreground">
-          {t(sectionLabels[props.section])}
-        </p>
-        <Show when={canOpenTokenForm()}>
-          <Button size="small" icon="add" text={t("New token")} onClick={openTokenForm} />
-        </Show>
-      </div>
-
-      <div
-        class="min-h-[200px] px-4"
-        classList={{
-          "py-2": props.section !== "desktop",
-          "py-6": props.section === "desktop",
-        }}
-      >
-        {(
-          {
-            general: () => (
-              <>
-                <div class="divide-y divide-(--menu-surface-border)">
-                  <fieldset class="flex items-center justify-between gap-4 py-3">
-                    <legend class="sr-only">{t("Theme")}</legend>
-                    <span class="font-medium text-foreground text-size-small">
-                      {t("Theme")}
-                    </span>
-                    <div class="flex gap-0.5 rounded-lg bg-neutral-100 p-0.5">
+    <div class="min-h-[240px]">
+      {(
+        {
+          general: () => (
+            <>
+              <div class="divide-y divide-line">
+                <fieldset class="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
+                  <legend class="sr-only">{t("Theme")}</legend>
+                  <span class="font-medium text-ink text-ui">
+                    {t("Theme")}
+                  </span>
+                  <div class="flex gap-0.5 rounded-lg bg-surface-sunken p-0.5">
                       <For each={themeOptions}>
                         {(option) => (
                           <button
@@ -475,8 +448,8 @@ export function UserPreferencesPanel(props: Props) {
                     </div>
                   </fieldset>
 
-                  <div class="flex items-center justify-between gap-4 py-3">
-                    <span class="font-medium text-foreground text-size-small">
+                  <div class="flex items-center justify-between gap-4 py-4">
+                    <span class="font-medium text-ink text-ui">
                       {t("Cursor color")}
                     </span>
                     <div class="flex items-center gap-3">
@@ -524,8 +497,8 @@ export function UserPreferencesPanel(props: Props) {
                   </div>
 
                   <Show when={currentSpace()?.id}>
-                    <div class="flex items-center justify-between gap-4 py-3">
-                      <span class="font-medium text-foreground text-size-small">
+                    <div class="flex items-center justify-between gap-4 py-4 last:pb-0">
+                      <span class="font-medium text-ink text-ui">
                         {t("Mute space notifications")}
                       </span>
                       <SwitchToggle
@@ -572,22 +545,34 @@ export function UserPreferencesPanel(props: Props) {
             mobile: () => <MobileAppPreferences />,
 
             tokens: () => (
-              <AccessTokensPanel
-                tokens={accessTokens.tokens()}
-                spaces={tokenSpaces()}
-                defaultSpaceId={currentSpaceId()}
-                isLoading={accessTokens.isLoading()}
-                isCreating={accessTokens.isCreating()}
-                pendingTokenId={accessTokens.pendingTokenId()}
-                createdToken={accessTokens.createdToken()}
-                error={accessTokens.error()}
-                isFormOpen={isTokenFormOpen()}
-                onCloseForm={() => setIsTokenFormOpen(false)}
-                onCreate={accessTokens.create}
-                onDismissCreatedToken={accessTokens.dismissCreatedToken}
-                onRevoke={revokeToken}
-                onDelete={deleteToken}
-              />
+              <>
+                <Show when={canOpenTokenForm()}>
+                  <div class="mb-4 flex justify-end">
+                    <Button
+                      size="small"
+                      icon="add"
+                      text={t("New token")}
+                      onClick={openTokenForm}
+                    />
+                  </div>
+                </Show>
+                <AccessTokensPanel
+                  tokens={accessTokens.tokens()}
+                  spaces={tokenSpaces()}
+                  defaultSpaceId={currentSpaceId()}
+                  isLoading={accessTokens.isLoading()}
+                  isCreating={accessTokens.isCreating()}
+                  pendingTokenId={accessTokens.pendingTokenId()}
+                  createdToken={accessTokens.createdToken()}
+                  error={accessTokens.error()}
+                  isFormOpen={isTokenFormOpen()}
+                  onCloseForm={() => setIsTokenFormOpen(false)}
+                  onCreate={accessTokens.create}
+                  onDismissCreatedToken={accessTokens.dismissCreatedToken}
+                  onRevoke={revokeToken}
+                  onDelete={deleteToken}
+                />
+              </>
             ),
 
             integrations: () => (
@@ -784,6 +769,5 @@ export function UserPreferencesPanel(props: Props) {
           } satisfies Record<PreferencesSection, () => JSX.Element>
         )[props.section]()}
       </div>
-    </>
   );
 }

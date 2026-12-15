@@ -1,4 +1,4 @@
-import { createComputed, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { isNoAuthMode } from "#config";
 import { authClient } from "#composeables/auth-client.ts";
 import { useCosmetics } from "#composeables/useCosmetics.ts";
@@ -14,8 +14,8 @@ import { Icon } from "./Icon.tsx";
 import {
   type PreferencesSection,
   preferenceSections,
-  UserPreferencesPanel,
 } from "./UserPreferencesPanel.tsx";
+import { UserPreferencesDialog } from "./UserPreferencesDialog.tsx";
 import { useToast } from "#composeables/useToast.ts";
 
 export function UserProfile() {
@@ -30,19 +30,24 @@ export function UserProfile() {
     return resolved ? { ...resolved, appearance: appearance() } : undefined;
   });
 
-  const [openSection, setOpenSection] = createSignal<PreferencesSection | null>(null);
-  const isPreferencesOpen = () => openSection() !== null;
-  const [shownSection, setShownSection] = createSignal<PreferencesSection | null>(null);
-  createComputed(() => {
-    const section = openSection();
-    if (section) setShownSection(section);
-  });
-  const width = () =>
-    !isPreferencesOpen()
-      ? "w-[300px] max-w-[calc(100vw-2rem)]"
-      : openSection() !== "desktop"
-        ? "w-[400px] max-w-[calc(100vw-2rem)]"
-        : "w-[620px] max-w-[calc(100vw-2rem)]";
+  const [preferencesOpen, setPreferencesOpen] = createSignal(false);
+  const [preferencesSection, setPreferencesSection] =
+    createSignal<PreferencesSection>("general");
+
+  function dismissPopover(target: EventTarget | null) {
+    (target as Element | null)?.dispatchEvent(
+      new CustomEvent("exit", { bubbles: true }),
+    );
+  }
+
+  function openPreferences(
+    event: MouseEvent,
+    section: PreferencesSection,
+  ) {
+    setPreferencesSection(section);
+    setPreferencesOpen(true);
+    dismissPopover(event.currentTarget);
+  }
 
   async function handleLogout(event: MouseEvent) {
     const { data, error } = await authClient.signOut();
@@ -81,42 +86,34 @@ export function UserProfile() {
   });
 
   return (
-    <a-popover-trigger class="group relative z-10 block max-md:w-full">
-      {}
-      <button
-        slot="trigger"
-        type="button"
-        class="focus-ring mx-1.5 my-1 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-control"
-      >
-        <vektor-avatar prop:user={user()} />
-        <span class="min-w-0 flex-1 truncate text-left font-medium text-ink text-ui md:hidden">
-          {user()?.name || t("Anonymous User")}
-        </span>
-        <Icon
-          class="h-4 w-4 flex-none text-ink-subtle md:hidden"
-          name="chevron-right-thin"
-        />
-      </button>
-
-      {}
-      <a-popover
-        class="group popover-sheet"
-        placements="top-start"
-        on:exit={() => setOpenSection(null)}
-      >
-        <div
-          class={`overflow-hidden rounded-panel opacity-0 transition-[width,opacity] duration-150 ease-out group-[[enabled]]:opacity-100 max-md:overflow-visible max-md:rounded-none ${width()} max-md:max-w-none`}
+    <>
+      <a-popover-trigger class="group relative z-10 block max-md:w-full">
+        {}
+        <button
+          slot="trigger"
+          type="button"
+          class="focus-ring mx-1.5 my-1 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-control"
         >
-          <div
-            class={`relative origin-bottom-left scale-95 rounded-panel surface-menu transition-all duration-150 group-[[enabled]]:scale-100 max-md:bg-surface ${width()} max-md:w-full max-md:max-w-none`}
-          >
-            <Show when={!isPreferencesOpen()}>
+          <vektor-avatar prop:user={user()} />
+          <span class="min-w-0 flex-1 truncate text-left font-medium text-ink text-ui md:hidden">
+            {user()?.name || t("Anonymous User")}
+          </span>
+          <Icon
+            class="h-4 w-4 flex-none text-ink-subtle md:hidden"
+            name="chevron-right-thin"
+          />
+        </button>
+
+        {}
+        <a-popover class="group popover-sheet" placements="top-start">
+          <div class="w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-panel opacity-0 transition-opacity duration-150 ease-out group-[[enabled]]:opacity-100 max-md:w-full max-md:max-w-none max-md:overflow-visible max-md:rounded-none">
+            <div class="relative origin-bottom-left scale-95 rounded-panel surface-menu transition-all duration-150 group-[[enabled]]:scale-100 max-md:w-full max-md:bg-surface">
               <div class="space-y-0.5 p-1.5">
                 <For each={preferenceSections}>
                   {(section) => (
                     <button
                       type="button"
-                      onClick={() => setOpenSection(section.id)}
+                      onClick={(event) => openPreferences(event, section.id)}
                       class="menu-item"
                     >
                       <Icon class="h-4 w-4 flex-none" name={section.icon} />
@@ -127,6 +124,7 @@ export function UserProfile() {
                 <a
                   href="https://github.com/luckydye/vektor"
                   class="menu-item"
+                  onClick={(event) => dismissPopover(event.currentTarget)}
                 >
                   <Icon class="h-4 w-4 flex-none" name="source-code" />
                   <span>{t("Source")}</span>
@@ -156,21 +154,17 @@ export function UserProfile() {
                   </div>
                 </div>
               </div>
-            </Show>
-
-            <div hidden={!isPreferencesOpen()} class={`preferences-panel ${width()}`}>
-              <Show when={shownSection()}>
-                {(section) => (
-                  <UserPreferencesPanel
-                    section={section()}
-                    onClose={() => setOpenSection(null)}
-                  />
-                )}
-              </Show>
             </div>
           </div>
-        </div>
-      </a-popover>
-    </a-popover-trigger>
+        </a-popover>
+      </a-popover-trigger>
+
+      <UserPreferencesDialog
+        show={preferencesOpen()}
+        section={preferencesSection()}
+        onSectionChange={setPreferencesSection}
+        onUpdateShow={setPreferencesOpen}
+      />
+    </>
   );
 }

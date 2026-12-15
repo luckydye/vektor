@@ -258,7 +258,7 @@ export function SpaceApp(props: Props) {
         }}
       >
         <div
-          class="main-content relative h-full min-h-screen max-md:bg-surface-elevated transition-[transform,filter] max-md:pt-[env(safe-area-inset-top)] md:transition-none"
+          class="main-content relative flow-root h-full min-h-screen max-md:bg-surface-elevated transition-[transform,filter] max-md:pt-[env(safe-area-inset-top)] md:transition-none"
           style={{
             transform:
               drawerReveal.progress() === 0

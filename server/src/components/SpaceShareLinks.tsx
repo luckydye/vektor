@@ -144,9 +144,9 @@ export function SpaceShareLinks() {
       </Show>
 
       <Show when={!isLoading() && links().length > 0}>
-        <div class="mt-3 overflow-x-auto rounded-md border border-neutral-100">
-          <table class="min-w-full text-size-medium">
-            <thead class="bg-neutral-50">
+        <div class="mt-3 overflow-x-auto">
+          <table class="min-w-full text-ui">
+            <thead class="border-line border-b">
               <tr>
                 <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
                   {t("Page")}
@@ -262,11 +262,9 @@ export function SpaceShareLinks() {
       </Show>
 
       <Show when={!isLoading() && !error() && links().length === 0}>
-        <div class="mt-3 rounded-lg border border-neutral-100 py-10 text-center">
-          <Icon class="mx-auto h-10 w-10 text-neutral-300" name="link" />
-          <p class="mt-3 text-neutral-500 text-size-small">
-            {t("No share links have been created in this space.")}
-          </p>
+        <div class="flex items-center gap-2 py-1 text-ink-subtle text-ui">
+          <Icon class="h-3.5 w-3.5 flex-none" name="link" />
+          <p>{t("No share links have been created in this space.")}</p>
         </div>
       </Show>
     </div>

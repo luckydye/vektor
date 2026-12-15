@@ -1,18 +1,24 @@
 import { createEffect, createSignal, For, type JSX, on, onMount, Show } from "solid-js";
 import { animateTabPanel } from "#utils/animate.ts";
+import { cn } from "#utils/cn.ts";
 import "@atrium-ui/elements/tabs";
-import { Tab as TabItem, TabsList } from "./Tabs.tsx";
+import { Icon, type IconName } from "./Icon.tsx";
 
 interface Tab {
   id: string;
   label: string;
+  icon?: IconName;
+  description?: string;
 }
 
 interface Props {
   tabs: readonly Tab[];
   activeTab?: string;
+  initialTab?: string;
   activeSection?: string;
   panels: Record<string, () => JSX.Element>;
+  header?: JSX.Element;
+  actions?: JSX.Element;
   class?: string;
   stickyClass?: string;
   onTabChange?: (id: string) => void;
@@ -22,11 +28,19 @@ type ATabsEl = HTMLElement & {
   selectTabByIndex: (index: number, focus?: boolean) => void;
 };
 
+const SETTINGS_TAB_CLASS = cn(
+  "group/tab relative mr-6 inline-flex h-10 flex-none items-center whitespace-nowrap px-0.5 font-medium text-ui text-ink-subtle transition-colors last:mr-0",
+  "hover:text-ink [&[selected]]:text-ink",
+  "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:content-['']",
+  "[&[selected]]:after:bg-accent",
+);
+
 export function SettingsLayout(props: Props) {
   let tabsEl: ATabsEl | undefined;
   let stickyEl: HTMLDivElement | undefined;
+  const requestedTab = props.activeTab ?? props.initialTab;
   const initialIndex = Math.max(
-    props.tabs.findIndex((tab) => tab.id === props.activeTab),
+    props.tabs.findIndex((tab) => tab.id === requestedTab),
     0,
   );
   const [ready, setReady] = createSignal(false);
@@ -95,29 +109,33 @@ export function SettingsLayout(props: Props) {
   });
 
   return (
-    <div class={`flex h-full min-h-0 flex-col px-2 pb-2 ${props.class ?? ""}`}>
+    <div class={cn("flex min-h-full flex-col", props.class)}>
       <Show
         when={ready()}
         fallback={
           <>
-            <div class="mt-3">
-              <div class="flex h-9 w-full items-center gap-1 overflow-hidden rounded-control border border-line px-1">
-                <For each={props.tabs}>
-                  {(tab) => (
-                    <div class="inline-flex h-7 items-center px-4">
-                      <div
-                        class="h-3 animate-pulse rounded bg-skeleton"
-                        style={{ width: `${tab.label.length * 7}px` }}
-                      />
-                    </div>
-                  )}
-                </For>
+            <div class="border-line border-b px-10 pt-5 pb-3 max-md:px-5">
+              <div class="flex items-center gap-2.5">
+                <div class="h-7 w-7 animate-pulse rounded-control bg-skeleton" />
+                <div class="h-3 w-36 animate-pulse rounded bg-skeleton" />
               </div>
             </div>
-            <div class="space-y-3 px-2 pt-6 pb-4">
+            <div class="flex gap-6 border-line border-b px-10 max-md:px-5">
+              <For each={props.tabs}>
+                {(tab) => (
+                  <div class="flex h-10 items-center">
+                    <div
+                      class="h-3 animate-pulse rounded bg-skeleton"
+                      style={{ width: `${tab.label.length * 7}px` }}
+                    />
+                  </div>
+                )}
+              </For>
+            </div>
+            <div class="space-y-3 px-10 pt-7 pb-16 max-md:px-5">
+              <div class="h-6 w-40 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-2/3 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-1/2 animate-pulse rounded bg-skeleton" />
-              <div class="h-3 w-3/4 animate-pulse rounded bg-skeleton" />
             </div>
           </>
         }
@@ -130,20 +148,51 @@ export function SettingsLayout(props: Props) {
         >
           <div
             ref={stickyEl}
-            class={`sticky top-0 z-10 pt-3 ${props.stickyClass ?? "bg-surface-elevated"}`}
+            class={cn(
+              "sticky top-0 z-20 flex-none border-line border-b bg-surface-elevated/95 backdrop-blur-md",
+              props.stickyClass,
+            )}
           >
-            <TabsList class="w-full">
-              <For each={props.tabs}>
-                {(tab, index) => (
-                  <TabItem selected={index() === initialIndex}>{tab.label}</TabItem>
-                )}
-              </For>
-            </TabsList>
+            <Show when={props.header || props.actions}>
+              <div class="flex min-h-14 items-center gap-3 px-10 pt-4 max-md:px-5 max-md:pt-3">
+                <div class="min-w-0 flex-1">{props.header}</div>
+                <div class="flex flex-none items-center gap-2">{props.actions}</div>
+              </div>
+            </Show>
+            <div class="overflow-x-auto px-10 max-md:px-5">
+              <a-tabs-list class="flex h-auto w-full items-center overflow-visible rounded-none border-0 bg-transparent p-0">
+                <For each={props.tabs}>
+                  {(tab, index) => (
+                    <a-tabs-tab
+                      attr:selected={index() === initialIndex ? "" : undefined}
+                      class={SETTINGS_TAB_CLASS}
+                    >
+                      <span class="inline-flex items-center gap-1.5">
+                        <Show when={tab.icon}>
+                          {(icon) => <Icon class="h-[15px] w-[15px]" name={icon()} />}
+                        </Show>
+                        {tab.label}
+                      </span>
+                    </a-tabs-tab>
+                  )}
+                </For>
+              </a-tabs-list>
+            </div>
           </div>
           <For each={props.tabs}>
             {(tab) => (
               <a-tabs-panel class="block min-w-0">
-                <div class="px-2 pt-6 pb-4">{props.panels[tab.id]?.()}</div>
+                <div class="px-10 pt-7 pb-20 max-md:px-5 max-md:pt-5">
+                  <Show when={tab.description}>
+                    <div class="mb-7">
+                      <h1 class="font-semibold text-[1.5rem] text-ink leading-[1.25] tracking-[-0.02em]">
+                        {tab.label}
+                      </h1>
+                      <p class="mt-1.5 text-ink-muted text-ui">{tab.description}</p>
+                    </div>
+                  </Show>
+                  {props.panels[tab.id]?.()}
+                </div>
               </a-tabs-panel>
             )}
           </For>

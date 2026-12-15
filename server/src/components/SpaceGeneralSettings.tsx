@@ -17,6 +17,7 @@ import { SwitchToggle } from "./SwitchToggle.tsx";
 
 interface Props {
   onSaved?: () => void;
+  onSavingChange?: (saving: boolean) => void;
 }
 
 const VEKTOR_VERSION = import.meta.env.VEKTOR_VERSION;
@@ -92,6 +93,10 @@ export function SpaceGeneralSettings(props: Props) {
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
 
   createEffect(() => {
+    props.onSavingChange?.(isSaving());
+  });
+
+  createEffect(() => {
     const space = currentSpace();
     if (!space) return;
     if (!savingFeature()) {
@@ -110,62 +115,57 @@ export function SpaceGeneralSettings(props: Props) {
       <div>
         <SettingsSection
           id="general-profile"
-          title="Space Settings"
-          description="Personalize your space with settings and preferences."
+          title="Space profile"
+          description="Name, description, logo and accent colour."
+          icon="home"
         >
           <form
+            id="space-settings-profile-form"
             onSubmit={(event) => {
               event.preventDefault();
               void handleSave();
             }}
           >
-            <div class="space-y-4">
-              <div>
-                <label for="settings-space-name" class="form-label">
-                  Name
-                </label>
-                <div class="flex gap-2">
-                  <SpaceAppearance
-                    name={localName()}
-                    brandColor={localBrandColor()}
-                    logo={localLogoSvg()}
-                    onUpdateBrandColor={setLocalBrandColor}
-                    onUpdateLogo={setLocalLogoSvg}
-                  />
+            <div class="flex items-start gap-3.5">
+              <SpaceAppearance
+                name={localName()}
+                brandColor={localBrandColor()}
+                logo={localLogoSvg()}
+                onUpdateBrandColor={setLocalBrandColor}
+                onUpdateLogo={setLocalLogoSvg}
+              />
+              <div class="grid min-w-0 flex-1 gap-3.5 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+                <div class="min-w-0">
+                  <label for="settings-space-name" class="form-label">
+                    Name
+                  </label>
                   <input
                     id="settings-space-name"
                     value={localName()}
                     onInput={(e) => setLocalName(e.currentTarget.value)}
                     type="text"
                     required
-                    class="form-control"
+                    class="form-control h-9 py-0"
                   />
                 </div>
-              </div>
-              <div>
-                <label for="settings-space-description" class="form-label">
-                  Description
-                </label>
-                <input
-                  id="settings-space-description"
-                  value={localDescription()}
-                  onInput={(e) => setLocalDescription(e.currentTarget.value)}
-                  type="text"
-                  placeholder="e.g., Engineering / Documentation"
-                  class="form-control"
-                />
+                <div class="min-w-0">
+                  <label for="settings-space-description" class="form-label">
+                    Description
+                  </label>
+                  <input
+                    id="settings-space-description"
+                    value={localDescription()}
+                    onInput={(e) => setLocalDescription(e.currentTarget.value)}
+                    type="text"
+                    placeholder="e.g., Engineering / Documentation"
+                    class="form-control h-9 py-0"
+                  />
+                </div>
               </div>
             </div>
             <Show when={error()}>
               <p class="mt-4 form-error">{error()}</p>
             </Show>
-            <div class="mt-6 flex justify-end">
-              <Button
-                type="submit"
-                disabled={isSaving()}
-                text={isSaving() ? "Saving…" : "Save Changes"}
-              />
-            </div>
           </form>
         </SettingsSection>
 
@@ -173,53 +173,61 @@ export function SpaceGeneralSettings(props: Props) {
           id="features"
           title="Features"
           description="Choose which document types members can create."
+          icon="bolt"
         >
-          <div class="flex items-center justify-between gap-4">
-            <div>
-              <p class="font-medium text-neutral-900 text-size-medium">Workflows</p>
-              <p class="mt-0.5 text-neutral-500 text-size-small">
-                Allow members to create workflow documents in this space.
-              </p>
+          <div class="divide-y divide-line">
+            <div class="flex items-center justify-between gap-4 py-5 first:pt-0 last:pb-0">
+              <div>
+                <p class="font-medium text-ink text-ui">Workflows</p>
+                <p class="mt-0.5 text-ink-subtle text-ui-sm">
+                  Allow members to create workflow documents in this space.
+                </p>
+              </div>
+              <SwitchToggle
+                value={localWorkflowCreationEnabled()}
+                disabled={
+                  savingFeature() === spacePreferenceKeys.workflowCreationEnabled
+                }
+                onInput={(enabled) =>
+                  void saveFeature(
+                    spacePreferenceKeys.workflowCreationEnabled,
+                    enabled,
+                    localWorkflowCreationEnabled,
+                    setLocalWorkflowCreationEnabled,
+                  )
+                }
+              />
             </div>
-            <SwitchToggle
-              value={localWorkflowCreationEnabled()}
-              disabled={savingFeature() === spacePreferenceKeys.workflowCreationEnabled}
-              onInput={(enabled) =>
-                void saveFeature(
-                  spacePreferenceKeys.workflowCreationEnabled,
-                  enabled,
-                  localWorkflowCreationEnabled,
-                  setLocalWorkflowCreationEnabled,
-                )
-              }
-            />
-          </div>
-          <div class="mt-4 flex items-center justify-between gap-4">
-            <div>
-              <p class="font-medium text-neutral-900 text-size-medium">Repositories</p>
-              <p class="mt-0.5 text-neutral-500 text-size-small">
-                Allow members to create repository documents in this space.
-              </p>
+            <div class="flex items-center justify-between gap-4 py-5 first:pt-0 last:pb-0">
+              <div>
+                <p class="font-medium text-ink text-ui">Repositories</p>
+                <p class="mt-0.5 text-ink-subtle text-ui-sm">
+                  Allow members to create repository documents in this space.
+                </p>
+              </div>
+              <SwitchToggle
+                value={localRepositoryCreationEnabled()}
+                disabled={
+                  savingFeature() === spacePreferenceKeys.repositoryCreationEnabled
+                }
+                onInput={(enabled) =>
+                  void saveFeature(
+                    spacePreferenceKeys.repositoryCreationEnabled,
+                    enabled,
+                    localRepositoryCreationEnabled,
+                    setLocalRepositoryCreationEnabled,
+                  )
+                }
+              />
             </div>
-            <SwitchToggle
-              value={localRepositoryCreationEnabled()}
-              disabled={savingFeature() === spacePreferenceKeys.repositoryCreationEnabled}
-              onInput={(enabled) =>
-                void saveFeature(
-                  spacePreferenceKeys.repositoryCreationEnabled,
-                  enabled,
-                  localRepositoryCreationEnabled,
-                  setLocalRepositoryCreationEnabled,
-                )
-              }
-            />
           </div>
         </SettingsSection>
 
         <SettingsSection
           id="access"
-          title="Access"
+          title="Members & access"
           description="Members, groups and tokens with access to this space."
+          icon="users"
         >
           <SpaceMembers />
         </SettingsSection>
@@ -228,29 +236,31 @@ export function SpaceGeneralSettings(props: Props) {
           id="share-links"
           title="Share links"
           description="Review every read-only link created for pages in this space."
+          icon="link"
         >
           <SpaceShareLinks />
         </SettingsSection>
 
-        <SettingsSection id="danger-zone" title="Danger Zone">
-          <div class="flex items-center justify-between gap-4 rounded-lg border border-primary-200 p-4">
-            <div>
-              <p class="font-medium text-neutral-900 text-size-medium">
-                Delete this space
-              </p>
-              <p class="mt-0.5 text-neutral-500 text-size-small">
-                All documents and data will be archived. This cannot be undone.
-              </p>
-            </div>
+        <SettingsSection
+          id="danger-zone"
+          title="Danger zone"
+          description="All documents and data will be archived. This cannot be undone."
+          icon="delete-entry"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <p class="text-ink-subtle text-ui-sm">
+              Permanently removes access for everyone.
+            </p>
             <Button
-              tone="danger"
-              text="Delete Space"
+              variant="secondary"
+              text="Delete space"
+              class="border-danger-line bg-transparent text-danger-text enabled:hover:border-danger-line enabled:hover:bg-danger-soft enabled:hover:text-danger-text enabled:active:bg-danger-soft"
               onClick={() => setShowDeleteConfirm(true)}
             />
           </div>
         </SettingsSection>
 
-        <div class="mt-12 text-right opacity-20">
+        <div class="mt-12 text-right text-ink-subtle opacity-40">
           <span>Vektor v{VEKTOR_VERSION}</span>
         </div>
       </div>
