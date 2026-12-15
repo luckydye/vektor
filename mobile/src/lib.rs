@@ -3,6 +3,7 @@
 //! `main.rs` starts it on iOS (and on a desktop while developing), `android_main` on Android.
 
 pub mod app;
+pub mod assistant;
 pub mod location;
 pub mod shell;
 
@@ -16,7 +17,7 @@ pub mod webview;
 #[cfg(not(target_os = "android"))]
 pub use webview::Page;
 
-use crate::shell::PageMessage;
+use crate::shell::{AssistantEvent, PageMessage};
 use futures::channel::mpsc;
 
 /// Baked in at build time, so a plain build targets production.
@@ -38,6 +39,8 @@ pub enum PageEvent {
     Opened(String),
     /// Native state that belongs in the page, e.g. a location fix answered by the system.
     Evaluate(String),
+    /// Android assistant invocation, role or speech state.
+    Assistant(AssistantEvent),
 }
 
 /// Run the app on `application` until it quits.

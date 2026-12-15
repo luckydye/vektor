@@ -31,6 +31,7 @@ import { Actions } from "#utils/actions.js";
 import { history } from "#utils/history.ts";
 import { hasSeenOrganizationTour, markOrganizationTourSeen } from "#utils/onboarding.ts";
 import { parseSidebarWidth } from "#utils/sidebarState.ts";
+import { AndroidAssistantLauncher } from "./AndroidAssistantLauncher.tsx";
 import { CommandPalatte } from "./CommandPalatte.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { DockedWindowLayout } from "./DockedWindowLayout.tsx";
@@ -319,6 +320,7 @@ export function SpaceApp(props: Props) {
         />
         <ToastContainer />
         <DialogHost />
+        <AndroidAssistantLauncher />
         <MobileLocationRecorder />
         <ExtensionPanels documentId={documentContext[0]().documentId ?? null} />
         <CommandPalatte />

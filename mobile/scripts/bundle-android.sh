@@ -85,6 +85,12 @@ cat > "$WORK/AndroidManifest.xml" <<XML
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+  <!-- Lets the app find the system text-to-speech engine on Android 11+. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+  </queries>
   <!-- Back reaches the WebView as a key event rather than predictive back,
        which would finish the activity. -->
   <application
@@ -106,6 +112,15 @@ cat > "$WORK/AndroidManifest.xml" <<XML
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- Android's assistant gesture and Bluetooth headset voice commands (e.g. Cardo). -->
+      <intent-filter>
+        <action android:name="android.intent.action.ASSIST" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VOICE_COMMAND" />
+        <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
       <!-- The browser hands a sign-in back through this scheme (server/src/components/DesktopLogin.tsx). -->
       <intent-filter>

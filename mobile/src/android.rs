@@ -6,7 +6,10 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::shell::{CHROME_COLOR_SCRIPT, LOCATION_SCRIPT, app_info, is_internal};
+use crate::shell::{
+    ASSISTANT_SCRIPT, AssistantEvent, CHROME_COLOR_SCRIPT, LOCATION_SCRIPT, app_info,
+    is_internal,
+};
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{Bounds, Pixels, Window};
 use gpui_android::android::jni as platform;
@@ -142,7 +145,7 @@ impl Page {
         // The WebView cannot run a script before the page's own; this one only follows the page,
         // so it runs once each document has loaded.
         let script = format!(
-            "if (!window.__vektorChrome) {{ window.__vektorChrome = true; {CHROME_COLOR_SCRIPT} }}\n{LOCATION_SCRIPT}"
+            "if (!window.__vektorChrome) {{ window.__vektorChrome = true; {CHROME_COLOR_SCRIPT} }}\n{LOCATION_SCRIPT}\n{ASSISTANT_SCRIPT}"
         );
         let app = app_info(env!("CARGO_PKG_VERSION"));
         with_activity(|env, activity| {
@@ -285,6 +288,21 @@ extern "system" fn opened<'local>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// `VektorActivity.assistant(String json)`, called on Android's UI thread.
+extern "system" fn assistant<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    json: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        if let Ok(event) = serde_json::from_str(&json.try_to_string(env)?) {
+            send(PageEvent::Assistant(event));
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 pub fn location_init(_: UnboundedSender<PageEvent>, _: &mut gpui::App) {}
 
 pub fn location_watch(id: u64, high_accuracy: bool, background: bool, _: &gpui::App) {
@@ -343,6 +361,67 @@ pub fn location_set_background(enabled: bool, _: &gpui::App) {
     });
 }
 
+pub fn assistant_refresh_status(_: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("refreshAssistantStatus"),
+            jni_sig!("()V"),
+            &[],
+        )?;
+        Ok(())
+    });
+}
+
+pub fn assistant_request_role(_: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("requestAssistantRole"),
+            jni_sig!("()V"),
+            &[],
+        )?;
+        Ok(())
+    });
+}
+
+pub fn assistant_set_audio(active: bool, _: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("setAssistantAudio"),
+            jni_sig!("(Z)V"),
+            &[JValue::Bool(active)],
+        )?;
+        Ok(())
+    });
+}
+
+pub fn assistant_speak(text: &str, _: &gpui::App) {
+    with_activity(|env, activity| {
+        let text = env.new_string(text)?;
+        env.call_method(
+            activity,
+            jni_str!("speak"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&text)],
+        )?;
+        Ok(())
+    });
+}
+
+pub fn assistant_stop_speaking(_: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("stopSpeaking"),
+            jni_sig!("()V"),
+            &[],
+        )?;
+        Ok(())
+    });
+}
+
 /// Binds `VektorActivity`'s native methods: the activity loads this library itself, so Java
 /// cannot find them by name.
 fn register_natives() {
@@ -367,6 +446,11 @@ fn register_natives() {
                     jni_str!("opened"),
                     returns_nothing.sig(),
                     opened as *mut std::ffi::c_void,
+                ),
+                jni::NativeMethod::from_raw_parts(
+                    jni_str!("assistant"),
+                    returns_nothing.sig(),
+                    assistant as *mut std::ffi::c_void,
                 ),
             ]
         };

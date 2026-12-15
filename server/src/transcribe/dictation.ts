@@ -17,11 +17,17 @@ import { warmOnDevice } from "#transcribe/on-device.ts";
 
 export type DictationState = "idle" | "starting" | "recording" | "transcribing";
 
+const SPEECH_LEVEL = 0.04;
+
 export interface DictationOptions {
   /** ISO language hint passed to the transcriber, e.g. "de". */
   language?: string;
   /** Hard cap for a single take. */
   maxDurationMs?: number;
+  /** Hands-free turns finish after this much silence following speech. */
+  silenceTimeoutMs?: number;
+  /** Hands-free turns give up when no speech starts within this time. */
+  initialSilenceTimeoutMs?: number;
   onState?: (state: DictationState) => void;
   onTranscript: (text: string) => void;
   onError: (message: string) => void;
@@ -35,6 +41,9 @@ export class Dictation {
   #options: DictationOptions;
   #state: DictationState = "idle";
   #capture: VoiceCapture | null = null;
+  #speechDetected = false;
+  #lastSpeechAt = 0;
+  #startedAt = 0;
 
   constructor(options: DictationOptions) {
     this.#options = options;
@@ -58,10 +67,13 @@ export class Dictation {
     // Fetch and load the on-device model while the user is still speaking.
     warmOnDevice(this.#options.language);
 
+    this.#speechDetected = false;
+    this.#lastSpeechAt = 0;
     try {
       this.#capture = await VoiceCapture.start({
         maxDurationMs: this.#options.maxDurationMs ?? 180_000,
         onMaxDuration: () => void this.finish(),
+        onLevel: (level) => this.#onLevel(level),
       });
     } catch (error) {
       this.#reset();
@@ -78,6 +90,7 @@ export class Dictation {
       return;
     }
 
+    this.#startedAt = performance.now();
     this.#setState("recording");
   }
 
@@ -117,6 +130,30 @@ export class Dictation {
     this.#capture?.cancel();
     this.#capture = null;
     this.#reset();
+  }
+
+  #onLevel(level: number): void {
+    if (this.#state !== "recording") return;
+    const silenceTimeout = this.#options.silenceTimeoutMs;
+    if (silenceTimeout === undefined) return;
+    const now = performance.now();
+    if (level >= SPEECH_LEVEL) {
+      this.#speechDetected = true;
+      this.#lastSpeechAt = now;
+      return;
+    }
+    if (!this.#speechDetected) {
+      const initialSilenceTimeout = this.#options.initialSilenceTimeoutMs;
+      if (
+        initialSilenceTimeout !== undefined &&
+        now - this.#startedAt >= initialSilenceTimeout
+      ) {
+        this.cancel();
+        this.#options.onEmpty?.();
+      }
+      return;
+    }
+    if (now - this.#lastSpeechAt >= silenceTimeout) void this.finish();
   }
 
   #reset(): void {

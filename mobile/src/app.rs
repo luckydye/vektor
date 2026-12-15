@@ -1,7 +1,9 @@
 //! The window: on Android the page fills the safe area and the system bars around it take on the
 //! colours of the page's edges next to them; on iOS the page fills the whole screen.
 
-use crate::shell::{PageMessage, SignIn, may_open_externally, sign_in_code};
+use crate::shell::{
+    PageMessage, SignIn, assistant_event_script, may_open_externally, sign_in_code,
+};
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use gpui::{
@@ -112,7 +114,25 @@ impl MobileApp {
             PageEvent::Message(PageMessage::LocationBackground { enabled }) => {
                 crate::location::set_background(enabled, cx)
             }
+            PageEvent::Message(PageMessage::AssistantStatus) => {
+                crate::assistant::refresh_status(cx)
+            }
+            PageEvent::Message(PageMessage::AssistantRequestRole) => {
+                crate::assistant::request_role(cx)
+            }
+            PageEvent::Message(PageMessage::AssistantAudio { active }) => {
+                crate::assistant::set_audio(active, cx)
+            }
+            PageEvent::Message(PageMessage::AssistantSpeak { text }) => {
+                crate::assistant::speak(&text, cx)
+            }
+            PageEvent::Message(PageMessage::AssistantStopSpeaking) => {
+                crate::assistant::stop_speaking(cx)
+            }
             PageEvent::Evaluate(script) => self.page.evaluate_quietly(&script),
+            PageEvent::Assistant(event) => {
+                self.page.evaluate_quietly(&assistant_event_script(&event))
+            }
             PageEvent::Navigate(url) => self.page.load(&url),
             PageEvent::OpenExternal(url) => open_external(&url, cx),
             PageEvent::LeftOrigin(url) => {

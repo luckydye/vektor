@@ -3,6 +3,26 @@ export interface NativeApp {
   platform: string;
 }
 
+export interface AndroidAssistantStatus {
+  available: boolean;
+  held: boolean;
+}
+
+export interface AndroidAssistantInvocation {
+  source: string;
+}
+
+export interface AndroidAssistant {
+  readonly status: AndroidAssistantStatus | null;
+  takeInvocation(): AndroidAssistantInvocation | null;
+  refreshStatus(): void;
+  requestRole(): void;
+  startAudio(): void;
+  stopAudio(): void;
+  speak(text: string): void;
+  stopSpeaking(): void;
+}
+
 export interface NativeMount {
   spaceId: string;
   spaceSlug: string;
@@ -37,6 +57,7 @@ declare global {
   interface Window {
     vektorApp?: NativeApp;
     vektorAndroid?: { app(): string };
+    vektorAssistant?: AndroidAssistant;
     ipc?: { postMessage(message: string): void };
     vektorLocation?: Geolocation & {
       readonly background: boolean;
@@ -59,6 +80,11 @@ export function desktopApp(): NativeApp | undefined {
 export function mobileApp(): NativeApp | undefined {
   const app = nativeApp();
   return app && (app.platform === "ios" || app.platform === "android") ? app : undefined;
+}
+
+export function androidAssistant(): AndroidAssistant | undefined {
+  if (typeof window === "undefined") return undefined;
+  return window.vektorAssistant;
 }
 
 export function postToNativeApp(message: NativeAppMessage) {

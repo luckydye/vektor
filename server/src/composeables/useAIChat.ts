@@ -183,6 +183,7 @@ export function useAIChat(options: {
     sessionId: string;
     spaceId: string;
     params: Record<string, unknown>;
+    resolve: () => void;
   };
 
   /**
@@ -204,6 +205,7 @@ export function useAIChat(options: {
   }
 
   function discardQueued() {
+    for (const prompt of queuedPrompts) prompt.resolve();
     queuedPrompts = [];
     // Queued prompts are shown optimistically before they are persisted.
     // Dropping the prompt without dropping its row would leave a ghost that
@@ -236,6 +238,7 @@ export function useAIChat(options: {
       controller,
     ).finally(() => {
       turnActive = false;
+      next.resolve();
       pumpQueuedPrompts();
     });
   }
@@ -248,8 +251,10 @@ export function useAIChat(options: {
     const spaceId = options.currentSpaceId();
     if (!sessionId || !spaceId) return;
     if (method === "session/prompt") {
-      queuedPrompts.push({ sessionId, spaceId, params });
-      pumpQueuedPrompts();
+      await new Promise<void>((resolve) => {
+        queuedPrompts.push({ sessionId, spaceId, params, resolve });
+        pumpQueuedPrompts();
+      });
       return;
     }
     if (turnActive) return;

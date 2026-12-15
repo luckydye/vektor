@@ -2,6 +2,7 @@ import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import { canEdit } from "#acl/permissions.ts";
 import type { AIChatMessage, ChatDocumentRef, ChatSession } from "#api/client.ts";
+import { AndroidAssistantOverlay } from "#components/AndroidAssistantOverlay.tsx";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
 import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
 import { ChatConversation } from "#components/ChatConversation.tsx";
@@ -21,6 +22,7 @@ import {
   useChatPeople,
   useChatThreads,
 } from "#composeables/useBotChannels.ts";
+import { useAndroidAssistantSession } from "#composeables/useAndroidAssistantSession.ts";
 import {
   lastCommittedRepository,
   roleChanges,
@@ -94,6 +96,11 @@ export function BotChannelView() {
     running: () => channel()?.running ?? false,
     queued: () => channel()?.queued,
     currentUserId: people.currentUserId,
+  });
+  const assistant = useAndroidAssistantSession({
+    channelId: () => channel()?.id ?? null,
+    chat: () => channelChat,
+    readonlyReason,
   });
   const threadChat = useChatSession({
     sessionId: () => thread()?.id ?? null,
@@ -446,6 +453,7 @@ export function BotChannelView() {
           )}
         </Show>
       </inset-view>
+      <AndroidAssistantOverlay state={assistant.state()} onCancel={assistant.cancel} />
     </div>
   );
 }

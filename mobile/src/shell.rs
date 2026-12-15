@@ -137,6 +137,77 @@ pub const LOCATION_SCRIPT: &str = r#"
 }
 "#;
 
+/// The page's Android assistant bridge. Native invocation, role and speech events arrive through
+/// the `__vektorAssistant*` functions; the page drives the system through `window.ipc.postMessage`.
+pub const ASSISTANT_SCRIPT: &str = r#"
+{
+  if (!window.vektorAssistant) {
+    let pendingInvocation = null;
+    let status = null;
+    const send = (type, data = {}) => {
+      window.ipc.postMessage(JSON.stringify({ type, ...data }));
+    };
+    window.__vektorAssistantInvoked = (source) => {
+      pendingInvocation = { source };
+      window.dispatchEvent(new CustomEvent("vektor-assistant-invoke", { detail: pendingInvocation }));
+    };
+    window.__vektorAssistantStatus = (next) => {
+      status = next;
+      window.dispatchEvent(new CustomEvent("vektor-assistant-status", { detail: status }));
+    };
+    window.__vektorAssistantSpeaking = (speaking) => {
+      window.dispatchEvent(new CustomEvent("vektor-assistant-speaking", { detail: Boolean(speaking) }));
+    };
+    Object.defineProperty(window, "vektorAssistant", {
+      value: Object.freeze({
+        get status() { return status; },
+        takeInvocation: () => {
+          const invocation = pendingInvocation;
+          pendingInvocation = null;
+          return invocation;
+        },
+        refreshStatus: () => send("assistantStatus"),
+        requestRole: () => send("assistantRequestRole"),
+        startAudio: () => send("assistantAudio", { active: true }),
+        stopAudio: () => send("assistantAudio", { active: false }),
+        speak: (text) => send("assistantSpeak", { text: String(text ?? "") }),
+        stopSpeaking: () => send("assistantStopSpeaking"),
+      }),
+    });
+    window.dispatchEvent(new CustomEvent("vektor-assistant-ready"));
+  }
+}
+"#;
+
+/// Events `VektorActivity.assistant` sends to the page.
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AssistantEvent {
+    Invoked { source: String },
+    Status { available: bool, held: bool },
+    Speaking { speaking: bool },
+}
+
+/// The script call that delivers an `AssistantEvent` to the page.
+pub fn assistant_event_script(event: &AssistantEvent) -> String {
+    match event {
+        AssistantEvent::Invoked { source } => format!(
+            "window.__vektorAssistantInvoked && window.__vektorAssistantInvoked({});",
+            serde_json::to_string(source).expect("a string is always JSON-encodable")
+        ),
+        AssistantEvent::Status { available, held } => format!(
+            "window.__vektorAssistantStatus && window.__vektorAssistantStatus({{ available: {available}, held: {held} }});"
+        ),
+        AssistantEvent::Speaking { speaking } => format!(
+            "window.__vektorAssistantSpeaking && window.__vektorAssistantSpeaking({speaking});"
+        ),
+    }
+}
+
 /// The app as the web UI's `window.vektorApp` describes it (`server/src/utils/nativeApp.ts`).
 /// `platform` is Rust's `std::env::consts::OS`.
 pub fn app_info(version: &str) -> String {
@@ -184,6 +255,16 @@ pub enum PageMessage {
     LocationBackground {
         enabled: bool,
     },
+    /// Android assistant role state and control.
+    AssistantStatus,
+    AssistantRequestRole,
+    AssistantAudio {
+        active: bool,
+    },
+    AssistantSpeak {
+        text: String,
+    },
+    AssistantStopSpeaking,
 }
 
 pub fn is_internal(origin: &Origin, url: &str) -> bool {

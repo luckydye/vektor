@@ -1,5 +1,7 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { androidAssistant } from "#utils/nativeApp.ts";
+import { AndroidAssistantPreferences } from "./AndroidAssistantPreferences.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 
 export function MobileAppPreferences() {
@@ -22,6 +24,7 @@ export function MobileAppPreferences() {
   const [available, setAvailable] = createSignal(Boolean(bridge()));
   const [background, setBackground] = createSignal(bridge()?.background ?? false);
   const [problem, setProblem] = createSignal<string | null>(null);
+  const [assistantAvailable, setAssistantAvailable] = createSignal(false);
 
   const changed = (event: Event) => {
     setBackground((event as CustomEvent<boolean>).detail);
@@ -46,14 +49,19 @@ export function MobileAppPreferences() {
     bridge()?.setBackground(enabled);
   };
 
+  const checkAssistant = () => setAssistantAvailable(Boolean(androidAssistant()));
+
   onMount(() => {
     ready();
+    checkAssistant();
     window.addEventListener("vektor-location-ready", ready);
     window.addEventListener("vektor-location-background", changed);
+    window.addEventListener("vektor-assistant-ready", checkAssistant);
   });
   onCleanup(() => {
     window.removeEventListener("vektor-location-ready", ready);
     window.removeEventListener("vektor-location-background", changed);
+    window.removeEventListener("vektor-assistant-ready", checkAssistant);
   });
 
   return (
@@ -84,6 +92,9 @@ export function MobileAppPreferences() {
       </div>
       <Show when={problem()}>
         <p class="mt-2 text-red-600 text-size-small">{problem()}</p>
+      </Show>
+      <Show when={assistantAvailable()}>
+        <AndroidAssistantPreferences />
       </Show>
     </section>
   );

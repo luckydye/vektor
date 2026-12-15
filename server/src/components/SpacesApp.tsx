@@ -16,6 +16,7 @@ import {
 } from "#composeables/useTranslation.ts";
 import { formatAbsoluteDate } from "#utils/dateFormat.ts";
 import { MIN_SIDEBAR_WIDTH } from "#utils/sidebarState.ts";
+import { AndroidAssistantLauncher } from "./AndroidAssistantLauncher.tsx";
 import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
 import { DialogHost } from "./DialogHost.tsx";
@@ -287,6 +288,7 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
       </Show>
       <ToastContainer />
       <DialogHost />
+      <AndroidAssistantLauncher />
     </div>
   );
 }
