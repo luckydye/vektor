@@ -94,10 +94,10 @@ export function ExtensionSettings() {
             </div>
           }
         >
-          <div class="grid @4xl:grid-cols-3 @6xl:grid-cols-4 @xl:grid-cols-2 grid-cols-1 gap-4">
+          <div class="grid @4xl:grid-cols-3 @6xl:grid-cols-4 @xl:grid-cols-2 grid-cols-1 gap-5">
             <For each={extensions()}>
               {(ext) => (
-                <div class="group relative flex flex-col rounded-lg border border-line p-4 transition-colors hover:border-line-strong hover:bg-surface-hover">
+                <div class="group relative flex flex-col rounded-lg border border-line p-4 max-md:p-5 transition-colors hover:border-line-strong hover:bg-surface-hover">
                   <div class="flex items-start justify-between gap-3">
                     <div
                       class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg font-semibold text-size-large text-white"

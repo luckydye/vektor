@@ -126,7 +126,7 @@ export function SpaceGeneralSettings(props: Props) {
               void handleSave();
             }}
           >
-            <div class="flex items-start gap-3.5">
+            <div class="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:gap-3.5">
               <SpaceAppearance
                 name={localName()}
                 brandColor={localBrandColor()}
@@ -134,7 +134,7 @@ export function SpaceGeneralSettings(props: Props) {
                 onUpdateBrandColor={setLocalBrandColor}
                 onUpdateLogo={setLocalLogoSvg}
               />
-              <div class="grid min-w-0 flex-1 gap-3.5 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+              <div class="grid min-w-0 flex-1 gap-4 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
                 <div class="min-w-0">
                   <label for="settings-space-name" class="form-label">
                     Name
@@ -145,7 +145,7 @@ export function SpaceGeneralSettings(props: Props) {
                     onInput={(e) => setLocalName(e.currentTarget.value)}
                     type="text"
                     required
-                    class="form-control h-9 py-0"
+                    class="form-control h-11 py-0 @lg:h-9"
                   />
                 </div>
                 <div class="min-w-0">
@@ -158,7 +158,7 @@ export function SpaceGeneralSettings(props: Props) {
                     onInput={(e) => setLocalDescription(e.currentTarget.value)}
                     type="text"
                     placeholder="e.g., Engineering / Documentation"
-                    class="form-control h-9 py-0"
+                    class="form-control h-11 py-0 @lg:h-9"
                   />
                 </div>
               </div>

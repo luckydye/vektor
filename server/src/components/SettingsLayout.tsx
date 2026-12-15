@@ -114,13 +114,13 @@ export function SettingsLayout(props: Props) {
         when={ready()}
         fallback={
           <>
-            <div class="border-line border-b px-10 pt-5 pb-3 max-md:px-5">
+            <div class="border-line border-b px-10 pt-5 pb-3 max-md:px-6">
               <div class="flex items-center gap-2.5">
                 <div class="h-7 w-7 animate-pulse rounded-control bg-skeleton" />
                 <div class="h-3 w-36 animate-pulse rounded bg-skeleton" />
               </div>
             </div>
-            <div class="flex gap-6 border-line border-b px-10 max-md:px-5">
+            <div class="flex gap-6 border-line border-b px-10 max-md:px-6">
               <For each={props.tabs}>
                 {(tab) => (
                   <div class="flex h-10 items-center">
@@ -132,7 +132,7 @@ export function SettingsLayout(props: Props) {
                 )}
               </For>
             </div>
-            <div class="space-y-3 px-10 pt-7 pb-16 max-md:px-5 max-md:pb-[var(--mobile-dock-space)]">
+            <div class="space-y-3 px-10 pt-7 pb-16 max-md:px-6 max-md:pt-6 max-md:pb-[calc(var(--mobile-dock-space)+0.5rem)]">
               <div class="h-6 w-40 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-2/3 animate-pulse rounded bg-skeleton" />
               <div class="h-3 w-1/2 animate-pulse rounded bg-skeleton" />
@@ -154,12 +154,12 @@ export function SettingsLayout(props: Props) {
             )}
           >
             <Show when={props.header || props.actions}>
-              <div class="flex min-h-14 items-center gap-3 px-10 pt-4 max-md:px-5 max-md:pt-3">
+              <div class="flex min-h-14 items-center gap-3 px-10 pt-4 max-md:min-h-16 max-md:gap-4 max-md:px-6 max-md:pt-4">
                 <div class="min-w-0 flex-1">{props.header}</div>
                 <div class="flex flex-none items-center gap-2">{props.actions}</div>
               </div>
             </Show>
-            <div class="overflow-x-auto px-10 max-md:px-5">
+            <div class="overflow-x-auto px-10 max-md:px-6">
               <a-tabs-list class="flex h-auto w-full items-center overflow-visible rounded-none border-0 bg-transparent p-0">
                 <For each={props.tabs}>
                   {(tab, index) => (
@@ -182,7 +182,7 @@ export function SettingsLayout(props: Props) {
           <For each={props.tabs}>
             {(tab) => (
               <a-tabs-panel class="block min-w-0">
-                <div class="px-10 pt-7 pb-20 max-md:px-5 max-md:pt-5 max-md:pb-[var(--mobile-dock-space)]">
+                <div class="px-10 pt-7 pb-20 max-md:px-6 max-md:pt-6 max-md:pb-[calc(var(--mobile-dock-space)+0.5rem)]">
                   <Show when={tab.description}>
                     <div class="mb-7">
                       <h1 class="font-semibold text-[1.5rem] text-ink leading-[1.25] tracking-[-0.02em]">

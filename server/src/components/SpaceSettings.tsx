@@ -51,8 +51,8 @@ export function SpaceSettings() {
         </div>
         <div class="flex min-w-0 items-center gap-1.5 text-ui">
           <span class="truncate font-medium text-ink">{space.name}</span>
-          <span class="text-ink-subtle">/</span>
-          <span class="whitespace-nowrap text-ink-muted">Space settings</span>
+          <span class="text-ink-subtle max-md:hidden">/</span>
+          <span class="whitespace-nowrap text-ink-muted max-md:hidden">Space settings</span>
         </div>
       </div>
     );

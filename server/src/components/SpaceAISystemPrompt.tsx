@@ -73,7 +73,7 @@ export function SpaceAISystemPrompt() {
           value={prompt()}
           onInput={(event) => setPrompt(event.currentTarget.value)}
           placeholder="e.g. Always answer in French. Cite the document you used. Never change a document's sharing settings."
-          class="focus-ring mt-3 w-full resize-y rounded-control border border-line bg-surface-sunken px-3 py-2 font-mono text-ink text-ui-lg leading-relaxed placeholder:text-ink-subtle"
+          class="focus-ring mt-3 w-full resize-y rounded-control border border-line bg-surface-sunken px-3 py-2 font-mono text-ink text-ui-lg leading-relaxed placeholder:text-ink-subtle max-md:p-3"
         />
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p class="text-ink-subtle text-ui-sm">

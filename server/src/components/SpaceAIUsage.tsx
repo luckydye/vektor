@@ -201,7 +201,7 @@ export function SpaceAIUsage() {
                   disabled={!aiUsageDisplay()}
                   value={weeklyLimit()}
                   onInput={(event) => setWeeklyLimit(event.currentTarget.value)}
-                  class="focus-ring min-w-0 flex-1 rounded-control border border-line bg-surface-sunken px-3 py-1.5 text-ink text-ui-lg sm:w-40 sm:flex-none"
+                  class="focus-ring min-w-0 flex-1 rounded-control border border-line bg-surface-sunken px-3 py-1.5 text-ink text-ui-lg max-md:h-11 max-md:py-0 sm:w-40 sm:flex-none"
                 />
                 <Button
                   type="submit"
@@ -211,6 +211,7 @@ export function SpaceAIUsage() {
                     weeklyLimit() === String(aiUsage()?.limit)
                   }
                   text={savingAILimit() ? "Saving…" : "Save limit"}
+                  class="max-md:h-11"
                 />
               </div>
             </div>
