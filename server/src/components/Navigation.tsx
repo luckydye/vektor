@@ -245,7 +245,7 @@ export function Navigation(props: {
         </label>
       </div>
 
-      <div class="sidebar-scroll min-w-[60px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain max-md:pt-2">
+      <div class="sidebar-scroll min-w-[60px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain max-md:pt-2 max-md:pb-[var(--mobile-dock-space)]">
         <Show when={isSearching()}>
           <div ref={searchResults} class="@max-rail:hidden px-3xs pt-3xs pb-s">
             <QuickSearchResults
@@ -262,8 +262,14 @@ export function Navigation(props: {
         <nav
           class={cn(
             "sidebar-nav-gap flex flex-col",
+            documentTree()?.categoryViewDirection !== "idle" && "category-sheet-view",
             isSearching() && "hidden @max-rail:flex",
           )}
+          data-direction={
+            documentTree()?.categoryViewDirection === "idle"
+              ? undefined
+              : documentTree()?.categoryViewDirection
+          }
         >
           <div
             class="contents"

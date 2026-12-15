@@ -32,6 +32,7 @@ import { documentTitle } from "#documents/title.ts";
 import { registerScopedAction } from "#utils/scopedAction.ts";
 import { slugify } from "#utils/slug.ts";
 import { spacePath } from "#utils/utils.ts";
+import { Button } from "./Button.tsx";
 import { CategoryBadge } from "./CategoryBadge.tsx";
 import { CategoryAppearance } from "./CategoryAppearance.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -45,6 +46,7 @@ import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 export interface DocumentTreeHandle {
   readonly isEditMode: boolean;
   readonly isCategoryPushed: boolean;
+  readonly categoryViewDirection: "idle" | "forward" | "back";
   toggleEditMode: () => void;
 }
 
@@ -113,6 +115,9 @@ export function DocumentTree(props: Props) {
 
   const isMobile = useIsMobile();
   const [pushedCategoryId, setPushedCategoryId] = createSignal<string | null>(null);
+  const [pushedDirection, setPushedDirection] = createSignal<
+    "idle" | "forward" | "back"
+  >("idle");
   const pushedCategory = createMemo(() =>
     isMobile() ? categories().find((cat) => cat.id === pushedCategoryId()) : undefined,
   );
@@ -175,6 +180,96 @@ export function DocumentTree(props: Props) {
       hiddenCount: rootDocs.length - limit,
       collapsible: false,
     };
+  }
+
+  function categoryDocumentsContent(
+    category: Category,
+    documents: () => ReturnType<typeof categoryDocuments>,
+  ) {
+    const isEmpty = () =>
+      isCategoryOpen(category) &&
+      !isSlugLoading(category.slug) &&
+      documents().rootDocs.length === 0;
+
+    return (
+      <div class="space-y-1 pt-1 pb-1.5">
+        <Show when={isCategoryOpen(category) && isSlugLoading(category.slug)}>
+          <Index each={["55%", "72%", "44%"]}>
+            {(width) => (
+              <div class="flex items-center gap-1 pl-[0.535rem]">
+                <div class="w-4 flex-none" />
+                <div
+                  class="mx-1.5 my-1 h-4 animate-pulse rounded-sm bg-skeleton"
+                  style={{ width: width() }}
+                />
+              </div>
+            )}
+          </Index>
+        </Show>
+
+        <For each={documents().rootDocs}>
+          {(doc) => (
+            <DocumentTreeItem
+              doc={doc}
+              allDocs={documents().docs}
+              activeDocId={activeDocSlug()}
+              expandedItems={expandedItems()}
+              onToggle={toggleItem}
+            />
+          )}
+        </For>
+
+        <Show when={documents().hiddenCount > 0 || documents().collapsible}>
+          <div class="pt-0.5 pl-[calc(0.535rem+1.25rem)]">
+            <button
+              type="button"
+              onClick={() =>
+                setCategoryRevealed(category.id, documents().hiddenCount > 0)
+              }
+              class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-neutral-400 text-size-extra-small transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+              aria-expanded={documents().collapsible}
+            >
+              <span>
+                {documents().hiddenCount > 0
+                  ? t("Show {count} more").replace(
+                      "{count}",
+                      String(documents().hiddenCount),
+                    )
+                  : t("Show less")}
+              </span>
+              <Icon
+                class={cn(
+                  "h-3 w-3 flex-none transition-transform",
+                  documents().collapsible && "rotate-180",
+                )}
+                name="chevron-down"
+              />
+            </button>
+          </div>
+        </Show>
+
+        <Show when={isEmpty()}>
+          <div class="pl-[0.535rem]">
+            <Show
+              when={canManageCategories()}
+              fallback={
+                <p class="px-1.5 py-1 text-neutral-500 text-size-normal">
+                  {t("No documents yet.")}
+                </p>
+              }
+            >
+              <a
+                href={spacePath(currentSpace()?.slug, `/new?category=${category.slug}`)}
+                class="flex items-center gap-1.5 rounded-md border border-neutral-300 border-dashed px-2 py-1.5 text-neutral-500 text-size-normal transition-colors hover:border-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
+              >
+                <Icon class="h-3.5 w-3.5 flex-none" name="add" />
+                <span>{t("New document")}</span>
+              </a>
+            </Show>
+          </div>
+        </Show>
+      </div>
+    );
   }
 
   const [isEditMode, setIsEditMode] = createSignal(false);
@@ -420,8 +515,17 @@ export function DocumentTree(props: Props) {
 
   function openCategory(category: Category) {
     if (isEditMode()) return;
-    if (isMobile()) setPushedCategoryId(category.id);
-    else toggleItem(category.id);
+    if (isMobile()) {
+      setPushedDirection("forward");
+      setPushedCategoryId(category.id);
+    } else {
+      toggleItem(category.id);
+    }
+  }
+
+  function closeCategory() {
+    setPushedDirection("back");
+    setPushedCategoryId(null);
   }
 
   function toggleItem(itemId: string) {
@@ -430,6 +534,28 @@ export function DocumentTree(props: Props) {
     else next.add(itemId);
     commitExpandedItems(next);
   }
+
+  const pushedDocuments = createMemo(
+    (prev: ReturnType<typeof categoryDocuments>) => {
+      const category = pushedCategory();
+      if (!category) return prev;
+      const next = categoryDocuments(category);
+      const isClosing = next.docs.length === 0 && !isCategoryOpen(category);
+      return isClosing ? prev : next;
+    },
+    {
+      docs: [],
+      rootDocs: [],
+      hiddenCount: 0,
+      collapsible: false,
+    } as ReturnType<typeof categoryDocuments>,
+  );
+
+  let treeEl: HTMLDivElement | undefined;
+  createEffect(() => {
+    pushedCategoryId();
+    treeEl?.closest(".sidebar-scroll")?.scrollTo({ top: 0 });
+  });
 
   async function handleDocumentParentChange(event: Event) {
     const { documentId, newParentId } = (event as CustomEvent).detail;
@@ -504,13 +630,16 @@ export function DocumentTree(props: Props) {
     get isCategoryPushed() {
       return !!pushedCategory();
     },
+    get categoryViewDirection() {
+      return pushedDirection();
+    },
     toggleEditMode,
   });
 
   const categoryIndex = (id: string) => categories().findIndex((c) => c.id === id);
 
   return (
-    <div class="document-tree">
+    <div class="document-tree" ref={treeEl}>
       <Show when={!isMounted() || isLoading()}>
         <div class="hidden flex-col space-y-1 px-4xs md:flex">
           <Index each={[0, 1, 2]}>
@@ -576,22 +705,31 @@ export function DocumentTree(props: Props) {
           <div class="space-y-1 px-0">
             <Show when={pushedCategory()}>
               {(category) => (
-                <button
-                  type="button"
-                  onClick={() => setPushedCategoryId(null)}
-                  class="sticky top-0 z-20 -mx-3xs flex min-h-11 w-[calc(100%+2*var(--spacing-3xs))] items-center gap-2 border-neutral-100 border-b bg-background/90 px-4 py-1 text-left text-neutral-900 backdrop-blur-md active:bg-neutral-200 dark:border-neutral-200"
-                >
-                  <Icon
-                    class="-ml-1 h-5 w-5 flex-none text-primary-700"
-                    name="chevron-left-thin"
-                  />
-                  <CategoryBadge category={category()} class="h-7 w-7" />
-                  <span class="truncate font-semibold text-size-large">
-                    {category().name}
-                  </span>
-                </button>
+                <div>
+                  <div class="sticky top-0 z-20 -mx-2 grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 bg-surface/95 px-3 backdrop-blur-md">
+                    <Button
+                      variant="ghost"
+                      icon="chevron-left-large"
+                      text={t("Back")}
+                      onClick={closeCategory}
+                      class="h-11 justify-self-start px-2.5"
+                    />
+                    <div class="flex min-w-0 items-center justify-center gap-2">
+                      <CategoryBadge category={category()} class="h-7 w-7" />
+                      <h2 class="min-w-0 truncate font-semibold text-ink text-ui-lg">
+                        {category().name}
+                      </h2>
+                    </div>
+                    <span aria-hidden="true" />
+                  </div>
+                  <div class="pt-2 pb-2">
+                    {categoryDocumentsContent(category(), pushedDocuments)}
+                  </div>
+                </div>
               )}
             </Show>
+            <Show when={!pushedCategory()}>
+            <div class="space-y-1">
             <Index each={categories()}>
               {(category) => {
                 const documents = createMemo(
@@ -609,28 +747,13 @@ export function DocumentTree(props: Props) {
                   } as ReturnType<typeof categoryDocuments>,
                 );
 
-                const isEmpty = createMemo(
-                  () =>
-                    isCategoryOpen(category()) &&
-                    !isSlugLoading(category().slug) &&
-                    documents().rootDocs.length === 0,
-                );
-
-                const isPushed = () => pushedCategory()?.id === category().id;
-
                 return (
-                  <div
-                    classList={{
-                      hidden: !!pushedCategory() && !isPushed(),
-                      "animate-push-in": isPushed(),
-                    }}
-                  >
+                  <div>
                     {/* biome-ignore lint/a11y/noStaticElementInteractions: the drag, long-press and context-menu gestures live on the row; the button inside is the control. */}
                     <category-target
                       attr:data-category-id={category().id}
                       attr:data-space-id={currentSpace()?.id}
                       class="block [&[data-drag-over]]:bg-surface-hover"
-                      classList={{ hidden: isPushed() }}
                       draggable={isEditMode()}
                       onDragStart={(e) => isEditMode() && handleDragStart(e, category())}
                       onDragOver={(e) =>
@@ -730,96 +853,7 @@ export function DocumentTree(props: Props) {
                       attr:opened={isCategoryOpen(category()) ? "" : undefined}
                       class="[--transition-speed:100ms]"
                     >
-                      {}
-                      <div class="space-y-1 pt-1 pb-1.5">
-                        <Show
-                          when={
-                            isCategoryOpen(category()) && isSlugLoading(category().slug)
-                          }
-                        >
-                          <Index each={["55%", "72%", "44%"]}>
-                            {(width) => (
-                              <div class="flex items-center gap-1 pl-[0.535rem]">
-                                <div class="w-4 flex-none" />
-                                <div
-                                  class="mx-1.5 my-1 h-4 animate-pulse rounded-sm bg-skeleton"
-                                  style={{ width: width() }}
-                                />
-                              </div>
-                            )}
-                          </Index>
-                        </Show>
-
-                        <For each={documents().rootDocs}>
-                          {(doc) => (
-                            <DocumentTreeItem
-                              doc={doc}
-                              allDocs={documents().docs}
-                              activeDocId={activeDocSlug()}
-                              expandedItems={expandedItems()}
-                              onToggle={toggleItem}
-                            />
-                          )}
-                        </For>
-
-                        <Show
-                          when={documents().hiddenCount > 0 || documents().collapsible}
-                        >
-                          <div class="pt-0.5 pl-[calc(0.535rem+1.25rem)]">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCategoryRevealed(
-                                  category().id,
-                                  documents().hiddenCount > 0,
-                                )
-                              }
-                              class="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-neutral-400 text-size-extra-small transition-colors hover:bg-neutral-100 hover:text-neutral-700"
-                              aria-expanded={documents().collapsible}
-                            >
-                              <span>
-                                {documents().hiddenCount > 0
-                                  ? t("Show {count} more").replace(
-                                      "{count}",
-                                      String(documents().hiddenCount),
-                                    )
-                                  : t("Show less")}
-                              </span>
-                              <Icon
-                                class={cn(
-                                  "h-3 w-3 flex-none transition-transform",
-                                  documents().collapsible && "rotate-180",
-                                )}
-                                name="chevron-down"
-                              />
-                            </button>
-                          </div>
-                        </Show>
-
-                        <Show when={isEmpty()}>
-                          <div class="pl-[0.535rem]">
-                            <Show
-                              when={canManageCategories()}
-                              fallback={
-                                <p class="px-1.5 py-1 text-neutral-500 text-size-normal">
-                                  {t("No documents yet.")}
-                                </p>
-                              }
-                            >
-                              <a
-                                href={spacePath(
-                                  currentSpace()?.slug,
-                                  `/new?category=${category().slug}`,
-                                )}
-                                class="flex items-center gap-1.5 rounded-md border border-neutral-300 border-dashed px-2 py-1.5 text-neutral-500 text-size-normal transition-colors hover:border-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
-                              >
-                                <Icon class="h-3.5 w-3.5 flex-none" name="add" />
-                                <span>{t("New document")}</span>
-                              </a>
-                            </Show>
-                          </div>
-                        </Show>
-                      </div>
+                      {categoryDocumentsContent(category(), documents)}
                     </a-expandable>
                   </div>
                 );
@@ -835,6 +869,8 @@ export function DocumentTree(props: Props) {
                 <Icon class="h-4 w-4 shrink-0" name="add" />
                 <span>{t("Add category")}</span>
               </button>
+            </Show>
+            </div>
             </Show>
           </div>
         </Show>

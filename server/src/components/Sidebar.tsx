@@ -269,7 +269,6 @@ export function Sidebar(props: Props) {
           translate: drawer.translate(),
           transition: drawer.transition(),
         }}
-        attr:data-mobile-open={isMobileOpen() ? "" : undefined}
         class={cn(
           "@container sidebar flex md:p-2",
           "fixed top-0 bottom-0 w-full touch-pan-y transition-transform will-change-transform md:w-(--sidebar-rendered-width)",
