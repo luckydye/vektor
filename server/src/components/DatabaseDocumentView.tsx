@@ -314,7 +314,7 @@ export function DatabaseDocumentView(props: Props) {
           // On a phone an extension view (e.g. the calendar) fills the screen to its edges and
           // keeps its own controls clear of the dock with --mobile-dock-space.
           selectedExtensionView()
-            ? "max-md:px-0 max-md:pb-0"
+            ? "max-md:px-0 max-md:pt-1 max-md:pb-0"
             : "max-md:pb-[var(--mobile-dock-space)]",
         )}
       >
