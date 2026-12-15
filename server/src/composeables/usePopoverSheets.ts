@@ -1,4 +1,4 @@
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { useSwipeDrawer } from "./useSwipeDrawer.ts";
 
 const PANEL_SELECTOR =
@@ -12,8 +12,12 @@ export function usePopoverSheets() {
     return panel;
   }
 
+  // The drawer's move listener blocks page scrolling, so it only listens while a sheet is open.
+  const [sheetOpen, setSheetOpen] = createSignal(false);
+
   const drawer = useSwipeDrawer({
     side: "bottom",
+    active: sheetOpen,
     size: () => currentPanel().offsetHeight,
     isOpen: () => panel !== null,
     setOpen: (open) => {
@@ -39,6 +43,18 @@ export function usePopoverSheets() {
 
   onMount(() => {
     document.addEventListener("touchstart", findPanel, { capture: true });
-    onCleanup(() => document.removeEventListener("touchstart", findPanel, true));
+    // Popover sheets and dialogs show by toggling `enabled`.
+    const update = () => setSheetOpen(document.querySelector(PANEL_SELECTOR) !== null);
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["enabled"],
+    });
+    update();
+    onCleanup(() => {
+      document.removeEventListener("touchstart", findPanel, true);
+      observer.disconnect();
+    });
   });
 }

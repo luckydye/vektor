@@ -8,6 +8,12 @@ interface Options {
   isOpen: Accessor<boolean>;
   setOpen: (open: boolean) => void;
   openFromScreen?: boolean;
+  /**
+   * Whether a drag can start at all; touches are not listened to otherwise. Defaults to always.
+   * A bottom drawer's move listener blocks scrolling (see `move`), so it should only be active
+   * while its panel is on screen.
+   */
+  active?: Accessor<boolean>;
 }
 
 interface Sample {
@@ -167,7 +173,10 @@ export function useSwipeDrawer(options: Options) {
     const isOpening = startOffset === 0;
     const isTowardsTarget = direction * along * (isOpening ? 1 : -1) > 0;
 
-    if (isTowardsTarget && Math.abs(along) > Math.abs(across)) {
+    // Only a bottom drawer has to stop the page from scrolling along: sideways ones run on
+    // `touch-action: pan-y` (theme.css), so their listener stays passive and page scrolling
+    // never waits on this script.
+    if (axis === "y" && isTowardsTarget && Math.abs(along) > Math.abs(across)) {
       if (!e.cancelable) {
         cancel();
         return;
@@ -286,23 +295,52 @@ export function useSwipeDrawer(options: Options) {
     });
   }
 
-  onMount(() => {
+  function listenToTouches() {
     if (options.openFromScreen) {
       document.addEventListener("touchstart", startFromScreen, { capture: true });
-      if (axis === "x") {
-        document.addEventListener("wheel", wheel, { capture: true, passive: false });
-      }
     }
-    document.addEventListener("touchmove", move, { capture: true, passive: false });
+    // A non-passive move listener makes every scroll on the page wait for this script, so only
+    // a bottom drawer (which must stop the page scrolling along) registers one.
+    document.addEventListener("touchmove", move, { capture: true, passive: axis === "x" });
     document.addEventListener("touchend", end, { capture: true });
     document.addEventListener("touchcancel", end, { capture: true });
+  }
+
+  function stopListeningToTouches() {
+    document.removeEventListener("touchstart", startFromScreen, true);
+    document.removeEventListener("touchmove", move, true);
+    document.removeEventListener("touchend", end, true);
+    document.removeEventListener("touchcancel", end, true);
+    pointerId = null;
+  }
+
+  onMount(() => {
+    createEffect(() => {
+      if (!(options.active?.() ?? true)) return;
+      listenToTouches();
+      onCleanup(stopListeningToTouches);
+    });
+
+    // Trackpad swipes open a sideways drawer in a narrow window. The wheel listener has to be
+    // able to cancel, which blocks wheel scrolling, so it is only there while the window is.
+    if (options.openFromScreen && axis === "x") {
+      const narrow = window.matchMedia(MOBILE_QUERY);
+      const updateWheel = () => {
+        if (narrow.matches) {
+          document.addEventListener("wheel", wheel, { capture: true, passive: false });
+        } else {
+          document.removeEventListener("wheel", wheel, true);
+        }
+      };
+      updateWheel();
+      narrow.addEventListener("change", updateWheel);
+      onCleanup(() => {
+        narrow.removeEventListener("change", updateWheel);
+        document.removeEventListener("wheel", wheel, true);
+      });
+    }
 
     onCleanup(() => {
-      document.removeEventListener("touchstart", startFromScreen, true);
-      if (axis === "x") document.removeEventListener("wheel", wheel, true);
-      document.removeEventListener("touchmove", move, true);
-      document.removeEventListener("touchend", end, true);
-      document.removeEventListener("touchcancel", end, true);
       if (wheelTimer !== undefined) clearTimeout(wheelTimer);
       applyOpenState(false);
       writeReveal(id, null);

@@ -496,6 +496,15 @@
   @apply px-5 print:px-0;
 }
 
+/* Sideways swipes open the side drawers (useSwipeDrawer). With page panning limited to
+   vertical, their touch listeners can stay passive, so scrolling never waits on script;
+   horizontal scrollers inside the page still pan, as `touch-action` stops at them. */
+@media (max-width: 767px) {
+  html {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
 @media (width <= 40rem) {
   :root {
     --text-ui-xs: 0.75rem;
