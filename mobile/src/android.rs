@@ -7,7 +7,7 @@ use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::shell::{
-    ASSISTANT_SCRIPT, AssistantEvent, CHROME_COLOR_SCRIPT, LOCATION_SCRIPT, app_info,
+    ASSISTANT_SCRIPT, CHROME_COLOR_SCRIPT, LOCATION_SCRIPT, app_info,
     is_internal,
 };
 use futures::channel::mpsc::UnboundedSender;
@@ -511,43 +511,6 @@ pub fn assistant_request_role(_: &gpui::App) {
         env.call_method(
             activity,
             jni_str!("requestAssistantRole"),
-            jni_sig!("()V"),
-            &[],
-        )?;
-        Ok(())
-    });
-}
-
-pub fn assistant_set_audio(active: bool, _: &gpui::App) {
-    with_activity(|env, activity| {
-        env.call_method(
-            activity,
-            jni_str!("setAssistantAudio"),
-            jni_sig!("(Z)V"),
-            &[JValue::Bool(active)],
-        )?;
-        Ok(())
-    });
-}
-
-pub fn assistant_speak(text: &str, _: &gpui::App) {
-    with_activity(|env, activity| {
-        let text = env.new_string(text)?;
-        env.call_method(
-            activity,
-            jni_str!("speak"),
-            jni_sig!("(Ljava/lang/String;)V"),
-            &[JValue::Object(&text)],
-        )?;
-        Ok(())
-    });
-}
-
-pub fn assistant_stop_speaking(_: &gpui::App) {
-    with_activity(|env, activity| {
-        env.call_method(
-            activity,
-            jni_str!("stopSpeaking"),
             jni_sig!("()V"),
             &[],
         )?;

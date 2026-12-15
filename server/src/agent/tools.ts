@@ -74,6 +74,12 @@ export function toolWorkspace(
 
 export type AgentSpace = { id: string; name: string; jobToken: string };
 
+/** What the phone's assistant overlay saw behind it: visible text and a screenshot. */
+export type ScreenContext = {
+  text?: string;
+  image?: { mediaType: ChatImage["mediaType"]; data: string };
+};
+
 export type VektorMcpConfig = {
   apiUrl: string;
   spaceId: string;

@@ -6,6 +6,7 @@ import {
 } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
+import type { ScreenContext } from "#agent/tools.ts";
 import {
   cancelChatRound,
   type ChatRound,
@@ -37,6 +38,8 @@ import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { agentRunners } from "#runners/runners.ts";
+import { speechVoice } from "#speech/piper.ts";
+import { createVoiceSpeaker, type VoiceSpeaker, voiceTurnContext } from "#speech/voiceTurn.ts";
 import { isTimeZone } from "#utils/dateFormat.ts";
 import { mentionsToText } from "#utils/markdown.ts";
 
@@ -164,12 +167,17 @@ function sendUpdate(
   send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } });
 }
 
+/** A voice turn: the reply is also streamed as speech in `language` by `voice`. */
+type VoiceRequest = { language: string; voice: string };
+
 function createStreamingResponse(
   roundPromise: Promise<ChatRound>,
   requestId: string | number | null,
   sessionId: string,
+  voiceRequest?: VoiceRequest,
 ): Response {
   const encoder = new TextEncoder();
+  let speaker: VoiceSpeaker | null = null;
 
   return new Response(
     new ReadableStream({
@@ -191,6 +199,8 @@ function createStreamingResponse(
         };
 
         const sendAgentEvent = (event: AgentEvent) => {
+          if (event.type === "text") speaker?.text(event.text);
+          if (event.type === "tool_call") speaker?.tool(getToolKind(event.toolName));
           if (event.type === "text") {
             sendUpdate(send, sessionId, {
               sessionUpdate: "agent_message_chunk",
@@ -257,6 +267,19 @@ function createStreamingResponse(
           }, SSE_HEARTBEAT_INTERVAL_MS);
           (heartbeat as { unref?: () => void }).unref?.();
 
+          if (voiceRequest) {
+            speaker = createVoiceSpeaker(voiceRequest.language, voiceRequest.voice, (wav) =>
+              sendUpdate(send, sessionId, {
+                sessionUpdate: "agent_message_chunk",
+                content: {
+                  type: "audio",
+                  mimeType: "audio/wav",
+                  data: Buffer.from(wav).toString("base64"),
+                },
+              }),
+            );
+          }
+
           round = await roundPromise;
           for (const event of round.events) {
             sendAgentEvent(event);
@@ -276,6 +299,7 @@ function createStreamingResponse(
             return;
           }
 
+          await speaker?.finish();
           send({
             jsonrpc: "2.0",
             id: requestId,
@@ -294,6 +318,7 @@ function createStreamingResponse(
           send("[DONE]");
         } finally {
           if (heartbeat) clearInterval(heartbeat);
+          speaker?.cancel();
           round?.listeners.delete(listener);
           closed = true;
           try {
@@ -301,7 +326,9 @@ function createStreamingResponse(
           } catch {}
         }
       },
-      cancel() {},
+      cancel() {
+        speaker?.cancel();
+      },
     }),
     {
       headers: {
@@ -312,6 +339,56 @@ function createStreamingResponse(
       },
     },
   );
+}
+
+const SCREEN_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+const MAX_SCREEN_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_SCREEN_TEXT_CHARS = 16_000;
+
+/** `params.screen`: what the phone assistant overlay saw behind it, for the `read_screen` tool. */
+function parseScreenContext(value: unknown): ScreenContext | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw badRequestResponse("params.screen must be an object");
+  }
+  const raw = value as { text?: unknown; image?: unknown };
+  const text = typeof raw.text === "string" ? raw.text.slice(0, MAX_SCREEN_TEXT_CHARS) : undefined;
+  let image: ScreenContext["image"];
+  if (raw.image !== undefined && raw.image !== null) {
+    const rawImage = raw.image as { mediaType?: unknown; data?: unknown };
+    if (
+      typeof rawImage.mediaType !== "string" ||
+      !SCREEN_IMAGE_TYPES.includes(rawImage.mediaType as (typeof SCREEN_IMAGE_TYPES)[number]) ||
+      typeof rawImage.data !== "string" ||
+      rawImage.data.length === 0
+    ) {
+      throw badRequestResponse(
+        "params.screen.image must be { mediaType, data } with an image type",
+      );
+    }
+    if (Buffer.byteLength(rawImage.data, "base64") > MAX_SCREEN_IMAGE_BYTES) {
+      throw badRequestResponse("params.screen.image is too large");
+    }
+    image = { mediaType: rawImage.mediaType as NonNullable<ScreenContext["image"]>["mediaType"], data: rawImage.data };
+  }
+  if (!text && !image) return undefined;
+  return { ...(text ? { text } : {}), ...(image ? { image } : {}) };
+}
+
+/** `params.voice`: `{ language }`, the BCP 47 tag the user spoke in; null for a typed turn. */
+function parseVoiceRequest(value: unknown): VoiceRequest | undefined {
+  if (value === undefined) return undefined;
+  const language = (value as { language?: unknown } | null)?.language;
+  if (typeof language !== "string" || !language.trim()) {
+    throw badRequestResponse("params.voice.language must be a language tag");
+  }
+  const voice = speechVoice(language);
+  if (!voice) {
+    throw badRequestResponse(
+      `This host has no voice for "${language}" (VEKTOR_SPEECH_URL, VEKTOR_SPEECH_VOICES)`,
+    );
+  }
+  return { language, voice };
 }
 
 function requireStringParam(params: Record<string, unknown>, name: string): string {
@@ -523,6 +600,8 @@ export const POST: ApiRouteHandler = (context) =>
         const imageAttachments = parseImageAttachments(params.imageAttachments);
         const additionalContext = params.additionalContext;
         const timeZone = params.timeZone;
+        const voiceRequest = parseVoiceRequest(params.voice);
+        const screen = parseScreenContext(params.screen);
 
         if (documentId !== undefined && typeof documentId !== "string") {
           return badRequestResponse("params.documentId must be a string");
@@ -576,13 +655,20 @@ export const POST: ApiRouteHandler = (context) =>
             text: (prompt[0] as { text: string }).text,
             attachments,
             imageAttachments,
-            additionalContext: (additionalContext as string | undefined) || undefined,
+            additionalContext:
+              [
+                additionalContext as string | undefined,
+                voiceRequest && voiceTurnContext(voiceRequest.language),
+              ]
+                .filter(Boolean)
+                .join("\n\n") || undefined,
             documentId: documentId as string | undefined,
             timeZone: timeZone as string | undefined,
+            screen,
           },
           jobToken,
         );
-        return createStreamingResponse(round, requestId, sessionId);
+        return createStreamingResponse(round, requestId, sessionId, voiceRequest);
       }
 
       if (body.method === "session/load") {

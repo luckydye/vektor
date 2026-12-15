@@ -1,4 +1,4 @@
-import type { AgentSpace } from "#agent/tools.ts";
+import type { AgentSpace, ScreenContext } from "#agent/tools.ts";
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
 import { invoke } from "#core/client.ts";
 
@@ -182,6 +182,7 @@ export async function runAgentInWorker(
     shellSnapshot?: string | null;
     allowedTools?: readonly string[];
     idAliases?: Record<string, string>;
+    screen?: ScreenContext;
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
     onSetup?: (setup: AgentTurnSetup) => void;

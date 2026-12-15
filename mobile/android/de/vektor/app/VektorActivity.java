@@ -48,7 +48,7 @@ public final class VektorActivity extends NativeActivity {
     /** A link to the app's URL scheme, e.g. a browser sign-in handing back its code. */
     static native void opened(String link);
 
-    /** Assistant state changes for the page, as JSON: invocation, role status, speaking. */
+    /** Assistant state changes for the page, as JSON: role status, dictation progress. */
     static native void assistant(String json);
 
     /** The page is about to show another Vektor host (an origin); links to it stay in the app. */
@@ -90,9 +90,6 @@ public final class VektorActivity extends NativeActivity {
     private boolean locationHighAccuracy;
     private boolean locationBackground;
     private boolean backgroundPermissionAsked;
-    /** Assistant intent that arrived before the page was ready to receive it. */
-    private String pendingAssistantSource;
-    private boolean pageReady;
     private VoiceTurn voice;
     /** The host the app was built against; the first entry of the host list. */
     private String builtInHost;
@@ -138,14 +135,18 @@ public final class VektorActivity extends NativeActivity {
 
             @Override
             public void speaking(boolean speaking) {
-                publishSpeaking(speaking);
+                // The app's page only dictates into text fields; replies are voiced in the overlay.
+            }
+
+            @Override
+            public void level(float level) {
+                // Dictation has no live meter.
             }
         });
-        String source = assistantSource(getIntent());
-        if (source != null) {
-            pendingAssistantSource = source;
+        if (assistantSource(getIntent()) != null) {
             // Consume the launch intent so restoring the activity does not invoke the assistant again.
             setIntent(new Intent(Intent.ACTION_MAIN));
+            showAssistantOverlay();
         }
         // Edge to edge on every version, as from Android 15 on: GPUI's surface covers the screen
         // and lays out the page in the same pixels the panel is placed in.
@@ -173,7 +174,6 @@ public final class VektorActivity extends NativeActivity {
             builtInHost = originOf(url);
             host = HostStore.read(this, builtInHost).current;
             if (!host.equals(builtInHost)) hostChanged(host);
-            pageReady = false;
             LocationProvider.get().stop();
             locationWatches.clear();
             locationGets.clear();
@@ -241,8 +241,6 @@ public final class VektorActivity extends NativeActivity {
                         AssistantStore.writeCookie(VektorActivity.this, host, CookieManager.getInstance().getCookie(host));
                     }
                     view.evaluateJavascript(script, ignored -> {
-                        pageReady = true;
-                        deliverPendingAssistant();
                     });
                 }
 
@@ -352,7 +350,6 @@ public final class VektorActivity extends NativeActivity {
         HostStore.read(this, builtInHost).select(this, origin);
         host = origin;
         hostChanged(origin);
-        pageReady = false;
         page.loadUrl(origin);
     }
 
@@ -461,7 +458,6 @@ public final class VektorActivity extends NativeActivity {
 
     public void loadPage(String url) {
         runOnUiThread(() -> {
-            pageReady = false;
             page.loadUrl(url);
         });
     }
@@ -584,21 +580,10 @@ public final class VektorActivity extends NativeActivity {
         runOnUiThread(this::publishAssistantStatus);
     }
 
-    /** Routes microphone capture and spoken replies to a connected Bluetooth headset when possible. */
-    public void setAssistantAudio(boolean active) {
-        voice.setAudio(active);
-    }
-
-    /** Speaks `text` through the system TTS engine, replacing anything already being said. */
-    public void speak(String text) {
-        voice.speak(text);
-    }
-
-    public void stopSpeaking() {
-        voice.stopSpeaking();
-    }
-
-    /** Recognises one utterance offline; progress and the result arrive as `recognition` events. */
+    /**
+     * Recognises one utterance offline for a text field; progress and the result arrive as
+     * `recognition` events. The caller holds the microphone permission.
+     */
     public void startListening() {
         runOnUiThread(() -> {
             if (!granted(Manifest.permission.RECORD_AUDIO)) {
@@ -606,6 +591,7 @@ public final class VektorActivity extends NativeActivity {
                 requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST_MICROPHONE);
                 return;
             }
+            voice.setAudio(true);
             voice.listen();
         });
     }
@@ -617,10 +603,25 @@ public final class VektorActivity extends NativeActivity {
     }
 
     private void publishRecognition(String state, String text) {
+        if ("transcript".equals(state) || "empty".equals(state) || "error".equals(state)) {
+            voice.setAudio(false);
+        }
         JSONObject event = assistantJson("recognition");
         put(event, "state", state);
         if (text != null) put(event, "text", text);
         dispatchAssistant(event);
+    }
+
+    /**
+     * Opens the system assistant overlay (`AssistantSession`). Asking the system with
+     * `ACTION_ASSIST` routes through the assistant role, so the overlay opens in its own process
+     * like the assistant gesture does.
+     */
+    private void showAssistantOverlay() {
+        RoleManager roles = getSystemService(RoleManager.class);
+        if (roles == null || !roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)) return;
+        Intent assist = new Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(assist);
     }
 
     private static String assistantSource(Intent intent) {
@@ -630,16 +631,6 @@ public final class VektorActivity extends NativeActivity {
         return null;
     }
 
-    /** Delivers an assistant launch to the page once its bridge has been installed. */
-    private void deliverPendingAssistant() {
-        String source = pendingAssistantSource;
-        if (source == null) return;
-        pendingAssistantSource = null;
-        JSONObject event = assistantJson("invoked");
-        put(event, "source", source);
-        dispatchAssistant(event);
-    }
-
     private void publishAssistantStatus() {
         RoleManager roles = getSystemService(RoleManager.class);
         boolean available = roles != null && roles.isRoleAvailable(RoleManager.ROLE_ASSISTANT);
@@ -647,12 +638,6 @@ public final class VektorActivity extends NativeActivity {
         JSONObject event = assistantJson("status");
         put(event, "available", available);
         put(event, "held", held);
-        dispatchAssistant(event);
-    }
-
-    private void publishSpeaking(boolean speaking) {
-        JSONObject event = assistantJson("speaking");
-        put(event, "speaking", speaking);
         dispatchAssistant(event);
     }
 
@@ -790,15 +775,7 @@ public final class VektorActivity extends NativeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (intent.getData() != null) opened(intent.getDataString());
-        String source = assistantSource(intent);
-        if (source != null) {
-            if (pageReady) {
-                pendingAssistantSource = source;
-                deliverPendingAssistant();
-            } else {
-                pendingAssistantSource = source;
-            }
-        }
+        if (assistantSource(intent) != null) showAssistantOverlay();
     }
 
     @Override

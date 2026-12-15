@@ -2,7 +2,7 @@
 import { promisify } from "node:util";
 import { gunzipSync, gzip as gzipCallback } from "node:zlib";
 import type { Bash } from "just-bash";
-import type { AgentSpace, VektorMcpConfig } from "#agent/tools.ts";
+import type { AgentSpace, ScreenContext, VektorMcpConfig } from "#agent/tools.ts";
 import type {
   ChatMessage,
   InstanceAIProvider,
@@ -45,6 +45,7 @@ type AgentTurnRequest = {
   shellSnapshot?: string | null;
   allowedTools?: readonly string[];
   idAliases?: Record<string, string>;
+  screen?: ScreenContext;
 };
 
 export type AgentHostCall =

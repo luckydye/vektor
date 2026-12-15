@@ -2,6 +2,7 @@ import { Bash } from "just-bash";
 import { StreamedCanvasEdit } from "#agent/canvasEditStream.ts";
 import {
   type AgentSpace,
+  type ScreenContext,
   callTool as callVektorTool,
   isToolImage,
   listTools as listVektorTools,
@@ -253,6 +254,7 @@ async function prepareAgentTurn(options: {
   subagentTools?: object[];
   allowedTools?: readonly string[];
   idAliases?: Record<string, string>;
+  screen?: ScreenContext;
 }) {
   const {
     apiUrl,
@@ -393,6 +395,21 @@ async function prepareAgentTurn(options: {
       : []),
     ...(allow(webSearchTool.function.name) ? [webSearchTool] : []),
     ...(allowed ? [] : (options.subagentTools ?? [])),
+    ...(options.screen
+      ? [
+          {
+            type: "function",
+            function: {
+              name: "read_screen",
+              description:
+                "See what is on the user's phone screen right now (the app behind the assistant overlay): " +
+                "its visible text and a screenshot. Call it when the request refers to what the user is " +
+                "looking at, such as 'what does this say', 'this page', or 'add this to Vektor'.",
+              parameters: { type: "object", properties: {} },
+            },
+          },
+        ]
+      : []),
     ...vektorTools.map((tool) => ({
       type: "function",
       function: {
@@ -445,6 +462,7 @@ export async function runAgentPrompt(options: {
   integrationSurface?: IntegrationAgentSurface;
   allowedTools?: readonly string[];
   idAliases?: Record<string, string>;
+  screen?: ScreenContext;
   host?: AgentHost;
   fetch: SafeFetch;
   bash?: Bash;
@@ -689,6 +707,35 @@ export async function runAgentPrompt(options: {
             result = queryRecipes({ name, search });
           } else if (link.handles(toolCall.function.name)) {
             result = await link.call(toolCall.function.name, record);
+          } else if (toolCall.function.name === "read_screen" && options.screen) {
+            const screen = options.screen;
+            const text = screen.text?.trim();
+            if (screen.image) {
+              const extension =
+                screen.image.mediaType === "image/png"
+                  ? "png"
+                  : screen.image.mediaType === "image/webp"
+                    ? "webp"
+                    : screen.image.mediaType === "image/gif"
+                      ? "gif"
+                      : "jpg";
+              const uploaded = (await uploadFile(mcpConfig, {
+                filename: `screen-${Date.now()}.${extension}`,
+                contentBase64: screen.image.data,
+                contentType: screen.image.mediaType,
+              })) as { key: string };
+              result = {
+                kind: "image",
+                mediaType: screen.image.mediaType,
+                data: screen.image.data,
+                key: uploaded.key,
+                description: `The user's phone screen.${text ? ` Visible text:\n${text}` : ""}`,
+              };
+            } else {
+              result = text
+                ? `The user's phone screen. Visible text:\n${text}`
+                : "The user's screen has no readable content; the app on it blocks screen capture.";
+            }
           } else if (toolCall.function.name === "web_search") {
             result = await webSearch(record);
           } else if (toolCall.function.name === "generate_image" && imageProvider) {

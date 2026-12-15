@@ -48,14 +48,36 @@ cargo build --lib --target "$TARGET" "$@"
 OUT="target/$TARGET/$PROFILE/bundle"
 WORK="$OUT/work"
 rm -rf "$OUT"
-mkdir -p "$WORK/res/values" "$WORK/res/values-night" "$WORK/res/xml" "$WORK/res/mipmap-xxxhdpi" "$WORK/apk/lib/$ABI"
+mkdir -p "$WORK/res/values" "$WORK/res/values-night" "$WORK/res/xml" "$WORK/apk/lib/$ABI"
 
 # Native libraries: the app (stripped of its debug info) and the C++ runtime it links.
 "$TOOLCHAIN/bin/llvm-strip" --strip-debug "target/$TARGET/$PROFILE/libvektor_mobile.so" \
   -o "$WORK/apk/lib/$ABI/libvektor_mobile.so"
 cp "$TOOLCHAIN/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$WORK/apk/lib/$ABI/"
 
-cp ../server/public/192x192.png "$WORK/res/mipmap-xxxhdpi/ic_launcher.png"
+# An adaptive launcher icon: the mark on white, and the mark alone as the monochrome layer the
+# launcher tints for themed icons (from a plain PNG it derives one, inverted).
+mkdir -p "$WORK/res/mipmap-anydpi" "$WORK/res/drawable"
+cp -R android/res/. "$WORK/res/"
+cat > "$WORK/res/drawable/ic_launcher_foreground.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+  android:drawable="@drawable/ic_launcher_mark" android:inset="16%" />
+XML
+# Themed icons draw their glyphs smaller than full-colour ones.
+cat > "$WORK/res/drawable/ic_launcher_monochrome.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+  android:drawable="@drawable/ic_launcher_mark" android:inset="24%" />
+XML
+cat > "$WORK/res/mipmap-anydpi/ic_launcher.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@android:color/white" />
+  <foreground android:drawable="@drawable/ic_launcher_foreground" />
+  <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>
+XML
 # Edge to edge from launch on: GPUI paints behind the transparent system bars. A light and a
 # night theme: WebView answers `prefers-color-scheme` from the theme's `isLightTheme`.
 app_theme() {

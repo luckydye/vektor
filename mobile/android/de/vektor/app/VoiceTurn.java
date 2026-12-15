@@ -5,6 +5,9 @@ import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
+import android.media.ToneGenerator;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,18 +18,20 @@ import android.speech.RecognitionSupport;
 import android.speech.RecognitionSupportCallback;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * The voice half of an assistant turn, shared by the in-app assistant (`VektorActivity`) and the
- * system overlay (`AssistantSession`): offline speech recognition, spoken replies and the audio
- * route (a Bluetooth headset when one is connected). Every call runs on the main thread, and so
- * does every {@link Listener} callback.
+ * The phone's voice: offline speech recognition (the overlay's turns and the app's dictation,
+ * `VektorActivity`), playback of the replies the server voices, and the audio route (a Bluetooth
+ * headset when one is connected). Every {@link Listener} callback runs on the main thread.
  */
 final class VoiceTurn {
     interface Listener {
@@ -34,6 +39,9 @@ final class VoiceTurn {
         void recognition(String state, String text);
 
         void speaking(boolean speaking);
+
+        /** Microphone loudness while listening, from 0 (quiet) to 1 (loud). */
+        void level(float level);
     }
 
     private final Context context;
@@ -47,13 +55,6 @@ final class VoiceTurn {
     private SpeechRecognizer recognizer;
     /** Counts listen requests, so a support check answered after a newer turn is dropped. */
     private int listenRequest;
-    private TextToSpeech speech;
-    private boolean speechReady;
-    /** Utterances waiting for the engine to finish starting. */
-    private final ArrayList<String> pendingSpeech = new ArrayList<>();
-    /** Utterances handed to the engine and not yet finished; speaking ends when it reaches 0. */
-    private int queued;
-    private int nextUtterance;
     private boolean destroyed;
 
     VoiceTurn(Context context, Listener listener) {
@@ -127,61 +128,121 @@ final class VoiceTurn {
         });
     }
 
-    /** Starts the TTS engine ahead of the first utterance, which then plays without its start-up delay. */
-    void warmUp() {
-        main.post(() -> {
-            if (!destroyed) startEngine();
-        });
-    }
-
-    /** Speaks `text` through the system TTS engine, replacing anything already being said. */
-    void speak(String text) {
+    /**
+     * Plays `wav` (16-bit PCM, as the server voices replies) after whatever is still playing, so a
+     * reply is heard phrase by phrase as it streams in. Speaking ends (`speaking(false)`) once the
+     * last clip has played out.
+     */
+    void play(byte[] wav) {
         main.post(() -> {
             if (destroyed) return;
-            pendingSpeech.clear();
-            if (speech != null && speechReady) speech.stop();
-            queued = 0;
-            if (text == null || text.trim().isEmpty()) {
-                listener.speaking(false);
-                return;
+            Pcm pcm = Pcm.of(wav);
+            if (track == null || track.getSampleRate() != pcm.sampleRate) {
+                releaseTrack();
+                track = new AudioTrack.Builder()
+                        .setAudioAttributes(mediaAttributes())
+                        .setAudioFormat(new AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(pcm.sampleRate)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build())
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build();
+                framesWritten = 0;
+                AudioTrack current = track;
+                track.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
+                    @Override
+                    public void onMarkerReached(AudioTrack reached) {
+                        // A newer clip moved the marker on; only the last one ends speaking.
+                        if (reached == track && reached.getNotificationMarkerPosition() == framesWritten) {
+                            listener.speaking(false);
+                        }
+                    }
+
+                    @Override
+                    public void onPeriodicNotification(AudioTrack track) {}
+                }, main);
+                track.play();
+                listener.speaking(true);
+            } else if (track.getPlaybackHeadPosition() >= framesWritten) {
+                listener.speaking(true);
             }
-            say(text);
+            framesWritten += pcm.samples.length / 2;
+            track.setNotificationMarkerPosition(framesWritten);
+            AudioTrack target = track;
+            // A streaming track blocks while its buffer is full; clips keep their order on one thread.
+            player.execute(() -> {
+                if (target == track) target.write(pcm.samples, 0, pcm.samples.length);
+            });
         });
     }
 
-    /**
-     * Speaks `text` after whatever is queued, so a reply can be read out sentence by sentence as
-     * it streams in. Speaking ends (`speaking(false)`) once the queue runs dry.
-     */
-    void enqueue(String text) {
-        main.post(() -> {
-            if (destroyed || text == null || text.trim().isEmpty()) return;
-            say(text);
-        });
-    }
-
+    /** Stops playback and drops whatever is queued. */
     void stopSpeaking() {
         main.post(() -> {
-            pendingSpeech.clear();
-            queued = 0;
-            if (speech != null && speechReady) speech.stop();
+            releaseTrack();
             listener.speaking(false);
         });
     }
 
-    private void startEngine() {
-        if (speech == null) {
-            speech = new TextToSpeech(context, status -> main.post(() -> startedSpeech(status)));
-        }
+    /** A short tone for a failed turn, where a reply would have been heard. */
+    void errorTone() {
+        main.post(() -> {
+            if (destroyed) return;
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 60);
+            tone.startTone(ToneGenerator.TONE_PROP_NACK, 300);
+            main.postDelayed(tone::release, 400);
+        });
     }
 
-    private void say(String text) {
-        startEngine();
-        if (!speechReady) {
-            pendingSpeech.add(text);
-            return;
+    private final ExecutorService player = Executors.newSingleThreadExecutor();
+    private volatile AudioTrack track;
+    /** Frames handed to `track`; speaking has ended once its playback head reaches them. */
+    private int framesWritten;
+
+    private void releaseTrack() {
+        if (track == null) return;
+        AudioTrack released = track;
+        track = null;
+        // Releasing unblocks a write in progress; queued ones find another track current and skip.
+        released.pause();
+        released.flush();
+        released.release();
+    }
+
+    /** The samples of a 16-bit mono WAV file and their rate. */
+    private static final class Pcm {
+        final int sampleRate;
+        final byte[] samples;
+
+        private Pcm(int sampleRate, byte[] samples) {
+            this.sampleRate = sampleRate;
+            this.samples = samples;
         }
-        speakNow(text);
+
+        static Pcm of(byte[] wav) {
+            ByteBuffer bytes = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);
+            if (wav.length < 12 || bytes.getInt(0) != 0x46464952 || bytes.getInt(8) != 0x45564157) {
+                throw new IllegalArgumentException("Speech is not a WAV file");
+            }
+            int sampleRate = 0;
+            for (int at = 12; at + 8 <= wav.length; ) {
+                int id = bytes.getInt(at);
+                int size = bytes.getInt(at + 4);
+                if (id == 0x20746d66) { // "fmt "
+                    if (bytes.getShort(at + 8) != 1 || bytes.getShort(at + 10) != 1 || bytes.getShort(at + 22) != 16) {
+                        throw new IllegalArgumentException("Speech must be 16-bit mono PCM");
+                    }
+                    sampleRate = bytes.getInt(at + 12);
+                } else if (id == 0x61746164) { // "data"
+                    if (sampleRate == 0) throw new IllegalArgumentException("Speech WAV has no format");
+                    int length = Math.min(size, wav.length - at - 8);
+                    return new Pcm(sampleRate, Arrays.copyOfRange(wav, at + 8, at + 8 + length));
+                }
+                at += 8 + size + (size & 1);
+            }
+            throw new IllegalArgumentException("Speech WAV has no samples");
+        }
     }
 
     /** Routes microphone capture and spoken replies to a connected Bluetooth headset when possible. */
@@ -196,80 +257,13 @@ final class VoiceTurn {
     /** Releases everything; the owner is going away. Runs synchronously on the main thread. */
     void destroy() {
         destroyed = true;
-        pendingSpeech.clear();
-        if (speech != null) {
-            speech.stop();
-            speech.shutdown();
-            speech = null;
-            speechReady = false;
-        }
+        releaseTrack();
+        player.shutdown();
         if (recognizer != null) {
             recognizer.destroy();
             recognizer = null;
         }
         stopAudio();
-    }
-
-    private void startedSpeech(int status) {
-        if (destroyed || speech == null) return;
-        speechReady = status == TextToSpeech.SUCCESS;
-        if (!speechReady) {
-            speech.shutdown();
-            speech = null;
-            pendingSpeech.clear();
-            listener.speaking(false);
-            return;
-        }
-        speech.setAudioAttributes(speechAttributes());
-        speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override
-            public void onStart(String utteranceId) {
-                main.post(() -> listener.speaking(true));
-            }
-
-            @Override
-            public void onDone(String utteranceId) {
-                main.post(VoiceTurn.this::finishedUtterance);
-            }
-
-            @Override
-            public void onError(String utteranceId) {
-                main.post(VoiceTurn.this::finishedUtterance);
-            }
-
-            @Override
-            public void onError(String utteranceId, int errorCode) {
-                main.post(VoiceTurn.this::finishedUtterance);
-            }
-
-            // `stop()` (a flush or `stopSpeaking`) already reset the queue and said so.
-            @Override
-            public void onStop(String utteranceId, boolean interrupted) {}
-        });
-        int language = speech.setLanguage(Locale.getDefault());
-        if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
-            speech.setLanguage(Locale.ENGLISH);
-        }
-        ArrayList<String> waiting = new ArrayList<>(pendingSpeech);
-        pendingSpeech.clear();
-        for (String text : waiting) speakNow(text);
-    }
-
-    private void finishedUtterance() {
-        if (queued == 0) return;
-        queued--;
-        if (queued == 0) listener.speaking(false);
-    }
-
-    private void speakNow(String text) {
-        if (speech == null || !speechReady) return;
-        int result = speech.speak(
-                text, TextToSpeech.QUEUE_ADD, null, "vektor-assistant-" + nextUtterance++);
-        if (result == TextToSpeech.ERROR) {
-            if (queued == 0) listener.speaking(false);
-            return;
-        }
-        queued++;
     }
 
     /** The tag in `languages` closest to the phone's locale: exact, else the same language. */
@@ -295,7 +289,18 @@ final class VoiceTurn {
                 + " is downloading. Try again in a moment.");
     }
 
+    /** The language tag the last utterance was recognised in; replies are spoken in it. */
+    String language() {
+        return language;
+    }
+
+    private String language;
+    private float smoothedLevel;
+
     private void listenIn(String language) {
+        this.language = language;
+        smoothedLevel = 0f;
+        listener.level(0f);
         int request = listenRequest;
         recognizer.setRecognitionListener(new RecognitionListener() {
             @Override
@@ -334,7 +339,17 @@ final class VoiceTurn {
             }
 
             @Override public void onBeginningOfSpeech() {}
-            @Override public void onRmsChanged(float rms) {}
+            @Override
+            public void onRmsChanged(float rmsdB) {
+                if (request != listenRequest) return;
+                // The recognizer reports roughly -2..10 dB; map that to 0..1 and smooth it.
+                float raw = Math.max(0f, Math.min(1f, (rmsdB + 2f) / 12f));
+                float next = raw > smoothedLevel
+                        ? smoothedLevel + (raw - smoothedLevel) * 0.6f
+                        : smoothedLevel + (raw - smoothedLevel) * 0.18f;
+                smoothedLevel = next;
+                listener.level(next);
+            }
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override
             public void onPartialResults(Bundle partialResults) {
@@ -359,9 +374,10 @@ final class VoiceTurn {
         return intent;
     }
 
-    private static AudioAttributes speechAttributes() {
+    /** Playback and focus follow the phone's media volume, not the assistant or call route. */
+    private static AudioAttributes mediaAttributes() {
         return new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build();
     }
@@ -385,7 +401,7 @@ final class VoiceTurn {
             if (audioFocusRequest == null) {
                 audioFocusRequest = new AudioFocusRequest.Builder(
                                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                        .setAudioAttributes(speechAttributes())
+                        .setAudioAttributes(mediaAttributes())
                         .build();
             }
             audioManager.requestAudioFocus(audioFocusRequest);

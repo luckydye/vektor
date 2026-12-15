@@ -8,11 +8,7 @@ export interface AndroidAssistantStatus {
   held: boolean;
 }
 
-export interface AndroidAssistantInvocation {
-  source: string;
-}
-
-/** Progress of one on-device recognition, from the `vektor-assistant-recognition` event. */
+/** Progress of one on-device dictation, from the `vektor-assistant-recognition` event. */
 export type AndroidAssistantRecognition =
   | { state: "recording" | "transcribing" | "empty" }
   /** The words so far, while the user is still speaking. */
@@ -22,14 +18,9 @@ export type AndroidAssistantRecognition =
 
 export interface AndroidAssistant {
   readonly status: AndroidAssistantStatus | null;
-  takeInvocation(): AndroidAssistantInvocation | null;
   refreshStatus(): void;
   requestRole(): void;
-  startAudio(): void;
-  stopAudio(): void;
-  speak(text: string): void;
-  stopSpeaking(): void;
-  /** Recognises one utterance on the phone, offline; results arrive as recognition events. */
+  /** Recognises one utterance on the phone, offline (dictation); results arrive as recognition events. */
   listen(): void;
   stopListening(): void;
 }

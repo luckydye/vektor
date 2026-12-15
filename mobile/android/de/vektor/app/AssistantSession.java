@@ -1,6 +1,10 @@
 package de.vektor.app;
 
 import android.Manifest;
+import android.app.assist.AssistContent;
+import android.app.assist.AssistStructure;
+import android.graphics.Bitmap;
+import android.util.Base64;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.pm.PackageManager;
@@ -20,6 +24,8 @@ import android.widget.FrameLayout;
 
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 
 /**
  * The system assistant overlay: what holding the power button shows over whatever app is open.
@@ -56,6 +62,9 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
     /** The navigation bar height in logical pixels; the sheet keeps its controls above it. */
     static native void nativeBottomInset(long id, float bottom);
 
+    /** Microphone loudness (0..1) while listening, for the sheet's live wave. */
+    static native void nativeLevel(long id, float level);
+
     private static long nextId = 1;
 
     private final long id = nextId++;
@@ -69,12 +78,16 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
     private String reply = "";
     private String message = "";
     private String bot = "";
-    /** How much of `reply` has gone to the voice queue. */
-    private int spokenUpTo;
     /** The reply has finished streaming. */
     private boolean replyDone;
-    /** Sentences are queued or being spoken. */
-    private boolean speechPending;
+    /** The last clip the server voiced is still playing. */
+    private boolean speaking;
+    /** The overlay is on screen; turns continue listening for the next question until hidden. */
+    private boolean active;
+    /** What is on screen behind the overlay, for the bot's `read_screen` tool. */
+    private String screenText;
+    private byte[] screenImage;
+    private final Handler main = new Handler(Looper.getMainLooper());
 
     AssistantSession(Context context) {
         super(context);
@@ -93,10 +106,13 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
             public void speaking(boolean speaking) {
                 spoke(speaking);
             }
+
+            @Override
+            public void level(float level) {
+                nativeLevel(id, level);
+            }
         });
         nativeStart(id, new Host(getContext(), this));
-        // The engine takes a moment to start; have it ready by the time the first sentence is.
-        voice.warmUp();
     }
 
     @Override
@@ -144,6 +160,11 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
         // Edge to edge, under transparent system bars; GPUI keeps clear of them with the insets.
         Window window = getWindow().getWindow();
         window.setDecorFitsSystemWindows(false);
+        // The voice session's theme asks for translucent bars, which the system backs with its own
+        // dark scrim whatever their colour; draw the bars' (transparent) backgrounds instead.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         window.setNavigationBarColor(Color.TRANSPARENT);
         // Android otherwise lays a grey scrim behind the gesture handle.
         window.setNavigationBarContrastEnforced(false);
@@ -164,13 +185,38 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
+        active = true;
         nativeResumed(id);
         start();
     }
 
     @Override
+    public void onHandleAssist(Bundle state, AssistStructure structure, AssistContent content) {
+        super.onHandleAssist(state, structure, content);
+        screenText = assistText(structure, content);
+        // A screenshot, if Android sends one, follows in `onHandleScreenshot`.
+        screenImage = null;
+    }
+
+    @Override
+    public void onHandleScreenshot(Bitmap screenshot) {
+        super.onHandleScreenshot(screenshot);
+        if (screenshot == null) return;
+        try {
+            ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+            screenshot.compress(Bitmap.CompressFormat.JPEG, 80, jpeg);
+            screenImage = jpeg.toByteArray();
+        } catch (Exception error) {
+            screenImage = null;
+        }
+    }
+
+    @Override
     public void onHide() {
+        active = false;
         turn++;
+        screenText = null;
+        screenImage = null;
         cancelPrompt();
         voice.cancelListening();
         voice.stopSpeaking();
@@ -191,9 +237,8 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
         transcript = "";
         reply = "";
         message = "";
-        spokenUpTo = 0;
         replyDone = false;
-        speechPending = false;
+        speaking = false;
         AssistantStore.Target target = AssistantStore.readTarget(getContext());
         if (target == null) {
             fail(current, "Choose the assistant's bot in Vektor under your profile, Mobile App.");
@@ -226,6 +271,9 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
                 return;
             case "transcript":
                 transcript = text;
+                // Listening is done: leave the communication route so the reply plays through the
+                // media stream at the phone's media volume.
+                voice.setAudio(false);
                 ask(current, text);
                 return;
             case "empty":
@@ -238,17 +286,27 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
 
     private void ask(int current, String text) {
         AssistantStore.Target target = AssistantStore.readTarget(getContext());
+        reply = "";
+        replyDone = false;
+        speaking = false;
         update("thinking");
         cancelPrompt();
         client = new AssistantClient();
         client.prompt(target.host, AssistantStore.readCookie(getContext(), target.host), target, text,
+                voice.language(), screenText, screenImage,
                 new AssistantClient.Callback() {
                     @Override
                     public void reply(String sofar) {
                         if (current != turn) return;
                         reply = sofar;
-                        speakSentences(false);
-                        update(spokenUpTo > 0 ? "speaking" : "thinking");
+                        update("thinking");
+                    }
+
+                    @Override
+                    public void audio(byte[] wav) {
+                        if (current != turn) return;
+                        voice.play(wav);
+                        update("speaking");
                     }
 
                     @Override
@@ -256,11 +314,9 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
                         if (current != turn) return;
                         reply = full;
                         replyDone = true;
-                        speakSentences(true);
-                        // Nothing (left) to say ends the turn; otherwise the voice queue running
-                        // dry does (`spoke`).
-                        if (speechPending) update("speaking");
-                        else endTurn();
+                        // The server voices the whole reply before ending; the last clip may still
+                        // be playing, and `spoke` ends the turn once it runs out.
+                        if (!speaking) endTurn();
                     }
 
                     @Override
@@ -270,77 +326,72 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
                 });
     }
 
+    /** The visible text of the app behind the overlay, from the assist structure and content. */
+    private static String assistText(AssistStructure structure, AssistContent content) {
+        StringBuilder text = new StringBuilder();
+        if (structure != null) {
+            if (structure.getActivityComponent() != null) {
+                text.append("App: ").append(structure.getActivityComponent().getPackageName()).append('\n');
+            }
+            for (int w = 0; w < structure.getWindowNodeCount(); w++) {
+                appendView(text, structure.getWindowNodeAt(w).getRootViewNode());
+            }
+        }
+        if (content != null && content.getWebUri() != null) {
+            text.append("Page: ").append(content.getWebUri()).append('\n');
+        }
+        String joined = text.toString().replaceAll("\n+", "\n").trim();
+        return joined.isEmpty() ? null : joined.length() > 8000 ? joined.substring(0, 8000) : joined;
+    }
+
+    private static void appendView(StringBuilder out, AssistStructure.ViewNode view) {
+        if (view == null) return;
+        CharSequence label = view.getText();
+        if (label == null || label.length() == 0) label = view.getContentDescription();
+        if (label != null && label.length() > 0) {
+            String line = label.toString().trim();
+            if (!line.isEmpty()) out.append(line).append('\n');
+        }
+        for (int i = 0; i < view.getChildCount(); i++) appendView(out, view.getChildAt(i));
+    }
+
     private void cancelPrompt() {
         if (client == null) return;
         client.cancel();
         client = null;
     }
 
-    private void spoke(boolean speaking) {
-        if (speaking) return;
-        speechPending = false;
-        if ("error".equals(phase)) endTurn();
-        // Between sentences the queue may run dry while the reply still streams in.
-        else if ("speaking".equals(phase) && replyDone) endTurn();
-    }
-
-    /**
-     * Reads the reply out as it streams: every sentence finished since the last call goes to the
-     * voice queue, so speech starts after the first sentence rather than after the whole reply.
-     * `complete` speaks the rest too.
-     */
-    private void speakSentences(boolean complete) {
-        int end = complete ? reply.length() : sentenceEnd(reply, spokenUpTo);
-        if (end <= spokenUpTo) return;
-        String speech = speechText(reply.substring(spokenUpTo, end));
-        spokenUpTo = end;
-        if (speech.isEmpty()) return;
-        speechPending = true;
-        voice.enqueue(speech);
-    }
-
-    /**
-     * Where the last complete sentence after `from` ends in `text` (or `from` when none has): at
-     * `.`, `!`, `?` or a line break followed by whitespace, outside fenced code, and after enough
-     * words that the voice does not stutter through fragments.
-     */
-    static int sentenceEnd(String text, int from) {
-        int end = from;
-        for (int index = from; index < text.length() - 1; index++) {
-            char current = text.charAt(index);
-            boolean stop = current == '\n'
-                    || ((current == '.' || current == '!' || current == '?')
-                            && Character.isWhitespace(text.charAt(index + 1)));
-            if (!stop || index + 1 - from < MIN_UTTERANCE) continue;
-            if (insideCodeFence(text, index)) continue;
-            end = index + 1;
-            from = end;
-        }
-        return end;
-    }
-
-    private static final int MIN_UTTERANCE = 24;
-
-    private static boolean insideCodeFence(String text, int index) {
-        int fences = 0;
-        for (int at = text.indexOf("```"); at != -1 && at < index; at = text.indexOf("```", at + 3)) {
-            fences++;
-        }
-        return fences % 2 == 1;
+    private void spoke(boolean playing) {
+        speaking = playing;
+        if (!playing && replyDone) endTurn();
     }
 
     private void fail(int current, String failure) {
         if (current != turn) return;
         message = failure;
         update("error");
-        voice.setAudio(true);
-        voice.speak(failure);
+        voice.errorTone();
     }
 
-    /** The turn is over; the sheet stays up with the reply until dismissed. */
+    /**
+     * The reply has been spoken. The conversation stays open: the microphone listens for the next
+     * question while the last reply remains on screen, until the overlay is dismissed.
+     */
     private void endTurn() {
         voice.setAudio(false);
-        if (!"error".equals(phase)) update("done");
+        if ("error".equals(phase)) return;
+        if (!active) {
+            update("done");
+            return;
+        }
+        turn++;
+        transcript = "";
+        message = "";
+        replyDone = false;
+        speaking = false;
+        voice.setAudio(true);
+        update("listening");
+        voice.listen();
     }
 
     private boolean isActive(int current, String... phases) {
@@ -372,19 +423,6 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
-    }
-
-    /** Readable text for TTS, stripped of Markdown syntax and fenced code (as `androidAssistant.ts`). */
-    static String speechText(String markdown) {
-        return markdown
-                .replaceAll("```[\\s\\S]*?```", " ")
-                .replaceAll("`([^`]*)`", "$1")
-                .replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", " ")
-                .replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)", "$1")
-                .replaceAll("(?m)^\\s{0,3}(#{1,6}|>|[-*+]|\\d+\\.)\\s+", "")
-                .replaceAll("[*_~]", "")
-                .replaceAll("\\s+", " ")
-                .trim();
     }
 
     /**

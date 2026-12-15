@@ -45,6 +45,7 @@ import { runChatOnRunner } from "#runners/chat.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
 import { agentRunners, runnerTarget } from "#runners/runners.ts";
 import { targetFacts } from "#runners/targets.ts";
+import type { ScreenContext } from "#agent/tools.ts";
 import { type AgentEvent, runAgentInWorker } from "./agent.ts";
 import { callModel } from "./model.ts";
 import { scheduleProfileUpdate } from "./profileUpdater.ts";
@@ -81,6 +82,8 @@ type ChatLoop = {
   jobToken: string | null;
   stopping: boolean;
   ended: Promise<void>;
+  /** Screen context posted with a user row, picked up by the round answering it. */
+  screens: Map<number, ScreenContext>;
 };
 
 const loops = new Map<string, ChatLoop>();
@@ -162,6 +165,7 @@ type ChatPost = {
   timeZone?: string;
   idAliases?: Record<string, string>;
   fromBot?: string;
+  screen?: ScreenContext;
 };
 
 export function postChatMessage(
@@ -195,7 +199,7 @@ export function postChatMessage(
     } finally {
       appended();
     }
-    return waitForRound(platform, session, seq, jobToken);
+    return waitForRound(platform, session, seq, jobToken, post.screen);
   });
   loop.appendTail = appendedRows;
   return next;
@@ -208,7 +212,7 @@ async function appendPost(
   jobToken: string,
 ): Promise<ChatRound> {
   const seq = await appendPostRows(platform, session, post);
-  return waitForRound(platform, session, seq, jobToken);
+  return waitForRound(platform, session, seq, jobToken, post.screen);
 }
 
 async function appendPostRows(
@@ -355,6 +359,7 @@ function waitForRound(
   session: StoredChatSession,
   seq: number,
   jobToken: string | null,
+  screen?: ScreenContext,
 ): Promise<ChatRound> {
   const key = loopKey(session.spaceId, session.id);
   let loop = loops.get(key);
@@ -369,10 +374,12 @@ function waitForRound(
       jobToken: null,
       stopping: false,
       ended: Promise.resolve(),
+      screens: new Map(),
     };
     loops.set(key, loop);
     loop.ended = runLoop(platform, session.spaceId, session.id, loop);
   }
+  if (screen) loop.screens.set(seq, screen);
   loop.wanted = Math.max(loop.wanted, seq);
   if (session.visibility === "private") loop.jobToken = jobToken;
   const current = loop.round;
@@ -881,6 +888,8 @@ async function runRound(
   );
   const restartNote = restored.findLast((row) => row.metadata.restart);
   const history = rows.filter((row) => row.seq <= round.target || restored.includes(row));
+  const screen = loop.screens.get(round.target);
+  loop.screens.delete(round.target);
 
   const steps: NewChatMessage[] = [];
   let written = { messages: 0, events: 0 };
@@ -995,6 +1004,7 @@ async function runRound(
         shellSnapshot: session.shellSnapshot,
         allowedTools,
         idAliases: latest.metadata.idAliases,
+        screen,
         signal,
         onEvent: (event) => emitRoundEvent(round, event),
         onStep: (step) =>

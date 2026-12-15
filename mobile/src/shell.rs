@@ -137,26 +137,18 @@ pub const LOCATION_SCRIPT: &str = r#"
 }
 "#;
 
-/// The page's Android assistant bridge. Native invocation, role and speech events arrive through
-/// the `__vektorAssistant*` functions; the page drives the system through `window.ipc.postMessage`.
+/// The page's Android assistant bridge: role state and on-device dictation. Native events arrive
+/// through the `__vektorAssistant*` functions; the page drives the system through `window.ipc.postMessage`.
 pub const ASSISTANT_SCRIPT: &str = r#"
 {
   if (!window.vektorAssistant) {
-    let pendingInvocation = null;
     let status = null;
     const send = (type, data = {}) => {
       window.ipc.postMessage(JSON.stringify({ type, ...data }));
     };
-    window.__vektorAssistantInvoked = (source) => {
-      pendingInvocation = { source };
-      window.dispatchEvent(new CustomEvent("vektor-assistant-invoke", { detail: pendingInvocation }));
-    };
     window.__vektorAssistantStatus = (next) => {
       status = next;
       window.dispatchEvent(new CustomEvent("vektor-assistant-status", { detail: status }));
-    };
-    window.__vektorAssistantSpeaking = (speaking) => {
-      window.dispatchEvent(new CustomEvent("vektor-assistant-speaking", { detail: Boolean(speaking) }));
     };
     window.__vektorAssistantRecognition = (event) => {
       window.dispatchEvent(new CustomEvent("vektor-assistant-recognition", { detail: event }));
@@ -164,17 +156,8 @@ pub const ASSISTANT_SCRIPT: &str = r#"
     Object.defineProperty(window, "vektorAssistant", {
       value: Object.freeze({
         get status() { return status; },
-        takeInvocation: () => {
-          const invocation = pendingInvocation;
-          pendingInvocation = null;
-          return invocation;
-        },
         refreshStatus: () => send("assistantStatus"),
         requestRole: () => send("assistantRequestRole"),
-        startAudio: () => send("assistantAudio", { active: true }),
-        stopAudio: () => send("assistantAudio", { active: false }),
-        speak: (text) => send("assistantSpeak", { text: String(text ?? "") }),
-        stopSpeaking: () => send("assistantStopSpeaking"),
         listen: () => send("assistantListen"),
         stopListening: () => send("assistantStopListening"),
       }),
@@ -192,9 +175,7 @@ pub const ASSISTANT_SCRIPT: &str = r#"
     rename_all_fields = "camelCase"
 )]
 pub enum AssistantEvent {
-    Invoked { source: String },
     Status { available: bool, held: bool },
-    Speaking { speaking: bool },
     /// `state` is `recording`, `transcribing`, `transcript`, `empty` or `error`.
     Recognition { state: String, text: Option<String> },
 }
@@ -202,15 +183,8 @@ pub enum AssistantEvent {
 /// The script call that delivers an `AssistantEvent` to the page.
 pub fn assistant_event_script(event: &AssistantEvent) -> String {
     match event {
-        AssistantEvent::Invoked { source } => format!(
-            "window.__vektorAssistantInvoked && window.__vektorAssistantInvoked({});",
-            serde_json::to_string(source).expect("a string is always JSON-encodable")
-        ),
         AssistantEvent::Status { available, held } => format!(
             "window.__vektorAssistantStatus && window.__vektorAssistantStatus({{ available: {available}, held: {held} }});"
-        ),
-        AssistantEvent::Speaking { speaking } => format!(
-            "window.__vektorAssistantSpeaking && window.__vektorAssistantSpeaking({speaking});"
         ),
         AssistantEvent::Recognition { state, text } => format!(
             "window.__vektorAssistantRecognition && window.__vektorAssistantRecognition({});",
@@ -270,14 +244,7 @@ pub enum PageMessage {
     /// Android assistant role state and control.
     AssistantStatus,
     AssistantRequestRole,
-    AssistantAudio {
-        active: bool,
-    },
-    AssistantSpeak {
-        text: String,
-    },
-    AssistantStopSpeaking,
-    /// On-device speech recognition for one turn; results arrive as `AssistantEvent::Recognition`.
+    /// On-device speech recognition for a text field; results arrive as `AssistantEvent::Recognition`.
     AssistantListen,
     AssistantStopListening,
 }

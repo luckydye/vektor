@@ -128,15 +128,6 @@ impl MobileApp {
             PageEvent::Message(PageMessage::AssistantRequestRole) => {
                 crate::assistant::request_role(cx)
             }
-            PageEvent::Message(PageMessage::AssistantAudio { active }) => {
-                crate::assistant::set_audio(active, cx)
-            }
-            PageEvent::Message(PageMessage::AssistantSpeak { text }) => {
-                crate::assistant::speak(&text, cx)
-            }
-            PageEvent::Message(PageMessage::AssistantStopSpeaking) => {
-                crate::assistant::stop_speaking(cx)
-            }
             PageEvent::Message(PageMessage::AssistantListen) => crate::assistant::listen(cx),
             PageEvent::Message(PageMessage::AssistantStopListening) => {
                 crate::assistant::stop_listening(cx)
