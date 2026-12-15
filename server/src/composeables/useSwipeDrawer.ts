@@ -68,6 +68,8 @@ export function useSwipeDrawer(options: Options) {
   let startY = 0;
   let startOffset = 0;
   let samples: Sample[] = [];
+  let wheelActive = false;
+  let wheelTimer: ReturnType<typeof setTimeout> | undefined;
 
   function isAndroidBackGestureAt(clientX: number) {
     if (!/Android/i.test(navigator.userAgent)) return false;
@@ -76,7 +78,7 @@ export function useSwipeDrawer(options: Options) {
       : clientX > window.innerWidth - ANDROID_BACK_GESTURE_INSET;
   }
 
-  function isGestureExcluded(e: TouchEvent) {
+  function isGestureExcluded(e: Event) {
     return e.composedPath().some((target) => {
       if (!(target instanceof Element)) return false;
       if (target.matches("a-track, input[type='range'], [role='slider']")) return true;
@@ -190,6 +192,38 @@ export function useSwipeDrawer(options: Options) {
     sample(e.timeStamp);
   }
 
+  function finishWheel() {
+    if (wheelTimer !== undefined) {
+      clearTimeout(wheelTimer);
+      wheelTimer = undefined;
+    }
+    if (!wheelActive) return;
+    wheelActive = false;
+    const size = options.size();
+    const open = offset() >= Math.min(size * 0.25, 96);
+    setReleaseTransition(`translate ${MAX_RELEASE_DURATION}ms ${RELEASE_CURVE}`);
+    setIsDragging(false);
+    options.setOpen(open);
+  }
+
+  function wheel(e: WheelEvent) {
+    if (axis !== "x" || !window.matchMedia(MOBILE_QUERY).matches) return;
+    const horizontal = -e.deltaX;
+    if (!wheelActive) {
+      if (openDrawers.size > 0 || options.isOpen()) return;
+      if (Math.abs(horizontal) <= Math.abs(e.deltaY) || Math.abs(horizontal) < 1) return;
+      if (direction * horizontal <= 0 || isGestureExcluded(e)) return;
+      wheelActive = true;
+      setReleaseTransition(undefined);
+      setIsDragging(true);
+      setOffset(0);
+    }
+    if (e.cancelable) e.preventDefault();
+    setOffset(clamp(offset() + direction * horizontal, 0, options.size()));
+    if (wheelTimer !== undefined) clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(finishWheel, 100);
+  }
+
   function end(e: TouchEvent) {
     if (!trackedTouch(e)) return;
     pointerId = null;
@@ -255,6 +289,9 @@ export function useSwipeDrawer(options: Options) {
   onMount(() => {
     if (options.openFromScreen) {
       document.addEventListener("touchstart", startFromScreen, { capture: true });
+      if (axis === "x") {
+        document.addEventListener("wheel", wheel, { capture: true, passive: false });
+      }
     }
     document.addEventListener("touchmove", move, { capture: true, passive: false });
     document.addEventListener("touchend", end, { capture: true });
@@ -262,9 +299,11 @@ export function useSwipeDrawer(options: Options) {
 
     onCleanup(() => {
       document.removeEventListener("touchstart", startFromScreen, true);
+      if (axis === "x") document.removeEventListener("wheel", wheel, true);
       document.removeEventListener("touchmove", move, true);
       document.removeEventListener("touchend", end, true);
       document.removeEventListener("touchcancel", end, true);
+      if (wheelTimer !== undefined) clearTimeout(wheelTimer);
       applyOpenState(false);
       writeReveal(id, null);
     });

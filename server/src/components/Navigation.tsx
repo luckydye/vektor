@@ -186,14 +186,14 @@ export function Navigation(props: {
     <div class="z-1 flex h-full flex-col">
       {}
       <div
-        class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1"
+        class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1 max-md:hidden"
         classList={{ hidden: documentTree()?.isCategoryPushed === true }}
       >
         <SpaceSwitcher />
       </div>
 
       <div
-        class="grid flex-none gap-0.5 px-2 py-2"
+        class="grid flex-none gap-0.5 px-2 py-2 max-md:hidden"
         classList={{ hidden: documentTree()?.isCategoryPushed === true }}
       >
         {}
@@ -245,7 +245,7 @@ export function Navigation(props: {
         </label>
       </div>
 
-      <div class="sidebar-scroll min-w-[60px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+      <div class="sidebar-scroll min-w-[60px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain max-md:pt-2">
         <Show when={isSearching()}>
           <div ref={searchResults} class="@max-rail:hidden px-3xs pt-3xs pb-s">
             <QuickSearchResults
@@ -349,7 +349,7 @@ export function Navigation(props: {
         </nav>
       </div>
 
-      <div class="relative flex flex-none items-center gap-1 border-line px-2 py-2 max-md:border-t @max-rail:flex-col @max-rail:items-center @max-rail:gap-0.5">
+      <div class="relative flex flex-none items-center gap-1 border-line px-2 py-2 max-md:hidden @max-rail:flex-col @max-rail:items-center @max-rail:gap-0.5">
         <UserProfile />
         <Show when={props.onToggleCollapse}>
           <button
