@@ -3,10 +3,6 @@ title: Script data and binary work in JavaScript
 keywords: code, javascript, binary, tiff, image, bytes, fetch, http, json, csv, awk, od, jq
 ---
 
-Use the `javascript` tool for data transformation, HTTP payloads and binary
-parsing. Do not build shell pipelines with `jq`, `awk`, `sed`, `od`, `tr` or
-`tail -c`; they are slower and much easier to get wrong.
-
 ## HTTP → JSON
 
     const response = await fetch(url);
@@ -48,7 +44,3 @@ Decoded output is capped at 64 MB.
       });
     }
     return docs.results.length;
-
-All helpers are async; always `await` them. Return a small summary; write large
-results to a file and read them in parts. Each call is isolated, so pass data
-with `input` or files, not `globalThis`.

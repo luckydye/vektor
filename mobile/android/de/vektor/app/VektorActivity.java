@@ -72,6 +72,8 @@ public final class VektorActivity extends NativeActivity {
     private int pageWidth;
     private int pageHeight;
     private int pageImeInset;
+    /** The navigation bar under the page's bottom edge, in pixels (see `updateSafeBottom`). */
+    private int pageSafeBottom;
     private boolean resumed;
     private boolean pagePaused;
     private final ArrayDeque<String> pendingLocations = new ArrayDeque<>();
@@ -206,8 +208,15 @@ public final class VektorActivity extends NativeActivity {
                     return request.isForMainFrame() && leaves(request.getUrl().toString());
                 }
 
+                // Each new document starts without the inset; before it shows, and once loaded.
+                @Override
+                public void onPageCommitVisible(WebView view, String url) {
+                    publishSafeBottom();
+                }
+
                 @Override
                 public void onPageFinished(WebView view, String url) {
+                    publishSafeBottom();
                     // The overlay process has no WebView login of its own; sign-in and sign-out
                     // both end in a page load, so this keeps its copy current.
                     if (sameOrigin(url, host)) {
@@ -263,7 +272,10 @@ public final class VektorActivity extends NativeActivity {
             // also pan the window underneath the keyboard.
             params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
             view.setOnApplyWindowInsetsListener((v, insets) -> {
-                updateImeInset(insets.getInsets(WindowInsets.Type.ime()).bottom);
+                int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                updateImeInset(ime);
+                // Over the keyboard the page already ends at its top edge.
+                updateSafeBottom(ime > 0 ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom);
                 return insets;
             });
             getWindowManager().addView(view, params);
@@ -383,6 +395,25 @@ public final class VektorActivity extends NativeActivity {
             pageHeight = height;
             applyPageLayout();
         });
+    }
+
+    /**
+     * The page runs under the navigation bar to the screen's edge, but Android's WebView reports
+     * `env(safe-area-inset-bottom)` as 0 there; the page keeps clear of the bar with this instead
+     * (`--safe-area-bottom` in tokens.css).
+     */
+    private void updateSafeBottom(int inset) {
+        if (pageSafeBottom == inset) return;
+        pageSafeBottom = inset;
+        publishSafeBottom();
+    }
+
+    private void publishSafeBottom() {
+        if (page == null) return;
+        float css = pageSafeBottom / getResources().getDisplayMetrics().density;
+        page.evaluateJavascript(
+                "document.documentElement.style.setProperty('--safe-area-bottom', '" + css + "px')",
+                null);
     }
 
     private void updateImeInset(int inset) {

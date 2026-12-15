@@ -242,9 +242,10 @@ pub fn native_app_script(version: &str) -> String {
     rename_all_fields = "camelCase"
 )]
 pub enum PageMessage {
+    /// The colour of the page's top edge, which the status bar takes on. (The page's script also
+    /// sends its bottom edge, which nothing needs since the page runs to the screen's bottom.)
     ChromeColor {
         top: [u8; 3],
-        bottom: [u8; 3],
     },
     /// The login page wants OAuth, which only works in the system browser.
     BrowserSignIn,

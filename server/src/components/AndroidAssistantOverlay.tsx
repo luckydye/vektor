@@ -35,7 +35,7 @@ export function AndroidAssistantOverlay(props: Props) {
   return (
     <Show when={props.state.phase !== "idle"}>
       <Portal>
-        <div class="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4">
+        <div class="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--safe-area-bottom))] z-50 flex justify-center px-4">
           <div
             role="status"
             aria-live="polite"

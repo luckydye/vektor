@@ -443,7 +443,9 @@
   --shadow-large-rim: transparent;
 
   --app-height: calc(100dvh - env(safe-area-inset-top));
-  --mobile-dock-space: calc(4.5rem + env(safe-area-inset-bottom));
+  /* The Android app sets this inline: its WebView reports 0 for env() under the navigation bar. */
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --mobile-dock-space: calc(4.5rem + var(--safe-area-bottom));
 }
 
 @media (prefers-color-scheme: dark) {

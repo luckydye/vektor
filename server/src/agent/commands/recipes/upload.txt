@@ -4,15 +4,13 @@ keywords: upload, share, file, artifact, url, image
 ---
 
 1. Make sure the artifact exists in the virtual filesystem. Download remote
-   files with `curl -o <file>` or create text with a quoted heredoc
-   (`cat > notes.md <<'EOF'`).
+   files with `curl -o <file>`.
 2. Upload it:
      vektor upload report.pdf
    Optional flags:
      vektor upload report.pdf -t application/pdf -d <document-id>
    `-t` sets the MIME type; `-d` associates the upload with a document.
-3. The command prints JSON containing `url` and `key`. Share the returned `url`,
-   never the sandbox path.
+3. The command prints JSON containing `url` and `key`; share the `url`.
 
 Only include final deliverables in archives; exclude temporary and intermediate
 files.

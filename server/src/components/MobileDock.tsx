@@ -10,7 +10,7 @@ export function MobileDock() {
   return (
     <div class="mobile-dock pointer-events-none fixed inset-x-0 bottom-0 z-[1001] md:hidden">
       <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[var(--mobile-dock-space)] bg-gradient-to-t from-background via-background/80 to-transparent" />
-      <div class="relative flex items-center justify-between px-4 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
+      <div class="relative flex items-center justify-between px-4 pb-[calc(var(--safe-area-bottom)+0.5rem)]">
         <div class="pointer-events-auto flex items-center rounded-full border border-line-strong bg-surface-sunken/95 p-1 shadow-e3 backdrop-blur-md">
           <UserProfile variant="dock" />
         </div>

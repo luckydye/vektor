@@ -96,15 +96,41 @@ function describeNow(timeZone: string): string {
   return `It is ${weekday}, ${date} ${time} in the user's time zone ${timeZone} (${offset}), epoch ms ${now.getTime()}; give times in it.`;
 }
 
+type SpaceDatabase = { id: string; title: string };
+
 function buildCoreAgentSystemPrompt(
   integrationInstructions: string[],
+  databases: SpaceDatabase[],
   userProfile?: string,
 ) {
   const integrationLines =
     integrationInstructions.length > 0
       ? `\n## Integrations\n${integrationInstructions.map((line) => `- ${line}\n`).join("")}`
       : "";
-  return `${systemPromptRaw}${integrationLines}${userProfile ? `\n\n## User Profile\n${userProfile}` : ""}`;
+  const databaseLines =
+    databases.length > 0
+      ? `\n## Databases in this space\n${databases.map((db) => `- ${db.title} (\`${db.id}\`)\n`).join("")}`
+      : "";
+  return `${systemPromptRaw}${integrationLines}${databaseLines}${userProfile ? `\n\n## User Profile\n${userProfile}` : ""}`;
+}
+
+async function fetchSpaceDatabases(
+  apiUrl: string,
+  spaceId: string,
+  jobToken: string,
+): Promise<SpaceDatabase[]> {
+  const res = await fetch(
+    `${apiUrl.replace(/\/$/, "")}/api/v1/spaces/${spaceId}/documents?type=database&limit=100`,
+    { headers: { "X-Job-Token": jobToken } },
+  );
+  if (!res.ok) throw new Error(`Listing space databases failed: ${res.status}`);
+  const data = (await res.json()) as {
+    documents: { id: string; properties: { title?: unknown } }[];
+  };
+  return data.documents.map((doc) => ({
+    id: doc.id,
+    title: typeof doc.properties.title === "string" ? doc.properties.title : "Untitled",
+  }));
 }
 
 const spaceInstructionsHeader = "\n\n## Space Instructions\n";
@@ -164,9 +190,7 @@ function documentEditingSection(
       ? `- To change it, use \`edit_canvas\` with documentId \`${documentId}\`. Read elements with \`read_canvas\`; \`edit_canvas\` returns a preview of the change, and \`view_canvas\` renders any detail you need to inspect.`
       : documentType === "database" || documentType === "record"
         ? `- Its data lives in properties: change columns (the database's \`_schema\`) and cells (a row's properties) with \`update_document_properties\`, never with \`edit_document\`.`
-        : `- To change it, ALWAYS use \`edit_document\` with documentId \`${documentId}\`. NEVER edit document content with
-  sed, perl, python, or by piping through grep/awk — those corrupt unicode (emoji,
-  umlauts) and bypass collaborative editing. There is no temp-file step.`;
+        : `- To change it, ALWAYS use \`edit_document\` with documentId \`${documentId}\`.`;
 
   return `
 ## Editing the current document
@@ -272,7 +296,10 @@ async function prepareAgentTurn(options: {
     idAliases: options.idAliases,
   };
   const { integrationSurface } = options;
-  const vektorTools = await listVektorTools(mcpConfig);
+  const [vektorTools, databases] = await Promise.all([
+    listVektorTools(mcpConfig),
+    fetchSpaceDatabases(apiUrl, spaceId, jobToken),
+  ]);
   const vektorToolNames = new Set(vektorTools.map((tool) => tool.name));
   const allowed = options.allowedTools ? new Set(options.allowedTools) : null;
   const allow = (name: string) => !allowed || allowed.has(name);
@@ -289,13 +316,14 @@ async function prepareAgentTurn(options: {
                 "`vektor(name, args)` calls any Vektor tool, `fetch` makes safe HTTP requests and returns " +
                 "`text()`, `json()`, `bytes()` or `arrayBuffer()`, and the bash workspace is available through " +
                 "`readFile`/`writeFile` (UTF-8 text), `readBytes`/`writeBytes` (binary `Uint8Array`), " +
-                "`listFiles`, `exists` and `fileInfo`. Use this for binary/image/HTTP parsing instead of " +
-                "`curl` + `od`/`awk` shell pipelines. Check `fileInfo` before reading a large file. All helpers " +
+                "`listFiles`, `exists` and `fileInfo`, plus `zlib.inflate` for zlib-wrapped bytes. Check " +
+                "`fileInfo` before reading a large file. All helpers " +
                 "are async, so await them. Large return values are summarized instead of being put in context; " +
                 "write full results to a file. The VM is reused for this chat to avoid cold starts, but calls " +
                 "are isolated: `globalThis` is read-only and local state does not carry over. Pass data with " +
-                "`input` or files. No imports, require, node or bun built-ins. Prefer this over bash for any " +
-                "data transformation beyond a one-line filter.",
+                "`input` or files. No imports, require, node or bun built-ins. Use this instead of shell " +
+                "pipelines for any JSON, binary or HTTP data work beyond a one-line `jq` filter; the `code` " +
+                "recipe has examples.",
               parameters: {
                 type: "object",
                 properties: {
@@ -326,8 +354,6 @@ async function prepareAgentTurn(options: {
                 "Run a command in a sandboxed bash with an in-memory filesystem and network access. " +
                 "It has no node, python or PDF utilities. " +
                 "Besides the usual utilities it has vektor (every Vektor tool, plus upload, commit and extension subcommands), curl, jq, zip/unzip/zipinfo, html-to-markdown, and the connected integrations' commands. " +
-                "Use the javascript tool for JSON, binary, image or HTTP data work; do not build " +
-                "jq/awk/sed/od/tr pipelines. " +
                 "Output past about 6000 characters is cut in the middle.",
               parameters: {
                 type: "object",
@@ -379,6 +405,7 @@ async function prepareAgentTurn(options: {
 
   const systemPrompt = buildCoreAgentSystemPrompt(
     integrationSurface.instructions,
+    databases,
     userProfile,
   );
   const turnContext = buildTurnContext(
