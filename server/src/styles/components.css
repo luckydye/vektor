@@ -593,6 +593,26 @@ a-lightbox-blur[enabled] {
   .popover-sheet[enabled] > * > * {
     translate: 0 0;
   }
+  /* A chat's idle composer sits in the dock row, between the profile and search pills
+     (16px edge inset + 54px pill + 8px gap on either side). */
+  .chat-composer-slot:has(hearth-composer[data-idle]) > div {
+    position: fixed;
+    left: 4.875rem;
+    right: 4.875rem;
+    bottom: calc(var(--safe-area-bottom) + 0.5rem + 2px);
+    z-index: 1002;
+    width: auto;
+  }
+  /* The keyboard is up while a text field is focused (the chat composer edits inside its
+     shadow root): the dock buttons belong to the page, not over the keyboard. */
+  body:has(input:focus, textarea:focus, [contenteditable="true"]:focus) .mobile-dock,
+  body:has(hearth-composer:focus-within) .mobile-dock {
+    display: none;
+  }
+  /* The dock is gone while typing, so the composer does not keep its height below it. */
+  .chat-composer-slot:has(hearth-composer:focus-within) {
+    padding-bottom: calc(0.5rem + var(--safe-area-bottom));
+  }
   .popover-sheet > * > *::before {
     content: "";
     display: block;

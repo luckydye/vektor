@@ -1202,6 +1202,24 @@ button:focus-visible {
     font-size: 16px;
   }
 
+  /* An empty, unfocused composer on a touch screen is a single-line pill; the footer
+     (attach, send) appears once it is focused or has something to send. */
+  :host([data-idle]) .footer {
+    display: none;
+  }
+
+  :host([data-idle]) .composer {
+    border-radius: 999px;
+  }
+
+  :host([data-idle]) .editor-wrap {
+    padding: 10px 16px;
+  }
+
+  :host([data-idle]) .placeholder {
+    top: 12px;
+  }
+
   .attach,
   .dictate {
     width: 40px;

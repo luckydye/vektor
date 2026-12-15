@@ -966,8 +966,16 @@ export class HearthComposer extends HTMLElement {
   syncUI() {
     const hasText = this.editor.textContent.replaceAll('\u200b', '').trim().length > 0;
     this.refs.placeholder.hidden = hasText;
+    this.syncIdleState(hasText);
     this.updateSendState();
     this.resize();
+  }
+
+  /** Empty and unfocused: the host app may collapse it into a bar (`data-idle`). */
+  syncIdleState(hasText) {
+    const empty = !hasText && this.attachments.length === 0 && !this.generating;
+    this.refs.composer.classList.toggle('is-empty', empty);
+    this.toggleAttribute('data-idle', empty && !this.editor.matches(':focus'));
   }
 
   updateSendState() {
@@ -1036,8 +1044,12 @@ export class HearthComposer extends HTMLElement {
     });
     this.editor.addEventListener('mouseup', () => this.rememberCaret());
     this.editor.addEventListener('click', () => this.maybeMentions());
+    this.editor.addEventListener('focus', () => this.syncUI());
     this.editor.addEventListener('blur', () => {
-      setTimeout(() => this.mentionMenu.close(), 0);
+      setTimeout(() => {
+        this.mentionMenu.close();
+        this.syncUI();
+      }, 0);
     });
     this.editor.addEventListener('wheel', () => this.mentionMenu.close(), { passive: true });
     this.editor.addEventListener('paste', (event) => this.handlePaste(event));

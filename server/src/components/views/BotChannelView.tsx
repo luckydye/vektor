@@ -284,7 +284,12 @@ export function BotChannelView() {
         isMobile()
           ? {
               height: `calc(${viewport().height}px - env(safe-area-inset-top))`,
-              transform: `translateY(${viewport().offsetTop}px)`,
+              // Only when the keyboard shifts the visual viewport: a transform here would
+              // make the view a stacking context, keeping the dock's fade above the composer.
+              transform:
+                viewport().offsetTop === 0
+                  ? undefined
+                  : `translateY(${viewport().offsetTop}px)`,
             }
           : undefined
       }

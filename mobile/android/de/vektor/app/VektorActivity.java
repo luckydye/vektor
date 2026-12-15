@@ -149,6 +149,16 @@ public final class VektorActivity extends NativeActivity {
         // Edge to edge on every version, as from Android 15 on: GPUI's surface covers the screen
         // and lays out the page in the same pixels the panel is placed in.
         getWindow().setDecorFitsSystemWindows(false);
+        // The activity's window, not the page panel: a panel shrunk to sit above the keyboard no
+        // longer overlaps it, so its own IME inset drops to 0 and the panel would grow back in a
+        // loop. The activity window spans the screen and reports a steady keyboard height.
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
+            int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            updateImeInset(ime);
+            // Over the keyboard the page already ends at its top edge.
+            updateSafeBottom(ime > 0 ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom);
+            return insets;
+        });
     }
 
     /**
@@ -276,15 +286,7 @@ public final class VektorActivity extends NativeActivity {
             // The panel resizes itself from the IME insets below, so the system must not
             // also pan the window underneath the keyboard.
             params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
-            view.setOnApplyWindowInsetsListener((v, insets) -> {
-                int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
-                updateImeInset(ime);
-                // Over the keyboard the page already ends at its top edge.
-                updateSafeBottom(ime > 0 ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom);
-                return insets;
-            });
             getWindowManager().addView(view, params);
-            view.requestApplyInsets();
             view.loadUrl(host.equals(builtInHost) ? url : host);
             page = view;
             addInputProxy();
