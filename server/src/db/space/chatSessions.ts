@@ -151,10 +151,29 @@ export async function countChannelsCreatedBy(
   return invoke<number>(s, "chat.countChannelsCreatedBy", { createdBy });
 }
 
+export type ChatChannelListing = StoredChatSession & {
+  threadCount: number;
+  unreadCount: number;
+  lastMessageSeq: number | null;
+  lastMessageAt: number | null;
+  lastMessagePreview: string | null;
+  lastMessageAuthorId: string | null;
+};
+
 export async function listChannels(
   s: SpaceStore,
-): Promise<Array<StoredChatSession & { threadCount: number }>> {
-  return invoke<Array<StoredChatSession & { threadCount: number }>>(s, "chat.channels");
+  viewerId: string,
+): Promise<ChatChannelListing[]> {
+  return invoke<ChatChannelListing[]>(s, "chat.channels", { viewerId });
+}
+
+export async function markChatRead(
+  s: SpaceStore,
+  sessionId: string,
+  viewerId: string,
+  throughSeq?: number,
+): Promise<number> {
+  return invoke<number>(s, "chat.markRead", { sessionId, viewerId, throughSeq });
 }
 
 export async function listThreads(

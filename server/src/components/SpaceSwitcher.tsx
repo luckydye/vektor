@@ -1,0 +1,107 @@
+import { createMemo, createSignal } from "solid-js";
+import { isOwner } from "#acl/permissions.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
+import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
+import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
+import { useToast } from "#composeables/useToast.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
+import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
+import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
+import { SpaceSelector } from "./SpaceSelector.tsx";
+
+interface Props {
+  variant?: "sidebar" | "dock" | "sheet";
+}
+
+export function SpaceSwitcher(props: Props) {
+  const t = useTranslation();
+  const {
+    currentSpace,
+    spaces,
+    createSpace,
+    leaveSpace,
+    canCreateSpace,
+    isLoading: spaceIsLoading,
+  } = useSpace();
+  const { pinnedSpaceIds } = usePinnedSpaces();
+  const [showCreateDialog, setShowCreateDialog] = createSignal(false);
+
+  const uiSpaces = createMemo(() =>
+    (spaces() ?? []).map((space: ApiSpace) => ({
+      id: space.id,
+      name: space.name,
+      members: space.memberCount,
+      color: space.preferences?.brandColor,
+      logoSvg: space.preferences?.logoSvg,
+      pinned: pinnedSpaceIds().has(space.id),
+    })),
+  );
+
+  const selectorSpaces = createMemo(() =>
+    spaceSelectorSlots(uiSpaces(), pinnedSpaceIds()),
+  );
+
+  const currentUiSpace = createMemo(
+    () => uiSpaces().find((space) => space.id === currentSpace()?.id) ?? null,
+  );
+
+  const userCanLeaveSpace = createMemo(() => {
+    const space = currentSpace();
+    return !spaceIsLoading() && !!space && !isOwner(space.userRole) && !space.adminAccess;
+  });
+
+  async function handleLeaveSpace() {
+    const space = currentSpace();
+    if (!space) return;
+    if (
+      !(await confirmDialog(
+        t("Leave {name}? You will lose access until someone invites you again.").replace(
+          "{name}",
+          space.name,
+        ),
+        { tone: "danger", confirmLabel: t("Leave space") },
+      ))
+    )
+      return;
+
+    try {
+      await leaveSpace(space.id);
+      window.location.href = "/spaces";
+    } catch (error) {
+      useToast().error(
+        error instanceof Error ? error.message : t("Failed to leave space"),
+      );
+    }
+  }
+
+  return (
+    <>
+      <CreateSpaceDialog
+        show={showCreateDialog()}
+        onUpdateShow={setShowCreateDialog}
+        onCreate={async (data) => {
+          const newSpace = await createSpace(data.name, data.slug, {
+            brandColor: data.brandColor,
+            logoSvg: data.logoSvg,
+          });
+          window.location.href = `/${newSpace.slug}/`;
+        }}
+      />
+      <SpaceSelector
+        variant={props.variant ?? "sidebar"}
+        spaces={selectorSpaces()}
+        current={currentUiSpace()}
+        allSpacesHref="/spaces"
+        canCreateSpaces={canCreateSpace() === true}
+        canLeave={userCanLeaveSpace()}
+        loading={spaceIsLoading()}
+        onSelect={(space) => {
+          const full = spaces()?.find((s: ApiSpace) => s.id === space.id);
+          if (full) window.location.href = `/${full.slug}/`;
+        }}
+        onCreate={() => setShowCreateDialog(true)}
+        onLeave={() => void handleLeaveSpace()}
+      />
+    </>
+  );
+}

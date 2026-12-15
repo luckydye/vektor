@@ -308,7 +308,7 @@ export function DatabaseDocumentView(props: Props) {
       <div
         ref={panelRef}
         role="tabpanel"
-        class="flex min-h-0 flex-1 flex-col page-spacing pt-2xs"
+        class="flex min-h-0 flex-1 flex-col page-spacing pt-2xs max-md:pb-[var(--mobile-dock-space)]"
       >
         <Show
           when={selectedExtensionView()}

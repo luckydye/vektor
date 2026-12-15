@@ -44,7 +44,14 @@ export function CommandPalatte() {
     setIsOpen(false);
   }
 
+  function closeOpenPopovers() {
+    for (const trigger of document.querySelectorAll("a-popover-trigger[opened]")) {
+      (trigger as HTMLElement & { hide?: () => void }).hide?.();
+    }
+  }
+
   function togglePalette() {
+    if (!isOpen()) closeOpenPopovers();
     setIsOpen((open) => !open);
   }
 
@@ -120,7 +127,7 @@ export function CommandPalatte() {
       <a-blur
         attr:hidden={isOpen() ? undefined : ""}
         attr:enabled={isOpen() ? "" : undefined}
-        class="overlay-fade fixed z-50 flex items-start justify-center overflow-hidden bg-black/30"
+        class="overlay-fade fixed z-50 flex items-start justify-center overflow-hidden bg-black/30 max-md:pb-[var(--mobile-dock-space)]"
         style={{
           ...viewportLayerStyle(viewport()),
           "padding-top": `${Math.round(viewport().height * 0.15)}px`,

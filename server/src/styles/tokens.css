@@ -443,6 +443,7 @@
   --shadow-large-rim: transparent;
 
   --app-height: calc(100dvh - env(safe-area-inset-top));
+  --mobile-dock-space: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
 @media (prefers-color-scheme: dark) {

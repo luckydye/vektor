@@ -176,6 +176,13 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "reverted" INTEGER NOT NULL DEFAULT 0,
   "pending" INTEGER NOT NULL DEFAULT 0
 )"#,
+    r#"CREATE TABLE IF NOT EXISTS chat_read_state (
+  "user_id" TEXT NOT NULL,
+  "session_id" TEXT NOT NULL,
+  "last_read_seq" INTEGER NOT NULL DEFAULT 0,
+  "updated_at" INTEGER NOT NULL,
+  PRIMARY KEY ("user_id", "session_id")
+)"#,
     r#"CREATE TABLE IF NOT EXISTS ai_weekly_usage (
   "week_start" TEXT PRIMARY KEY NOT NULL,
   "tokens" INTEGER NOT NULL DEFAULT 0
@@ -324,6 +331,7 @@ pub const SPACE_SCHEMA: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS chat_message_session_seq_idx ON chat_message (session_id, seq)",
     "CREATE INDEX IF NOT EXISTS chat_session_parent_idx ON chat_session (parent_session_id)",
     "CREATE INDEX IF NOT EXISTS chat_session_managed_by_idx ON chat_session (managed_by)",
+    "CREATE INDEX IF NOT EXISTS chat_read_state_session_idx ON chat_read_state (session_id)",
 ];
 
 #[cfg(test)]

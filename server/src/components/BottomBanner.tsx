@@ -31,7 +31,7 @@ export function BottomBanner(props: Props) {
     <>
       <div ref={anchorEl} class="h-0" />
       <div
-        class={`pointer-events-none fixed inset-x-0 bottom-4 z-60 flex justify-center px-4 ${props.class ?? ""}`}
+        class={`pointer-events-none fixed inset-x-0 bottom-4 z-60 flex justify-center px-4 max-md:bottom-[calc(var(--mobile-dock-space)+0.25rem)] ${props.class ?? ""}`}
         style={style()}
       >
         {props.children}

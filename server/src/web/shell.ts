@@ -45,7 +45,7 @@ function head(options: DocumentOptions): string {
     `<link rel="icon" type="image/png" href="${favicon("light")}" media="(prefers-color-scheme: dark)">`,
     `<link rel="icon" type="image/png" href="${favicon("dark")}" media="(prefers-color-scheme: light)">`,
     variant === "app"
-      ? `<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">`
+      ? `<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">`
       : `<meta name="viewport" content="width=device-width, initial-scale=1.0">`,
     `<title>${escapeHtml(options.title)}</title>`,
     `<script type="application/json" id="env">${jsonForScript(options.publicEnv)}</script>`,

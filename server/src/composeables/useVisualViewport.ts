@@ -63,6 +63,8 @@ function wire() {
   window.visualViewport?.addEventListener("scroll", update);
   window.addEventListener("orientationchange", update);
   window.addEventListener("resize", update);
+  document.addEventListener("focusin", update);
+  document.addEventListener("focusout", update);
 }
 
 export function useVisualViewport() {

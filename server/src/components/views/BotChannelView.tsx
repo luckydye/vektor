@@ -1,7 +1,12 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import { canEdit } from "#acl/permissions.ts";
-import type { AIChatMessage, ChatDocumentRef, ChatSession } from "#api/client.ts";
+import {
+  api,
+  type AIChatMessage,
+  type ChatDocumentRef,
+  type ChatSession,
+} from "#api/client.ts";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
 import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
 import { ChatConversation } from "#components/ChatConversation.tsx";
@@ -29,6 +34,7 @@ import {
 } from "#composeables/useChatSession.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
+import { useQueryClient } from "#composeables/query.ts";
 import { useIsMobile } from "#composeables/useIsMobile.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
@@ -105,6 +111,44 @@ export function BotChannelView() {
     const seq = thread()?.threadRootSeq;
     return channelChat.messages.find((message) => message.seq === seq) ?? null;
   });
+
+  const queryClient = useQueryClient();
+  const latestChannelSeq = createMemo(() => {
+    let latest = 0;
+    for (const message of channelChat.messages) {
+      if (message.seq !== undefined && message.seq > latest) latest = message.seq;
+    }
+    return latest;
+  });
+  let markedReadKey = "";
+  let pendingReadKey = "";
+  createEffect(
+    on(
+      () => {
+        const id = channel()?.id;
+        const seq = latestChannelSeq();
+        return id && seq > 0 ? `${id}:${seq}` : null;
+      },
+      (key) => {
+        const spaceId = currentSpace()?.id;
+        const sessionId = channel()?.id;
+        const seq = latestChannelSeq();
+        if (!key || !spaceId || !sessionId || seq <= 0) return;
+        if (key === markedReadKey || key === pendingReadKey) return;
+        pendingReadKey = key;
+        void api.chatSessions
+          .markRead(spaceId, sessionId, seq)
+          .then((lastReadSeq) => {
+            if (pendingReadKey === key) pendingReadKey = "";
+            if (lastReadSeq >= seq) markedReadKey = key;
+            queryClient.invalidateQueries({ queryKey: ["chat-channels", spaceId] });
+          })
+          .catch(() => {
+            if (pendingReadKey === key) pendingReadKey = "";
+          });
+      },
+    ),
+  );
 
   const roleProposals = (sessionId: string | undefined): RoleProposals => ({
     changes: (proposal) =>

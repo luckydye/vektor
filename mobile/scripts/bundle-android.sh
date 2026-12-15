@@ -101,7 +101,7 @@ cat > "$WORK/AndroidManifest.xml" <<XML
         android:exported="true"
         android:launchMode="singleTask"
         android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|mcc|mnc|touchscreen|grammaticalGender"
-        android:windowSoftInputMode="adjustPan">
+        android:windowSoftInputMode="adjustNothing">
       <meta-data android:name="android.app.lib_name" android:value="vektor_mobile" />
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

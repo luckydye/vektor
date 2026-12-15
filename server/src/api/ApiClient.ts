@@ -678,6 +678,11 @@ export interface ChatSession {
   threadCount?: number;
   nodeOnline?: boolean;
   messageCount?: number;
+  unreadCount?: number;
+  lastMessageSeq?: number | null;
+  lastMessageAt?: number | null;
+  lastMessagePreview?: string | null;
+  lastMessageAuthorId?: string | null;
 }
 
 export interface ChatMessageRow {
@@ -3060,6 +3065,19 @@ export class ApiClient {
         `/api/v1/spaces/${encodeURIComponent(spaceId)}/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
         page,
       ),
+
+    markRead: async (
+      spaceId: string,
+      sessionId: string,
+      seq?: number,
+    ): Promise<number> => {
+      const { lastReadSeq } = await this.apiPost<{ lastReadSeq: number }>(
+        this.baseUrl,
+        `/api/v1/spaces/${encodeURIComponent(spaceId)}/chat/sessions/${encodeURIComponent(sessionId)}/read`,
+        seq === undefined ? {} : { seq },
+      );
+      return lastReadSeq;
+    },
 
     create: async (spaceId: string, params: NewChatSession): Promise<string> => {
       const { result } = await this.apiPost<{ result: { sessionId: string } }>(

@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 31;
+pub const LATEST_SPACE_MIGRATION: i64 = 32;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -14,6 +14,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (29, "archived bots"),
     (30, "property value index"),
     (31, "ordered document indexes"),
+    (32, "chat read state"),
 ];
 
 struct Pending {
@@ -88,6 +89,16 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
             "CREATE INDEX IF NOT EXISTS document_live_parent_updated_idx ON document (parent_id, updated_at DESC, id DESC) WHERE CAST(archived AS INTEGER) = 0",
             "DROP INDEX IF EXISTS document_updated_at_idx",
             "CREATE INDEX IF NOT EXISTS document_updated_at_idx ON document (updated_at DESC, id DESC)",
+        ],
+    },
+    Pending {
+        id: 32,
+        name: "chat read state",
+        columns: &[],
+        statements: &[
+            "CREATE TABLE IF NOT EXISTS chat_read_state (\"user_id\" TEXT NOT NULL, \"session_id\" TEXT NOT NULL, \"last_read_seq\" INTEGER NOT NULL DEFAULT 0, \"updated_at\" INTEGER NOT NULL, PRIMARY KEY (\"user_id\", \"session_id\"))",
+            "CREATE INDEX IF NOT EXISTS chat_read_state_session_idx ON chat_read_state (session_id)",
+            "INSERT OR IGNORE INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) SELECT grantees.user_id, cs.id, COALESCE((SELECT MAX(m.seq) FROM chat_message m WHERE m.session_id = cs.id AND m.reverted = 0 AND m.pending = 0 AND m.visible = 1), 0), CAST(strftime('%s', 'now') AS INTEGER) FROM chat_session cs CROSS JOIN (SELECT DISTINCT user_id FROM acl WHERE resource_type = 'space' AND user_id IS NOT NULL AND revoked_at IS NULL AND coalesce(kind, '') NOT IN ('bot', 'token', 'link')) grantees WHERE cs.visibility = 'space' AND cs.parent_session_id IS NULL",
         ],
     },
 ];

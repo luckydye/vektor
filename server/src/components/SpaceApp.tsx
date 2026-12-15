@@ -36,6 +36,7 @@ import { DialogHost } from "./DialogHost.tsx";
 import { DockedWindowLayout } from "./DockedWindowLayout.tsx";
 import { DocumentOrganizationTour } from "./DocumentOrganizationTour.tsx";
 import { ExtensionPanels } from "./ExtensionPanels.tsx";
+import { MobileDock } from "./MobileDock.tsx";
 import { MobileLocationRecorder } from "./MobileLocationRecorder.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { ToastContainer } from "./ToastContainer.tsx";
@@ -308,6 +309,8 @@ export function SpaceApp(props: Props) {
 
         <Sidebar initialWidth={initialSidebarWidth} />
       </div>
+
+      <MobileDock />
 
       <Show when={hasMounted()}>
         <DocumentOrganizationTour

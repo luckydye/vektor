@@ -10,12 +10,10 @@ import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
 import { canvasRoom, waitForCanvasFlush } from "#realtime/canvasRooms.ts";
 import { showAgentOnCanvas } from "#realtime/yjsRooms.ts";
 
-/**
- * Stream canvas operations as newline-delimited JSON. Each line is
- * `{ "seq": number, "operation": { ... } }`; the response streams one
- * `{ "seq", "ok", ... }` result line per operation. Operations are applied and
- * broadcast in order as they arrive, and flushed once at the end of the stream.
- */
+// Stream canvas operations as newline-delimited JSON. Each line is
+// `{ "seq": number, "operation": { ... } }`; the response streams one
+// `{ "seq", "ok", ... }` result line per operation. Operations are applied and
+// broadcast in order as they arrive, and flushed once at the end of the stream.
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { spaceId, id, document, snapshot, auth } = await canvasRequest(

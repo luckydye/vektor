@@ -26,7 +26,7 @@ async fn upgrades_a_v29_space_to_the_current_schema() {
     {
         let store = open(&path).await;
         ensure_space_schema(&store.db).await.unwrap();
-        store.db.execute("DELETE FROM schema_migration WHERE id = 30", params![]).await.unwrap();
+        store.db.execute("DELETE FROM schema_migration WHERE id >= 30", params![]).await.unwrap();
         store.db.execute("DROP INDEX property_key_canonical_value_idx", params![]).await.unwrap();
         store.db.execute("DROP INDEX document_id_archived_updated_idx", params![]).await.unwrap();
         assert_eq!(applied_version(&store.db).await.unwrap(), Some(29));
