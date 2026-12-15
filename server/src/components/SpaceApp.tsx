@@ -260,7 +260,7 @@ export function SpaceApp(props: Props) {
         }}
       >
         <div
-          class="main-content relative flow-root h-full min-h-screen max-md:bg-surface-elevated transition-[transform,filter] max-md:pt-[env(safe-area-inset-top)] md:transition-none"
+          class="main-content relative flow-root h-full min-h-screen max-md:bg-surface-elevated transition-[transform,filter] max-md:pt-(--safe-area-top) md:transition-none"
           style={{
             transform:
               drawerReveal.progress() === 0
@@ -298,7 +298,7 @@ export function SpaceApp(props: Props) {
 
         {}
         <div
-          class="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-app md:hidden"
+          class="pointer-events-none fixed inset-x-0 top-0 z-30 h-(--safe-area-top) bg-linear-to-b from-app/90 to-app/0 md:hidden"
           style={{
             filter:
               drawerReveal.progress() === 0

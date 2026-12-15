@@ -77,7 +77,8 @@ public final class VektorActivity extends NativeActivity {
     private int pageWidth;
     private int pageHeight;
     private int pageImeInset;
-    /** The navigation bar under the page's bottom edge, in pixels (see `updateSafeBottom`). */
+    /** The status and navigation bars over the page's edges, in pixels (see `updateSafeArea`). */
+    private int pageSafeTop;
     private int pageSafeBottom;
     private boolean resumed;
     private boolean pagePaused;
@@ -156,7 +157,9 @@ public final class VektorActivity extends NativeActivity {
             int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
             updateImeInset(ime);
             // Over the keyboard the page already ends at its top edge.
-            updateSafeBottom(ime > 0 ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom);
+            updateSafeArea(
+                    insets.getInsets(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top,
+                    ime > 0 ? 0 : insets.getInsets(WindowInsets.Type.navigationBars()).bottom);
             return insets;
         });
     }
@@ -226,12 +229,12 @@ public final class VektorActivity extends NativeActivity {
                 // Each new document starts without the inset; before it shows, and once loaded.
                 @Override
                 public void onPageCommitVisible(WebView view, String url) {
-                    publishSafeBottom();
+                    publishSafeArea();
                 }
 
                 @Override
                 public void onPageFinished(WebView view, String url) {
-                    publishSafeBottom();
+                    publishSafeArea();
                     // The overlay process has no WebView login of its own; sign-in and sign-out
                     // both end in a page load, so this keeps its copy current.
                     if (sameOrigin(url, host)) {
@@ -416,21 +419,23 @@ public final class VektorActivity extends NativeActivity {
     }
 
     /**
-     * The page runs under the navigation bar to the screen's edge, but Android's WebView reports
-     * `env(safe-area-inset-bottom)` as 0 there; the page keeps clear of the bar with this instead
-     * (`--safe-area-bottom` in tokens.css).
+     * The page runs under the status and navigation bars to the screen's edges, but Android's
+     * WebView reports `env(safe-area-inset-*)` as 0 there; the page keeps clear of the bars with
+     * these instead (`--safe-area-top` and `--safe-area-bottom` in tokens.css).
      */
-    private void updateSafeBottom(int inset) {
-        if (pageSafeBottom == inset) return;
-        pageSafeBottom = inset;
-        publishSafeBottom();
+    private void updateSafeArea(int top, int bottom) {
+        if (pageSafeTop == top && pageSafeBottom == bottom) return;
+        pageSafeTop = top;
+        pageSafeBottom = bottom;
+        publishSafeArea();
     }
 
-    private void publishSafeBottom() {
+    private void publishSafeArea() {
         if (page == null) return;
-        float css = pageSafeBottom / getResources().getDisplayMetrics().density;
+        float density = getResources().getDisplayMetrics().density;
         page.evaluateJavascript(
-                "document.documentElement.style.setProperty('--safe-area-bottom', '" + css + "px')",
+                "document.documentElement.style.setProperty('--safe-area-top', '" + pageSafeTop / density + "px');"
+                        + "document.documentElement.style.setProperty('--safe-area-bottom', '" + pageSafeBottom / density + "px')",
                 null);
     }
 

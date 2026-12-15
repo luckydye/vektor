@@ -284,7 +284,7 @@ export function Sidebar(props: Props) {
       >
         <div
           class={cn(
-            "sidebar-panel relative flex h-full w-full flex-col max-md:pt-[env(safe-area-inset-top)] overflow-hidden bg-surface *:relative *:z-10 transition-shadow border-line md:rounded-panel md:border md:shadow-e2",
+            "sidebar-panel relative flex h-full w-full flex-col max-md:pt-(--safe-area-top) overflow-hidden bg-surface *:relative *:z-10 transition-shadow border-line md:rounded-panel md:border md:shadow-e2",
           )}
         >
           <div

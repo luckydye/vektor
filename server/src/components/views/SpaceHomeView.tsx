@@ -43,10 +43,10 @@ export function SpaceHomeView() {
       {(space) => (
         <FileDropOverlay
           disabled={!userCanUpload()}
-          class="relative flex h-dvh flex-col overflow-hidden max-md:h-(--app-height)"
+          class="relative flex h-dvh flex-col overflow-hidden max-md:-mt-(--safe-area-top)"
           onSelect={(file) => void uploadDroppedFile(file)}
         >
-          <inset-view class="content-pane min-h-0 flex-1 overflow-y-auto p-4 pb-[var(--mobile-dock-space)] md:p-5">
+          <inset-view class="content-pane min-h-0 flex-1 overflow-y-auto p-4 pt-[calc(1rem+var(--safe-area-top))] pb-[var(--mobile-dock-space)] md:p-5">
             <div class="mx-auto flex w-full max-w-(--document-width) flex-col gap-6">
               <SpaceBotChats spaceSlug={space().slug} />
               <SpaceActivityFeed

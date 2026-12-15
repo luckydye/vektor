@@ -534,7 +534,7 @@ export function Search(props: Props) {
   return (
     <div>
       {}
-      <div class="sticky top-0 z-10 -mx-xs mb-6 border-line border-b bg-surface-elevated/95 px-xs pt-xs pb-3 backdrop-blur-md max-md:mb-4 max-md:pb-2.5 lg:-mx-m lg:px-m">
+      <div class="sticky top-0 z-10 -mx-xs mb-6 border-line border-b bg-surface-elevated/95 px-xs pt-xs pb-3 backdrop-blur-md max-md:-mt-(--safe-area-top) max-md:mb-4 max-md:pt-[calc(var(--spacing-xs)+var(--safe-area-top))] max-md:pb-2.5 lg:-mx-m lg:px-m">
         {}
         <Show when={isSearchBusy()}>
           <div class="absolute bottom-0 left-0 h-0.5 w-full animate-pulse bg-accent" />

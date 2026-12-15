@@ -1,5 +1,5 @@
-//! The window: on Android the page fills the safe area and the system bars around it take on the
-//! colours of the page's edges next to them; on iOS the page fills the whole screen.
+//! The window: the page fills the whole screen and runs under the system bars, keeping clear of
+//! them with CSS safe-area insets; the bar icons follow the page's edge colours.
 
 use crate::shell::{
     PageMessage, SignIn, assistant_event_script, may_open_externally, sign_in_code,
@@ -236,9 +236,9 @@ impl MobileApp {
 
     pub fn render_page(&self, window: &Window) -> AnyElement {
         // On iOS the page runs under the system bars and keeps clear of them with CSS
-        // `env(safe-area-inset-*)`, so its own drawers and tab bar reach the screen edges. On
-        // Android it does so under the navigation bar (with `--safe-area-bottom`, which
-        // `VektorActivity` sets), and starts below the status bar.
+        // `env(safe-area-inset-*)`, so its own drawers and tab bar reach the screen edges and
+        // content scrolls behind the status bar. On Android it does the same with
+        // `--safe-area-top` and `--safe-area-bottom`, which `VektorActivity` sets.
         let safe = match cfg!(target_os = "ios") {
             true => Default::default(),
             false => window.insets().safe_area,
@@ -249,7 +249,6 @@ impl MobileApp {
             .flex()
             .flex_col()
             .bg(rgb(self.chrome))
-            .pt(safe.top)
             .pr(safe.right)
             .pl(safe.left)
             .child(
