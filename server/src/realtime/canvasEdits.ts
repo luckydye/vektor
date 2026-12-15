@@ -45,7 +45,7 @@ export async function writeCanvasSnapshot(
   spaceId: string,
   documentId: string,
   next: { shapes?: unknown; strokes?: unknown },
-  options: { source?: "user" | "ai" } = {},
+  options: { source?: "user" | "ai"; flush?: boolean } = {},
 ): Promise<string[]> {
   const store = { platform, spaceId };
   const ws = await canvasWorkingSet(store, documentId);
@@ -159,6 +159,6 @@ export async function writeCanvasSnapshot(
     throw new Error(
       `The canvas rejected ${submitted.dropped} of ${records.length} records`,
     );
-  await waitForCanvasFlush(platform, room, submitted.seq);
+  if (options.flush !== false) await waitForCanvasFlush(platform, room, submitted.seq);
   return [...writes.keys()];
 }

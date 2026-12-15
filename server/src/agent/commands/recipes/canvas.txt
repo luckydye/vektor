@@ -6,16 +6,30 @@ keywords: canvas, whiteboard, board, diagram, flowchart, chart, graph, slides, p
 Use read_canvas, edit_canvas and view_canvas; never edit canvas JSON with
 edit_document. A new canvas: write_document {"type":"canvas","title":"…","content":"{}"}.
 
-1. read_canvas to learn the ids and props already there. Shapes have props.frame,
-   props.style and props.data. Ink has props.style (color, width, opacity) and
-   points. Elements inside a frame name it as `in`.
-2. edit_canvas. Change any field with {"op":"patch","props":{…}}; props are
-   merged into the element, so they use the same shape as read_canvas. Create
-   with {"op":"add",…} (kind "stroke" for ink). Give new elements short ids and
-   use `in` so x, y are relative to a slide or frame. delete takes ids.
-3. Fix every warning it returns, in the next edit_canvas call.
-4. view_canvas {"frame": "<id>"} for each frame you changed, fix what looks
-   wrong, and look again. Report done only after looking.
+1. read_canvas to learn the ids and flat fields already there: x, y, w, h,
+   rotation, text, fill, stroke, strokeWidth, dash, radius, fontSize, textColor,
+   align, valign, padding; arrows have from, to, via, route, label; frames/slides
+   have title, background, clip; ink has stroke, strokeWidth, opacity, pointCount.
+   Elements inside a frame name it as `in`; their coordinates are relative to it.
+2. edit_canvas operations stream into the canvas in order as you write them, and
+   each operation is independent: a failure is reported with its line number and
+   does not undo earlier operations. Use the exact flat fields read_canvas returns:
+   - Change: {"op":"patch","id":"a","fill":"#fde68a","text":"New"}; use ids for
+     several elements. Only include the fields that change.
+   - Create: {"op":"add","type":"rect","id":"a","in":"s2","x":120,"y":200,
+     "w":300,"text":"Hi",…}. Types: rect, ellipse/circle, diamond, triangle,
+     hexagon, parallelogram, star, cylinder, path, text, arrow, line, frame,
+     slide, image, ink. Ink: {"op":"add","type":"ink","id":"i1",
+     "points":[[x,y],…],"stroke":"#111","strokeWidth":4}.
+   - Delete {"op":"delete","ids":["a"]}; front/back {"op":"front","ids":[…]}.
+   - Align {"op":"align","ids":[…],"edge":"left|center|right|top|middle|bottom"};
+     distribute {"op":"distribute","ids":[…],"axis":"x|y"}.
+   - diagram/chart lay out generated content; running again with the same id
+     replaces it.
+3. Fix every error and warning in the result in the next edit_canvas call. The
+   result also includes a rendered preview image of the changed area by default;
+   use view_canvas {"frame":"<id>"} or {"x,y,w,h"} for closer inspection. Report
+   done only after checking the preview.
 
 A slide (one call):
 {"documentId":"…","operations":[

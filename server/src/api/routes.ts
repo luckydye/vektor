@@ -33,6 +33,7 @@ import * as document from "./routes/spaces/document.ts";
 import * as documentAccess from "./routes/spaces/document-access.ts";
 import * as documentBreadcrumbs from "./routes/spaces/document-breadcrumbs.ts";
 import * as documentCanvas from "./routes/spaces/document-canvas.ts";
+import * as documentCanvasLines from "./routes/spaces/document-canvas-lines.ts";
 import * as documentCanvasRender from "./routes/spaces/document-canvas-render.ts";
 import * as documentColumnRename from "./routes/spaces/document-column-rename.ts";
 import * as documentContributors from "./routes/spaces/document-contributors.ts";
@@ -191,6 +192,10 @@ export const apiRoutes: ApiRoute[] = [
   {
     pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]/canvas",
     module: documentCanvas,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]/canvas/lines",
+    module: documentCanvasLines,
   },
   {
     pattern: "/api/v1/spaces/[spaceId]/documents/[documentId]/canvas/render",
