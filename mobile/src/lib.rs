@@ -12,7 +12,13 @@ pub mod android;
 #[cfg(target_os = "android")]
 pub use android::Page;
 #[cfg(target_os = "android")]
+pub mod host_picker;
+#[cfg(target_os = "android")]
 pub mod overlay;
+#[cfg(target_os = "android")]
+pub mod text_field;
+#[cfg(target_os = "android")]
+pub mod tokens;
 
 #[cfg(not(target_os = "android"))]
 pub mod webview;
@@ -45,6 +51,11 @@ pub enum PageEvent {
     Assistant(AssistantEvent),
     /// The user switched the page to another Vektor host (Android).
     HostChanged(url::Url),
+    /// Show the app's own host picker (Android): asked for by the page, or after the host could
+    /// not be reached, with the load error.
+    OpenHostPicker(Option<String>),
+    /// Back while the host picker is open.
+    CloseHostPicker,
 }
 
 /// Run the app on `application` until it quits.

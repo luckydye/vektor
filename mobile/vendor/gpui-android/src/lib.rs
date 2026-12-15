@@ -158,6 +158,20 @@ pub fn show_keyboard_with_type(keyboard_type: KeyboardType) {
     android::jni::show_keyboard_android(keyboard_type);
 }
 
+/// The keyboard a GPUI text input gets when it gains focus; GPUI's input handlers
+/// carry no keyboard type of their own.
+static TEXT_INPUT_KEYBOARD: std::sync::Mutex<KeyboardType> =
+    std::sync::Mutex::new(KeyboardType::Default);
+
+/// Set the keyboard focused GPUI text inputs request (see [`text_input_keyboard_type`]).
+pub fn set_text_input_keyboard_type(keyboard_type: KeyboardType) {
+    *TEXT_INPUT_KEYBOARD.lock().expect("poisoned") = keyboard_type;
+}
+
+pub(crate) fn text_input_keyboard_type() -> KeyboardType {
+    *TEXT_INPUT_KEYBOARD.lock().expect("poisoned")
+}
+
 /// Hide the software keyboard.
 ///
 /// On iOS this resigns first responder from the text input view.

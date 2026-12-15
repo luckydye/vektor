@@ -7,9 +7,14 @@ use crate::shell::{
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use gpui::{
-    App, Bounds, Context, Task, Window, WindowBounds, WindowOptions, canvas, div, prelude::*, px,
-    rgb, size,
+    AnyElement, App, Bounds, Context, Subscription, Task, Window, WindowBounds, WindowOptions, canvas, div,
+    prelude::*, px, rgb, size,
 };
+#[cfg(target_os = "android")]
+use gpui::Entity;
+
+#[cfg(target_os = "android")]
+use crate::host_picker::{Close, HostPicker};
 use url::Url;
 
 use crate::{Page, PageEvent};
@@ -24,6 +29,13 @@ pub struct MobileApp {
     pub chrome: u32,
     /// The browser sign-in in progress.
     pub sign_in: Option<SignIn>,
+    /// The host picker, shown instead of the page while open (Android).
+    #[cfg(target_os = "android")]
+    pub picker: Option<(Entity<HostPicker>, Subscription)>,
+    /// Whether the system bars are styled for a light screen, once styled.
+    pub light_bars: Option<bool>,
+    /// GPUI tells observers of a light/dark switch but does not redraw by itself.
+    pub _appearance: Subscription,
     pub _events: Task<()>,
 }
 
@@ -69,13 +81,15 @@ impl MobileApp {
                 }
             }
         });
-        let chrome = 0xffffff;
-        Page::style_system_bars(is_light(chrome));
         Self {
             page,
             url,
-            chrome,
+            chrome: 0xffffff,
             sign_in: None,
+            #[cfg(target_os = "android")]
+            picker: None,
+            light_bars: None,
+            _appearance: cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
             _events: pump,
         }
     }
@@ -85,7 +99,6 @@ impl MobileApp {
             PageEvent::Message(PageMessage::ChromeColor { top }) => {
                 let [r, g, b] = top;
                 self.chrome = u32::from_be_bytes([0, r, g, b]);
-                Page::style_system_bars(is_light(self.chrome));
                 cx.notify();
             }
             PageEvent::Message(PageMessage::BrowserSignIn) => {
@@ -144,6 +157,36 @@ impl MobileApp {
                 self.url = url;
                 self.sign_in = None;
             }
+            #[cfg(target_os = "android")]
+            PageEvent::OpenHostPicker(problem) => self.open_picker(problem, cx),
+            #[cfg(target_os = "android")]
+            PageEvent::CloseHostPicker => self.close_picker(cx),
+            #[cfg(not(target_os = "android"))]
+            PageEvent::OpenHostPicker(_) | PageEvent::CloseHostPicker => {
+                unreachable!("only Android has a host picker")
+            }
+        }
+    }
+
+    /// Shows the host picker instead of the page; opened again, it shows the new `problem`.
+    #[cfg(target_os = "android")]
+    pub fn open_picker(&mut self, problem: Option<String>, cx: &mut Context<Self>) {
+        if let Some((picker, _)) = &self.picker {
+            picker.update(cx, |picker, cx| picker.set_problem(problem, cx));
+            return;
+        }
+        crate::android::show_host_picker(true);
+        let picker = cx.new(|cx| HostPicker::new(problem, cx));
+        let closed = cx.subscribe(&picker, |this, _, _: &Close, cx| this.close_picker(cx));
+        self.picker = Some((picker, closed));
+        cx.notify();
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn close_picker(&mut self, cx: &mut Context<Self>) {
+        if self.picker.take().is_some() {
+            crate::android::show_host_picker(false);
+            cx.notify();
         }
     }
 
@@ -173,6 +216,25 @@ pub fn open_external(url: &str, cx: &App) {
 
 impl Render for MobileApp {
     fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "android")]
+        if let Some(picker) = self.picker.as_ref().map(|(picker, _)| picker.clone()) {
+            self.style_system_bars(crate::tokens::Tokens::for_appearance(window.appearance()).light);
+            return picker.into_any_element();
+        }
+        self.style_system_bars(is_light(self.chrome));
+        self.render_page(window)
+    }
+}
+
+impl MobileApp {
+    pub fn style_system_bars(&mut self, light: bool) {
+        if self.light_bars != Some(light) {
+            Page::style_system_bars(light);
+            self.light_bars = Some(light);
+        }
+    }
+
+    pub fn render_page(&self, window: &Window) -> AnyElement {
         // On iOS the page runs under the system bars and keeps clear of them with CSS
         // `env(safe-area-inset-*)`, so its own drawers and tab bar reach the screen edges. On
         // Android it does so under the navigation bar (with `--safe-area-bottom`, which
@@ -199,5 +261,6 @@ impl Render for MobileApp {
                 .flex_1()
                 .w_full(),
             )
+            .into_any_element()
     }
 }

@@ -1,7 +1,6 @@
 package de.vektor.app;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.app.role.RoleManager;
 import android.content.Intent;
@@ -10,9 +9,9 @@ import android.graphics.PixelFormat;
 import android.net.Uri;
 import android.os.Bundle;
 import android.security.NetworkSecurityPolicy;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -24,9 +23,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -57,6 +53,15 @@ public final class VektorActivity extends NativeActivity {
 
     /** The page is about to show another Vektor host (an origin); links to it stay in the app. */
     static native void hostChanged(String origin);
+
+    /** Show the app's host picker; `problem` is the load error when the host was unreachable. */
+    static native void openPicker(String problem);
+
+    /** Back while the host picker is open. */
+    static native void closePicker();
+
+    /** A soft keyboard update for GPUI's focused text input (see {@link InputProxy}). */
+    static native void ime(long session, int kind, String text, int start, int end);
 
     private static final int REQUEST_LOCATION = 1001;
     private static final int REQUEST_BACKGROUND_LOCATION = 1002;
@@ -92,8 +97,8 @@ public final class VektorActivity extends NativeActivity {
     private String builtInHost;
     /** The host the page shows, an origin. */
     private String host;
-    /** The host picker on screen, so a second load failure does not stack another one. */
-    private AlertDialog hostPicker;
+    /** The soft keyboard's target while GPUI draws the host picker, in a panel of its own. */
+    private InputProxy input;
     /** A listen request waiting for the microphone permission dialog. */
     private boolean pendingListen;
 
@@ -198,7 +203,7 @@ public final class VektorActivity extends NativeActivity {
 
                 @JavascriptInterface
                 public void openHostPicker() {
-                    runOnUiThread(() -> showHostPicker(null));
+                    openPicker(null);
                 }
             }, "vektorAndroid");
             view.setWebViewClient(new WebViewClient() {
@@ -232,7 +237,7 @@ public final class VektorActivity extends NativeActivity {
                 // the app offers its own way out.
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                    if (request.isForMainFrame()) showHostPicker(error.getDescription().toString());
+                    if (request.isForMainFrame()) openPicker(error.getDescription().toString());
                 }
             });
             // Dictation asks for the microphone through the WebView; the page never sees the
@@ -282,7 +287,59 @@ public final class VektorActivity extends NativeActivity {
             view.requestApplyInsets();
             view.loadUrl(host.equals(builtInHost) ? url : host);
             page = view;
+            addInputProxy();
         });
+    }
+
+    /**
+     * A 1 px panel above the page for {@link InputProxy}; touches pass through it, and it only
+     * takes the focus (and with it the keys and the keyboard) while the host picker is open.
+     */
+    private void addInputProxy() {
+        input = new InputProxy(this);
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSPARENT);
+        params.token = getWindow().getDecorView().getWindowToken();
+        params.gravity = Gravity.TOP | Gravity.START;
+        params.width = 1;
+        params.height = 1;
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
+        getWindowManager().addView(input, params);
+    }
+
+    /**
+     * GPUI draws the host picker over the whole window: the page hides, and the input panel takes
+     * the focus for the picker's keyboard. Closed, the page shows and has the focus again.
+     */
+    public void showHostPicker(boolean shown) {
+        runOnUiThread(() -> {
+            page.setVisibility(shown ? View.GONE : View.VISIBLE);
+            WindowManager.LayoutParams params = (WindowManager.LayoutParams) input.getLayoutParams();
+            if (shown) params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            else params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+            getWindowManager().updateViewLayout(input, params);
+            if (shown) input.requestFocus();
+            else page.requestFocus();
+        });
+    }
+
+    /** gpui-android: a GPUI text input gained focus. */
+    public void gpuiShowKeyboard(int keyboardType, long session) {
+        runOnUiThread(() -> input.show(keyboardType, session));
+    }
+
+    /** gpui-android: the focused text input went away. */
+    public void gpuiHideKeyboard(long session) {
+        runOnUiThread(() -> input.hide(session));
+    }
+
+    /** gpui-android: the text input dropped its composing text, so the keyboard must too. */
+    public void gpuiResetComposition(long session) {
+        runOnUiThread(() -> input.resetComposition(session));
     }
 
     /** Shows `origin`, a known host or one just added in the picker, and remembers it. */
@@ -294,76 +351,27 @@ public final class VektorActivity extends NativeActivity {
         page.loadUrl(origin);
     }
 
-    /**
-     * The app's own host picker: switch to a known host, add one, or (after `problem`, a failed
-     * load) retry. Native, so it works when no host is reachable at all.
-     */
-    private void showHostPicker(String problem) {
-        if (hostPicker != null && hostPicker.isShowing()) return;
-        HostStore store = HostStore.read(this, builtInHost);
-        String[] labels = new String[store.hosts.size()];
-        for (int index = 0; index < labels.length; index++) {
-            String known = store.hosts.get(index);
-            labels[index] = (known.equals(store.current) ? "✓  " : "") + Uri.parse(known).getEncodedAuthority();
+    /** The host picker's list, as `HostStore.toJson`. */
+    public String hostList() {
+        return HostStore.read(this, builtInHost).toJson();
+    }
+
+    /** The host picker chose `origin`, a known host; the one shown reloads. */
+    public void chooseHost(String origin) {
+        if (!HostStore.read(this, builtInHost).hosts.contains(origin)) {
+            throw new IllegalArgumentException("not a known host: " + origin);
         }
-        hostPicker = new AlertDialog.Builder(this)
-                .setTitle(problem == null
-                        ? "Vektor hosts"
-                        : "Can't reach " + Uri.parse(store.current).getEncodedAuthority())
-                .setItems(labels, (dialog, which) -> {
-                    String chosen = store.hosts.get(which);
-                    if (chosen.equals(host)) page.reload();
-                    else showHost(chosen);
-                })
-                .setPositiveButton("Add host", (dialog, which) -> showAddHost())
-                .setNegativeButton(problem == null ? "Cancel" : "Retry", (dialog, which) -> {
-                    if (problem != null) page.reload();
-                })
-                .show();
-        // Long press removes a host, except the one shown and the one the app was built against.
-        hostPicker.getListView().setOnItemLongClickListener((list, view, which, id) -> {
-            String chosen = store.hosts.get(which);
-            if (chosen.equals(host) || chosen.equals(builtInHost)) return false;
-            new AlertDialog.Builder(this)
-                    .setTitle("Remove " + Uri.parse(chosen).getEncodedAuthority() + "?")
-                    .setPositiveButton("Remove", (dialog, button) -> {
-                        HostStore.read(this, builtInHost).remove(this, chosen);
-                        hostPicker.dismiss();
-                        showHostPicker(problem);
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-            return true;
+        runOnUiThread(() -> {
+            if (origin.equals(host)) page.reload();
+            else showHost(origin);
         });
     }
 
-    /** Asks for a new host's address; `https://` is assumed when none is typed. */
-    private void showAddHost() {
-        EditText input = new EditText(this);
-        input.setHint("vektor.example.com");
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setSingleLine(true);
-        FrameLayout frame = new FrameLayout(this);
-        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
-        frame.setPadding(padding, padding / 2, padding, 0);
-        frame.addView(input);
-        new AlertDialog.Builder(this)
-                .setTitle("Add host")
-                .setView(frame)
-                .setPositiveButton("Add", (dialog, which) -> {
-                    String problem = addHost(input.getText().toString().trim());
-                    if (problem != null) {
-                        Toast.makeText(this, problem, Toast.LENGTH_LONG).show();
-                        showAddHost();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-        input.requestFocus();
-    }
-
-    /** Switches to the host `address` names, or says why it cannot. */
-    private String addHost(String address) {
+    /**
+     * The host picker's new host: switches to the host `address` names, or says why it cannot.
+     * `https://` is assumed when no scheme is typed.
+     */
+    public String addHost(String address) {
         if (address.isEmpty()) return "Enter the host's address.";
         Uri uri = Uri.parse(address.contains("://") ? address : "https://" + address);
         String scheme = uri.getScheme();
@@ -372,8 +380,16 @@ public final class VektorActivity extends NativeActivity {
         if ("http".equals(scheme) && !NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted()) {
             return "Only https hosts are supported.";
         }
-        showHost(scheme + "://" + uri.getEncodedAuthority());
+        String origin = scheme + "://" + uri.getEncodedAuthority();
+        runOnUiThread(() -> showHost(origin));
         return null;
+    }
+
+    /** The host picker removed `origin`, which is neither shown nor the built-in host. */
+    public void removeHost(String origin) {
+        HostStore store = HostStore.read(this, builtInHost);
+        if (origin.equals(builtInHost)) throw new IllegalArgumentException("cannot remove the built-in host");
+        store.remove(this, origin);
     }
 
     /** `scheme://host[:port]` of `url`. */
@@ -813,6 +829,7 @@ public final class VektorActivity extends NativeActivity {
         instance = null;
         // The panel must not outlive the window it is attached to.
         if (page != null) getWindowManager().removeViewImmediate(page);
+        if (input != null) getWindowManager().removeViewImmediate(input);
         super.onDestroy();
     }
 }

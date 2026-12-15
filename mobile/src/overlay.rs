@@ -9,9 +9,8 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use futures::channel::mpsc::{self, UnboundedSender};
 use gpui::{
-    Animation, AnimationExt as _, App, BoxShadow, Context, FontWeight, Hsla, SharedString, Window,
-    WindowAppearance,
-    WindowOptions, div, hsla, point, prelude::*, px, rgb,
+    Animation, AnimationExt as _, App, Context, FontWeight, Hsla, SharedString, Window,
+    WindowOptions, div, prelude::*, px,
 };
 use gpui_android::android::host::{self, HostId};
 use gpui_android::android::jni as platform;
@@ -20,6 +19,8 @@ use jni::objects::{JClass, JFloatArray, JIntArray, JObject, JString};
 use jni::sys::{jfloat, jint, jlong};
 use jni::EnvUnowned;
 use serde::Deserialize;
+
+use crate::tokens::{FONT, RADIUS_PANEL, Tokens, icon_button};
 
 /// One assistant turn as `AssistantSession.update` describes it.
 #[derive(Clone, Default, Deserialize)]
@@ -84,85 +85,6 @@ impl AssistantSheet {
     }
 }
 
-/// Vektor's design tokens (`server/src/styles/tokens.css`), light and dark.
-struct Tokens {
-    surface: Hsla,
-    surface_active: Hsla,
-    ink: Hsla,
-    ink_muted: Hsla,
-    ink_subtle: Hsla,
-    line: Hsla,
-    accent: Hsla,
-    accent_soft: Hsla,
-    danger_text: Hsla,
-    /// `--shadow-e3`'s colour strength.
-    shadow: f32,
-}
-
-impl Tokens {
-    fn for_appearance(appearance: WindowAppearance) -> Self {
-        match appearance {
-            WindowAppearance::Dark | WindowAppearance::VibrantDark => Self {
-                surface: rgb(0x1c1c20).into(),
-                surface_active: hsla(0., 0., 1., 0.12),
-                ink: rgb(0xfafafa).into(),
-                ink_muted: rgb(0xa1a1aa).into(),
-                ink_subtle: rgb(0x8b8b94).into(),
-                line: hsla(0., 0., 1., 0.1),
-                accent: rgb(0xa48afb).into(),
-                accent_soft: rgb(0x241d3d).into(),
-                danger_text: rgb(0xfca5a5).into(),
-                shadow: 0.7,
-            },
-            WindowAppearance::Light | WindowAppearance::VibrantLight => Self {
-                surface: rgb(0xffffff).into(),
-                surface_active: hsla(240. / 360., 0.06, 0.1, 0.09),
-                ink: rgb(0x18181b).into(),
-                ink_muted: rgb(0x52525b).into(),
-                ink_subtle: rgb(0x71717a).into(),
-                line: hsla(0., 0., 0., 0.08),
-                accent: rgb(0x6e56cf).into(),
-                accent_soft: rgb(0xf1edfe).into(),
-                danger_text: rgb(0xb91c1c).into(),
-                shadow: 0.14,
-            },
-        }
-    }
-
-    /// `--shadow-e3`, plus an accent glow of strength `glow` while the assistant is busy.
-    fn elevation(&self, glow: f32) -> Vec<BoxShadow> {
-        let mut shadows = vec![
-            BoxShadow {
-                color: hsla(0., 0., 0., self.shadow * 0.45),
-                offset: point(px(0.), px(2.)),
-                blur_radius: px(8.),
-                spread_radius: px(0.),
-                inset: false,
-            },
-            BoxShadow {
-                color: hsla(0., 0., 0., self.shadow),
-                offset: point(px(0.), px(16.)),
-                blur_radius: px(40.),
-                spread_radius: px(-12.),
-                inset: false,
-            },
-        ];
-        if glow > 0. {
-            shadows.push(BoxShadow {
-                color: self.accent.opacity(0.45 * glow),
-                offset: point(px(0.), px(0.)),
-                blur_radius: px(24.),
-                spread_radius: px(0.),
-                inset: false,
-            });
-        }
-        shadows
-    }
-}
-
-/// `--radius-panel`.
-const RADIUS_PANEL: f32 = 14.;
-
 fn label(turn: &Turn) -> String {
     match turn.phase.as_str() {
         "listening" => "Listening…".into(),
@@ -210,20 +132,6 @@ fn waveform(phase: &str, tokens: &Tokens) -> impl IntoElement {
                 false => bar.into_any_element(),
             }
         }))
-}
-
-/// A round 40 px control in the pill, like the app's icon buttons.
-fn control(id: &'static str, tokens: &Tokens) -> gpui::Stateful<gpui::Div> {
-    let pressed = tokens.surface_active;
-    div()
-        .id(id)
-        .size(px(40.))
-        .flex_none()
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .active(move |style| style.bg(pressed))
 }
 
 /// A microphone drawn from shapes: capsule, cradle and stand.
@@ -324,7 +232,7 @@ impl Render for AssistantSheet {
                     .child(label(turn)),
             )
             .child(
-                control("again", &tokens)
+                icon_button("again", &tokens)
                     .on_click(|_, _, cx| {
                         cx.stop_propagation();
                         listen_again();
@@ -332,7 +240,7 @@ impl Render for AssistantSheet {
                     .child(mic_icon(tokens.ink)),
             )
             .child(
-                control("close", &tokens)
+                icon_button("close", &tokens)
                     .on_click(|_, _, cx| {
                         cx.stop_propagation();
                         cx.hide();
@@ -372,9 +280,7 @@ impl Render for AssistantSheet {
             .flex()
             .flex_col()
             .justify_end()
-            // The app sets Inter; the repo's Inter files are subset without a name table, so the
-            // system's Roboto (which gpui-android loads) stands in.
-            .font_family("Roboto")
+            .font_family(FONT)
             // A tap anywhere but the caption and the bar dismisses, as with the system's own.
             .on_click(|_, _, cx| cx.hide())
             .child(

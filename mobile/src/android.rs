@@ -12,11 +12,15 @@ use crate::shell::{
 };
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{Bounds, Pixels, Window};
+use gpui_android::android::host;
 use gpui_android::android::jni as platform;
 use gpui_android::android_activity::AndroidApp;
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JClass, JObject, JString, JValue};
+use jni::refs::Reference as _;
+use jni::sys::{jint, jlong};
 use jni::{EnvUnowned, jni_sig, jni_str};
+use serde::Deserialize;
 use url::{Origin, Url};
 
 use crate::PageEvent;
@@ -191,29 +195,16 @@ impl Page {
     }
 
     pub fn load(&self, url: &str) {
-        self.call_with_string(jni_str!("loadPage"), url);
+        call_with_string(jni_str!("loadPage"), url);
     }
 
     pub fn evaluate(&self, script: &str) {
-        self.call_with_string(jni_str!("evaluate"), script);
+        call_with_string(jni_str!("evaluate"), script);
     }
 
     /// Native state for the page; Android's WebView reports nothing back to ignore.
     pub fn evaluate_quietly(&self, script: &str) {
         self.evaluate(script);
-    }
-
-    fn call_with_string(&self, method: &jni::strings::JNIStr, value: &str) {
-        with_activity(|env, activity| {
-            let value = env.new_string(value)?;
-            env.call_method(
-                activity,
-                method,
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&value)],
-            )?;
-            Ok(())
-        });
     }
 
     /// Status bar and navigation bar content that reads on a light or a dark page, which GPUI
@@ -229,6 +220,20 @@ impl Page {
             navigation_bar_color: None,
         });
     }
+}
+
+/// Calls the activity's `void method(String)`.
+fn call_with_string(method: &jni::strings::JNIStr, value: &str) {
+    with_activity(|env, activity| {
+        let value = env.new_string(value)?;
+        env.call_method(
+            activity,
+            method,
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&value)],
+        )?;
+        Ok(())
+    });
 }
 
 fn send(event: PageEvent) {
@@ -317,6 +322,118 @@ extern "system" fn assistant<'local>(
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// `VektorActivity.openPicker(String problem)`: the page asked for the host picker, or (with the
+/// load error as `problem`) the host could not be reached.
+extern "system" fn open_picker<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    problem: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let problem = match problem.is_null() {
+            true => None,
+            false => Some(problem.try_to_string(env)?),
+        };
+        send(PageEvent::OpenHostPicker(problem));
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// `VektorActivity.closePicker()`: Back while the host picker is open.
+extern "system" fn close_picker<'local>(_: EnvUnowned<'local>, _: JClass<'local>) {
+    send(PageEvent::CloseHostPicker);
+}
+
+/// `VektorActivity.ime(long session, int kind, String text, int start, int end)`: an update from
+/// the soft keyboard (`InputProxy`), applied to GPUI's focused text input on its next frame.
+extern "system" fn ime<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    session: jlong,
+    kind: jint,
+    text: JString<'local>,
+    start: jint,
+    end: jint,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        host::ime_event(
+            session as u64,
+            kind,
+            text.try_to_string(env)?,
+            start as usize,
+            end as usize,
+        );
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The hosts the app can show, as `HostStore.toJson` lists them.
+#[derive(Deserialize)]
+pub struct Hosts {
+    pub hosts: Vec<String>,
+    pub current: String,
+}
+
+pub fn hosts() -> Hosts {
+    let mut json = String::new();
+    with_activity(|env, activity| {
+        let value = env
+            .call_method(activity, jni_str!("hostList"), jni_sig!("()Ljava/lang/String;"), &[])?
+            .l()?;
+        json = env.cast_local::<JString>(value)?.try_to_string(env)?;
+        Ok(())
+    });
+    serde_json::from_str(&json).unwrap_or_else(|error| panic!("bad host list {json}: {error}"))
+}
+
+/// Shows `origin`, a known host; the one shown already reloads.
+pub fn choose_host(origin: &str) {
+    call_with_string(jni_str!("chooseHost"), origin);
+}
+
+/// Adds and shows the host `address` names, or says why it cannot.
+pub fn add_host(address: &str) -> Result<(), String> {
+    let mut problem = None;
+    with_activity(|env, activity| {
+        let address = env.new_string(address)?;
+        let value = env
+            .call_method(
+                activity,
+                jni_str!("addHost"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                &[JValue::Object(&address)],
+            )?
+            .l()?;
+        let value = env.cast_local::<JString>(value)?;
+        if !value.is_null() {
+            problem = Some(value.try_to_string(env)?);
+        }
+        Ok(())
+    });
+    problem.map_or(Ok(()), Err)
+}
+
+/// Forgets `origin`, which is neither shown nor built in.
+pub fn remove_host(origin: &str) {
+    call_with_string(jni_str!("removeHost"), origin);
+}
+
+/// Hides the page while GPUI draws the host picker over the window, and the soft keyboard then
+/// types into the picker; shows the page again when it closes.
+pub fn show_host_picker(shown: bool) {
+    with_activity(|env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("showHostPicker"),
+            jni_sig!("(Z)V"),
+            &[JValue::Bool(shown)],
+        )?;
+        Ok(())
+    });
 }
 
 pub fn location_init(_: UnboundedSender<PageEvent>, _: &mut gpui::App) {}
@@ -459,6 +576,8 @@ fn register_natives() {
         let class = platform::find_app_class(env, "de.vektor.app.VektorActivity")?;
         let returns_boolean = jni_sig!("(Ljava/lang/String;)Z");
         let returns_nothing = jni_sig!("(Ljava/lang/String;)V");
+        let takes_nothing = jni_sig!("()V");
+        let ime_update = jni_sig!("(JILjava/lang/String;II)V");
         // SAFETY: each function has the JNI signature declared next to it.
         let methods = unsafe {
             [
@@ -486,6 +605,21 @@ fn register_natives() {
                     jni_str!("hostChanged"),
                     returns_nothing.sig(),
                     host_changed as *mut std::ffi::c_void,
+                ),
+                jni::NativeMethod::from_raw_parts(
+                    jni_str!("openPicker"),
+                    returns_nothing.sig(),
+                    open_picker as *mut std::ffi::c_void,
+                ),
+                jni::NativeMethod::from_raw_parts(
+                    jni_str!("closePicker"),
+                    takes_nothing.sig(),
+                    close_picker as *mut std::ffi::c_void,
+                ),
+                jni::NativeMethod::from_raw_parts(
+                    jni_str!("ime"),
+                    ime_update.sig(),
+                    ime as *mut std::ffi::c_void,
                 ),
             ]
         };
