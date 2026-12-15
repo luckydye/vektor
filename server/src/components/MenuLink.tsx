@@ -23,11 +23,12 @@ export function MenuLink(props: Props) {
       aria-current={props.isActive ? "page" : undefined}
       class={cn(
         props.class,
-        "group flex w-full min-h-[32px] max-md:min-h-11 cursor-pointer items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-control px-2 text-ui font-normal @max-rail:mx-auto @max-rail:w-10 @max-rail:justify-center @max-rail:px-0",
+        "group flex w-full min-h-[32px] max-md:min-h-11 cursor-pointer items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-control px-2 text-ui font-normal @max-rail:mx-auto @max-rail:w-11 @max-rail:min-h-11 @max-rail:justify-center @max-rail:px-0",
         props.isActive
           ? "bg-surface-selected text-ink"
           : "text-ink-muted hover:bg-surface-hover hover:text-ink active:bg-surface-active",
         "[&_.svg-icon]:h-4 [&_.svg-icon]:w-4 [&_.svg-icon]:shrink-0",
+        "@max-rail:[&_.svg-icon]:h-6 @max-rail:[&_.svg-icon]:w-6",
         props.isActive
           ? "[&_.svg-icon]:text-accent-text"
           : "[&_.svg-icon]:text-ink-subtle group-hover:[&_.svg-icon]:text-ink-muted",

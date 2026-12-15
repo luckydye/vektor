@@ -58,7 +58,7 @@ export function SpaceSelector(props: Props) {
             <div class="flex items-center gap-3xs rounded-control px-1.5 py-1.5 transition-colors hover:bg-surface-hover group-[[opened]]:bg-surface-selected @max-rail:justify-center @max-rail:p-1">
               <div class="flex w-full cursor-pointer gap-3xs @max-rail:w-auto">
                 <div
-                  class="flex aspect-square w-9 flex-none items-center justify-center overflow-hidden rounded-control"
+                  class="flex aspect-square w-9 flex-none items-center justify-center overflow-hidden rounded-control @max-rail:w-11"
                   classList={{ "bg-primary-500": !props.current?.logoSvg }}
                   style={
                     props.current?.logoSvg

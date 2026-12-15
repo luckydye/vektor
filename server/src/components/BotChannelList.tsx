@@ -14,7 +14,7 @@ interface Props {
 }
 
 const rowClass =
-  "button-with-icon flex min-h-[32px] w-full cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-control px-2 font-normal text-ui text-ink-muted transition-colors max-md:min-h-11 @max-rail:mx-auto @max-rail:w-10 @max-rail:justify-center @max-rail:px-0";
+  "button-with-icon flex min-h-[32px] w-full cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-control px-2 font-normal text-ui text-ink-muted transition-colors max-md:min-h-11 @max-rail:mx-auto @max-rail:w-11 @max-rail:min-h-11 @max-rail:justify-center @max-rail:px-0 @max-rail:[&_.svg-icon]:h-6 @max-rail:[&_.svg-icon]:w-6";
 
 export function BotChannelList(props: Props) {
   const channels = () => props.channels.filter((channel) => !channel.archived);
@@ -42,7 +42,7 @@ export function BotChannelList(props: Props) {
                 <div class="flex min-w-0 flex-1 items-center text-ui @max-rail:flex-none">
                   <BotAvatar
                     avatar={channel.avatar}
-                    class="h-[1.35em] w-[1.35em] rounded-full text-ui-sm"
+                    class="h-[1.35em] w-[1.35em] rounded-full text-ui-sm @max-rail:h-8 @max-rail:w-8 @max-rail:text-[18px]"
                   />
                   <span class="@max-rail:hidden ml-2.5 min-w-0 flex-1 truncate">
                     {channel.title}

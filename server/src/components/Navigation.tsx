@@ -282,7 +282,7 @@ export function Navigation(props: {
         {}
         <button
           type="button"
-          class="button-with-icon mb-xs flex min-h-[36px] max-md:hidden @rail:hidden w-full cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken px-2 text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted @max-rail:mx-auto @max-rail:w-10 @max-rail:justify-center @max-rail:px-0 [&_.svg-icon]:h-4 [&_.svg-icon]:w-4"
+          class="button-with-icon mb-xs flex min-h-[36px] max-md:hidden @rail:hidden w-full cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken px-2 text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted @max-rail:mx-auto @max-rail:w-11 @max-rail:min-h-11 @max-rail:justify-center @max-rail:px-0 [&_.svg-icon]:h-4 [&_.svg-icon]:w-4 @max-rail:[&_.svg-icon]:h-6 @max-rail:[&_.svg-icon]:w-6"
           title={t("Quick Search")}
           onClick={() => Actions.run(PALETTE_ACTION_ID)}
         >
@@ -437,14 +437,14 @@ export function Navigation(props: {
         <Show when={props.onToggleCollapse}>
           <button
             type="button"
-            class="ml-auto hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink md:inline-flex @max-rail:ml-0"
+            class="ml-auto hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink md:inline-flex @max-rail:h-10 @max-rail:w-10 @max-rail:ml-0"
             title={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
             aria-label={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
             onClick={() => props.onToggleCollapse?.()}
           >
             <Icon
               name="collapse-sidebar"
-              class={cn("h-4 w-4", props.collapsed && "rotate-180")}
+              class={cn("h-4 w-4 @max-rail:h-5 @max-rail:w-5", props.collapsed && "rotate-180")}
             />
           </button>
         </Show>
