@@ -299,32 +299,44 @@ export function BotChannelView() {
           {(current) => (
             <>
               <div class="flex min-w-0 flex-1 flex-col">
-                <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b bg-neutral-10 px-4">
+                <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b bg-neutral-10 px-4 max-md:h-14 max-md:gap-2.5 max-md:px-3">
                   <BotAvatar
                     avatar={current().avatar}
-                    class="h-6 w-6 rounded-full text-size-small"
+                    class="h-6 w-6 rounded-full text-size-small max-md:h-9 max-md:w-9 max-md:text-size-medium"
                   />
-                  <span class="shrink-0 font-semibold text-neutral-900">
-                    {current().title}
-                  </span>
-                  <Show when={current().managedBy}>
-                    <span
-                      class="shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
-                      title={`Managed by ${manager()?.title ?? "another bot"}`}
+                  <div class="min-w-0 max-md:flex-1">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="min-w-0 truncate font-semibold text-neutral-900">
+                        {current().title}
+                      </span>
+                      <Show when={current().managedBy}>
+                        <span
+                          class="shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
+                          title={`Managed by ${manager()?.title ?? "another bot"}`}
+                        >
+                          Managed
+                        </span>
+                      </Show>
+                    </div>
+                    <div
+                      class="hidden truncate text-size-extra-small max-md:block"
+                      classList={{
+                        "text-neutral-500": current().nodeOnline !== false,
+                        "text-red-600": current().nodeOnline === false,
+                      }}
                     >
-                      Managed
-                    </span>
-                  </Show>
-                  <span class="h-5 w-px shrink-0 bg-neutral-200" />
+                      {runsOn(current())}
+                    </div>
+                  </div>
+                  <span class="h-5 w-px shrink-0 bg-neutral-200 max-md:hidden" />
                   <span
-                    class="min-w-0 flex-1 truncate text-size-small"
+                    class="min-w-0 flex-1 truncate text-size-small max-md:hidden"
                     classList={{
                       "text-neutral-500": current().nodeOnline !== false,
                       "text-red-600": current().nodeOnline === false,
                     }}
                     title={current().rolePrompt ?? undefined}
                   >
-                    {current().rolePrompt ? `${current().rolePrompt} · ` : ""}
                     {runsOn(current())}
                   </span>
                   <Show when={mayEdit()}>
@@ -336,9 +348,12 @@ export function BotChannelView() {
                           type="button"
                           slot="trigger"
                           aria-label="Bot actions"
-                          class="flex cursor-pointer rounded-md p-1.5 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-neutral-100 aria-expanded:text-neutral-900"
+                          class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-neutral-100 aria-expanded:text-neutral-900 max-md:h-11 max-md:w-11 max-md:active:bg-neutral-200"
                         >
-                          <Icon name="context-menu-more" class="h-4 w-4" />
+                          <Icon
+                            name="context-menu-more"
+                            class="h-4 w-4 max-md:h-5 max-md:w-5"
+                          />
                         </button>
                       }
                     >

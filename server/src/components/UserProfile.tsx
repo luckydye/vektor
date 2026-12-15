@@ -270,7 +270,7 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                         icon="chevron-left-large"
                         text={t("Back")}
                         onClick={closeMobilePage}
-                        class="h-11 justify-self-start rounded-full px-2.5"
+                        class="h-11 justify-self-start px-2.5"
                       />
                       <h2 class="min-w-0 truncate text-center font-semibold text-ink text-ui-lg">
                         {section() === "spaces"
