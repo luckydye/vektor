@@ -7,6 +7,17 @@ export type ToolCallDelta = {
   argumentsDelta?: string;
 };
 
+export class ProviderHttpError extends Error {
+  constructor(
+    label: string,
+    readonly status: number,
+    body: string,
+  ) {
+    super(`${label} ${status}: ${body}`);
+    this.name = "ProviderHttpError";
+  }
+}
+
 export async function* parseSSE(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<Record<string, unknown>> {

@@ -10,6 +10,7 @@ import type { ChatMessage } from "./types.ts";
 import {
   type PartialToolCall,
   parseNDJSON,
+  ProviderHttpError,
   type ToolCallDelta,
 } from "./utils.ts";
 
@@ -120,7 +121,7 @@ export async function callOllama(options: {
   );
 
   if (!response.ok || !response.body) {
-    throw new Error(`Ollama ${response.status}: ${await response.text()}`);
+    throw new ProviderHttpError("Ollama", response.status, await response.text());
   }
 
   const pendingCalls = new Map<number, PartialToolCall>();

@@ -1,7 +1,12 @@
 import type { SafeFetch } from "#utils/ssrf.ts";
 import { resolveProviderUrl } from "./ollama.ts";
 import type { ChatMessage } from "./types.ts";
-import { type PartialToolCall, parseSSE, type ToolCallDelta } from "./utils.ts";
+import {
+  type PartialToolCall,
+  ProviderHttpError,
+  parseSSE,
+  type ToolCallDelta,
+} from "./utils.ts";
 
 type OpenAICompatibleProvider = {
   provider: "openai" | "openrouter" | "opencode-zen" | "opencode-go";
@@ -152,8 +157,10 @@ export async function callOpenAICompatible(options: {
   });
 
   if (!response.ok || !response.body) {
-    throw new Error(
-      `${options.provider.provider} ${response.status}: ${await response.text()}`,
+    throw new ProviderHttpError(
+      options.provider.provider,
+      response.status,
+      await response.text(),
     );
   }
 
@@ -271,7 +278,7 @@ export async function callOpenAIResponses(options: {
   );
 
   if (!response.ok || !response.body) {
-    throw new Error(`${options.label} ${response.status}: ${await response.text()}`);
+    throw new ProviderHttpError(options.label, response.status, await response.text());
   }
 
   let content = "";

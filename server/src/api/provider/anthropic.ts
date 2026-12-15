@@ -1,6 +1,11 @@
 import { getOpenCodeSessionHeaders } from "./openaiCompatible.ts";
 import type { ChatMessage } from "./types.ts";
-import { type PartialToolCall, parseSSE, type ToolCallDelta } from "./utils.ts";
+import {
+  type PartialToolCall,
+  ProviderHttpError,
+  parseSSE,
+  type ToolCallDelta,
+} from "./utils.ts";
 
 type AnthropicCompatibleProvider = {
   provider: "anthropic" | "opencode-zen" | "opencode-go";
@@ -251,8 +256,10 @@ export async function callAnthropic(options: {
   });
 
   if (!response.ok || !response.body) {
-    throw new Error(
-      `${options.provider.provider} ${response.status}: ${await response.text()}`,
+    throw new ProviderHttpError(
+      options.provider.provider,
+      response.status,
+      await response.text(),
     );
   }
 

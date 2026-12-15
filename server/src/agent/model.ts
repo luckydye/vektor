@@ -5,13 +5,16 @@ import {
   callOpenAIResponses,
 } from "#api/provider/openaiCompatible.ts";
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
-import type { ToolCallDelta } from "#api/provider/utils.ts";
+import { ProviderHttpError, type ToolCallDelta } from "#api/provider/utils.ts";
 import { estimateModelInput, estimateTokens } from "#db/space/aiUsage.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
 export type SettleAITokens = (actualTokens?: number) => Promise<void>;
 
-const PROVIDER_RETRY_DELAYS_MS = [500, 1_500, 3_000, 6_000];
+const PROVIDER_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
+
+// Rate limited, overloaded or temporarily unavailable upstream.
+const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504, 529]);
 
 const NETWORK_ERROR_CODES =
   /^(ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EPIPE|ENETUNREACH|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|UND_ERR_)/;
@@ -63,8 +66,7 @@ export async function callModel(options: {
   let output = "";
   let thinking = "";
   let sawToolCallDelta = false;
-  const streamed = () =>
-    output.length > 0 || thinking.length > 0 || sawToolCallDelta;
+  const streamed = () => output.length > 0 || thinking.length > 0 || sawToolCallDelta;
   const trackedOptions = {
     ...options,
     onText: async (text: string) => {
@@ -111,9 +113,12 @@ async function callProviderWithRetry(
     try {
       return await callModelProvider(options);
     } catch (error) {
-      if (!isNetworkError(error)) throw error;
+      const transientHttp =
+        error instanceof ProviderHttpError && TRANSIENT_HTTP_STATUSES.has(error.status);
+      if (!transientHttp && !isNetworkError(error)) throw error;
       if (streamed()) throw error;
       if (attempt >= PROVIDER_RETRY_DELAYS_MS.length) {
+        if (transientHttp) throw error;
         throw new Error(
           "The AI provider could not be reached after several attempts. Check the connection and try again.",
           { cause: error },
