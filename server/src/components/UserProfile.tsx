@@ -92,7 +92,7 @@ export function UserProfile() {
         <button
           slot="trigger"
           type="button"
-          class="focus-ring mx-1.5 my-1 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-control"
+          class="focus-ring mx-1.5 my-1 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-control @max-rail:mx-0 @max-rail:my-0.5"
         >
           <vektor-avatar prop:user={user()} />
           <span class="min-w-0 flex-1 truncate text-left font-medium text-ink text-ui md:hidden">
@@ -106,8 +106,8 @@ export function UserProfile() {
 
         {}
         <a-popover class="group popover-sheet" placements="top-start">
-          <div class="w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-panel opacity-0 transition-opacity duration-150 ease-out group-[[enabled]]:opacity-100 max-md:w-full max-md:max-w-none max-md:overflow-visible max-md:rounded-none">
-            <div class="relative origin-bottom-left scale-95 rounded-panel surface-menu transition-all duration-150 group-[[enabled]]:scale-100 max-md:w-full max-md:bg-surface">
+          <div class="w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-panel surface-menu opacity-0 transition-opacity duration-150 ease-out group-[[enabled]]:opacity-100 max-md:w-full max-md:max-w-none max-md:overflow-visible max-md:rounded-none max-md:bg-surface">
+            <div class="relative origin-bottom-left scale-95 rounded-panel transition-[scale] duration-150 group-[[enabled]]:scale-100 max-md:w-full">
               <div class="space-y-0.5 p-1.5">
                 <For each={preferenceSections}>
                   {(section) => (

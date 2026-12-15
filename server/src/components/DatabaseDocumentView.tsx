@@ -230,7 +230,7 @@ export function DatabaseDocumentView(props: Props) {
                   type="button"
                   slot="trigger"
                   title={selectedViewTitle()}
-                  class="flex h-9 items-center gap-2 rounded-lg border border-neutral-100 bg-background px-3 text-label transition-colors hover:bg-neutral-100 aria-expanded:bg-neutral-100 active:bg-neutral-200"
+                  class="flex h-9 items-center gap-2 rounded-control border border-line bg-surface-sunken px-3 font-medium text-ink-muted text-ui transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink aria-expanded:border-line-strong aria-expanded:bg-surface-selected aria-expanded:text-ink active:bg-surface-active"
                 >
                   <Icon
                     class="h-4 w-4"
@@ -240,7 +240,7 @@ export function DatabaseDocumentView(props: Props) {
                   <span class="max-w-32 truncate @max-[30rem]:sr-only">
                     {selectedViewTitle()}
                   </span>
-                  <Icon class="h-4 w-4 text-neutral-400" name="chevron-down" />
+                  <Icon class="h-4 w-4 text-ink-subtle" name="chevron-down" />
                 </button>
               }
             >
@@ -256,7 +256,7 @@ export function DatabaseDocumentView(props: Props) {
                     }}
                   >
                     <Icon class="h-4 w-4 flex-none" name={view.icon} />
-                    <span class="min-w-0 flex-1 truncate text-left text-neutral-900">
+                    <span class="min-w-0 flex-1 truncate text-left text-ink">
                       {view.title}
                     </span>
                     <Show when={selectedViewId() === view.id}>
@@ -267,7 +267,7 @@ export function DatabaseDocumentView(props: Props) {
               </For>
               <Show when={availableExtensionViews().length > 0}>
                 <ContextMenuSeparator />
-                <div class="px-3xs py-5xs text-neutral-500 text-size-extra-small">
+                <div class="px-2 py-1 text-ink-subtle text-ui-xs">
                   Add view
                 </div>
                 <For each={availableExtensionViews()}>
@@ -277,7 +277,7 @@ export function DatabaseDocumentView(props: Props) {
                       onClick={(event) => void addExtensionView(view, event)}
                     >
                       <Icon class="h-4 w-4 flex-none" name="grid-grid" />
-                      <span class="min-w-0 truncate text-left text-neutral-900">
+                      <span class="min-w-0 truncate text-left text-ink">
                         {extensionViewTitle(view)}
                       </span>
                     </ContextMenuItem>
@@ -292,8 +292,8 @@ export function DatabaseDocumentView(props: Props) {
                       class="min-w-48"
                       onClick={(event) => void removeExtensionView(view(), event)}
                     >
-                      <Icon class="h-4 w-4 flex-none text-red-600" name="delete-entry" />
-                      <span class="text-red-600">
+                      <Icon class="h-4 w-4 flex-none text-danger-text" name="delete-entry" />
+                      <span class="text-danger-text">
                         Remove {extensionViewTitle(view())}
                       </span>
                     </ContextMenuItem>

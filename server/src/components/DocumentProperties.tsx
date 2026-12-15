@@ -474,8 +474,8 @@ export function DocumentProperties(props: Props) {
                 <Show when={props.layout === "labeled" || sheet}>
                   <span
                     class={cn(
-                      "w-28 shrink-0 truncate text-interactive text-neutral-700",
-                      sheet && "text-neutral-500",
+                      "w-28 shrink-0 truncate text-interactive text-ink-muted",
+                      sheet && "text-ink-subtle",
                     )}
                     title={isMarker ? undefined : getPropertyName(property)}
                   >
@@ -491,7 +491,7 @@ export function DocumentProperties(props: Props) {
                     badgeOnly
                       ? "max-md:hidden"
                       : sheet
-                        ? cn("max-w-none", isEmpty() && "text-neutral-400")
+                        ? cn("max-w-none", isEmpty() && "text-ink-subtle")
                         : undefined
                   }
                   sheet={sheet}
@@ -545,14 +545,14 @@ export function DocumentProperties(props: Props) {
                 icon="add"
                 ariaLabel={t("New property")}
                 tooltipPos={props.layout === "toolbar" ? "bottom" : undefined}
-                class={`w-full justify-center border-transparent! bg-transparent! hover:bg-neutral-100! [&_svg]:text-neutral-700 hover:[&_svg]:text-neutral-900 ${props.layout === "toolbar" ? "w-7! px-0!" : ""}`}
+                class={`w-full justify-center border-transparent! bg-transparent! hover:bg-surface-hover! [&_svg]:text-ink-subtle hover:[&_svg]:text-ink ${props.layout === "toolbar" ? "w-7! px-0!" : ""}`}
                 onClick={() => setIsCreatePopoverOpen(!isCreatePopoverOpen())}
               />
             }
           >
             <button
               type="button"
-              class="flex h-12 w-full items-center gap-3xs text-interactive text-neutral-500"
+              class="flex h-12 w-full items-center gap-3xs text-interactive text-ink-subtle"
               onClick={() => setIsCreatePopoverOpen(true)}
             >
               <Icon name="add" class="h-4 w-4" />

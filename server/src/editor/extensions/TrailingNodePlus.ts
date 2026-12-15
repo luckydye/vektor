@@ -289,15 +289,15 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
       render(
         html`
           <div
-            class="w-80 bg-background border border-neutral-100 rounded-lg shadow-xl overflow-hidden text-size-medium"
+            class="w-80 overflow-hidden rounded-card border border-line bg-surface text-ui shadow-e3"
             role="listbox"
             @mousedown=${(e: Event) => e.preventDefault()}
           >
-            <ul class="max-h-60 overflow-auto py-2">
+            <ul class="max-h-64 overflow-y-auto overscroll-contain p-1.5">
               ${items.map(
                 (item, index) => html`
                   <li
-                    class="flex items-center gap-2.5 px-3 py-1.5 cursor-pointer ${index === selectedIndex ? "bg-neutral-100" : "hover:bg-neutral-50"}"
+                    class="flex items-center gap-2.5 rounded-control px-2.5 py-2 cursor-pointer transition-colors ${index === selectedIndex ? "bg-surface-selected" : "hover:bg-surface-hover"}"
                     role="option"
                     aria-selected=${index === selectedIndex}
                     @click=${(e: MouseEvent) => {
@@ -310,13 +310,13 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
                     }}
                   >
                     <div
-                      class="w-5 h-5 flex items-center justify-center text-neutral-600 shrink-0"
+                      class="w-5 h-5 flex items-center justify-center text-ink-muted shrink-0"
                     >
                       ${item.icon.startsWith("<svg") ? unsafeHTML(item.icon) : item.icon}
                     </div>
                     <div class="flex-1 min-w-0">
-                      <div class="font-medium text-neutral-900 text-size-medium">${item.title}</div>
-                      <div class="text-size-small text-neutral-400">${item.description}</div>
+                      <div class="font-medium text-ink text-ui">${item.title}</div>
+                      <div class="text-ink-subtle text-ui-sm">${item.description}</div>
                     </div>
                   </li>
                 `,
@@ -445,18 +445,18 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
       render(
         html`
           <div
-            class="w-80 bg-background border border-neutral-100 rounded-lg shadow-xl overflow-hidden text-size-medium"
+            class="w-80 overflow-hidden rounded-card border border-line bg-surface text-ui shadow-e3"
             role="listbox"
             @mousedown=${(e: Event) => e.preventDefault()}
           >
-            <ul class="max-h-60 overflow-auto py-2">
+            <ul class="max-h-64 overflow-y-auto overscroll-contain p-1.5">
               ${
                 slashItems.length === 0
-                  ? html`<li class="px-4 py-2.5 text-neutral-400 text-size-small">${t("No results")}</li>`
+                  ? html`<li class="px-2.5 py-2 text-ink-subtle text-ui-sm">${t("No results")}</li>`
                   : slashItems.map(
                       (item, index) => html`
                         <li
-                          class="flex items-start gap-3 px-4 py-2.5 cursor-pointer ${index === slashSelectedIndex ? "bg-neutral-100" : "hover:bg-neutral-50"}"
+                          class="flex items-start gap-3 rounded-control px-2.5 py-2 cursor-pointer transition-colors ${index === slashSelectedIndex ? "bg-surface-selected" : "hover:bg-surface-hover"}"
                           role="option"
                           aria-selected=${index === slashSelectedIndex}
                           @click=${(e: MouseEvent) => {
@@ -469,13 +469,13 @@ export const TrailingNodePlus = Extension.create<TrailingNodePlusOptions>({
                           }}
                         >
                           <div
-                            class="w-5 h-5 flex items-center justify-center text-neutral-600 shrink-0"
+                            class="w-5 h-5 flex items-center justify-center text-ink-muted shrink-0"
                           >
                             ${item.icon.startsWith("<svg") ? unsafeHTML(item.icon) : item.icon}
                           </div>
                           <div class="flex-1 min-w-0">
-                            <div class="font-medium text-neutral-900 text-size-medium">${item.title}</div>
-                            <div class="text-size-small text-neutral-400">${item.description}</div>
+                            <div class="font-medium text-ink text-ui">${item.title}</div>
+                            <div class="text-ink-subtle text-ui-sm">${item.description}</div>
                           </div>
                         </li>
                       `,

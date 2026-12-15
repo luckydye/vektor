@@ -255,7 +255,7 @@ export function BotChannelView() {
           {(current) => (
             <>
               <div class="flex min-w-0 flex-1 flex-col">
-                <div class="flex h-12 shrink-0 items-center gap-2 border-neutral-100 border-b px-4">
+                <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b bg-neutral-10 px-4">
                   <BotAvatar
                     avatar={current().avatar}
                     class="h-6 w-6 rounded-full text-size-small"

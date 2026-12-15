@@ -23,20 +23,21 @@ export function MenuLink(props: Props) {
       aria-current={props.isActive ? "page" : undefined}
       class={cn(
         props.class,
-        "group flex w-full min-h-[32px] max-md:min-h-11 cursor-pointer items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-control px-2 text-ui font-normal @max-rail:mx-auto @max-rail:w-11 @max-rail:min-h-11 @max-rail:justify-center @max-rail:px-0",
+        "group sidebar-row-pad flex min-h-[var(--sidebar-row-height,32px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-pointer items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-control text-ui font-normal",
         props.isActive
           ? "bg-surface-selected text-ink"
           : "text-ink-muted hover:bg-surface-hover hover:text-ink active:bg-surface-active",
-        "[&_.svg-icon]:h-4 [&_.svg-icon]:w-4 [&_.svg-icon]:shrink-0",
-        "@max-rail:[&_.svg-icon]:h-6 @max-rail:[&_.svg-icon]:w-6",
+        "[&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:shrink-0",
         props.isActive
           ? "[&_.svg-icon]:text-accent-text"
           : "[&_.svg-icon]:text-ink-subtle group-hover:[&_.svg-icon]:text-ink-muted",
       )}
     >
-      <span class="flex min-w-0 flex-1 items-center gap-2.5 @max-rail:flex-none">
+      <span class="flex min-w-0 flex-1 items-center gap-2.5">
         <Icon name={props.icon} svg={props.iconSvg} />
-        <span class="truncate @max-rail:hidden">{props.text}</span>
+        <span class="sidebar-label-fade min-w-0 flex-1 truncate">
+          {props.text}
+        </span>
       </span>
 
       {props.children}

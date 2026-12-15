@@ -17,7 +17,7 @@ const SNIPPET_STYLES = `
   overflow: hidden;
   font-size: var(--text-size-small);
   line-height: 1.625;
-  color: var(--color-neutral-500);
+  color: var(--color-ink-subtle);
 }
 
 [part="content"] * {
@@ -32,9 +32,9 @@ const SNIPPET_STYLES = `
 
 [part="content"] mark {
   border-radius: 0.125rem;
-  background: var(--color-primary-100);
+  background: var(--color-accent-soft);
   padding: 0 0.125rem;
-  color: var(--color-neutral-800);
+  color: var(--color-ink);
 }
 `;
 

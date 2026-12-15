@@ -48,6 +48,29 @@ export function Sidebar(props: Props) {
 
   const isMobileViewport = () => window.matchMedia(MOBILE_QUERY).matches;
 
+  const railProgress = () => {
+    const low = minWidth();
+    const morphHigh = Math.min(defaultWidth(), low + 96);
+    if (morphHigh <= low) return 1;
+    const width = Math.max(low, Math.min(morphHigh, displayWidth()));
+    return (width - low) / (morphHigh - low);
+  };
+
+  const expandedOpacity = () => railProgress();
+
+  const railRowWidth = () => {
+    const low = minWidth();
+    const high = defaultWidth();
+    const collapsed = 36;
+    if (high <= low) return collapsed;
+    const width = displayWidth();
+    const morphHigh = Math.min(high, low + 96);
+    if (width >= morphHigh) return Math.max(collapsed, width - 32);
+    const expandedAtMorphHigh = Math.max(collapsed, morphHigh - 32);
+    const t = (Math.max(low, width) - low) / (morphHigh - low);
+    return collapsed + (expandedAtMorphHigh - collapsed) * t;
+  };
+
   const drawer = useSwipeDrawer({
     side: "left",
     size: () => window.innerWidth,
@@ -184,6 +207,20 @@ export function Sidebar(props: Props) {
         ref={sidebarRef}
         style={{
           "--sidebar-rendered-width": `${displayWidth()}px`,
+          "--sidebar-row-width": `${railRowWidth()}px`,
+          "--sidebar-row-height": "36px",
+          "--sidebar-icon-size": `${20 + (16 - 20) * railProgress()}px`,
+          "--sidebar-bot-avatar-size": `${28 + (16.2 - 28) * railProgress()}px`,
+          "--sidebar-bot-emoji-size": `${16 + (12 - 16) * railProgress()}px`,
+          "--sidebar-toggle-icon-size": `${18 + (16 - 18) * railProgress()}px`,
+          "--sidebar-expanded-opacity": `${expandedOpacity()}`,
+          "--sidebar-rail-opacity": `${1 - expandedOpacity()}`,
+          "--sidebar-expanded-pointer-events":
+            expandedOpacity() > 0.5 ? "auto" : "none",
+          "--sidebar-rail-pointer-events": expandedOpacity() < 0.5 ? "auto" : "none",
+          "--sidebar-expanded-visibility":
+            expandedOpacity() > 0.01 ? "visible" : "hidden",
+          "--sidebar-rail-visibility": expandedOpacity() < 0.99 ? "visible" : "hidden",
           translate: drawer.translate(),
           transition: drawer.transition(),
         }}

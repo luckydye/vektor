@@ -28,6 +28,74 @@
   letter-spacing: 0em;
 }
 
+@utility sidebar-row-pad {
+  padding-inline: min(
+    0.5rem,
+    max(0px, calc((var(--sidebar-row-width, 100%) - var(--sidebar-icon-size, 1rem)) / 2))
+  );
+}
+@utility sidebar-bot-row-pad {
+  padding-inline: min(
+    0.5rem,
+    max(
+      0px,
+      calc(
+        (var(--sidebar-row-width, 100%) - var(--sidebar-bot-avatar-size, 1.35em)) / 2
+      )
+    )
+  );
+}
+@utility sidebar-label-fade {
+  opacity: var(--sidebar-expanded-opacity, 1);
+}
+@utility sidebar-expanded-fade {
+  visibility: var(--sidebar-expanded-visibility, visible);
+  opacity: var(--sidebar-expanded-opacity, 1);
+  pointer-events: var(--sidebar-expanded-pointer-events, auto);
+}
+@utility sidebar-rail-fade {
+  visibility: var(--sidebar-rail-visibility, visible);
+  opacity: var(--sidebar-rail-opacity, 1);
+  pointer-events: var(--sidebar-rail-pointer-events, auto);
+}
+@utility sidebar-expanded-gap {
+  gap: calc(var(--sidebar-expanded-opacity, 1) * 0.75rem);
+}
+@utility sidebar-bot-emoji-size {
+  font-size: var(--sidebar-bot-emoji-size, 0.75rem);
+}
+@utility sidebar-nav-gap {
+  gap: calc(0.375rem + var(--sidebar-expanded-opacity, 1) * 0.375rem);
+}
+@utility sidebar-group-pad {
+  padding-top: calc(var(--sidebar-expanded-opacity, 1) * 0.25rem);
+}
+@utility sidebar-categories {
+  max-height: calc(var(--sidebar-expanded-opacity, 1) * 1200px);
+  padding-bottom: calc(var(--sidebar-expanded-opacity, 1) * 1.5rem);
+  overflow: hidden;
+  opacity: var(--sidebar-expanded-opacity, 1);
+}
+@utility sidebar-space-selector-pad {
+  padding-inline: calc(
+    0.375rem + (1 - var(--sidebar-expanded-opacity, 1)) * 0.1875rem
+  );
+}
+@utility sidebar-expanded-label {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: calc(var(--sidebar-expanded-opacity, 1) * 14rem);
+  overflow: hidden;
+  opacity: var(--sidebar-expanded-opacity, 1);
+}
+@utility sidebar-section-label {
+  max-height: calc(var(--sidebar-expanded-opacity, 1) * 2.5rem);
+  padding-top: calc(var(--sidebar-expanded-opacity, 1) * 0.75rem);
+  padding-bottom: calc(var(--sidebar-expanded-opacity, 1) * 0.375rem);
+  overflow: hidden;
+  opacity: var(--sidebar-expanded-opacity, 1);
+}
+
 @utility shadow-large {
   filter: drop-shadow(0 0 0.5px var(--shadow-large-rim))
     drop-shadow(0 1px 2px var(--shadow-large-contact))

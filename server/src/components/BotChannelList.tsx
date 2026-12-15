@@ -13,8 +13,10 @@ interface Props {
   onCreate: () => void;
 }
 
-const rowClass =
-  "button-with-icon flex min-h-[32px] w-full cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-control px-2 font-normal text-ui text-ink-muted transition-colors max-md:min-h-11 @max-rail:mx-auto @max-rail:w-11 @max-rail:min-h-11 @max-rail:justify-center @max-rail:px-0 @max-rail:[&_.svg-icon]:h-6 @max-rail:[&_.svg-icon]:w-6";
+const rowBase =
+  "button-with-icon flex min-h-[var(--sidebar-row-height,32px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-control text-left font-normal text-ui text-ink-muted transition-colors [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]";
+const rowClass = `${rowBase} sidebar-bot-row-pad`;
+const createBotRowClass = `${rowBase} sidebar-row-pad`;
 
 export function BotChannelList(props: Props) {
   const channels = () => props.channels.filter((channel) => !channel.archived);
@@ -39,12 +41,12 @@ export function BotChannelList(props: Props) {
                 )}
               >
                 {}
-                <div class="flex min-w-0 flex-1 items-center text-ui @max-rail:flex-none">
+                <div class="flex min-w-0 flex-1 items-center gap-2.5 text-ui">
                   <BotAvatar
                     avatar={channel.avatar}
-                    class="h-[1.35em] w-[1.35em] rounded-full text-ui-sm @max-rail:h-8 @max-rail:w-8 @max-rail:text-[18px]"
+                    class="sidebar-bot-emoji-size h-[var(--sidebar-bot-avatar-size,1.35em)] w-[var(--sidebar-bot-avatar-size,1.35em)] rounded-full"
                   />
-                  <span class="@max-rail:hidden ml-2.5 min-w-0 flex-1 truncate">
+                  <span class="sidebar-label-fade min-w-0 flex-1 truncate">
                     {channel.title}
                   </span>
                   <Show when={channel.managedBy}>
@@ -72,11 +74,13 @@ export function BotChannelList(props: Props) {
             type="button"
             data-tooltip="Create bot"
             data-tooltip-pos="right"
-            class={`${rowClass} hover:bg-surface-hover hover:text-ink active:bg-surface-active`}
+            class={`${createBotRowClass} hover:bg-surface-hover hover:text-ink active:bg-surface-active`}
             onClick={() => props.onCreate()}
           >
             <Icon name="add" />
-            <span class="@max-rail:hidden">Create bot</span>
+            <span class="sidebar-label-fade min-w-0 flex-1 truncate">
+              Create bot
+            </span>
           </button>
         </Show>
       </div>

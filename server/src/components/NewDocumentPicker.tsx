@@ -13,14 +13,20 @@ import {
 } from "#utils/spacePreferences.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 
-type DocumentType = "canvas" | "workflow" | "database" | "repository";
+type DocumentType = "document" | "canvas" | "workflow" | "database" | "repository";
 
 const documentOptions: Array<{
   type: DocumentType;
   title: TranslationKey;
-  description: TranslationKey;
+  description: string;
   icon: IconName;
 }> = [
+  {
+    type: "document",
+    title: "Document",
+    description: "Write rich text with headings, lists and collaborative editing.",
+    icon: "document",
+  },
   {
     type: "canvas",
     title: "Canvas",
@@ -47,7 +53,11 @@ const documentOptions: Array<{
   },
 ];
 
-export function NewDocumentPicker() {
+interface Props {
+  onDismiss?: () => void;
+}
+
+export function NewDocumentPicker(props: Props) {
   const t = useTranslation();
 
   const navigate = useNavigate();
@@ -74,6 +84,12 @@ export function NewDocumentPicker() {
     editorEl?.focus();
   }
 
+  function dismiss() {
+    if (!visible()) return;
+    setVisible(false);
+    props.onDismiss?.();
+  }
+
   function selectType(type: DocumentType) {
     const query = new URLSearchParams(location.search);
     query.set("type", type);
@@ -81,7 +97,7 @@ export function NewDocumentPicker() {
   }
 
   async function selectTemplate(template: DocumentTemplate) {
-    setVisible(false);
+    dismiss();
     focusEditor();
 
     if (!(await insertTemplateContent(template.content))) {
@@ -92,7 +108,7 @@ export function NewDocumentPicker() {
   function handleKeyDown(e: KeyboardEvent) {
     if (!visible()) return;
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      setVisible(false);
+      dismiss();
       focusEditor();
     }
   }
@@ -107,44 +123,49 @@ export function NewDocumentPicker() {
   return (
     <div
       hidden={!visible()}
-      role="dialog"
-      class="overlay-fade pointer-events-none relative z-10 flex justify-center pt-6 pb-8"
+      class="flex min-h-full justify-center px-6 py-10 max-md:px-4 max-md:py-6"
       aria-label={t("Select document type")}
     >
-      <div class="new-document-picker pointer-events-auto w-full max-w-[1120px] opacity-80 transition-opacity duration-150 focus-within:opacity-100 hover:opacity-100">
-        <div class="mb-8 flex flex-col items-center text-center">
-          <p class="mt-2 text-neutral-500 text-size-large">
+      <div class="w-full max-w-[920px]">
+        <div class="mb-8">
+          <h1 class="font-semibold text-ink text-title tracking-[-0.02em]">
+            {t("New document")}
+          </h1>
+          <p class="mt-2 text-ink-muted text-ui">
             {t("Choose a format to get started.")}
           </p>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
           <For each={availableDocumentOptions()}>
-            {(option) => (
-              <button
-                type="button"
-                class="group flex min-w-0 cursor-pointer items-start gap-4 rounded-lg border border-neutral-200 bg-neutral-10 p-5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 max-sm:p-4"
-                onClick={() => selectType(option.type)}
-              >
-                <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-700 transition-colors group-hover:bg-primary-100">
-                  <Icon class="h-6 w-6" name={option.icon} />
-                </span>
-                <span class="min-w-0 pt-1">
-                  <span class="block font-semibold text-[21px] text-neutral-900 leading-7">
-                    {t(option.title)}
+            {(option) => {
+              const primary = option.type === "document";
+              return (
+                <button
+                  type="button"
+                  class={`group flex min-w-0 cursor-pointer items-start gap-4 rounded-card border border-line bg-surface p-5 text-left transition-colors hover:border-line-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 max-sm:p-4 ${primary ? "md:col-span-2" : ""}`}
+                  onClick={() => selectType(option.type)}
+                >
+                  <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text transition-colors group-hover:bg-accent-softer">
+                    <Icon class="h-5 w-5" name={option.icon} />
                   </span>
-                  <span class="mt-1 block text-neutral-500 text-size-medium leading-6">
-                    {t(option.description)}
+                  <span class="min-w-0 pt-0.5">
+                    <span class="block font-semibold text-ink text-ui-lg">
+                      {t(option.title)}
+                    </span>
+                    <span class="mt-1 block text-ink-muted text-ui-sm leading-relaxed">
+                      {t(option.description)}
+                    </span>
                   </span>
-                </span>
-              </button>
-            )}
+                </button>
+              );
+            }}
           </For>
         </div>
 
         <Show when={templates().length > 0}>
-          <div class="mt-8">
-            <h2 class="mb-3 font-semibold text-neutral-900 text-size-medium">
+          <div class="mt-10">
+            <h2 class="mb-3 font-semibold text-ink text-ui-lg">
               {t("Start from a template")}
             </h2>
 
@@ -153,18 +174,18 @@ export function NewDocumentPicker() {
                 {(template) => (
                   <button
                     type="button"
-                    class="flex cursor-pointer items-start gap-3 rounded-lg border border-neutral-200 bg-neutral-10 p-3 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary-200 hover:shadow-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+                    class="flex cursor-pointer items-start gap-3 rounded-control border border-line bg-surface p-3 text-left transition-colors hover:border-line-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
                     onClick={() => void selectTemplate(template)}
                   >
-                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary-50 text-primary-700">
+                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text">
                       <Icon class="h-4 w-4" name="document" />
                     </span>
                     <span class="min-w-0">
-                      <span class="block truncate font-medium text-neutral-900 text-size-medium">
+                      <span class="block truncate font-medium text-ink text-ui">
                         {template.title}
                       </span>
                       <Show when={template.description}>
-                        <span class="mt-0.5 line-clamp-2 block text-neutral-500 text-size-small leading-5">
+                        <span class="mt-0.5 line-clamp-2 block text-ink-subtle text-ui-sm leading-5">
                           {template.description}
                         </span>
                       </Show>

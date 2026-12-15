@@ -22,14 +22,14 @@ interface Props {
 }
 
 const FIELD =
-  "w-full rounded-lg border border-transparent py-3 pr-12 pl-12 text-base leading-normal";
+  "w-full rounded-control border border-transparent py-3 pr-12 pl-12 text-base leading-normal";
 
 const SEGMENT_CLASS: Record<QuerySegment["kind"], string> = {
-  text: "text-neutral-900",
-  key: "rounded-l bg-primary-50 font-medium text-primary-700",
-  separator: "bg-primary-50 text-primary-400",
-  value: "rounded-r bg-primary-50 text-primary-900",
-  unsupported: "text-neutral-400 line-through",
+  text: "text-ink",
+  key: "rounded-l bg-accent-soft font-medium text-accent-text",
+  separator: "bg-accent-soft text-accent-text/70",
+  value: "rounded-r bg-accent-soft text-ink",
+  unsupported: "text-ink-subtle line-through",
 };
 
 const MAX_COMPLETIONS = 6;
@@ -201,13 +201,13 @@ export function SearchQueryInput(props: Props) {
         role="combobox"
         aria-expanded={completions().length > 0}
         aria-autocomplete="list"
-        class={`${FIELD} relative border-neutral-100 bg-transparent text-transparent caret-neutral-900 selection:bg-primary-100 placeholder:text-neutral-400 focus:border-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-100`}
+        class={`${FIELD} relative bg-transparent text-transparent caret-ink selection:bg-accent-soft placeholder:text-ink-subtle focus:outline-none`}
         onKeyDown={onKeyDown}
       />
 
       <Show when={completions().length > 0}>
         {}
-        <div class="absolute top-full left-11 z-20 mt-1 w-64 overflow-hidden rounded-lg border border-neutral-100 bg-background py-1 shadow-large">
+        <div class="absolute top-full left-11 z-20 mt-1 w-64 overflow-hidden rounded-card border border-line bg-surface py-1 shadow-e3">
           <For each={completions()}>
             {(completion, index) => (
               <button
@@ -218,17 +218,17 @@ export function SearchQueryInput(props: Props) {
                   apply(completion);
                 }}
                 onMouseEnter={() => setHighlighted(index())}
-                class="flex w-full items-baseline gap-1 px-3 py-1.5 text-left text-size-small"
+                class="flex w-full items-baseline gap-1 px-3 py-1.5 text-left text-ui-sm"
                 classList={{
-                  "bg-primary-50": highlighted() === index(),
-                  "hover:bg-primary-50": highlighted() !== index(),
+                  "bg-surface-selected": highlighted() === index(),
+                  "hover:bg-surface-hover": highlighted() !== index(),
                 }}
               >
-                <span class="truncate font-medium text-primary-700">
+                <span class="truncate font-medium text-accent-text">
                   {completion.key}:
                 </span>
                 <Show when={completion.value}>
-                  <span class="truncate text-neutral-700">{completion.value}</span>
+                  <span class="truncate text-ink-muted">{completion.value}</span>
                 </Show>
               </button>
             )}

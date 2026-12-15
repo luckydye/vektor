@@ -278,18 +278,18 @@ export function Navigation(props: {
         />
       </div>
 
-      <div class="flex flex-none flex-col gap-0.5 px-2 pt-1">
+      <div class="grid flex-none gap-0.5 px-2 py-2">
         {}
         <button
           type="button"
-          class="button-with-icon mb-xs flex min-h-[36px] max-md:hidden @rail:hidden w-full cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken px-2 text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted @max-rail:mx-auto @max-rail:w-11 @max-rail:min-h-11 @max-rail:justify-center @max-rail:px-0 [&_.svg-icon]:h-4 [&_.svg-icon]:w-4 @max-rail:[&_.svg-icon]:h-6 @max-rail:[&_.svg-icon]:w-6"
+          class="button-with-icon sidebar-row-pad sidebar-rail-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:hidden cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]"
           title={t("Quick Search")}
           onClick={() => Actions.run(PALETTE_ACTION_ID)}
         >
           <Icon name="search" />
         </button>
 
-        <label class="button-with-icon mb-xs flex min-h-[36px] max-md:min-h-11 @max-rail:hidden w-full cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken px-2 text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
+        <label class="button-with-icon sidebar-row-pad sidebar-expanded-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
           <Icon name="search" />
           <input
             ref={searchInput}
@@ -344,7 +344,7 @@ export function Navigation(props: {
         {}
         <nav
           class={cn(
-            "flex flex-col gap-3xs",
+            "sidebar-nav-gap flex flex-col",
             isSearching() && "hidden @max-rail:flex",
           )}
         >
@@ -352,7 +352,7 @@ export function Navigation(props: {
             class="contents"
             classList={{ hidden: documentTree()?.isCategoryPushed === true }}
           >
-            <div class="flex flex-none flex-col gap-0.5 px-2 pt-1">
+            <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2">
               <MenuLink
                 icon="home"
                 text={t("Activity")}
@@ -404,7 +404,7 @@ export function Navigation(props: {
             <PinnedDocuments />
           </div>
 
-          <div class="@max-rail:hidden px-2 pb-s">
+          <div class="sidebar-categories px-2">
             {}
             <Show when={documentTree()?.isEditMode}>
               <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-2">
@@ -432,19 +432,22 @@ export function Navigation(props: {
         </nav>
       </div>
 
-      <div class="relative flex flex-none items-center gap-1 border-line px-2 py-2 max-md:border-t @max-rail:flex-col @max-rail:items-center">
+      <div class="relative flex flex-none items-center gap-1 border-line px-2 py-2 max-md:border-t @max-rail:flex-col @max-rail:items-center @max-rail:gap-0.5">
         <UserProfile />
         <Show when={props.onToggleCollapse}>
           <button
             type="button"
-            class="ml-auto hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink md:inline-flex @max-rail:h-10 @max-rail:w-10 @max-rail:ml-0"
+            class="ml-auto hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink md:inline-flex @max-rail:ml-0"
             title={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
             aria-label={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
             onClick={() => props.onToggleCollapse?.()}
           >
             <Icon
               name="collapse-sidebar"
-              class={cn("h-4 w-4 @max-rail:h-5 @max-rail:w-5", props.collapsed && "rotate-180")}
+              class={cn(
+                "h-[var(--sidebar-toggle-icon-size,1rem)] w-[var(--sidebar-toggle-icon-size,1rem)]",
+                props.collapsed && "rotate-180",
+              )}
             />
           </button>
         </Show>

@@ -55,10 +55,10 @@ export function SpaceSelector(props: Props) {
             class="w-full"
             attr:aria-label={t("Select Space")}
           >
-            <div class="flex items-center gap-3xs rounded-control px-1.5 py-1.5 transition-colors hover:bg-surface-hover group-[[opened]]:bg-surface-selected @max-rail:justify-center @max-rail:p-1">
-              <div class="flex w-full cursor-pointer gap-3xs @max-rail:w-auto">
+            <div class="sidebar-space-selector-pad flex items-center gap-3xs rounded-control py-1.5 transition-colors hover:bg-surface-hover group-[[opened]]:bg-surface-selected">
+              <div class="sidebar-expanded-gap flex w-full cursor-pointer">
                 <div
-                  class="flex aspect-square w-9 flex-none items-center justify-center overflow-hidden rounded-control @max-rail:w-11"
+                  class="flex aspect-square w-10 flex-none items-center justify-center overflow-hidden rounded-control"
                   classList={{ "bg-primary-500": !props.current?.logoSvg }}
                   style={
                     props.current?.logoSvg
@@ -72,7 +72,7 @@ export function SpaceSelector(props: Props) {
                   />
                 </div>
 
-                <div class="relative h-9 flex-1 text-left @max-rail:hidden">
+                <div class="sidebar-expanded-label relative h-9 text-left">
                   <div class="left-0 h-full w-full">
                     <div class="overflow-hidden text-ellipsis whitespace-nowrap font-semibold text-ink text-ui leading-[1.35em]">
                       {props.current?.name || t("Select Space")}

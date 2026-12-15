@@ -49,13 +49,13 @@ function ListSkeleton(props: { rows: number }) {
     <div
       role="status"
       aria-label={t("Loading…")}
-      class="animate-pulse overflow-hidden rounded-lg border border-neutral-100 bg-background"
+      class="animate-pulse overflow-hidden rounded-card border border-line bg-surface"
     >
       <Index each={Array.from({ length: props.rows })}>
         {(_, index) => (
           <div
             class="flex items-center gap-3 py-2.5 pr-3 pl-[2.375rem]"
-            classList={{ "border-neutral-100 border-t": index !== 0 }}
+            classList={{ "border-line border-t": index !== 0 }}
           >
             <div class="h-4 w-4 shrink-0 rounded bg-skeleton" />
             <div class={`h-4 rounded bg-skeleton ${widths[index % widths.length]}`} />
@@ -235,14 +235,14 @@ export function Search(props: Props) {
 
   const otherSpacesSection = () => (
     <Show when={otherSpacesPending() || otherSpaceGroups().length > 0}>
-      <div class="my-5 rounded-xl bg-neutral-50 px-4 py-3.5">
+      <div class="my-5 rounded-card border border-line bg-surface px-4 py-3.5">
         {}
         <div class="mb-4 flex items-center gap-2">
-          <Icon class="h-3 w-3 text-neutral-400" name="folder" />
-          <span class="font-medium text-neutral-500 text-size-extra-small">
+          <Icon class="h-3 w-3 text-ink-subtle" name="folder" />
+          <span class="font-medium text-ink-muted text-ui-xs">
             {t("Results in other Spaces you have access to")}
           </span>
-          <div class="h-px flex-1 bg-neutral-200" />
+          <div class="h-px flex-1 bg-line" />
         </div>
 
         {}
@@ -255,7 +255,7 @@ export function Search(props: Props) {
                     {}
                     <div
                       class="flex h-5 w-5 shrink-0 items-center justify-center overflow-hidden rounded-sm"
-                      classList={{ "bg-primary-500": !group.logoSvg }}
+                      classList={{ "bg-accent": !group.logoSvg }}
                       style={
                         group.logoSvg ? undefined : { "background-color": group.color }
                       }
@@ -267,12 +267,12 @@ export function Search(props: Props) {
                       />
                     </div>
                     <span
-                      class="truncate font-semibold text-primary-600 text-size-small"
+                      class="truncate font-semibold text-accent-text text-ui-sm"
                       style={{ color: brandTextColor(group.color) }}
                     >
                       {group.name}
                     </span>
-                    <span class="rounded-full bg-neutral-200 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small tabular-nums">
+                    <span class="rounded-full bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-muted text-ui-xs tabular-nums">
                       {group.items.length}
                     </span>
                   </div>
@@ -517,7 +517,7 @@ export function Search(props: Props) {
           deselectAll();
         }}
         disabled={isBatchArchiving()}
-        class="flex h-8 items-center gap-2 rounded-md border border-neutral-200 px-3 font-medium text-neutral-700 text-size-small transition-colors hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-50"
+        class="flex h-8 items-center gap-2 rounded-control border border-line bg-surface px-3 font-medium text-ink-muted text-ui-sm transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Show when={isBatchArchiving()}>
           <Icon class="h-3.5 w-3.5 animate-spin" name="spinner" />
@@ -534,16 +534,16 @@ export function Search(props: Props) {
   return (
     <div>
       {}
-      <div class="sticky top-0 z-10 -mx-xs mb-6 border-neutral-50 border-b bg-neutral-10 px-xs pt-xs pb-3 lg:-mx-m lg:px-m">
+      <div class="sticky top-0 z-10 -mx-xs mb-6 border-line border-b bg-surface-elevated/95 px-xs pt-xs pb-3 backdrop-blur-md lg:-mx-m lg:px-m">
         {}
         <Show when={isSearchBusy()}>
-          <div class="absolute bottom-0 left-0 h-0.5 w-full animate-pulse bg-primary-400" />
+          <div class="absolute bottom-0 left-0 h-0.5 w-full animate-pulse bg-accent" />
         </Show>
 
         <div class="mb-3 flex gap-3">
-          <div class="relative flex-1 rounded-lg bg-neutral-10">
+          <div class="relative flex-1 rounded-control border border-line bg-surface-sunken transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
             <Icon
-              class="pointer-events-none absolute top-1/2 left-4 z-10 h-5 w-5 -translate-y-1/2 text-neutral-400"
+              class="pointer-events-none absolute top-1/2 left-4 z-10 h-5 w-5 -translate-y-1/2 text-ink-subtle"
               name="search"
             />
             <SearchQueryInput
@@ -570,7 +570,7 @@ export function Search(props: Props) {
             type="button"
             onClick={handleSearch}
             disabled={isSearchBusy() || !canSearch()}
-            class="flex items-center gap-2 whitespace-nowrap rounded-lg bg-primary-500 px-5 py-3 font-medium text-white transition-colors enabled:hover:bg-primary-600 disabled:cursor-not-allowed disabled:bg-neutral-100 disabled:text-neutral-400"
+            class="flex items-center gap-2 whitespace-nowrap rounded-control bg-accent px-5 py-3 font-medium text-ink-on-accent transition-colors enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
           >
             <Show
               when={!isSearchBusy()}
@@ -591,7 +591,7 @@ export function Search(props: Props) {
       </div>
 
       <Show when={searchError()}>
-        <div class="mb-6 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 text-size-medium">
+        <div class="mb-6 flex items-center gap-3 rounded-control border border-danger-line bg-danger-soft p-4 text-danger-text text-ui">
           <Icon class="h-5 w-5 shrink-0" name="alert-circle" />
           {searchError()?.message ?? t("Search failed")}
         </div>
@@ -603,7 +603,7 @@ export function Search(props: Props) {
           <div
             role="status"
             aria-live="polite"
-            class="mb-6 flex items-center gap-3 rounded-lg border border-neutral-100 bg-neutral-50 p-4 text-neutral-700 text-size-medium"
+            class="mb-6 flex items-center gap-3 rounded-control border border-line bg-surface-sunken p-4 text-ink-muted text-ui"
           >
             <Icon class="h-5 w-5 shrink-0 animate-spin" name="spinner" />
             <span class="tabular-nums">{batchProgressLabel(progress())}</span>
@@ -612,7 +612,7 @@ export function Search(props: Props) {
       </Show>
 
       <Show when={batchError()}>
-        <div class="mb-6 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-800 text-size-medium">
+        <div class="mb-6 flex items-center gap-3 rounded-control border border-warning-line bg-warning-soft p-4 text-warning-text text-ui">
           <Icon class="h-5 w-5 shrink-0" name="alert-circle" />
           {batchError()}
         </div>
@@ -629,12 +629,12 @@ export function Search(props: Props) {
         </Show>
 
         <Show when={hasMoreDocuments()}>
-          <div class="mt-6 flex justify-center border-neutral-100 border-t pt-6">
+          <div class="mt-6 flex justify-center border-line border-t pt-6">
             <button
               type="button"
               onClick={() => fetchNextPage()}
               disabled={isFetchingNextPage()}
-              class="flex items-center gap-2 rounded-lg border border-neutral-100 bg-background px-5 py-2 font-medium text-size-medium transition-colors hover:border-primary-300 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50"
+              class="flex items-center gap-2 rounded-control border border-line bg-surface px-5 py-2 font-medium text-ink-muted text-ui transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Show when={isFetchingNextPage()}>
                 <Icon class="h-4 w-4 animate-spin" name="spinner" />
@@ -650,11 +650,11 @@ export function Search(props: Props) {
 
         <Show when={allDocuments().length === 0 && !isLoadingDocuments()}>
           <div class="py-12 text-center">
-            <Icon class="mx-auto mb-4 h-12 w-12 text-neutral-300" name="document" />
-            <h3 class="mb-2 font-semibold text-neutral-700 text-size-large">
+            <Icon class="mx-auto mb-4 h-12 w-12 text-ink-subtle" name="document" />
+            <h3 class="mb-2 font-semibold text-ink text-ui-lg">
               {t("No documents yet")}
             </h3>
-            <p class="text-neutral-500 text-size-medium">
+            <p class="text-ink-subtle text-ui">
               {t("There are no documents in this space yet")}
             </p>
           </div>
@@ -706,11 +706,11 @@ export function Search(props: Props) {
         }
       >
         <div class="py-12 text-center">
-          <Icon class="mx-auto mb-4 h-12 w-12 text-neutral-300" name="search" />
-          <h3 class="mb-2 font-semibold text-neutral-800 text-size-large">
+          <Icon class="mx-auto mb-4 h-12 w-12 text-ink-subtle" name="search" />
+          <h3 class="mb-2 font-semibold text-ink text-ui-lg">
             {t("No results found")}
           </h3>
-          <p class="mb-8 text-neutral-600">
+          <p class="mb-8 text-ink-muted">
             <Show
               when={parsedQuery().text}
               fallback={<span>{t("No documents match your filters")}</span>}

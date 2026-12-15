@@ -101,6 +101,9 @@ export function DocumentPageView(props: Props) {
   const isDraft = createMemo(() => !props.documentSlug);
   const draftTypeParam = createMemo(() => props.draftType ?? "");
   const showPicker = createMemo(() => isDraft() && !draftTypeParam());
+  const [pickerDismissed, setPickerDismissed] = createSignal(false);
+  const pickerVisible = createMemo(() => showPicker() && !pickerDismissed());
+  const [localDraftTitle, setLocalDraftTitle] = createSignal<string | null>(null);
   const draftCategory = createMemo(() =>
     isDraft() ? props.draftCategory || undefined : undefined,
   );
@@ -275,7 +278,7 @@ export function DocumentPageView(props: Props) {
 
   const title = createMemo(() =>
     isDraft()
-      ? (draftTitle() ?? placeholderDocumentTitle(documentType()))
+      ? (localDraftTitle() ?? draftTitle() ?? placeholderDocumentTitle(documentType()))
       : (doc()?.properties?.title as string) || placeholderDocumentTitle("document"),
   );
 
@@ -441,6 +444,9 @@ export function DocumentPageView(props: Props) {
           documentId={doc()?.id}
           spaceId={currentSpace()?.id as string}
           canEdit={userCanEdit()}
+          onTitleUpdated={(next) => {
+            if (isDraft()) setLocalDraftTitle(next);
+          }}
         />
       </Dynamic>
     </div>
@@ -492,19 +498,33 @@ export function DocumentPageView(props: Props) {
     <div class="flex min-w-0 items-center gap-2">
       <div
         class={cn(
-          "pointer-events-auto flex min-w-0 items-center gap-1 rounded-control border border-line bg-surface",
+          "pointer-events-auto flex min-w-0 items-center gap-1 rounded-control border border-line bg-surface-sunken",
           hasToolbarProperties() && !inlineAddProperty() ? "h-9 px-1 pr-2" : "h-9 px-1",
           !hasToolbarProperties() && "max-md:hidden",
         )}
       >
-        <Show when={!isDraft()}>
+        <Show
+          when={!isDraft()}
+          fallback={
+            <Breadcrumbs
+              category={null}
+              parents={[]}
+              currentTitle={title()}
+              documentType={documentType()}
+              spaceId={currentSpace()?.id}
+              canEdit={false}
+              categorySlot={documentPropertiesBlock("toolbar", "category")}
+              class={hasToolbarProperties() ? undefined : "max-md:hidden"}
+            />
+          }
+        >
           <Breadcrumbs
             category={docCategory()}
             parents={parentBreadcrumbs()}
             currentTitle={title()}
             documentId={doc()?.id}
             documentType={doc()?.type}
-            documentUrl={isDraft() ? undefined : titleDragUrl()}
+            documentUrl={titleDragUrl()}
             spaceId={currentSpace()?.id}
             canEdit={userCanEdit()}
             categorySlot={documentPropertiesBlock("toolbar", "category")}
@@ -513,7 +533,7 @@ export function DocumentPageView(props: Props) {
         </Show>
         {}
         <Show when={inlineAddProperty()}>
-          <div class="mx-0.5 h-4 w-px shrink-0 bg-neutral-200 max-md:hidden" />
+          <div class="mx-0.5 h-4 w-px shrink-0 bg-line-strong max-md:hidden" />
           <div class="shrink-0 max-md:hidden">
             {documentPropertiesBlock("toolbar", "others")}
           </div>
@@ -521,10 +541,10 @@ export function DocumentPageView(props: Props) {
       </div>
       {}
       <Show when={hasToolbarProperties() && hasToolbarPropertyChips()}>
-        <div class="pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-control border border-line bg-surface px-1 max-md:hidden">
+        <div class="pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-control border border-line bg-surface-sunken px-1 max-md:hidden">
           <Show when={documentDetailsVisible()}>
             <div class="min-w-0">{documentPropertiesBlock("toolbar", "others")}</div>
-            <div class="mx-0.5 h-4 w-px shrink-0 bg-neutral-200" />
+            <div class="mx-0.5 h-4 w-px shrink-0 bg-line-strong" />
           </Show>
           {propertiesToggle()}
         </div>
@@ -597,7 +617,7 @@ export function DocumentPageView(props: Props) {
           alignDetailsWithBody(layout) && "pl-6! print:pl-0!",
         )}
       >
-        {documentPropertiesBlock(layout, isDraft() ? undefined : "others")}
+        {documentPropertiesBlock(layout, "others")}
       </inset-view>
     </div>
   );
@@ -691,6 +711,7 @@ export function DocumentPageView(props: Props) {
                   effectiveLayout() !== "full" &&
                     "min-[1920px]:left-[-80px] print:left-0",
                 )}
+                classList={{ hidden: pickerVisible() }}
               >
                 <Show when={doc()?.archived}>
                   <BottomBanner class="archived-banner">
@@ -773,15 +794,10 @@ export function DocumentPageView(props: Props) {
                       <Show
                         when={!isDraft()}
                         fallback={
-                          <>
-                            <DocumentContent
-                              spaceId={currentSpace()?.id as string}
-                              documentType={documentType()}
-                            />
-                            <Show when={showPicker()}>
-                              <NewDocumentPicker />
-                            </Show>
-                          </>
+                          <DocumentContent
+                            spaceId={currentSpace()?.id as string}
+                            documentType={documentType()}
+                          />
                         }
                       >
                         <RevisionView
@@ -819,7 +835,14 @@ export function DocumentPageView(props: Props) {
                   <Show when={effectiveLayout() === "full"}>{documentAside()}</Show>
                 </div>
               </div>
-              <Show when={effectiveLayout() !== "full"}>{documentAside()}</Show>
+              <Show when={pickerVisible()}>
+                <div class="h-full overflow-y-auto">
+                  <NewDocumentPicker onDismiss={() => setPickerDismissed(true)} />
+                </div>
+              </Show>
+              <Show when={effectiveLayout() !== "full" && !pickerVisible()}>
+                {documentAside()}
+              </Show>
             </div>
           </inset-view>
         </div>

@@ -213,9 +213,9 @@ export function PropertyChip(props: Props) {
 
   const chipClass = () => ({
     "text-interactive flex max-w-full items-center gap-4xs py-7xs pl-5xs pr-4xs rounded-md border transition-colors": true,
-    "bg-primary-50 hover:bg-primary-100 border-primary-100": props.variant === "special",
-    "bg-background hover:bg-primary-10 border-primary-200": props.variant === "default",
-    "h-7 border-transparent hover:bg-neutral-100": props.variant === "quiet",
+    "bg-accent-soft hover:bg-accent-softer border-accent-line": props.variant === "special",
+    "bg-surface hover:bg-surface-hover border-line-strong": props.variant === "default",
+    "h-7 border-transparent hover:bg-surface-hover": props.variant === "quiet",
     "min-w-0 flex-1": !!props.sheet,
     "cursor-pointer": !!props.property && !props.readonly,
     "cursor-default": !props.property || !!props.readonly,
@@ -223,17 +223,17 @@ export function PropertyChip(props: Props) {
 
   const textClass = () =>
     props.variant === "quiet"
-      ? "text-neutral-900"
+      ? "text-ink"
       : props.variant === "special"
-        ? "text-primary-700"
-        : "text-primary-600";
+        ? "text-accent-text"
+        : "text-accent-text";
 
   const iconClass = () =>
     props.variant === "quiet"
-      ? "[&_svg]:text-neutral-700"
+      ? "[&_svg]:text-ink-muted"
       : props.variant === "special"
-        ? "[&_svg]:text-primary-700"
-        : "[&_svg]:text-primary-600";
+        ? "[&_svg]:text-accent-text"
+        : "[&_svg]:text-accent-text";
 
   return (
     <div
@@ -275,7 +275,7 @@ export function PropertyChip(props: Props) {
                 <Show
                   when={props.icon}
                   fallback={
-                    <div class="flex h-[18px] w-[18px] items-center justify-center rounded-sm bg-primary-500" />
+                    <div class="flex h-[18px] w-[18px] items-center justify-center rounded-sm bg-surface-active" />
                   }
                 >
                   <Icon
@@ -309,7 +309,7 @@ export function PropertyChip(props: Props) {
               >
                 <For each={valueLabels()}>
                   {(valueLabel) => (
-                    <span class="max-w-[110px] overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-primary-50 px-5xs py-5xs text-primary-600 capitalize leading-none">
+                    <span class="max-w-[110px] overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-surface-sunken px-5xs py-5xs text-ink-muted capitalize leading-none">
                       {valueLabel}
                     </span>
                   )}
@@ -384,7 +384,7 @@ export function PropertyChip(props: Props) {
                   enabled
                   on:exit={handleExit}
                   style={`position-anchor: ${anchorName}`}
-                  class="popover-enter fixed top-[anchor(top)] left-[anchor(left)] z-50 -mt-[5px] -ml-[5px] flex w-max max-w-[min(22rem,calc(100vw-2rem))] flex-col rounded-lg border border-neutral-100 bg-neutral-10 p-5xs shadow-large"
+                  class="popover-enter fixed top-[anchor(top)] left-[anchor(left)] z-50 -mt-[5px] -ml-[5px] flex w-max max-w-[min(22rem,calc(100vw-2rem))] flex-col rounded-lg border border-line bg-surface p-5xs shadow-large"
                 >
                   {}
                   <div class="flex h-7 w-full items-center gap-4xs border border-transparent pr-4xs pl-5xs">
@@ -393,7 +393,7 @@ export function PropertyChip(props: Props) {
                     </Show>
                     <Show when={!props.badge && props.icon}>
                       <Icon
-                        class="h-[18px] w-[18px] text-neutral-950"
+                        class="h-[18px] w-[18px] text-ink"
                         name={props.icon}
                         svg={props.iconSvg}
                       />
@@ -411,7 +411,7 @@ export function PropertyChip(props: Props) {
                     </div>
                     <button
                       type="button"
-                      class="shrink-0 cursor-pointer text-neutral-950 transition-opacity hover:opacity-70"
+                      class="shrink-0 cursor-pointer text-ink transition-opacity hover:opacity-70"
                       aria-label={t("Delete property")}
                       onClick={handleDelete}
                     >
@@ -431,8 +431,8 @@ export function PropertyChip(props: Props) {
                 onBack={handleExit}
               >
                 <Show when={property().type !== "date" && !props.trigger}>
-                  <div class="flex h-10 flex-none items-center gap-4xs rounded-lg border border-neutral-100 bg-neutral-50 px-3">
-                    <Icon name="search" class="h-4 w-4 text-neutral-500" />
+                  <div class="flex h-10 flex-none items-center gap-4xs rounded-lg border border-line bg-surface-sunken px-3">
+                    <Icon name="search" class="h-4 w-4 text-ink-subtle" />
                     {searchField(
                       "min-w-0 flex-1 border-none bg-transparent text-interactive outline-none",
                       t("Search…"),
