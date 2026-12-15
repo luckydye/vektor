@@ -508,6 +508,9 @@ export async function runAgentPrompt(options: {
   let emptyResponseRetries = 0;
   const maxEmptyResponseRetries = 2;
   const activeCanvasEdits = new Set<StreamedCanvasEdit>();
+  const canEditCanvas =
+    vektorToolNames.has("edit_canvas") &&
+    (!mcpConfig.allowedTools || mcpConfig.allowedTools.includes("edit_canvas"));
 
   const turnMessages = () =>
     agentMessages
@@ -531,12 +534,7 @@ export async function runAgentPrompt(options: {
         }
         if (delta.name !== undefined) state.name = delta.name;
         if (delta.argumentsDelta) state.args += delta.argumentsDelta;
-        if (
-          !state.handle &&
-          state.name === "edit_canvas" &&
-          vektorToolNames.has("edit_canvas") &&
-          (!mcpConfig.allowedTools || mcpConfig.allowedTools.includes("edit_canvas"))
-        ) {
+        if (!state.handle && state.name === "edit_canvas" && canEditCanvas) {
           const handle = new StreamedCanvasEdit(mcpConfig, signal);
           state.handle = handle;
           activeCanvasEdits.add(handle);
@@ -605,16 +603,20 @@ export async function runAgentPrompt(options: {
         let result: unknown;
         let isError = false;
         let handled = false;
-        const streamed = toolDeltas.get(toolIndex)?.handle;
+        let streamedFinalized = false;
+        let streamed = toolDeltas.get(toolIndex)?.handle;
         try {
-          if (toolCall.function.name === "edit_canvas" && streamed) {
-            activeCanvasEdits.delete(streamed);
-            const finalized = await streamed.finalize(toolCall.function.arguments);
-            if (finalized) {
-              result = finalized.result;
-              isError = finalized.isError;
-              handled = true;
+          if (toolCall.function.name === "edit_canvas" && canEditCanvas) {
+            if (!streamed) {
+              streamed = new StreamedCanvasEdit(mcpConfig, signal);
+              activeCanvasEdits.add(streamed);
             }
+            const finalized = await streamed.finalize(toolCall.function.arguments);
+            streamedFinalized = true;
+            activeCanvasEdits.delete(streamed);
+            result = finalized.result;
+            isError = finalized.isError;
+            handled = true;
           }
           if (!handled) {
           const args = JSON.parse(toolCall.function.arguments || "{}") as unknown;
@@ -681,7 +683,10 @@ export async function runAgentPrompt(options: {
           isError = true;
           result = error instanceof Error ? error.message : String(error);
         }
-        if (streamed) activeCanvasEdits.delete(streamed);
+        if (streamed) {
+          activeCanvasEdits.delete(streamed);
+          if (!streamedFinalized) streamed.cancel();
+        }
 
         signal?.throwIfAborted();
 

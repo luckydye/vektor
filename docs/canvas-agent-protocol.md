@@ -36,10 +36,15 @@ fast and inspectable.
    remains available for closer views. Set `check: false` to skip the preview
    for intermediate bulk edits.
 
-Providers stream `token` deltas today; the model layer now also forwards
+Providers stream `token` deltas today; the model layer also forwards
 `onToolCallDelta` (`server/src/api/provider/*`) so tool arguments are available
-as they are generated. Providers that do not stream tool arguments fall back to
-the existing atomic `PATCH /documents/:id/canvas` batch route.
+as they are generated. Providers that do not stream tool arguments deliver the
+full arguments at the end of the turn; they are parsed and sent through the
+same line stream. `edit_canvas` has one transport and one result path.
+
+Canvas edits from agent/job-token callers through `edit_document` or
+`write_document` updates are rejected; those tools can still create a new empty
+canvas and edit ordinary documents.
 
 ## Operation vocabulary
 
