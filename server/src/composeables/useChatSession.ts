@@ -563,7 +563,11 @@ export function useChatSession(options: {
   });
 
   async function sendMessage(
-    payload: { markdown?: string; attachments?: UploadedAttachment[] } = {},
+    payload: {
+      markdown?: string;
+      attachments?: UploadedAttachment[];
+      additionalContext?: string;
+    } = {},
   ) {
     const spaceId = currentSpaceId();
     const sessionId = options.sessionId();
@@ -575,6 +579,7 @@ export function useChatSession(options: {
 
     const userDisplayText = message || attachmentsOnlyText(uploadedAttachments.length);
     const additionalContext = [
+      payload.additionalContext?.trim(),
       buildDocumentReferenceContext(message),
       buildAttachmentContext(uploadedAttachments),
     ]
