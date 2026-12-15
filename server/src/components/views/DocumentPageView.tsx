@@ -778,7 +778,11 @@ export function DocumentPageView(props: Props) {
                   <div
                     class={cn(
                       "min-w-0",
-                      !isCanvas() && "pb-2xs max-md:pb-[var(--mobile-dock-space)]",
+                      // Databases keep clear of the dock themselves (DatabaseDocumentView), so
+                      // their views (e.g. an extension's calendar) do not lose a second dock height.
+                      !isCanvas() &&
+                        !isDatabase() &&
+                        "pb-2xs max-md:pb-[var(--mobile-dock-space)]",
                       isFullHeightView() && "flex min-h-0 flex-1 flex-col",
                     )}
                   >

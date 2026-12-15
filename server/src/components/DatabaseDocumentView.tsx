@@ -10,6 +10,7 @@ import { usePersistedState } from "#composeables/usePersistedState.ts";
 import { useToast } from "#composeables/useToast.ts";
 import type { DocumentPropertyValue } from "#documents/properties.ts";
 import { animateTabPanel } from "#utils/animate.ts";
+import { cn } from "#utils/cn.ts";
 
 export interface DatabaseExtensionView {
   extensionId: string;
@@ -308,7 +309,14 @@ export function DatabaseDocumentView(props: Props) {
       <div
         ref={panelRef}
         role="tabpanel"
-        class="flex min-h-0 flex-1 flex-col page-spacing pt-2xs max-md:pb-[var(--mobile-dock-space)]"
+        class={cn(
+          "flex min-h-0 flex-1 flex-col page-spacing pt-2xs",
+          // On a phone an extension view (e.g. the calendar) fills the screen to its edges and
+          // keeps its own controls clear of the dock with --mobile-dock-space.
+          selectedExtensionView()
+            ? "max-md:px-0 max-md:pb-0"
+            : "max-md:pb-[var(--mobile-dock-space)]",
+        )}
       >
         <Show
           when={selectedExtensionView()}
