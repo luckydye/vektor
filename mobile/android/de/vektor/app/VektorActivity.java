@@ -3,21 +3,15 @@ package de.vektor.app;
 import android.Manifest;
 import android.app.NativeActivity;
 import android.app.role.RoleManager;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
-import android.media.AudioAttributes;
-import android.media.AudioDeviceInfo;
-import android.media.AudioFocusRequest;
-import android.media.AudioManager;
-import android.os.Build;
+import android.net.Uri;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -31,7 +25,6 @@ import org.json.JSONObject;
 
 import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -76,13 +69,9 @@ public final class VektorActivity extends NativeActivity {
     /** Assistant intent that arrived before the page was ready to receive it. */
     private String pendingAssistantSource;
     private boolean pageReady;
-    /** Whether audio is routed for an active assistant turn, and whether it reached Bluetooth. */
-    private boolean assistantAudioActive;
-    private AudioManager audioManager;
-    private AudioFocusRequest audioFocusRequest;
-    private TextToSpeech speech;
-    private boolean speechReady;
-    private String pendingSpeech;
+    private VoiceTurn voice;
+    /** A listen request waiting for the microphone permission dialog. */
+    private boolean pendingListen;
 
     private static final LocationProvider.Sink LOCATION_SINK = new LocationProvider.Sink() {
         @Override
@@ -111,7 +100,17 @@ public final class VektorActivity extends NativeActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         instance = this;
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        voice = new VoiceTurn(this, new VoiceTurn.Listener() {
+            @Override
+            public void recognition(String state, String text) {
+                publishRecognition(state, text);
+            }
+
+            @Override
+            public void speaking(boolean speaking) {
+                publishSpeaking(speaking);
+            }
+        });
         String source = assistantSource(getIntent());
         if (source != null) {
             pendingAssistantSource = source;
@@ -128,6 +127,7 @@ public final class VektorActivity extends NativeActivity {
      * `script` runs once each document has loaded.
      */
     public void showPage(String url, String app, String script) {
+        String origin = originOf(url);
         runOnUiThread(() -> {
             pageReady = false;
             LocationProvider.get().stop();
@@ -148,6 +148,12 @@ public final class VektorActivity extends NativeActivity {
                 public String app() {
                     return app;
                 }
+
+                /** The system overlay runs in its own process and reads the bot from here. */
+                @JavascriptInterface
+                public void setAssistantTarget(String json) {
+                    AssistantStore.writeTarget(VektorActivity.this, json);
+                }
             }, "vektorAndroid");
             view.setWebViewClient(new WebViewClient() {
                 @Override
@@ -158,6 +164,11 @@ public final class VektorActivity extends NativeActivity {
 
                 @Override
                 public void onPageFinished(WebView view, String url) {
+                    // The overlay process has no WebView login of its own; sign-in and sign-out
+                    // both end in a page load, so this keeps its copy current.
+                    if (sameOrigin(url, origin)) {
+                        AssistantStore.writeCookie(VektorActivity.this, CookieManager.getInstance().getCookie(origin));
+                    }
                     view.evaluateJavascript(script, ignored -> {
                         pageReady = true;
                         deliverPendingAssistant();
@@ -203,6 +214,16 @@ public final class VektorActivity extends NativeActivity {
             view.loadUrl(url);
             page = view;
         });
+    }
+
+    /** `scheme://host[:port]` of `url`. */
+    static String originOf(String url) {
+        Uri uri = Uri.parse(url);
+        return uri.getScheme() + "://" + uri.getEncodedAuthority();
+    }
+
+    private static boolean sameOrigin(String url, String origin) {
+        return originOf(url).equals(origin);
     }
 
     /** Places the page at `x`, `y` with the given size, in physical pixels. */
@@ -347,144 +368,41 @@ public final class VektorActivity extends NativeActivity {
 
     /** Routes microphone capture and spoken replies to a connected Bluetooth headset when possible. */
     public void setAssistantAudio(boolean active) {
-        runOnUiThread(() -> {
-            if (active == assistantAudioActive) return;
-            if (active) startAssistantAudio();
-            else stopAssistantAudio();
-        });
+        voice.setAudio(active);
     }
 
     /** Speaks `text` through the system TTS engine, replacing anything already being said. */
     public void speak(String text) {
-        runOnUiThread(() -> {
-            if (text == null || text.trim().isEmpty()) {
-                publishSpeaking(false);
-                return;
-            }
-            if (speech == null) {
-                pendingSpeech = text;
-                speech = new TextToSpeech(this, status -> runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    speechReady = status == TextToSpeech.SUCCESS;
-                    if (!speechReady) {
-                        if (speech != null) speech.shutdown();
-                        speech = null;
-                        pendingSpeech = null;
-                        publishSpeaking(false);
-                        return;
-                    }
-                    speech.setAudioAttributes(speechAttributes());
-                    speech.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                        @Override
-                        public void onStart(String utteranceId) {
-                            publishSpeaking(true);
-                        }
-
-                        @Override
-                        public void onDone(String utteranceId) {
-                            publishSpeaking(false);
-                        }
-
-                        @Override
-                        public void onError(String utteranceId) {
-                            publishSpeaking(false);
-                        }
-
-                        @Override
-                        public void onError(String utteranceId, int errorCode) {
-                            publishSpeaking(false);
-                        }
-
-                        @Override
-                        public void onStop(String utteranceId, boolean interrupted) {
-                            publishSpeaking(false);
-                        }
-                    });
-                    int language = speech.setLanguage(Locale.getDefault());
-                    if (language == TextToSpeech.LANG_MISSING_DATA
-                            || language == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        speech.setLanguage(Locale.ENGLISH);
-                    }
-                    String queued = pendingSpeech;
-                    pendingSpeech = null;
-                    if (queued != null) speakNow(queued);
-                }));
-                return;
-            }
-            if (!speechReady) {
-                pendingSpeech = text;
-                return;
-            }
-            speakNow(text);
-        });
+        voice.speak(text);
     }
 
     public void stopSpeaking() {
+        voice.stopSpeaking();
+    }
+
+    /** Recognises one utterance offline; progress and the result arrive as `recognition` events. */
+    public void startListening() {
         runOnUiThread(() -> {
-            pendingSpeech = null;
-            if (speech != null && speechReady) speech.stop();
-            publishSpeaking(false);
+            if (!granted(Manifest.permission.RECORD_AUDIO)) {
+                pendingListen = true;
+                requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST_MICROPHONE);
+                return;
+            }
+            voice.listen();
         });
     }
 
-    private void speakNow(String text) {
-        if (speech == null || !speechReady) return;
-        int result = speech.speak(
-                text, TextToSpeech.QUEUE_FLUSH, null, "vektor-assistant");
-        if (result == TextToSpeech.ERROR) publishSpeaking(false);
+    /** Ends the utterance early; the recognizer still delivers what it heard. */
+    public void stopListening() {
+        runOnUiThread(() -> pendingListen = false);
+        voice.stopListening();
     }
 
-    private static AudioAttributes speechAttributes() {
-        return new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build();
-    }
-
-    private void startAssistantAudio() {
-        if (audioManager == null) return;
-        try {
-            audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                for (AudioDeviceInfo device : audioManager.getAvailableCommunicationDevices()) {
-                    if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-                        audioManager.setCommunicationDevice(device);
-                        break;
-                    }
-                }
-            } else if (audioManager.isBluetoothScoAvailableOffCall()) {
-                // API 30 has no setCommunicationDevice; Bluetooth SCO is the communication route.
-                audioManager.startBluetoothSco();
-                audioManager.setBluetoothScoOn(true);
-            }
-            if (audioFocusRequest == null) {
-                audioFocusRequest = new AudioFocusRequest.Builder(
-                                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                        .setAudioAttributes(speechAttributes())
-                        .build();
-            }
-            audioManager.requestAudioFocus(audioFocusRequest);
-            assistantAudioActive = true;
-        } catch (Exception error) {
-            stopAssistantAudio();
-        }
-    }
-
-    private void stopAssistantAudio() {
-        assistantAudioActive = false;
-        if (audioManager == null) return;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                audioManager.clearCommunicationDevice();
-            } else {
-                audioManager.setBluetoothScoOn(false);
-                audioManager.stopBluetoothSco();
-            }
-            if (audioFocusRequest != null) audioManager.abandonAudioFocusRequest(audioFocusRequest);
-            audioManager.setMode(AudioManager.MODE_NORMAL);
-        } catch (Exception ignored) {
-            // The audio manager is already tearing down with the activity.
-        }
+    private void publishRecognition(String state, String text) {
+        JSONObject event = assistantJson("recognition");
+        put(event, "state", state);
+        if (text != null) put(event, "text", text);
+        dispatchAssistant(event);
     }
 
     private static String assistantSource(Intent intent) {
@@ -630,7 +548,13 @@ public final class VektorActivity extends NativeActivity {
             }
             updateLocation();
         } else if (requestCode == REQUEST_MICROPHONE) {
-            settleMicrophoneRequest(granted(Manifest.permission.RECORD_AUDIO));
+            boolean microphone = granted(Manifest.permission.RECORD_AUDIO);
+            settleMicrophoneRequest(microphone);
+            if (pendingListen) {
+                pendingListen = false;
+                if (microphone) startListening();
+                else publishRecognition("error", "Microphone permission denied.");
+            }
         } else if (requestCode == REQUEST_BACKGROUND_LOCATION) {
             if (!granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
                 locationBackground = false;
@@ -690,14 +614,7 @@ public final class VektorActivity extends NativeActivity {
     @Override
     protected void onDestroy() {
         stopLocation();
-        pendingSpeech = null;
-        if (speech != null) {
-            speech.stop();
-            speech.shutdown();
-            speech = null;
-            speechReady = false;
-        }
-        stopAssistantAudio();
+        voice.destroy();
         instance = null;
         // The panel must not outlive the window it is attached to.
         if (page != null) getWindowManager().removeViewImmediate(page);

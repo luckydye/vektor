@@ -11,6 +11,8 @@ pub mod shell;
 pub mod android;
 #[cfg(target_os = "android")]
 pub use android::Page;
+#[cfg(target_os = "android")]
+pub mod overlay;
 
 #[cfg(not(target_os = "android"))]
 pub mod webview;

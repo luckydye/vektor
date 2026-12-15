@@ -158,6 +158,9 @@ pub const ASSISTANT_SCRIPT: &str = r#"
     window.__vektorAssistantSpeaking = (speaking) => {
       window.dispatchEvent(new CustomEvent("vektor-assistant-speaking", { detail: Boolean(speaking) }));
     };
+    window.__vektorAssistantRecognition = (event) => {
+      window.dispatchEvent(new CustomEvent("vektor-assistant-recognition", { detail: event }));
+    };
     Object.defineProperty(window, "vektorAssistant", {
       value: Object.freeze({
         get status() { return status; },
@@ -172,6 +175,8 @@ pub const ASSISTANT_SCRIPT: &str = r#"
         stopAudio: () => send("assistantAudio", { active: false }),
         speak: (text) => send("assistantSpeak", { text: String(text ?? "") }),
         stopSpeaking: () => send("assistantStopSpeaking"),
+        listen: () => send("assistantListen"),
+        stopListening: () => send("assistantStopListening"),
       }),
     });
     window.dispatchEvent(new CustomEvent("vektor-assistant-ready"));
@@ -190,6 +195,8 @@ pub enum AssistantEvent {
     Invoked { source: String },
     Status { available: bool, held: bool },
     Speaking { speaking: bool },
+    /// `state` is `recording`, `transcribing`, `transcript`, `empty` or `error`.
+    Recognition { state: String, text: Option<String> },
 }
 
 /// The script call that delivers an `AssistantEvent` to the page.
@@ -204,6 +211,10 @@ pub fn assistant_event_script(event: &AssistantEvent) -> String {
         ),
         AssistantEvent::Speaking { speaking } => format!(
             "window.__vektorAssistantSpeaking && window.__vektorAssistantSpeaking({speaking});"
+        ),
+        AssistantEvent::Recognition { state, text } => format!(
+            "window.__vektorAssistantRecognition && window.__vektorAssistantRecognition({});",
+            serde_json::json!({ "state": state, "text": text })
         ),
     }
 }
@@ -265,6 +276,9 @@ pub enum PageMessage {
         text: String,
     },
     AssistantStopSpeaking,
+    /// On-device speech recognition for one turn; results arrive as `AssistantEvent::Recognition`.
+    AssistantListen,
+    AssistantStopListening,
 }
 
 pub fn is_internal(origin: &Origin, url: &str) -> bool {

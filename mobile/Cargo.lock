@@ -6039,6 +6039,7 @@ dependencies = [
  "jni 0.22.4",
  "libc",
  "log",
+ "ndk",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-location",

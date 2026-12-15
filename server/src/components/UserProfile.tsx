@@ -12,6 +12,7 @@ import "@atrium-ui/elements/popover";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { Icon } from "./Icon.tsx";
 import {
+  type PreferenceSectionItem,
   type PreferencesSection,
   preferenceSections,
 } from "./UserPreferencesPanel.tsx";
@@ -33,6 +34,8 @@ export function UserProfile() {
   const [preferencesOpen, setPreferencesOpen] = createSignal(false);
   const [preferencesSection, setPreferencesSection] =
     createSignal<PreferencesSection>("general");
+  // Filled after mount: the sections depend on the native app shell, which the server can't see.
+  const [sections, setSections] = createSignal<PreferenceSectionItem[]>([]);
 
   function dismissPopover(target: EventTarget | null) {
     (target as Element | null)?.dispatchEvent(
@@ -67,6 +70,7 @@ export function UserProfile() {
   }
 
   onMount(() => {
+    setSections(preferenceSections());
     const url = new URL(window.location.href);
     const integration = url.searchParams.get("integration");
     const status = url.searchParams.get("status");
@@ -109,7 +113,7 @@ export function UserProfile() {
           <div class="w-[300px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-panel surface-menu opacity-0 transition-opacity duration-150 ease-out group-[[enabled]]:opacity-100 max-md:w-full max-md:max-w-none max-md:overflow-visible max-md:rounded-none max-md:bg-surface">
             <div class="relative origin-bottom-left scale-95 rounded-panel transition-[scale] duration-150 group-[[enabled]]:scale-100 max-md:w-full">
               <div class="space-y-0.5 p-1.5">
-                <For each={preferenceSections}>
+                <For each={sections()}>
                   {(section) => (
                     <button
                       type="button"
@@ -161,6 +165,7 @@ export function UserProfile() {
 
       <UserPreferencesDialog
         show={preferencesOpen()}
+        sections={sections()}
         section={preferencesSection()}
         onSectionChange={setPreferencesSection}
         onUpdateShow={setPreferencesOpen}

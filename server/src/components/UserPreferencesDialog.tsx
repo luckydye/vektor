@@ -4,13 +4,14 @@ import { cn } from "#utils/cn.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Icon } from "./Icon.tsx";
 import {
+  type PreferenceSectionItem,
   type PreferencesSection,
-  preferenceSections,
   UserPreferencesPanel,
 } from "./UserPreferencesPanel.tsx";
 
 interface Props {
   show: boolean;
+  sections: PreferenceSectionItem[];
   section: PreferencesSection;
   onSectionChange: (section: PreferencesSection) => void;
   onUpdateShow: (show: boolean) => void;
@@ -32,7 +33,7 @@ export function UserPreferencesDialog(props: Props) {
         aria-label={t("Preferences")}
         class="sticky top-0 z-10 flex gap-6 overflow-x-auto overflow-y-hidden border-line border-b bg-surface px-5"
       >
-        <For each={preferenceSections}>
+        <For each={props.sections}>
           {(section) => {
             const active = () => props.section === section.id;
             return (

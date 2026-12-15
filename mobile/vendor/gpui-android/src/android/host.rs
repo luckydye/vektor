@@ -197,6 +197,15 @@ pub enum GpuOutcome {
 
 static GPU_BACKEND_GL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+static TRANSPARENT_WINDOWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open host windows on a pre-multiplied alpha surface, so what the host's `SurfaceView` covers
+/// shows through wherever GPUI draws nothing (an overlay over other apps, say). The host's
+/// `SurfaceView` must be translucent too. Call before the first surface.
+pub fn set_transparent_windows(transparent: bool) {
+    TRANSPARENT_WINDOWS.store(transparent, Ordering::SeqCst);
+}
+
 type GpuOutcomeCallback = Arc<dyn Fn(GpuOutcome) + Send + Sync>;
 static GPU_OUTCOME: Mutex<Option<GpuOutcomeCallback>> = Mutex::new(None);
 
@@ -518,7 +527,7 @@ fn on_surface_created(
     }
 
     // A host we have not seen: it gets a window of its own.
-    let win = match platform.open_window(window, scale, false) {
+    let win = match platform.open_window(window, scale, TRANSPARENT_WINDOWS.load(Ordering::SeqCst)) {
         Ok(win) => win,
         Err(err) => {
             log::error!("gpui-main: open_window failed: {err:#}");

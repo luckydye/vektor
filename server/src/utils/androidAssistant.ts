@@ -38,6 +38,13 @@ export function writeAssistantTarget(target: AndroidAssistantTarget): void {
   try {
     localStorage.setItem(TARGET_KEY, JSON.stringify(target));
   } catch {}
+  mirrorAssistantTarget();
+}
+
+/** Copies the stored target to the Android app, where the system assistant overlay reads it. */
+export function mirrorAssistantTarget(): void {
+  const target = readAssistantTarget();
+  if (target) window.vektorAndroid?.setAssistantTarget(JSON.stringify(target));
 }
 
 /** Opens the target bot and asks its channel to start a voice turn on the next page. */

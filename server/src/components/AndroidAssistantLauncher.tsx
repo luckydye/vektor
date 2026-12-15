@@ -2,6 +2,7 @@ import { onCleanup, onMount } from "solid-js";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import {
+  mirrorAssistantTarget,
   readAssistantTarget,
   requestAssistantStart,
 } from "#utils/androidAssistant.ts";
@@ -32,6 +33,7 @@ export function AndroidAssistantLauncher() {
   }
 
   onMount(() => {
+    mirrorAssistantTarget();
     const ready = () => {
       if (!androidAssistant()) return;
       handleInvocation();

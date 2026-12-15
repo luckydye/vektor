@@ -1,12 +1,15 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { AIChatMessage } from "#api/client.ts";
 import { useOptionalTranslation } from "#composeables/useTranslation.ts";
-import { Dictation } from "#transcribe/dictation.ts";
 import {
   assistantSpeechText,
   consumeAssistantStart,
 } from "#utils/androidAssistant.ts";
-import { androidAssistant, type AndroidAssistant } from "#utils/nativeApp.ts";
+import {
+  androidAssistant,
+  type AndroidAssistant,
+  type AndroidAssistantRecognition,
+} from "#utils/nativeApp.ts";
 import type { ChatSessionHandle } from "./useChatSession.ts";
 
 export type AndroidAssistantPhase =
@@ -37,8 +40,8 @@ function lastAssistantText(messages: readonly AIChatMessage[]): string {
 
 /**
  * One hands-free turn for the configured bot: start listening through the native audio route,
- * transcribe, wait for the agent's reply and speak it back. Invocations arrive from
- * `AndroidAssistantLauncher` through `vektor-assistant-start`.
+ * transcribe on the phone (offline), wait for the agent's reply and speak it back. Invocations
+ * arrive from `AndroidAssistantLauncher` through `vektor-assistant-start`.
  */
 export function useAndroidAssistantSession(options: {
   channelId: () => string | null;
@@ -47,7 +50,8 @@ export function useAndroidAssistantSession(options: {
 }) {
   const t = useOptionalTranslation();
   const [state, setState] = createSignal<AndroidAssistantState>({ phase: "idle" });
-  let dictation: Dictation | null = null;
+  /** The run whose utterance the phone is recognising, if any. */
+  let listeningRun: number | null = null;
   let run = 0;
   let audioActive = false;
   let finishSpeaking: (() => void) | null = null;
@@ -72,9 +76,9 @@ export function useAndroidAssistantSession(options: {
   function cancel() {
     const phase = state().phase;
     run += 1;
-    dictation?.cancel();
-    dictation = null;
     const bridge = androidAssistant();
+    if (bridge && listeningRun !== null) bridge.stopListening();
+    listeningRun = null;
     if (bridge) {
       bridge.stopSpeaking();
       stopAudio(bridge);
@@ -102,8 +106,7 @@ export function useAndroidAssistantSession(options: {
 
   async function fail(runId: number, bridge: AndroidAssistant, message: string) {
     if (run !== runId) return;
-    dictation?.cancel();
-    dictation = null;
+    listeningRun = null;
     setState({ phase: "error", message });
     if (!audioActive) {
       bridge.startAudio();
@@ -121,7 +124,7 @@ export function useAndroidAssistantSession(options: {
     transcript: string,
   ) {
     if (run !== runId) return;
-    dictation = null;
+    listeningRun = null;
     const chat = options.chat();
     const firstNewMessage = chat.messages.length;
     setState({ phase: "thinking", transcript });
@@ -159,25 +162,35 @@ export function useAndroidAssistantSession(options: {
     // Give a Bluetooth SCO route a moment to connect before capture opens the microphone.
     await new Promise((resolve) => setTimeout(resolve, ROUTE_SETTLE_MS));
     if (run !== runId) return;
-    dictation = new Dictation({
-      maxDurationMs: 60_000,
-      silenceTimeoutMs: 1200,
-      initialSilenceTimeoutMs: 8000,
-      onState: (next) => {
-        if (run !== runId) return;
-        if (next === "starting") setState({ phase: "starting" });
-        else if (next === "recording") {
-          setState((previous) => ({ ...previous, phase: "listening" }));
-        } else if (next === "transcribing") {
-          setState((previous) => ({ ...previous, phase: "transcribing" }));
-        }
-      },
-      onTranscript: (text) => void handleTranscript(runId, bridge, text),
-      onError: (message) => void fail(runId, bridge, message),
-      onEmpty: () => void fail(runId, bridge, t("Nothing was recognised.")),
-    });
-    await dictation.start();
-    if (run !== runId) dictation?.cancel();
+    listeningRun = runId;
+    bridge.listen();
+  }
+
+  function handleRecognition(event: Event) {
+    const runId = listeningRun;
+    const bridge = androidAssistant();
+    if (runId === null || run !== runId || !bridge) return;
+    const recognition = (event as CustomEvent<AndroidAssistantRecognition>).detail;
+    switch (recognition.state) {
+      case "recording":
+        setState((previous) => ({ ...previous, phase: "listening" }));
+        return;
+      case "partial":
+        setState({ phase: "listening", transcript: recognition.text });
+        return;
+      case "transcribing":
+        setState((previous) => ({ ...previous, phase: "transcribing" }));
+        return;
+      case "transcript":
+        void handleTranscript(runId, bridge, recognition.text);
+        return;
+      case "empty":
+        void fail(runId, bridge, t("Nothing was recognised."));
+        return;
+      case "error":
+        void fail(runId, bridge, recognition.text);
+        return;
+    }
   }
 
   function maybeStart() {
@@ -210,11 +223,13 @@ export function useAndroidAssistantSession(options: {
     window.addEventListener("vektor-assistant-start", handleStart);
     window.addEventListener("vektor-assistant-ready", handleReady);
     window.addEventListener("vektor-assistant-speaking", handleSpeaking);
+    window.addEventListener("vektor-assistant-recognition", handleRecognition);
     maybeStart();
     onCleanup(() => {
       window.removeEventListener("vektor-assistant-start", handleStart);
       window.removeEventListener("vektor-assistant-ready", handleReady);
       window.removeEventListener("vektor-assistant-speaking", handleSpeaking);
+      window.removeEventListener("vektor-assistant-recognition", handleRecognition);
       cancel();
     });
   });

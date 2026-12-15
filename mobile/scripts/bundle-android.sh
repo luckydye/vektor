@@ -46,7 +46,7 @@ cargo build --lib --target "$TARGET" "$@"
 OUT="target/$TARGET/$PROFILE/bundle"
 WORK="$OUT/work"
 rm -rf "$OUT"
-mkdir -p "$WORK/res/values" "$WORK/res/mipmap-xxxhdpi" "$WORK/apk/lib/$ABI"
+mkdir -p "$WORK/res/values" "$WORK/res/xml" "$WORK/res/mipmap-xxxhdpi" "$WORK/apk/lib/$ABI"
 
 # Native libraries: the app (stripped of its debug info) and the C++ runtime it links.
 "$TOOLCHAIN/bin/llvm-strip" --strip-debug "target/$TARGET/$PROFILE/libvektor_mobile.so" \
@@ -65,6 +65,15 @@ cat > "$WORK/res/values/styles.xml" <<XML
     <item name="android:windowLayoutInDisplayCutoutMode">always</item>
   </style>
 </resources>
+XML
+# The assistant overlay: holding the power button opens AssistantSession over the current app.
+cat > "$WORK/res/xml/interaction_service.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="de.vektor.app.VektorInteractionService\$Sessions"
+    android:recognitionService="de.vektor.app.VektorInteractionService\$Recognition"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />
 XML
 cat > "$WORK/AndroidManifest.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -113,11 +122,8 @@ cat > "$WORK/AndroidManifest.xml" <<XML
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
-      <!-- Android's assistant gesture and Bluetooth headset voice commands (e.g. Cardo). -->
-      <intent-filter>
-        <action android:name="android.intent.action.ASSIST" />
-        <category android:name="android.intent.category.DEFAULT" />
-      </intent-filter>
+      <!-- Bluetooth headset voice commands (e.g. Cardo). The assistant gesture opens the
+           overlay through VektorInteractionService instead. -->
       <intent-filter>
         <action android:name="android.intent.action.VOICE_COMMAND" />
         <category android:name="android.intent.category.DEFAULT" />
@@ -135,6 +141,31 @@ cat > "$WORK/AndroidManifest.xml" <<XML
         android:name="de.vektor.app.LocationService"
         android:exported="false"
         android:foregroundServiceType="location" />
+    <!-- The assistant overlay, in its own process: GPUI runs once per process and the app's
+         own window already has it. -->
+    <service
+        android:name="de.vektor.app.VektorInteractionService"
+        android:process=":assistant"
+        android:permission="android.permission.BIND_VOICE_INTERACTION"
+        android:exported="true">
+      <meta-data android:name="android.voice_interaction" android:resource="@xml/interaction_service" />
+      <intent-filter>
+        <action android:name="android.service.voice.VoiceInteractionService" />
+      </intent-filter>
+    </service>
+    <service
+        android:name="de.vektor.app.VektorInteractionService\$Sessions"
+        android:process=":assistant"
+        android:permission="android.permission.BIND_VOICE_INTERACTION"
+        android:exported="true" />
+    <service
+        android:name="de.vektor.app.VektorInteractionService\$Recognition"
+        android:process=":assistant"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.speech.RecognitionService" />
+      </intent-filter>
+    </service>
   </application>
 </manifest>
 XML

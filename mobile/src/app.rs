@@ -129,6 +129,10 @@ impl MobileApp {
             PageEvent::Message(PageMessage::AssistantStopSpeaking) => {
                 crate::assistant::stop_speaking(cx)
             }
+            PageEvent::Message(PageMessage::AssistantListen) => crate::assistant::listen(cx),
+            PageEvent::Message(PageMessage::AssistantStopListening) => {
+                crate::assistant::stop_listening(cx)
+            }
             PageEvent::Evaluate(script) => self.page.evaluate_quietly(&script),
             PageEvent::Assistant(event) => {
                 self.page.evaluate_quietly(&assistant_event_script(&event))

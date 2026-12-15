@@ -422,6 +422,20 @@ pub fn assistant_stop_speaking(_: &gpui::App) {
     });
 }
 
+pub fn assistant_listen(_: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(activity, jni_str!("startListening"), jni_sig!("()V"), &[])?;
+        Ok(())
+    });
+}
+
+pub fn assistant_stop_listening(_: &gpui::App) {
+    with_activity(|env, activity| {
+        env.call_method(activity, jni_str!("stopListening"), jni_sig!("()V"), &[])?;
+        Ok(())
+    });
+}
+
 /// Binds `VektorActivity`'s native methods: the activity loads this library itself, so Java
 /// cannot find them by name.
 fn register_natives() {

@@ -64,11 +64,16 @@ export type PreferencesSection = (typeof sections)[number]["id"];
 
 const app = desktopApp();
 
-export const preferenceSections = sections.filter((section) => {
-  if (section.id === "desktop") return Boolean(app);
-  if (section.id === "mobile") return Boolean(mobileApp());
-  return true;
-});
+export type PreferenceSectionItem = (typeof sections)[number];
+
+/** Depends on the native app shell, so it differs between server and client: call after mount. */
+export function preferenceSections(): PreferenceSectionItem[] {
+  return sections.filter((section) => {
+    if (section.id === "desktop") return Boolean(desktopApp());
+    if (section.id === "mobile") return Boolean(mobileApp());
+    return true;
+  });
+}
 
 const themeOptions: {
   value: ThemePreference;

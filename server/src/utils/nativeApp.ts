@@ -12,6 +12,14 @@ export interface AndroidAssistantInvocation {
   source: string;
 }
 
+/** Progress of one on-device recognition, from the `vektor-assistant-recognition` event. */
+export type AndroidAssistantRecognition =
+  | { state: "recording" | "transcribing" | "empty" }
+  /** The words so far, while the user is still speaking. */
+  | { state: "partial"; text: string }
+  | { state: "transcript"; text: string }
+  | { state: "error"; text: string };
+
 export interface AndroidAssistant {
   readonly status: AndroidAssistantStatus | null;
   takeInvocation(): AndroidAssistantInvocation | null;
@@ -21,6 +29,9 @@ export interface AndroidAssistant {
   stopAudio(): void;
   speak(text: string): void;
   stopSpeaking(): void;
+  /** Recognises one utterance on the phone, offline; results arrive as recognition events. */
+  listen(): void;
+  stopListening(): void;
 }
 
 export interface NativeMount {
@@ -56,7 +67,11 @@ type NativeAppMessage =
 declare global {
   interface Window {
     vektorApp?: NativeApp;
-    vektorAndroid?: { app(): string };
+    vektorAndroid?: {
+      app(): string;
+      /** Hands the assistant overlay (its own process) the bot, as `AndroidAssistantTarget` JSON. */
+      setAssistantTarget(json: string): void;
+    };
     vektorAssistant?: AndroidAssistant;
     ipc?: { postMessage(message: string): void };
     vektorLocation?: Geolocation & {
