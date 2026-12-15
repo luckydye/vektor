@@ -1,8 +1,9 @@
 name: Build and push Docker image
 
+# Runs as part of the Release workflow for `v*` tags, so a release shows as one run; start it
+# by hand to build an image on its own.
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
   workflow_dispatch:
 
 jobs:

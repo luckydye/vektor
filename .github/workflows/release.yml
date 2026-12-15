@@ -78,6 +78,13 @@ jobs:
           path: vektor-android.apk
           if-no-files-found: error
 
+  # The multi-architecture image on ghcr.io (docker.yml), in this run rather than its own.
+  docker:
+    uses: ./.github/workflows/docker.yml
+    permissions:
+      contents: read
+      packages: write
+
   release:
     needs: [build-linux-x64, build, build-android]
     runs-on: ubuntu-latest
