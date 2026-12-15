@@ -14,8 +14,19 @@ interface SelectorSpace {
   pinned?: boolean;
 }
 
+interface SelectorHost {
+  url: string;
+  /** Host name (and port), e.g. `vektor.example.com`. */
+  label: string;
+  current: boolean;
+}
+
 interface Props {
   spaces?: SelectorSpace[];
+  /** The servers the Android app can switch between; omitted elsewhere. */
+  hosts?: SelectorHost[];
+  onSelectHost?: (url: string) => void;
+  onAddHost?: () => void;
   current?: SelectorSpace | null;
   allSpacesHref?: string;
   canCreateSpaces?: boolean;
@@ -181,6 +192,47 @@ export function SpaceSelector(props: Props) {
                       </button>
                     </Show>
                   </div>
+
+                  <Show when={props.hosts}>
+                    {(hosts) => (
+                      <div class="mt-1 flex flex-col gap-0.5 border-line border-t pt-1">
+                        <div class="px-2 pt-1 pb-0.5 font-medium text-ink-subtle text-ui-sm">
+                          {t("Hosts")}
+                        </div>
+                        <Index each={hosts()}>
+                          {(host) => (
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                dismissPopover(event.target);
+                                if (!host().current) props.onSelectHost?.(host().url);
+                              }}
+                              class="menu-item max-md:min-h-12"
+                              classList={{ "menu-item-selected": host().current }}
+                            >
+                              <Icon name="link" />
+                              <span class="min-w-0 flex-1 truncate font-medium text-ui leading-none max-md:text-ui-lg">
+                                {host().label}
+                              </span>
+                            </button>
+                          )}
+                        </Index>
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            dismissPopover(event.target);
+                            props.onAddHost?.();
+                          }}
+                          class="menu-item max-md:min-h-12"
+                        >
+                          <Icon name="add" />
+                          <span class="font-medium text-ui leading-none max-md:text-ui-lg">
+                            {t("Add host…")}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </Show>
                 </div>
               </div>
             </div>

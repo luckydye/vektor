@@ -43,6 +43,8 @@ pub enum PageEvent {
     Evaluate(String),
     /// Android assistant invocation, role or speech state.
     Assistant(AssistantEvent),
+    /// The user switched the page to another Vektor host (Android).
+    HostChanged(url::Url),
 }
 
 /// Run the app on `application` until it quits.

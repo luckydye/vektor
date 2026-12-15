@@ -23,7 +23,9 @@ API=31
 IDENTIFIER="de.vektor.app"
 TARGET="aarch64-linux-android"
 ABI="arm64-v8a"
-VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+VERSION="${ANDROID_VERSION_NAME:-$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)}"
+# Must grow with every release, or Android refuses the update.
+VERSION_CODE="${ANDROID_VERSION_CODE:-1}"
 [[ -n "$VERSION" ]] || { echo "no version in mobile/Cargo.toml" >&2; exit 1; }
 # Plain HTTP only for a development server.
 CLEARTEXT=false
@@ -46,7 +48,7 @@ cargo build --lib --target "$TARGET" "$@"
 OUT="target/$TARGET/$PROFILE/bundle"
 WORK="$OUT/work"
 rm -rf "$OUT"
-mkdir -p "$WORK/res/values" "$WORK/res/xml" "$WORK/res/mipmap-xxxhdpi" "$WORK/apk/lib/$ABI"
+mkdir -p "$WORK/res/values" "$WORK/res/values-night" "$WORK/res/xml" "$WORK/res/mipmap-xxxhdpi" "$WORK/apk/lib/$ABI"
 
 # Native libraries: the app (stripped of its debug info) and the C++ runtime it links.
 "$TOOLCHAIN/bin/llvm-strip" --strip-debug "target/$TARGET/$PROFILE/libvektor_mobile.so" \
@@ -54,18 +56,23 @@ mkdir -p "$WORK/res/values" "$WORK/res/xml" "$WORK/res/mipmap-xxxhdpi" "$WORK/ap
 cp "$TOOLCHAIN/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$WORK/apk/lib/$ABI/"
 
 cp ../server/public/192x192.png "$WORK/res/mipmap-xxxhdpi/ic_launcher.png"
-# Edge to edge from launch on: GPUI paints behind the transparent system bars.
-cat > "$WORK/res/values/styles.xml" <<XML
+# Edge to edge from launch on: GPUI paints behind the transparent system bars. A light and a
+# night theme: WebView answers `prefers-color-scheme` from the theme's `isLightTheme`.
+app_theme() {
+  cat > "$WORK/res/$1/styles.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <style name="Vektor" parent="@android:style/Theme.Material.Light.NoActionBar">
-    <item name="android:windowBackground">@android:color/white</item>
+  <style name="Vektor" parent="@android:style/$2">
+    <item name="android:windowBackground">$3</item>
     <item name="android:statusBarColor">@android:color/transparent</item>
     <item name="android:navigationBarColor">@android:color/transparent</item>
     <item name="android:windowLayoutInDisplayCutoutMode">always</item>
   </style>
 </resources>
 XML
+}
+app_theme values Theme.Material.Light.NoActionBar @android:color/white
+app_theme values-night Theme.Material.NoActionBar "#202020"
 # The assistant overlay: holding the power button opens AssistantSession over the current app.
 cat > "$WORK/res/xml/interaction_service.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -79,7 +86,7 @@ cat > "$WORK/AndroidManifest.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="$IDENTIFIER"
-    android:versionCode="1"
+    android:versionCode="$VERSION_CODE"
     android:versionName="$VERSION">
   <uses-sdk android:minSdkVersion="$MIN_SDK" android:targetSdkVersion="$PLATFORM_SDK" />
   <uses-permission android:name="android.permission.INTERNET" />
@@ -181,9 +188,25 @@ mkdir -p "$WORK/classes"
   $(find "$WORK/classes" -name '*.class')
 (cd "$WORK/apk" && zip -qr ../unsigned.apk lib classes.dex)
 "$BUILD_TOOLS/zipalign" -f -p 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
-# Signed with the SDK's debug key (created by Android Studio / the SDK tools).
-"$BUILD_TOOLS/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
-  --ks-key-alias androiddebugkey --key-pass pass:android --v4-signing-enabled false \
-  --out "$OUT/Vektor.apk" "$WORK/aligned.apk"
+# Releases are signed with the release key (ANDROID_KEYSTORE & co., see release.yml): Android
+# only updates an app signed with the same key. Local builds use the SDK's debug key (created by
+# Android Studio / the SDK tools).
+if [[ -n "${ANDROID_KEYSTORE:-}" ]]; then
+  KS="$ANDROID_KEYSTORE"
+  : "${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE needs ANDROID_KEYSTORE_PASSWORD}"
+  : "${ANDROID_KEY_ALIAS:?ANDROID_KEYSTORE needs ANDROID_KEY_ALIAS}"
+  KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+  KEY_ALIAS="$ANDROID_KEY_ALIAS"
+  KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+else
+  KS="$HOME/.android/debug.keystore"
+  KS_PASS=android
+  KEY_ALIAS=androiddebugkey
+  KEY_PASS=android
+fi
+# Passwords through the environment, so they stay out of the process list.
+KS_PASS="$KS_PASS" KEY_PASS="$KEY_PASS" "$BUILD_TOOLS/apksigner" sign --ks "$KS" \
+  --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS \
+  --v4-signing-enabled false --out "$OUT/Vektor.apk" "$WORK/aligned.apk"
 rm -rf "$WORK"
 echo "$OUT/Vektor.apk"

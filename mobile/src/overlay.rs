@@ -17,7 +17,7 @@ use gpui_android::android::host::{self, HostId};
 use gpui_android::android::jni as platform;
 use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JClass, JFloatArray, JIntArray, JObject, JString};
-use jni::sys::{jfloat, jint, jlong, jstring};
+use jni::sys::{jfloat, jint, jlong};
 use jni::EnvUnowned;
 use serde::Deserialize;
 
@@ -543,13 +543,3 @@ pub extern "system" fn Java_de_vektor_app_AssistantSession_nativeTouch<'local>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_de_vektor_app_AssistantSession_nativeBaseUrl<'local>(
-    mut env: EnvUnowned<'local>,
-    _: JClass<'local>,
-) -> jstring {
-    env.with_env(|env| -> jni::errors::Result<jstring> {
-        Ok(env.new_string(crate::URL.trim_end_matches('/'))?.into_raw())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}

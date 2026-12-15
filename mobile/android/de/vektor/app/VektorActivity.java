@@ -1,6 +1,7 @@
 package de.vektor.app;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.app.role.RoleManager;
 import android.content.Intent;
@@ -8,6 +9,8 @@ import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.net.Uri;
 import android.os.Bundle;
+import android.security.NetworkSecurityPolicy;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -15,10 +18,14 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -47,6 +54,9 @@ public final class VektorActivity extends NativeActivity {
     /** Assistant state changes for the page, as JSON: invocation, role status, speaking. */
     static native void assistant(String json);
 
+    /** The page is about to show another Vektor host (an origin); links to it stay in the app. */
+    static native void hostChanged(String origin);
+
     private static final int REQUEST_LOCATION = 1001;
     private static final int REQUEST_BACKGROUND_LOCATION = 1002;
     private static final int REQUEST_MICROPHONE = 1003;
@@ -70,6 +80,12 @@ public final class VektorActivity extends NativeActivity {
     private String pendingAssistantSource;
     private boolean pageReady;
     private VoiceTurn voice;
+    /** The host the app was built against; the first entry of the host list. */
+    private String builtInHost;
+    /** The host the page shows, an origin. */
+    private String host;
+    /** The host picker on screen, so a second load failure does not stack another one. */
+    private AlertDialog hostPicker;
     /** A listen request waiting for the microphone permission dialog. */
     private boolean pendingListen;
 
@@ -127,8 +143,10 @@ public final class VektorActivity extends NativeActivity {
      * `script` runs once each document has loaded.
      */
     public void showPage(String url, String app, String script) {
-        String origin = originOf(url);
         runOnUiThread(() -> {
+            builtInHost = originOf(url);
+            host = HostStore.read(this, builtInHost).current;
+            if (!host.equals(builtInHost)) hostChanged(host);
             pageReady = false;
             LocationProvider.get().stop();
             locationWatches.clear();
@@ -152,7 +170,27 @@ public final class VektorActivity extends NativeActivity {
                 /** The system overlay runs in its own process and reads the bot from here. */
                 @JavascriptInterface
                 public void setAssistantTarget(String json) {
-                    AssistantStore.writeTarget(VektorActivity.this, json);
+                    runOnUiThread(() -> AssistantStore.writeTarget(VektorActivity.this, json, host));
+                }
+
+                @JavascriptInterface
+                public String hosts() {
+                    return HostStore.read(VektorActivity.this, builtInHost).toJson();
+                }
+
+                /** Every frame reaches this bridge, so only hosts the user added are accepted. */
+                @JavascriptInterface
+                public void switchHost(String origin) {
+                    // Thrown here, the refusal reaches the calling script instead of crashing the app.
+                    if (!HostStore.read(VektorActivity.this, builtInHost).hosts.contains(origin)) {
+                        throw new IllegalArgumentException("not a known host: " + origin);
+                    }
+                    runOnUiThread(() -> showHost(origin));
+                }
+
+                @JavascriptInterface
+                public void openHostPicker() {
+                    runOnUiThread(() -> showHostPicker(null));
                 }
             }, "vektorAndroid");
             view.setWebViewClient(new WebViewClient() {
@@ -166,13 +204,20 @@ public final class VektorActivity extends NativeActivity {
                 public void onPageFinished(WebView view, String url) {
                     // The overlay process has no WebView login of its own; sign-in and sign-out
                     // both end in a page load, so this keeps its copy current.
-                    if (sameOrigin(url, origin)) {
-                        AssistantStore.writeCookie(VektorActivity.this, CookieManager.getInstance().getCookie(origin));
+                    if (sameOrigin(url, host)) {
+                        AssistantStore.writeCookie(VektorActivity.this, host, CookieManager.getInstance().getCookie(host));
                     }
                     view.evaluateJavascript(script, ignored -> {
                         pageReady = true;
                         deliverPendingAssistant();
                     });
+                }
+
+                // A host that is down or mistyped never loads the UI with its space selector, so
+                // the app offers its own way out.
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request.isForMainFrame()) showHostPicker(error.getDescription().toString());
                 }
             });
             // Dictation asks for the microphone through the WebView; the page never sees the
@@ -211,9 +256,100 @@ public final class VektorActivity extends NativeActivity {
             // Moves the panel up so the focused field stays above the keyboard.
             params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
             getWindowManager().addView(view, params);
-            view.loadUrl(url);
+            view.loadUrl(host.equals(builtInHost) ? url : host);
             page = view;
         });
+    }
+
+    /** Shows `origin`, a known host or one just added in the picker, and remembers it. */
+    private void showHost(String origin) {
+        HostStore.read(this, builtInHost).select(this, origin);
+        host = origin;
+        hostChanged(origin);
+        pageReady = false;
+        page.loadUrl(origin);
+    }
+
+    /**
+     * The app's own host picker: switch to a known host, add one, or (after `problem`, a failed
+     * load) retry. Native, so it works when no host is reachable at all.
+     */
+    private void showHostPicker(String problem) {
+        if (hostPicker != null && hostPicker.isShowing()) return;
+        HostStore store = HostStore.read(this, builtInHost);
+        String[] labels = new String[store.hosts.size()];
+        for (int index = 0; index < labels.length; index++) {
+            String known = store.hosts.get(index);
+            labels[index] = (known.equals(store.current) ? "✓  " : "") + Uri.parse(known).getEncodedAuthority();
+        }
+        hostPicker = new AlertDialog.Builder(this)
+                .setTitle(problem == null
+                        ? "Vektor hosts"
+                        : "Can't reach " + Uri.parse(store.current).getEncodedAuthority())
+                .setItems(labels, (dialog, which) -> {
+                    String chosen = store.hosts.get(which);
+                    if (chosen.equals(host)) page.reload();
+                    else showHost(chosen);
+                })
+                .setPositiveButton("Add host", (dialog, which) -> showAddHost())
+                .setNegativeButton(problem == null ? "Cancel" : "Retry", (dialog, which) -> {
+                    if (problem != null) page.reload();
+                })
+                .show();
+        // Long press removes a host, except the one shown and the one the app was built against.
+        hostPicker.getListView().setOnItemLongClickListener((list, view, which, id) -> {
+            String chosen = store.hosts.get(which);
+            if (chosen.equals(host) || chosen.equals(builtInHost)) return false;
+            new AlertDialog.Builder(this)
+                    .setTitle("Remove " + Uri.parse(chosen).getEncodedAuthority() + "?")
+                    .setPositiveButton("Remove", (dialog, button) -> {
+                        HostStore.read(this, builtInHost).remove(this, chosen);
+                        hostPicker.dismiss();
+                        showHostPicker(problem);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return true;
+        });
+    }
+
+    /** Asks for a new host's address; `https://` is assumed when none is typed. */
+    private void showAddHost() {
+        EditText input = new EditText(this);
+        input.setHint("vektor.example.com");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setSingleLine(true);
+        FrameLayout frame = new FrameLayout(this);
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        frame.setPadding(padding, padding / 2, padding, 0);
+        frame.addView(input);
+        new AlertDialog.Builder(this)
+                .setTitle("Add host")
+                .setView(frame)
+                .setPositiveButton("Add", (dialog, which) -> {
+                    String problem = addHost(input.getText().toString().trim());
+                    if (problem != null) {
+                        Toast.makeText(this, problem, Toast.LENGTH_LONG).show();
+                        showAddHost();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        input.requestFocus();
+    }
+
+    /** Switches to the host `address` names, or says why it cannot. */
+    private String addHost(String address) {
+        if (address.isEmpty()) return "Enter the host's address.";
+        Uri uri = Uri.parse(address.contains("://") ? address : "https://" + address);
+        String scheme = uri.getScheme();
+        if (!"https".equals(scheme) && !"http".equals(scheme)) return "Use an http(s) address.";
+        if (uri.getHost() == null || uri.getHost().isEmpty()) return "That is not a host address.";
+        if ("http".equals(scheme) && !NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted()) {
+            return "Only https hosts are supported.";
+        }
+        showHost(scheme + "://" + uri.getEncodedAuthority());
+        return null;
     }
 
     /** `scheme://host[:port]` of `url`. */

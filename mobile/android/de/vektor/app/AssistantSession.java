@@ -50,9 +50,6 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
     /** The turn's state for the sheet, as JSON (see `overlay.rs`). */
     static native void nativeState(long id, String json);
 
-    /** The server the app was built against. */
-    static native String nativeBaseUrl();
-
     /** A `MotionEvent`, pointer by pointer, in surface pixels. */
     static native void nativeTouch(int action, int actionIndex, int[] ids, float[] xs, float[] ys);
 
@@ -242,7 +239,7 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
         update("thinking");
         cancelPrompt();
         client = new AssistantClient();
-        client.prompt(nativeBaseUrl(), AssistantStore.readCookie(getContext()), target, text,
+        client.prompt(target.host, AssistantStore.readCookie(getContext(), target.host), target, text,
                 new AssistantClient.Callback() {
                     @Override
                     public void reply(String sofar) {

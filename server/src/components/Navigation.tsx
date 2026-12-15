@@ -31,6 +31,12 @@ import { extensions } from "#extensions/manager.ts";
 import { Actions } from "#utils/actions.ts";
 import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
 import { spacePath } from "#utils/utils.ts";
+import {
+  type MobileHosts,
+  mobileHosts,
+  openMobileHostPicker,
+  switchMobileHost,
+} from "#utils/nativeApp.ts";
 import { BotChannelList } from "./BotChannelList.tsx";
 import { BotEditorDialog } from "./BotEditorDialog.tsx";
 import { Button } from "./Button.tsx";
@@ -208,7 +214,19 @@ export function Navigation(props: {
     setExtensionMenuLinks(extensions.getMenuLinks());
   }
 
+  // The Android app's servers. Only the client can see the app, so they arrive after mount.
+  const [hosts, setHosts] = createSignal<MobileHosts>();
+  const selectorHosts = () => {
+    const known = hosts();
+    return known?.hosts.map((url) => ({
+      url,
+      label: new URL(url).host,
+      current: url === known.current,
+    }));
+  };
+
   onMount(() => {
+    setHosts(mobileHosts());
     updateExtensionMenuLinks();
     window.addEventListener("extensions:loaded", updateExtensionMenuLinks);
     onCleanup(() =>
@@ -275,6 +293,9 @@ export function Navigation(props: {
           }}
           onCreate={() => setShowCreateDialog(true)}
           onLeave={() => void handleLeaveSpace()}
+          hosts={selectorHosts()}
+          onSelectHost={switchMobileHost}
+          onAddHost={openMobileHostPicker}
         />
       </div>
 

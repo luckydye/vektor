@@ -71,6 +71,12 @@ declare global {
       app(): string;
       /** Hands the assistant overlay (its own process) the bot, as `AndroidAssistantTarget` JSON. */
       setAssistantTarget(json: string): void;
+      /** The Vektor hosts the app knows, as `MobileHosts` JSON. */
+      hosts(): string;
+      /** Loads one of the known hosts; unknown URLs are refused. */
+      switchHost(url: string): void;
+      /** The app's own host picker, where new hosts are added. */
+      openHostPicker(): void;
     };
     vektorAssistant?: AndroidAssistant;
     ipc?: { postMessage(message: string): void };
@@ -95,6 +101,28 @@ export function desktopApp(): NativeApp | undefined {
 export function mobileApp(): NativeApp | undefined {
   const app = nativeApp();
   return app && (app.platform === "ios" || app.platform === "android") ? app : undefined;
+}
+
+/** The Vektor servers the Android app can switch between, by origin. */
+export interface MobileHosts {
+  hosts: string[];
+  current: string;
+}
+
+/** The Android app's hosts, or undefined outside the app. Client only: call after mount. */
+export function mobileHosts(): MobileHosts | undefined {
+  if (typeof window === "undefined" || !window.vektorAndroid) return undefined;
+  return JSON.parse(window.vektorAndroid.hosts()) as MobileHosts;
+}
+
+export function switchMobileHost(url: string): void {
+  if (!window.vektorAndroid) throw new Error("not running in the Android app");
+  window.vektorAndroid.switchHost(url);
+}
+
+export function openMobileHostPicker(): void {
+  if (!window.vektorAndroid) throw new Error("not running in the Android app");
+  window.vektorAndroid.openHostPicker();
 }
 
 export function androidAssistant(): AndroidAssistant | undefined {

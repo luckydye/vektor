@@ -144,6 +144,11 @@ impl MobileApp {
                 self.page.evaluate("history.back()");
             }
             PageEvent::Opened(link) => self.complete_sign_in(&link),
+            // Browser sign-ins go to the host shown now; one in progress belonged to the old one.
+            PageEvent::HostChanged(url) => {
+                self.url = url;
+                self.sign_in = None;
+            }
         }
     }
 

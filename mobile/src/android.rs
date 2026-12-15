@@ -3,7 +3,7 @@
 //! destroyed. The WebView lives in `VektorActivity.java`; the app drives it from here and hears
 //! back through the activity's native methods.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::shell::{
@@ -25,7 +25,8 @@ use crate::PageEvent;
 static STARTED: AtomicBool = AtomicBool::new(false);
 /// Where the activity's native methods deliver; set when the page is shown.
 static EVENTS: OnceLock<UnboundedSender<PageEvent>> = OnceLock::new();
-static ORIGIN: OnceLock<Origin> = OnceLock::new();
+/// The host the page shows; it changes when the user switches hosts (`hostChanged`).
+static ORIGIN: Mutex<Option<Origin>> = Mutex::new(None);
 
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
@@ -137,10 +138,7 @@ pub struct Page;
 impl Page {
     pub fn new(url: &Url, events: UnboundedSender<PageEvent>, _: &Window) -> Self {
         assert!(EVENTS.set(events).is_ok(), "the page was already shown");
-        assert!(
-            ORIGIN.set(url.origin()).is_ok(),
-            "the page was already shown"
-        );
+        *ORIGIN.lock().expect("poisoned") = Some(url.origin());
         register_natives();
         // The WebView cannot run a script before the page's own; this one only follows the page,
         // so it runs once each document has loaded.
@@ -249,11 +247,29 @@ extern "system" fn leaves<'local>(
 ) -> bool {
     env.with_env(|env| -> jni::errors::Result<bool> {
         let url = url.try_to_string(env)?;
-        if is_internal(ORIGIN.get().expect("the page is shown"), &url) {
+        let origin = ORIGIN.lock().expect("poisoned").clone().expect("the page is shown");
+        if is_internal(&origin, &url) {
             return Ok(false);
         }
         send(PageEvent::OpenExternal(url));
         Ok(true)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// `VektorActivity.hostChanged(String origin)`, called on Android's UI thread before the page
+/// loads another host.
+extern "system" fn host_changed<'local>(
+    mut env: EnvUnowned<'local>,
+    _: JClass<'local>,
+    origin: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let origin = origin.try_to_string(env)?;
+        let url = Url::parse(&origin).unwrap_or_else(|error| panic!("bad host {origin}: {error}"));
+        *ORIGIN.lock().expect("poisoned") = Some(url.origin());
+        send(PageEvent::HostChanged(url));
+        Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -465,6 +481,11 @@ fn register_natives() {
                     jni_str!("assistant"),
                     returns_nothing.sig(),
                     assistant as *mut std::ffi::c_void,
+                ),
+                jni::NativeMethod::from_raw_parts(
+                    jni_str!("hostChanged"),
+                    returns_nothing.sig(),
+                    host_changed as *mut std::ffi::c_void,
                 ),
             ]
         };
