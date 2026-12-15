@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { AIChatMessage } from "#api/client.ts";
 import { useOptionalTranslation } from "#composeables/useTranslation.ts";
 import {
+  ANDROID_VOICE_ASSISTANT_CONTEXT,
   assistantSpeechText,
   consumeAssistantStart,
 } from "#utils/androidAssistant.ts";
@@ -128,7 +129,10 @@ export function useAndroidAssistantSession(options: {
     const chat = options.chat();
     const firstNewMessage = chat.messages.length;
     setState({ phase: "thinking", transcript });
-    await chat.sendMessage({ markdown: transcript });
+    await chat.sendMessage({
+      markdown: transcript,
+      additionalContext: ANDROID_VOICE_ASSISTANT_CONTEXT,
+    });
     if (run !== runId) return;
     const answer = assistantSpeechText(
       lastAssistantText(chat.messages.slice(firstNewMessage)),

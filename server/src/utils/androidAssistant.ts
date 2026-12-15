@@ -10,6 +10,10 @@ export interface AndroidAssistantTarget {
 const TARGET_KEY = "vektor:androidAssistant:target";
 const START_KEY = "vektor:androidAssistant:start";
 
+/** Extra instruction for voice turns: shown in a small card and read aloud. */
+export const ANDROID_VOICE_ASSISTANT_CONTEXT =
+  "Voice assistant turn: the reply appears in a small card and is read aloud. Answer only what was asked, in as few words as possible, with no extra details, explanations, or tangents (no TMI).";
+
 function isTarget(value: unknown): value is AndroidAssistantTarget {
   if (!value || typeof value !== "object") return false;
   const target = value as Record<string, unknown>;

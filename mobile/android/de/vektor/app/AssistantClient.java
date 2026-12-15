@@ -24,6 +24,12 @@ import java.util.UUID;
  * streams in through {@link Callback}, on the main thread.
  */
 final class AssistantClient {
+    /** Voice turns are shown in the overlay and read aloud, so keep replies short and direct. */
+    private static final String VOICE_CONTEXT =
+            "Voice assistant turn: the reply appears in a small card and is read aloud. "
+                    + "Answer only what was asked, in as few words as possible, with no extra "
+                    + "details, explanations, or tangents (no TMI).";
+
     interface Callback {
         /** The reply so far. */
         void reply(String text);
@@ -113,6 +119,7 @@ final class AssistantClient {
                 .put("prompt", new JSONArray().put(new JSONObject().put("type", "text").put("text", text)))
                 .put("imageAttachments", new JSONArray())
                 .put("attachments", new JSONArray())
+                .put("additionalContext", VOICE_CONTEXT)
                 .put("timeZone", TimeZone.getDefault().getID());
         return new JSONObject()
                 .put("jsonrpc", "2.0")

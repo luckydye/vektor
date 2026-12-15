@@ -53,6 +53,9 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
     /** A `MotionEvent`, pointer by pointer, in surface pixels. */
     static native void nativeTouch(int action, int actionIndex, int[] ids, float[] xs, float[] ys);
 
+    /** The navigation bar height in logical pixels; the sheet keeps its controls above it. */
+    static native void nativeBottomInset(long id, float bottom);
+
     private static long nextId = 1;
 
     private final long id = nextId++;
@@ -146,13 +149,12 @@ final class AssistantSession extends android.service.voice.VoiceInteractionSessi
         window.setNavigationBarContrastEnforced(false);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        // The surface stops above the navigation bar, so the pill keeps clear of the gesture
-        // handle (GPUI cannot read this window's insets itself). Taps below it close the overlay.
+        // The surface covers the navigation bar too, so shadows/backdrops behind the pill are
+        // not cut off there; GPUI gets the inset and keeps its controls above the gesture handle.
         root.setOnClickListener(view -> hide());
         root.setOnApplyWindowInsetsListener((view, insets) -> {
-            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) sheet.getLayoutParams();
-            params.bottomMargin = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
-            sheet.setLayoutParams(params);
+            int bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+            nativeBottomInset(id, bottom / density);
             return insets;
         });
         root.addView(sheet);
