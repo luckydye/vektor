@@ -58,17 +58,19 @@ export function Sidebar(props: Props) {
 
   const expandedOpacity = () => railProgress();
 
-  const railRowWidth = () => {
-    const low = minWidth();
-    const high = defaultWidth();
-    const collapsed = 36;
-    if (high <= low) return collapsed;
-    const width = displayWidth();
-    const morphHigh = Math.min(high, low + 96);
-    if (width >= morphHigh) return Math.max(collapsed, width - 32);
-    const expandedAtMorphHigh = Math.max(collapsed, morphHigh - 32);
-    const t = (Math.max(low, width) - low) / (morphHigh - low);
-    return collapsed + (expandedAtMorphHigh - collapsed) * t;
+  const rowWidth = () => Math.max(0, displayWidth() - 34);
+
+  const iconSize = () => 20 + (16 - 20) * railProgress();
+  const botAvatarSize = () => 28 + (16.2 - 28) * railProgress();
+
+  const collapsedRowWidth = () => Math.max(0, minWidth() - 34);
+  const rowPad = () => {
+    const collapsedPad = Math.max(0, (collapsedRowWidth() - 20) / 2);
+    return 8 + (1 - railProgress()) * Math.max(0, collapsedPad - 8);
+  };
+  const botRowPad = () => {
+    const collapsedPad = Math.max(0, (collapsedRowWidth() - 28) / 2);
+    return 8 + (1 - railProgress()) * Math.max(0, collapsedPad - 8);
   };
 
   const drawer = useSwipeDrawer({
@@ -207,10 +209,12 @@ export function Sidebar(props: Props) {
         ref={sidebarRef}
         style={{
           "--sidebar-rendered-width": `${displayWidth()}px`,
-          "--sidebar-row-width": `${railRowWidth()}px`,
+          "--sidebar-row-width": `${rowWidth()}px`,
           "--sidebar-row-height": "36px",
-          "--sidebar-icon-size": `${20 + (16 - 20) * railProgress()}px`,
-          "--sidebar-bot-avatar-size": `${28 + (16.2 - 28) * railProgress()}px`,
+          "--sidebar-row-pad": `${rowPad()}px`,
+          "--sidebar-bot-row-pad": `${botRowPad()}px`,
+          "--sidebar-icon-size": `${iconSize()}px`,
+          "--sidebar-bot-avatar-size": `${botAvatarSize()}px`,
           "--sidebar-bot-emoji-size": `${16 + (12 - 16) * railProgress()}px`,
           "--sidebar-toggle-icon-size": `${18 + (16 - 18) * railProgress()}px`,
           "--sidebar-expanded-opacity": `${expandedOpacity()}`,

@@ -29,21 +29,10 @@
 }
 
 @utility sidebar-row-pad {
-  padding-inline: min(
-    0.5rem,
-    max(0px, calc((var(--sidebar-row-width, 100%) - var(--sidebar-icon-size, 1rem)) / 2))
-  );
+  padding-inline: var(--sidebar-row-pad, 0.5rem);
 }
 @utility sidebar-bot-row-pad {
-  padding-inline: min(
-    0.5rem,
-    max(
-      0px,
-      calc(
-        (var(--sidebar-row-width, 100%) - var(--sidebar-bot-avatar-size, 1.35em)) / 2
-      )
-    )
-  );
+  padding-inline: var(--sidebar-bot-row-pad, 0.5rem);
 }
 @utility sidebar-label-fade {
   opacity: var(--sidebar-expanded-opacity, 1);
