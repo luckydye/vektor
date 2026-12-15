@@ -25,6 +25,8 @@ interface Props {
 
 const RESIZE_DRAG_THRESHOLD = 4;
 const SNAP_THRESHOLD = 15;
+const COMPACT_SWITCH_WIDTH = 150;
+const LAYOUT_FADE_MS = 75;
 
 export function Sidebar(props: Props) {
   const t = useTranslation();
@@ -40,38 +42,72 @@ export function Sidebar(props: Props) {
   const [displayWidth, setDisplayWidth] = createSignal(initialSidebarWidth);
   const [isResizing, setIsResizing] = createSignal(false);
   const [isMobileOpen, setIsMobileOpen] = createSignal(false);
+  const [compactLayout, setCompactLayout] = createSignal(
+    initialSidebarWidth <= COMPACT_SWITCH_WIDTH,
+  );
+  const [contentOpacity, setContentOpacity] = createSignal(1);
 
+  let layoutTimer: number | undefined;
+  let pendingCompact: boolean | null = null;
   let hasDragged = false;
   let resizeStartX = 0;
   let resizeStartY = 0;
   let resizeStartWidth = 0;
 
   const isMobileViewport = () => window.matchMedia(MOBILE_QUERY).matches;
+  const shouldUseCompactLayout = (width: number) => width <= COMPACT_SWITCH_WIDTH;
 
-  const railProgress = () => {
-    const low = minWidth();
-    const morphHigh = Math.min(defaultWidth(), low + 96);
-    if (morphHigh <= low) return 1;
-    const width = Math.max(low, Math.min(morphHigh, displayWidth()));
-    return (width - low) / (morphHigh - low);
-  };
+  function syncCompactLayout(width: number, animate = true) {
+    const current = compactLayout();
+    const next = shouldUseCompactLayout(width);
+    if (next === current) {
+      if (pendingCompact !== null) {
+        pendingCompact = null;
+        if (layoutTimer !== undefined) window.clearTimeout(layoutTimer);
+        layoutTimer = undefined;
+        setContentOpacity(1);
+      }
+      return;
+    }
+    if (!animate || isServer || typeof window === "undefined") {
+      pendingCompact = null;
+      if (layoutTimer !== undefined) window.clearTimeout(layoutTimer);
+      layoutTimer = undefined;
+      setCompactLayout(next);
+      setContentOpacity(1);
+      return;
+    }
+    if (pendingCompact === next) return;
+    pendingCompact = next;
+    if (layoutTimer !== undefined) window.clearTimeout(layoutTimer);
+    setContentOpacity(0);
+    layoutTimer = window.setTimeout(() => {
+      const target = pendingCompact;
+      pendingCompact = null;
+      layoutTimer = undefined;
+      if (target === null) return;
+      if (shouldUseCompactLayout(displayWidth()) !== target) {
+        setContentOpacity(1);
+        return;
+      }
+      setCompactLayout(target);
+      setContentOpacity(1);
+    }, LAYOUT_FADE_MS + 5);
+  }
 
-  const expandedOpacity = () => railProgress();
+  const isCompact = () => compactLayout();
+  const expandedOpacity = () => (isCompact() ? 0 : 1);
+  const labelOpacity = () => (isCompact() ? 0 : 1);
+  const labelSpace = () => (isCompact() ? 0 : 1);
 
-  const rowWidth = () => Math.max(0, displayWidth() - 34);
-
-  const iconSize = () => 20 + (16 - 20) * railProgress();
-  const botAvatarSize = () => 28 + (16.2 - 28) * railProgress();
-
-  const collapsedRowWidth = () => Math.max(0, minWidth() - 34);
-  const rowPad = () => {
-    const collapsedPad = Math.max(0, (collapsedRowWidth() - 20) / 2);
-    return 8 + (1 - railProgress()) * Math.max(0, collapsedPad - 8);
-  };
-  const botRowPad = () => {
-    const collapsedPad = Math.max(0, (collapsedRowWidth() - 28) / 2);
-    return 8 + (1 - railProgress()) * Math.max(0, collapsedPad - 8);
-  };
+  const rowWidth = () => (isCompact() ? 36 : Math.max(0, displayWidth() - 34));
+  const iconSize = () => (isCompact() ? 20 : 16);
+  const botAvatarSize = () => (isCompact() ? 28 : 16.2);
+  const botRowPad = () => (isCompact() ? 4 : 8);
+  const botEmojiSize = () => (isCompact() ? 16 : 12);
+  const toggleIconSize = () => (isCompact() ? 18 : 16);
+  const spaceSelectorPad = () =>
+    isCompact() ? Math.max(0, (displayWidth() - 74) / 2) : 6;
 
   const drawer = useSwipeDrawer({
     side: "left",
@@ -120,6 +156,7 @@ export function Sidebar(props: Props) {
     }
 
     setCurrentWidth(Math.max(minWidth(), Math.min(maxWidth(), displayWidth())));
+    syncCompactLayout(displayWidth());
     dispatchSidebarResize();
   }
 
@@ -139,6 +176,7 @@ export function Sidebar(props: Props) {
     const clamped = Math.max(minWidth(), Math.min(maxWidth(), displayWidth()));
     setCurrentWidth(clamped);
     setDisplayWidth(clamped);
+    syncCompactLayout(clamped);
     persistSidebarWidth(clamped);
     dispatchSidebarResize();
   }
@@ -169,6 +207,7 @@ export function Sidebar(props: Props) {
         const targetWidth = currentWidth() === minWidth() ? defaultWidth() : minWidth();
         setCurrentWidth(targetWidth);
         setDisplayWidth(targetWidth);
+        syncCompactLayout(targetWidth, false);
         persistSidebarWidth(targetWidth);
         dispatchSidebarResize();
         queueMicrotask(() => window.dispatchEvent(new Event("resize")));
@@ -188,6 +227,7 @@ export function Sidebar(props: Props) {
       : initialSidebarWidth;
     setCurrentWidth(resolved);
     setDisplayWidth(resolved);
+    syncCompactLayout(resolved, false);
     persistSidebarWidth(resolved);
 
     dispatchSidebarResize();
@@ -196,6 +236,7 @@ export function Sidebar(props: Props) {
   onCleanup(() => {
     if (isServer) return;
 
+    if (layoutTimer !== undefined) window.clearTimeout(layoutTimer);
     window.removeEventListener("resize", closeMobileDrawerOnDesktop);
     Actions.unregister("ui:toggle:sidebar");
     Actions.unregister("sidebar:toggle-mobile");
@@ -211,20 +252,20 @@ export function Sidebar(props: Props) {
           "--sidebar-rendered-width": `${displayWidth()}px`,
           "--sidebar-row-width": `${rowWidth()}px`,
           "--sidebar-row-height": "36px",
-          "--sidebar-row-pad": `${rowPad()}px`,
           "--sidebar-bot-row-pad": `${botRowPad()}px`,
           "--sidebar-icon-size": `${iconSize()}px`,
           "--sidebar-bot-avatar-size": `${botAvatarSize()}px`,
-          "--sidebar-bot-emoji-size": `${16 + (12 - 16) * railProgress()}px`,
-          "--sidebar-toggle-icon-size": `${18 + (16 - 18) * railProgress()}px`,
+          "--sidebar-bot-emoji-size": `${botEmojiSize()}px`,
+          "--sidebar-toggle-icon-size": `${toggleIconSize()}px`,
           "--sidebar-expanded-opacity": `${expandedOpacity()}`,
+          "--sidebar-label-opacity": `${labelOpacity()}`,
+          "--sidebar-label-space": `${labelSpace()}`,
           "--sidebar-rail-opacity": `${1 - expandedOpacity()}`,
-          "--sidebar-expanded-pointer-events":
-            expandedOpacity() > 0.5 ? "auto" : "none",
-          "--sidebar-rail-pointer-events": expandedOpacity() < 0.5 ? "auto" : "none",
-          "--sidebar-expanded-visibility":
-            expandedOpacity() > 0.01 ? "visible" : "hidden",
-          "--sidebar-rail-visibility": expandedOpacity() < 0.99 ? "visible" : "hidden",
+          "--sidebar-expanded-pointer-events": isCompact() ? "none" : "auto",
+          "--sidebar-rail-pointer-events": isCompact() ? "auto" : "none",
+          "--sidebar-expanded-visibility": isCompact() ? "hidden" : "visible",
+          "--sidebar-rail-visibility": isCompact() ? "visible" : "hidden",
+          "--sidebar-space-selector-pad": `${spaceSelectorPad()}px`,
           translate: drawer.translate(),
           transition: drawer.transition(),
         }}
@@ -246,10 +287,15 @@ export function Sidebar(props: Props) {
             "sidebar-panel relative flex h-full w-full flex-col max-md:pt-[env(safe-area-inset-top)] overflow-hidden bg-surface *:relative *:z-10 transition-shadow border-line md:rounded-panel md:border md:shadow-e2",
           )}
         >
-          <Navigation
-            collapsed={currentWidth() === minWidth()}
-            onToggleCollapse={() => Actions.run("ui:toggle:sidebar")}
-          />
+          <div
+            class="flex h-full min-h-0 flex-col transition-opacity duration-75 ease-out"
+            style={{ opacity: contentOpacity() }}
+          >
+            <Navigation
+              collapsed={currentWidth() === minWidth()}
+              onToggleCollapse={() => Actions.run("ui:toggle:sidebar")}
+            />
+          </div>
         </div>
 
         {/* The resize affordance lives in the gutter between the panel and the

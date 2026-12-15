@@ -218,7 +218,7 @@
   --container-xs: 120px;
   --container-sm: 180px;
   /* Sidebar breakpoint: below this the sidebar is an icon rail. */
-  --container-rail: 8rem;
+  --container-rail: 8.4375rem;
 }
 
 :root {

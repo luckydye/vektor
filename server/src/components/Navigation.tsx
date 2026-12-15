@@ -282,14 +282,14 @@ export function Navigation(props: {
         {}
         <button
           type="button"
-          class="button-with-icon sidebar-row-pad sidebar-rail-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:hidden cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]"
+          class="button-with-icon sidebar-row-pad-bordered sidebar-rail-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:hidden cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]"
           title={t("Quick Search")}
           onClick={() => Actions.run(PALETTE_ACTION_ID)}
         >
           <Icon name="search" />
         </button>
 
-        <label class="button-with-icon sidebar-row-pad sidebar-expanded-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
+        <label class="button-with-icon sidebar-row-pad-bordered sidebar-expanded-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
           <Icon name="search" />
           <input
             ref={searchInput}
