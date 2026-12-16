@@ -34,6 +34,9 @@ final class AssistantClient {
         /** One phrase of the reply as a WAV file, to be played in order. */
         void audio(byte[] wav);
 
+        /** The bot ended the conversation; stop listening after this reply. */
+        void endSession();
+
         void done(String text);
 
         void error(String message);
@@ -134,6 +137,12 @@ final class AssistantClient {
                         return;
                     }
                     if (requestId.equals(chunk.optString("id")) && chunk.has("result")) break;
+                    if ("vektor/end_session".equals(chunk.optString("method"))) {
+                        main.post(() -> {
+                            if (!cancelled) callback.endSession();
+                        });
+                        continue;
+                    }
                     byte[] audio = audioChunk(chunk);
                     if (audio != null) {
                         main.post(() -> {

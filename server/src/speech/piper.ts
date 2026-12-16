@@ -34,6 +34,22 @@ export function speechVoice(tag: string): string | null {
   return speechVoices().get(speechLanguage(tag)) ?? null;
 }
 
+let warmed = false;
+
+/**
+ * Loads every configured voice into Piper ahead of time. Piper loads each voice on first use,
+ * which would otherwise add about a second to the first reply in that language.
+ */
+export async function warmSpeechVoices(): Promise<void> {
+  if (warmed || !config().SPEECH_URL?.trim()) return;
+  warmed = true;
+  await Promise.allSettled(
+    [...speechVoices().values()].map((voice) =>
+      synthesize("Hallo.", voice, AbortSignal.timeout(30_000)),
+    ),
+  );
+}
+
 /** `text` spoken by `voice`, as a WAV file (16-bit mono PCM). */
 export async function synthesize(
   text: string,

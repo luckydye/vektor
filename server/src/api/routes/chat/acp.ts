@@ -197,8 +197,21 @@ function createStreamingResponse(
             closed = true;
           }
         };
+        let endedSession = false;
+        const sendEndSession = () => {
+          if (endedSession) return;
+          endedSession = true;
+          send({ jsonrpc: "2.0", method: "vektor/end_session", params: {} });
+        };
 
         const sendAgentEvent = (event: AgentEvent) => {
+          if (
+            event.type === "tool_result" &&
+            event.toolName === "end_voice_session" &&
+            !event.isError
+          ) {
+            sendEndSession();
+          }
           if (event.type === "text") speaker?.text(event.text);
           if (event.type === "tool_call") speaker?.tool(getToolKind(event.toolName));
           if (event.type === "text") {
@@ -268,7 +281,7 @@ function createStreamingResponse(
           (heartbeat as { unref?: () => void }).unref?.();
 
           if (voiceRequest) {
-            speaker = createVoiceSpeaker(voiceRequest.language, voiceRequest.voice, (wav) =>
+            speaker = createVoiceSpeaker(voiceRequest.language, voiceRequest.voice, (wav) => {
               sendUpdate(send, sessionId, {
                 sessionUpdate: "agent_message_chunk",
                 content: {
@@ -276,8 +289,8 @@ function createStreamingResponse(
                   mimeType: "audio/wav",
                   data: Buffer.from(wav).toString("base64"),
                 },
-              }),
-            );
+              });
+            });
           }
 
           round = await roundPromise;
@@ -600,7 +613,7 @@ export const POST: ApiRouteHandler = (context) =>
         const imageAttachments = parseImageAttachments(params.imageAttachments);
         const additionalContext = params.additionalContext;
         const timeZone = params.timeZone;
-        const voiceRequest = parseVoiceRequest(params.voice);
+        const parsedVoice = parseVoiceRequest(params.voice);
         const screen = parseScreenContext(params.screen);
 
         if (documentId !== undefined && typeof documentId !== "string") {
@@ -632,6 +645,7 @@ export const POST: ApiRouteHandler = (context) =>
             "params.prompt must be a non-empty array with a text entry",
           );
         }
+        const voiceRequest = parsedVoice;
 
         const { session, userId, jobToken } = await requireChatSession(
           platform,
@@ -655,16 +669,12 @@ export const POST: ApiRouteHandler = (context) =>
             text: (prompt[0] as { text: string }).text,
             attachments,
             imageAttachments,
-            additionalContext:
-              [
-                additionalContext as string | undefined,
-                voiceRequest && voiceTurnContext(voiceRequest.language),
-              ]
-                .filter(Boolean)
-                .join("\n\n") || undefined,
+            additionalContext: (additionalContext as string | undefined) || undefined,
             documentId: documentId as string | undefined,
             timeZone: timeZone as string | undefined,
             screen,
+            voiceTurn: voiceRequest !== undefined,
+            voiceContext: voiceRequest ? voiceTurnContext(voiceRequest.language) : undefined,
           },
           jobToken,
         );

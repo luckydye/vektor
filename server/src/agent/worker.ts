@@ -46,6 +46,8 @@ type AgentTurnRequest = {
   allowedTools?: readonly string[];
   idAliases?: Record<string, string>;
   screen?: ScreenContext;
+  voiceTurn?: boolean;
+  voiceContext?: string;
 };
 
 export type AgentHostCall =

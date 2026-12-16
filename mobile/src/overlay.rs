@@ -12,7 +12,7 @@ use futures::StreamExt as _;
 use futures::channel::mpsc::{self, UnboundedSender};
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Context, FontStyle, FontWeight, HighlightStyle,
-    Hsla, SharedString, StyledText, UnderlineStyle, Window, WindowOptions, div, prelude::*, px,
+    Hsla, SharedString, StyledText, UnderlineStyle, Window, WindowOptions, div, hsla, prelude::*, px,
 };
 use gpui_android::android::host::{self, HostId};
 use gpui_android::android::jni as platform;
@@ -24,6 +24,15 @@ use serde::Deserialize;
 
 use crate::tokens::{FONT, Tokens};
 
+/// One earlier exchange kept above the current turn.
+#[derive(Clone, Default, Deserialize)]
+pub struct PastTurn {
+    #[serde(default)]
+    pub transcript: String,
+    #[serde(default)]
+    pub reply: String,
+}
+
 /// One assistant turn as `AssistantSession.update` describes it.
 #[derive(Clone, Default, Deserialize)]
 pub struct Turn {
@@ -33,6 +42,8 @@ pub struct Turn {
     pub transcript: String,
     pub reply: String,
     pub message: String,
+    #[serde(default)]
+    pub history: Vec<PastTurn>,
 }
 
 /// Each session's latest turn, and how to wake its sheet. A turn may arrive before GPUI has
@@ -45,6 +56,8 @@ struct Sheet {
     /// The microphone loudness (f32 bits) while listening, and the wave's eased copy of it.
     level: Arc<AtomicU32>,
     smoothed: Arc<AtomicU32>,
+    /// The session was ended by the bot; the sheet plays its dismiss animation and hides.
+    ending: bool,
     wake: Option<UnboundedSender<()>>,
 }
 
@@ -87,6 +100,7 @@ impl AssistantSheet {
                     shown: 0,
                     level: Arc::new(AtomicU32::new(0)),
                     smoothed: Arc::new(AtomicU32::new(0)),
+                    ending: false,
                     wake: None,
                 })
                 .wake = Some(wake);
@@ -98,12 +112,13 @@ impl AssistantSheet {
                 let pump = cx.spawn(async move |this, cx| {
                     while woken.next().await.is_some() {
                         let updated = this.update(cx, |this: &mut Self, cx: &mut Context<Self>| {
-                            let (turn, inset, shown) = with_sheets(|sheets| {
+                            let (turn, inset, shown, ending) = with_sheets(|sheets| {
                                 let sheet = sheets.get(&this.id);
                                 (
                                     sheet.map(|sheet| sheet.turn.clone()).unwrap_or_default(),
                                     sheet.map_or(0., |sheet| sheet.bottom_inset),
                                     sheet.map_or(this.show_id, |sheet| sheet.shown),
+                                    sheet.map_or(false, |sheet| sheet.ending),
                                 )
                             });
                             this.turn = turn;
@@ -111,6 +126,9 @@ impl AssistantSheet {
                             if shown != this.show_id {
                                 this.show_id = shown;
                                 this.closing = false;
+                            }
+                            if ending && !this.closing {
+                                this.dismiss(cx);
                             }
                             cx.notify();
                         });
@@ -146,13 +164,13 @@ impl AssistantSheet {
     }
 
     /// Plays the dismiss animation, then hides the overlay.
-    fn dismiss(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn dismiss(&mut self, cx: &mut Context<Self>) {
         if self.closing {
             return;
         }
         self.closing = true;
         cx.notify();
-        self._hide = Some(cx.spawn_in(window, async move |this, cx| {
+        self._hide = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_millis(170)).await;
             this.update(cx, |_, cx| cx.hide()).ok();
         }));
@@ -192,17 +210,19 @@ fn waveform(
     let color = tokens.ink;
     const CELLS: usize = 64;
 
-    let render = move |seconds: f32, live: f32| {
+    let render = move |progress: f32, live: f32| {
+        // Whole cycle counts per loop so the repeat is seamless: progress 1 matches progress 0.
         div().flex().items_center().justify_center().children((0..CELLS).map(move |index| {
             let x = index as f32;
             let edge = ((x / (CELLS - 1) as f32) * std::f32::consts::PI)
                 .sin()
                 .max(0.);
             let fade = edge.powf(0.8);
-            let amplitude = if loud { 2. + 14. * live } else { 3.5 };
-            let secondary = if loud { 1. + 2.5 * live } else { 1.2 };
-            let wave = (x * 0.26 - seconds * 3.2).sin() * amplitude
-                + (x * 0.47 + seconds * 1.8).sin() * secondary;
+            // Near flat in silence, opening up strongly as soon as the microphone hears speech.
+            let amplitude = if loud { 0.6 + 15. * live } else { 3.5 };
+            let secondary = if loud { 0.3 + 3. * live } else { 1.2 };
+            let wave = (x * 0.26 - progress * std::f32::consts::TAU).sin() * amplitude
+                + (x * 0.47 + progress * std::f32::consts::TAU * 2.).sin() * secondary;
             let offset = if calm { 0. } else { wave * edge.powf(1.3) };
             let opacity = if calm {
                 0.12 + 0.3 * fade
@@ -237,18 +257,20 @@ fn waveform(
             div()
                 .with_animation(
                     "flow-line",
-                    Animation::new(Duration::from_millis(1600)).repeat(),
+                    Animation::new(Duration::from_millis(2000)).repeat(),
                     move |_, delta| {
-                        let seconds = delta * 1.6;
                         let raw = if listening {
                             f32::from_bits(level_frame.load(Ordering::Relaxed)).clamp(0., 1.)
                         } else {
-                            0.42 + 0.12 * (seconds * 4.2).sin()
+                            0.42 + 0.12 * (delta * std::f32::consts::TAU * 3.).sin()
                         };
+                        // Snap toward louder input, fall back slightly slower: reacts immediately
+                        // to speech without flickering on every microphone update.
                         let previous = f32::from_bits(smoothed_frame.load(Ordering::Relaxed));
-                        let live = previous + (raw - previous) * 0.12;
+                        let rate = if raw > previous { 0.7 } else { 0.3 };
+                        let live = previous + (raw - previous) * rate;
                         smoothed_frame.store(live.to_bits(), Ordering::Relaxed);
-                        render(seconds, live)
+                        render(delta, live)
                     },
                 )
                 .into_any_element()
@@ -726,98 +748,117 @@ fn markdown_blocks(source: &str, tokens: &Tokens) -> Vec<AnyElement> {
     blocks
 }
 
+fn user_bubble(text: &str, tokens: &Tokens) -> AnyElement {
+    div()
+        .w_full()
+        .flex()
+        .justify_end()
+        .child(
+            div()
+                .max_w_full()
+                .rounded(px(18.))
+                .bg(tokens.surface.opacity(0.88))
+                .border_1()
+                .border_color(tokens.line)
+                .px(px(14.))
+                .py(px(9.))
+                .text_size(px(15.))
+                .line_height(px(21.))
+                .text_color(tokens.ink)
+                .child(text.to_string()),
+        )
+        .into_any_element()
+}
+
+fn assistant_bubble(text: &str, tokens: &Tokens) -> AnyElement {
+    div()
+        .w_full()
+        .flex()
+        .justify_start()
+        .child(
+            div()
+                .max_w_full()
+                .rounded(px(18.))
+                .bg(tokens.surface.opacity(0.88))
+                .border_1()
+                .border_color(tokens.line)
+                .px(px(14.))
+                .py(px(9.))
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .children(markdown_blocks(text, tokens)),
+        )
+        .into_any_element()
+}
+
+fn error_bubble(text: &str, tokens: &Tokens) -> AnyElement {
+    div()
+        .w_full()
+        .flex()
+        .justify_start()
+        .child(
+            div()
+                .max_w_full()
+                .rounded(px(18.))
+                .bg(tokens.surface.opacity(0.88))
+                .border_1()
+                .border_color(tokens.line)
+                .px(px(14.))
+                .py(px(9.))
+                .text_size(px(15.))
+                .line_height(px(21.))
+                .text_color(tokens.danger_text)
+                .child(text.to_string()),
+        )
+        .into_any_element()
+}
+
 impl Render for AssistantSheet {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = Tokens::for_appearance(window.appearance());
         let turn = &self.turn;
         let phase = turn.phase.as_str();
 
-        let caption = (!turn.transcript.is_empty() || !turn.reply.is_empty() || phase == "error")
-            .then(|| {
-                // Both sides share one translucent surface so the exchange reads as one thread.
-                let bubble = tokens.surface.opacity(0.88);
-                div()
-                    .id("caption")
-                    .w_full()
-                    .max_h(px(300.))
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
-                    .when(!turn.transcript.is_empty(), |caption| {
-                        // The user's words as a right-aligned bubble, like a chat.
-                        caption.child(
-                            div()
-                                .w_full()
-                                .flex()
-                                .justify_end()
-                                .child(
-                                    div()
-                                        .max_w(px(310.))
-                                        .rounded(px(20.))
-                                        .bg(bubble)
-                                        .border_1()
-                                        .border_color(tokens.line)
-                                        .px(px(14.))
-                                        .py(px(10.))
-                                        .text_size(px(15.))
-                                        .line_height(px(21.))
-                                        .text_color(tokens.ink)
-                                        .child(turn.transcript.clone()),
-                                ),
-                        )
-                    })
-                    .when(phase == "error", |caption| {
-                        caption.child(
-                            div()
-                                .w_full()
-                                .flex()
-                                .justify_start()
-                                .child(
-                                    div()
-                                        .max_w(px(310.))
-                                        .rounded(px(20.))
-                                        .bg(bubble)
-                                        .border_1()
-                                        .border_color(tokens.line)
-                                        .px(px(14.))
-                                        .py(px(10.))
-                                        .text_size(px(15.))
-                                        .line_height(px(21.))
-                                        .text_color(tokens.danger_text)
-                                        .child(turn.message.clone()),
-                                ),
-                        )
-                    })
-                    .when(phase != "error" && !turn.reply.is_empty(), |caption| {
-                        // The assistant's answer as a left-aligned bubble.
-                        caption.child(
-                            div()
-                                .w_full()
-                                .flex()
-                                .justify_start()
-                                .child(
-                                    div()
-                                        .max_w(px(310.))
-                                        .rounded(px(20.))
-                                        .bg(bubble)
-                                        .border_1()
-                                        .border_color(tokens.line)
-                                        .px(px(14.))
-                                        .py(px(10.))
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(6.))
-                                        .children(markdown_blocks(&turn.reply, &tokens)),
-                                ),
-                        )
-                    })
-            });
+        let has_caption = !turn.history.is_empty()
+            || !turn.transcript.is_empty()
+            || !turn.reply.is_empty()
+            || phase == "error";
+        let caption = has_caption.then(|| {
+            let mut items: Vec<AnyElement> = Vec::new();
+            for past in &turn.history {
+                if !past.transcript.is_empty() {
+                    items.push(user_bubble(&past.transcript, &tokens));
+                }
+                if !past.reply.is_empty() {
+                    items.push(assistant_bubble(&past.reply, &tokens));
+                }
+            }
+            if !turn.transcript.is_empty() {
+                items.push(user_bubble(&turn.transcript, &tokens));
+            }
+            if phase == "error" {
+                items.push(error_bubble(&turn.message, &tokens));
+            }
+            if phase != "error" && !turn.reply.is_empty() {
+                items.push(assistant_bubble(&turn.reply, &tokens));
+            }
+            // Both sides share one translucent surface so the exchange reads as one thread.
+            div()
+                .id("caption")
+                .w_full()
+                .max_h(px(300.))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
+                .children(items)
+        });
 
         let bar = div()
             .id("bar")
-            .h(px(60.))
+            .h(px(54.))
             .w_full()
             .rounded_full()
             .bg(tokens.surface)
@@ -827,7 +868,7 @@ impl Render for AssistantSheet {
             .flex()
             .items_center()
             .gap(px(6.))
-            .px(px(10.))
+            .px(px(9.))
             .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
             .child(waveform(
                 phase,
@@ -838,7 +879,7 @@ impl Render for AssistantSheet {
             .child(
                 div()
                     .id("again")
-                    .size(px(40.))
+                    .size(px(38.))
                     .flex_none()
                     .rounded_full()
                     .bg(tokens.surface_active)
@@ -880,25 +921,32 @@ impl Render for AssistantSheet {
         ));
         let duration = if closing { 170 } else { 220 };
 
+        // Dim the app behind the overlay a little so the card and bar stand out from it.
+        let scrim = if tokens.light {
+            hsla(0., 0., 0., 0.12)
+        } else {
+            hsla(0., 0., 0., 0.28)
+        };
         let root = div()
             .id("overlay")
             .size_full()
             .flex()
             .flex_col()
             .justify_end()
+            .bg(scrim)
             .font_family(FONT)
             // A tap anywhere but the caption and the bar dismisses, as with the system's own.
-            .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx)))
+            .on_click(cx.listener(|this, _, _, cx| this.dismiss(cx)))
             .child(
                 div()
                     .w_full()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
-                    .px(px(20.))
+                    .gap(px(6.))
+                    .px(px(28.))
                     .children(caption)
                     .child(status)
-                    .child(bar),
+                    .child(div().w_full().px(px(8.)).child(bar)),
             );
         // Eases out: quick start, gentle settle.
         let ease = move |delta: f32| 1. - (1. - delta).powi(3);
@@ -1002,6 +1050,7 @@ pub extern "system" fn Java_de_vektor_app_AssistantSession_nativeBottomInset(
                 shown: 1,
                 level: Arc::new(AtomicU32::new(0)),
                 smoothed: Arc::new(AtomicU32::new(0)),
+                ending: false,
                 wake: None,
             });
         sheet.bottom_inset = bottom.max(0.);
@@ -1026,12 +1075,37 @@ pub extern "system" fn Java_de_vektor_app_AssistantSession_nativeLevel(
             shown: 1,
             level: Arc::new(AtomicU32::new(0)),
             smoothed: Arc::new(AtomicU32::new(0)),
+            ending: false,
             wake: None,
         });
         sheet
             .level
             .store(level.clamp(0., 1.).to_bits(), Ordering::Relaxed);
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_de_vektor_app_AssistantSession_nativeEndSession(
+    _: EnvUnowned<'_>,
+    _: JClass<'_>,
+    id: jlong,
+) {
+    let wake = with_sheets(|sheets| {
+        let sheet = sheets.entry(id as HostId).or_insert_with(|| Sheet {
+            turn: Turn::default(),
+            bottom_inset: 0.,
+            shown: 0,
+            level: Arc::new(AtomicU32::new(0)),
+            smoothed: Arc::new(AtomicU32::new(0)),
+            ending: false,
+            wake: None,
+        });
+        sheet.ending = true;
+        sheet.wake.clone()
+    });
+    if let Some(wake) = wake {
+        let _ = wake.unbounded_send(());
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -1047,9 +1121,11 @@ pub extern "system" fn Java_de_vektor_app_AssistantSession_nativeResumed(
             shown: 0,
             level: Arc::new(AtomicU32::new(0)),
             smoothed: Arc::new(AtomicU32::new(0)),
+            ending: false,
             wake: None,
         });
         sheet.shown += 1;
+        sheet.ending = false;
         sheet.wake.clone()
     });
     if let Some(wake) = wake {
@@ -1097,6 +1173,7 @@ pub extern "system" fn Java_de_vektor_app_AssistantSession_nativeState<'local>(
                 shown: 1,
                 level: Arc::new(AtomicU32::new(0)),
                 smoothed: Arc::new(AtomicU32::new(0)),
+                ending: false,
                 wake: None,
             });
             sheet.turn = turn;

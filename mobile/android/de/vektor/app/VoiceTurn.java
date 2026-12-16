@@ -1,6 +1,8 @@
 package de.vektor.app;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
@@ -9,18 +11,27 @@ import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.media.ToneGenerator;
 import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.media.audiofx.AcousticEchoCanceler;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
+import android.os.ParcelFileDescriptor;
 import android.speech.RecognitionListener;
 import android.speech.RecognitionSupport;
 import android.speech.RecognitionSupportCallback;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -42,6 +53,12 @@ final class VoiceTurn {
 
         /** Microphone loudness while listening, from 0 (quiet) to 1 (loud). */
         void level(float level);
+
+        /**
+         * Result of a barge verification: the recognised words, or null when the candidate
+         * turned out to be noise (typing, a bump) and playback continues.
+         */
+        void bargeIn(String text);
     }
 
     private final Context context;
@@ -55,6 +72,13 @@ final class VoiceTurn {
     private SpeechRecognizer recognizer;
     /** Counts listen requests, so a support check answered after a newer turn is dropped. */
     private int listenRequest;
+    /** The on-device pack that worked last, so later turns skip the support round-trip. */
+    private String installedLanguage;
+    /** Whether the recognizer is in an active session that needs cancelling. */
+    private boolean recognizing;
+    private static final int PLAYBACK_RATE = 22050;
+    private boolean bluetoothCommunication;
+    private AudioDeviceInfo mediaOutput;
     private boolean destroyed;
 
     VoiceTurn(Context context, Listener listener) {
@@ -69,17 +93,24 @@ final class VoiceTurn {
      */
     void listen() {
         main.post(() -> {
-            if (destroyed) return;
+            if (destroyed || recognizing) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                     || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
                 listener.recognition("error", "On-device speech recognition is not available on this phone.");
                 return;
             }
             if (recognizer == null) recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
+            // Always cancel first: a session left active (busy) otherwise makes every new
+            // startListening fail with ERROR_RECOGNIZER_BUSY.
             recognizer.cancel();
+            recognizing = false;
             int request = ++listenRequest;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 listenIn(Locale.getDefault().toLanguageTag());
+                return;
+            }
+            if (installedLanguage != null) {
+                listenIn(installedLanguage);
                 return;
             }
             // Offline packs exist per language tag, which rarely matches the phone's locale exactly
@@ -91,6 +122,7 @@ final class VoiceTurn {
                             if (request != listenRequest || recognizer == null) return;
                             String installed = closestLanguage(support.getInstalledOnDeviceLanguages());
                             if (installed != null) {
+                                installedLanguage = installed;
                                 listenIn(installed);
                                 return;
                             }
@@ -124,6 +156,7 @@ final class VoiceTurn {
     void cancelListening() {
         main.post(() -> {
             listenRequest++;
+            recognizing = false;
             if (recognizer != null) recognizer.cancel();
         });
     }
@@ -139,43 +172,83 @@ final class VoiceTurn {
             Pcm pcm = Pcm.of(wav);
             if (track == null || track.getSampleRate() != pcm.sampleRate) {
                 releaseTrack();
-                track = new AudioTrack.Builder()
-                        .setAudioAttributes(mediaAttributes())
-                        .setAudioFormat(new AudioFormat.Builder()
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                                .setSampleRate(pcm.sampleRate)
-                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .build())
-                        .setTransferMode(AudioTrack.MODE_STREAM)
-                        .build();
+                track = createTrack(pcm.sampleRate);
+                if (mediaOutput != null) track.setPreferredDevice(mediaOutput);
                 framesWritten = 0;
-                AudioTrack current = track;
-                track.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
-                    @Override
-                    public void onMarkerReached(AudioTrack reached) {
-                        // A newer clip moved the marker on; only the last one ends speaking.
-                        if (reached == track && reached.getNotificationMarkerPosition() == framesWritten) {
-                            listener.speaking(false);
-                        }
-                    }
-
-                    @Override
-                    public void onPeriodicNotification(AudioTrack track) {}
-                }, main);
                 track.play();
                 listener.speaking(true);
-            } else if (track.getPlaybackHeadPosition() >= framesWritten) {
-                listener.speaking(true);
+            } else {
+                if (mediaOutput != null) track.setPreferredDevice(mediaOutput);
+                if (track.getPlaybackHeadPosition() >= framesWritten) listener.speaking(true);
             }
             framesWritten += pcm.samples.length / 2;
             track.setNotificationMarkerPosition(framesWritten);
             AudioTrack target = track;
-            // A streaming track blocks while its buffer is full; clips keep their order on one thread.
-            player.execute(() -> {
-                if (target == track) target.write(pcm.samples, 0, pcm.samples.length);
-            });
+            if (mediaOutput != null && !mediaRouteReady(target)) {
+                // A Bluetooth headset needs about a second to leave SCO and resume A2DP. Hold the
+                // clips until media is actually routed to the headset instead of leaking the
+                // start of the reply through the phone speaker.
+                pendingAudio.add(pcm.samples);
+                if (!routeWaiting) {
+                    routeWaiting = true;
+                    waitForMediaRoute(target, 0);
+                }
+                return;
+            }
+            writeAudio(target, pcm.samples);
         });
     }
+
+    boolean usesBluetooth() {
+        return bluetoothCommunication;
+    }
+
+    private void writeAudio(AudioTrack target, byte[] samples) {
+        // A streaming track blocks while its buffer is full; clips keep their order on one thread.
+        player.execute(() -> {
+            if (target == track) target.write(samples, 0, samples.length);
+        });
+    }
+
+    private boolean mediaRouteReady(AudioTrack target) {
+        AudioDeviceInfo routed = target.getRoutedDevice();
+        if (routed != null) {
+            int type = routed.getType();
+            if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                    || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                    || type == AudioDeviceInfo.TYPE_BLE_SPEAKER) {
+                return true;
+            }
+        }
+        if (mediaOutput == null || audioManager == null) return true;
+        // If the headset disconnected, don't wait for a route that will never come.
+        boolean connected = false;
+        for (AudioDeviceInfo out : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            if (out.getId() == mediaOutput.getId()) {
+                connected = true;
+                break;
+            }
+        }
+        return !connected;
+    }
+
+    private void waitForMediaRoute(AudioTrack target, int attempt) {
+        if (target != track) {
+            routeWaiting = false;
+            pendingAudio.clear();
+            return;
+        }
+        if (mediaRouteReady(target) || attempt >= 80) {
+            routeWaiting = false;
+            for (byte[] samples : pendingAudio) writeAudio(target, samples);
+            pendingAudio.clear();
+            return;
+        }
+        main.postDelayed(() -> waitForMediaRoute(target, attempt + 1), 25);
+    }
+
+    private final ArrayList<byte[]> pendingAudio = new ArrayList<>();
+    private boolean routeWaiting;
 
     /** Stops playback and drops whatever is queued. */
     void stopSpeaking() {
@@ -184,6 +257,346 @@ final class VoiceTurn {
             listener.speaking(false);
         });
     }
+
+    /**
+     * Listens for recognised speech over a playing reply. Uses the communication audio source
+     * with echo cancellation so the assistant's own voice is cancelled out. A speech burst is
+     * only treated as a barge after the on-device recognizer transcribes it, so typing noise or
+     * other taps never interrupt playback.
+     */
+    void startBargeIn() {
+        main.post(() -> {
+            if (destroyed) return;
+            bargeWanted = true;
+            if (!bargeActive) startBargeMonitor();
+        });
+    }
+
+    /** True while a speech candidate is captured or being verified by the recognizer. */
+    boolean bargePending() {
+        return bargeTriggered || bargeCaptureListening;
+    }
+
+    private void startBargeMonitor() {
+        if (destroyed || !bargeWanted || bargeActive || audioManager == null) return;
+        final int generation = ++bargeGeneration;
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) return;
+        int min = AudioRecord.getMinBufferSize(
+                16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        if (min <= 0) return;
+        AudioRecord recorder = new AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                .setAudioFormat(new AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(16000)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .build())
+                .setBufferSizeInBytes(Math.max(min * 2, 4096))
+                .build();
+        for (AudioDeviceInfo input : audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+            if (input.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC) {
+                recorder.setPreferredDevice(input);
+                break;
+            }
+        }
+        if (AcousticEchoCanceler.isAvailable()) {
+            aec = AcousticEchoCanceler.create(recorder.getAudioSessionId());
+            if (aec != null) aec.setEnabled(true);
+        }
+        recorder.startRecording();
+        bargeRecord = recorder;
+        final int sampleRate = Math.max(1, recorder.getSampleRate());
+        bargeSampleRate = sampleRate;
+        bargeActive = true;
+        bargeTriggered = false;
+        bargeVerifying = false;
+        synchronized (bargeLock) {
+            bargePreRoll.clear();
+            bargePending.clear();
+        }
+        // AudioRecord.read can return partial buffers, so duration is measured in bytes.
+        // 0.5 s of pre-roll; capture ends after a ~0.4 s pause once at least 0.3 s was heard,
+        // or at 2 s continuously, then 0.25 s of padding silence is appended so Soda can
+        // endpoint complete words instead of a clip cut mid-syllable.
+        final int preRollLimit = sampleRate;
+        final int minCaptureBytes = sampleRate * 2 * 3 / 10;
+        final int quietLimitBytes = sampleRate * 2 * 4 / 10;
+        final int maxCaptureBytes = sampleRate * 4;
+        final int silenceBytes = sampleRate / 2;
+        bargeThread = new Thread(() -> {
+            byte[] buffer = new byte[1024];
+            int warmup = 0;
+            double baseline = 0;
+            int streak = 0;
+            int capturedBytes = 0;
+            int quietBytes = 0;
+            int preRollBytes = 0;
+            double threshold = 400.;
+            while (bargeActive && generation == bargeGeneration) {
+                int count;
+                try {
+                    count = recorder.read(buffer, 0, buffer.length);
+                } catch (Exception error) {
+                    break;
+                }
+                if (generation != bargeGeneration) break;
+                if (count <= 0) continue;
+                double sum = 0;
+                int samples = count / 2;
+                for (int i = 0; i < samples; i++) {
+                    int value = (short) ((buffer[i * 2] & 0xff) | (buffer[i * 2 + 1] << 8));
+                    sum += (double) value * value;
+                }
+                double rms = Math.sqrt(sum / Math.max(1, samples));
+                if (!bargeTriggered) {
+                    byte[] copy = Arrays.copyOf(buffer, count);
+                    synchronized (bargeLock) {
+                        bargePreRoll.addLast(copy);
+                        preRollBytes += count;
+                        while (preRollBytes > preRollLimit && !bargePreRoll.isEmpty()) {
+                            preRollBytes -= bargePreRoll.removeFirst().length;
+                        }
+                    }
+                    if (warmup < 4) {
+                        warmup++;
+                        baseline = Math.max(baseline, rms);
+                        continue;
+                    }
+                    // Cap the baseline so the assistant's own playing voice (residual echo during
+                    // warm-up) can't raise the bar above a person speaking over it.
+                    // The recognizer verifies any candidate, so the energy gate can be low
+                    // enough to catch quiet-on-purpose speech over the reply.
+                    threshold = Math.max(400., Math.min(baseline * 1.8, 900.));
+                    if (rms > threshold) {
+                        if (++streak >= 3) {
+                            Log.i("vektor-barge", "candidate rms=" + Math.round(rms) + " threshold=" + Math.round(threshold) + " baseline=" + Math.round(baseline));
+                            bargeTriggered = true;
+                            bargeVerifying = true;
+                            synchronized (bargeLock) {
+                                bargePending.addAll(bargePreRoll);
+                                bargePreRoll.clear();
+                            }
+                            main.post(() -> {
+                                if (!destroyed && generation == bargeGeneration) beginBargeCapture();
+                            });
+                        }
+                    } else {
+                        streak = 0;
+                    }
+                } else {
+                    capturedBytes += count;
+                    if (rms < threshold * 0.5) quietBytes += count;
+                    else quietBytes = 0;
+                    byte[] copy = Arrays.copyOf(buffer, count);
+                    synchronized (bargeLock) {
+                        if (bargeSink != null) {
+                            try {
+                                bargeSink.write(copy);
+                            } catch (IOException ignored) {
+                                // The recognizer closed its pipe.
+                            }
+                        } else if (bargePending.size() < 400) {
+                            bargePending.add(copy);
+                        }
+                    }
+                    boolean pausedAfterSpeech =
+                            capturedBytes >= minCaptureBytes && quietBytes >= quietLimitBytes;
+                    if (pausedAfterSpeech || capturedBytes >= maxCaptureBytes) {
+                        synchronized (bargeLock) {
+                            if (bargeSink != null) {
+                                try {
+                                    byte[] silence = new byte[1024];
+                                    for (int written = 0; written < silenceBytes; written += silence.length) {
+                                        bargeSink.write(silence, 0, Math.min(silence.length, silenceBytes - written));
+                                    }
+                                    bargeSink.close();
+                                } catch (IOException ignored) {
+                                } finally {
+                                    bargeSink = null;
+                                }
+                            }
+                            // Close the write end itself, not just the stream: while the
+                            // ParcelFileDescriptor write side stays open the recognizer never
+                            // sees EOF and never emits its transcript.
+                            if (bargePipeWrite != null) {
+                                try {
+                                    bargePipeWrite.close();
+                                } catch (IOException ignored) {}
+                                bargePipeWrite = null;
+                            }
+                        }
+                        // Let the recognizer finalize naturally from the closed pipe: calling
+                        // stopListening here aborts it before Soda emits its final transcript.
+                        main.postDelayed(() -> {
+                            if (bargeCaptureListening) finishBargeResult(bargePartial);
+                        }, 5000);
+                        break;
+                    }
+                }
+            }
+        }, "vektor-barge-in");
+        bargeThread.start();
+    }
+
+    /** Feeds the barge speech (from its first word) into the recognizer for verification. */
+    private void beginBargeCapture() {
+        if (destroyed || !bargeTriggered) return;
+        try {
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            bargePipeRead = pipe[0];
+            bargePipeWrite = pipe[1];
+            OutputStream sink = new FileOutputStream(pipe[1].getFileDescriptor());
+            synchronized (bargeLock) {
+                bargeSink = sink;
+                for (byte[] chunk : bargePending) sink.write(chunk);
+                bargePending.clear();
+            }
+            if (recognizer == null) {
+                recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context);
+            }
+            recognizer.cancel();
+            recognizing = false;
+            listenRequest++;
+            bargeCaptureListening = true;
+            String lang = language != null ? language : Locale.getDefault().toLanguageTag();
+            Intent intent = recognizerIntent(lang);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0]);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, bargeSampleRate);
+            bargePartial = "";
+            listenIn(lang, intent);
+        } catch (Exception error) {
+            bargeCaptureListening = false;
+            releaseBargeCapture();
+            bargeVerifying = false;
+            listener.bargeIn(null);
+            if (bargeWanted) {
+                main.postDelayed(() -> {
+                    if (!destroyed && bargeWanted) startBargeMonitor();
+                }, 200);
+            }
+        }
+    }
+
+    /** The barge capture finished: any recognised words interrupt, noise resumes monitoring. */
+    private void finishBargeResult(String text) {
+        if (!bargeCaptureListening) return;
+        Log.i("vektor-barge", "barge result: " + (text == null ? "null" : "\"" + text + "\""));
+        bargeCaptureListening = false;
+        bargePartial = "";
+        // Release the recognizer side of the injected audio session so its service slot is
+        // freed even if the pipe never ended cleanly.
+        listenRequest++;
+        recognizing = false;
+        if (recognizer != null) {
+            try {
+                recognizer.cancel();
+            } catch (Exception ignored) {}
+        }
+        releaseBargeCapture();
+        bargeVerifying = false;
+        String trimmed = text == null ? "" : text.trim();
+        // Always report the verdict: the assistant may be waiting on an in-flight verification
+        // before moving past the finished reply. An empty result means "noise, keep going".
+        listener.bargeIn(trimmed.isEmpty() ? null : trimmed);
+        if (bargeWanted) {
+            main.postDelayed(() -> {
+                if (!destroyed && bargeWanted) startBargeMonitor();
+            }, 200);
+        }
+    }
+
+    void stopBargeIn() {
+        bargeWanted = false;
+        main.post(() -> {
+            if (bargeCaptureListening && recognizer != null) {
+                listenRequest++;
+                recognizing = false;
+                recognizer.cancel();
+            }
+            releaseBargeCapture();
+        });
+    }
+
+    /** Drops a stuck recognizer session by destroying its client, ready for a fresh one. */
+    void resetRecognizer() {
+        main.post(() -> {
+            listenRequest++;
+            recognizing = false;
+            if (recognizer != null) {
+                try {
+                    recognizer.cancel();
+                } catch (Exception ignored) {}
+                recognizer.destroy();
+                recognizer = null;
+            }
+        });
+    }
+
+    /** Releases the barge monitor, its pipe and the echo canceller. */
+    private void releaseBargeCapture() {
+        bargeGeneration++;
+        bargeActive = false;
+        bargeTriggered = false;
+        bargeCaptureListening = false;
+        if (bargeRecord != null) {
+            try {
+                bargeRecord.stop();
+            } catch (Exception ignored) {}
+            bargeRecord.release();
+            bargeRecord = null;
+        }
+        synchronized (bargeLock) {
+            if (bargeSink != null) {
+                try {
+                    bargeSink.close();
+                } catch (IOException ignored) {}
+                bargeSink = null;
+            }
+            if (bargePipeRead != null) {
+                try {
+                    bargePipeRead.close();
+                } catch (IOException ignored) {}
+                bargePipeRead = null;
+            }
+            if (bargePipeWrite != null) {
+                try {
+                    bargePipeWrite.close();
+                } catch (IOException ignored) {}
+                bargePipeWrite = null;
+            }
+            bargePending.clear();
+            bargePreRoll.clear();
+        }
+        if (aec != null) {
+            aec.release();
+            aec = null;
+        }
+        if (bargeThread != null) {
+            bargeThread.interrupt();
+            bargeThread = null;
+        }
+    }
+
+    private volatile boolean bargeActive;
+    private volatile boolean bargeTriggered;
+    private volatile boolean bargeWanted;
+    private volatile boolean bargeVerifying;
+    private volatile boolean bargeCaptureListening;
+    private volatile int bargeGeneration;
+    private volatile int bargeSampleRate = 16000;
+    private volatile String bargePartial = "";
+    private AudioRecord bargeRecord;
+    private Thread bargeThread;
+    private AcousticEchoCanceler aec;
+    private OutputStream bargeSink;
+    private ParcelFileDescriptor bargePipeRead;
+    private ParcelFileDescriptor bargePipeWrite;
+    private final Object bargeLock = new Object();
+    private final ArrayDeque<byte[]> bargePreRoll = new ArrayDeque<>();
+    private final ArrayDeque<byte[]> bargePending = new ArrayDeque<>();
 
     /** A short tone for a failed turn, where a reply would have been heard. */
     void errorTone() {
@@ -195,12 +608,50 @@ final class VoiceTurn {
         });
     }
 
+    /** Builds a playing stream at `sampleRate`; creating the first AudioTrack takes ~300 ms. */
+    private AudioTrack createTrack(int sampleRate) {
+        AudioTrack created = new AudioTrack.Builder()
+                .setAudioAttributes(mediaAttributes())
+                .setAudioFormat(new AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build())
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build();
+        created.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
+            @Override
+            public void onMarkerReached(AudioTrack reached) {
+                // A newer clip moved the marker on; only the last one ends speaking.
+                if (reached == track && reached.getNotificationMarkerPosition() == framesWritten) {
+                    listener.speaking(false);
+                }
+            }
+
+            @Override
+            public void onPeriodicNotification(AudioTrack track) {}
+        }, main);
+        return created;
+    }
+
+    /** Creates the playback track ahead of the first reply, so audio does not wait for its start-up. */
+    void warmPlayback() {
+        main.post(() -> {
+            if (destroyed || track != null) return;
+            track = createTrack(PLAYBACK_RATE);
+            framesWritten = 0;
+            track.play();
+        });
+    }
+
     private final ExecutorService player = Executors.newSingleThreadExecutor();
     private volatile AudioTrack track;
     /** Frames handed to `track`; speaking has ended once its playback head reaches them. */
     private int framesWritten;
 
     private void releaseTrack() {
+        pendingAudio.clear();
+        routeWaiting = false;
         if (track == null) return;
         AudioTrack released = track;
         track = null;
@@ -257,6 +708,7 @@ final class VoiceTurn {
     /** Releases everything; the owner is going away. Runs synchronously on the main thread. */
     void destroy() {
         destroyed = true;
+        releaseBargeCapture();
         releaseTrack();
         player.shutdown();
         if (recognizer != null) {
@@ -295,27 +747,42 @@ final class VoiceTurn {
     }
 
     private String language;
-    private float smoothedLevel;
 
     private void listenIn(String language) {
+        listenIn(language, recognizerIntent(language));
+    }
+
+    private void listenIn(String language, Intent intent) {
         this.language = language;
-        smoothedLevel = 0f;
         listener.level(0f);
         int request = listenRequest;
         recognizer.setRecognitionListener(new RecognitionListener() {
             @Override
             public void onReadyForSpeech(Bundle params) {
+                if (bargeCaptureListening) return;
                 if (request == listenRequest) listener.recognition("recording", null);
             }
 
             @Override
             public void onEndOfSpeech() {
+                if (bargeCaptureListening) return;
                 if (request == listenRequest) listener.recognition("transcribing", null);
             }
 
             @Override
             public void onResults(Bundle results) {
                 if (request != listenRequest) return;
+                recognizing = false;
+                if (bargeCaptureListening) {
+                    ArrayList<String> matches =
+                            results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String text = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
+                    // Soda often returns an empty final for an abruptly ended injected clip
+                    // even though it decoded the words as partial results; keep those.
+                    if (text.isEmpty()) text = bargePartial;
+                    finishBargeResult(text);
+                    return;
+                }
                 ArrayList<String> matches =
                         results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 String text = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
@@ -325,6 +792,12 @@ final class VoiceTurn {
             @Override
             public void onError(int error) {
                 if (request != listenRequest) return;
+                recognizing = false;
+                if (bargeCaptureListening) {
+                    Log.i("vektor-barge", "barge error " + error);
+                    finishBargeResult(bargePartial);
+                    return;
+                }
                 if (error == SpeechRecognizer.ERROR_NO_MATCH
                         || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                     listener.recognition("empty", null);
@@ -342,13 +815,10 @@ final class VoiceTurn {
             @Override
             public void onRmsChanged(float rmsdB) {
                 if (request != listenRequest) return;
-                // The recognizer reports roughly -2..10 dB; map that to 0..1 and smooth it.
+                // Send the live level straight through: the overlay shapes its own response.
+                // The recognizer reports roughly -2..10 dB; map that to 0..1, lifting quiet speech.
                 float raw = Math.max(0f, Math.min(1f, (rmsdB + 2f) / 12f));
-                float next = raw > smoothedLevel
-                        ? smoothedLevel + (raw - smoothedLevel) * 0.6f
-                        : smoothedLevel + (raw - smoothedLevel) * 0.18f;
-                smoothedLevel = next;
-                listener.level(next);
+                listener.level((float) Math.pow(raw, 0.75));
             }
             @Override public void onBufferReceived(byte[] buffer) {}
             @Override
@@ -357,11 +827,19 @@ final class VoiceTurn {
                 ArrayList<String> matches =
                         partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 String text = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
+                if (bargeCaptureListening) {
+                    if (!text.isEmpty()) {
+                        bargePartial = text;
+                        Log.i("vektor-barge", "barge partial: " + text);
+                    }
+                    return;
+                }
                 if (!text.isEmpty()) listener.recognition("partial", text);
             }
             @Override public void onEvent(int eventType, Bundle params) {}
         });
-        recognizer.startListening(recognizerIntent(language));
+        recognizing = true;
+        recognizer.startListening(intent);
     }
 
     private static Intent recognizerIntent(String language) {
@@ -385,18 +863,47 @@ final class VoiceTurn {
     private void startAudio() {
         if (audioManager == null) return;
         try {
+            bluetoothCommunication = false;
+            mediaOutput = null;
             audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                AudioDeviceInfo sco = null;
+                AudioDeviceInfo ble = null;
                 for (AudioDeviceInfo device : audioManager.getAvailableCommunicationDevices()) {
-                    if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-                        audioManager.setCommunicationDevice(device);
+                    // LE Audio headsets keep much better quality than classic SCO.
+                    if (device.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                        ble = device;
                         break;
                     }
+                    if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) sco = device;
+                }
+                if (ble != null) {
+                    audioManager.setCommunicationDevice(ble);
+                    bluetoothCommunication = true;
+                } else if (sco != null) {
+                    audioManager.setCommunicationDevice(sco);
+                    bluetoothCommunication = true;
+                }
+                if (bluetoothCommunication) {
+                    AudioDeviceInfo bleOutput = null;
+                    AudioDeviceInfo a2dp = null;
+                    for (AudioDeviceInfo out : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                        if (out.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET) bleOutput = out;
+                        if (out.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) a2dp = out;
+                    }
+                    mediaOutput = bleOutput != null ? bleOutput : a2dp;
                 }
             } else if (audioManager.isBluetoothScoAvailableOffCall()) {
                 // API 30 has no setCommunicationDevice; Bluetooth SCO is the communication route.
                 audioManager.startBluetoothSco();
                 audioManager.setBluetoothScoOn(true);
+                bluetoothCommunication = true;
+                for (AudioDeviceInfo out : audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                    if (out.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {
+                        mediaOutput = out;
+                        break;
+                    }
+                }
             }
             if (audioFocusRequest == null) {
                 audioFocusRequest = new AudioFocusRequest.Builder(

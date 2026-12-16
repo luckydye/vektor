@@ -13,8 +13,8 @@ export function voiceTurnContext(tag: string): string {
     new Intl.DisplayNames(["en"], { type: "language" }).of(speechLanguage(tag)) ?? tag;
   return [
     "Voice assistant turn: the reply appears in a small card and is read aloud.",
-    "Answer only what was asked, in as few words as possible, with no extra details, explanations, or tangents.",
-    "Before using any tool, first write one short sentence saying what you are about to do.",
+    "Give a direct answer in at most two short sentences (under 25 words). Do not explain limitations at length, do not list options, and do not offer follow-ups.",
+    "Every reply must begin with plain text before any tool call: never send a tool call with no text before it. First write one short sentence saying what you are about to do. When the user says goodbye, thanks and is done, or asks to stop or end the conversation, call end_voice_session with your short goodbye in its goodbye argument instead of writing a separate reply.",
     `The user spoke ${language}: answer in ${language}, even when documents or tools are in another language.`,
     "Write plain sentences without Markdown, lists, or code.",
   ].join(" ");
@@ -47,15 +47,20 @@ export function createVoiceSpeaker(
 
   function speak(phrase: string) {
     if (!phrase) return;
-    // Start the request now; `queue` only serialises the sending order.
-    const audio = synthesize(phrase, voice, abort.signal);
+    // Start the request now; `queue` only serialises the sending order. Rejections are always
+    // consumed here, including when the turn is cancelled before the phrase would be sent.
+    const audio = synthesize(phrase, voice, abort.signal).then(
+      (wav) => ({ wav, error: null as unknown }),
+      (error: unknown) => ({ wav: null, error }),
+    );
     queue = queue.then(async () => {
+      const result = await audio;
       if (failure !== null || abort.signal.aborted) return;
-      try {
-        send(await audio);
-      } catch (error) {
-        if (!abort.signal.aborted) failure = error;
+      if (result.error !== null) {
+        failure = result.error;
+        return;
       }
+      send(result.wav as Uint8Array);
     });
   }
 

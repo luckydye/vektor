@@ -12,9 +12,11 @@ export function speechText(markdown: string): string {
 }
 
 /** Words that start speech before the reply's first phrase has ended. */
-const FIRST_WORDS = 4;
-/** Shorter phrases sound like stutters. */
+const FIRST_WORDS = 3;
+/** Shorter phrases sound choppy and distracting. */
 const MIN_WORDS = 3;
+/** Longest phrase without punctuation before it is streamed anyway. */
+const MAX_WORDS = 10;
 const MARKS = ".!?,;:—–";
 
 /**
@@ -50,7 +52,8 @@ export function createPhraseSplitter(): PhraseSplitter {
         if (space && !/\s/.test(current)) words++;
         const mark = current === "\n" || (space && MARKS.includes(current));
         const opening = spokenUpTo === 0 && space && words >= FIRST_WORDS;
-        if (!mark && !opening) continue;
+        const maxed = space && words >= MAX_WORDS;
+        if (!mark && !opening && !maxed) continue;
         if (words < MIN_WORDS || insideCodeFence(text, index)) continue;
         const phrase = take(index + 1);
         if (phrase) phrases.push(phrase);

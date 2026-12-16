@@ -142,6 +142,11 @@ public final class VektorActivity extends NativeActivity {
             public void level(float level) {
                 // Dictation has no live meter.
             }
+
+            @Override
+            public void bargeIn(String text) {
+                // Dictation has no reply playback to interrupt.
+            }
         });
         if (assistantSource(getIntent()) != null) {
             // Consume the launch intent so restoring the activity does not invoke the assistant again.
@@ -620,8 +625,9 @@ public final class VektorActivity extends NativeActivity {
     private void showAssistantOverlay() {
         RoleManager roles = getSystemService(RoleManager.class);
         if (roles == null || !roles.isRoleHeld(RoleManager.ROLE_ASSISTANT)) return;
-        Intent assist = new Intent(Intent.ACTION_ASSIST).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(assist);
+        // The assistant service runs in its own process; ask it to show the overlay there.
+        startService(new Intent(this, VektorInteractionService.class)
+                .setAction(VektorInteractionService.ACTION_SHOW));
     }
 
     private static String assistantSource(Intent intent) {

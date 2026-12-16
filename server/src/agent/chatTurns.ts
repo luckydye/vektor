@@ -84,6 +84,8 @@ type ChatLoop = {
   ended: Promise<void>;
   /** Screen context posted with a user row, picked up by the round answering it. */
   screens: Map<number, ScreenContext>;
+  voiceTurns: Set<number>;
+  voiceContexts: Map<number, string>;
 };
 
 const loops = new Map<string, ChatLoop>();
@@ -166,6 +168,8 @@ type ChatPost = {
   idAliases?: Record<string, string>;
   fromBot?: string;
   screen?: ScreenContext;
+  voiceTurn?: boolean;
+  voiceContext?: string;
 };
 
 export function postChatMessage(
@@ -199,7 +203,15 @@ export function postChatMessage(
     } finally {
       appended();
     }
-    return waitForRound(platform, session, seq, jobToken, post.screen);
+    return waitForRound(
+      platform,
+      session,
+      seq,
+      jobToken,
+      post.screen,
+      post.voiceTurn,
+      post.voiceContext,
+    );
   });
   loop.appendTail = appendedRows;
   return next;
@@ -212,7 +224,15 @@ async function appendPost(
   jobToken: string,
 ): Promise<ChatRound> {
   const seq = await appendPostRows(platform, session, post);
-  return waitForRound(platform, session, seq, jobToken, post.screen);
+  return waitForRound(
+    platform,
+    session,
+    seq,
+    jobToken,
+    post.screen,
+    post.voiceTurn,
+    post.voiceContext,
+  );
 }
 
 async function appendPostRows(
@@ -360,6 +380,8 @@ function waitForRound(
   seq: number,
   jobToken: string | null,
   screen?: ScreenContext,
+  voiceTurn?: boolean,
+  voiceContext?: string,
 ): Promise<ChatRound> {
   const key = loopKey(session.spaceId, session.id);
   let loop = loops.get(key);
@@ -375,17 +397,34 @@ function waitForRound(
       stopping: false,
       ended: Promise.resolve(),
       screens: new Map(),
+      voiceTurns: new Set(),
+      voiceContexts: new Map(),
     };
     loops.set(key, loop);
     loop.ended = runLoop(platform, session.spaceId, session.id, loop);
   }
   if (screen) loop.screens.set(seq, screen);
+  if (voiceTurn) loop.voiceTurns.add(seq);
+  if (voiceContext) loop.voiceContexts.set(seq, voiceContext);
   loop.wanted = Math.max(loop.wanted, seq);
   if (session.visibility === "private") loop.jobToken = jobToken;
   const current = loop.round;
   if (current && current.target >= seq) return Promise.resolve(current);
   return new Promise((resolve, reject) => {
-    loop.waiters.push({ seq, resolve, reject });
+    const waiter = { seq, resolve, reject };
+    loop.waiters.push(waiter);
+    // A post can register its waiter just as the loop finishes its last
+    // iteration (for example right after a cancelled round settles). That loop
+    // will never pick the waiter up, so re-enter once it has fully exited.
+    void loop.ended.then(() => {
+      const index = loop.waiters.indexOf(waiter);
+      if (index === -1) return;
+      loop.waiters.splice(index, 1);
+      waitForRound(platform, session, seq, jobToken, screen, voiceTurn, voiceContext).then(
+        resolve,
+        reject,
+      );
+    });
   });
 }
 
@@ -887,7 +926,13 @@ async function runRound(
     (row) => row.seq > round.target && (row.metadata.interrupted || row.metadata.restart),
   );
   const restartNote = restored.findLast((row) => row.metadata.restart);
-  const history = rows.filter((row) => row.seq <= round.target || restored.includes(row));
+  const voiceTurn = loop.voiceTurns.delete(round.target);
+  const voiceContext = loop.voiceContexts.get(round.target);
+  loop.voiceContexts.delete(round.target);
+  const allHistory = rows.filter(
+    (row) => row.seq <= round.target || restored.includes(row),
+  );
+  const history = voiceTurn ? recentVoiceHistory(allHistory) : allHistory;
   const screen = loop.screens.get(round.target);
   loop.screens.delete(round.target);
 
@@ -1005,6 +1050,8 @@ async function runRound(
         allowedTools,
         idAliases: latest.metadata.idAliases,
         screen,
+        voiceTurn,
+        voiceContext,
         signal,
         onEvent: (event) => emitRoundEvent(round, event),
         onStep: (step) =>
@@ -1065,6 +1112,18 @@ async function runRound(
     });
   }
 }
+
+/** Voice turns only carry the last few exchanges: long history slows the model's first token. */
+function recentVoiceHistory(rows: StoredChatMessage[]): StoredChatMessage[] {
+  const userSeqs = rows
+    .filter((row) => row.role === "user" && row.visible && row.authorId)
+    .map((row) => row.seq);
+  if (userSeqs.length <= VOICE_HISTORY_USER_MESSAGES) return rows;
+  const cut = userSeqs[userSeqs.length - VOICE_HISTORY_USER_MESSAGES] as number;
+  return rows.filter((row) => row.seq >= cut);
+}
+
+const VOICE_HISTORY_USER_MESSAGES = 10;
 
 async function compactMemory(
   platform: Platform,

@@ -255,6 +255,8 @@ async function prepareAgentTurn(options: {
   allowedTools?: readonly string[];
   idAliases?: Record<string, string>;
   screen?: ScreenContext;
+  voiceTurn?: boolean;
+  voiceContext?: string;
 }) {
   const {
     apiUrl,
@@ -395,6 +397,31 @@ async function prepareAgentTurn(options: {
       : []),
     ...(allow(webSearchTool.function.name) ? [webSearchTool] : []),
     ...(allowed ? [] : (options.subagentTools ?? [])),
+    ...(options.voiceTurn
+      ? [
+          {
+            type: "function",
+            function: {
+              name: "end_voice_session",
+              description:
+                "End the voice conversation. REQUIRED whenever the user says goodbye in any language, " +
+                "thanks and is done, or asks to stop. Put the short goodbye to say aloud in `goodbye`; " +
+                "the session ends right after it is spoken. Without this call the microphone keeps " +
+                "listening for another turn.",
+              parameters: {
+                type: "object",
+                properties: {
+                  goodbye: {
+                    type: "string",
+                    description: "The short farewell to say aloud to the user, in their language.",
+                  },
+                },
+                required: ["goodbye"],
+              },
+            },
+          },
+        ]
+      : []),
     ...(options.screen
       ? [
           {
@@ -420,11 +447,14 @@ async function prepareAgentTurn(options: {
     })),
   ];
 
-  const systemPrompt = buildCoreAgentSystemPrompt(
+  const baseSystemPrompt = buildCoreAgentSystemPrompt(
     integrationSurface.instructions,
     databases,
     userProfile,
   );
+  const systemPrompt = options.voiceContext
+    ? `${baseSystemPrompt}\n\n## Voice Turn\n${options.voiceContext}`
+    : baseSystemPrompt;
   const turnContext = buildTurnContext(
     options.messages,
     options.timeZone ?? "UTC",
@@ -463,6 +493,8 @@ export async function runAgentPrompt(options: {
   allowedTools?: readonly string[];
   idAliases?: Record<string, string>;
   screen?: ScreenContext;
+  voiceTurn?: boolean;
+  voiceContext?: string;
   host?: AgentHost;
   fetch: SafeFetch;
   bash?: Bash;
@@ -636,6 +668,8 @@ export async function runAgentPrompt(options: {
       emptyResponseRetries = 0;
 
       const images: ChatMessage[] = [];
+      let voiceEnded = false;
+      let voiceEndText: string | null = null;
       for (let toolIndex = 0; toolIndex < message.tool_calls.length; toolIndex++) {
         const toolCall = message.tool_calls[toolIndex]!;
         await onEvent?.({
@@ -707,6 +741,11 @@ export async function runAgentPrompt(options: {
             result = queryRecipes({ name, search });
           } else if (link.handles(toolCall.function.name)) {
             result = await link.call(toolCall.function.name, record);
+          } else if (toolCall.function.name === "end_voice_session" && options.voiceTurn) {
+            voiceEnded = true;
+            const goodbye = typeof record.goodbye === "string" ? record.goodbye.trim() : "";
+            voiceEndText = goodbye || null;
+            result = "The voice session ended.";
           } else if (toolCall.function.name === "read_screen" && options.screen) {
             const screen = options.screen;
             const text = screen.text?.trim();
@@ -809,6 +848,21 @@ export async function runAgentPrompt(options: {
         if (state.handle && activeCanvasEdits.delete(state.handle)) {
           state.handle.cancel();
         }
+      }
+      if (voiceEnded) {
+        // The farewell came with the tool call: speak it and finish without another model round.
+        if (!allChunks.join("").trim() && voiceEndText) {
+          allChunks.push(voiceEndText);
+          await onEvent?.({ type: "text", text: voiceEndText });
+          await onChunk?.(voiceEndText);
+          agentMessages.push({ role: "assistant", content: voiceEndText });
+        }
+        await options.onStep?.(turnMessages());
+        return {
+          content: allChunks.join(""),
+          stopReason: finishReason,
+          messages: turnMessages(),
+        };
       }
       agentMessages.push(...images);
       await options.onStep?.(turnMessages());

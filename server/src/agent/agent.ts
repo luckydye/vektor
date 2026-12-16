@@ -183,6 +183,8 @@ export async function runAgentInWorker(
     allowedTools?: readonly string[];
     idAliases?: Record<string, string>;
     screen?: ScreenContext;
+    voiceTurn?: boolean;
+    voiceContext?: string;
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
     onSetup?: (setup: AgentTurnSetup) => void;

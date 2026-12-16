@@ -12,6 +12,7 @@ import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { EMBEDDING_MODEL } from "#search/model.ts";
+import { warmSpeechVoices } from "#speech/piper.ts";
 import { createTranscriber } from "#transcribe/engine.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { createDatabase, dataDirectory, getAuthDatabaseUrl } from "./database.ts";
@@ -121,6 +122,8 @@ export function createBunPlatform(): Platform {
     localJobFiles,
     state: createPlatformState(),
   };
+
+  void warmSpeechVoices();
 
   setCoreChangeHandler(({ spaceId, changes }) => {
     for (const raw of changes) {
