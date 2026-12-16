@@ -1728,9 +1728,10 @@ curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
 ### `POST /spaces/:spaceId/jobs/run`
 
 - **Auth**: session, access token or job token; `editor` role.
-- **Body**: `{ jobId: string (required), inputs?: Record<string, unknown>, stream?:
-  boolean }`. `jobId`s are unique within a space (no `extensionId` needed); the
-  handler resolves which extension/entry owns the job.
+- **Body**: `{ jobId: string (required), extensionId?: string, inputs?:
+  Record<string, unknown>, stream?: boolean }`. With `extensionId`, the job is
+  resolved within that extension only (`400` if it has no such job); without it
+  the handler keeps first-match resolution across the space.
 - **Behavior**: extracts the job's extension package and runs it in a sandbox.
   Non-streaming: runs to completion inline. Streaming (`stream: true`): SSE.
 - **Returns** (non-stream): `200 { outputs, logs }`.

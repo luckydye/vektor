@@ -4,9 +4,10 @@ keywords: workflow, run, status, logs, automation
 ---
 
 A workflow script calls extension jobs with
-`await runJob("<extensionId>", "<jobId>", inputs)`. Call `list_extensions` for
-the installed extensions, their job ids, descriptions and inputs; never guess a
-job id. If no job does what is asked, say so.
+`await runJob("<extensionId>", "<jobId>", inputs)`. To run one extension job
+directly without creating a workflow, use `run_extension_job`. Call
+`list_extensions` for the installed extensions, their job ids, descriptions and
+inputs; never guess a job id. If no job does what is asked, say so.
 
 1. Run it with `run_workflow` using the workflow document ID and optional
    object-valued `inputs`. It waits for the run and returns its `status`,

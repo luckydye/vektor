@@ -990,6 +990,28 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
       inputSchema: { type: "object", properties: {} },
     },
     {
+      name: "run_extension_job",
+      description:
+        "Run one extension job directly and wait for its output; use list_extensions to find job ids and their declared inputs. " +
+        "Long-running jobs block the turn until they finish.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          extensionId: { type: "string", description: "Extension ID" },
+          jobId: { type: "string", description: "Job ID" },
+          inputs: {
+            type: "object",
+            description: "Inputs for the job (see list_extensions)",
+          },
+          node: {
+            type: "string",
+            description: "Runner or node name to run the job on",
+          },
+        },
+        required: ["extensionId", "jobId"],
+      },
+    },
+    {
       name: "read_chat",
       description:
         "Read the latest messages of one of the user's chats or of a bot's channel or thread, oldest first. Tool calls are left out.",
@@ -2564,6 +2586,42 @@ export async function callTool(
             jobs: (jobs ?? []).map(({ entry: _entry, ...job }) => job),
           })),
       };
+    }
+    case "run_extension_job": {
+      const extensionId = expectString(args, "extensionId");
+      const jobId = expectString(args, "jobId");
+      const inputs = expectObject(args, "inputs", { optional: true });
+      const node = expectString(args, "node", { optional: true });
+      const body: Record<string, unknown> = { extensionId, jobId };
+      if (inputs) body.inputs = inputs;
+      if (node) body.node = node;
+      const response = (await apiRequest(
+        config,
+        `/api/v1/spaces/${config.spaceId}/jobs/run`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: new URL(config.apiUrl).origin,
+          },
+          body: JSON.stringify(body),
+        },
+      )) as {
+        outputs?: Record<string, unknown>;
+        logs?: string[];
+      };
+      const outputs: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(response.outputs ?? {})) {
+        const typed = value as {
+          type?: string;
+          url?: string;
+          value?: unknown;
+        } | null;
+        if (typed?.type === "file" || typed?.type === "blob") outputs[key] = typed.url;
+        else if (typed?.type === "text") outputs[key] = typed.value;
+        else outputs[key] = value;
+      }
+      return { outputs, logs: response.logs ?? [] };
     }
     case "schedule_workflow": {
       const documentId = expectString(args, "documentId");
