@@ -6,7 +6,7 @@ import { useToast } from "#composeables/useToast.ts";
 import { type UploadResult, useUploads } from "#composeables/useUploads.ts";
 import { config } from "#config";
 import { propertyValueToText } from "#documents/properties.ts";
-import { Dictation } from "#transcribe/dictation.ts";
+import { Dictation, webSpeechAvailable } from "#transcribe/dictation.ts";
 import type {
   ComposerDraftInput,
   ComposerSendDetail,
@@ -268,7 +268,9 @@ export function ChatComposer(props: Props) {
     composer.toggleAttribute("compact", Boolean(props.compact));
     composer.submitKey = props.submitKey ?? "enter";
     composer.allowAttachments = props.allowAttachments ?? true;
-    composer.allowDictation = Boolean(props.dictation) && Boolean(config().TRANSCRIBE_ENABLED);
+    composer.allowDictation =
+      Boolean(props.dictation) &&
+      (Boolean(config().TRANSCRIBE_ENABLED) || webSpeechAvailable());
   });
 
   createEffect(() => {

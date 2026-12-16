@@ -33,11 +33,13 @@ import {
   isChatSessionArchived,
   listThreads,
 } from "#db/space/chatSessions.ts";
+import { getUserPreferences } from "#db/space/userPreferences.ts";
 import { isSafeUploadPath } from "#files/uploads.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { agentRunners } from "#runners/runners.ts";
+import { assistantVoiceSpec, ASSISTANT_VOICE_PREFERENCE } from "#speech/assistantVoices.ts";
 import { speechVoice } from "#speech/piper.ts";
 import { createVoiceSpeaker, type VoiceSpeaker, voiceTurnContext } from "#speech/voiceTurn.ts";
 import { isTimeZone } from "#utils/dateFormat.ts";
@@ -645,8 +647,6 @@ export const POST: ApiRouteHandler = (context) =>
             "params.prompt must be a non-empty array with a text entry",
           );
         }
-        const voiceRequest = parsedVoice;
-
         const { session, userId, jobToken } = await requireChatSession(
           platform,
           credentials,
@@ -654,6 +654,15 @@ export const POST: ApiRouteHandler = (context) =>
           sessionId,
           "post",
         );
+        let voiceRequest = parsedVoice;
+        if (parsedVoice) {
+          const preferences = await getUserPreferences({ platform, spaceId }, userId);
+          const preferred = assistantVoiceSpec(
+            parsedVoice.language,
+            preferences[ASSISTANT_VOICE_PREFERENCE] ?? "libritts",
+          );
+          if (preferred) voiceRequest = { language: parsedVoice.language, voice: preferred };
+        }
         if (session.node && imageAttachments.length) {
           return badRequestResponse("Chats on a node take no image attachments");
         }

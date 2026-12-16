@@ -26,6 +26,12 @@ import { usePersonalAccessTokens } from "#composeables/usePersonalAccessTokens.t
 import { useSpace } from "#composeables/useSpace.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
+import {
+  ASSISTANT_VOICE_PREFERENCE,
+  assistantVoiceOptions,
+  DEFAULT_ASSISTANT_VOICE,
+  isAssistantVoiceId,
+} from "#speech/assistantVoices.ts";
 import { getAvatarColor } from "#utils/avatarColor.ts";
 import type { TranslationKey } from "#utils/lang.ts";
 import { desktopApp, mobileApp } from "#utils/nativeApp.ts";
@@ -130,6 +136,9 @@ export function UserPreferencesPanel(props: Props) {
   const [notificationPreferenceError, setNotificationPreferenceError] = createSignal<
     string | null
   >(null);
+  const [assistantVoice, setAssistantVoice] = createSignal<string>(DEFAULT_ASSISTANT_VOICE);
+  const [isUpdatingAssistantVoice, setIsUpdatingAssistantVoice] = createSignal(false);
+  const [assistantVoiceError, setAssistantVoiceError] = createSignal<string | null>(null);
   const { currentSpace, currentSpaceId, spaces } = useSpace();
   const accessTokens = usePersonalAccessTokens();
   const queryClient = useQueryClient();
@@ -317,6 +326,27 @@ export function UserPreferencesPanel(props: Props) {
     }
   };
 
+  const chooseAssistantVoice = async (voice: string) => {
+    const spaceId = currentSpace()?.id;
+    if (!spaceId || isUpdatingAssistantVoice()) return;
+    const previous = assistantVoice();
+    setAssistantVoice(voice);
+    setAssistantVoiceError(null);
+    setIsUpdatingAssistantVoice(true);
+    try {
+      await api.space.patch(spaceId, {
+        preferences: { [ASSISTANT_VOICE_PREFERENCE]: voice },
+      });
+    } catch (error) {
+      setAssistantVoice(previous);
+      setAssistantVoiceError(
+        error instanceof Error ? error.message : t("Failed to update assistant voice"),
+      );
+    } finally {
+      setIsUpdatingAssistantVoice(false);
+    }
+  };
+
   const revokeToken = async (token: PersonalAccessToken) => {
     if (
       !(await confirmDialog(
@@ -416,6 +446,17 @@ export function UserPreferencesPanel(props: Props) {
     ),
   );
 
+  createEffect(
+    on(
+      currentSpace,
+      (space) => {
+        const stored = space?.userPreferences?.[ASSISTANT_VOICE_PREFERENCE];
+        setAssistantVoice(isAssistantVoiceId(stored) ? stored : DEFAULT_ASSISTANT_VOICE);
+      },
+      { defer: true },
+    ),
+  );
+
   return (
     <div class="min-h-[240px]">
       {(
@@ -500,6 +541,32 @@ export function UserPreferencesPanel(props: Props) {
                       </a-popover-trigger>
                     </div>
                   </div>
+
+                  <Show when={currentSpace()?.id}>
+                    <div class="flex items-center justify-between gap-4 py-4">
+                      <span class="font-medium text-ink text-ui">
+                        {t("Assistant voice")}
+                      </span>
+                      <select
+                        aria-label={t("Assistant voice")}
+                        value={assistantVoice()}
+                        disabled={isUpdatingAssistantVoice()}
+                        onChange={(event) =>
+                          void chooseAssistantVoice(event.currentTarget.value)
+                        }
+                        class="focus-ring rounded-lg border border-neutral-200 bg-background px-3 py-1.5 text-size-small"
+                      >
+                        <For each={assistantVoiceOptions}>
+                          {(option) => <option value={option.id}>{t(option.label)}</option>}
+                        </For>
+                      </select>
+                    </div>
+                    <Show when={assistantVoiceError()}>
+                      <div class="pb-3 text-red-600 text-size-small">
+                        {assistantVoiceError()}
+                      </div>
+                    </Show>
+                  </Show>
 
                   <Show when={currentSpace()?.id}>
                     <div class="flex items-center justify-between gap-4 py-4 last:pb-0">

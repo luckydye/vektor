@@ -5,10 +5,12 @@ import { config } from "#config";
  * voices loaded and answers `POST /synthesize` with a WAV file.
  *
  *   VEKTOR_SPEECH_URL=http://127.0.0.1:5150
- *   VEKTOR_SPEECH_VOICES=en=en_US-lessac-high,de=de_DE-thorsten-high
+ *   VEKTOR_SPEECH_VOICES=en=en_US-libritts_r-medium#0,de=de_DE-thorsten-high
  *
  * Voices are keyed by language (the primary subtag of a BCP 47 tag); a language without a voice
- * cannot be spoken on this host.
+ * cannot be spoken on this host. A multi-speaker voice takes an optional `#speaker` suffix
+ * (a speaker id or name from its config), and optional synthesis overrides can follow `?` as
+ * query parameters, e.g. `en_GB-alan-medium?length_scale=0.85`.
  */
 export function speechVoices(): Map<string, string> {
   const voices = new Map<string, string>();
@@ -58,10 +60,27 @@ export async function synthesize(
 ): Promise<Uint8Array> {
   const url = config().SPEECH_URL?.trim();
   if (!url) throw new Error("VEKTOR_SPEECH_URL is not set");
+  const queryAt = voice.indexOf("?");
+  const base = queryAt === -1 ? voice : voice.slice(0, queryAt);
+  const query = queryAt === -1 ? null : new URLSearchParams(voice.slice(queryAt + 1));
+  const hash = base.indexOf("#");
+  const model = hash === -1 ? base : base.slice(0, hash);
+  const speaker = hash === -1 ? null : base.slice(hash + 1).trim();
+  const body: Record<string, unknown> = { text, voice: model };
+  if (speaker) {
+    if (/^\d+$/.test(speaker)) body.speaker_id = Number(speaker);
+    else body.speaker = speaker;
+  }
+  for (const key of ["length_scale", "noise_scale", "noise_w_scale", "sentence_silence"]) {
+    const raw = query?.get(key);
+    if (raw === null || raw === undefined) continue;
+    const value = Number(raw);
+    if (Number.isFinite(value)) body[key] = value;
+  }
   const response = await fetch(new URL("/synthesize", url), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!response.ok) {
