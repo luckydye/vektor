@@ -31,12 +31,13 @@ export const POST: ApiRouteHandler = (context) =>
       const initiatedByUserId = auth.type === "user" ? auth.user.id : auth.userId;
 
       const body = await parseJsonBody<{
+        extensionId?: string;
         jobId?: string;
         inputs?: Record<string, unknown>;
         stream?: boolean;
         node?: string;
       }>(context.req.raw);
-      const { jobId, inputs = {}, node } = body;
+      const { extensionId: requestedExtensionId, jobId, inputs = {}, node } = body;
 
       if (!jobId) return badRequestResponse("jobId is required");
 
@@ -44,17 +45,33 @@ export const POST: ApiRouteHandler = (context) =>
       const extensions = await listExtensions(store);
       let extensionId: string | undefined;
       let entry: string | undefined;
-      for (const ext of extensions) {
-        const jobDef = ext.manifest.jobs?.find((j) => j.id === jobId);
-        if (jobDef) {
+      if (requestedExtensionId !== undefined) {
+        const ext = extensions.find((candidate) => candidate.id === requestedExtensionId);
+        const jobDef = ext?.manifest.jobs?.find((j) => j.id === jobId);
+        if (ext && jobDef) {
           extensionId = ext.id;
           entry = jobDef.entry;
-          break;
+        }
+        if (!extensionId || !entry) {
+          return badRequestResponse(
+            `Job "${jobId}" not found in extension "${requestedExtensionId}"`,
+          );
+        }
+      } else {
+        for (const ext of extensions) {
+          const jobDef = ext.manifest.jobs?.find((j) => j.id === jobId);
+          if (jobDef) {
+            extensionId = ext.id;
+            entry = jobDef.entry;
+            break;
+          }
+        }
+        if (!extensionId || !entry) {
+          return badRequestResponse(`Job "${jobId}" not found`);
         }
       }
 
-      if (!extensionId || !entry) return badRequestResponse(`Job "${jobId}" not found`);
-
+      // Deliberate: the extension VIEWER check applies to user auth only; job tokens may run any enabled extension's job in their space, matching list_extensions.
       if (
         auth.type === "user" &&
         !(await canAccess(
