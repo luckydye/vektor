@@ -148,7 +148,6 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "created_by" TEXT NOT NULL,
   "created_at" INTEGER NOT NULL,
   "updated_at" INTEGER NOT NULL,
-  "shell_snapshot" TEXT,
   "source" TEXT NOT NULL DEFAULT 'chat',
   "node" TEXT,
   "visibility" TEXT NOT NULL DEFAULT 'private',

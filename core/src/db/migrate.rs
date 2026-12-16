@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 32;
+pub const LATEST_SPACE_MIGRATION: i64 = 33;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -15,6 +15,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (30, "property value index"),
     (31, "ordered document indexes"),
     (32, "chat read state"),
+    (33, "shell snapshots in object storage"),
 ];
 
 struct Pending {
@@ -101,13 +102,18 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
             "INSERT OR IGNORE INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) SELECT grantees.user_id, cs.id, COALESCE((SELECT MAX(m.seq) FROM chat_message m WHERE m.session_id = cs.id AND m.reverted = 0 AND m.pending = 0 AND m.visible = 1), 0), CAST(strftime('%s', 'now') AS INTEGER) FROM chat_session cs CROSS JOIN (SELECT DISTINCT user_id FROM acl WHERE resource_type = 'space' AND user_id IS NOT NULL AND revoked_at IS NULL AND coalesce(kind, '') NOT IN ('bot', 'token', 'link')) grantees WHERE cs.visibility = 'space' AND cs.parent_session_id IS NULL",
         ],
     },
+    Pending {
+        id: 33,
+        name: "shell snapshots in object storage",
+        columns: &[],
+        statements: &[],
+    },
 ];
 
 const CHAT_SESSION_DROPPED_COLUMNS: &[&str] =
     &["messages", "conversation_history", "last_message_role"];
 
 const CHAT_SESSION_V24_COLUMNS: &[&str] = &[
-    "shell_snapshot TEXT",
     "source TEXT NOT NULL DEFAULT 'chat'",
     "node TEXT",
     "visibility TEXT NOT NULL DEFAULT 'private'",
@@ -228,6 +234,9 @@ async fn apply_pending(db: &Db, from: i64) -> Result<()> {
     }
 
     for migration in AFTER_CHAT_SESSIONS.iter().filter(|m| m.id > current) {
+        if migration.id == 33 {
+            drop_column(db, "chat_session", "shell_snapshot").await?;
+        }
         for (table, definition) in migration.columns {
             add_column(db, table, definition).await?;
         }

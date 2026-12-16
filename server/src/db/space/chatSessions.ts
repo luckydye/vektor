@@ -309,21 +309,16 @@ export async function updateChatSessionState(
   state: Partial<
     Pick<
       ChatSessionRow,
-      "repliedThroughSeq" | "memory" | "memoryThroughSeq" | "shellSnapshot"
+      "repliedThroughSeq" | "memory" | "memoryThroughSeq"
     >
   >,
 ): Promise<void> {
-  const args: Record<string, unknown> = {
+  await invoke(s, "chat.updateState", {
     sessionId,
     repliedThroughSeq: state.repliedThroughSeq,
     memory: state.memory,
     memoryThroughSeq: state.memoryThroughSeq,
-  };
-  if (state.shellSnapshot !== undefined) {
-    args.shellSnapshot = state.shellSnapshot;
-    args.shellSnapshotSet = true;
-  }
-  await invoke(s, "chat.updateState", args);
+  });
 }
 
 export async function restoreInterruptedChatTurns(

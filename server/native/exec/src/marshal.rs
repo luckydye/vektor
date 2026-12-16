@@ -103,7 +103,7 @@ pub fn json_to_js(value: &Json, context: &mut Context) -> JsResult<JsValue> {
         Json::Number(n) => Ok(JsValue::new(n.as_f64().unwrap_or(0.0))),
         Json::String(s) => Ok(JsValue::new(js_string!(s.as_str()))),
         Json::Array(arr) => {
-            let js_arr = JsArray::new(context);
+            let js_arr = JsArray::new(context)?;
             for item in arr {
                 let v = json_to_js(item, context)?;
                 js_arr.push(v, context)?;

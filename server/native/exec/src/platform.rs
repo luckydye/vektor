@@ -788,7 +788,7 @@ fn structured_clone(
 
     if object.is_array() {
         let source = JsArray::from_object(object.clone())?;
-        let clone = JsArray::new(context);
+        let clone = JsArray::new(context)?;
         seen.push((object.clone(), clone.clone().into()));
         let length = source.length(context)?;
         for index in 0..length {

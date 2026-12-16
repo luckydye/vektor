@@ -47,7 +47,6 @@ pub struct StoredChatSession {
     pub created_by: String,
     pub created_at: i64,
     pub updated_at: i64,
-    pub shell_snapshot: Option<String>,
     pub source: ChatSessionSource,
     pub node: Option<String>,
     pub visibility: ChatVisibility,
@@ -66,8 +65,8 @@ pub struct StoredChatSession {
 }
 
 impl StoredChatSession {
-    pub const COLUMNS: &'static str = "id, title, created_by, created_at, updated_at, shell_snapshot, source, node, visibility, access, role_prompt, avatar, memory, memory_through_seq, replied_through_seq, parent_session_id, thread_root_seq, node_agent, managed_by, archived";
-    const COLUMN_COUNT: usize = 20;
+    pub const COLUMNS: &'static str = "id, title, created_by, created_at, updated_at, source, node, visibility, access, role_prompt, avatar, memory, memory_through_seq, replied_through_seq, parent_session_id, thread_root_seq, node_agent, managed_by, archived";
+    const COLUMN_COUNT: usize = 19;
 
     fn columns_of(alias: &str) -> String {
         Self::COLUMNS
@@ -84,21 +83,20 @@ impl StoredChatSession {
             created_by: r.string(2)?,
             created_at: r.ts(3)? * 1000,
             updated_at: r.ts(4)? * 1000,
-            shell_snapshot: r.opt_string(5)?,
-            source: ChatSessionSource::parse(&r.string(6)?)?,
-            node: r.opt_string(7)?,
-            visibility: ChatVisibility::parse(&r.string(8)?)?,
-            access: ChatAccess::parse(&r.string(9)?)?,
-            role_prompt: r.opt_string(10)?,
-            avatar: r.opt_string(11)?,
-            memory: r.string(12)?,
-            memory_through_seq: r.i64(13)?,
-            replied_through_seq: r.i64(14)?,
-            parent_session_id: r.opt_string(15)?,
-            thread_root_seq: r.opt_i64(16)?,
-            node_agent: r.opt_string(17)?,
-            managed_by: r.opt_string(18)?,
-            archived: r.bool(19)?,
+            source: ChatSessionSource::parse(&r.string(5)?)?,
+            node: r.opt_string(6)?,
+            visibility: ChatVisibility::parse(&r.string(7)?)?,
+            access: ChatAccess::parse(&r.string(8)?)?,
+            role_prompt: r.opt_string(9)?,
+            avatar: r.opt_string(10)?,
+            memory: r.string(11)?,
+            memory_through_seq: r.i64(12)?,
+            replied_through_seq: r.i64(13)?,
+            parent_session_id: r.opt_string(14)?,
+            thread_root_seq: r.opt_i64(15)?,
+            node_agent: r.opt_string(16)?,
+            managed_by: r.opt_string(17)?,
+            archived: r.bool(18)?,
             space_id: space_id.to_owned(),
         })
     }
@@ -198,7 +196,6 @@ pub struct ChatSessionState {
     pub replied_through_seq: Option<i64>,
     pub memory: Option<String>,
     pub memory_through_seq: Option<i64>,
-    pub shell_snapshot: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -809,10 +806,6 @@ pub async fn update_chat_session_state(
     if let Some(seq) = state.memory_through_seq {
         sets.push("memory_through_seq = ?");
         p.push(seq.into_value());
-    }
-    if let Some(snapshot) = &state.shell_snapshot {
-        sets.push("shell_snapshot = ?");
-        p.push(snapshot.clone().into_value());
     }
     if sets.is_empty() {
         return Ok(());

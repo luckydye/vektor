@@ -105,11 +105,6 @@ fn session_state(args: &Args) -> ChatSessionState {
         replied_through_seq: args.opt_i64("repliedThroughSeq"),
         memory: args.opt_string("memory"),
         memory_through_seq: args.opt_i64("memoryThroughSeq"),
-        shell_snapshot: if args.bool("shellSnapshotSet") {
-            Some(args.opt_string("shellSnapshot"))
-        } else {
-            None
-        },
     }
 }
 

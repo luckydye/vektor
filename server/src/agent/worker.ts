@@ -152,9 +152,33 @@ function sweepExpiredSessions(now: number) {
 
 const gzip = promisify(gzipCallback);
 
+function normalizeSnapshotRoot(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+}
+
+function snapshotRoots(bash: Bash): string[] {
+  const home = bash.getEnv().HOME;
+  const candidates = [home, bash.getCwd()].filter(
+    (path): path is string => typeof path === "string" && path.startsWith("/"),
+  );
+  return [...new Set(candidates.map(normalizeSnapshotRoot))];
+}
+
+function snapshotPathAllowed(path: string, roots: string[]): boolean {
+  return roots.some(
+    (root) =>
+      root === "/" ||
+      path === root ||
+      path.startsWith(`${root}/`) ||
+      root.startsWith(`${path}/`),
+  );
+}
+
 async function shellFingerprint(bash: Bash): Promise<string> {
   const entries: string[] = [];
+  const roots = snapshotRoots(bash);
   for (const path of bash.fs.getAllPaths().sort()) {
+    if (!snapshotPathAllowed(path, roots)) continue;
     const stat = await bash.fs.lstat(path);
     const kind = stat.isSymbolicLink ? "l" : stat.isDirectory ? "d" : "f";
     entries.push(`${path}\0${kind}\0${stat.size}\0${stat.mtime.getTime()}\0${stat.mode}`);
@@ -164,7 +188,9 @@ async function shellFingerprint(bash: Bash): Promise<string> {
 
 async function captureShellState(bash: Bash): Promise<string> {
   const entries: SerializedShellEntry[] = [];
+  const roots = snapshotRoots(bash);
   for (const path of bash.fs.getAllPaths().sort()) {
+    if (!snapshotPathAllowed(path, roots)) continue;
     const stat = await bash.fs.lstat(path);
     const mtime = stat.mtime.getTime();
     if (stat.isSymbolicLink) {

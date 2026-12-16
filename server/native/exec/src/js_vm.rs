@@ -10,7 +10,7 @@ use boa_engine::{
     object::builtins::{JsPromise, JsUint8Array},
     property::Attribute,
     vm::RuntimeLimits,
-    Context, JsError, JsNativeError, JsValue, NativeFunction, Source,
+    Context, JsNativeError, JsValue, NativeFunction, Source,
 };
 use boa_gc::{Finalize, Gc, GcRefCell, Trace};
 use serde_json::Value as Json;
@@ -401,11 +401,12 @@ impl Vm {
             Some(resolvers) => resolvers,
             None => return,
         };
-        let error = JsError::from(JsNativeError::error().with_message(message.to_owned()))
-            .to_opaque(&mut self.context);
+        let error = JsNativeError::error()
+            .with_message(message.to_owned())
+            .into_opaque(&mut self.context);
         let _ = resolvers
             .reject
-            .call(&JsValue::undefined(), &[error], &mut self.context);
+            .call(&JsValue::undefined(), &[error.into()], &mut self.context);
     }
 
     fn reject_all(&mut self, message: &str) {

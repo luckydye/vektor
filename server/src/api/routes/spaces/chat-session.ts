@@ -2,6 +2,7 @@ import { appOfPrincipal } from "#acl/apps.ts";
 import { requireChatSession } from "#acl/guards.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import { cancelChatRound, withRunning } from "#agent/chatTurns.ts";
+import { deleteShellSnapshot } from "#agent/shellSnapshot.ts";
 import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
 import {
   badRequestResponse,
@@ -136,6 +137,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     for (const id of deleted) {
       cancelChatRound(spaceId, id);
       closeChat({ spaceId, chatId: id });
+      await deleteShellSnapshot(platform, spaceId, id);
     }
     if (session.visibility === "space") {
       sendSyncEvent(spaceId, {

@@ -87,7 +87,6 @@ export interface ChatSessionRow {
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
-  shellSnapshot: string | null;
   source: "chat" | "job";
   node: string | null;
   visibility: "space" | "private";

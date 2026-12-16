@@ -48,6 +48,11 @@ import { targetFacts } from "#runners/targets.ts";
 import type { ScreenContext } from "#agent/tools.ts";
 import { type AgentEvent, runAgentInWorker } from "./agent.ts";
 import { callModel } from "./model.ts";
+import {
+  deleteShellSnapshot,
+  readShellSnapshot,
+  writeShellSnapshot,
+} from "./shellSnapshot.ts";
 import { scheduleProfileUpdate } from "./profileUpdater.ts";
 import { AgentTurnError } from "./turnError.ts";
 
@@ -952,14 +957,13 @@ async function runRound(
         session.id,
         rowsOfStep.map((row) => ({ ...row, pending: true })),
       );
-      if (snapshot)
-        await updateChatSessionState(store, session.id, { shellSnapshot: snapshot });
+      if (snapshot) await writeShellSnapshot(platform, spaceId, session.id, snapshot);
     });
     saving.catch(() => {});
   };
 
   let closing: NewChatMessage[];
-  let shellSnapshot: string | null | undefined;
+  let finalShellSnapshot: string | null | undefined;
   try {
     const context = await roundContext(platform, store, session, loop);
     if (session.node) {
@@ -1032,6 +1036,7 @@ async function runRound(
           toModelMessage(row, names, row.seq > session.repliedThroughSeq),
         ),
       );
+      const shellSnapshot = await readShellSnapshot(platform, spaceId, session.id);
       const result = await runAgentInWorker(platform, {
         chatId: session.id,
         messages,
@@ -1046,7 +1051,7 @@ async function runRound(
         documentId: latest.metadata.documentId,
         skipDocumentContext: canvasComment,
         jobToken: context.jobToken,
-        shellSnapshot: session.shellSnapshot,
+        shellSnapshot,
         allowedTools,
         idAliases: latest.metadata.idAliases,
         screen,
@@ -1062,7 +1067,7 @@ async function runRound(
           ),
       });
       closing = rowsFromMessages(result.messages.slice(written.messages), round.events);
-      shellSnapshot = result.shellSnapshot ?? null;
+      finalShellSnapshot = result.shellSnapshot ?? null;
     }
   } catch (error) {
     if (signal.aborted) {
@@ -1088,13 +1093,19 @@ async function runRound(
   }
 
   await saving;
+  if (finalShellSnapshot !== undefined) {
+    if (finalShellSnapshot === null) {
+      await deleteShellSnapshot(platform, spaceId, session.id);
+    } else {
+      await writeShellSnapshot(platform, spaceId, session.id, finalShellSnapshot);
+    }
+  }
   await coreTx(store, { userId: session.createdBy }, async (tx) => {
     await tx("chat.settlePending", { sessionId: session.id });
     await tx("chat.append", { sessionId: session.id, messages: closing });
     await tx("chat.updateState", {
       sessionId: session.id,
       repliedThroughSeq: round.target,
-      ...(shellSnapshot === undefined ? {} : { shellSnapshot, shellSnapshotSet: true }),
     });
   });
 

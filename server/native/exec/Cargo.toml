@@ -9,8 +9,8 @@ crate-type = ["cdylib"]
 [dependencies]
 napi = { version = "3", default-features = false, features = ["napi8", "serde-json"] }
 napi-derive = "3"
-boa_engine = "0.21"
-boa_gc = "0.21"
+boa_engine = "0.22"
+boa_gc = "0.22"
 serde = { version = "1", features = ["derive"] }
 # preserve_order keeps object key order intact across the VM boundary; the
 # default map is a BTreeMap, which silently alphabetizes it.
