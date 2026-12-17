@@ -10,7 +10,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import { createAccessToken } from "#db/space/accessTokens.ts";
 import { getSpace, getUserSpaceRole } from "#db/space/spaces.ts";
-import type { Platform } from "#platform/platform.ts";
+import { s3CredentialsForToken, s3EndpointForRequest } from "#s3/credentials.ts";
 
 const CLI_TOKEN_TTL_DAYS = 30;
 
@@ -62,10 +62,17 @@ export const POST: ApiRouteHandler = (context) =>
       },
     );
 
+    const s3 = s3CredentialsForToken(
+      space.slug,
+      result.id,
+      s3EndpointForRequest(context.req.raw),
+    );
+
     return Response.json({
       token: result.token,
       spaceId,
       permission,
       expiresAt: expiresAt.toISOString(),
+      ...(s3 ? { s3 } : {}),
     });
   }, "Token exchange failed");

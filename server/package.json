@@ -85,7 +85,8 @@
     "#dist/*": "./dist/*",
     "#test/*": "./test/*",
     "#build": "./build.ts",
-    "#core/*": "./src/core/*"
+    "#core/*": "./src/core/*",
+    "#s3/*": "./src/s3/*"
   },
   "devDependencies": {
     "@figma/code-connect": "^1.4.8",

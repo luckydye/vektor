@@ -195,12 +195,14 @@ async function routeApiRequest(
     const { limit, result, setCookie } = await requestScope.within(() =>
       withAttributionScope(async () => {
         const setCookie = await hydrateRequestContext(c);
-        const limit = checkRateLimit({
-          ...caller,
-          pattern: match.pattern,
-          method,
-          userId: c.var.user?.id,
-        });
+        const limit = match.pattern.startsWith("/api/v1/s3")
+          ? null
+          : checkRateLimit({
+              ...caller,
+              pattern: match.pattern,
+              method,
+              userId: c.var.user?.id,
+            });
         if (limit && !limit.allowed) {
           logRateLimit(pathname, method, limit);
           return { limit, result: rateLimitedResponse(limit), setCookie };

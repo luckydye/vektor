@@ -42,6 +42,7 @@ export function config() {
       S3_SESSION_TOKEN: process.env.VEKTOR_S3_SESSION_TOKEN,
       S3_VIRTUAL_HOSTED_STYLE: process.env.VEKTOR_S3_VIRTUAL_HOSTED_STYLE,
       S3_PREFIX: process.env.VEKTOR_S3_PREFIX,
+      S3_MAX_OBJECT_BYTES: process.env.VEKTOR_S3_MAX_OBJECT_BYTES,
       NODE_ENV: process.env.NODE_ENV,
 
       TRUST_PROXY: process.env.VEKTOR_TRUST_PROXY,

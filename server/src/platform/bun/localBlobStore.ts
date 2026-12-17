@@ -235,8 +235,12 @@ class LocalBlobStore implements BlobStore {
     const keys = await this.collectKeys(root, options.prefix);
     keys.sort();
 
-    const after = options.cursor;
-    const page = after ? keys.filter((key) => key > after) : keys;
+    const markers = [options.cursor, options.startAfter].filter(
+      (value): value is string => value !== undefined,
+    );
+    const after =
+      markers.length > 0 ? markers.reduce((a, b) => (a > b ? a : b)) : undefined;
+    const page = after !== undefined ? keys.filter((key) => key > after) : keys;
     const limited = options.limit ? page.slice(0, options.limit) : page;
 
     const files: StoredFileInfo[] = [];

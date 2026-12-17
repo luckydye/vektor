@@ -3,8 +3,8 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { hasPermission } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { AccessToken } from "./rows.ts";
 import type { Platform } from "#platform/platform.ts";
+import type { AccessToken } from "./rows.ts";
 import { listUserSpaces } from "./spaces.ts";
 
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
@@ -152,6 +152,45 @@ export async function listTokenResources(
   return rows.map(toTokenResource);
 }
 
+export interface ValidatedTokenIdentity {
+  tokenId: string;
+  createdBy: string;
+}
+
+async function creatorStillBelongsToSpace(
+  s: SpaceStore,
+  createdBy: string,
+): Promise<boolean> {
+  return await hasPermission(
+    s.platform,
+    s.spaceId,
+    ResourceType.SPACE,
+    s.spaceId,
+    createdBy,
+    Permission.VIEWER,
+    (await resolveIdentity(s.platform, createdBy)).groups,
+  );
+}
+
+export async function validateAccessTokenById(
+  s: SpaceStore,
+  tokenId: string,
+): Promise<ValidatedTokenIdentity | null> {
+  const summary = await getAccessToken(s, tokenId);
+  if (!summary?.createdBy || summary.revokedAt !== null) return null;
+  if (summary.expiresAt !== null && summary.expiresAt.getTime() < Date.now()) {
+    return null;
+  }
+
+  if (!(await creatorStillBelongsToSpace(s, summary.createdBy))) {
+    await revokeAccessToken(s, tokenId);
+    return null;
+  }
+
+  await invoke(s, "access.touchToken", { tokenId });
+  return { tokenId, createdBy: summary.createdBy };
+}
+
 export async function validateAccessToken(
   s: SpaceStore,
   token: string,
@@ -166,16 +205,7 @@ export async function validateAccessToken(
     throw new Error("Validated access token has no issuer");
   }
 
-  const creatorStillBelongsToSpace = await hasPermission(
-    s.platform,
-    s.spaceId,
-    ResourceType.SPACE,
-    s.spaceId,
-    result.token.createdBy,
-    Permission.VIEWER,
-    (await resolveIdentity(s.platform, result.token.createdBy)).groups,
-  );
-  if (!creatorStillBelongsToSpace) {
+  if (!(await creatorStillBelongsToSpace(s, result.token.createdBy))) {
     await revokeAccessToken(s, result.tokenId);
     return null;
   }
