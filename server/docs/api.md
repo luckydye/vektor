@@ -222,6 +222,7 @@ signed-in caller; one that bounds what the host pays per call does not:
 | `GET /search` | 60/min | 600/min |
 | `GET /url-metadata`, `GET /proxy-media` | 120/min | 1,200/min |
 | `GET /spaces/:spaceId/uploads/*path` | 300/min | 10,000/min |
+| S3 routes under `/api/v1/s3` | — (signed only) | 6,000/min per access token |
 
 `POST /spaces` is the exception to the keying above: every caller counts against one
 shared window, because each space allocates a database file on the host and a per-caller
@@ -1231,8 +1232,12 @@ curl -sS -b "$COOKIE" "$VEKTOR/spaces/$SPACE/access-tokens"
 - **Behavior**: a grant may target `space`, `document`, `category` or `extension`
   (secrets and features have their own narrower flows), and `owner` only at `space`
   scope — anything else is a `400`.
-- **Returns**: `201 { id, token, resources, message }` — the raw token string is only
-  ever returned here.
+- **Returns**: `201 { id, token, resources, message, s3? }` — the raw token string is
+  only ever returned here. `s3` carries the S3 endpoint, region, bucket (the space
+  slug), `accessKeyId` (the token id) and `secretAccessKey` for using this token with
+  the S3-compatible API; see [S3-compatible object API](#s3-compatible-object-api).
+  The secret is shown only in this creation response (and in the personal access-token
+  creation response); it is derived from `AUTH_SECRET` rather than stored.
 
 ```bash
 curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
@@ -1405,6 +1410,83 @@ curl -sS -H "Authorization: Bearer $TOKEN" -o thumb.png \
 curl -sS -X DELETE -H "Authorization: Bearer $TOKEN" \
   "$VEKTOR/spaces/$SPACE/uploads/3f/3f9c…png"
 ```
+
+## S3-compatible object API
+
+Vektor exposes a minimal S3-compatible API for clients such as photo editors that
+expect an S3 backend. It uses path-style addressing at the endpoint
+`https://<host>/api/v1/s3`: the bucket is the space slug (the space id `space_…` is
+also accepted as a fallback when the client permits it), and the key is the object
+path. Buckets are Vektor spaces; they cannot be created, deleted or configured over
+S3, and virtual-hosted-style addressing (`bucket.host`) is not supported.
+
+### Credentials and authentication
+
+S3 requests use existing space access tokens as AWS credentials:
+
+- **Access Key ID**: the access token id (`token_…`).
+- **Secret Access Key**: `HEX(HMAC-SHA256(AUTH_SECRET, "vektor-s3:" + tokenId))`.
+  Token creation responses include it once alongside `endpoint`, `region` and
+  `bucket` in an `s3` object. It is derived, not stored; rotating `AUTH_SECRET`
+  rotates every S3 secret key.
+- **Region**: `VEKTOR_S3_REGION` when set, otherwise `us-east-1`. Clients must sign
+  for this region.
+
+Authentication is SigV4 only (`AWS4-HMAC-SHA256`), either in the `Authorization`
+header or as presigned query parameters (`X-Amz-*`, maximum expiry 7 days). Requests
+must be signed; there is no anonymous or public access. Revoking or expiring a token,
+or removing its creator from the space, stops S3 access immediately. S3 uses the
+token's ACL grant on the space: `viewer` for GET/HEAD/ListObjectsV2 and `editor` for
+PUT/DELETE. Document-scoped token grants do not apply to S3 objects. The token id is
+rate-limited at the authenticated default (`10 × VEKTOR_RATE_LIMIT_MAX` per minute,
+6,000 by default), in addition to the per-IP address window.
+
+The token's creation response only is enough to configure a client; there is no
+endpoint to retrieve the S3 secret later (mint a new token if it is lost).
+
+### Supported operations
+
+- **PutObject** — `PUT /<bucket>/<key>`: streams the body to storage, overwriting the
+  key and returning its ETag. Payload modes: `UNSIGNED-PAYLOAD`, a hex
+  `x-amz-content-sha256` (verified), and unsigned aws-chunked streams
+  (`STREAMING-UNSIGNED-PAYLOAD-TRAILER`) so stock AWS SDK v3 PutObject checksum
+  trailers work. Bodies are capped at 1 GiB by default via
+  `VEKTOR_S3_MAX_OBJECT_BYTES` (configurable up to the 5 GiB single-PUT S3 limit);
+  exceeding requests are aborted and cleaned up with `EntityTooLarge`.
+- **GetObject / HeadObject** — `GET`/`HEAD /<bucket>/<key>`: streams bytes with
+  `Content-Type` (persisted in the file index), `Content-Length`, `Last-Modified`,
+  `ETag` and `Accept-Ranges`. A single `Range: bytes=…` request returns `206` or
+  `416` (`InvalidRange`).
+- **DeleteObject** — `DELETE /<bucket>/<key>`: idempotent `204`; removes the stored
+  blob and its content-type row.
+- **ListObjectsV2** — `GET /<bucket>?list-type=2`: supports `prefix`, `delimiter`
+  (with `CommonPrefixes`), `max-keys` (0–1000, default 1000), `continuation-token`,
+  `start-after` and `encoding-type=url`. `start-after` / continuation tokens are
+  opaque and paging is stable across pages. ListObjects v1 is not supported.
+- **HeadBucket** — `HEAD /<bucket>`: `200` with `x-amz-bucket-region` when the space
+  exists, `404 NoSuchBucket` otherwise.
+
+Objects are stored under the reserved `s3/` blob prefix inside the space and are
+kept out of the uploads listing and file picker; the ordinary `/uploads` routes reject
+that prefix. `Content-Type` is persisted in the existing file-index row;
+`x-amz-meta-*` custom metadata is not persisted.
+
+### Unsupported operations
+
+The following return `501 NotImplemented` (XML `Code` `NotImplemented`): multipart
+uploads (`?uploads`, `?uploadId`, parts), bucket create/delete and all bucket
+configuration (`?acl`, `?policy`, `?cors`, `?lifecycle`, `?tagging`, `?versioning`,
+`?location`, `?encryption`, `?notification`, `?logging`, `?website`, `?object-lock`,
+etc.), `ListBuckets` (`GET /api/v1/s3`), `CopyObject` (`x-amz-copy-source`), batch
+delete (`POST ?delete`), versioning and `versionId` requests, object ACLs/tagging,
+object lock/retention, SSE/SSE-C, storage classes other than `STANDARD`, multi-range
+GETs, signed streaming payloads (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`), and
+STS/session tokens (`x-amz-security-token`). Requests with no valid SigV4 credential
+get `403 AccessDenied` (XML). Signed streaming chunks and session tokens are refused
+explicitly.
+
+CORS is not implemented in v1 (no browser client yet); add preflight/CORS headers if
+a browser-based S3 client is introduced.
 
 ## Secrets
 

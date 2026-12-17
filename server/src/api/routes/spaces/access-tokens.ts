@@ -26,7 +26,8 @@ import {
   listTokenResources,
   MAX_ACCESS_TOKEN_EXPIRY_DAYS,
 } from "#db/space/accessTokens.ts";
-import type { Platform } from "#platform/platform.ts";
+import { getSpace } from "#db/space/spaces.ts";
+import { s3CredentialsForToken, s3EndpointForRequest } from "#s3/credentials.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 
 export const GET: ApiRouteHandler = (context) =>
@@ -149,11 +150,20 @@ export const POST: ApiRouteHandler = (context) =>
     });
 
     const resources = await listTokenResources(store, result.id);
+    const space = await getSpace(context.var.platform, spaceId);
+    const s3 = space
+      ? s3CredentialsForToken(
+          space.slug,
+          result.id,
+          s3EndpointForRequest(context.req.raw),
+        )
+      : undefined;
 
     return createdResponse({
       id: result.id,
       token: result.token,
       resources,
+      ...(s3 ? { s3 } : {}),
       message:
         "Token created successfully. Make sure to save it - you won't be able to see it again!",
     });

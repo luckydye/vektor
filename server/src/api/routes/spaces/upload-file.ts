@@ -17,9 +17,8 @@ import {
   queueTransformPurge,
   serveTransformed,
 } from "#files/transforms.ts";
-import { isSafeUploadPath } from "#files/uploads.ts";
+import { isReservedUploadPath, isSafeUploadPath } from "#files/uploads.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
 function withMediaCors(response: Response): Response {
@@ -35,6 +34,9 @@ export const GET: ApiRouteHandler = (context) =>
 
       if (!isSafeUploadPath(path)) {
         return new Response("Invalid path", { status: 400 });
+      }
+      if (isReservedUploadPath(path)) {
+        return new Response("File not found", { status: 404 });
       }
 
       const extension = path.split(".").pop()?.toLowerCase();
@@ -187,6 +189,9 @@ export const DELETE: ApiRouteHandler = (context) =>
 
       if (!isSafeUploadPath(path)) {
         return new Response("Invalid path", { status: 400 });
+      }
+      if (isReservedUploadPath(path)) {
+        return new Response("File not found", { status: 404 });
       }
 
       const documentId =

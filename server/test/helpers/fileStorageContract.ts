@@ -227,6 +227,23 @@ export function describeFileStorageContract(
         expect(files.some((file) => file.key === "zz/nested/deep.bin")).toBe(false);
       });
 
+      it("continues strictly after a key with startAfter", async () => {
+        const { storage, space } = context();
+        const prefix = "sa/";
+        for (const name of ["a", "b", "c"]) {
+          await storage.put(space, `${prefix}${name}.bin`, Buffer.from(name));
+        }
+
+        const { files } = await storage.list(space, {
+          prefix,
+          startAfter: `${prefix}b.bin`,
+        });
+
+        expect(files.map((file) => file.key)).toEqual([
+          `${prefix}c.bin`,
+        ]);
+      });
+
       it("pages through every key without repeating one", async () => {
         const { storage, space } = context();
         const prefix = "pg/";

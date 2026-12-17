@@ -247,6 +247,8 @@ class S3BlobStore implements BlobStore {
     const page = await this.client.list({
       prefix,
       continuationToken: options.cursor,
+      startAfter:
+        options.startAfter === undefined ? undefined : `${base}${options.startAfter}`,
       maxKeys: options.limit,
     });
 

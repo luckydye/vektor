@@ -55,6 +55,7 @@ const TAG_DESCRIPTIONS: Record<string, string> = {
   Marketplace: "The extension store this instance is configured to browse.",
   Media: "Server-side fetching of external URLs.",
   Permissions: "Roles, feature grants and what the caller may do.",
+  S3: "S3-compatible object access to a space's storage using SigV4.",
   Search: "Full-text and property search.",
   Secrets: "Write-only values a space's jobs and integrations read.",
   Series: "Time series: append points, read ranges and aggregate them.",

@@ -9,6 +9,7 @@ export interface StoredFileInfo {
 export interface ListOptions {
   prefix?: string;
   cursor?: string;
+  startAfter?: string;
   limit?: number;
 }
 

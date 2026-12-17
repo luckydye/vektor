@@ -11,6 +11,9 @@ import * as mcp from "./routes/mcp.ts";
 import * as openapi from "./routes/openapi.ts";
 import * as proxyMedia from "./routes/proxy-media.ts";
 import * as runCall from "./routes/runs/call.ts";
+import * as s3Bucket from "./routes/s3/bucket.ts";
+import * as s3Object from "./routes/s3/object.ts";
+import * as s3Root from "./routes/s3/root.ts";
 import * as crossSpaceSearch from "./routes/search.ts";
 import * as accessToken from "./routes/spaces/access-token.ts";
 import * as accessTokens from "./routes/spaces/access-tokens.ts";
@@ -293,6 +296,10 @@ export const apiRoutes: ApiRoute[] = [
     pattern: "/api/v1/spaces/[spaceId]/workflows/schedules/[scheduleId]",
     module: workflowSchedule,
   },
+
+  { pattern: "/api/v1/s3", module: s3Root },
+  { pattern: "/api/v1/s3/[bucket]", module: s3Bucket },
+  { pattern: "/api/v1/s3/[bucket]/[...path]", module: s3Object },
 
   { pattern: "/api/v1/access-tokens", module: personalAccessTokens },
   { pattern: "/api/v1/access-tokens/[tokenId]", module: personalAccessToken },

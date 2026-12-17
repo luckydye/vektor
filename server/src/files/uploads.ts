@@ -5,6 +5,14 @@ export function isSafeUploadIdPart(value: string): boolean {
   return SAFE_UPLOAD_ID_PART.test(value);
 }
 
+export const RESERVED_UPLOAD_PREFIXES = ["s3"] as const;
+
+export function isReservedUploadPath(value: string): boolean {
+  return RESERVED_UPLOAD_PREFIXES.some(
+    (prefix) => value === prefix || value.startsWith(`${prefix}/`),
+  );
+}
+
 export function isSafeUploadPath(value: string): boolean {
   if (!value || value.startsWith("/") || value.includes("\\")) {
     return false;

@@ -285,6 +285,22 @@ export function checkAddressRateLimit(
   return { key, ...decision };
 }
 
+export function checkTokenRateLimit(
+  request: { tokenId: string; pattern: string; method: string },
+  limiter: RateLimiter = apiRateLimiter,
+): RateLimitCheck | null {
+  if (!isRateLimitEnabled()) return null;
+
+  const key = rateLimitKey("", { userId: request.tokenId });
+  if (blockedKeys().has(key)) return blockedCheck(key);
+
+  const decision = limiter.check(
+    windowKey(key, request.pattern, request.method, false),
+    ruleForRoute(request.pattern, request.method, false, true),
+  );
+  return { key, ...decision };
+}
+
 export function checkRateLimit(
   request: RateLimitRequest & { pattern: string; method: string },
   limiter: RateLimiter = apiRateLimiter,
