@@ -1,12 +1,12 @@
+import { describeCanvas } from "@vektorapp/canvas/agent/format.ts";
+import { sceneShapes, sceneStrokes } from "@vektorapp/canvas/agent/model.ts";
+import { encodePng } from "@vektorapp/canvas/raster/rasterizer.ts";
+import { renderScene } from "@vektorapp/canvas/raster/scene.ts";
+import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
 import { Permission } from "#acl/permissions.ts";
 import { badRequestResponse, notFoundResponse, withApiErrorHandling } from "#api/http.ts";
-import type { ApiRouteHandler } from "#api/server/types.ts";
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";
-import { describeCanvas } from "#canvas/agent/format.ts";
-import { sceneShapes, sceneStrokes } from "#canvas/agent/model.ts";
-import { encodePng } from "#canvas/raster/rasterizer.ts";
-import { renderScene } from "#canvas/raster/scene.ts";
-import { serverFonts } from "#canvas/raster/text.ts";
+import type { ApiRouteHandler } from "#api/server/types.ts";
 
 const MAX_SIDE = 2000;
 

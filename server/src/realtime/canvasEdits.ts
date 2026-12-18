@@ -1,6 +1,5 @@
-import * as Y from "yjs";
-import { objectBounds } from "#canvas/agent/objectBounds.ts";
-import { bodyMarkdown, writeBodyMarkdown } from "#canvas/document/bodyText.ts";
+import { objectBounds } from "@vektorapp/canvas/agent/objectBounds.ts";
+import { bodyMarkdown, writeBodyMarkdown } from "@vektorapp/canvas/document/bodyText.ts";
 import {
   applyRecord,
   bodyDoc,
@@ -13,18 +12,19 @@ import {
   objectDeleted,
   objectRefs,
   objectType,
-} from "#canvas/document/format/object.ts";
+} from "@vektorapp/canvas/document/format/object.ts";
 import {
   createClock,
   readProperty,
   sameValue,
-} from "#canvas/document/format/properties.ts";
+} from "@vektorapp/canvas/document/format/properties.ts";
 import {
   type BBox,
   encodeObjectRecord,
   type PropertyGroup,
   type PropertyValue,
-} from "#canvas/document/format/records.ts";
+} from "@vektorapp/canvas/document/format/records.ts";
+import * as Y from "yjs";
 
 import {
   canvasWorkingSet,

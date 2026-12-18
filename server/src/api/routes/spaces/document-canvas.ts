@@ -1,3 +1,7 @@
+import { describeCanvas } from "@vektorapp/canvas/agent/format.ts";
+import type { StoredSnapshot } from "@vektorapp/canvas/agent/model.ts";
+import type { BBox } from "@vektorapp/canvas/document/format/records.ts";
+import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
 import { authenticateJobTokenOrSpaceRole, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -10,10 +14,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { describeCanvas } from "#canvas/agent/format.ts";
-import type { StoredSnapshot } from "#canvas/agent/model.ts";
-import type { BBox } from "#canvas/document/format/records.ts";
-import { serverFonts } from "#canvas/raster/text.ts";
 
 import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
 import {
@@ -123,5 +123,3 @@ export const POST: ApiRouteHandler = (context) =>
       },
     });
   }, "Failed to load canvas");
-
-

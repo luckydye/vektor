@@ -1,3 +1,4 @@
+import { localCanvasTransport } from "@vektorapp/canvas/runtime/canvasDocument.ts";
 import {
   createEffect,
   createMemo,
@@ -7,8 +8,7 @@ import {
   Show,
 } from "solid-js";
 import { api } from "#api/client.ts";
-import { Canvas } from "#canvas/index.ts";
-import { localCanvasTransport } from "#canvas/runtime/canvasDocument.ts";
+import { Canvas } from "#canvas/ui/Canvas.tsx";
 import {
   provideCollaboration,
   useCollaboration,

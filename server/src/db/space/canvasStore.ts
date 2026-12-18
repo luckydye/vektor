@@ -1,6 +1,10 @@
-import { bboxIntersects, objectBounds, unionBBox } from "#canvas/agent/objectBounds.ts";
-import { compareHilbert, hilbertKey } from "#canvas/document/format/hilbert.ts";
-import { idHash, lookupOffsets } from "#canvas/document/format/lookup.ts";
+import {
+  bboxIntersects,
+  objectBounds,
+  unionBBox,
+} from "@vektorapp/canvas/agent/objectBounds.ts";
+import { compareHilbert, hilbertKey } from "@vektorapp/canvas/document/format/hilbert.ts";
+import { idHash, lookupOffsets } from "@vektorapp/canvas/document/format/lookup.ts";
 import {
   applyRecord,
   type CanvasObject,
@@ -8,8 +12,8 @@ import {
   createObject,
   objectDeleted,
   objectRefs,
-} from "#canvas/document/format/object.ts";
-import { stateToGroups } from "#canvas/document/format/properties.ts";
+} from "@vektorapp/canvas/document/format/object.ts";
+import { stateToGroups } from "@vektorapp/canvas/document/format/properties.ts";
 import {
   assertBBox,
   type BBox,
@@ -27,9 +31,9 @@ import {
   RecordKind,
   recordPayload,
   withSeq,
-} from "#canvas/document/format/records.ts";
-import { queryRTree } from "#canvas/document/format/rtree.ts";
-import { streamRecords } from "#canvas/document/format/stream.ts";
+} from "@vektorapp/canvas/document/format/records.ts";
+import { queryRTree } from "@vektorapp/canvas/document/format/rtree.ts";
+import { streamRecords } from "@vektorapp/canvas/document/format/stream.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";

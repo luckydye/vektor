@@ -1,9 +1,12 @@
+import {
+  applyCanvasOperations,
+  CanvasEditError,
+} from "@vektorapp/canvas/agent/format.ts";
+import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
 import { Permission } from "#acl/permissions.ts";
 import { forbiddenResponse, withApiErrorHandling } from "#api/http.ts";
-import type { ApiRouteHandler } from "#api/server/types.ts";
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";
-import { applyCanvasOperations, CanvasEditError } from "#canvas/agent/format.ts";
-import { serverFonts } from "#canvas/raster/text.ts";
+import type { ApiRouteHandler } from "#api/server/types.ts";
 import { documentIsReadonly } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";

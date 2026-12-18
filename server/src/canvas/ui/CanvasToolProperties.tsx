@@ -1,9 +1,9 @@
+import { PEN_COLORS } from "@vektorapp/canvas/extensions/drawTool.ts";
+import type { CanvasToolProperty } from "@vektorapp/canvas/runtime/extensionApi.ts";
 import { For, Match, Show, Switch } from "solid-js";
-import { PEN_COLORS } from "#canvas/extensions/drawTool.ts";
-import type { CanvasToolProperty } from "#canvas/runtime/extensionApi.ts";
-import { type CanvasChrome, swallowPointer } from "#canvas/ui/Canvas.tsx";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { type CanvasChrome, swallowPointer } from "./Canvas.tsx";
 
 export function CanvasToolProperties(props: { chrome: CanvasChrome }) {
   const t = useTranslation();

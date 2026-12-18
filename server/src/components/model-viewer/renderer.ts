@@ -1,4 +1,4 @@
-import type { Mesh } from "./mesh.ts";
+import type { Mesh } from "@vektorapp/canvas/model/mesh.ts";
 
 const SHADER = `
 struct Uniforms {

@@ -1,3 +1,4 @@
+import "#canvasPlatform";
 import "@atrium-ui/elements/blur";
 import "@atrium-ui/elements/calendar";
 import "@atrium-ui/elements/color-picker";

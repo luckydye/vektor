@@ -1,9 +1,10 @@
+import { describeCanvas } from "@vektorapp/canvas/agent/format.ts";
+import type { StoredSnapshot } from "@vektorapp/canvas/agent/model.ts";
+import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
 import { inArray } from "drizzle-orm";
 import { authenticateChatCaller } from "#acl/guards.ts";
 import { ResourceType } from "#acl/permissions.ts";
-import { postChatMessage, cancelChatRound } from "#agent/chatTurns.ts";
-import { describeCanvas } from "#canvas/agent/format.ts";
-import type { StoredSnapshot } from "#canvas/agent/model.ts";
+import { cancelChatRound, postChatMessage } from "#agent/chatTurns.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
   CANVAS_COMMENT_SESSION_TITLE,
@@ -12,18 +13,17 @@ import {
   canvasCommentReference,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
-import { serverFonts } from "#canvas/raster/text.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
 import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
+import { createChatSession } from "#db/space/chatSessions.ts";
 import {
+  type Comment,
   createComment,
   getComment,
   listComments,
-  type Comment,
 } from "#db/space/comments.ts";
-import { createChatSession } from "#db/space/chatSessions.ts";
 import { isSafeUploadPath } from "#files/uploads.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -92,8 +92,7 @@ export async function prepareCanvasCommentReply(options: {
     ...options.anchor,
     assistant: true,
     bounds: options.anchor.bounds ?? thread.anchor?.bounds ?? null,
-    ids:
-      options.anchor.ids.length > 0 ? options.anchor.ids : (thread.anchor?.ids ?? []),
+    ids: options.anchor.ids.length > 0 ? options.anchor.ids : (thread.anchor?.ids ?? []),
     ...(options.anchor.imageKey || thread.imageKey
       ? { imageKey: options.anchor.imageKey ?? thread.imageKey ?? undefined }
       : {}),
@@ -163,7 +162,10 @@ async function enrichSelection(
             )
           : undefined;
       if (current) {
-        return { ...current, ...(props && Object.keys(props).length > 0 ? { props } : {}) };
+        return {
+          ...current,
+          ...(props && Object.keys(props).length > 0 ? { props } : {}),
+        };
       }
       const raw =
         element && typeof element.text === "string"
@@ -229,13 +231,13 @@ function commentContext(
         ? `selected elements:\n${selected}`
         : `selected element ids: ${anchor.ids.join(", ")}`
       : "The thread is not attached to specific elements.",
-    "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to exactly these elements.",
+    'The comment is about this selection; words like "this", "these", or "it" refer to exactly these elements.',
     "The selected elements are one group. Apply the instruction to every selected element; do not ask which one is meant.",
     "Act on the comment immediately. Do not ask for confirmation before changing the canvas; the comment itself is the instruction.",
     "Deleting canvas elements is a normal canvas edit; do not warn that it is destructive or irreversible.",
-    "To change an element, use edit_canvas with {\"op\":\"patch\", ...fields}. Use the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …); stored frame/style/data props are also accepted. " +
+    'To change an element, use edit_canvas with {"op":"patch", ...fields}. Use the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …); stored frame/style/data props are also accepted. ' +
       "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
-      "To create something new, use an add operation (type \"ink\" for ink). Never delete, archive, or replace the document itself.",
+      'To create something new, use an add operation (type "ink" for ink). Never delete, archive, or replace the document itself.',
     anchor.imageKey
       ? "The attached image is the rendered selection."
       : bounds
@@ -385,10 +387,7 @@ function replySessionKey(spaceId: string, documentId: string, selector: string):
 }
 
 /** Whether an AI reply for a canvas comment thread is still running. */
-export function canvasCommentReplyPending(
-  documentId: string,
-  selector: string,
-): boolean {
+export function canvasCommentReplyPending(documentId: string, selector: string): boolean {
   return (activeReplies.get(`${documentId}:${selector}`) ?? 0) > 0;
 }
 
