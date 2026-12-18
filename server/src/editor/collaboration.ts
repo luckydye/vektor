@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { EditorState } from "@tiptap/pm/state";
+import type { CanvasToolId } from "@vektorapp/canvas/index.ts";
 import type { SheetSelection } from "@vektorapp/spreadsheet/presence";
 import {
   absolutePositionToRelativePosition,
@@ -8,7 +9,6 @@ import {
   ySyncPluginKey,
 } from "y-prosemirror";
 import * as Y from "yjs";
-import type { CanvasToolId } from "#canvas/index.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import { getAvatarColor } from "#utils/avatarColor.ts";
 

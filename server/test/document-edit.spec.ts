@@ -9,7 +9,7 @@ import {
   decodeObjectPayload,
   type ObjectRecord,
   recordPayload,
-} from "#canvas/document/format/records.ts";
+} from "@vektorapp/canvas/document/format/records.ts";
 import {
   decodeCanvasOps,
   WsMsgType,

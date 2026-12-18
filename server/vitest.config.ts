@@ -46,6 +46,7 @@ export default defineConfig({
           environment: "node",
           include: ["test/**/*.spec.ts"],
           exclude: ["**/node_modules/**"],
+          setupFiles: ["./test/setup.ts"],
           restoreMocks: true,
           fileParallelism: false,
           isolate: false,

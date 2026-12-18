@@ -1,0 +1,79 @@
+.canvas-root {
+  --canvas-bg: var(--color-surface-sunken);
+  --canvas-text: var(--color-ink);
+  --canvas-muted: var(--color-ink-subtle);
+  --canvas-strong: var(--color-ink);
+  /* Read by the WebGL renderer, which needs parseable colours. */
+  --canvas-toolbar-bg: rgba(255, 255, 255, 0.72);
+  --canvas-panel-bg: var(--color-surface-elevated);
+  --canvas-panel-border: var(--color-line);
+  --canvas-toolbar-border: var(--color-line);
+  --canvas-surface-shadow: var(--shadow-e3);
+  --canvas-tool-text: var(--color-ink-muted);
+  --canvas-tool-hover-bg: var(--color-surface-hover);
+  --canvas-tool-active-bg: var(--color-accent-soft);
+  --canvas-tool-active-border: var(--color-accent-line);
+  --canvas-tool-active-text: var(--color-accent-text);
+  --canvas-divider-color: var(--color-line);
+  --canvas-frame-border: var(--color-line-emphasis);
+  /* Read by the WebGL renderer, which needs parseable colours. */
+  --canvas-grid-minor: rgba(24, 24, 27, 0.07);
+  --canvas-grid-major: rgba(24, 24, 27, 0.12);
+  --canvas-ink-color: #18181b;
+  --canvas-shape-border: var(--color-line-strong);
+  --canvas-shape-shadow: rgb(0 0 0 / 0.12);
+  --canvas-handle-bg: var(--color-surface-hover);
+  --canvas-section-bg: var(--color-accent-softer);
+  --canvas-section-border: var(--color-accent-line);
+  --canvas-section-title-text: var(--color-accent-text);
+  --canvas-image-bg: var(--color-surface);
+  --canvas-doc-bg: var(--color-surface-elevated);
+  --canvas-doc-accent: var(--color-accent-text);
+  --canvas-doc-divider: var(--color-line);
+  --canvas-doc-content: var(--color-ink-muted);
+  --canvas-link-bg: var(--color-surface-elevated);
+  --canvas-link-border: var(--color-line);
+  --canvas-link-title: var(--color-ink);
+  --canvas-link-domain: var(--color-ink-subtle);
+  --canvas-link-desc: var(--color-ink-subtle);
+  --canvas-presence-text: var(--color-ink);
+  --canvas-accent: var(--color-accent);
+  --canvas-accent-line: var(--color-accent-line);
+  --canvas-accent-soft: var(--color-accent-soft);
+  --canvas-accent-softer: var(--color-accent-softer);
+  --canvas-accent-text: var(--color-accent-text);
+  --canvas-danger: var(--color-danger);
+  --canvas-danger-text: var(--color-danger-text);
+  --canvas-ink: var(--color-ink);
+  --canvas-ink-muted: var(--color-ink-muted);
+  --canvas-ink-on-accent: var(--color-ink-on-accent);
+  --canvas-ink-subtle: var(--color-ink-subtle);
+  --canvas-line: var(--color-line);
+  --canvas-line-emphasis: var(--color-line-emphasis);
+  --canvas-line-strong: var(--color-line-strong);
+  --canvas-surface: var(--color-surface);
+  --canvas-surface-elevated: var(--color-surface-elevated);
+  --canvas-surface-hover: var(--color-surface-hover);
+  --canvas-surface-sunken: var(--color-surface-sunken);
+  --canvas-radius-md: var(--radius-md);
+  --canvas-radius-panel: var(--radius-panel);
+  --canvas-shadow-e1: var(--shadow-e1);
+  --canvas-shadow-e3: var(--shadow-e3);
+  --canvas-text-ui: var(--text-ui);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .canvas-root {
+    --canvas-toolbar-bg: rgba(23, 23, 26, 0.72);
+    --canvas-grid-minor: rgba(255, 255, 255, 0.07);
+    --canvas-grid-major: rgba(255, 255, 255, 0.12);
+    --canvas-ink-color: #f3f4f6;
+  }
+}
+
+:root[data-theme="dark"] .canvas-root {
+  --canvas-toolbar-bg: rgba(23, 23, 26, 0.72);
+  --canvas-grid-minor: rgba(255, 255, 255, 0.07);
+  --canvas-grid-major: rgba(255, 255, 255, 0.12);
+  --canvas-ink-color: #f3f4f6;
+}

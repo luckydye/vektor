@@ -1,11 +1,11 @@
 import type { Editor } from "@tiptap/core";
-import type * as Y from "yjs";
-import { api, type ExtensionInfo, type ExtensionRoute } from "#api/client.ts";
 import {
   type CanvasImageProcessor,
   type CanvasInspector,
   createCanvasPlugins,
-} from "#canvas/runtime/plugins.ts";
+} from "@vektorapp/canvas/runtime/plugins.ts";
+import type * as Y from "yjs";
+import { api, type ExtensionInfo, type ExtensionRoute } from "#api/client.ts";
 import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { extensionPresenceRoom, type PresenceMessage } from "#realtime/protocol.ts";

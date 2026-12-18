@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
+import { CANVAS_OPERATION_SCHEMA } from "@vektorapp/canvas/agent/schema.ts";
 import { appOfPrincipal } from "#acl/apps.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import {
@@ -8,7 +9,6 @@ import {
   scoreCandidates,
 } from "#agent/decision.ts";
 import type { ChatImage } from "#api/provider/types.ts";
-import { CANVAS_OPERATION_SCHEMA } from "#canvas/agent/schema.ts";
 import type { ChatSessionSummary, StoredChatMessage } from "#db/space/chatSessions.ts";
 import type { JobDefinition } from "#extensions/manifest.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
@@ -255,7 +255,10 @@ function parseEnvLine(
     rejectOpen?: (error: Error) => void;
     resolveDone?: () => void;
     rejectDone?: (error: Error) => void;
-    waiting: Map<number, { resolve: (value: CanvasLineResponse) => void; reject: (error: Error) => void }>;
+    waiting: Map<
+      number,
+      { resolve: (value: CanvasLineResponse) => void; reject: (error: Error) => void }
+    >;
   },
   payload: Record<string, unknown>,
 ): void {
@@ -608,7 +611,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "read_file",
       description:
-        "Read an uploaded file by path — the id of a type \"file\" search_documents result (its fileUrl works " +
+        'Read an uploaded file by path — the id of a type "file" search_documents result (its fileUrl works ' +
         "too). Saves the bytes into the workspace at uploads/<path> and returns size, MIME type and a short " +
         "text preview; process the file with bash or javascript (grep, unzip, html-to-markdown, …). Images " +
         "return an image result instead. PDFs render the requested page (default 1) as an image — read it — " +
@@ -697,7 +700,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
       description:
         "Edit canvas elements with operations applied in order as each operation streams in from your response. " +
         "Each operation is independent: a failing one returns its line error and does not undo earlier operations. " +
-        "add creates a shape/text/frame/slide/image/arrow/line or ink (type \"ink\" with points); patch/update change fields on id/ids using the same flat fields read_canvas returns; " +
+        'add creates a shape/text/frame/slide/image/arrow/line or ink (type "ink" with points); patch/update change fields on id/ids using the same flat fields read_canvas returns; ' +
         "delete removes ids; front/back reorder; align/distribute arrange elements; diagram/chart lay out generated content. " +
         "Returns {applied, failed, created, warnings, frames, placed, bounds, changed, errors} and by default a rendered preview image of the changed area so you can check your work. " +
         "Fix every error and warning, then look with view_canvas if you need another view.",
@@ -1111,7 +1114,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
               "attributes, and let this tool filter and order them. Leave out any attribute the source " +
               "does not state — never guess a value; the result then lists it under `assumed` and scores " +
               "it neutral rather than bad. A hard `constraint` rejects only when the attribute is " +
-              'present and breaks it; a missing one leaves the candidate ranked and appears under ' +
+              "present and breaks it; a missing one leaves the candidate ranked and appears under " +
               '`unverified`, unless the constraint sets mode "strict". Soft `criteria` form a weighted ' +
               'sum. Each criterion is either numeric (normalize maps a range to 0..1, direction "min" ' +
               "when lower is better) or categorical (values maps each label to 0..1). Booleans compare " +
@@ -1124,7 +1127,8 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
               properties: {
                 model: {
                   type: "object",
-                  description: "The decision model: criteria and optional hard constraints.",
+                  description:
+                    "The decision model: criteria and optional hard constraints.",
                   properties: {
                     criteria: {
                       type: "array",
@@ -1132,11 +1136,17 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
                         type: "object",
                         properties: {
                           key: { type: "string", description: "Attribute name" },
-                          weight: { type: "number", description: "Importance, any positive scale" },
+                          weight: {
+                            type: "number",
+                            description: "Importance, any positive scale",
+                          },
                           direction: { type: "string", enum: ["max", "min"] },
                           normalize: {
                             type: "object",
-                            properties: { min: { type: "number" }, max: { type: "number" } },
+                            properties: {
+                              min: { type: "number" },
+                              max: { type: "number" },
+                            },
                             required: ["min", "max"],
                           },
                           values: {
@@ -1768,9 +1778,16 @@ export async function presentCanvasEdit(
   ];
   if (summary.failed > 0) parts.push(`${summary.failed} failed`);
   if (summary.warnings.length > 0)
-    parts.push(`${summary.warnings.length} layout warning(s): ${summary.warnings.slice(0, 3).join("; ")}`);
+    parts.push(
+      `${summary.warnings.length} layout warning(s): ${summary.warnings.slice(0, 3).join("; ")}`,
+    );
   if (summary.errors.length > 0)
-    parts.push(`errors: ${summary.errors.slice(0, 3).map((entry) => `line ${entry.line}: ${entry.error}`).join("; ")}`);
+    parts.push(
+      `errors: ${summary.errors
+        .slice(0, 3)
+        .map((entry) => `line ${entry.line}: ${entry.error}`)
+        .join("; ")}`,
+    );
   if (!ok) parts.push("Fix the errors and warnings, then check again.");
   else parts.push("Preview of the changed area follows.");
   try {
@@ -1866,12 +1883,16 @@ export function summarizeCanvasLineResults(
     if (Array.isArray(value.warnings))
       for (const warning of value.warnings) warnings.push(String(warning));
     if (value.frames && typeof value.frames === "object") {
-      for (const [id, rect] of Object.entries(value.frames as Record<string, CanvasRect>)) {
+      for (const [id, rect] of Object.entries(
+        value.frames as Record<string, CanvasRect>,
+      )) {
         frames[id] = rect;
       }
     }
     if (value.placed && typeof value.placed === "object") {
-      for (const [id, rect] of Object.entries(value.placed as Record<string, CanvasRect>)) {
+      for (const [id, rect] of Object.entries(
+        value.placed as Record<string, CanvasRect>,
+      )) {
         placed[id] = rect;
       }
     }
@@ -2035,7 +2056,9 @@ export async function callTool(
       if (extension === "pdf") {
         const inspection = await inspectPdf(bytes);
         if (!inspection) {
-          throw new Error("PDF reading is unavailable — the native pdf addon is not built");
+          throw new Error(
+            "PDF reading is unavailable — the native pdf addon is not built",
+          );
         }
         if (!workspace) {
           return {
@@ -2057,7 +2080,9 @@ export async function callTool(
         const page = expectNumber(args, "page", { optional: true }) ?? 1;
         const rendered = await renderPdfPage(bytes, page, 1600);
         if (!rendered) {
-          throw new Error("PDF reading is unavailable — the native pdf addon is not built");
+          throw new Error(
+            "PDF reading is unavailable — the native pdf addon is not built",
+          );
         }
         // Persist the render as its own upload: chat history re-hydrates
         // images from their attachment key, which must point at image bytes.

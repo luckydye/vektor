@@ -1,9 +1,9 @@
-import { bodyMarkdown } from "#canvas/document/bodyText.ts";
+import { bodyMarkdown } from "@vektorapp/canvas/document/bodyText.ts";
 import {
   EXTENSION_STATE_TYPE,
   objectToItem,
   objectType,
-} from "#canvas/document/format/object.ts";
+} from "@vektorapp/canvas/document/format/object.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { canvasWorkingSet, readAllCanvasObjects } from "#db/space/canvasStore.ts";

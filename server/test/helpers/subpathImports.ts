@@ -14,18 +14,31 @@ export interface ViteAlias {
   replacement: string;
 }
 
-export function viteAliases(): ViteAlias[] {
-  return Object.entries(subpathImports())
+function aliasEntries(
+  specifier: string,
+  absolute: string,
+): ViteAlias {
+  if (!specifier.includes("*")) {
+    return { find: specifier, replacement: absolute };
+  }
+  const prefix = specifier.slice(0, specifier.indexOf("*"));
+  return {
+    find: new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(.*)$`),
+    replacement: absolute.replace("*", "$1"),
+  };
+}
+
+function workspacePackageAliases(): ViteAlias[] {
+  const packageDir = resolve(APP_ROOT, "..", "packages", "canvas");
+  const pkg = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+  return Object.entries(pkg.imports ?? {})
     .sort(([a], [b]) => b.length - a.length)
-    .map(([specifier, target]) => {
-      const absolute = resolve(APP_ROOT, target);
-      if (!specifier.includes("*")) {
-        return { find: specifier, replacement: absolute };
-      }
-      const prefix = specifier.slice(0, specifier.indexOf("*"));
-      return {
-        find: new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(.*)$`),
-        replacement: absolute.replace("*", "$1"),
-      };
-    });
+    .map(([specifier, target]) => aliasEntries(specifier, resolve(packageDir, String(target))));
+}
+
+export function viteAliases(): ViteAlias[] {
+  const serverAliases = Object.entries(subpathImports())
+    .sort(([a], [b]) => b.length - a.length)
+    .map(([specifier, target]) => aliasEntries(specifier, resolve(APP_ROOT, target)));
+  return [...workspacePackageAliases(), ...serverAliases];
 }

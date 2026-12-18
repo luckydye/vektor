@@ -1,14 +1,14 @@
-import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
-import type { Attribution } from "#acl/apps.ts";
-import type { NodeSummary } from "#agent/nodes/protocol.ts";
 import {
   CanvasCatchUpRefused,
   type CanvasJoined,
   type CanvasOutbox,
   type CanvasTransport,
   createCanvasSync,
-} from "#canvas/document/canvasSync.ts";
-import { createCanvasObjectStore } from "#canvas/document/objectStore.ts";
+} from "@vektorapp/canvas/document/canvasSync.ts";
+import { createCanvasObjectStore } from "@vektorapp/canvas/document/objectStore.ts";
+import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
+import type { Attribution } from "#acl/apps.ts";
+import type { NodeSummary } from "#agent/nodes/protocol.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";

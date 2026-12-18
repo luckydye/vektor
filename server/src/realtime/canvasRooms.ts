@@ -1,4 +1,4 @@
-import type { BBox } from "#canvas/document/format/records.ts";
+import type { BBox } from "@vektorapp/canvas/document/format/records.ts";
 
 import {
   appendCanvasRecords,

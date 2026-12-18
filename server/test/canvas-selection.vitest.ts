@@ -8,7 +8,7 @@ import {
   selectedResizeOnlyElement,
   selectedScalableSelection,
   selectedTransformElement,
-} from "#canvas/runtime/selection.ts";
+} from "@vektorapp/canvas/runtime/selection.ts";
 
 const TRANSFORMS: Record<string, CanvasElementHandle["transform"]> = {
   note: { move: true, rotate: true, resize: "box" },

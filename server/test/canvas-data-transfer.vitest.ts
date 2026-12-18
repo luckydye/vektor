@@ -4,13 +4,13 @@ import {
   DOCUMENT_LINK_MIME,
   documentReferenceKey,
   droppedDocumentReference,
-} from "#canvas/extensions/documentLink.ts";
+} from "@vektorapp/canvas/extensions/documentLink.ts";
 import {
   canvasFilesFromDataTransfer,
   createFileShape,
   isPdfFile,
-} from "#canvas/extensions/files.ts";
-import { mediaFilesFromDataTransfer } from "#canvas/extensions/media.ts";
+} from "@vektorapp/canvas/extensions/files.ts";
+import { mediaFilesFromDataTransfer } from "@vektorapp/canvas/extensions/media.ts";
 import { createVektorDocumentAddress } from "#documents/address.ts";
 
 function transferWithFileAndItem(file: File): DataTransfer {

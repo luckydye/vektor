@@ -9,6 +9,7 @@ import {
   ResourceType,
   sourceOfEventAuthor,
 } from "#acl/permissions.ts";
+import type { ScreenContext } from "#agent/tools.ts";
 import type { ChatImage, ChatMessage } from "#api/provider/types.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
@@ -45,15 +46,14 @@ import { runChatOnRunner } from "#runners/chat.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
 import { agentRunners, runnerTarget } from "#runners/runners.ts";
 import { targetFacts } from "#runners/targets.ts";
-import type { ScreenContext } from "#agent/tools.ts";
 import { type AgentEvent, runAgentInWorker } from "./agent.ts";
 import { callModel } from "./model.ts";
+import { scheduleProfileUpdate } from "./profileUpdater.ts";
 import {
   deleteShellSnapshot,
   readShellSnapshot,
   writeShellSnapshot,
 } from "./shellSnapshot.ts";
-import { scheduleProfileUpdate } from "./profileUpdater.ts";
 import { AgentTurnError } from "./turnError.ts";
 
 export type ChatRound = {
@@ -425,10 +425,15 @@ function waitForRound(
       const index = loop.waiters.indexOf(waiter);
       if (index === -1) return;
       loop.waiters.splice(index, 1);
-      waitForRound(platform, session, seq, jobToken, screen, voiceTurn, voiceContext).then(
-        resolve,
-        reject,
-      );
+      waitForRound(
+        platform,
+        session,
+        seq,
+        jobToken,
+        screen,
+        voiceTurn,
+        voiceContext,
+      ).then(resolve, reject);
     });
   });
 }
@@ -753,12 +758,20 @@ async function sessionSections(
 }
 
 const IMAGE_SIGNATURES: Array<{ mediaType: string; test: (bytes: Buffer) => boolean }> = [
-  { mediaType: "image/png", test: (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) },
-  { mediaType: "image/jpeg", test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  {
+    mediaType: "image/png",
+    test: (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
+  },
+  {
+    mediaType: "image/jpeg",
+    test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  },
   { mediaType: "image/gif", test: (b) => b.subarray(0, 3).toString("latin1") === "GIF" },
   {
     mediaType: "image/webp",
-    test: (b) => b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP",
+    test: (b) =>
+      b.subarray(0, 4).toString("latin1") === "RIFF" &&
+      b.subarray(8, 12).toString("latin1") === "WEBP",
   },
 ];
 
@@ -777,7 +790,8 @@ export async function hydrateMessageImages(
           // The attachment must actually be the image its metadata claims — a
           // mismatched key would feed arbitrary bytes to the model as an image.
           const matches = IMAGE_SIGNATURES.some(
-            (signature) => signature.mediaType === attachment.mediaType && signature.test(file),
+            (signature) =>
+              signature.mediaType === attachment.mediaType && signature.test(file),
           );
           if (!matches) return null;
           return { mediaType: attachment.mediaType, data: file.toString("base64") };
@@ -1013,8 +1027,7 @@ async function runRound(
         closing = [{ role: "assistant", content: result.content }];
     } else {
       const isPrivate = session.visibility === "private";
-      const canvasComment =
-        isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
+      const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
       const allowedTools = canvasComment ? CANVAS_COMMENT_TOOLS : undefined;
       const [userProfile, integrations, provider, sections] = await Promise.all([
         isPrivate

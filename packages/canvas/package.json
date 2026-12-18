@@ -1,0 +1,22 @@
+{
+  "name": "@vektorapp/canvas",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./canvas.css": "./src/ui/canvas.css",
+    "./*": "./src/*"
+  },
+  "imports": {
+    "#canvas-lib/*": "./src/*",
+    "#canvas-assets/*": "./assets/*"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.9.1",
+    "fflate": "^0.8.2",
+    "lit-html": "^3.3.1",
+    "marked": "^17.0.0",
+    "yjs": "^13.6.27"
+  }
+}

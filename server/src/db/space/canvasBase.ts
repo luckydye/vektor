@@ -3,7 +3,7 @@ import {
   decodeLookup,
   encodeLookup,
   type LookupTable,
-} from "#canvas/document/format/lookup.ts";
+} from "@vektorapp/canvas/document/format/lookup.ts";
 import {
   assertPreamble,
   type BaseHeader,
@@ -17,13 +17,13 @@ import {
   preamble,
   RecordKind,
   recordPayload,
-} from "#canvas/document/format/records.ts";
+} from "@vektorapp/canvas/document/format/records.ts";
 import {
   buildRTree,
   decodeRTree,
   encodeRTree,
   type PackedRTree,
-} from "#canvas/document/format/rtree.ts";
+} from "@vektorapp/canvas/document/format/rtree.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 
 const RANGE_GAP_BYTES = 16 * 1024;
