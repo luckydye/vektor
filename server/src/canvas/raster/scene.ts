@@ -20,6 +20,7 @@ import { type FillPath, flattenPath, strokePath } from "#canvas/render/vector.ts
 import { parseColor, type Rgba } from "#canvas/render/webgl.ts";
 import { pointOnRotatedShape } from "#canvas/runtime/geometry.ts";
 import {
+  blitRaster,
   createRaster,
   drawRasterText,
   fillWorldPath,
@@ -378,12 +379,39 @@ function typeLayer(type: string) {
   return type === "section" ? -1 : 0;
 }
 
+function paintImage(
+  raster: Raster,
+  view: RasterView,
+  shape: SceneShape,
+  images: ReadonlyMap<string, Raster> | undefined,
+  faces: Record<FontFace, Font>,
+) {
+  const src = typeof shape.data.src === "string" ? shape.data.src : "";
+  const image = src ? images?.get(src) : undefined;
+  if (!image) {
+    paintCard(raster, view, shape, faces);
+    return;
+  }
+  const { frame } = shape;
+  blitRaster(
+    raster,
+    image,
+    frame.x * view.scale + view.dx,
+    frame.y * view.scale + view.dy,
+    frame.width * view.scale,
+    frame.height * view.scale,
+    frame.rotation ?? 0,
+  );
+}
+
 export async function renderScene(options: {
   shapes: readonly SceneShape[];
   strokes: readonly SceneStroke[];
   region: { x: number; y: number; width: number; height: number };
   scale: number;
   ids?: boolean;
+  idLabels?: ReadonlyMap<string, string>;
+  images?: ReadonlyMap<string, Raster>;
 }): Promise<Raster> {
   const faces = await serverFonts();
   const { region, scale } = options;
@@ -402,6 +430,8 @@ export async function renderScene(options: {
     else if (shape.type === "line") paintLine(raster, view, shape, lookup, faces);
     else if (shape.type === "section") paintSection(raster, view, shape);
     else if (shape.type === "text") paintText(raster, view, shape, faces);
+    else if (shape.type === "image")
+      paintImage(raster, view, shape, options.images, faces);
     else paintCard(raster, view, shape, faces);
   }
   for (const stroke of options.strokes) paintStroke(raster, view, stroke);
@@ -412,7 +442,7 @@ export async function renderScene(options: {
     for (const shape of ordered) {
       if (shape.type === "line") continue;
       const tag = layoutLine(
-        shape.id,
+        options.idLabels?.get(shape.id) ?? shape.id,
         { face: "mono", size: 11, color: "#ffffff" },
         faces,
       );

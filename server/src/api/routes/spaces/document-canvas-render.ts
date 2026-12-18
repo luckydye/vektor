@@ -4,15 +4,97 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";
 import { describeCanvas } from "#canvas/agent/format.ts";
 import { sceneShapes, sceneStrokes } from "#canvas/agent/model.ts";
-import { encodePng } from "#canvas/raster/rasterizer.ts";
-import { renderScene } from "#canvas/raster/scene.ts";
+import { decodePng, encodePng, type Raster } from "#canvas/raster/rasterizer.ts";
+import { renderScene, type SceneShape } from "#canvas/raster/scene.ts";
 import { serverFonts } from "#canvas/raster/text.ts";
+import { uploadKeyFromUrl } from "#files/uploads.ts";
+import type { Platform } from "#platform/platform.ts";
 
 const MAX_SIDE = 2000;
+const MAX_FETCHED_IMAGE_BYTES = 20 * 1024 * 1024;
+
+async function loadImageBytes(
+  platform: Platform,
+  spaceId: string,
+  src: string,
+): Promise<Buffer | null> {
+  const key = uploadKeyFromUrl(spaceId, src);
+  if (key) {
+    const bytes = await platform.blobStore.read(spaceId, key);
+    if (bytes) return bytes;
+  }
+  if (!/^https?:\/\//i.test(src)) return null;
+  try {
+    const response = await fetch(src, { signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_FETCHED_IMAGE_BYTES) return null;
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+async function loadSceneImages(
+  platform: Platform,
+  spaceId: string,
+  shapes: readonly SceneShape[],
+  region: { x: number; y: number; width: number; height: number },
+  scale: number,
+): Promise<Map<string, Raster>> {
+  const targets = new Map<string, { w: number; h: number }>();
+  for (const shape of shapes) {
+    if (shape.type !== "image") continue;
+    const src = typeof shape.data.src === "string" ? shape.data.src : "";
+    if (!src) continue;
+    const { frame } = shape;
+    if (
+      frame.x + frame.width < region.x ||
+      frame.x > region.x + region.width ||
+      frame.y + frame.height < region.y ||
+      frame.y > region.y + region.height
+    ) {
+      continue;
+    }
+    const w = Math.max(1, Math.ceil(frame.width * scale));
+    const h = Math.max(1, Math.ceil(frame.height * scale));
+    const existing = targets.get(src);
+    if (!existing || w > existing.w || h > existing.h) {
+      targets.set(src, {
+        w: Math.max(w, existing?.w ?? 0),
+        h: Math.max(h, existing?.h ?? 0),
+      });
+    }
+  }
+  const images = new Map<string, Raster>();
+  if (targets.size === 0) return images;
+
+  await Promise.all(
+    [...targets.entries()].map(async ([src, size]) => {
+      const bytes = await loadImageBytes(platform, spaceId, src);
+      if (!bytes) return;
+      let pngBytes: Uint8Array = bytes;
+      try {
+        pngBytes = await platform.imageTransformer.transform(bytes, {
+          w: size.w,
+          h: size.h,
+          format: "png",
+          quality: 90,
+        });
+      } catch {
+        // Fall back to direct PNG decoding if native transform is unavailable.
+      }
+      const raster = decodePng(pngBytes);
+      if (raster) images.set(src, raster);
+    }),
+  );
+  return images;
+}
 
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const snapshot = await (await canvasRequest(context, Permission.VIEWER)).snapshot();
+    const req = await canvasRequest(context, Permission.VIEWER);
+    const snapshot = await req.snapshot();
     const query = new URL(context.req.url).searchParams;
     const faces = await serverFonts();
     const shapes = sceneShapes(snapshot, faces);
@@ -24,8 +106,22 @@ export const GET: ApiRouteHandler = (context) =>
       return parsed;
     };
     let region: { x: number; y: number; width: number; height: number };
+    const elementId = query.get("element");
     const frameId = query.get("frame");
-    if (frameId) {
+    let visibleShapes = shapes;
+    let visibleStrokes = sceneStrokes(snapshot);
+    if (elementId) {
+      const target = shapes.find((shape) => shape.id === elementId);
+      if (!target) throw notFoundResponse(`Element ${elementId}`);
+      visibleShapes = [target];
+      visibleStrokes = [];
+      region = {
+        x: target.frame.x,
+        y: target.frame.y,
+        width: target.frame.width,
+        height: target.frame.height,
+      };
+    } else if (frameId) {
       const frame = shapes.find((shape) => shape.id === frameId);
       if (!frame) throw notFoundResponse(`Element ${frameId}`);
       region = {
@@ -62,12 +158,36 @@ export const GET: ApiRouteHandler = (context) =>
       MAX_SIDE / region.width,
       MAX_SIDE / region.height,
     );
+    let idLabels: Map<string, string> | undefined;
+    const rawAliases = query.get("aliases");
+    if (rawAliases) {
+      try {
+        const parsed = JSON.parse(rawAliases) as Record<string, unknown>;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          idLabels = new Map();
+          for (const [alias, realId] of Object.entries(parsed)) {
+            if (typeof realId === "string" && alias) idLabels.set(realId, alias);
+          }
+        }
+      } catch {
+        // Ignore malformed aliases param.
+      }
+    }
+    const images = await loadSceneImages(
+      req.store.platform,
+      req.spaceId,
+      visibleShapes,
+      region,
+      scale,
+    );
     const raster = await renderScene({
-      shapes,
-      strokes: sceneStrokes(snapshot),
+      shapes: visibleShapes,
+      strokes: visibleStrokes,
       region,
       scale,
       ids: query.get("ids") === "true",
+      idLabels,
+      images,
     });
     const png = encodePng(raster);
     return new Response(png as Uint8Array<ArrayBuffer>, {

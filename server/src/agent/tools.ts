@@ -718,12 +718,17 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "view_canvas",
       description:
-        "Look at a canvas: renders one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
-        "`ids: true` tags every element with its id. Use it to check details after editing.",
+        "Look at a canvas: renders one element on its own (`element`, unoccluded by overlapping elements), one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
+        "`ids: true` tags every element with its id. Use it to inspect details or check after editing.",
       inputSchema: {
         type: "object",
         properties: {
           documentId: { type: "string" },
+          element: {
+            type: "string",
+            description:
+              "Id of a single element to render on its own, unoccluded by other elements.",
+          },
           frame: { type: "string", description: "Id of a frame or slide to show." },
           x: { type: "number" },
           y: { type: "number" },
@@ -1763,12 +1768,41 @@ async function renderCanvasPng(
   };
 }
 
+function aliasCanvasSummary(
+  summary: CanvasEditSummary,
+  aliases: Record<string, string> | undefined,
+): CanvasEditSummary {
+  if (!aliases) return summary;
+  const reverse = new Map<string, string>();
+  for (const [alias, id] of Object.entries(aliases)) reverse.set(id, alias);
+  if (reverse.size === 0) return summary;
+  const mapId = (id: string) => reverse.get(id) ?? id;
+  const mapText = (text: string) => {
+    let out = text;
+    for (const [id, alias] of reverse) {
+      if (out.includes(id)) out = out.replaceAll(id, alias);
+    }
+    return out;
+  };
+  return {
+    ...summary,
+    created: summary.created.map(mapId),
+    changed: summary.changed.map(mapId),
+    warnings: summary.warnings.map(mapText),
+    errors: summary.errors.map((entry) => ({
+      ...entry,
+      error: mapText(entry.error),
+    })),
+  };
+}
+
 export async function presentCanvasEdit(
   config: VektorMcpConfig,
   documentId: string,
-  summary: CanvasEditSummary,
+  rawSummary: CanvasEditSummary,
   check = true,
 ): Promise<unknown> {
+  const summary = aliasCanvasSummary(rawSummary, config.idAliases);
   const ok = summary.failed === 0;
   if (!check || summary.changed.length === 0) {
     return { ok, ...summary };
@@ -2153,13 +2187,28 @@ export async function callTool(
     }
     case "view_canvas": {
       const documentId = expectString(args, "documentId");
+      const rawElement = expectString(args, "element", { optional: true });
+      const element =
+        rawElement && config.idAliases?.[rawElement]
+          ? config.idAliases[rawElement]
+          : rawElement;
+      const rawFrame = expectString(args, "frame", { optional: true });
+      const frame =
+        rawFrame && config.idAliases?.[rawFrame]
+          ? config.idAliases[rawFrame]
+          : rawFrame;
       const query = {
-        frame: expectString(args, "frame", { optional: true }),
+        element,
+        frame,
         x: expectNumber(args, "x", { optional: true }),
         y: expectNumber(args, "y", { optional: true }),
         w: expectNumber(args, "w", { optional: true }),
         h: expectNumber(args, "h", { optional: true }),
         ids: args.ids === true ? "true" : undefined,
+        aliases:
+          args.ids === true && config.idAliases
+            ? JSON.stringify(config.idAliases)
+            : undefined,
       };
       const rendered = await renderCanvasPng(config, documentId, query);
       const upload = (await uploadFile(config, {
@@ -2172,7 +2221,9 @@ export async function callTool(
         mediaType: "image/png",
         data: rendered.bytes.toString("base64"),
         key: upload.key,
-        description: `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
+        description: rawElement
+          ? `Rendered element ${rawElement} (world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}).`
+          : `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
       } satisfies ToolImage;
     }
     case "get_current_document":
