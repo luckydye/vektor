@@ -31,6 +31,40 @@ const modelFiles = [
   "tokenizer_config.json",
 ];
 
+const hfToken = process.env.HF_TOKEN ?? process.env.HUGGING_FACE_HUB_TOKEN;
+
+async function fetchWithRetry(url: string, filename: string, maxAttempts = 5): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (hfToken) {
+    headers.Authorization = `Bearer ${hfToken}`;
+  }
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const response = await fetch(url, { headers });
+    if (response.ok) return response;
+
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt === maxAttempts) {
+      throw new Error(
+        `[native-embedding] failed to download ${filename}: ${response.status} ${response.statusText}`,
+      );
+    }
+
+    const retryAfter = Number(response.headers.get("retry-after"));
+    const backoffMs =
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? retryAfter * 1000
+        : Math.min(30_000, 1000 * 2 ** (attempt - 1)) + Math.floor(Math.random() * 1000);
+
+    console.warn(
+      `[native-embedding] ${filename} returned ${response.status}, retrying in ${Math.round(backoffMs / 1000)}s (attempt ${attempt}/${maxAttempts})`,
+    );
+    await Bun.sleep(backoffMs);
+  }
+
+  throw new Error(`[native-embedding] failed to download ${filename}`);
+}
+
 async function downloadEmbeddedModel() {
   await mkdir(modelDir, { recursive: true });
 
@@ -39,12 +73,7 @@ async function downloadEmbeddedModel() {
     if (existsSync(destination)) continue;
 
     console.log(`[native-embedding] downloading ${filename}`);
-    const response = await fetch(`${modelBaseUrl}/${filename}`);
-    if (!response.ok) {
-      throw new Error(
-        `[native-embedding] failed to download ${filename}: ${response.status} ${response.statusText}`,
-      );
-    }
+    const response = await fetchWithRetry(`${modelBaseUrl}/${filename}`, filename);
 
     const temporary = `${destination}.part`;
     await writeFile(temporary, new Uint8Array(await response.arrayBuffer()));
