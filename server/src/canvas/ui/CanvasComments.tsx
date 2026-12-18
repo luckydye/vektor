@@ -40,6 +40,7 @@ function toThreadComment(comment: ApiComment): ThreadComment {
     createdByUser: comment.createdByUser,
     reference: comment.reference ?? undefined,
     parentId: comment.parentId ?? undefined,
+    replying: comment.replying,
   };
 }
 

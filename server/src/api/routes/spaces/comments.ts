@@ -31,6 +31,7 @@ import {
   prepareCanvasCommentReply,
   queueCanvasCommentReply,
   replyToCanvasComment,
+  stopCanvasCommentReply,
 } from "#agent/commentReplies.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
@@ -327,6 +328,15 @@ export const PATCH: ApiRouteHandler = (context) =>
     if (archived === true) {
       await invoke(store, "comments.archiveMany", { ids: validIds });
 
+      const selectors = new Set<string>();
+      for (const comment of requestedComments) {
+        const anchor = parseCanvasCommentReference(comment.reference);
+        if (anchor?.selector) selectors.add(anchor.selector);
+      }
+      for (const selector of selectors) {
+        stopCanvasCommentReply(spaceId, documentId, selector);
+      }
+
       sendSyncEvent(spaceId, {
         topic: realtimeTopics.document(documentId),
         data: { kind: "comment_deleted", commentIds: validIds, documentId },
@@ -392,6 +402,11 @@ export const DELETE: ApiRouteHandler = (context) =>
     }
 
     await invoke(store, "comments.archive", { id: commentId });
+
+    const anchor = parseCanvasCommentReference(comment.reference);
+    if (anchor?.selector) {
+      stopCanvasCommentReply(spaceId, documentId, anchor.selector);
+    }
 
     sendSyncEvent(spaceId, {
       topic: realtimeTopics.document(documentId),

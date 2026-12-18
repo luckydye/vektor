@@ -718,7 +718,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "view_canvas",
       description:
-        "Look at a canvas: renders one element on its own (`element`, unoccluded by overlapping elements), one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
+        "Look at a canvas: renders one element (`element`) or several elements side-by-side (`elements`, unoccluded and labeled with their ids), one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
         "`ids: true` tags every element with its id. Use it to inspect details or check after editing.",
       inputSchema: {
         type: "object",
@@ -728,6 +728,12 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
             type: "string",
             description:
               "Id of a single element to render on its own, unoccluded by other elements.",
+          },
+          elements: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Ids of multiple elements to render side-by-side in one unoccluded, labeled grid image.",
           },
           frame: { type: "string", description: "Id of a frame or slide to show." },
           x: { type: "number" },
@@ -2192,23 +2198,30 @@ export async function callTool(
         rawElement && config.idAliases?.[rawElement]
           ? config.idAliases[rawElement]
           : rawElement;
+      const rawElements = Array.isArray(args.elements)
+        ? args.elements.filter((v): v is string => typeof v === "string" && v.length > 0)
+        : [];
+      const elements =
+        rawElements.length > 0
+          ? rawElements.map((id) => config.idAliases?.[id] ?? id).join(",")
+          : undefined;
       const rawFrame = expectString(args, "frame", { optional: true });
       const frame =
         rawFrame && config.idAliases?.[rawFrame]
           ? config.idAliases[rawFrame]
           : rawFrame;
+      const showIds = args.ids === true || rawElements.length > 0;
       const query = {
         element,
+        elements,
         frame,
         x: expectNumber(args, "x", { optional: true }),
         y: expectNumber(args, "y", { optional: true }),
         w: expectNumber(args, "w", { optional: true }),
         h: expectNumber(args, "h", { optional: true }),
-        ids: args.ids === true ? "true" : undefined,
+        ids: showIds ? "true" : undefined,
         aliases:
-          args.ids === true && config.idAliases
-            ? JSON.stringify(config.idAliases)
-            : undefined,
+          showIds && config.idAliases ? JSON.stringify(config.idAliases) : undefined,
       };
       const rendered = await renderCanvasPng(config, documentId, query);
       const upload = (await uploadFile(config, {
@@ -2221,9 +2234,12 @@ export async function callTool(
         mediaType: "image/png",
         data: rendered.bytes.toString("base64"),
         key: upload.key,
-        description: rawElement
-          ? `Rendered element ${rawElement} (world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}).`
-          : `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
+        description:
+          rawElements.length > 0
+            ? `Rendered elements ${rawElements.join(", ")} side-by-side (labeled with ids).`
+            : rawElement
+              ? `Rendered element ${rawElement} (world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}).`
+              : `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
       } satisfies ToolImage;
     }
     case "get_current_document":

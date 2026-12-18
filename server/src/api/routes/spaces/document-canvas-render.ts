@@ -107,10 +107,52 @@ export const GET: ApiRouteHandler = (context) =>
     };
     let region: { x: number; y: number; width: number; height: number };
     const elementId = query.get("element");
+    const elementsParam = query.get("elements");
     const frameId = query.get("frame");
     let visibleShapes = shapes;
     let visibleStrokes = sceneStrokes(snapshot);
-    if (elementId) {
+    if (elementsParam) {
+      const requested = elementsParam
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      const byId = new Map(shapes.map((shape) => [shape.id, shape]));
+      const targets = requested
+        .map((id) => byId.get(id))
+        .filter((shape): shape is SceneShape => shape !== undefined);
+      if (targets.length === 0) throw notFoundResponse("Elements");
+      const gap = 40;
+      const cellW = Math.max(...targets.map((t) => Math.max(1, t.frame.width)));
+      const cellH = Math.max(...targets.map((t) => Math.max(1, t.frame.height)));
+      const cols = Math.max(
+        1,
+        Math.min(
+          targets.length,
+          Math.ceil(Math.sqrt((targets.length * cellH) / cellW)),
+        ),
+      );
+      const rows = Math.ceil(targets.length / cols);
+      visibleShapes = targets.map((target, index) => {
+        const col = index % cols;
+        const row = Math.floor(index / cols);
+        return {
+          ...target,
+          frame: {
+            ...target.frame,
+            x: gap + col * (cellW + gap),
+            y: gap + row * (cellH + gap),
+            rotation: 0,
+          },
+        };
+      });
+      visibleStrokes = [];
+      region = {
+        x: 0,
+        y: 0,
+        width: gap + cols * (cellW + gap),
+        height: gap + rows * (cellH + gap),
+      };
+    } else if (elementId) {
       const target = shapes.find((shape) => shape.id === elementId);
       if (!target) throw notFoundResponse(`Element ${elementId}`);
       visibleShapes = [target];
@@ -153,11 +195,8 @@ export const GET: ApiRouteHandler = (context) =>
     }
     if (region.width <= 0 || region.height <= 0)
       throw badRequestResponse("The region is empty");
-    const scale = Math.min(
-      number("scale") ?? Math.min(1, 1600 / region.width, 1200 / region.height),
-      MAX_SIDE / region.width,
-      MAX_SIDE / region.height,
-    );
+    const maxScale = Math.min(MAX_SIDE / region.width, MAX_SIDE / region.height);
+    const scale = Math.min(number("scale") ?? Math.min(1, maxScale), maxScale);
     let idLabels: Map<string, string> | undefined;
     const rawAliases = query.get("aliases");
     if (rawAliases) {

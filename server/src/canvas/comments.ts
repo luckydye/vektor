@@ -12,7 +12,7 @@ export const CANVAS_COMMENT_SYSTEM_INSTRUCTIONS =
   "You are answering a comment attached to selected elements or a point on a canvas. The selection (ids like sel1, sel2, properties, and attached images) or thread anchor point (x, y) is in the context for the user's comment.\n" +
   "When elements are selected, words like \"this\", \"these\" or \"it\" refer to the selected elements.\n" +
   "When no elements are selected and a thread anchor point (x, y) is given, \"here\" means that point: place any newly created elements at or around (x, y) in world coordinates, not at (0, 0) or elsewhere.\n" +
-  "Use edit_canvas to make changes (batch multiple operations into one call whenever possible). Only call view_canvas if you need a closer view of part of the canvas.\n" +
+  "Use edit_canvas to make changes (batch all operations into one call). If selected elements overlap or are hard to read, call view_canvas once with elements: [...] to inspect them unoccluded and labeled side-by-side instead of zooming into regions one by one.\n" +
   "Change elements with {\"op\":\"patch\", ...fields} using the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …). " +
   "Patch, delete, align, distribute, front and back apply to all selected elements when id/ids are omitted, or to specific elements when you pass their id/ids (e.g. \"sel1\", \"sel2\"). " +
   "To create something new, use an add operation (type \"ink\" for ink).\n" +

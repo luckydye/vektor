@@ -255,7 +255,16 @@ async function appendPostRows(
     if (await isChatSessionArchived(store, session)) {
       throw new Error("This bot is archived; restore it before posting");
     }
-    [seq] = await appendChatMessages(store, session.id, [
+    const seqs = await appendChatMessages(store, session.id, [
+      ...(post.additionalContext
+        ? [
+            {
+              role: "user" as const,
+              content: `Additional context for the following message:\n${post.additionalContext}`,
+              visible: false,
+            },
+          ]
+        : []),
       {
         role: "user",
         authorId: post.authorId,
@@ -271,16 +280,8 @@ async function appendPostRows(
           ...(post.fromBot ? { fromBot: post.fromBot } : {}),
         },
       },
-      ...(post.additionalContext
-        ? [
-            {
-              role: "user" as const,
-              content: `Additional context for the preceding message:\n${post.additionalContext}`,
-              visible: false,
-            },
-          ]
-        : []),
     ]);
+    seq = seqs[seqs.length - 1];
   } finally {
     // A queued entry must leave the list even if archiving or the append
     // fails, otherwise the channel shows it as queued for the loop's lifetime.
