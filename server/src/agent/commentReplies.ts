@@ -215,7 +215,7 @@ function commentContext(
         Object.keys(props).length > 0
           ? `, props: ${JSON.stringify(props).slice(0, 400)}`
           : "";
-      return `- ${element.kind}:${element.type}${label}${shown}`;
+      return `- ${element.id} (${element.kind}:${element.type})${label}${shown}`;
     })
     .join("\n");
   const anchorX = Math.round(anchor.x);
@@ -235,13 +235,14 @@ function commentContext(
     ...(hasSelection
       ? [
           "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to exactly these elements.",
-          "The selected elements are one group. Apply the instruction to every selected element; do not ask which one is meant.",
+          "Apply the instruction to the selected elements; do not ask which one is meant.",
         ]
       : []),
     "Act on the comment immediately. Do not ask for confirmation before changing the canvas; the comment itself is the instruction.",
     "Deleting canvas elements is a normal canvas edit; do not warn that it is destructive or irreversible.",
-    "To change an element, use edit_canvas with {\"op\":\"patch\", ...fields}. Use the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …); stored frame/style/data props are also accepted. " +
-      "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
+    "To change elements, use edit_canvas with {\"op\":\"patch\", ...fields}. Use the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …); stored frame/style/data props are also accepted. " +
+      "Patch, delete, align, distribute, front and back apply to all selected elements when id/ids are omitted, or to specific elements when you pass their id/ids (e.g. \"sel1\", \"sel2\"). " +
+      "When rearranging or inspecting overlapping elements (such as images or pages), spread them into a non-overlapping grid in a known order (e.g. sel1, sel2, …) in one edit_canvas call, inspect the preview to read each one, and then place them in the final layout in a single edit_canvas call. " +
       "To create something new, use an add operation (type \"ink\" for ink). Never delete, archive, or replace the document itself.",
     anchor.imageKey
       ? "The attached image is the rendered selection."

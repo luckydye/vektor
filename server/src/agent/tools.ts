@@ -1693,11 +1693,21 @@ function translateCanvasIds(
     }
     const next = { ...(operation as Record<string, unknown>) };
     const targetsSelection = targets.has(String(next.op));
-    // A comment edits the elements it is attached to, so the model does not
-    // have to reproduce their ids. Adds and generated content pass through.
+    // A comment edits the elements it is attached to by default when id/ids are
+    // omitted, while still allowing per-element targeting via alias or real id.
     if (targetsSelection) {
-      next.ids = selection;
-      delete next.id;
+      const hasId = typeof next.id === "string" && next.id.length > 0;
+      const hasIds = Array.isArray(next.ids) && next.ids.length > 0;
+      if (hasId) {
+        next.id = translate(next.id);
+      }
+      if (hasIds) {
+        next.ids = (next.ids as unknown[]).map(translate);
+      }
+      if (!hasId && !hasIds && selection.length > 0) {
+        next.ids = selection;
+        delete next.id;
+      }
     }
     for (const key of ["from", "to"]) {
       const value = next[key];
