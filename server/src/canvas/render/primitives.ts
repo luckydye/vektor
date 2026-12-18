@@ -235,7 +235,8 @@ export function drawImage(
   quad: ScreenQuad,
   alpha = 1,
 ) {
-  drawTexture(gpu, textureFor(gpu, source), quad, alpha);
+  const texture = textureFor(gpu, source);
+  if (texture) drawTexture(gpu, texture, quad, alpha);
 }
 
 export function drawTexture(

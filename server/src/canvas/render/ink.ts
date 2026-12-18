@@ -92,6 +92,7 @@ function flattenCubic(
 }
 
 function curveSamples(points: readonly FreehandPoint[]): InkSample[] {
+  if (points.length === 0) return [];
   const control = (index: number) =>
     index < 0
       ? mirrored(points[0], points[1])
@@ -164,6 +165,8 @@ function tessellate(stroke: FreehandStroke): Float32Array {
       vertex(s, from + (sweep * (i + 1)) / steps);
     }
   };
+
+  if (samples.length === 0) return new Float32Array(0);
 
   if (samples.length === 1) {
     fan(samples[0], 0, Math.PI * 2);
@@ -357,6 +360,7 @@ export function drawStrokeRings(
   const drawAll = (strokes: readonly FreehandStroke[]) => {
     for (const stroke of strokes) {
       const offset = offsetOf(stroke, moved);
+      if (!isOnScreen(gpu, stroke, offset)) continue;
       const mesh = meshFor(gpu, stroke);
       gl.uniform2f(program.uniform("u_offset"), offset.x, offset.y);
       gl.bindVertexArray(mesh.vao);

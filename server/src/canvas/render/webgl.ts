@@ -368,9 +368,23 @@ export function parseColor(color: string): Rgba {
   return rgba;
 }
 
-export function textureFor(gpu: CanvasGpu, source: TexImageSource): WebGLTexture {
+function isValidTexImageSource(source: TexImageSource): boolean {
+  if (typeof HTMLImageElement !== "undefined" && source instanceof HTMLImageElement) {
+    return source.complete && source.naturalWidth > 0 && source.naturalHeight > 0;
+  }
+  if (typeof HTMLVideoElement !== "undefined" && source instanceof HTMLVideoElement) {
+    return source.readyState >= 2 && source.videoWidth > 0 && source.videoHeight > 0;
+  }
+  if ("width" in source && "height" in source) {
+    return source.width > 0 && source.height > 0;
+  }
+  return true;
+}
+
+export function textureFor(gpu: CanvasGpu, source: TexImageSource): WebGLTexture | null {
   const cached = gpu.resources.objects.get(source);
   if (cached) return cached as WebGLTexture;
+  if (!isValidTexImageSource(source)) return null;
   const { gl } = gpu;
   const texture = gl.createTexture();
   if (!texture) throw new Error("createTexture failed");

@@ -320,8 +320,8 @@ export function CanvasComments(props: Props) {
   async function resolve() {
     const selector = activeSelector();
     if (!selector) return;
-    await resolveThread(selector);
     close();
+    await resolveThread(selector);
   }
 
   onMount(() => {
@@ -395,7 +395,7 @@ export function CanvasComments(props: Props) {
         </For>
       </div>
 
-      <Show when={activeSelector()} keyed>
+      <Show when={activeAnchor() ? activeSelector() : null} keyed>
         {(selector) => (
           <Show when={viewport()}>
             {(mount) => (

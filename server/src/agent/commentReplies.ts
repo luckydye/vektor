@@ -218,19 +218,26 @@ function commentContext(
       return `- ${element.kind}:${element.type}${label}${shown}`;
     })
     .join("\n");
+  const anchorX = Math.round(anchor.x);
+  const anchorY = Math.round(anchor.y);
+  const hasSelection = anchor.ids.length > 0;
   return [
     "You are replying in a comment thread attached to a canvas document.",
     `documentId: ${documentId}`,
     bounds
       ? `selection bounds: x=${bounds.x}, y=${bounds.y}, width=${bounds.width}, height=${bounds.height}`
-      : `thread anchor point: x=${anchor.x}, y=${anchor.y}`,
-    anchor.ids.length > 0
+      : `thread anchor point: x=${anchorX}, y=${anchorY}`,
+    hasSelection
       ? selected
         ? `selected elements:\n${selected}`
         : `selected element ids: ${anchor.ids.join(", ")}`
-      : "The thread is not attached to specific elements.",
-    "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to exactly these elements.",
-    "The selected elements are one group. Apply the instruction to every selected element; do not ask which one is meant.",
+      : `The thread is pinned to the canvas at (${anchorX}, ${anchorY}) with no elements selected. Words like "here" refer to this exact point. When creating new elements (shapes, text, ink, etc.), place them at or around (${anchorX}, ${anchorY}) in world coordinates — do not place them at (0, 0) or elsewhere on the canvas.`,
+    ...(hasSelection
+      ? [
+          "The comment is about this selection; words like \"this\", \"these\", or \"it\" refer to exactly these elements.",
+          "The selected elements are one group. Apply the instruction to every selected element; do not ask which one is meant.",
+        ]
+      : []),
     "Act on the comment immediately. Do not ask for confirmation before changing the canvas; the comment itself is the instruction.",
     "Deleting canvas elements is a normal canvas edit; do not warn that it is destructive or irreversible.",
     "To change an element, use edit_canvas with {\"op\":\"patch\", ...fields}. Use the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …); stored frame/style/data props are also accepted. " +

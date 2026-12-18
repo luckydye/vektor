@@ -9,8 +9,9 @@ export const CANVAS_COMMENT_TOOLS = ["edit_canvas"] as const;
 
 export const CANVAS_COMMENT_SYSTEM_INSTRUCTIONS =
   "## Canvas comment thread\n" +
-  "You are answering a comment attached to selected elements on a canvas. The selection ids, labels and rendered image are in the context for the user's comment.\n" +
-  "The selected elements are one group: words like \"this\", \"these\" or \"it\" mean the whole group, and the instruction applies to every selected element.\n" +
+  "You are answering a comment attached to selected elements or a point on a canvas. The selection (ids, labels, rendered image) or thread anchor point (x, y) is in the context for the user's comment.\n" +
+  "When elements are selected, they are one group: words like \"this\", \"these\" or \"it\" mean the whole group, and the instruction applies to every selected element.\n" +
+  "When no elements are selected and a thread anchor point (x, y) is given, \"here\" means that point: place any newly created elements at or around (x, y) in world coordinates, not at (0, 0) or elsewhere.\n" +
   "Only edit_canvas is available. Do not try to read or view the canvas.\n" +
   "Change elements with {\"op\":\"patch\", ...fields}; fields are the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …). " +
   "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
