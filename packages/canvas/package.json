@@ -5,8 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./canvas.css": "./src/ui/canvas.css",
-    "./*": "./src/*"
+    "./server": "./src/server.ts",
+    "./canvas.css": "./src/ui/canvas.css"
   },
   "imports": {
     "#canvas-lib/*": "./src/*",

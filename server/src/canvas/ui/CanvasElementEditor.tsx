@@ -1,10 +1,10 @@
-import type { CanvasEditChipView } from "@vektorapp/canvas/runtime/controller.ts";
 import {
+  type CanvasEditChipView,
   type CanvasEditMode,
   type CanvasInspectorHandle,
   createInspectorHandle,
   slotDisabled,
-} from "@vektorapp/canvas/runtime/plugins.ts";
+} from "@vektorapp/canvas";
 import {
   createEffect,
   createMemo,

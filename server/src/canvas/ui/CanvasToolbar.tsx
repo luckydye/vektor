@@ -1,4 +1,4 @@
-import { SHAPE_LIBRARY } from "@vektorapp/canvas/extensions/geo.ts";
+import { SHAPE_LIBRARY } from "@vektorapp/canvas";
 import { For, Show } from "solid-js";
 import "@atrium-ui/elements/popover";
 import { Icon } from "#components/Icon.tsx";

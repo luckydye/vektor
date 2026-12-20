@@ -1,7 +1,7 @@
 import {
   type CanvasHostPlatform,
   configureCanvasPlatform,
-} from "@vektorapp/canvas/platform.ts";
+} from "@vektorapp/canvas/server";
 import type * as Y from "yjs";
 import {
   createVektorDocumentAddress,

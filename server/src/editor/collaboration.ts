@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { EditorState } from "@tiptap/pm/state";
-import type { CanvasToolId } from "@vektorapp/canvas/index.ts";
+import type { CanvasToolId } from "@vektorapp/canvas";
 import type { SheetSelection } from "@vektorapp/spreadsheet/presence";
 import {
   absolutePositionToRelativePosition,

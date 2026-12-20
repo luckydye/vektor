@@ -1,8 +1,14 @@
-import { describeCanvas } from "@vektorapp/canvas/agent/format.ts";
-import { sceneShapes, sceneStrokes } from "@vektorapp/canvas/agent/model.ts";
-import { decodePng, encodePng, type Raster } from "@vektorapp/canvas/raster/rasterizer.ts";
-import { renderScene, type SceneShape } from "@vektorapp/canvas/raster/scene.ts";
-import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
+import {
+  decodePng,
+  describeCanvas,
+  encodePng,
+  type Raster,
+  renderScene,
+  type SceneShape,
+  sceneShapes,
+  sceneStrokes,
+  serverFonts,
+} from "@vektorapp/canvas/server";
 import { Permission } from "#acl/permissions.ts";
 import { badRequestResponse, notFoundResponse, withApiErrorHandling } from "#api/http.ts";
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";

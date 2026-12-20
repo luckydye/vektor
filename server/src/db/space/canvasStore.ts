@@ -1,23 +1,13 @@
 import {
-  bboxIntersects,
-  objectBounds,
-  unionBBox,
-} from "@vektorapp/canvas/agent/objectBounds.ts";
-import { compareHilbert, hilbertKey } from "@vektorapp/canvas/document/format/hilbert.ts";
-import { idHash, lookupOffsets } from "@vektorapp/canvas/document/format/lookup.ts";
-import {
   applyRecord,
-  type CanvasObject,
-  compactBody,
-  createObject,
-  objectDeleted,
-  objectRefs,
-} from "@vektorapp/canvas/document/format/object.ts";
-import { stateToGroups } from "@vektorapp/canvas/document/format/properties.ts";
-import {
   assertBBox,
   type BBox,
+  bboxIntersects,
   ByteWriter,
+  type CanvasObject,
+  compactBody,
+  compareHilbert,
+  createObject,
   decodeObjectPayload,
   decodeObjectSummary,
   encodeCursorRecord,
@@ -25,15 +15,23 @@ import {
   encodeObjectRecord,
   encodeRecord,
   HEADER_RECORD_BYTES,
+  hilbertKey,
+  idHash,
+  lookupOffsets,
+  objectBounds,
+  objectDeleted,
+  objectRefs,
   type ObjectSummary,
   PREAMBLE_BYTES,
   preamble,
+  queryRTree,
   RecordKind,
   recordPayload,
+  stateToGroups,
+  streamRecords,
+  unionBBox,
   withSeq,
-} from "@vektorapp/canvas/document/format/records.ts";
-import { queryRTree } from "@vektorapp/canvas/document/format/rtree.ts";
-import { streamRecords } from "@vektorapp/canvas/document/format/stream.ts";
+} from "@vektorapp/canvas/server";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";

@@ -1,13 +1,13 @@
-import { loadMesh } from "@vektorapp/canvas/model/load.ts";
 import {
+  loadMesh,
   lookAt,
+  type Mesh,
   multiply,
   perspective,
   rotationX,
   rotationY,
   translation,
-} from "@vektorapp/canvas/model/math.ts";
-import type { Mesh } from "@vektorapp/canvas/model/mesh.ts";
+} from "@vektorapp/canvas";
 import { createRenderer, type Renderer } from "./renderer.ts";
 
 const FOV_Y = (45 * Math.PI) / 180;

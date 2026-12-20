@@ -1,8 +1,8 @@
 import {
   applyCanvasOperations,
   CanvasEditError,
-} from "@vektorapp/canvas/agent/format.ts";
-import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
+  serverFonts,
+} from "@vektorapp/canvas/server";
 import { Permission } from "#acl/permissions.ts";
 import { forbiddenResponse, withApiErrorHandling } from "#api/http.ts";
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";

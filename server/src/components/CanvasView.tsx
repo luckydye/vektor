@@ -1,4 +1,4 @@
-import { localCanvasTransport } from "@vektorapp/canvas/runtime/canvasDocument.ts";
+import { localCanvasTransport } from "@vektorapp/canvas";
 import {
   createEffect,
   createMemo,

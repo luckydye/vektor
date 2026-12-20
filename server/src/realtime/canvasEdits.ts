@@ -1,29 +1,26 @@
-import { objectBounds } from "@vektorapp/canvas/agent/objectBounds.ts";
-import { bodyMarkdown, writeBodyMarkdown } from "@vektorapp/canvas/document/bodyText.ts";
 import {
   applyRecord,
+  type BBox,
   bodyDoc,
+  bodyMarkdown,
   type CanvasObject,
+  createClock,
   createObject,
+  encodeObjectRecord,
   EXTENSION_STATE_TYPE,
   type FlattenedItem,
   flattenShape,
   flattenStroke,
+  objectBounds,
   objectDeleted,
   objectRefs,
   objectType,
-} from "@vektorapp/canvas/document/format/object.ts";
-import {
-  createClock,
-  readProperty,
-  sameValue,
-} from "@vektorapp/canvas/document/format/properties.ts";
-import {
-  type BBox,
-  encodeObjectRecord,
   type PropertyGroup,
   type PropertyValue,
-} from "@vektorapp/canvas/document/format/records.ts";
+  readProperty,
+  sameValue,
+  writeBodyMarkdown,
+} from "@vektorapp/canvas/server";
 import * as Y from "yjs";
 
 import {

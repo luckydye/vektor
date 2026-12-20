@@ -3,7 +3,7 @@ import {
   type CanvasImageProcessor,
   type CanvasInspector,
   createCanvasPlugins,
-} from "@vektorapp/canvas/runtime/plugins.ts";
+} from "@vektorapp/canvas";
 import type * as Y from "yjs";
 import { api, type ExtensionInfo, type ExtensionRoute } from "#api/client.ts";
 import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";

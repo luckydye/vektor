@@ -3,9 +3,9 @@ import {
   type CanvasJoined,
   type CanvasOutbox,
   type CanvasTransport,
+  createCanvasObjectStore,
   createCanvasSync,
-} from "@vektorapp/canvas/document/canvasSync.ts";
-import { createCanvasObjectStore } from "@vektorapp/canvas/document/objectStore.ts";
+} from "@vektorapp/canvas";
 import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
 import type { Attribution } from "#acl/apps.ts";
 import type { NodeSummary } from "#agent/nodes/protocol.ts";

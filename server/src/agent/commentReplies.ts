@@ -1,6 +1,8 @@
-import { describeCanvas } from "@vektorapp/canvas/agent/format.ts";
-import type { StoredSnapshot } from "@vektorapp/canvas/agent/model.ts";
-import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
+import {
+  describeCanvas,
+  serverFonts,
+  type StoredSnapshot,
+} from "@vektorapp/canvas/server";
 import { inArray } from "drizzle-orm";
 import { authenticateChatCaller } from "#acl/guards.ts";
 import { ResourceType } from "#acl/permissions.ts";

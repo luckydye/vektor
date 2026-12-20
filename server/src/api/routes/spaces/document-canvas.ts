@@ -1,7 +1,9 @@
-import { describeCanvas } from "@vektorapp/canvas/agent/format.ts";
-import type { StoredSnapshot } from "@vektorapp/canvas/agent/model.ts";
-import type { BBox } from "@vektorapp/canvas/document/format/records.ts";
-import { serverFonts } from "@vektorapp/canvas/raster/text.ts";
+import {
+  type BBox,
+  describeCanvas,
+  serverFonts,
+  type StoredSnapshot,
+} from "@vektorapp/canvas/server";
 import { authenticateJobTokenOrSpaceRole, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {

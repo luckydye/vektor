@@ -28,15 +28,15 @@ import "#cosmetics/CosmeticElement.ts";
 import "#editor/elements/rich-text-editor.ts";
 import "#editor/elements/toolbar.ts";
 import "./canvas-theme.css";
-import "@vektorapp/canvas/ui/CanvasHostElement.ts";
-import type { CanvasTransport } from "@vektorapp/canvas/document/canvasSync.ts";
-import type { CanvasDocumentCollaboration } from "@vektorapp/canvas/document/collaboration.ts";
+import "@vektorapp/canvas";
 import type {
   CanvasCommentDraft,
+  CanvasDocumentCollaboration,
+  CanvasHostElement,
+  CanvasPlugins,
+  CanvasTransport,
   CanvasView,
-} from "@vektorapp/canvas/runtime/controller.ts";
-import type { CanvasPlugins } from "@vektorapp/canvas/runtime/plugins.ts";
-import type { CanvasHostElement } from "@vektorapp/canvas/ui/CanvasHostElement.ts";
+} from "@vektorapp/canvas";
 import { type Accessor, createMemo, createSignal } from "solid-js";
 
 export interface CanvasChrome {

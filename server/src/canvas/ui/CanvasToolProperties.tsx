@@ -1,5 +1,4 @@
-import { PEN_COLORS } from "@vektorapp/canvas/extensions/drawTool.ts";
-import type { CanvasToolProperty } from "@vektorapp/canvas/runtime/extensionApi.ts";
+import { type CanvasToolProperty, PEN_COLORS } from "@vektorapp/canvas";
 import { For, Match, Show, Switch } from "solid-js";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";

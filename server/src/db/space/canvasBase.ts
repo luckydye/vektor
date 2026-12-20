@@ -1,29 +1,25 @@
 import {
-  buildLookup,
-  decodeLookup,
-  encodeLookup,
-  type LookupTable,
-} from "@vektorapp/canvas/document/format/lookup.ts";
-import {
   assertPreamble,
   type BaseHeader,
   type BBox,
+  buildLookup,
+  buildRTree,
   ByteWriter,
   decodeHeaderPayload,
+  decodeLookup,
+  decodeRTree,
   encodeHeaderPayload,
+  encodeLookup,
   encodeRecord,
+  encodeRTree,
   HEADER_RECORD_BYTES,
+  type LookupTable,
+  type PackedRTree,
   PREAMBLE_BYTES,
   preamble,
   RecordKind,
   recordPayload,
-} from "@vektorapp/canvas/document/format/records.ts";
-import {
-  buildRTree,
-  decodeRTree,
-  encodeRTree,
-  type PackedRTree,
-} from "@vektorapp/canvas/document/format/rtree.ts";
+} from "@vektorapp/canvas/server";
 import type { SpaceStore } from "#db/client/store.ts";
 
 const RANGE_GAP_BYTES = 16 * 1024;

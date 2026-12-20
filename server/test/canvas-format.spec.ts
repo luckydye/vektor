@@ -5,25 +5,24 @@ import path from "node:path";
 import { brotliCompressSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type * as Y from "yjs";
-import { objectBounds } from "@vektorapp/canvas/agent/objectBounds.ts";
-import {
-  CanvasCatchUpRefused,
-  type CanvasSync,
-  type CanvasTransport,
-} from "@vektorapp/canvas/document/canvasSync.ts";
-import { BODY_FIELD } from "@vektorapp/canvas/document/format/object.ts";
-import { readProperty } from "@vektorapp/canvas/document/format/properties.ts";
 import {
   type BBox,
+  BODY_FIELD,
+  CanvasCatchUpRefused,
+  type CanvasDocument,
+  type CanvasExtensionManager,
+  type CanvasObjectStore,
+  type CanvasSync,
+  type CanvasTransport,
+  createCanvasDocument,
   decodeObjectPayload,
   encodeObjectRecord,
+  objectBounds,
   type ObjectRecord,
   RecordKind,
-} from "@vektorapp/canvas/document/format/records.ts";
-import { streamRecords } from "@vektorapp/canvas/document/format/stream.ts";
-import type { CanvasObjectStore } from "@vektorapp/canvas/document/objectStore.ts";
-import { type CanvasDocument, createCanvasDocument } from "@vektorapp/canvas/runtime/canvasDocument.ts";
-import type { CanvasExtensionManager } from "@vektorapp/canvas/runtime/registry.ts";
+  readProperty,
+  streamRecords,
+} from "@vektorapp/canvas/server";
 import {
   decodeCanvasOps,
   encodeCanvasOps,

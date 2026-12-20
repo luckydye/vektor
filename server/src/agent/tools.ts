@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { CANVAS_OPERATION_SCHEMA } from "@vektorapp/canvas/agent/schema.ts";
+import { CANVAS_OPERATION_SCHEMA } from "@vektorapp/canvas/server";
 import { appOfPrincipal } from "#acl/apps.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import {
