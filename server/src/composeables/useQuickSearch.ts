@@ -16,7 +16,7 @@ import { useLocale } from "#composeables/useTranslation.ts";
 import { documentTypeIcon } from "#documents/icons.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { documentTitle } from "#documents/title.ts";
-import { Actions } from "#utils/actions.ts";
+import { type ActionOptions, Actions } from "#utils/actions.ts";
 import { history } from "#utils/history.ts";
 import { t } from "#utils/lang.ts";
 
@@ -26,7 +26,7 @@ type QuickSearchDocument = any;
 
 export type QuickSearchResult =
   | { type: "document"; data: QuickSearchDocument; id?: undefined }
-  | { type: "action"; id: string; data: { title?: string; description?: string } }
+  | { type: "action"; id: string; data: ActionOptions }
   | { type: "search"; title: string; space: string; id?: undefined }
   | { type: "create"; title: string; id?: undefined };
 
@@ -56,6 +56,7 @@ export function quickSearchSectionLabel(
 
 export function quickSearchResultIcon(result: QuickSearchResult): IconName {
   if (result.type === "document") return documentTypeIcon(result.data.type);
+  if (result.type === "action" && result.data.extension) return "extension";
   return RESULT_ICONS[result.type];
 }
 

@@ -321,6 +321,15 @@ export function CanvasComments(props: Props) {
       if (activeSelector() === selector) {
         setActiveReference(nextReference);
       }
+      if (commentIds.length === 0) {
+        if (composingReference()) setComposingReference(nextReference);
+        setDragPositions((prev) => {
+          const next = new Map(prev);
+          next.delete(selector);
+          return next;
+        });
+        return;
+      }
       void api.comments
         .patch(props.spaceId, props.documentId, {
           commentIds,
@@ -579,6 +588,17 @@ export function CanvasComments(props: Props) {
                     onDelete={(id) => void deleteComment(id)}
                     onResolve={() => void resolve()}
                     onClose={close}
+                    onHeaderPointerDown={(event) => {
+                      const anchor = activeAnchor();
+                      if (!anchor) return;
+                      const thread = threads().find(
+                        (item) => item.anchor.selector === anchor.selector,
+                      );
+                      startBubbleDrag(
+                        thread ?? { anchor, comments: [] },
+                        event,
+                      );
+                    }}
                   />
                 </div>
               </Portal>

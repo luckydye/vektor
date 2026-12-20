@@ -49,6 +49,7 @@ interface Props {
   onDelete?: (commentId: string) => void;
   onResolve?: () => void;
   onClose?: () => void;
+  onHeaderPointerDown?: (event: PointerEvent) => void;
 }
 
 export function CommentThread(props: Props) {
@@ -119,7 +120,19 @@ export function CommentThread(props: Props) {
 
   return (
     <div class="flex h-full max-h-[min(600px,calc(100dvh-1rem))] w-80 flex-col rounded-[18px] border border-neutral-100 bg-background shadow-xl">
-      <div class="flex items-center justify-between rounded-t-[18px] border-neutral-100 border-b bg-neutral-50/80 px-3 py-1.5 backdrop-blur-sm">
+      <div
+        class="flex items-center justify-between rounded-t-[18px] border-neutral-100 border-b bg-neutral-50/80 px-3 py-1.5 backdrop-blur-sm"
+        classList={{
+          "cursor-grab select-none active:cursor-grabbing": Boolean(
+            props.onHeaderPointerDown,
+          ),
+        }}
+        on:pointerdown={(event: PointerEvent) => {
+          if (!props.onHeaderPointerDown) return;
+          if ((event.target as HTMLElement).closest("button")) return;
+          props.onHeaderPointerDown(event);
+        }}
+      >
         <div class="flex items-center gap-2">
           <h3 class="font-semibold text-neutral-800 text-size-medium">{t("Thread")}</h3>
           <Show when={props.comments.length > 0}>

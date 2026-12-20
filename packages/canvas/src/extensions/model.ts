@@ -10,6 +10,7 @@ import {
   type Vec3,
 } from "#canvas-lib/model/math.ts";
 import type { Mesh } from "#canvas-lib/model/mesh.ts";
+import { sameOriginMediaUrl } from "#canvas-lib/render/imageSource.ts";
 import { drawRoundedRect, rectQuad } from "#canvas-lib/render/primitives.ts";
 import {
   type CanvasGpu,
@@ -117,6 +118,13 @@ uniform float u_textured;
 out vec4 outColor;
 
 float shadowFactor(float nDotL) {
+  if (
+    v_shadow.x <= 0.0 || v_shadow.x >= 1.0 ||
+    v_shadow.y <= 0.0 || v_shadow.y >= 1.0 ||
+    v_shadow.z >= 1.0
+  ) {
+    return 1.0;
+  }
   float bias = max(0.0015, 0.006 * (1.0 - nDotL));
   float lit = 0.0;
   float texel = 1.0 / ${SHADOW_SIZE}.0;
@@ -166,10 +174,17 @@ interface MeshBuffers {
 }
 
 function modelSource(shape: CanvasShape) {
-  return typeof shape.data.src === "string" ? shape.data.src : "";
+  const src = typeof shape.data.src === "string" ? shape.data.src : "";
+  if (!src || typeof window === "undefined") return src;
+  try {
+    return sameOriginMediaUrl(src);
+  } catch {
+    return src;
+  }
 }
 
 function meshFor(src: string, helpers: CanvasPaintHelpers) {
+  if (!src) return "error";
   const cached = meshes.get(src);
   if (cached) return cached;
   meshes.set(src, "loading");
@@ -255,19 +270,20 @@ function shadowTarget(gpu: CanvasGpu): ShadowTarget {
   return target;
 }
 
-function lightMatrix(mesh: Mesh, keyDir: Vec3) {
+function lightMatrix(mesh: Mesh, keyDir: Vec3, offset: Vec3) {
   const { radius } = framing(mesh);
+  const extent = radius * 1.05;
   const eye: Vec3 = [
-    keyDir[0] * radius * 2,
-    keyDir[1] * radius * 2,
-    keyDir[2] * radius * 2,
+    offset[0] + keyDir[0] * radius * 2,
+    offset[1] + keyDir[1] * radius * 2,
+    offset[2] + keyDir[2] * radius * 2,
   ];
-  const view = lookAt(eye, [0, 0, 0], [0, 1, 0]);
+  const view = lookAt(eye, offset, [0, 1, 0]);
   const near = radius * 0.5;
-  const far = radius * 3.5;
+  const far = radius * 3.6;
   const proj = new Float32Array(16);
-  proj[0] = 1 / radius;
-  proj[5] = 1 / radius;
+  proj[0] = 1 / extent;
+  proj[5] = 1 / extent;
   proj[10] = -2 / (far - near);
   proj[14] = -(far + near) / (far - near);
   proj[15] = 1;
@@ -403,7 +419,8 @@ function paintModel(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
     return;
   }
 
-  const { model, mvp } = modelMatrices(mesh, width / height, viewFor(shape));
+  const view3d = viewFor(shape);
+  const { model, mvp } = modelMatrices(mesh, width / height, view3d);
   const place = new Float32Array(16);
   place[0] = width / screen.width;
   place[5] = height / screen.height;
@@ -419,7 +436,7 @@ function paintModel(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
     screen.width,
     screen.height,
   );
-  const lightMvp = multiply(lightMatrix(mesh, keyDir), model);
+  const lightMvp = multiply(lightMatrix(mesh, keyDir, view3d.offset), model);
   const shadow = renderShadowMap(gpu, mesh, buffers, lightMvp);
 
   const program = useProgram(gpu, "model", MODEL_VERTEX, MODEL_FRAGMENT);

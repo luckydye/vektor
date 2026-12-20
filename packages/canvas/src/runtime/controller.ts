@@ -1134,7 +1134,10 @@ export function createCanvasController(
     updateData: (id, patch) => {
       const shape = shapesById().get(id);
       if (!shape || shape.locked) return;
-      const { text: _text, ...properties } = patch;
+      const { text, ...properties } = patch;
+      if (typeof text === "string" && !doc.store.editingBodies().has(id)) {
+        doc.setText(id, text);
+      }
       if (Object.keys(properties).length > 0) updateShapeData(id, properties);
       const fitted = extensionManager
         .get(shape.type)

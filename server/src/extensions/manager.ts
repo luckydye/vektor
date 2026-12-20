@@ -466,7 +466,10 @@ export class Extensions {
         register: (id: string, options: ActionOptions) => {
           const fullId = id.startsWith(`${extensionId}.`) ? id : `${extensionId}.${id}`;
           loaded.registeredActions.add(fullId);
-          return Actions.register(fullId, options);
+          return Actions.register(fullId, {
+            ...options,
+            extension: { id: extensionId, name: loaded.info.name },
+          });
         },
         unregister: (id: string) => {
           const fullId = id.startsWith(`${extensionId}.`) ? id : `${extensionId}.${id}`;

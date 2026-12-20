@@ -48,20 +48,39 @@ function runContextMenuAction(e: Event, name: string) {
 }
 
 function MenuActionItem(props: { name: string; options: ActionOptions; class?: string }) {
+  const customIcon = () => props.options.icon?.() as IconName | undefined;
+  const leadingIcon = () =>
+    customIcon() ?? (props.options.extension ? "extension" : undefined);
+
   return (
     <ContextMenuItem
       class={props.class}
       onClick={(event) => runContextMenuAction(event, props.name)}
     >
-      <div class="aspect-sqaure w-[1rem] flex-none">
-        <Icon
-          name={props.options.icon?.() as IconName | undefined}
-          class="align-middle"
-        />
+      <div
+        class="aspect-sqaure w-[1rem] flex-none"
+        title={
+          !customIcon() && props.options.extension
+            ? props.options.extension.name
+            : undefined
+        }
+      >
+        <Icon name={leadingIcon()} class="align-middle" />
       </div>
       <span class="mr-2 block w-full text-left" data-action={props.name}>
         {props.options.title}
       </span>
+      <Show when={customIcon() && props.options.extension}>
+        {(extension) => (
+          <span
+            class="flex-none text-ink-subtle"
+            title={extension().name}
+            aria-label={extension().name}
+          >
+            <Icon name="extension" class="h-3.5 w-3.5 align-middle" />
+          </span>
+        )}
+      </Show>
       <a-shortcut
         attr:data-shortcut={
           Actions.getShortcutsForAction(props.name)?.values().next().value

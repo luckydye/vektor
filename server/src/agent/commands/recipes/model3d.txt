@@ -14,7 +14,8 @@ update them on a canvas, and verify geometry and visuals with `inspect_model`.
    (or `writeFile("model.obj", text)` for simple untextured geometry).
 2. **Upload it:**
      vektor upload model.glb -t model/gltf-binary -d <canvas-doc-id>
-   (or `-t model/obj` for `.obj`). Note the returned `url`.
+   (or `-t model/obj` for `.obj`). Use the exact relative `url` path returned
+   (e.g. `/api/v1/spaces/.../uploads/...`) — do not prepend a domain.
 3. **Place or update on the canvas** with `edit_canvas`:
    - First time:
      {"op":"add","type":"model","id":"m1","x":120,"y":120,"w":420,"h":360,"src":"<url>","filename":"model.glb"}

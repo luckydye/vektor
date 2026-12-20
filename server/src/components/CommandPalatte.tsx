@@ -248,6 +248,16 @@ export function CommandPalatte() {
                         </Show>
                       </div>
                       <div class="flex flex-none items-center gap-1">
+                        <Show when={result.type === "action" && result.data.extension}>
+                          {(extension) => (
+                            <span
+                              class="rounded-control border border-line px-1.5 py-0.5 text-ink-subtle text-ui-xs"
+                              title={extension().name}
+                            >
+                              {extension().name}
+                            </span>
+                          )}
+                        </Show>
                         <Show when={result.type === "action"}>
                           <a-shortcut
                             attr:data-shortcut={

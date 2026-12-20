@@ -201,6 +201,7 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     putShape,
     putStroke,
     patchShape,
+    setText,
     setLocked,
     setStrokePoints,
     setStrokeStyle,

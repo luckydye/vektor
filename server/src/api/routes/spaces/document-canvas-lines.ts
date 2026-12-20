@@ -9,6 +9,25 @@ import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
 import { canvasRoom, waitForCanvasFlush } from "#realtime/canvasRooms.ts";
 import { showAgentOnCanvas } from "#realtime/yjsRooms.ts";
 
+function normalizeSpaceUploadSrc(operation: unknown, spaceId: string): unknown {
+  if (!operation || typeof operation !== "object" || Array.isArray(operation)) {
+    return operation;
+  }
+  const op = operation as Record<string, unknown>;
+  if (typeof op.src !== "string" || !/^https?:\/\//i.test(op.src)) {
+    return operation;
+  }
+  try {
+    const parsed = new URL(op.src);
+    if (parsed.pathname.startsWith(`/api/v1/spaces/${spaceId}/uploads/`)) {
+      return { ...op, src: `${parsed.pathname}${parsed.search}` };
+    }
+  } catch {
+    // leave invalid URLs to downstream validation
+  }
+  return operation;
+}
+
 // Stream canvas operations as newline-delimited JSON. Each line is
 // `{ "seq": number, "operation": { ... } }`; the response streams one
 // `{ "seq", "ok", ... }` result line per operation. Operations are applied and
@@ -69,7 +88,10 @@ export const POST: ApiRouteHandler = (context) =>
               return;
             }
             const lineSeq = typeof parsed.seq === "number" ? parsed.seq : nextSeq;
-            const operation = "operation" in parsed ? parsed.operation : parsed;
+            const operation = normalizeSpaceUploadSrc(
+              "operation" in parsed ? parsed.operation : parsed,
+              spaceId,
+            );
             const previous = state;
             try {
               const edited = await applyCanvasOperations(state, [operation]);

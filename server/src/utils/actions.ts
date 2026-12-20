@@ -5,6 +5,7 @@ export type ActionOptions = {
   group?: string;
   order?: number;
   available?: () => boolean;
+  extension?: { id: string; name: string };
   run: () => Promise<void>;
 };
 
