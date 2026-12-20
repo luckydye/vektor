@@ -530,7 +530,7 @@ export function createCanvasController(
     uploadFile: (file, uploadOptions) =>
       host.uploadFile
         ? host.uploadFile(file, uploadOptions)
-        : Promise.reject(new Error("No uploader configured for this canvas")),
+        : Promise.resolve({ url: URL.createObjectURL(file) }),
     createCollaboration: (collaborationOptions) => {
       if (!host.createCollaboration) {
         throw new Error("No collaboration factory configured for this canvas");
