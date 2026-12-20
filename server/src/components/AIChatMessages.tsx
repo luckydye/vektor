@@ -18,7 +18,9 @@ import { highlightStaticCodeBlocks } from "#editor/prism.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
 import { formatTime } from "#utils/dateFormat.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
+import { splitMessageSegments } from "#utils/uiMarkup.ts";
 import { formatFileSize } from "#utils/utils.ts";
+import { ChatUiBlock } from "./ChatUiBlock.tsx";
 import { ContextMenu, type ContextMenuHandle } from "./ContextMenu.tsx";
 import { ContextMenuItem } from "./ContextMenuItem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -522,13 +524,30 @@ function decorateImageGalleries(
   }
 }
 
-function MarkdownContent(props: { content: string; class?: string }) {
+function MarkdownSegment(props: {
+  content: string;
+  class?: string;
+  onOpenLightbox: (items: LightboxImage[], index: number, trigger: HTMLElement) => void;
+}) {
   let element: HTMLDivElement | undefined;
+  createEffect(() => {
+    const html = renderMessageMarkdown(props.content);
+    if (!element) return;
+    element.innerHTML = html;
+    decorateCodeBlocks(element);
+    decorateImageGalleries(element, props.onOpenLightbox);
+    void highlightStaticCodeBlocks(element);
+  });
+  return <div ref={element} class={`markdown-content ${props.class ?? ""}`} />;
+}
+
+function MarkdownContent(props: { content: string; class?: string }) {
   let lightbox: ChatLightbox | undefined;
   let contentImg: HTMLImageElement | undefined;
   let animation: Animation | undefined;
   let generation = 0;
 
+  const segments = createMemo(() => splitMessageSegments(props.content));
   const [lightboxItems, setLightboxItems] = createSignal<LightboxImage[]>([]);
   const [viewedIndex, setViewedIndex] = createSignal(0);
   const [cursor, setCursor] = createSignal(0);
@@ -603,18 +622,21 @@ function MarkdownContent(props: { content: string; class?: string }) {
     onCleanup(() => window.removeEventListener("keydown", onKeyDown));
   });
 
-  createEffect(() => {
-    const html = renderMessageMarkdown(props.content);
-    if (!element) return;
-    element.innerHTML = html;
-    decorateCodeBlocks(element);
-    decorateImageGalleries(element, openLightbox);
-    void highlightStaticCodeBlocks(element);
-  });
-
   return (
     <>
-      <div ref={element} class={`markdown-content ${props.class ?? ""}`} />
+      <For each={segments()}>
+        {(segment) =>
+          segment.type === "ui" ? (
+            <ChatUiBlock source={segment.content} onOpenLightbox={openLightbox} />
+          ) : (
+            <MarkdownSegment
+              content={segment.content}
+              class={props.class}
+              onOpenLightbox={openLightbox}
+            />
+          )
+        }
+      </For>
       <Show when={viewed()}>
         {(item) => (
           <a-lightbox

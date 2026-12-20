@@ -762,6 +762,26 @@ export class Extensions {
     }
     return routes;
   }
+
+  getUiComponents(): Array<{
+    extensionId: string;
+    component: NonNullable<ExtensionInfo["uiComponents"]>[number];
+  }> {
+    const components: Array<{
+      extensionId: string;
+      component: NonNullable<ExtensionInfo["uiComponents"]>[number];
+    }> = [];
+    for (const loaded of this.loaded.values()) {
+      if (!loaded.info.uiComponents) continue;
+      for (const component of loaded.info.uiComponents) {
+        components.push({
+          extensionId: loaded.info.id,
+          component,
+        });
+      }
+    }
+    return components;
+  }
 }
 
 export const extensions = new Extensions();

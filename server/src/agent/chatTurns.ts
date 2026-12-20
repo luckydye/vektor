@@ -19,6 +19,7 @@ import { getLocalOrigin } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#db/space/aiUsage.ts";
+import { listExtensions } from "#db/space/extensions.ts";
 import {
   appendChatMessages,
   type ChatSessionSummary,
@@ -683,6 +684,29 @@ function rowLine(row: StoredChatMessage, names: Map<string, string>): string {
   return `Assistant: ${row.content}`;
 }
 
+async function formatExtensionUiComponents(store: SpaceStore): Promise<string> {
+  try {
+    const installed = await listExtensions(store);
+    const items: string[] = [];
+    for (const ext of installed) {
+      for (const comp of ext.manifest.uiComponents ?? []) {
+        const propsSpec = comp.props
+          ? " " +
+            Object.entries(comp.props)
+              .map(([k, v]) => `${k}={${v}}`)
+              .join(" ")
+          : "";
+        const desc = comp.description ? ` — ${comp.description}` : "";
+        items.push(`\`<${comp.tag}${propsSpec} />\`${desc}`);
+      }
+    }
+    if (items.length === 0) return "";
+    return `Installed extension UI components also available in \`\`\`ui blocks: ${items.join(", ")}.\n`;
+  } catch {
+    return "";
+  }
+}
+
 async function sessionSections(
   store: SpaceStore,
   session: StoredChatSession,
@@ -691,6 +715,7 @@ async function sessionSections(
 ): Promise<string> {
   const sections: string[] = [];
   if (context.bot) {
+    const extUiPrompt = await formatExtensionUiComponents(store);
     sections.push(
       `## Bot Role\nYou are "${context.bot.name}", a bot in a channel shared by the people of this space. ` +
         "Each message from a person starts with their name; several people may be talking.\n" +
@@ -717,7 +742,11 @@ async function sessionSections(
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
         "do what the person asked right away.\n\n" +
-        "Your replies render markdown: use `![description](url)` to display an image inline (e.g. when asked to show a photo or file) and `[name](url)` to link any other file. Never inline a file's base64 contents.\n\n" +
+        "Your replies render markdown: use `![description](url)` to display an image inline (e.g. when asked to show a photo or file) and `[name](url)` to link any other file. Never inline a file's base64 contents.\n" +
+        "When structured visual UI (stats, weather, schedules, dashboards, progress, galleries) is clearer than prose, you can include a fenced ```ui block using JSX-like syntax (no JS expressions — only literal strings, numbers, booleans, and arrays) composed from: " +
+        "`<Card title subtitle>`, `<Stack gap>`, `<Row gap>`, `<Grid cols gap>`, `<Divider />`, `<Stat label value note />`, `<Text muted bold size=\"sm|lg\">`, `<Badge tone=\"neutral|info|success|warning|error\">`, `<Progress value max label tone />`, `<Sparkline data={[...]} tone />`, `<Image src alt />`, `<Gallery>` (with `<Image>` children), `<List>`, `<Item title subtitle trailing />`.\n" +
+        extUiPrompt +
+        "\n" +
         (session.node && !context.channel.managedBy && session.nodeAgent !== "vektor"
           ? "To send a screenshot or any file from this machine, upload it with `upload_artifact` first and put its returned url in your reply.\n\n"
           : "") +

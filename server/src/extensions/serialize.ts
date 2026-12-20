@@ -12,6 +12,7 @@ export function serializeExtension(ext: Extension) {
     sourcePublisher: ext.sourcePublisher,
     entries: ext.manifest.entries,
     routes: ext.manifest.routes,
+    uiComponents: ext.manifest.uiComponents,
     jobs: ext.manifest.jobs,
     createdAt: ext.createdAt.toISOString(),
     updatedAt: ext.updatedAt.toISOString(),

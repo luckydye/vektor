@@ -283,6 +283,13 @@ interface ExtensionJobInfo {
 
 export type ExtensionSource = "upload" | "marketplace" | "system";
 
+export interface ExtensionUiComponent {
+  tag: string;
+  route: string;
+  description?: string;
+  props?: Record<string, string>;
+}
+
 export interface ExtensionInfo {
   id: string;
   name: string;
@@ -297,6 +304,7 @@ export interface ExtensionInfo {
     view?: string;
   };
   routes?: ExtensionRoute[];
+  uiComponents?: ExtensionUiComponent[];
   jobs?: ExtensionJobInfo[];
   createdAt: Date | string;
   updatedAt: Date | string;
