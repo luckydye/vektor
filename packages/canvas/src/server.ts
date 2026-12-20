@@ -1,20 +1,25 @@
-export {
-  applyCanvasOperations,
-  CanvasEditError,
-  describeCanvas,
-} from "./agent/format.ts";
-export {
-  sceneShapes,
-  sceneStrokes,
-  type StoredSnapshot,
-} from "./agent/model.ts";
-export { CANVAS_OPERATION_SCHEMA } from "./agent/schema.ts";
-export * from "./document/index.ts";
+export type { BBox } from "./document/format/records.ts";
 export {
   type CanvasHostPlatform,
+  type CanvasPlatformOptions,
   configureCanvasPlatform,
 } from "./platform.ts";
-export { decodePng, encodePng, type Raster } from "./raster/rasterizer.ts";
-export { renderScene, type SceneShape } from "./raster/scene.ts";
-export { serverFonts } from "./raster/text.ts";
-export type { CanvasExtensionManager } from "./runtime/registry.ts";
+export {
+  applyCanvasOperations,
+  CANVAS_OPERATION_SCHEMA,
+  CanvasEditError,
+  CanvasRenderError,
+  type CanvasRenderOptions,
+  type CanvasRenderResult,
+  describeCanvas,
+  renderCanvasPng,
+} from "./server/agent.ts";
+export {
+  CanvasCatchUpError,
+  type CanvasDocumentHandle,
+  type CanvasLoadQuery,
+  type CanvasSnapshot,
+  type CanvasStorage,
+  type OpenCanvasOptions,
+  openCanvas,
+} from "./server/canvas.ts";

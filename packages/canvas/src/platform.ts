@@ -1,3 +1,4 @@
+import { marked } from "marked";
 import type {
   CanvasSerializedShape,
   CanvasShape,
@@ -297,15 +298,225 @@ export type CanvasHostPlatform = {
   };
 };
 
-let activePlatform: CanvasHostPlatform | null = null;
+export type CanvasPlatformOptions = {
+  translate?: CanvasHostPlatform["translate"];
+  avatarColor?: CanvasHostPlatform["avatarColor"];
+  downloadBlob?: CanvasHostPlatform["downloadBlob"];
+  actions?: Partial<CanvasHostPlatform["actions"]>;
+  clipboard?: Partial<CanvasHostPlatform["clipboard"]>;
+  comments?: Partial<CanvasHostPlatform["comments"]>;
+  files?: Partial<CanvasHostPlatform["files"]>;
+  richText?: Partial<CanvasHostPlatform["richText"]>;
+  markdown?: Partial<CanvasHostPlatform["markdown"]>;
+  figma?: Partial<CanvasHostPlatform["figma"]>;
+  links?: Partial<CanvasHostPlatform["links"]>;
+  documents?: Partial<CanvasHostPlatform["documents"]>;
+};
 
-export function configureCanvasPlatform(platform: CanvasHostPlatform): void {
-  activePlatform = platform;
+const AVATAR_PALETTE = [
+  "#3b82f6",
+  "#8b5cf6",
+  "#ec4899",
+  "#ef4444",
+  "#f97316",
+  "#eab308",
+  "#22c55e",
+  "#14b8a6",
+  "#06b6d4",
+];
+
+function defaultAvatarColor(seed: string | null | undefined): string {
+  if (!seed) return AVATAR_PALETTE[0];
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length];
+}
+
+function defaultDownloadBlob(blob: Blob, fileName: string): void {
+  if (typeof document === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"]);
+const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "ogg", "m4v"]);
+const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "m4a", "flac", "aac", "opus"]);
+const MODEL_EXTS = new Set(["glb", "gltf", "obj"]);
+
+function fileExtension(name: string): string {
+  const clean = name.split("?")[0].split("#")[0];
+  const dot = clean.lastIndexOf(".");
+  return dot >= 0 ? clean.slice(dot + 1).toLowerCase() : "";
+}
+
+function defaultMediaType(file: File): "image" | "video" | "audio" | null {
+  if (file.type.startsWith("image/")) return "image";
+  if (file.type.startsWith("video/")) return "video";
+  if (file.type.startsWith("audio/")) return "audio";
+  const ext = fileExtension(file.name);
+  if (IMAGE_EXTS.has(ext)) return "image";
+  if (VIDEO_EXTS.has(ext)) return "video";
+  if (AUDIO_EXTS.has(ext)) return "audio";
+  return null;
+}
+
+const DEFAULT_PLATFORM: CanvasHostPlatform = {
+  translate: (key) => key,
+  avatarColor: defaultAvatarColor,
+  downloadBlob: defaultDownloadBlob,
+  actions: {
+    register: () => {},
+    unregister: () => {},
+    mapShortcut: () => {},
+    unmapShortcut: () => {},
+  },
+  clipboard: {
+    createCanvasClipboard: (selection, imageSrc) =>
+      selection.shapes.length === 0 && selection.strokes.length === 0
+        ? null
+        : {
+            "vektor-canvas-clipboard": 1,
+            shapes: selection.shapes,
+            strokes: selection.strokes,
+            ...(imageSrc ? { imageSrc } : {}),
+          },
+    serializeCanvasClipboard: (payload) => JSON.stringify(payload),
+    canvasClipboardToDocumentHtml: () => "",
+    canvasClipboardToPlainText: (payload) =>
+      payload.shapes
+        .map((shape) => (typeof shape.data?.text === "string" ? shape.data.text : ""))
+        .filter(Boolean)
+        .join("\n\n"),
+    canvasClipboardFromDataTransfer: (data) => {
+      const raw = data?.getData("application/x-vektor-canvas");
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw) as CanvasClipboardPayload;
+        return parsed?.["vektor-canvas-clipboard"] === 1 ? parsed : null;
+      } catch {
+        return null;
+      }
+    },
+    documentClipboardToCanvasShapes: ({ text, at }) => {
+      const trimmed = text?.trim();
+      if (!trimmed) return [];
+      return [
+        {
+          id: crypto.randomUUID(),
+          type: "text",
+          frame: { x: at.x, y: at.y, width: 280, height: 88, rotation: 0 },
+          style: { color: "transparent" },
+          data: { text: trimmed },
+        },
+      ];
+    },
+    readSystemClipboard: async () => {
+      if (typeof navigator === "undefined" || !navigator.clipboard?.readText) {
+        return { canvasJson: "", html: "", text: "" };
+      }
+      try {
+        return { canvasJson: "", html: "", text: await navigator.clipboard.readText() };
+      } catch {
+        return { canvasJson: "", html: "", text: "" };
+      }
+    },
+    hasActiveTextSelection: () => {
+      if (typeof window === "undefined") return false;
+      const selection = window.getSelection();
+      return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
+    },
+    isTextEditingEvent: (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return false;
+      return Boolean(
+        target.isContentEditable ||
+          target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA",
+      );
+    },
+  },
+  comments: {
+    createAnchor: (input) => ({
+      kind: "canvas",
+      selector: input.ids.join(","),
+      x: input.x,
+      y: input.y,
+      ids: [...input.ids],
+      bounds: input.bounds ?? null,
+      elements: input.elements ? [...input.elements] : undefined,
+      assistant: input.assistant,
+    }),
+  },
+  files: {
+    isMediaFile: (file) => defaultMediaType(file) !== null,
+    isModelFile: (file) => MODEL_EXTS.has(fileExtension(file.name)),
+    mediaTypeForFile: defaultMediaType,
+    toAbsoluteUploadUrl: (url) => url,
+    withTransformParams: (url) => url,
+    getFileType: (filename) => fileExtension(filename) || "file",
+    fileIcons: {},
+    fileColors: {},
+  },
+  richText: {
+    editorTag: "",
+    toolbarTag: "",
+  },
+  markdown: {
+    renderMessageMarkdown: (content) =>
+      String(marked.parse(content, { async: false })),
+    tiptapJsonToMarkdown: () => "",
+  },
+  figma: {
+    clipboardToFrames: async () => null,
+  },
+  links: {
+    fetchMetadata: async () => null,
+  },
+  documents: {
+    createAddress: ({ origin, spaceId, documentId }) =>
+      `${origin}/${spaceId}/${documentId}`,
+    parseAddress: () => null,
+    propertyValueToText: (value) => (value == null ? "" : String(value)),
+    typeLabel: (type) => type ?? "document",
+    bodyHtml: ({ content }) => content,
+    fetchWorkflowPreview: async () => ({ status: "no-run" }),
+    sanitizePreviewHtml: (html) => html,
+    htmlToDoc: () => ({ type: "doc", content: [] }),
+    fragmentToNodes: () => [],
+    applyDocToFragment: () => {},
+    fetchDocument: async (_spaceId, documentId) => ({ id: documentId }),
+    loadSpaces: async () => [],
+    loadDocumentView: async () => undefined,
+    currentEditorPresenceState: () => ({ kind: "editor", focused: false, selection: null }),
+    isCollaborationJoinAbandoned: () => false,
+  },
+};
+
+let activePlatform: CanvasHostPlatform = DEFAULT_PLATFORM;
+
+export function configureCanvasPlatform(options: CanvasPlatformOptions): void {
+  activePlatform = {
+    translate: options.translate ?? DEFAULT_PLATFORM.translate,
+    avatarColor: options.avatarColor ?? DEFAULT_PLATFORM.avatarColor,
+    downloadBlob: options.downloadBlob ?? DEFAULT_PLATFORM.downloadBlob,
+    actions: { ...DEFAULT_PLATFORM.actions, ...options.actions },
+    clipboard: { ...DEFAULT_PLATFORM.clipboard, ...options.clipboard },
+    comments: { ...DEFAULT_PLATFORM.comments, ...options.comments },
+    files: { ...DEFAULT_PLATFORM.files, ...options.files },
+    richText: { ...DEFAULT_PLATFORM.richText, ...options.richText },
+    markdown: { ...DEFAULT_PLATFORM.markdown, ...options.markdown },
+    figma: { ...DEFAULT_PLATFORM.figma, ...options.figma },
+    links: { ...DEFAULT_PLATFORM.links, ...options.links },
+    documents: { ...DEFAULT_PLATFORM.documents, ...options.documents },
+  };
 }
 
 export function canvasPlatform(): CanvasHostPlatform {
-  if (!activePlatform) {
-    throw new Error("Configure the canvas host platform before using the canvas library");
-  }
   return activePlatform;
 }

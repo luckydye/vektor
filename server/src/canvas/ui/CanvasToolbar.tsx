@@ -1,4 +1,3 @@
-import { SHAPE_LIBRARY } from "@vektorapp/canvas";
 import { For, Show } from "solid-js";
 import "@atrium-ui/elements/popover";
 import { Icon } from "#components/Icon.tsx";
@@ -16,6 +15,7 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
   const canEdit = frame(() => view()?.canEdit ?? false);
   const activeShapeId = frame(() => view()?.activeShapeId);
   const tools = frame(() => view()?.tools ?? []);
+  const shapeLibrary = frame(() => view()?.shapeLibrary ?? []);
 
   return (
     <div class="canvas-toolbar" onPointerDown={swallowPointer}>
@@ -48,7 +48,7 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
         <a-popover placements="top">
           <div class="canvas-shape-popover" onPointerDown={swallowPointer}>
             <div class="canvas-shape-popover-panel">
-              <For each={SHAPE_LIBRARY}>
+              <For each={shapeLibrary()}>
                 {(item) => (
                   <button
                     type="button"

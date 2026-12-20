@@ -1,8 +1,4 @@
-import {
-  describeCanvas,
-  serverFonts,
-  type StoredSnapshot,
-} from "@vektorapp/canvas/server";
+import { describeCanvas } from "@vektorapp/canvas/server";
 import { inArray } from "drizzle-orm";
 import { authenticateChatCaller } from "#acl/guards.ts";
 import { ResourceType } from "#acl/permissions.ts";
@@ -141,11 +137,8 @@ async function enrichSelection(
     return anchor;
   }
   try {
-    const snapshot = (await readCanvasSnapshot(
-      store,
-      documentId,
-    )) as unknown as StoredSnapshot;
-    const described = describeCanvas(snapshot, await serverFonts()).elements;
+    const snapshot = await readCanvasSnapshot(store, documentId);
+    const described = (await describeCanvas(snapshot)).elements;
     const byId = new Map(
       described.map((element) => [String(element.id), element] as const),
     );

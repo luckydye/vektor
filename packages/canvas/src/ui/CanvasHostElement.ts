@@ -6,6 +6,7 @@ import {
   type CanvasPresenceState,
   canvasPlatform,
 } from "#canvas-lib/platform.ts";
+import { localCanvasTransport } from "#canvas-lib/runtime/canvasDocument.ts";
 import type {
   CanvasCommentDraft,
   CanvasDomRefs,
@@ -37,7 +38,7 @@ import type {
   CanvasShape,
   CanvasToolExtension,
 } from "#canvas-lib/runtime/extensionApi.ts";
-import type { CanvasPlugins } from "#canvas-lib/runtime/plugins.ts";
+import { type CanvasPlugins, createCanvasPlugins } from "#canvas-lib/runtime/plugins.ts";
 
 const t = (key: string) => canvasPlatform().translate(key);
 
@@ -132,9 +133,11 @@ export class CanvasHostElement extends HostElement {
   }
 
   changed(): void {
-    if (this.started && this.transport !== this.boundTransport) this.stop();
+    if (this.started && this.transport && this.transport !== this.boundTransport) {
+      this.stop();
+    }
 
-    this.start();
+    if (this.isConnected) this.start();
     this.hostPropertyChanged();
   }
 
@@ -150,10 +153,9 @@ export class CanvasHostElement extends HostElement {
   disconnectedCallback(): void {}
 
   private start(): void {
-    const transport = this.transport;
-    if (this.started || !transport) return;
-    const plugins = this.plugins;
-    if (!plugins) throw new Error("Set `plugins` on the canvas before `transport`");
+    if (this.started) return;
+    const transport = this.transport ?? localCanvasTransport();
+    const plugins = this.plugins ?? createCanvasPlugins();
     this.started = true;
     this.boundTransport = transport;
 
@@ -865,11 +867,15 @@ function canvasTemplate(view: CanvasView, dom: CanvasDomRefs): TemplateResult {
         ${textCapture(view)}
       </div>
 
-      ${staticHtml`<${unsafeStatic(
-        canvasPlatform().richText.toolbarTag,
-      )} variant="canvas" standalone ${ref((element) => {
-        dom.canvasToolbar = (element as CanvasDomRefs["canvasToolbar"]) ?? null;
-      })}></${unsafeStatic(canvasPlatform().richText.toolbarTag)}>`}
+      ${
+        canvasPlatform().richText.toolbarTag
+          ? staticHtml`<${unsafeStatic(
+              canvasPlatform().richText.toolbarTag,
+            )} variant="canvas" standalone ${ref((element) => {
+              dom.canvasToolbar = (element as CanvasDomRefs["canvasToolbar"]) ?? null;
+            })}></${unsafeStatic(canvasPlatform().richText.toolbarTag)}>`
+          : nothing
+      }
     </div>
   `;
 }

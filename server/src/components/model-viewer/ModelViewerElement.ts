@@ -1,13 +1,4 @@
-import {
-  loadMesh,
-  lookAt,
-  type Mesh,
-  multiply,
-  perspective,
-  rotationX,
-  rotationY,
-  translation,
-} from "@vektorapp/canvas";
+import { type Mesh, model3d } from "@vektorapp/canvas";
 import { createRenderer, type Renderer } from "./renderer.ts";
 
 const FOV_Y = (45 * Math.PI) / 180;
@@ -131,7 +122,7 @@ if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined")
       try {
         const [renderer, mesh] = await Promise.all([
           this.renderer ? Promise.resolve(this.renderer) : createRenderer(this.canvas),
-          loadMesh(src),
+          model3d.loadMesh(src),
         ]);
         if (token !== this.loadToken) {
           if (!this.renderer) renderer.destroy();
@@ -199,14 +190,14 @@ if (typeof HTMLElement !== "undefined" && typeof customElements !== "undefined")
     private renderOnce() {
       if (!this.renderer || !this.mesh) return;
       const aspect = this.clientWidth / Math.max(1, this.clientHeight);
-      const proj = perspective(FOV_Y, aspect || 1, 0.01, this.cameraDistance * 100);
-      const view = lookAt([0, 0, this.cameraDistance], [0, 0, 0], [0, 1, 0]);
-      const recenter = translation(-this.center[0], -this.center[1], -this.center[2]);
-      const model = multiply(
-        rotationX(this.pitch),
-        multiply(rotationY(this.yaw), recenter),
+      const proj = model3d.perspective(FOV_Y, aspect || 1, 0.01, this.cameraDistance * 100);
+      const view = model3d.lookAt([0, 0, this.cameraDistance], [0, 0, 0], [0, 1, 0]);
+      const recenter = model3d.translation(-this.center[0], -this.center[1], -this.center[2]);
+      const model = model3d.multiply(
+        model3d.rotationX(this.pitch),
+        model3d.multiply(model3d.rotationY(this.yaw), recenter),
       );
-      const mvp = multiply(proj, multiply(view, model));
+      const mvp = model3d.multiply(proj, model3d.multiply(view, model));
       this.renderer.render(mvp, model);
     }
 

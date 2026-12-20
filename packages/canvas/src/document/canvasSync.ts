@@ -9,7 +9,7 @@ import {
   recordPayload,
 } from "./format/records.ts";
 import { streamRecords } from "./format/stream.ts";
-import type { CanvasObjectStore } from "./objectStore.ts";
+import { type CanvasObjectStore, createCanvasObjectStore } from "./objectStore.ts";
 
 export interface CanvasJoined {
   epoch: string;
@@ -577,6 +577,27 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     isPartial: (id: string) => partial.has(id),
     destroy,
   };
+}
+
+/** Headless sync that replays any pending outbox records and leaves once drained. */
+export function drainCanvasTransport(
+  transport: CanvasTransport,
+  onError: (error: Error) => void,
+): void {
+  const store = createCanvasObjectStore({
+    bounds: () => null,
+    send: (records) => sync.send(records),
+  });
+  const sync = createCanvasSync({
+    transport,
+    store,
+    pinned: () => new Set(),
+    bounds: () => null,
+    onBounds: () => {},
+    onReload: () => {},
+    onError,
+  });
+  sync.destroy();
 }
 
 class CanvasEpochChanged extends Error {}

@@ -1,26 +1,46 @@
 import {
+  buildLookup,
+  decodeLookup,
+  encodeLookup,
+  type LookupTable,
+} from "#canvas-lib/document/format/lookup.ts";
+import {
   assertPreamble,
   type BaseHeader,
   type BBox,
-  buildLookup,
-  buildRTree,
   ByteWriter,
   decodeHeaderPayload,
-  decodeLookup,
-  decodeRTree,
   encodeHeaderPayload,
-  encodeLookup,
   encodeRecord,
-  encodeRTree,
   HEADER_RECORD_BYTES,
-  type LookupTable,
-  type PackedRTree,
   PREAMBLE_BYTES,
   preamble,
   RecordKind,
   recordPayload,
-} from "@vektorapp/canvas/server";
-import type { SpaceStore } from "#db/client/store.ts";
+} from "#canvas-lib/document/format/records.ts";
+import {
+  buildRTree,
+  decodeRTree,
+  encodeRTree,
+  type PackedRTree,
+} from "#canvas-lib/document/format/rtree.ts";
+
+export interface CanvasStorage {
+  stat(key: string): Promise<{ size: number } | null>;
+  readStream(
+    key: string,
+    range?: { start?: number; end?: number },
+  ): Promise<ReadableStream<Uint8Array> | null>;
+  put(key: string, data: Uint8Array): Promise<void>;
+  putStream(key: string, stream: ReadableStream<Uint8Array>): Promise<void>;
+  list(options: {
+    prefix: string;
+    cursor?: string;
+  }): Promise<{ files: { key: string; size: number }[]; cursor?: string }>;
+  baseKey(documentId: string): Promise<string>;
+  commitBaseKey(documentId: string, from: string, to: string): Promise<boolean>;
+  warn?(message: string, details?: Record<string, unknown>): void;
+}
 
 const RANGE_GAP_BYTES = 16 * 1024;
 
@@ -77,13 +97,13 @@ async function streamBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Arr
 }
 
 async function readBlobRange(
-  s: SpaceStore,
+  storage: CanvasStorage,
   key: string,
   start: number,
   end: number,
 ): Promise<Uint8Array> {
   if (end <= start) return new Uint8Array(0);
-  const stream = await s.platform.blobStore.readStream(s.spaceId, key, {
+  const stream = await storage.readStream(key, {
     start,
     end: end - 1,
   });
@@ -99,7 +119,7 @@ interface Span {
 }
 
 export async function readSpans(
-  s: SpaceStore,
+  storage: CanvasStorage,
   key: string,
   spans: readonly Span[],
 ): Promise<Map<number, Uint8Array>> {
@@ -114,7 +134,7 @@ export async function readSpans(
       end = Math.max(end, sorted[j].offset + sorted[j].length);
       j++;
     }
-    const bytes = await readBlobRange(s, key, start, end);
+    const bytes = await readBlobRange(storage, key, start, end);
     for (let k = i; k < j; k++) {
       const span = sorted[k];
       result.set(
@@ -144,10 +164,13 @@ function invertIds(ids: LookupTable): Map<number, bigint> {
   return byOffset;
 }
 
-export async function readCanvasBase(s: SpaceStore, key: string): Promise<CanvasBase> {
-  const info = await s.platform.blobStore.stat(s.spaceId, key);
+export async function readCanvasBase(
+  storage: CanvasStorage,
+  key: string,
+): Promise<CanvasBase> {
+  const info = await storage.stat(key);
   if (!info) throw new Error(`Canvas base ${key} is missing from storage`);
-  const head = await readBlobRange(s, key, 0, PREAMBLE_BYTES + HEADER_RECORD_BYTES);
+  const head = await readBlobRange(storage, key, 0, PREAMBLE_BYTES + HEADER_RECORD_BYTES);
   assertPreamble(head);
   const headerRecord = head.subarray(PREAMBLE_BYTES);
   if (headerRecord[0] !== RecordKind.header)
@@ -155,7 +178,7 @@ export async function readCanvasBase(s: SpaceStore, key: string): Promise<Canvas
   const header = decodeHeaderPayload(recordPayload(headerRecord));
   const start = header.index.offset;
   const tables = await readBlobRange(
-    s,
+    storage,
     key,
     start,
     header.refs.offset + header.refs.length,
@@ -220,15 +243,15 @@ function toStream(chunks: AsyncIterable<Uint8Array>): ReadableStream<Uint8Array>
 }
 
 export function putBlobStream(
-  s: SpaceStore,
+  storage: CanvasStorage,
   key: string,
   chunks: AsyncIterable<Uint8Array>,
 ): Promise<void> {
-  return s.platform.blobStore.putStream(s.spaceId, key, toStream(chunks));
+  return storage.putStream(key, toStream(chunks));
 }
 
 export async function writeCanvasBase(
-  s: SpaceStore,
+  storage: CanvasStorage,
   key: string,
   plan: { coveredSeq: number; bounds: BBox; entries: readonly BaseEntry[] },
   records: AsyncIterable<Uint8Array>,
@@ -302,6 +325,6 @@ export async function writeCanvasBase(
     if (index !== plan.entries.length) throw new Error("Canvas base is missing records");
   }
 
-  await putBlobStream(s, key, withPrefix(head.finish(), checked()));
+  await putBlobStream(storage, key, withPrefix(head.finish(), checked()));
   return { key, size, header, tree, ids, refs, hashByOffset: invertIds(ids) };
 }

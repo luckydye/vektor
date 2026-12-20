@@ -5084,6 +5084,8 @@ export function createCanvasController(
       return host.cursorCompanion;
     },
     tools: CANVAS_TOOLS,
+    shapeLibrary: SHAPE_LIBRARY,
+    penColors: PEN_COLORS,
 
     transform,
     domShapes,
