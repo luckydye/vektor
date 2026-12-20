@@ -169,8 +169,9 @@ final class CarWebRenderer implements SurfaceCallback {
     @Override
     public void onScroll(float distanceX, float distanceY) {
         if (!pageReady || webView == null) return;
+        float dx = distanceX / density;
         float dy = distanceY / density;
-        webView.evaluateJavascript("window.vektorCar&&window.vektorCar.scroll(" + dy + ")", null);
+        webView.evaluateJavascript("window.vektorCar&&window.vektorCar.scroll(" + dx + "," + dy + ")", null);
     }
 
     @Override
@@ -290,8 +291,11 @@ final class CarWebRenderer implements SurfaceCallback {
             + ".reply pre{background:#111114;border:1px solid var(--border);border-radius:12px;"
             + "padding:12px 14px;overflow-x:auto;margin:8px 0;}"
             + ".reply pre code{background:none;border:none;padding:0;font-size:16px;line-height:1.4;}"
-            + ".reply img{display:block;max-width:100%;max-height:240px;object-fit:contain;"
+            + ".reply img{display:block;max-width:100%;max-height:220px;object-fit:contain;"
             + "border-radius:14px;border:1px solid var(--border);margin:8px 0;background:#0a0a0c;}"
+            + ".reply .gallery{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:8px 0;padding-bottom:2px;}"
+            + ".reply .gallery::-webkit-scrollbar{display:none;}"
+            + ".reply .gallery img{flex:0 0 auto;height:185px;max-width:85%;margin:0;scroll-snap-align:start;}"
             + ".reply table{width:100%;border-collapse:collapse;margin:8px 0;font-size:17px;}"
             + ".reply th,.reply td{border:1px solid var(--border);padding:6px 10px;text-align:left;}"
             + ".reply th{background:#141418;font-weight:600;}"
@@ -367,7 +371,12 @@ final class CarWebRenderer implements SurfaceCallback {
             + "      let q=[];while(i<lines.length&&/^\\s*>\\s?/.test(lines[i])){q.push(lines[i++].replace(/^\\s*>\\s?/,''));}"
             + "      html+=`<blockquote>${inline(q.join('<br>'))}</blockquote>`;continue;"
             + "    }"
-            + "    let p=[];while(i<lines.length&&lines[i].trim()&&!/^(#{1,3}\\s|```|\\s*[-*+]\\s|\\s*\\d+\\.\\s|\\s*>)/.test(lines[i])){p.push(lines[i++]);}"
+            + "    if(/^\\s*!\\[[^\\]]*\\]\\([^)\\s]+\\)\\s*$/.test(l)){"
+            + "      let imgs=[];while(i<lines.length&&(!lines[i].trim()||/^\\s*!\\[[^\\]]*\\]\\([^)\\s]+\\)\\s*$/.test(lines[i]))){"
+            + "        if(lines[i].trim())imgs.push(inline(lines[i].trim()));i++;}"
+            + "      html+=imgs.length>1?`<div class='gallery'>${imgs.join('')}</div>`:imgs[0];continue;"
+            + "    }"
+            + "    let p=[];while(i<lines.length&&lines[i].trim()&&!/^(#{1,3}\\s|```|\\s*[-*+]\\s|\\s*\\d+\\.\\s|\\s*>|\\s*!\\[)/.test(lines[i])){p.push(lines[i++]);}"
             + "    html+=`<p>${p.map(inline).join('<br>')}</p>`;"
             + "  }"
             + "  return html;"
@@ -380,7 +389,11 @@ final class CarWebRenderer implements SurfaceCallback {
             + "    s.setProperty('--in-r',r+'px');s.setProperty('--in-b',b+'px');"
             + "  },"
             + "  setLevel(v){document.documentElement.style.setProperty('--level',String(v));},"
-            + "  scroll(dy){$('content').scrollTop+=dy;},"
+            + "  scroll(dx,dy){"
+            + "    const g=document.querySelector('.gallery');"
+            + "    if(g&&Math.abs(dx)>Math.abs(dy)){g.scrollLeft+=dx;return;}"
+            + "    $('content').scrollTop+=dy;"
+            + "  },"
             + "  setState(json){"
             + "    const st=JSON.parse(json);"
             + "    document.body.dataset.phase=st.phase||'idle';"

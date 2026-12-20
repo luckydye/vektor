@@ -717,10 +717,9 @@ async function sessionSections(
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
         "do what the person asked right away.\n\n" +
+        "Your replies render markdown: use `![description](url)` to display an image inline (e.g. when asked to show a photo or file) and `[name](url)` to link any other file. Never inline a file's base64 contents.\n\n" +
         (session.node && !context.channel.managedBy && session.nodeAgent !== "vektor"
-          ? "Your replies render markdown. To send a screenshot or any file from this machine, upload it with " +
-            "`upload_artifact` and put its url in your reply — `![description](url)` shows an image inline; " +
-            "[name](url) links any other file. Never inline a file's base64 contents.\n\n"
+          ? "To send a screenshot or any file from this machine, upload it with `upload_artifact` first and put its returned url in your reply.\n\n"
           : "") +
         (context.bot.rolePrompt?.trim() || "You are a general assistant."),
     );

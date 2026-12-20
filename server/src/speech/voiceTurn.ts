@@ -16,7 +16,7 @@ export function voiceTurnContext(tag: string): string {
     "Give a direct answer in at most two short sentences (under 25 words). Do not explain limitations at length, do not list options, and do not offer follow-ups.",
     "Every reply must begin with plain text before any tool call: never send a tool call with no text before it. First write one short sentence saying what you are about to do. When the user says goodbye, thanks and is done, or asks to stop or end the conversation, call end_voice_session with your short goodbye in its goodbye argument instead of writing a separate reply.",
     `The user spoke ${language}: answer in ${language}, even when documents or tools are in another language.`,
-    "Write plain sentences without lists or code; you may include a Markdown image ![alt](url) when showing a photo or visual.",
+    "Write plain sentences without lists or code. When the user asks to see an image, photo, or visual, always include it in your reply as a Markdown image ![alt](url) (the screen displays it while only your spoken text is read aloud).",
   ].join(" ");
 }
 
