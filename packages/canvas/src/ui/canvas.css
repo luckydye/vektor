@@ -1,3 +1,10 @@
+:where(.canvas-root),
+:where(.canvas-root) *,
+:where(.canvas-root) *::before,
+:where(.canvas-root) *::after {
+  box-sizing: border-box;
+}
+
 :where(.canvas-root) {
   --canvas-bg: #fafaf9;
   --canvas-text: #18181b;
@@ -62,10 +69,60 @@
 
 @media (prefers-color-scheme: dark) {
   :where(.canvas-root) {
-    --canvas-toolbar-bg: rgba(23, 23, 26, 0.72);
+    --canvas-bg: #111113;
+    --canvas-text: #f4f4f5;
+    --canvas-muted: #a1a1aa;
+    --canvas-strong: #fafafa;
+    --canvas-toolbar-bg: rgba(24, 24, 27, 0.82);
+    --canvas-panel-bg: #18181b;
+    --canvas-panel-border: #27272a;
+    --canvas-toolbar-border: #27272a;
+    --canvas-surface-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+    --canvas-tool-text: #d4d4d8;
+    --canvas-tool-hover-bg: #27272a;
+    --canvas-tool-active-bg: rgba(37, 99, 235, 0.2);
+    --canvas-tool-active-border: rgba(59, 130, 246, 0.4);
+    --canvas-tool-active-text: #93c5fd;
+    --canvas-divider-color: #27272a;
+    --canvas-frame-border: #52525b;
     --canvas-grid-minor: rgba(255, 255, 255, 0.07);
     --canvas-grid-major: rgba(255, 255, 255, 0.12);
     --canvas-ink-color: #f3f4f6;
+    --canvas-shape-border: #52525b;
+    --canvas-shape-shadow: rgb(0 0 0 / 0.4);
+    --canvas-handle-bg: #27272a;
+    --canvas-section-bg: rgba(37, 99, 235, 0.12);
+    --canvas-section-border: rgba(59, 130, 246, 0.35);
+    --canvas-section-title-text: #93c5fd;
+    --canvas-image-bg: #18181b;
+    --canvas-doc-bg: #18181b;
+    --canvas-doc-accent: #93c5fd;
+    --canvas-doc-divider: #27272a;
+    --canvas-doc-content: #d4d4d8;
+    --canvas-link-bg: #18181b;
+    --canvas-link-border: #27272a;
+    --canvas-link-title: #f4f4f5;
+    --canvas-link-domain: #a1a1aa;
+    --canvas-link-desc: #a1a1aa;
+    --canvas-presence-text: #f4f4f5;
+    --canvas-accent: #3b82f6;
+    --canvas-accent-line: rgba(59, 130, 246, 0.4);
+    --canvas-accent-soft: rgba(37, 99, 235, 0.2);
+    --canvas-accent-softer: rgba(37, 99, 235, 0.1);
+    --canvas-accent-text: #93c5fd;
+    --canvas-danger: #f87171;
+    --canvas-danger-text: #fca5a5;
+    --canvas-ink: #f4f4f5;
+    --canvas-ink-muted: #d4d4d8;
+    --canvas-ink-on-accent: #ffffff;
+    --canvas-ink-subtle: #a1a1aa;
+    --canvas-line: #27272a;
+    --canvas-line-emphasis: #3f3f46;
+    --canvas-line-strong: #52525b;
+    --canvas-surface: #18181b;
+    --canvas-surface-elevated: #27272a;
+    --canvas-surface-hover: #27272a;
+    --canvas-surface-sunken: #111113;
   }
 }
 
@@ -1159,6 +1216,19 @@ svg.canvas-selection-icon {
   text-align: var(--canvas-geo-align, center);
 }
 
+.canvas-shape-textwrap.canvas-plain-editor {
+  display: block;
+  width: 100%;
+  min-height: 1em;
+  outline: none;
+  white-space: pre-wrap;
+}
+
+.canvas-shape.text .canvas-shape-textwrap.canvas-plain-editor {
+  width: max-content;
+  min-width: 1em;
+}
+
 .canvas-text-mirror {
   position: absolute;
   top: 0;
@@ -1191,6 +1261,7 @@ svg.canvas-selection-icon {
   position: absolute;
   width: 8px;
   height: 8px;
+  padding: 0;
   border: 1px solid var(--canvas-accent);
   background: var(--canvas-surface-elevated);
   pointer-events: auto;
@@ -1212,6 +1283,7 @@ svg.canvas-selection-icon {
   position: absolute;
   width: 16px;
   height: 16px;
+  padding: 0;
   border: 0;
   background: transparent;
   cursor: var(--canvas-rotate-cursor), grab;

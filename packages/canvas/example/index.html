@@ -99,6 +99,36 @@
       .example-swatch.active {
         border-color: #18181b !important;
       }
+
+      @media (prefers-color-scheme: dark) {
+        .example-toolbar {
+          background: rgba(24, 24, 27, 0.88);
+          border-color: #27272a;
+          box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+        }
+
+        .example-toolbar button {
+          color: #d4d4d8;
+        }
+
+        .example-toolbar button:hover:not(:disabled) {
+          background: #27272a;
+        }
+
+        .example-toolbar button.active {
+          background: rgba(37, 99, 235, 0.22);
+          border-color: rgba(59, 130, 246, 0.4);
+          color: #93c5fd;
+        }
+
+        .example-divider {
+          background: #27272a;
+        }
+
+        .example-swatch.active {
+          border-color: #fafafa !important;
+        }
+      }
     </style>
   </head>
   <body>

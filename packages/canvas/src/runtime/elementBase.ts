@@ -1,4 +1,5 @@
 import type * as Y from "yjs";
+import { writeBodyMarkdown } from "#canvas-lib/document/bodyText.ts";
 import { BODY_FIELD } from "#canvas-lib/document/format/object.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
 import { canvasPlatform } from "#canvas-lib/platform.ts";
@@ -110,6 +111,7 @@ export abstract class CanvasRichTextElement extends CanvasElementBase {
   protected readonly tracksSize: boolean = false;
 
   private editorEl: RichTextEditorElementApi | null = null;
+  private plainEditorEl: HTMLDivElement | null = null;
   private pendingCaret: { clientX: number; clientY: number } | null = null;
   private sizeObserver: ResizeObserver | null = null;
 
@@ -128,41 +130,80 @@ export abstract class CanvasRichTextElement extends CanvasElementBase {
       this.appendChild(handle);
     }
 
-    const editor = document.createElement(
-      canvasPlatform().richText.editorTag,
-    ) as RichTextEditorElementApi;
-    editor.className = "canvas-shape-textwrap";
-    editor.setAttribute("headings", "");
     const id = this.shapeData?.id;
     if (!id || !this.services)
       throw new Error("A rich-text element needs its shape and context");
-    editor.fragment = this.services.body(id).getXmlFragment(BODY_FIELD);
 
-    editor.addEventListener("content-change", (event) => {
-      const id = this.shapeData?.id;
-      if (id) this.services?.updateData(id, { text: (event as CustomEvent).detail });
-    });
-    editor.addEventListener("editor-focus", () => {
-      const id = this.shapeData?.id;
-      if (!id) return;
-      this.services?.selectShape(id);
-      this.services?.setFormattingEditor(editor.editorInstance);
-    });
-    editor.addEventListener("editor-blur", (event) => {
-      const id = this.shapeData?.id;
-      if (!id) return;
-      const value = String((event as CustomEvent).detail ?? "");
-      if (this.removeWhenEmpty && value.trim() === "") this.services?.removeShape(id);
-    });
-    editor.addEventListener("editor-keydown", (event) => {
-      const key = (event as CustomEvent<KeyboardEvent>).detail;
-      if (key.key === "Escape" && !editor.isMentionSuggestionOpen()) {
-        this.emit("exit-edit");
-      }
-    });
-    editor.addEventListener("pointerdown", (event) => event.stopPropagation());
-    this.appendChild(editor);
-    this.editorEl = editor;
+    const editorTag = canvasPlatform().richText.editorTag;
+    if (!editorTag) {
+      const body = this.services.body(id);
+      const editor = document.createElement("div");
+      editor.className = "canvas-shape-textwrap canvas-plain-editor";
+      editor.contentEditable = "true";
+      editor.textContent =
+        typeof this.shapeData?.data?.text === "string" ? this.shapeData.data.text : "";
+
+      editor.addEventListener("input", () => {
+        const currentId = this.shapeData?.id;
+        if (!currentId) return;
+        const text = editor.innerText.replace(/\n$/, "");
+        writeBodyMarkdown(body, text);
+        this.services?.updateData(currentId, { text });
+      });
+      editor.addEventListener("focus", () => {
+        const currentId = this.shapeData?.id;
+        if (currentId) this.services?.selectShape(currentId);
+      });
+      editor.addEventListener("blur", () => {
+        const currentId = this.shapeData?.id;
+        if (!currentId) return;
+        if (this.removeWhenEmpty && editor.innerText.trim() === "") {
+          this.services?.removeShape(currentId);
+        }
+      });
+      editor.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          this.emit("exit-edit");
+        }
+      });
+      editor.addEventListener("pointerdown", (event) => event.stopPropagation());
+      this.appendChild(editor);
+      this.plainEditorEl = editor;
+    } else {
+      const editor = document.createElement(editorTag) as RichTextEditorElementApi;
+      editor.className = "canvas-shape-textwrap";
+      editor.setAttribute("headings", "");
+      editor.fragment = this.services.body(id).getXmlFragment(BODY_FIELD);
+
+      editor.addEventListener("content-change", (event) => {
+        const currentId = this.shapeData?.id;
+        if (currentId)
+          this.services?.updateData(currentId, { text: (event as CustomEvent).detail });
+      });
+      editor.addEventListener("editor-focus", () => {
+        const currentId = this.shapeData?.id;
+        if (!currentId) return;
+        this.services?.selectShape(currentId);
+        this.services?.setFormattingEditor(editor.editorInstance);
+      });
+      editor.addEventListener("editor-blur", (event) => {
+        const currentId = this.shapeData?.id;
+        if (!currentId) return;
+        const value = String((event as CustomEvent).detail ?? "");
+        if (this.removeWhenEmpty && value.trim() === "")
+          this.services?.removeShape(currentId);
+      });
+      editor.addEventListener("editor-keydown", (event) => {
+        const key = (event as CustomEvent<KeyboardEvent>).detail;
+        if (key.key === "Escape" && !editor.isMentionSuggestionOpen()) {
+          this.emit("exit-edit");
+        }
+      });
+      editor.addEventListener("pointerdown", (event) => event.stopPropagation());
+      this.appendChild(editor);
+      this.editorEl = editor;
+    }
 
     if (this.tracksSize && typeof ResizeObserver !== "undefined") {
       this.sizeObserver = new ResizeObserver(() => this.reportBoxSize());
@@ -195,10 +236,22 @@ export abstract class CanvasRichTextElement extends CanvasElementBase {
   protected update() {}
 
   focus(options?: FocusOptions) {
-    this.editorEl?.focus(options);
+    (this.editorEl ?? this.plainEditorEl)?.focus(options);
   }
 
   private placeCaret() {
+    if (this.plainEditorEl) {
+      this.plainEditorEl.focus();
+      const selection = window.getSelection();
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(this.plainEditorEl);
+        range.collapse(false);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      return;
+    }
     const editor = this.editorEl?.editorInstance;
     if (!editor) throw new Error("The rich-text editor did not mount");
     const at = this.pendingCaret;

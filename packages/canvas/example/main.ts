@@ -1,5 +1,5 @@
 import "@vektorapp/canvas";
-import type { CanvasHostElement } from "@vektorapp/canvas";
+import type { CanvasHostElement, CanvasView } from "@vektorapp/canvas";
 
 const canvas = document.getElementById("canvas") as CanvasHostElement;
 const toolbar = document.getElementById("toolbar") as HTMLDivElement;
@@ -9,11 +9,30 @@ canvas.gridtype = "dots";
 
 toolbar.addEventListener("pointerdown", (event) => event.stopPropagation());
 
+function run(command: (view: CanvasView) => void) {
+  const view = canvas.view;
+  if (!view) return;
+  command(view);
+  canvas.requestFrame();
+}
+
+let lastKey = "";
+
 function renderToolbar() {
   const view = canvas.view;
   if (!view) return;
 
   const activeTool = view.state.activeTool;
+  const key = [
+    activeTool,
+    view.activeShapeId,
+    view.state.penColor,
+    view.state.canUndo,
+    view.state.canRedo,
+  ].join("|");
+  if (key === lastKey) return;
+  lastKey = key;
+
   const fragment = document.createDocumentFragment();
 
   for (const tool of view.tools) {
@@ -22,7 +41,7 @@ function renderToolbar() {
     button.title = `${tool.label} (${tool.shortcut})`;
     button.className = activeTool === tool.id ? "active" : "";
     button.innerHTML = tool.icon;
-    button.addEventListener("click", () => view.setActiveTool(tool.id));
+    button.addEventListener("click", () => run((v) => v.setActiveTool(tool.id)));
     fragment.append(button);
   }
 
@@ -37,7 +56,7 @@ function renderToolbar() {
     button.className =
       activeTool === "shape" && view.activeShapeId === item.id ? "active" : "";
     button.innerHTML = item.icon;
-    button.addEventListener("click", () => view.pickShapeLibraryItem(item));
+    button.addEventListener("click", () => run((v) => v.pickShapeLibraryItem(item)));
     fragment.append(button);
   }
 
@@ -52,7 +71,7 @@ function renderToolbar() {
       swatch.className = `example-swatch${view.state.penColor === color ? " active" : ""}`;
       swatch.style.background = color;
       swatch.title = color;
-      swatch.addEventListener("click", () => view.setPenColor(color));
+      swatch.addEventListener("click", () => run((v) => v.setActivePenColor(color)));
       fragment.append(swatch);
     }
   }
@@ -65,14 +84,14 @@ function renderToolbar() {
   undo.type = "button";
   undo.textContent = "Undo";
   undo.disabled = !view.state.canUndo;
-  undo.addEventListener("click", () => view.undo());
+  undo.addEventListener("click", () => run((v) => v.undo()));
   fragment.append(undo);
 
   const redo = document.createElement("button");
   redo.type = "button";
   redo.textContent = "Redo";
   redo.disabled = !view.state.canRedo;
-  redo.addEventListener("click", () => view.redo());
+  redo.addEventListener("click", () => run((v) => v.redo()));
   fragment.append(redo);
 
   toolbar.replaceChildren(fragment);

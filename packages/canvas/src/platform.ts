@@ -1,4 +1,5 @@
 import { marked } from "marked";
+import * as Y from "yjs";
 import type {
   CanvasSerializedShape,
   CanvasShape,
@@ -366,6 +367,93 @@ function defaultMediaType(file: File): "image" | "video" | "audio" | null {
   return null;
 }
 
+type SimpleDocNode = {
+  type: string;
+  text?: string;
+  content?: SimpleDocNode[];
+};
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function defaultHtmlToDoc(html: string): SimpleDocNode {
+  const normalized = html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|blockquote)>/gi, "\n")
+    .replace(/<[^>]+>/g, "");
+  const text = decodeHtmlEntities(normalized).replace(/\r\n/g, "\n").replace(/\n+$/, "");
+  if (!text) return { type: "doc", content: [] };
+  return {
+    type: "doc",
+    content: text.split("\n").map((line) => ({
+      type: "paragraph",
+      content: line ? [{ type: "text", text: line }] : [],
+    })),
+  };
+}
+
+function defaultApplyDocToFragment(fragment: unknown, doc: unknown): void {
+  const xml = fragment as Y.XmlFragment;
+  const root = doc as SimpleDocNode | null | undefined;
+  const apply = () => {
+    if (xml.length > 0) xml.delete(0, xml.length);
+    const nodes = root?.content ?? [];
+    for (const node of nodes) {
+      const el = new Y.XmlElement(node.type || "paragraph");
+      const text = (node.content ?? []).map((child) => child.text ?? "").join("");
+      if (text) {
+        const xmlText = new Y.XmlText();
+        xmlText.insert(0, text);
+        el.insert(0, [xmlText]);
+      }
+      xml.insert(xml.length, [el]);
+    }
+  };
+  if (xml.doc) xml.doc.transact(apply);
+  else apply();
+}
+
+function defaultFragmentToNodes(fragment: unknown): SimpleDocNode[] {
+  const xml = fragment as Y.XmlFragment;
+  const nodes: SimpleDocNode[] = [];
+  for (let i = 0; i < xml.length; i++) {
+    const child = xml.get(i);
+    if (child instanceof Y.XmlElement) {
+      let text = "";
+      for (let j = 0; j < child.length; j++) {
+        const inner = child.get(j);
+        if (inner instanceof Y.XmlText) text += String(inner.toString());
+      }
+      nodes.push({
+        type: child.nodeName || "paragraph",
+        content: text ? [{ type: "text", text }] : [],
+      });
+    } else if (child instanceof Y.XmlText) {
+      const text = String(child.toString());
+      nodes.push({
+        type: "paragraph",
+        content: text ? [{ type: "text", text }] : [],
+      });
+    }
+  }
+  return nodes;
+}
+
+function defaultTiptapJsonToMarkdown(doc: unknown): string {
+  const root = doc as SimpleDocNode | null | undefined;
+  if (!root?.content?.length) return "";
+  return root.content
+    .map((node) => (node.content ?? []).map((child) => child.text ?? "").join(""))
+    .join("\n");
+}
+
 const DEFAULT_PLATFORM: CanvasHostPlatform = {
   translate: (key) => key,
   avatarColor: defaultAvatarColor,
@@ -472,7 +560,7 @@ const DEFAULT_PLATFORM: CanvasHostPlatform = {
   },
   markdown: {
     renderMessageMarkdown: (content) => String(marked.parse(content, { async: false })),
-    tiptapJsonToMarkdown: () => "",
+    tiptapJsonToMarkdown: defaultTiptapJsonToMarkdown,
   },
   figma: {
     clipboardToFrames: async () => null,
@@ -489,9 +577,9 @@ const DEFAULT_PLATFORM: CanvasHostPlatform = {
     bodyHtml: ({ content }) => content,
     fetchWorkflowPreview: async () => ({ status: "no-run" }),
     sanitizePreviewHtml: (html) => html,
-    htmlToDoc: () => ({ type: "doc", content: [] }),
-    fragmentToNodes: () => [],
-    applyDocToFragment: () => {},
+    htmlToDoc: defaultHtmlToDoc,
+    fragmentToNodes: defaultFragmentToNodes,
+    applyDocToFragment: defaultApplyDocToFragment,
     fetchDocument: async (_spaceId, documentId) => ({ id: documentId }),
     loadSpaces: async () => [],
     loadDocumentView: async () => undefined,
