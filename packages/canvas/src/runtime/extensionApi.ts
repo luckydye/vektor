@@ -423,7 +423,11 @@ export interface CanvasElementExtension {
   behavior: {
     transform: CanvasElementTransform;
     zOrder?: number;
-    press?: (shape: CanvasShape, region: CanvasHitRegion) => "drag" | "edit" | "grab";
+    press?: (
+      shape: CanvasShape,
+      region: CanvasHitRegion,
+      event?: PointerEvent,
+    ) => "drag" | "edit" | "grab";
     measurement?: {
       measure?: (shape: CanvasShape) => CanvasSize | null;
       fallback?: (shape: CanvasShape) => CanvasSize;
@@ -470,7 +474,10 @@ export interface CanvasElementExtension {
       shape: CanvasShape,
       host: CanvasExtensionHost,
       region: CanvasHitRegion,
+      point?: CanvasPoint,
+      event?: PointerEvent,
     ) => CanvasPointerGestureHandlers;
+    wheel?: (shape: CanvasShape, host: CanvasExtensionHost, event: WheelEvent) => boolean;
     editChrome?: (shape: CanvasShape, host: CanvasExtensionHost) => void;
     prepare?: {
       key: (shape: CanvasShape, host: CanvasExtensionHost) => string | null;

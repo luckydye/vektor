@@ -1,8 +1,18 @@
 export type { BBox } from "./document/format/records.ts";
 export {
+  inspectModel,
+  type ModelInspection,
+  type ModelInspectOptions,
+  type ModelMeasureQuery,
+  type ModelRayQuery,
+  type ModelSliceQuery,
+} from "./model/inspect.ts";
+export {
   type ModelFormat,
   type ModelRenderOptions,
+  type ModelViewPreset,
   renderModelPng,
+  renderModelSheetPng,
 } from "./model/render.ts";
 export {
   type CanvasHostPlatform,

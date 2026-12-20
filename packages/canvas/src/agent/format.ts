@@ -135,8 +135,12 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
   if (shape.type === "text" && Number(data.fontScale) && Number(data.fontScale) !== 1) {
     element.fontSize = round(15 * Number(data.fontScale));
   }
-  for (const key of ["src", "url", "title", "documentId"]) {
+  for (const key of ["src", "url", "title", "documentId", "filename"]) {
     if (typeof data[key] === "string") element[key] = data[key];
+  }
+  if (shape.type === "model") {
+    if (typeof data.yaw === "number") element.yaw = round(data.yaw);
+    if (typeof data.pitch === "number") element.pitch = round(data.pitch);
   }
   return element;
 }
@@ -292,6 +296,7 @@ const FIELDS: Record<string, readonly string[]> = {
   line: ARROW_FIELDS,
   arrow: ARROW_FIELDS,
   image: [...COMMON, "src", "alt"],
+  model: [...COMMON, "src", "filename", "yaw", "pitch"],
 };
 const OPTIONS: Record<string, readonly (string | number)[]> = {
   dash: ["solid", "dashed", "dotted"],
@@ -789,6 +794,20 @@ function addElement(state: EditState, spec: Record<string, unknown>, at: string)
       { text: "", src: spec.src, alt: spec.alt ?? "" },
       { width: 400, height: 300 },
     );
+  } else if (type === "model") {
+    if (typeof spec.src !== "string") fail(`${at}: a model needs src, a URL.`);
+    shape = base(
+      "model",
+      "transparent",
+      {
+        text: "",
+        src: spec.src,
+        ...(typeof spec.filename === "string" ? { filename: spec.filename } : {}),
+        ...(typeof spec.yaw === "number" ? { yaw: spec.yaw } : {}),
+        ...(typeof spec.pitch === "number" ? { pitch: spec.pitch } : {}),
+      },
+      { width: 360, height: 300 },
+    );
   } else {
     const kind = (type === "circle" ? "ellipse" : type) as GeoKind;
     const data = geoData(spec, { kind, text: "" });
@@ -1058,6 +1077,12 @@ function updateElement(state: EditState, rawSpec: Record<string, unknown>, at: s
     if (shape.type === "image") {
       if (typeof entry.src === "string") shape.data.src = entry.src;
       if (typeof entry.alt === "string") shape.data.alt = entry.alt;
+    }
+    if (shape.type === "model") {
+      if (typeof entry.src === "string") shape.data.src = entry.src;
+      if (typeof entry.filename === "string") shape.data.filename = entry.filename;
+      if (typeof entry.yaw === "number") shape.data.yaw = entry.yaw;
+      if (typeof entry.pitch === "number") shape.data.pitch = entry.pitch;
     }
     if (rawFrame && typeof rawFrame === "object" && !Array.isArray(rawFrame)) {
       shape.frame = mergeFields(

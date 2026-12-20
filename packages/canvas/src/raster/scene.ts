@@ -430,7 +430,7 @@ export async function renderScene(options: {
     else if (shape.type === "line") paintLine(raster, view, shape, lookup, faces);
     else if (shape.type === "section") paintSection(raster, view, shape);
     else if (shape.type === "text") paintText(raster, view, shape, faces);
-    else if (shape.type === "image")
+    else if (shape.type === "image" || shape.type === "model")
       paintImage(raster, view, shape, options.images, faces);
     else paintCard(raster, view, shape, faces);
   }

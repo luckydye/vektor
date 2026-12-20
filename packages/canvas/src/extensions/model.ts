@@ -9,7 +9,7 @@ import {
   translation,
   type Vec3,
 } from "#canvas-lib/model/math.ts";
-import type { Material, Mesh } from "#canvas-lib/model/mesh.ts";
+import type { Mesh } from "#canvas-lib/model/mesh.ts";
 import { drawRoundedRect, rectQuad } from "#canvas-lib/render/primitives.ts";
 import {
   type CanvasGpu,
@@ -18,6 +18,7 @@ import {
   withScissor,
 } from "#canvas-lib/render/webgl.ts";
 import type {
+  CanvasExtensionHost,
   CanvasPaintHelpers,
   CanvasPoint,
   CanvasPointerGestureHandlers,
@@ -33,20 +34,58 @@ const MAX_PITCH = Math.PI / 2 - 0.01;
 
 const meshes = new Map<string, Mesh | "loading" | "error">();
 
-type ModelView = { yaw: number; pitch: number };
-const views = new Map<string, ModelView>();
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 8;
 
-function viewFor(shapeId: string): ModelView {
-  let view = views.get(shapeId);
-  if (!view) {
-    view = { yaw: 0, pitch: INITIAL_PITCH };
-    views.set(shapeId, view);
+type ModelView = { yaw: number; pitch: number; offset: Vec3; zoom: number };
+const activeViews = new Map<string, ModelView>();
+const zoomSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function readOffset(raw: unknown): Vec3 {
+  if (
+    Array.isArray(raw) &&
+    raw.length === 3 &&
+    raw.every((n) => typeof n === "number" && Number.isFinite(n))
+  ) {
+    return [raw[0], raw[1], raw[2]];
   }
-  return view;
+  return [0, 0, 0];
 }
 
-const KEY_DIRECTION: Vec3 = [0.5, 0.8, 0.6];
+function readZoom(raw: unknown): number {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, raw));
+  }
+  return 1;
+}
+
+function viewFor(shape: CanvasShape): ModelView {
+  const active = activeViews.get(shape.id);
+  if (active) return active;
+  return {
+    yaw: typeof shape.data.yaw === "number" ? shape.data.yaw : 0,
+    pitch: typeof shape.data.pitch === "number" ? shape.data.pitch : INITIAL_PITCH,
+    offset: readOffset(shape.data.offset),
+    zoom: readZoom(shape.data.zoom),
+  };
+}
+
 const SHADOW_SIZE = 1024;
+
+function sharedKeyDirection(
+  centerX: number,
+  centerY: number,
+  screenWidth: number,
+  screenHeight: number,
+): Vec3 {
+  const span = Math.max(screenWidth, screenHeight, 1);
+  // Shared light anchored at top-middle of the canvas, slightly in front of the models.
+  const lx = (screenWidth * 0.5 - centerX) / span;
+  const ly = centerY / span + 0.55;
+  const lz = 0.7;
+  const len = Math.hypot(lx, ly, lz) || 1;
+  return [lx / len, ly / len, lz / len];
+}
 
 const MODEL_VERTEX = `
 layout(location = 0) in vec3 a_position;
@@ -71,6 +110,7 @@ in vec3 v_normal;
 in vec2 v_uv;
 in vec3 v_shadow;
 uniform vec4 u_color;
+uniform vec3 u_keyDir;
 uniform sampler2D u_texture;
 uniform highp sampler2DShadow u_shadowMap;
 uniform float u_textured;
@@ -92,15 +132,13 @@ float shadowFactor(float nDotL) {
 void main() {
   vec3 n = normalize(v_normal);
   if (!gl_FrontFacing) n = -n;
-  vec3 key = normalize(vec3(${KEY_DIRECTION.join(", ")}));
-  vec3 fill = normalize(vec3(-0.8, 0.1, 0.5));
-  vec3 rim = normalize(vec3(0.0, 0.5, -1.0));
+  vec3 key = normalize(u_keyDir);
+  vec3 fill = normalize(vec3(-key.x * 0.6, 0.2, 0.65));
   float keyDiffuse = max(dot(n, key), 0.0);
-  vec3 light = vec3(1.0, 0.96, 0.9) * 0.95 * keyDiffuse * shadowFactor(keyDiffuse)
-    + vec3(0.75, 0.85, 1.0) * 0.35 * max(dot(n, fill), 0.0)
-    + vec3(1.0) * 0.45 * pow(1.0 - max(n.z, 0.0), 2.0) * max(dot(n, rim) + 0.4, 0.0);
-  // Sky/ground ambient so the shadowed side never goes flat black.
-  light += mix(vec3(0.16, 0.15, 0.15), vec3(0.28, 0.30, 0.34), n.y * 0.5 + 0.5);
+  vec3 light = vec3(1.0, 0.98, 0.95) * 0.92 * keyDiffuse * shadowFactor(keyDiffuse)
+    + vec3(0.82, 0.88, 1.0) * 0.28 * max(dot(n, fill), 0.0);
+  // Soft hemisphere sky/ground ambient fill so shadowed sides stay readable.
+  light += mix(vec3(0.20, 0.20, 0.22), vec3(0.34, 0.36, 0.40), n.y * 0.5 + 0.5);
   vec3 base = u_color.rgb;
   if (u_textured > 0.5) base *= pow(texture(u_texture, v_uv).rgb, vec3(2.2));
   outColor = vec4(pow(base * light, vec3(1.0 / 2.2)), 1.0);
@@ -187,6 +225,7 @@ function shadowTarget(gpu: CanvasGpu): ShadowTarget {
   const framebuffer = gl.createFramebuffer();
   const depth = gl.createTexture();
   if (!framebuffer || !depth) throw new Error("Shadow target allocation failed");
+  gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, depth);
   gl.texImage2D(
     gl.TEXTURE_2D,
@@ -209,15 +248,20 @@ function shadowTarget(gpu: CanvasGpu): ShadowTarget {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
   gl.drawBuffers([gl.NONE]);
   gl.readBuffer(gl.NONE);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  gl.activeTexture(gl.TEXTURE0);
   const target = { framebuffer, depth };
   gpu.resources.named.set("model-shadow", target);
   return target;
 }
 
-function lightMatrix(mesh: Mesh) {
+function lightMatrix(mesh: Mesh, keyDir: Vec3) {
   const { radius } = framing(mesh);
-  const length = Math.hypot(...KEY_DIRECTION);
-  const eye: Vec3 = KEY_DIRECTION.map((v) => (v / length) * radius * 2) as Vec3;
+  const eye: Vec3 = [
+    keyDir[0] * radius * 2,
+    keyDir[1] * radius * 2,
+    keyDir[2] * radius * 2,
+  ];
   const view = lookAt(eye, [0, 0, 0], [0, 1, 0]);
   const near = radius * 0.5;
   const far = radius * 3.5;
@@ -237,9 +281,9 @@ function renderShadowMap(
   lightMvp: Float32Array,
 ) {
   const { gl } = gpu;
-  const target = shadowTarget(gpu);
   const previousFramebuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
   const previousViewport = gl.getParameter(gl.VIEWPORT) as Int32Array;
+  const target = shadowTarget(gpu);
   const program = useProgram(gpu, "model-shadow", SHADOW_VERTEX, SHADOW_FRAGMENT);
   gl.uniformMatrix4fv(program.uniform("u_lightMvp"), false, lightMvp);
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
@@ -263,6 +307,31 @@ function renderShadowMap(
   return target;
 }
 
+function fallbackWhiteTexture(gpu: CanvasGpu): WebGLTexture {
+  const cached = gpu.resources.named.get("model-white");
+  if (cached) return cached as WebGLTexture;
+  const { gl } = gpu;
+  const texture = gl.createTexture();
+  if (!texture) throw new Error("createTexture failed");
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    1,
+    1,
+    0,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    new Uint8Array([255, 255, 255, 255]),
+  );
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gpu.resources.named.set("model-white", texture);
+  return texture;
+}
+
 function materialTexture(gpu: CanvasGpu, image: ImageBitmap): WebGLTexture {
   const cached = gpu.resources.objects.get(image);
   if (cached) return cached as WebGLTexture;
@@ -280,31 +349,39 @@ function materialTexture(gpu: CanvasGpu, image: ImageBitmap): WebGLTexture {
   return texture;
 }
 
-function framing(mesh: Mesh) {
-  const radius =
-    0.5 *
-      Math.hypot(
-        mesh.max[0] - mesh.min[0],
-        mesh.max[1] - mesh.min[1],
-        mesh.max[2] - mesh.min[2],
-      ) || 1;
+function framing(mesh: Mesh, aspect = 1) {
+  const halfX = (mesh.max[0] - mesh.min[0]) * 0.5;
+  const halfY = (mesh.max[1] - mesh.min[1]) * 0.5;
+  const halfZ = (mesh.max[2] - mesh.min[2]) * 0.5;
+  const radius = Math.hypot(halfX, halfY, halfZ) || 1;
+  const horizRadius = Math.hypot(halfX, halfZ) || radius;
   const center: Vec3 = [
     (mesh.min[0] + mesh.max[0]) / 2,
     (mesh.min[1] + mesh.max[1]) / 2,
     (mesh.min[2] + mesh.max[2]) / 2,
   ];
-  return { center, radius, distance: (radius / Math.sin(FOV_Y / 2)) * 1.25 };
+  const halfTanY = Math.tan(FOV_Y / 2);
+  const safeAspect = aspect > 0 ? aspect : 1;
+  const distY = halfY / halfTanY + horizRadius;
+  const distX = horizRadius / (halfTanY * safeAspect) + horizRadius;
+  return { center, radius, distance: Math.max(distY, distX) * 1.08 };
 }
 
 function modelMatrices(mesh: Mesh, aspect: number, view3d: ModelView) {
-  const { center, distance } = framing(mesh);
+  const { center, distance } = framing(mesh, aspect);
+  const camDistance = distance / view3d.zoom;
   const recenter = translation(-center[0], -center[1], -center[2]);
-  const model = multiply(
+  const rotated = multiply(
     rotationX(view3d.pitch),
     multiply(rotationY(view3d.yaw), recenter),
   );
-  const proj = perspective(FOV_Y, aspect, 0.01, distance * 100);
-  const view = lookAt([0, 0, distance], [0, 0, 0], [0, 1, 0]);
+  const [ox, oy, oz] = view3d.offset;
+  const model =
+    ox !== 0 || oy !== 0 || oz !== 0
+      ? multiply(translation(ox, oy, oz), rotated)
+      : rotated;
+  const proj = perspective(FOV_Y, aspect, 0.01, Math.max(distance, camDistance) * 100);
+  const view = lookAt([0, 0, camDistance], [0, 0, 0], [0, 1, 0]);
   return { model, mvp: multiply(proj, multiply(view, model)) };
 }
 
@@ -326,7 +403,7 @@ function paintModel(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
     return;
   }
 
-  const { model, mvp } = modelMatrices(mesh, width / height, viewFor(shape.id));
+  const { model, mvp } = modelMatrices(mesh, width / height, viewFor(shape));
   const place = new Float32Array(16);
   place[0] = width / screen.width;
   place[5] = height / screen.height;
@@ -336,13 +413,20 @@ function paintModel(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
   place[15] = 1;
 
   const buffers = meshBuffers(gpu, mesh);
-  const lightMvp = multiply(lightMatrix(mesh), model);
+  const keyDir = sharedKeyDirection(
+    x + width * 0.5,
+    y + height * 0.5,
+    screen.width,
+    screen.height,
+  );
+  const lightMvp = multiply(lightMatrix(mesh, keyDir), model);
   const shadow = renderShadowMap(gpu, mesh, buffers, lightMvp);
 
   const program = useProgram(gpu, "model", MODEL_VERTEX, MODEL_FRAGMENT);
   gl.uniformMatrix4fv(program.uniform("u_mvp"), false, multiply(place, mvp));
   gl.uniformMatrix4fv(program.uniform("u_model"), false, model);
   gl.uniformMatrix4fv(program.uniform("u_lightMvp"), false, lightMvp);
+  gl.uniform3fv(program.uniform("u_keyDir"), keyDir);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, shadow.depth);
   gl.uniform1i(program.uniform("u_shadowMap"), 1);
@@ -351,33 +435,39 @@ function paintModel(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.bindVertexArray(buffers.vao);
+    const white = fallbackWhiteTexture(gpu);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(program.uniform("u_texture"), 0);
     for (const group of mesh.groups) {
       const { color, image } = group.material;
       gl.uniform4fv(program.uniform("u_color"), color);
       gl.uniform1f(program.uniform("u_textured"), image ? 1 : 0);
-      if (image) gl.bindTexture(gl.TEXTURE_2D, materialTexture(gpu, image));
+      gl.bindTexture(gl.TEXTURE_2D, image ? materialTexture(gpu, image) : white);
       gl.drawElements(gl.TRIANGLES, group.count, gl.UNSIGNED_INT, group.start * 4);
     }
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
   });
 }
 
-function rayHitsMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint) {
+function rayHitMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint): Vec3 | null {
   const { frame } = shape;
   const aspect = frame.width / frame.height;
   const ndcX = ((point.x - frame.x) / frame.width) * 2 - 1;
   const ndcY = 1 - ((point.y - frame.y) / frame.height) * 2;
   const tan = Math.tan(FOV_Y / 2);
-  const { center, distance } = framing(mesh);
-  const view = viewFor(shape.id);
+  const { center, distance } = framing(mesh, aspect);
+  const view = viewFor(shape);
+  const camDistance = distance / view.zoom;
+  const [ox, oy, oz] = view.offset;
   const inverse = multiply(rotationY(-view.yaw), rotationX(-view.pitch));
 
   const o: Vec3 = [0, 0, 0];
   const d: Vec3 = [0, 0, 0];
-  transformPoint(inverse, 0, 0, distance, o);
+  transformPoint(inverse, -ox, -oy, camDistance - oz, o);
   transformPoint(inverse, ndcX * tan * aspect, ndcY * tan, -1, d);
   for (let axis = 0; axis < 3; axis++) o[axis] += center[axis];
 
@@ -390,9 +480,10 @@ function rayHitsMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint) {
     near = Math.max(near, Math.min(a, b));
     far = Math.min(far, Math.max(a, b));
   }
-  if (far < Math.max(near, 0)) return false;
+  if (far < Math.max(near, 0)) return null;
 
   const { positions, indices } = mesh;
+  let bestT = Infinity;
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i] * 3;
     const b = indices[i + 1] * 3;
@@ -418,32 +509,150 @@ function rayHitsMesh(shape: CanvasShape, mesh: Mesh, point: CanvasPoint) {
     const qz = tx * e1y - ty * e1x;
     const v = (d[0] * qx + d[1] * qy + d[2] * qz) / det;
     if (v < 0 || u + v > 1) continue;
-    if ((e2x * qx + e2y * qy + e2z * qz) / det > 0) return true;
+    const t = (e2x * qx + e2y * qy + e2z * qz) / det;
+    if (t > 0 && t < bestT) bestT = t;
   }
-  return false;
+  if (!Number.isFinite(bestT)) return null;
+  return [o[0] + d[0] * bestT, o[1] + d[1] * bestT, o[2] + d[2] * bestT];
 }
 
 function hitTestModel(shape: CanvasShape, point: CanvasPoint) {
   if (!pointInRotatedShape(point, shape.frame)) return null;
   const mesh = meshes.get(modelSource(shape));
-  return typeof mesh === "object" && rayHitsMesh(shape, mesh, point) ? "model" : "body";
+  return typeof mesh === "object" && rayHitMesh(shape, mesh, point) !== null
+    ? "model"
+    : "body";
 }
 
-function grabModel(shape: CanvasShape): CanvasPointerGestureHandlers {
-  const view = viewFor(shape.id);
+function grabModel(
+  shape: CanvasShape,
+  host: CanvasExtensionHost,
+  _region: string,
+  point?: CanvasPoint,
+  event?: PointerEvent,
+): CanvasPointerGestureHandlers {
+  const initial = viewFor(shape);
+  const view: ModelView = {
+    yaw: initial.yaw,
+    pitch: initial.pitch,
+    offset: [...initial.offset],
+    zoom: initial.zoom,
+  };
+  activeViews.set(shape.id, view);
+
+  const panMode = Boolean(event?.shiftKey);
+  const aspect = shape.frame.width / Math.max(1, shape.frame.height);
+  const mesh = meshes.get(modelSource(shape));
+  const meshFraming = typeof mesh === "object" ? framing(mesh, aspect) : null;
+  let pivotRel: Vec3 | null = null;
+  let pivotWorld: Vec3 | null = null;
+  if (!panMode && typeof mesh === "object" && meshFraming && point) {
+    const hit = rayHitMesh(shape, mesh, point);
+    if (hit) {
+      const { center } = meshFraming;
+      pivotRel = [hit[0] - center[0], hit[1] - center[1], hit[2] - center[2]];
+      const rot0 = multiply(rotationX(view.pitch), rotationY(view.yaw));
+      const rotated0: Vec3 = [0, 0, 0];
+      transformPoint(rot0, pivotRel[0], pivotRel[1], pivotRel[2], rotated0);
+      pivotWorld = [
+        rotated0[0] + view.offset[0],
+        rotated0[1] + view.offset[1],
+        rotated0[2] + view.offset[2],
+      ];
+    }
+  }
+
   let last: CanvasPoint | null = null;
+  let moved = false;
   return {
-    onMove: ({ screen }) => {
+    onMove: ({ screen }, ctx) => {
       if (last) {
-        view.yaw += (screen.x - last.x) * RADIANS_PER_PIXEL;
-        view.pitch = Math.max(
-          -MAX_PITCH,
-          Math.min(MAX_PITCH, view.pitch + (screen.y - last.y) * RADIANS_PER_PIXEL),
-        );
+        const dx = screen.x - last.x;
+        const dy = screen.y - last.y;
+        if (panMode && meshFraming) {
+          const zDepth = Math.max(
+            meshFraming.radius * 0.25,
+            meshFraming.distance / view.zoom - view.offset[2],
+          );
+          const screenHeight = Math.max(1, shape.frame.height * ctx.viewportScale());
+          const worldPerPx = (2 * zDepth * Math.tan(FOV_Y / 2)) / screenHeight;
+          view.offset[0] += dx * worldPerPx;
+          view.offset[1] -= dy * worldPerPx;
+        } else {
+          view.yaw += dx * RADIANS_PER_PIXEL;
+          view.pitch = Math.max(
+            -MAX_PITCH,
+            Math.min(MAX_PITCH, view.pitch + dy * RADIANS_PER_PIXEL),
+          );
+          if (pivotRel && pivotWorld) {
+            const rot = multiply(rotationX(view.pitch), rotationY(view.yaw));
+            const rotated: Vec3 = [0, 0, 0];
+            transformPoint(rot, pivotRel[0], pivotRel[1], pivotRel[2], rotated);
+            view.offset = [
+              pivotWorld[0] - rotated[0],
+              pivotWorld[1] - rotated[1],
+              pivotWorld[2] - rotated[2],
+            ];
+          }
+        }
+        moved = true;
       }
       last = screen;
     },
+    onEnd: () => {
+      activeViews.delete(shape.id);
+      if (moved) {
+        const round4 = (n: number) => Math.round(n * 10000) / 10000;
+        host.updateData(shape.id, {
+          yaw: round4(view.yaw),
+          pitch: round4(view.pitch),
+          offset: [
+            round4(view.offset[0]),
+            round4(view.offset[1]),
+            round4(view.offset[2]),
+          ],
+        });
+      }
+    },
+    onCancel: () => {
+      activeViews.delete(shape.id);
+    },
   };
+}
+
+function wheelModel(
+  shape: CanvasShape,
+  host: CanvasExtensionHost,
+  event: WheelEvent,
+): boolean {
+  if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return false;
+  // On macOS, Shift+scroll often reports vertical wheel movement in deltaX.
+  const delta =
+    Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+  if (delta === 0) return true;
+  const current = viewFor(shape);
+  const view: ModelView = {
+    yaw: current.yaw,
+    pitch: current.pitch,
+    offset: [...current.offset],
+    zoom: Math.max(
+      MIN_ZOOM,
+      Math.min(MAX_ZOOM, current.zoom * Math.exp(-delta * 0.0025)),
+    ),
+  };
+  activeViews.set(shape.id, view);
+
+  const prev = zoomSaveTimers.get(shape.id);
+  if (prev) clearTimeout(prev);
+  const timer = setTimeout(() => {
+    zoomSaveTimers.delete(shape.id);
+    activeViews.delete(shape.id);
+    host.updateData(shape.id, {
+      zoom: Math.round(view.zoom * 10000) / 10000,
+    });
+  }, 180);
+  zoomSaveTimers.set(shape.id, timer);
+  return true;
 }
 
 export const CanvasModel = CanvasElement.create({
@@ -471,19 +680,22 @@ export const CanvasModel = CanvasElement.create({
     return {
       paint: paintModel,
       hitTest: hitTestModel,
-      cursor: (_shape, region) => (region === "model" ? "grab" : null),
     };
   },
 
   addBehavior() {
     return {
       transform: { move: true, resize: "box" as const, rotate: false },
-      press: (_shape, region) => (region === "model" ? "grab" : "drag"),
+      press: (_shape, region, event) =>
+        (event?.metaKey || event?.ctrlKey) &&
+        (region === "model" || Boolean(event?.shiftKey))
+          ? "grab"
+          : "drag",
     };
   },
 
   addEvents() {
-    return { grab: grabModel };
+    return { grab: grabModel, wheel: wheelModel };
   },
 
   parseData(data, context) {

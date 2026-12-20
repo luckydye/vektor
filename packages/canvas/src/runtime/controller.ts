@@ -3565,7 +3565,7 @@ export function createCanvasController(
   function pressShape(hit: { shape: CanvasShape; region: string }, event: PointerEvent) {
     const { shape, region } = hit;
     const extension = extensionManager.get(shape.type);
-    const press = extension.behavior.press?.(shape, region) ?? "drag";
+    const press = extension.behavior.press?.(shape, region, event) ?? "drag";
     if (press === "edit" && !shape.locked && host.canEdit && !event.shiftKey) {
       const session = extension.render.editor?.(shape, event);
       if (!session) throw new Error(`${shape.type} edits on press but has no editor`);
@@ -3574,10 +3574,16 @@ export function createCanvasController(
       return;
     }
     const grab = extension.events?.grab;
-    if (press === "grab" && grab && !shape.locked && !event.shiftKey) {
+    if (press === "grab" && grab && !shape.locked) {
       event.preventDefault();
       if (!state.selectedIds.has(shape.id)) selectOnly(shape.id);
-      const handlers = grab(shape, extHost, region);
+      const handlers = grab(
+        shape,
+        extHost,
+        region,
+        screenToWorld(screenPoint(event)),
+        event,
+      );
       beginPointerGesture(event, {
         ...handlers,
         onMove: (input, ctx) => {
@@ -5010,6 +5016,17 @@ export function createCanvasController(
         renderInk();
       },
       onTwoFingerTap: undo,
+      onWheel: (event) => {
+        if (!host.canEdit) return false;
+        refreshViewportRect();
+        const hit = hitTestShape(screenToWorld(screenPoint(event)));
+        if (!hit || hit.shape.locked) return false;
+        const wheel = extensionManager.get(hit.shape.type).events?.wheel;
+        if (!wheel) return false;
+        const handled = wheel(hit.shape, extHost, event);
+        if (handled) renderScene();
+        return handled;
+      },
       minZoom: 0.15,
       maxZoom: 10,
     });

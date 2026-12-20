@@ -17,7 +17,7 @@ function textEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEdi
   return { shapeId: shape.id, tag: "canvas-text", props: { caret: at } };
 }
 
-const INSET = 5;
+const INSET = 0;
 
 function textTheme(shape: CanvasShape, fontSize: number, color: string): RichTextTheme {
   const theme = editorTheme(fontSize * (Number(shape.data.fontScale) || 1), color);
@@ -29,8 +29,8 @@ export const CanvasText = CanvasElement.create({
 
   addOptions() {
     return {
-      size: { width: 220, height: 88 },
-      minSize: { width: 32, height: 40 },
+      size: { width: 220, height: 21 },
+      minSize: { width: 16, height: 16 },
       fontSize: 15,
       placeholder: "",
     };
@@ -144,8 +144,8 @@ export const CanvasText = CanvasElement.create({
           const lines = (text || placeholder).split(/\n/);
           const longest = Math.max(1, ...lines.map((line) => line.length));
           return {
-            width: Math.max(minSize.width, Math.ceil(longest * 8.5 + 26)),
-            height: Math.max(minSize.height, Math.ceil(lines.length * 20.25 + 22)),
+            width: Math.max(minSize.width, Math.ceil(longest * 8.5 + INSET * 2)),
+            height: Math.max(minSize.height, Math.ceil(lines.length * 20.25 + INSET * 2)),
           };
         },
       },

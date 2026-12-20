@@ -1012,8 +1012,8 @@ svg.canvas-selection-icon {
 .canvas-shape.text {
   width: max-content;
   max-width: none;
-  min-width: 32px;
-  min-height: 40px;
+  min-width: 16px;
+  min-height: 16px;
   border-color: transparent;
   background: transparent !important;
   box-shadow: none;
@@ -1195,6 +1195,7 @@ svg.canvas-selection-icon {
   max-width: none;
   cursor: move;
   font-size: var(--canvas-text-font-size, 15px);
+  --editor-padding: 0;
   --editor-white-space: pre-wrap;
   --editor-word-break: normal;
   --editor-overflow-wrap: normal;

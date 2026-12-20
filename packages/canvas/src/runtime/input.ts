@@ -87,6 +87,7 @@ interface ViewportControlsOptions extends ViewportZoomLimits {
   getFit: () => FitReference;
   onTouchGestureStart?: () => void;
   onTwoFingerTap?: () => void;
+  onWheel?: (event: WheelEvent) => boolean;
   wheelZoomSpeed?: number;
   pinchZoomSpeed?: number;
 }
@@ -189,6 +190,7 @@ export function createViewportControls({
   getFit,
   onTouchGestureStart,
   onTwoFingerTap,
+  onWheel,
   minZoom = 0.2,
   maxZoom = 20,
   wheelZoomSpeed = 0.001,
@@ -417,6 +419,10 @@ export function createViewportControls({
   }
 
   function handleViewportWheel(e: WheelEvent) {
+    if (onWheel?.(e)) {
+      e.preventDefault();
+      return;
+    }
     if (
       e
         .composedPath()

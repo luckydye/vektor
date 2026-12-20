@@ -12,9 +12,19 @@ import {
 import type { Mesh } from "./mesh.ts";
 
 export type ModelFormat = "obj" | "gltf" | "glb";
+export type ModelViewPreset =
+  | "iso"
+  | "front"
+  | "back"
+  | "left"
+  | "right"
+  | "top"
+  | "bottom";
 
 export interface ModelRenderOptions {
   format?: ModelFormat;
+  view?: ModelViewPreset;
+  projection?: "perspective" | "orthographic";
   width?: number;
   height?: number;
   yaw?: number;
@@ -22,12 +32,37 @@ export interface ModelRenderOptions {
   maxTriangles?: number;
 }
 
+const VIEW_ANGLES: Record<ModelViewPreset, { yaw: number; pitch: number }> = {
+  iso: { yaw: 0.65, pitch: 0.42 },
+  front: { yaw: 0, pitch: 0 },
+  back: { yaw: Math.PI, pitch: 0 },
+  right: { yaw: -Math.PI / 2, pitch: 0 },
+  left: { yaw: Math.PI / 2, pitch: 0 },
+  top: { yaw: 0, pitch: Math.PI / 2 - 0.001 },
+  bottom: { yaw: 0, pitch: -(Math.PI / 2 - 0.001) },
+};
+
+function orthographic(
+  halfW: number,
+  halfH: number,
+  near: number,
+  far: number,
+): Float32Array {
+  const out = new Float32Array(16);
+  out[0] = 1 / halfW;
+  out[5] = 1 / halfH;
+  out[10] = -2 / (far - near);
+  out[14] = -(far + near) / (far - near);
+  out[15] = 1;
+  return out;
+}
+
 const GLB_MAGIC = 0x46546c67;
 const FOV_Y = (45 * Math.PI) / 180;
 const DEFAULT_MAX_TRIANGLES = 100_000;
 const MAX_PIXEL_EVALUATIONS = 4_000_000;
 
-function sniffFormat(bytes: Uint8Array): ModelFormat | null {
+export function sniffModelFormat(bytes: Uint8Array): ModelFormat | null {
   if (bytes.byteLength >= 4) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (view.getUint32(0, true) === GLB_MAGIC) return "glb";
@@ -44,7 +79,7 @@ export async function parseModelBytes(
   bytes: Uint8Array,
   format?: ModelFormat,
 ): Promise<Mesh> {
-  const resolved = format ?? sniffFormat(bytes);
+  const resolved = format ?? sniffModelFormat(bytes);
   if (!resolved) throw new Error("Unsupported or unrecognised 3D format");
   if (resolved === "obj") {
     return parseObj(new TextDecoder().decode(bytes));
@@ -83,11 +118,10 @@ function transformNormal(
   return [x / len, y / len, z / len];
 }
 
-export async function renderModelPng(
-  bytes: Uint8Array,
-  options: ModelRenderOptions = {},
-): Promise<Uint8Array> {
-  const mesh = await parseModelBytes(bytes, options.format);
+function rasterizeMesh(
+  mesh: Mesh,
+  options: Omit<ModelRenderOptions, "format">,
+): { width: number; height: number; data: Uint8ClampedArray } {
   const maxTriangles = options.maxTriangles ?? DEFAULT_MAX_TRIANGLES;
   if (mesh.indices.length / 3 > maxTriangles) {
     throw new Error(
@@ -96,8 +130,12 @@ export async function renderModelPng(
   }
   const width = Math.max(16, Math.min(1024, Math.round(options.width ?? 320)));
   const height = Math.max(16, Math.min(1024, Math.round(options.height ?? 220)));
-  const yaw = options.yaw ?? 0.6;
-  const pitch = options.pitch ?? 0.35;
+  const preset = options.view ? VIEW_ANGLES[options.view] : undefined;
+  const yaw = options.yaw ?? preset?.yaw ?? 0.6;
+  const pitch = options.pitch ?? preset?.pitch ?? 0.35;
+  const projection =
+    options.projection ??
+    (options.view && options.view !== "iso" ? "orthographic" : "perspective");
 
   const cx = (mesh.min[0] + mesh.max[0]) * 0.5;
   const cy = (mesh.min[1] + mesh.max[1]) * 0.5;
@@ -109,8 +147,17 @@ export async function renderModelPng(
       mesh.max[2] - mesh.min[2],
     ) * 0.5 || 1;
   const distance = (radius / Math.sin(FOV_Y / 2)) * 1.15;
+  const aspect = width / height;
 
-  const proj = perspective(FOV_Y, width / height, 0.01 * radius, distance * 10);
+  const proj =
+    projection === "orthographic"
+      ? orthographic(
+          aspect >= 1 ? radius * 1.2 * aspect : radius * 1.2,
+          aspect >= 1 ? radius * 1.2 : (radius * 1.2) / aspect,
+          0.01 * radius,
+          distance * 10,
+        )
+      : perspective(FOV_Y, aspect, 0.01 * radius, distance * 10);
   const view = lookAt([0, 0, distance], [0, 0, 0], [0, 1, 0]);
   const model = multiply(
     rotationX(pitch),
@@ -226,6 +273,78 @@ export async function renderModelPng(
           data[p + 2] = Math.min(255, Math.round(baseB * shade * 255));
           data[p + 3] = aByte;
         }
+      }
+    }
+  }
+
+  return { width, height, data };
+}
+
+export async function renderModelPng(
+  bytes: Uint8Array,
+  options: ModelRenderOptions = {},
+): Promise<Uint8Array> {
+  const mesh = await parseModelBytes(bytes, options.format);
+  return encodePng(rasterizeMesh(mesh, options));
+}
+
+/**
+ * Renders a 2x2 multi-angle sheet (isometric, front, right, top) on a light
+ * neutral canvas so an agent or user can inspect all sides in one image.
+ */
+export async function renderModelSheetPng(
+  bytes: Uint8Array,
+  options: { format?: ModelFormat; cellSize?: number; maxTriangles?: number } = {},
+): Promise<Uint8Array> {
+  const mesh = await parseModelBytes(bytes, options.format);
+  const cell = Math.max(120, Math.min(512, Math.round(options.cellSize ?? 320)));
+  const gap = 2;
+  const width = cell * 2 + gap;
+  const height = cell * 2 + gap;
+  const data = new Uint8ClampedArray(width * height * 4);
+
+  // Neutral background (#f4f4f5) with subtle divider (#d4d4d8)
+  for (let y = 0; y < height; y++) {
+    const isRowGap = y >= cell && y < cell + gap;
+    for (let x = 0; x < width; x++) {
+      const isColGap = x >= cell && x < cell + gap;
+      const p = (y * width + x) * 4;
+      const v = isRowGap || isColGap ? 212 : 244;
+      data[p] = v;
+      data[p + 1] = v;
+      data[p + 2] = isRowGap || isColGap ? 216 : 245;
+      data[p + 3] = 255;
+    }
+  }
+
+  const views: Array<{ view: ModelViewPreset; col: number; row: number }> = [
+    { view: "iso", col: 0, row: 0 },
+    { view: "front", col: 1, row: 0 },
+    { view: "right", col: 0, row: 1 },
+    { view: "top", col: 1, row: 1 },
+  ];
+
+  for (const { view, col, row } of views) {
+    const tile = rasterizeMesh(mesh, {
+      view,
+      width: cell,
+      height: cell,
+      maxTriangles: options.maxTriangles,
+    });
+    const ox = col * (cell + gap);
+    const oy = row * (cell + gap);
+    for (let y = 0; y < cell; y++) {
+      for (let x = 0; x < cell; x++) {
+        const sp = (y * cell + x) * 4;
+        const a = tile.data[sp + 3];
+        if (a === 0) continue;
+        const dp = ((oy + y) * width + (ox + x)) * 4;
+        const alpha = a / 255;
+        const inv = 1 - alpha;
+        data[dp] = Math.round(tile.data[sp] * alpha + data[dp] * inv);
+        data[dp + 1] = Math.round(tile.data[sp + 1] * alpha + data[dp + 1] * inv);
+        data[dp + 2] = Math.round(tile.data[sp + 2] * alpha + data[dp + 2] * inv);
+        data[dp + 3] = 255;
       }
     }
   }

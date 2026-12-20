@@ -99,6 +99,10 @@ export const GET: ApiRouteHandler = (context) =>
             return bytes;
           }
         },
+        loadModel: async (src) => {
+          const bytes = await loadImageBytes(req.store.platform, req.spaceId, src);
+          return bytes ? new Uint8Array(bytes) : null;
+        },
       });
       return new Response(png as Uint8Array<ArrayBuffer>, {
         headers: {

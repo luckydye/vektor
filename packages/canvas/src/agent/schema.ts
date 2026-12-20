@@ -9,6 +9,7 @@ const ELEMENT_TYPES = [
   "frame",
   "slide",
   "image",
+  "model",
   "ink",
 ];
 const point = { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 };
@@ -137,7 +138,10 @@ export const CANVAS_OPERATION_SCHEMA = {
       type: "number",
       description: "arrow: where the label sits, 0 to 1 along it (0.5).",
     },
-    src: { type: "string", description: "image URL." },
+    src: {
+      type: "string",
+      description: "URL for image or 3D model (.glb, .gltf, .obj).",
+    },
     alt: { type: "string" },
     clip: { type: "boolean", description: "frame: crop what overhangs it." },
     edge: {

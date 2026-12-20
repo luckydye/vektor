@@ -1,6 +1,12 @@
 import { stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { CANVAS_OPERATION_SCHEMA } from "@vektorapp/canvas/server";
+import {
+  CANVAS_OPERATION_SCHEMA,
+  inspectModel,
+  type ModelViewPreset,
+  renderModelPng,
+  renderModelSheetPng,
+} from "@vektorapp/canvas/server";
 import { appOfPrincipal } from "#acl/apps.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import {
@@ -746,6 +752,100 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
           ids: { type: "boolean" },
         },
         required: ["documentId"],
+      },
+    },
+    {
+      name: "inspect_model",
+      description:
+        "Inspect, measure, and visually render a 3D model (.glb, .gltf, .obj) by upload URL (`src`) or by canvas element (`documentId` + `elementId`). " +
+        "Returns exact 3D bounding box (min, max, size, center, diagonal), surface area, volume, vertex/triangle counts, optional cross-section (`slice`), " +
+        "raycast thickness/intersections (`ray`), point-to-point distance (`measure`), and by default a 2x2 multi-angle image (isometric, front, right, top) so you can verify geometry.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          src: {
+            type: "string",
+            description:
+              "URL of the 3D model (.glb, .gltf, .obj), e.g. from read_canvas or upload_artifact.",
+          },
+          documentId: {
+            type: "string",
+            description:
+              "Canvas document id (used with elementId to look up a model's src).",
+          },
+          elementId: {
+            type: "string",
+            description: "Id of a model element on the canvas.",
+          },
+          view: {
+            type: "string",
+            enum: [
+              "sheet",
+              "iso",
+              "front",
+              "back",
+              "left",
+              "right",
+              "top",
+              "bottom",
+              "none",
+            ],
+            description:
+              'Visual view to render: "sheet" (2x2 iso/front/right/top, default), a single preset view, or "none" for JSON metrics only.',
+          },
+          projection: {
+            type: "string",
+            enum: ["perspective", "orthographic"],
+            description: "Camera projection for single-angle renders.",
+          },
+          yaw: { type: "number", description: "Custom camera yaw in radians." },
+          pitch: { type: "number", description: "Custom camera pitch in radians." },
+          slice: {
+            type: "object",
+            description:
+              "Measure the cross-section bounding box where an axis-aligned plane cuts the mesh.",
+            properties: {
+              axis: { type: "string", enum: ["x", "y", "z"] },
+              at: { type: "number" },
+            },
+            required: ["axis", "at"],
+          },
+          ray: {
+            type: "object",
+            description:
+              "Cast a 3D ray through the mesh to measure surface hits and thickness/span.",
+            properties: {
+              origin: {
+                type: "array",
+                items: { type: "number" },
+                minItems: 3,
+                maxItems: 3,
+              },
+              direction: {
+                type: "array",
+                items: { type: "number" },
+                minItems: 3,
+                maxItems: 3,
+              },
+            },
+            required: ["origin", "direction"],
+          },
+          measure: {
+            type: "object",
+            description:
+              "Measure Euclidean distance and [dx, dy, dz] between two 3D points.",
+            properties: {
+              from: {
+                type: "array",
+                items: { type: "number" },
+                minItems: 3,
+                maxItems: 3,
+              },
+              to: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+            },
+            required: ["from", "to"],
+          },
+        },
       },
     },
     {
@@ -2232,9 +2332,7 @@ export async function callTool(
           : undefined;
       const rawFrame = expectString(args, "frame", { optional: true });
       const frame =
-        rawFrame && config.idAliases?.[rawFrame]
-          ? config.idAliases[rawFrame]
-          : rawFrame;
+        rawFrame && config.idAliases?.[rawFrame] ? config.idAliases[rawFrame] : rawFrame;
       const showIds = args.ids === true || rawElements.length > 0;
       const query = {
         element,
@@ -2265,6 +2363,109 @@ export async function callTool(
             : rawElement
               ? `Rendered element ${rawElement} (world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}).`
               : `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
+      } satisfies ToolImage;
+    }
+    case "inspect_model": {
+      let src = expectString(args, "src", { optional: true });
+      if (!src) {
+        const documentId = expectString(args, "documentId", { optional: true });
+        const rawElementId = expectString(args, "elementId", { optional: true });
+        if (!documentId || !rawElementId) {
+          throw new Error("Provide either src or both documentId and elementId");
+        }
+        const elementId = config.idAliases?.[rawElementId] ?? rawElementId;
+        const canvas = (await apiRequest(
+          config,
+          `/api/v1/spaces/${config.spaceId}/documents/${encodeURIComponent(documentId)}/canvas`,
+        )) as { elements?: Array<Record<string, unknown>> };
+        const match = canvas.elements?.find((el) => el.id === elementId);
+        if (!match || typeof match.src !== "string") {
+          throw new Error(`Model element ${rawElementId} not found on canvas`);
+        }
+        src = match.src;
+      }
+
+      let modelBytes: Uint8Array;
+      const uploadKey = uploadKeyFromUrl(config.spaceId, src);
+      if (uploadKey) {
+        const res = await apiResponse(
+          config,
+          `/api/v1/spaces/${config.spaceId}/uploads/${uploadKey}`,
+        );
+        modelBytes = new Uint8Array(await res.arrayBuffer());
+      } else if (/^https?:\/\//i.test(src)) {
+        const res = await fetch(src, { signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(`Failed to fetch model (${res.status})`);
+        modelBytes = new Uint8Array(await res.arrayBuffer());
+      } else {
+        throw new Error("Unsupported model URL");
+      }
+
+      const toVec3 = (v: unknown): [number, number, number] => {
+        if (
+          !Array.isArray(v) ||
+          v.length !== 3 ||
+          !v.every((n) => typeof n === "number" && Number.isFinite(n))
+        ) {
+          throw new Error("Expected a [x, y, z] 3D vector of numbers");
+        }
+        return [v[0], v[1], v[2]];
+      };
+
+      const rawSlice = args.slice as Record<string, unknown> | undefined;
+      const slice =
+        rawSlice && typeof rawSlice === "object"
+          ? {
+              axis: expectString(rawSlice, "axis") as "x" | "y" | "z",
+              at: expectNumber(rawSlice, "at") ?? 0,
+            }
+          : undefined;
+      const rawRay = args.ray as Record<string, unknown> | undefined;
+      const ray =
+        rawRay && typeof rawRay === "object"
+          ? { origin: toVec3(rawRay.origin), direction: toVec3(rawRay.direction) }
+          : undefined;
+      const rawMeasure = args.measure as Record<string, unknown> | undefined;
+      const measure =
+        rawMeasure && typeof rawMeasure === "object"
+          ? { from: toVec3(rawMeasure.from), to: toVec3(rawMeasure.to) }
+          : undefined;
+
+      const inspection = await inspectModel(modelBytes, { slice, ray, measure });
+      const view = (expectString(args, "view", { optional: true }) ?? "sheet") as
+        | "sheet"
+        | "none"
+        | ModelViewPreset;
+      if (view === "none") return inspection;
+
+      const png =
+        view === "sheet"
+          ? await renderModelSheetPng(modelBytes, { format: inspection.format })
+          : await renderModelPng(modelBytes, {
+              format: inspection.format,
+              view,
+              projection: expectString(args, "projection", { optional: true }) as
+                | "perspective"
+                | "orthographic"
+                | undefined,
+              yaw: expectNumber(args, "yaw", { optional: true }),
+              pitch: expectNumber(args, "pitch", { optional: true }),
+              width: 512,
+              height: 512,
+            });
+
+      const upload = (await uploadFile(config, {
+        filename: `model-inspect-${Date.now()}.png`,
+        contentBase64: Buffer.from(png).toString("base64"),
+        contentType: "image/png",
+      })) as { key: string };
+
+      return {
+        kind: "image",
+        mediaType: "image/png",
+        data: Buffer.from(png).toString("base64"),
+        key: upload.key,
+        description: JSON.stringify(inspection),
       } satisfies ToolImage;
     }
     case "get_current_document":

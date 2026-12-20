@@ -9,6 +9,7 @@ import {
   sceneStrokes,
 } from "#canvas-lib/agent/model.ts";
 import { CANVAS_OPERATION_SCHEMA } from "#canvas-lib/agent/schema.ts";
+import { renderModelPng } from "#canvas-lib/model/render.ts";
 import { decodePng, encodePng, type Raster } from "#canvas-lib/raster/rasterizer.ts";
 import { renderScene, type SceneShape } from "#canvas-lib/raster/scene.ts";
 import { serverFonts } from "#canvas-lib/raster/text.ts";
@@ -39,6 +40,7 @@ export interface CanvasRenderOptions {
     src: string,
     size: { width: number; height: number },
   ) => Promise<Uint8Array | null>;
+  loadModel?: (src: string) => Promise<Uint8Array | null>;
 }
 
 export interface CanvasRenderResult {
@@ -159,10 +161,21 @@ export async function renderCanvasPng(
   const scale = Math.min(options.scale ?? Math.min(1, maxScale), maxScale);
 
   const images = new Map<string, Raster>();
-  if (options.loadImage) {
-    const targets = new Map<string, { width: number; height: number }>();
+  if (options.loadImage || options.loadModel) {
+    const targets = new Map<
+      string,
+      {
+        kind: "image" | "model";
+        width: number;
+        height: number;
+        yaw?: number;
+        pitch?: number;
+      }
+    >();
     for (const shape of visibleShapes) {
-      if (shape.type !== "image") continue;
+      if (shape.type !== "image" && shape.type !== "model") continue;
+      if (shape.type === "image" && !options.loadImage) continue;
+      if (shape.type === "model" && !options.loadModel) continue;
       const src = typeof shape.data.src === "string" ? shape.data.src : "";
       if (!src) continue;
       const { frame } = shape;
@@ -177,20 +190,43 @@ export async function renderCanvasPng(
       const width = Math.max(1, Math.ceil(frame.width * scale));
       const height = Math.max(1, Math.ceil(frame.height * scale));
       const existing = targets.get(src);
+      const yaw = typeof shape.data.yaw === "number" ? shape.data.yaw : undefined;
+      const pitch = typeof shape.data.pitch === "number" ? shape.data.pitch : undefined;
       if (!existing || width > existing.width || height > existing.height) {
         targets.set(src, {
+          kind: shape.type,
           width: Math.max(width, existing?.width ?? 0),
           height: Math.max(height, existing?.height ?? 0),
+          yaw,
+          pitch,
         });
       }
     }
-    const loadImage = options.loadImage;
+    const { loadImage, loadModel } = options;
     await Promise.all(
-      [...targets.entries()].map(async ([src, size]) => {
-        const pngBytes = await loadImage(src, size);
-        if (!pngBytes) return;
-        const raster = decodePng(pngBytes);
-        if (raster) images.set(src, raster);
+      [...targets.entries()].map(async ([src, target]) => {
+        try {
+          let pngBytes: Uint8Array | null = null;
+          if (target.kind === "image" && loadImage) {
+            pngBytes = await loadImage(src, target);
+          } else if (target.kind === "model" && loadModel) {
+            const modelBytes = await loadModel(src);
+            if (modelBytes) {
+              pngBytes = await renderModelPng(modelBytes, {
+                view: "iso",
+                yaw: target.yaw,
+                pitch: target.pitch,
+                width: Math.min(512, Math.max(120, target.width)),
+                height: Math.min(512, Math.max(120, target.height)),
+              });
+            }
+          }
+          if (!pngBytes) return;
+          const raster = decodePng(pngBytes);
+          if (raster) images.set(src, raster);
+        } catch {
+          // Fall back to placeholder card when an image or model cannot be decoded.
+        }
       }),
     );
   }
