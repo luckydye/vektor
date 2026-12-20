@@ -7,6 +7,7 @@ import { getSeries } from "#series/catalog.ts";
 import { catchUpSince, headSyncCursor, type SyncCatchUp } from "./changeLog.ts";
 import { type RealtimeEventEnvelope, subscribeToSyncEvents } from "./events.ts";
 import {
+  isDocumentCommentsRealtimeTopic,
   isDocumentRealtimeTopic,
   isSeriesRealtimeTopic,
   isWorkflowRunRealtimeTopic,
@@ -152,6 +153,10 @@ export class TopicSubscriptions {
 
     if (isDocumentRealtimeTopic(topic)) {
       return this.documentAccess(topic.slice("document:".length));
+    }
+
+    if (isDocumentCommentsRealtimeTopic(topic)) {
+      return this.documentAccess(topic.slice("document-comments:".length));
     }
 
     if (isSeriesRealtimeTopic(topic)) {

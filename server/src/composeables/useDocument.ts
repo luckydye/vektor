@@ -266,9 +266,8 @@ export function useDocument(
     },
     (keys) => {
       const docId = documentId();
-      if (docId && keys.includes(realtimeTopics.document(docId))) {
-        refresh();
-      }
+      if (!docId || !keys.includes(realtimeTopics.document(docId))) return;
+      refresh();
     },
   );
 

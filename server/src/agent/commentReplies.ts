@@ -370,7 +370,7 @@ export async function replyToCanvasComment(options: {
     options.reference,
   );
   sendSyncEvent(options.spaceId, {
-    topic: realtimeTopics.document(options.documentId),
+    topic: realtimeTopics.documentComments(options.documentId),
     data: {
       kind: "comment_created",
       commentId: comment.id,

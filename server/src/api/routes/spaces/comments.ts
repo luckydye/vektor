@@ -219,7 +219,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     sendSyncEvent(spaceId, {
-      topic: realtimeTopics.document(documentId),
+      topic: realtimeTopics.documentComments(documentId),
       data: {
         kind: "comment_created",
         commentId: comment.id,
@@ -233,7 +233,7 @@ export const POST: ApiRouteHandler = (context) =>
       const prepared = reply;
       const sendActivity = (state: "started" | "finished") => {
         sendSyncEvent(spaceId, {
-          topic: realtimeTopics.document(documentId),
+          topic: realtimeTopics.documentComments(documentId),
           data: {
             kind: "comment_ai",
             documentId,
@@ -335,7 +335,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       }
 
       sendSyncEvent(spaceId, {
-        topic: realtimeTopics.document(documentId),
+        topic: realtimeTopics.documentComments(documentId),
         data: { kind: "comment_deleted", commentIds: validIds, documentId },
       });
     } else {
@@ -346,7 +346,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       await invoke(store, "comments.updateReferences", { ids: validIds, reference });
 
       sendSyncEvent(spaceId, {
-        topic: realtimeTopics.document(documentId),
+        topic: realtimeTopics.documentComments(documentId),
         data: { kind: "comment_updated", commentIds: validIds, documentId, reference },
       });
     }
@@ -406,7 +406,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     }
 
     sendSyncEvent(spaceId, {
-      topic: realtimeTopics.document(documentId),
+      topic: realtimeTopics.documentComments(documentId),
       data: {
         kind: "comment_deleted",
         commentId,

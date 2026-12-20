@@ -2730,6 +2730,30 @@ export class ApiClient {
       }
     },
 
+    patchCached: async (
+      spaceId: string,
+      documentId: string,
+      commentIds: string[],
+      reference: string,
+    ) => {
+      const list = this.commentsList(spaceId, documentId);
+      const previous = await list.read();
+      if (!previous) return false;
+      const ids = new Set(commentIds);
+      let changed = false;
+      const next = previous.map((comment) => {
+        if (!ids.has(comment.id) || comment.reference === reference) {
+          return comment;
+        }
+        changed = true;
+        return { ...comment, reference };
+      });
+      if (changed) {
+        await list.write(next);
+      }
+      return true;
+    },
+
     patch: async (
       spaceId: string,
       documentId: string,
@@ -2754,7 +2778,6 @@ export class ApiClient {
           `/api/v1/spaces/${spaceId}/comments`,
           { ...body, documentId },
         );
-        await this.comments.get(spaceId, documentId).catch(() => undefined);
       } catch (error) {
         if (previous) await list.write(previous);
         throw error;

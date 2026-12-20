@@ -72,7 +72,7 @@ export function useComments(options: {
     createMemo(() => options.spaceId() ?? null),
     () => {
       const documentId = options.documentId();
-      return documentId ? [realtimeTopics.document(documentId)] : [];
+      return documentId ? [realtimeTopics.documentComments(documentId)] : [];
     },
     (_, event) => {
       if (event.resync) {
@@ -80,15 +80,38 @@ export function useComments(options: {
         return;
       }
 
-      const hasCommentEvent = event.events.some(
-        ({ data }) =>
-          typeof data?.kind === "string" &&
-          (data.kind === "comment_created" ||
-            data.kind === "comment_deleted" ||
-            data.kind === "comment_updated"),
-      );
+      let needsRefetch = false;
+      const spaceId = options.spaceId();
+      const documentId = options.documentId();
 
-      if (hasCommentEvent) {
+      for (const { data } of event.events) {
+        const kind = typeof data?.kind === "string" ? data.kind : undefined;
+        if (kind === "comment_created" || kind === "comment_deleted") {
+          needsRefetch = true;
+        } else if (kind === "comment_updated") {
+          if (
+            spaceId &&
+            documentId &&
+            Array.isArray(data?.commentIds) &&
+            typeof data?.reference === "string"
+          ) {
+            void api.comments
+              .patchCached(
+                spaceId,
+                documentId,
+                data.commentIds.filter((id): id is string => typeof id === "string"),
+                data.reference,
+              )
+              .then((applied) => {
+                if (!applied) void refetch();
+              });
+          } else {
+            needsRefetch = true;
+          }
+        }
+      }
+
+      if (needsRefetch) {
         void refetch();
       }
     },

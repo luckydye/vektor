@@ -9,6 +9,7 @@ export const realtimeTopics = {
   extensions: "space:extensions",
   properties: "space:properties",
   document: (documentId: string) => `document:${documentId}`,
+  documentComments: (documentId: string) => `document-comments:${documentId}`,
   workflowRuns: "space:workflow-runs",
   workflowRun: (runId: string) => `workflow-run:${runId}`,
   series: (name: string) => `series:${name}`,
@@ -141,6 +142,15 @@ export function extensionIdFromPresenceRoom(room: string): string | null {
 
 export function isDocumentRealtimeTopic(topic: string): topic is `document:${string}` {
   return topic.startsWith("document:") && topic.length > "document:".length;
+}
+
+export function isDocumentCommentsRealtimeTopic(
+  topic: string,
+): topic is `document-comments:${string}` {
+  return (
+    topic.startsWith("document-comments:") &&
+    topic.length > "document-comments:".length
+  );
 }
 
 export function isSeriesRealtimeTopic(topic: string): topic is `series:${string}` {

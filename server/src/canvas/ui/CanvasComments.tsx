@@ -156,7 +156,7 @@ export function CanvasComments(props: Props) {
 
   useSync(
     () => props.spaceId,
-    () => [realtimeTopics.document(props.documentId)],
+    () => [realtimeTopics.documentComments(props.documentId)],
     (_, event) => {
       for (const topicEvent of event.events) {
         const data = topicEvent.data as
@@ -326,7 +326,6 @@ export function CanvasComments(props: Props) {
           commentIds,
           reference: nextReference,
         })
-        .then(() => refetch())
         .finally(() => {
           setDragPositions((prev) => {
             const next = new Map(prev);
