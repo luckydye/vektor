@@ -136,7 +136,7 @@ async function loadImage(
   index: number,
 ): Promise<ImageBitmap | null> {
   const image = json.images?.[index];
-  if (!image) return null;
+  if (!image || typeof createImageBitmap === "undefined") return null;
   try {
     let blob: Blob;
     if (image.bufferView !== undefined) {

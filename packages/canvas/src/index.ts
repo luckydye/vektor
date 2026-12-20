@@ -9,8 +9,6 @@ export type {
   CanvasCollaborationFactory,
   CanvasDocumentCollaboration,
 } from "./document/collaboration.ts";
-export * as model3d from "./model/index.ts";
-export type { Mesh } from "./model/mesh.ts";
 export {
   type CanvasHostPlatform,
   type CanvasPlatformOptions,

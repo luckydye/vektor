@@ -1,5 +1,10 @@
 export type { BBox } from "./document/format/records.ts";
 export {
+  type ModelFormat,
+  type ModelRenderOptions,
+  renderModelPng,
+} from "./model/render.ts";
+export {
   type CanvasHostPlatform,
   type CanvasPlatformOptions,
   configureCanvasPlatform,
