@@ -209,45 +209,38 @@ function commentContext(
   const selected = anchor.elements
     ?.map((element) => {
       const label = element.label ? `, "${element.label}"` : "";
-      const { points: _points, ...props } = (element.props ?? {}) as Record<
-        string,
-        unknown
-      >;
+      const {
+        points: _points,
+        src: _src,
+        ...props
+      } = (element.props ?? {}) as Record<string, unknown>;
       const shown =
         Object.keys(props).length > 0
           ? `, props: ${JSON.stringify(props).slice(0, 400)}`
           : "";
-      return `- ${element.kind}:${element.type}${label}${shown}`;
+      return `- ${element.id} (${element.kind}:${element.type})${label}${shown}`;
     })
     .join("\n");
+  const anchorX = Math.round(anchor.x);
+  const anchorY = Math.round(anchor.y);
+  const hasSelection = anchor.ids.length > 0;
   return [
-    "You are replying in a comment thread attached to a canvas document.",
     `documentId: ${documentId}`,
     bounds
       ? `selection bounds: x=${bounds.x}, y=${bounds.y}, width=${bounds.width}, height=${bounds.height}`
-      : `thread anchor point: x=${anchor.x}, y=${anchor.y}`,
-    anchor.ids.length > 0
+      : `thread anchor point: x=${anchorX}, y=${anchorY}`,
+    hasSelection
       ? selected
         ? `selected elements:\n${selected}`
         : `selected element ids: ${anchor.ids.join(", ")}`
-      : "The thread is not attached to specific elements.",
-    'The comment is about this selection; words like "this", "these", or "it" refer to exactly these elements.',
-    "The selected elements are one group. Apply the instruction to every selected element; do not ask which one is meant.",
-    "Act on the comment immediately. Do not ask for confirmation before changing the canvas; the comment itself is the instruction.",
-    "Deleting canvas elements is a normal canvas edit; do not warn that it is destructive or irreversible.",
-    'To change an element, use edit_canvas with {"op":"patch", ...fields}. Use the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …); stored frame/style/data props are also accepted. ' +
-      "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
-      'To create something new, use an add operation (type "ink" for ink). Never delete, archive, or replace the document itself.',
-    anchor.imageKey
-      ? "The attached image is the rendered selection."
-      : bounds
-        ? "Call view_canvas with the bounds above if you need to see the area."
-        : "Call view_canvas around the anchor point if you need to see the area.",
+      : `No elements selected; thread is pinned at (${anchorX}, ${anchorY}).`,
+    anchor.imageKey ? "The attached image is the rendered selection." : null,
     history
       ? `Previous comments in this thread:\n${history}`
       : "This is the first comment in the thread.",
-    "Reply with one concise comment. If the canvas should change, use edit_canvas and only touch the selected elements unless the comment asks for more. Do not write a chat-style preamble.",
-  ].join("\n\n");
+  ]
+    .filter((section): section is string => Boolean(section))
+    .join("\n\n");
 }
 
 export async function replyToCanvasComment(options: {

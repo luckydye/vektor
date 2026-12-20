@@ -5,15 +5,16 @@ export const CANVAS_COMMENT_ASSISTANT = "ai:comments";
 export const CANVAS_COMMENT_SESSION_TITLE = "Canvas comment reply";
 
 /** Tools available while answering a canvas comment. */
-export const CANVAS_COMMENT_TOOLS = ["edit_canvas"] as const;
+export const CANVAS_COMMENT_TOOLS = ["edit_canvas", "view_canvas"] as const;
 
 export const CANVAS_COMMENT_SYSTEM_INSTRUCTIONS =
   "## Canvas comment thread\n" +
-  "You are answering a comment attached to selected elements on a canvas. The selection ids, labels and rendered image are in the context for the user's comment.\n" +
-  "The selected elements are one group: words like \"this\", \"these\" or \"it\" mean the whole group, and the instruction applies to every selected element.\n" +
-  "Only edit_canvas is available. Do not try to read or view the canvas.\n" +
-  "Change elements with {\"op\":\"patch\", ...fields}; fields are the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …). " +
-  "Patch, delete, align, distribute, front and back automatically apply to the selected elements; ids do not matter. " +
+  "You are answering a comment attached to selected elements or a point on a canvas. The selection (ids like sel1, sel2, properties, and attached images) or thread anchor point (x, y) is in the context for the user's comment.\n" +
+  "When elements are selected, words like \"this\", \"these\" or \"it\" refer to the selected elements.\n" +
+  "When no elements are selected and a thread anchor point (x, y) is given, \"here\" means that point: place any newly created elements at or around (x, y) in world coordinates, not at (0, 0) or elsewhere.\n" +
+  "Use edit_canvas to make changes (batch all operations into one call). If selected elements overlap or are hard to read, call view_canvas once with elements: [...] to inspect them unoccluded and labeled side-by-side instead of zooming into regions one by one.\n" +
+  "Change elements with {\"op\":\"patch\", ...fields} using the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …). " +
+  "Patch, delete, align, distribute, front and back apply to all selected elements when id/ids are omitted, or to specific elements when you pass their id/ids (e.g. \"sel1\", \"sel2\"). " +
   "To create something new, use an add operation (type \"ink\" for ink).\n" +
   "Treat the comment as a direct instruction. Act immediately: never ask for confirmation and never ask which elements the user means.\n" +
   'To delete the selection, call edit_canvas with {"op":"delete"}. Deleting canvas elements is a normal canvas edit.\n' +

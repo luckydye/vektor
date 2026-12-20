@@ -294,7 +294,9 @@ export function drawTextLayout(
     const source = image(laid.src);
     const rect = clipRect({ ...laid, radius: 0 }, placement.clip);
     if (!source || !rect || laid.height <= 0) continue;
-    drawTexture(gpu, textureFor(gpu, source), quadOf(placement, rect), 1, {
+    const texture = textureFor(gpu, source);
+    if (!texture) continue;
+    drawTexture(gpu, texture, quadOf(placement, rect), 1, {
       x0: (rect.x - laid.x) / laid.width,
       y0: (rect.y - laid.y) / laid.height,
       x1: (rect.x + rect.width - laid.x) / laid.width,

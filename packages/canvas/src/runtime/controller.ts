@@ -2277,6 +2277,15 @@ export function createCanvasController(
 
   let commentRequestToken = 0;
 
+  function elementsBounds(ids: readonly string[]) {
+    if (ids.length === 0) return null;
+    const boxes = ids.flatMap((id) => {
+      const bounds = elementHandle(id)?.bounds;
+      return bounds ? [bounds] : [];
+    });
+    return unionBounds(boxes);
+  }
+
   function selectionCommentAnchor(): CanvasCommentAnchor | null {
     const selected = selection.selectedElements(selectionModel);
     const bounds = unionBounds(
@@ -5121,6 +5130,7 @@ export function createCanvasController(
     requestSelectionComment,
     requestCommentAtContextMenu,
     clearSelection,
+    elementsBounds,
     worldToScreen,
     viewportElement: () => dom.viewport,
 

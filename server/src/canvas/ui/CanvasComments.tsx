@@ -37,6 +37,7 @@ function toThreadComment(comment: ApiComment): ThreadComment {
     createdByUser: comment.createdByUser,
     reference: comment.reference ?? undefined,
     parentId: comment.parentId ?? undefined,
+    replying: comment.replying,
   };
 }
 
@@ -60,9 +61,10 @@ export function CanvasComments(props: Props) {
   const [viewportTick, setViewportTick] = createSignal(0);
   let layer: HTMLDivElement | undefined;
 
-  const transform = props.chrome.frame(
-    () => props.chrome.view()?.transform() ?? { scale: 1, dx: 0, dy: 0 },
-  );
+  const frameState = props.chrome.frame(() => {
+    const view = props.chrome.view();
+    return view ? { view, transform: view.transform() } : null;
+  });
   const viewport = () => props.chrome.view()?.viewportElement() ?? null;
 
   const [replyingCounts, setReplyingCounts] = createSignal<ReadonlyMap<string, number>>(
@@ -225,10 +227,15 @@ export function CanvasComments(props: Props) {
   });
 
   function screenPoint(anchor: CanvasCommentAnchor) {
-    const view = transform();
+    const frame = frameState();
+    const view = frame?.transform ?? { scale: 1, dx: 0, dy: 0 };
+    const bounds =
+      anchor.ids.length > 0 ? frame?.view.elementsBounds(anchor.ids) : null;
+    const worldX = bounds ? bounds.x + bounds.width : anchor.x;
+    const worldY = bounds ? bounds.y + 16 : anchor.y;
     return {
-      x: anchor.x * view.scale + view.dx,
-      y: anchor.y * view.scale + view.dy,
+      x: worldX * view.scale + view.dx,
+      y: worldY * view.scale + view.dy,
     };
   }
 
@@ -312,8 +319,8 @@ export function CanvasComments(props: Props) {
   async function resolve() {
     const selector = activeSelector();
     if (!selector) return;
-    await resolveThread(selector);
     close();
+    await resolveThread(selector);
   }
 
   onMount(() => {
@@ -386,7 +393,7 @@ export function CanvasComments(props: Props) {
         </For>
       </div>
 
-      <Show when={activeSelector()} keyed>
+      <Show when={activeAnchor() ? activeSelector() : null} keyed>
         {(selector) => (
           <Show when={viewport()}>
             {(mount) => (

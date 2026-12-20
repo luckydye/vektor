@@ -79,6 +79,13 @@ export interface ExtensionIntegration {
   agent?: ExtensionIntegrationAgent;
 }
 
+export interface ExtensionUiComponent {
+  tag: string;
+  route: string;
+  description?: string;
+  props?: Record<string, string>;
+}
+
 export interface ExtensionManifest {
   id: string;
   name: string;
@@ -89,6 +96,7 @@ export interface ExtensionManifest {
     view?: string;
   };
   routes?: ExtensionRoute[];
+  uiComponents?: ExtensionUiComponent[];
   jobs?: JobDefinition[];
   integrations?: ExtensionIntegration[];
 }
@@ -425,6 +433,32 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
     }
   }
 
+  if (manifest.uiComponents !== undefined) {
+    if (!Array.isArray(manifest.uiComponents)) {
+      throw new Error("Extension manifest 'uiComponents' must be an array");
+    }
+    const componentTags = new Set<string>();
+    for (const [index, comp] of manifest.uiComponents.entries()) {
+      if (!comp || typeof comp !== "object") {
+        throw new Error(`Extension manifest uiComponent at index ${index} is invalid`);
+      }
+      if (!comp.tag || typeof comp.tag !== "string" || !/^[A-Z][A-Za-z0-9]*$/.test(comp.tag)) {
+        throw new Error(
+          `Extension manifest uiComponent at index ${index} must have a PascalCase 'tag'`,
+        );
+      }
+      if (!comp.route || typeof comp.route !== "string") {
+        throw new Error(
+          `Extension manifest uiComponent '${comp.tag}' is missing required 'route' field`,
+        );
+      }
+      if (componentTags.has(comp.tag)) {
+        throw new Error(`Extension manifest declares uiComponent '${comp.tag}' twice`);
+      }
+      componentTags.add(comp.tag);
+    }
+  }
+
   if (manifest.jobs !== undefined) {
     if (!Array.isArray(manifest.jobs)) {
       throw new Error("Extension manifest 'jobs' must be an array");
@@ -467,15 +501,16 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
   }
 
   const hasRoutes = manifest.routes && manifest.routes.length > 0;
+  const hasUiComponents = manifest.uiComponents && manifest.uiComponents.length > 0;
   const hasViewEntry = Boolean(manifest.entries.view);
-  if (hasRoutes && !hasViewEntry) {
+  if ((hasRoutes || hasUiComponents) && !hasViewEntry) {
     throw new Error(
-      "Extension manifest has routes but no entries.view — add a view entry or remove the routes",
+      "Extension manifest has routes or uiComponents but no entries.view — add a view entry or remove them",
     );
   }
-  if (hasViewEntry && !hasRoutes) {
+  if (hasViewEntry && !hasRoutes && !hasUiComponents) {
     throw new Error(
-      "Extension manifest has entries.view but no routes — add routes or remove the view entry",
+      "Extension manifest has entries.view but no routes or uiComponents — add routes/uiComponents or remove the view entry",
     );
   }
 

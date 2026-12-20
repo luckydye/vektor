@@ -31,6 +31,7 @@ export interface Comment {
   parentId?: string | null;
   resourceType?: string;
   resourceId?: string;
+  replying?: boolean;
 }
 
 interface Props {

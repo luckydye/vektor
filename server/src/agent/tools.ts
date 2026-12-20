@@ -721,12 +721,23 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
     {
       name: "view_canvas",
       description:
-        "Look at a canvas: renders one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
-        "`ids: true` tags every element with its id. Use it to check details after editing.",
+        "Look at a canvas: renders one element (`element`) or several elements side-by-side (`elements`, unoccluded and labeled with their ids), one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
+        "`ids: true` tags every element with its id. Use it to inspect details or check after editing.",
       inputSchema: {
         type: "object",
         properties: {
           documentId: { type: "string" },
+          element: {
+            type: "string",
+            description:
+              "Id of a single element to render on its own, unoccluded by other elements.",
+          },
+          elements: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Ids of multiple elements to render side-by-side in one unoccluded, labeled grid image.",
+          },
           frame: { type: "string", description: "Id of a frame or slide to show." },
           x: { type: "number" },
           y: { type: "number" },
@@ -1703,11 +1714,21 @@ function translateCanvasIds(
     }
     const next = { ...(operation as Record<string, unknown>) };
     const targetsSelection = targets.has(String(next.op));
-    // A comment edits the elements it is attached to, so the model does not
-    // have to reproduce their ids. Adds and generated content pass through.
+    // A comment edits the elements it is attached to by default when id/ids are
+    // omitted, while still allowing per-element targeting via alias or real id.
     if (targetsSelection) {
-      next.ids = selection;
-      delete next.id;
+      const hasId = typeof next.id === "string" && next.id.length > 0;
+      const hasIds = Array.isArray(next.ids) && next.ids.length > 0;
+      if (hasId) {
+        next.id = translate(next.id);
+      }
+      if (hasIds) {
+        next.ids = (next.ids as unknown[]).map(translate);
+      }
+      if (!hasId && !hasIds && selection.length > 0) {
+        next.ids = selection;
+        delete next.id;
+      }
     }
     for (const key of ["from", "to"]) {
       const value = next[key];
@@ -1763,12 +1784,41 @@ async function renderCanvasPng(
   };
 }
 
+function aliasCanvasSummary(
+  summary: CanvasEditSummary,
+  aliases: Record<string, string> | undefined,
+): CanvasEditSummary {
+  if (!aliases) return summary;
+  const reverse = new Map<string, string>();
+  for (const [alias, id] of Object.entries(aliases)) reverse.set(id, alias);
+  if (reverse.size === 0) return summary;
+  const mapId = (id: string) => reverse.get(id) ?? id;
+  const mapText = (text: string) => {
+    let out = text;
+    for (const [id, alias] of reverse) {
+      if (out.includes(id)) out = out.replaceAll(id, alias);
+    }
+    return out;
+  };
+  return {
+    ...summary,
+    created: summary.created.map(mapId),
+    changed: summary.changed.map(mapId),
+    warnings: summary.warnings.map(mapText),
+    errors: summary.errors.map((entry) => ({
+      ...entry,
+      error: mapText(entry.error),
+    })),
+  };
+}
+
 export async function presentCanvasEdit(
   config: VektorMcpConfig,
   documentId: string,
-  summary: CanvasEditSummary,
+  rawSummary: CanvasEditSummary,
   check = true,
 ): Promise<unknown> {
+  const summary = aliasCanvasSummary(rawSummary, config.idAliases);
   const ok = summary.failed === 0;
   if (!check || summary.changed.length === 0) {
     return { ok, ...summary };
@@ -2168,13 +2218,35 @@ export async function callTool(
     }
     case "view_canvas": {
       const documentId = expectString(args, "documentId");
+      const rawElement = expectString(args, "element", { optional: true });
+      const element =
+        rawElement && config.idAliases?.[rawElement]
+          ? config.idAliases[rawElement]
+          : rawElement;
+      const rawElements = Array.isArray(args.elements)
+        ? args.elements.filter((v): v is string => typeof v === "string" && v.length > 0)
+        : [];
+      const elements =
+        rawElements.length > 0
+          ? rawElements.map((id) => config.idAliases?.[id] ?? id).join(",")
+          : undefined;
+      const rawFrame = expectString(args, "frame", { optional: true });
+      const frame =
+        rawFrame && config.idAliases?.[rawFrame]
+          ? config.idAliases[rawFrame]
+          : rawFrame;
+      const showIds = args.ids === true || rawElements.length > 0;
       const query = {
-        frame: expectString(args, "frame", { optional: true }),
+        element,
+        elements,
+        frame,
         x: expectNumber(args, "x", { optional: true }),
         y: expectNumber(args, "y", { optional: true }),
         w: expectNumber(args, "w", { optional: true }),
         h: expectNumber(args, "h", { optional: true }),
-        ids: args.ids === true ? "true" : undefined,
+        ids: showIds ? "true" : undefined,
+        aliases:
+          showIds && config.idAliases ? JSON.stringify(config.idAliases) : undefined,
       };
       const rendered = await renderCanvasPng(config, documentId, query);
       const upload = (await uploadFile(config, {
@@ -2187,7 +2259,12 @@ export async function callTool(
         mediaType: "image/png",
         data: rendered.bytes.toString("base64"),
         key: upload.key,
-        description: `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
+        description:
+          rawElements.length > 0
+            ? `Rendered elements ${rawElements.join(", ")} side-by-side (labeled with ids).`
+            : rawElement
+              ? `Rendered element ${rawElement} (world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}).`
+              : `Rendered world region x,y,w,h = ${rendered.region} at scale ${rendered.scale}.`,
       } satisfies ToolImage;
     }
     case "get_current_document":

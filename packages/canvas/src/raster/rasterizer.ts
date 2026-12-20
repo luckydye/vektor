@@ -1,4 +1,4 @@
-import { zlibSync } from "fflate";
+import { unzlibSync, zlibSync } from "fflate";
 import type { Font } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
@@ -340,4 +340,262 @@ export function encodePng(raster: Raster): Uint8Array {
     offset += part.length;
   }
   return png;
+}
+
+function paethPredictor(a: number, b: number, c: number): number {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+export function decodePng(bytes: Uint8Array): Raster | null {
+  if (bytes.length < 33) return null;
+  if (
+    bytes[0] !== 137 ||
+    bytes[1] !== 80 ||
+    bytes[2] !== 78 ||
+    bytes[3] !== 71 ||
+    bytes[4] !== 13 ||
+    bytes[5] !== 10 ||
+    bytes[6] !== 26 ||
+    bytes[7] !== 10
+  ) {
+    return null;
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  let palette: Uint8Array | null = null;
+  let trns: Uint8Array | null = null;
+  const idatChunks: Uint8Array[] = [];
+
+  let offset = 8;
+  while (offset + 12 <= bytes.length) {
+    const length = view.getUint32(offset);
+    const type = String.fromCharCode(
+      bytes[offset + 4],
+      bytes[offset + 5],
+      bytes[offset + 6],
+      bytes[offset + 7],
+    );
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    if (dataEnd + 4 > bytes.length) return null;
+    if (type === "IHDR" && length >= 13) {
+      width = view.getUint32(dataStart);
+      height = view.getUint32(dataStart + 4);
+      bitDepth = bytes[dataStart + 8];
+      colorType = bytes[dataStart + 9];
+      interlace = bytes[dataStart + 12];
+    } else if (type === "PLTE") {
+      palette = bytes.subarray(dataStart, dataEnd);
+    } else if (type === "tRNS") {
+      trns = bytes.subarray(dataStart, dataEnd);
+    } else if (type === "IDAT") {
+      idatChunks.push(bytes.subarray(dataStart, dataEnd));
+    } else if (type === "IEND") {
+      break;
+    }
+    offset = dataEnd + 4;
+  }
+
+  if (width <= 0 || height <= 0 || bitDepth !== 8 || interlace !== 0) return null;
+  const bpp =
+    colorType === 0
+      ? 1
+      : colorType === 2
+        ? 3
+        : colorType === 3
+          ? 1
+          : colorType === 4
+            ? 2
+            : colorType === 6
+              ? 4
+              : 0;
+  if (bpp === 0 || idatChunks.length === 0) return null;
+  if (colorType === 3 && !palette) return null;
+
+  const compressed = new Uint8Array(
+    idatChunks.reduce((sum, chunk) => sum + chunk.length, 0),
+  );
+  let pos = 0;
+  for (const chunk of idatChunks) {
+    compressed.set(chunk, pos);
+    pos += chunk.length;
+  }
+  let raw: Uint8Array;
+  try {
+    raw = unzlibSync(compressed);
+  } catch {
+    return null;
+  }
+
+  const stride = width * bpp;
+  if (raw.length < (stride + 1) * height) return null;
+  const prev = new Uint8Array(stride);
+  const curr = new Uint8Array(stride);
+  const data = new Uint8ClampedArray(width * height * 4);
+
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (stride + 1);
+    const filter = raw[rowStart];
+    for (let i = 0; i < stride; i++) {
+      const value = raw[rowStart + 1 + i];
+      const left = i >= bpp ? curr[i - bpp] : 0;
+      const up = prev[i];
+      const upLeft = i >= bpp ? prev[i - bpp] : 0;
+      if (filter === 0) curr[i] = value;
+      else if (filter === 1) curr[i] = (value + left) & 0xff;
+      else if (filter === 2) curr[i] = (value + up) & 0xff;
+      else if (filter === 3) curr[i] = (value + ((left + up) >> 1)) & 0xff;
+      else if (filter === 4) curr[i] = (value + paethPredictor(left, up, upLeft)) & 0xff;
+      else return null;
+    }
+
+    const outRow = y * width * 4;
+    if (colorType === 6) {
+      data.set(curr, outRow);
+    } else if (colorType === 2) {
+      for (let x = 0; x < width; x++) {
+        const s = x * 3;
+        const d = outRow + x * 4;
+        data[d] = curr[s];
+        data[d + 1] = curr[s + 1];
+        data[d + 2] = curr[s + 2];
+        data[d + 3] = 255;
+      }
+    } else if (colorType === 0) {
+      for (let x = 0; x < width; x++) {
+        const v = curr[x];
+        const d = outRow + x * 4;
+        data[d] = v;
+        data[d + 1] = v;
+        data[d + 2] = v;
+        data[d + 3] = 255;
+      }
+    } else if (colorType === 4) {
+      for (let x = 0; x < width; x++) {
+        const v = curr[x * 2];
+        const d = outRow + x * 4;
+        data[d] = v;
+        data[d + 1] = v;
+        data[d + 2] = v;
+        data[d + 3] = curr[x * 2 + 1];
+      }
+    } else if (colorType === 3 && palette) {
+      for (let x = 0; x < width; x++) {
+        const idx = curr[x];
+        const p = idx * 3;
+        const d = outRow + x * 4;
+        data[d] = palette[p] ?? 0;
+        data[d + 1] = palette[p + 1] ?? 0;
+        data[d + 2] = palette[p + 2] ?? 0;
+        data[d + 3] = trns && idx < trns.length ? trns[idx] : 255;
+      }
+    }
+    prev.set(curr);
+  }
+  return { width, height, data };
+}
+
+export function blitRaster(
+  dst: Raster,
+  src: Raster,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rotation = 0,
+): void {
+  if (width <= 0 || height <= 0 || src.width <= 0 || src.height <= 0) return;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const cos = Math.cos(-rotation);
+  const sin = Math.sin(-rotation);
+  const hw = width / 2;
+  const hh = height / 2;
+  const rx = Math.abs(hw * cos) + Math.abs(hh * sin);
+  const ry = Math.abs(hw * sin) + Math.abs(hh * cos);
+  const x0 = Math.max(0, Math.floor(cx - rx));
+  const x1 = Math.min(dst.width - 1, Math.ceil(cx + rx));
+  const y0 = Math.max(0, Math.floor(cy - ry));
+  const y1 = Math.min(dst.height - 1, Math.ceil(cy + ry));
+  if (x1 < x0 || y1 < y0) return;
+
+  const invW = (src.width - 1) / Math.max(1, width - 1);
+  const invH = (src.height - 1) / Math.max(1, height - 1);
+  const sxMax = src.width - 1;
+  const syMax = src.height - 1;
+
+  for (let py = y0; py <= y1; py++) {
+    const dy = py + 0.5 - cy;
+    for (let px = x0; px <= x1; px++) {
+      const dx = px + 0.5 - cx;
+      const lx = rotation === 0 ? dx + hw : dx * cos - dy * sin + hw;
+      const ly = rotation === 0 ? dy + hh : dx * sin + dy * cos + hh;
+      if (lx < 0 || ly < 0 || lx >= width || ly >= height) continue;
+
+      const fx = Math.min(sxMax, Math.max(0, lx * invW));
+      const fy = Math.min(syMax, Math.max(0, ly * invH));
+      const ix0 = Math.floor(fx);
+      const iy0 = Math.floor(fy);
+      const ix1 = Math.min(sxMax, ix0 + 1);
+      const iy1 = Math.min(syMax, iy0 + 1);
+      const tx = fx - ix0;
+      const ty = fy - iy0;
+      const w00 = (1 - tx) * (1 - ty);
+      const w10 = tx * (1 - ty);
+      const w01 = (1 - tx) * ty;
+      const w11 = tx * ty;
+
+      const i00 = (iy0 * src.width + ix0) * 4;
+      const i10 = (iy0 * src.width + ix1) * 4;
+      const i01 = (iy1 * src.width + ix0) * 4;
+      const i11 = (iy1 * src.width + ix1) * 4;
+
+      const sr =
+        src.data[i00] * w00 +
+        src.data[i10] * w10 +
+        src.data[i01] * w01 +
+        src.data[i11] * w11;
+      const sg =
+        src.data[i00 + 1] * w00 +
+        src.data[i10 + 1] * w10 +
+        src.data[i01 + 1] * w01 +
+        src.data[i11 + 1] * w11;
+      const sb =
+        src.data[i00 + 2] * w00 +
+        src.data[i10 + 2] * w10 +
+        src.data[i01 + 2] * w01 +
+        src.data[i11 + 2] * w11;
+      const sa =
+        (src.data[i00 + 3] * w00 +
+          src.data[i10 + 3] * w10 +
+          src.data[i01 + 3] * w01 +
+          src.data[i11 + 3] * w11) /
+        255;
+      if (sa <= 0) continue;
+
+      const di = (py * dst.width + px) * 4;
+      if (sa >= 0.999) {
+        dst.data[di] = sr;
+        dst.data[di + 1] = sg;
+        dst.data[di + 2] = sb;
+        dst.data[di + 3] = 255;
+      } else {
+        const invA = 1 - sa;
+        dst.data[di] = sr * sa + dst.data[di] * invA;
+        dst.data[di + 1] = sg * sa + dst.data[di + 1] * invA;
+        dst.data[di + 2] = sb * sa + dst.data[di + 2] * invA;
+        dst.data[di + 3] = Math.min(255, sa * 255 + dst.data[di + 3] * invA);
+      }
+    }
+  }
 }

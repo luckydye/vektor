@@ -1,3 +1,4 @@
+import "@atrium-ui/elements/lightbox";
 import {
   createEffect,
   createMemo,
@@ -17,7 +18,9 @@ import { highlightStaticCodeBlocks } from "#editor/prism.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
 import { formatTime } from "#utils/dateFormat.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
+import { splitMessageSegments } from "#utils/uiMarkup.ts";
 import { formatFileSize } from "#utils/utils.ts";
+import { ChatUiBlock } from "./ChatUiBlock.tsx";
 import { ContextMenu, type ContextMenuHandle } from "./ContextMenu.tsx";
 import { ContextMenuItem } from "./ContextMenuItem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -392,16 +395,312 @@ function decorateCodeBlocks(root: HTMLElement) {
   }
 }
 
-function MarkdownContent(props: { content: string; class?: string }) {
+function isImageOnlyParagraph(node: Element): boolean {
+  if (node.tagName !== "P") return false;
+  let imageCount = 0;
+  for (const child of Array.from(node.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      if ((child.textContent ?? "").trim().length > 0) return false;
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const el = child as Element;
+      if (el.tagName === "IMG") {
+        imageCount++;
+      } else if (el.tagName === "BR") {
+        continue;
+      } else {
+        return false;
+      }
+    }
+  }
+  return imageCount > 0;
+}
+
+interface LightboxImage {
+  url: string;
+  alt: string;
+}
+
+type ChatLightbox = HTMLElement & {
+  opened: boolean;
+  lastActiveElement: HTMLElement | null;
+  show: () => Promise<void>;
+  hide: () => Promise<void>;
+};
+
+function openLightboxWithoutViewTransition(element: HTMLElement) {
+  (
+    element as HTMLElement & { requireStartViewTransition: () => unknown }
+  ).requireStartViewTransition = () => (update: () => unknown) => {
+    const done = Promise.resolve(update()).then(() => undefined);
+    return { updateCallbackDone: done, ready: done, finished: done };
+  };
+}
+
+const MAX_GALLERY_TILES = 4;
+
+function buildImageGallery(
+  images: HTMLImageElement[],
+  onOpen: (items: LightboxImage[], index: number, trigger: HTMLElement) => void,
+): HTMLDivElement {
+  const items: LightboxImage[] = images.map((img) => ({
+    url: img.getAttribute("src") ?? "",
+    alt: (img.alt ?? "").trim(),
+  }));
+
+  const visibleCount = Math.min(images.length, MAX_GALLERY_TILES);
+  const overflowCount = images.length - visibleCount;
+
+  const grid = document.createElement("div");
+  grid.className = "markdown-image-gallery";
+  grid.dataset.count = String(visibleCount);
+
+  for (let idx = 0; idx < visibleCount; idx++) {
+    const img = images[idx]!;
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "markdown-image-gallery-tile";
+    if (items[idx]!.alt) tile.title = items[idx]!.alt;
+    tile.addEventListener("click", () => onOpen(items, idx, tile));
+
+    img.loading = "lazy";
+    img.decoding = "async";
+    tile.append(img);
+
+    if (idx === visibleCount - 1 && overflowCount > 0) {
+      const more = document.createElement("div");
+      more.className = "markdown-image-gallery-more";
+      more.textContent = `+${overflowCount}`;
+      tile.append(more);
+    }
+
+    grid.append(tile);
+  }
+
+  return grid;
+}
+
+function decorateImageGalleries(
+  container: HTMLElement,
+  onOpen: (items: LightboxImage[], index: number, trigger: HTMLElement) => void,
+): void {
+  const children = Array.from(container.children);
+  let i = 0;
+  while (i < children.length) {
+    const start = children[i];
+    if (!start || !isImageOnlyParagraph(start)) {
+      i++;
+      continue;
+    }
+    const group: Element[] = [start];
+    let j = i + 1;
+    while (j < children.length && isImageOnlyParagraph(children[j]!)) {
+      group.push(children[j]!);
+      j++;
+    }
+    const images: HTMLImageElement[] = [];
+    for (const p of group) {
+      images.push(...Array.from(p.querySelectorAll("img")));
+    }
+    if (images.length >= 2) {
+      const gallery = buildImageGallery(images, onOpen);
+      start.replaceWith(gallery);
+      for (let k = 1; k < group.length; k++) group[k]?.remove();
+    } else if (images.length === 1) {
+      const img = images[0]!;
+      if (!img.closest("a") && !img.closest("button")) {
+        const item: LightboxImage = {
+          url: img.getAttribute("src") ?? "",
+          alt: (img.alt ?? "").trim(),
+        };
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "markdown-image-trigger";
+        button.addEventListener("click", () => onOpen([item], 0, button));
+        img.replaceWith(button);
+        button.append(img);
+      }
+    }
+    i = j;
+  }
+}
+
+function MarkdownSegment(props: {
+  content: string;
+  class?: string;
+  onOpenLightbox: (items: LightboxImage[], index: number, trigger: HTMLElement) => void;
+}) {
   let element: HTMLDivElement | undefined;
   createEffect(() => {
     const html = renderMessageMarkdown(props.content);
     if (!element) return;
     element.innerHTML = html;
     decorateCodeBlocks(element);
+    decorateImageGalleries(element, props.onOpenLightbox);
     void highlightStaticCodeBlocks(element);
   });
   return <div ref={element} class={`markdown-content ${props.class ?? ""}`} />;
+}
+
+function MarkdownContent(props: { content: string; class?: string }) {
+  let lightbox: ChatLightbox | undefined;
+  let contentImg: HTMLImageElement | undefined;
+  let animation: Animation | undefined;
+  let generation = 0;
+
+  const segments = createMemo(() => splitMessageSegments(props.content));
+  const [lightboxItems, setLightboxItems] = createSignal<LightboxImage[]>([]);
+  const [viewedIndex, setViewedIndex] = createSignal(0);
+  const [cursor, setCursor] = createSignal(0);
+  const viewed = createMemo(() => lightboxItems()[viewedIndex()]);
+
+  function preload(index: number) {
+    const item = lightboxItems()[index];
+    if (!item?.url) return Promise.resolve();
+    const image = new Image();
+    image.src = item.url;
+    return image.decode?.().catch(() => {}) ?? Promise.resolve();
+  }
+
+  function openLightbox(items: LightboxImage[], index: number, trigger: HTMLElement) {
+    setLightboxItems(items);
+    setCursor(index);
+    setViewedIndex(index);
+    void preload(index - 1);
+    void preload(index + 1);
+    queueMicrotask(() => {
+      if (lightbox) {
+        lightbox.lastActiveElement = trigger;
+        void lightbox.show();
+      }
+    });
+  }
+
+  async function swap(index: number, offset: number) {
+    const image = contentImg;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!image || reduced) {
+      await preload(index);
+      setViewedIndex(index);
+      return;
+    }
+    const token = ++generation;
+    animation?.cancel();
+    animation = image.animate(
+      [{ opacity: 0, transform: `translateX(${offset * -24}px)` }],
+      { duration: 90, easing: "ease-in", fill: "forwards" },
+    );
+    await Promise.all([animation.finished.catch(() => {}), preload(index)]);
+    if (token !== generation) return;
+    setViewedIndex(index);
+    animation.cancel();
+    animation = image.animate(
+      [
+        { opacity: 0, transform: `translateX(${offset * 24}px)` },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 140, easing: "ease-out" },
+    );
+  }
+
+  function step(offset: number) {
+    const next = cursor() + offset;
+    if (next < 0 || next >= lightboxItems().length) return;
+    setCursor(next);
+    void preload(next + offset);
+    void swap(next, offset);
+  }
+
+  onMount(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!lightbox?.opened) return;
+      const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (offset === 0) return;
+      event.preventDefault();
+      step(offset);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+  });
+
+  return (
+    <>
+      <For each={segments()}>
+        {(segment) =>
+          segment.type === "ui" ? (
+            <ChatUiBlock source={segment.content} onOpenLightbox={openLightbox} />
+          ) : (
+            <MarkdownSegment
+              content={segment.content}
+              class={props.class}
+              onOpenLightbox={openLightbox}
+            />
+          )
+        }
+      </For>
+      <Show when={viewed()}>
+        {(item) => (
+          <a-lightbox
+            ref={(el) => {
+              lightbox = el as ChatLightbox;
+              openLightboxWithoutViewTransition(el);
+            }}
+            class="pointer-events-none fixed h-0 w-0 overflow-hidden opacity-0"
+          >
+            <img slot="trigger" src={item().url} alt="" aria-hidden="true" />
+            <img
+              ref={(el) => {
+                contentImg = el;
+              }}
+              slot="content"
+              src={item().url}
+              loading="lazy"
+              class="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
+              alt={item().alt}
+            />
+            <div slot="content" class="fixed top-4 right-4 flex items-center gap-4xs">
+              <a href={item().url} download={item().alt || "image"} class="button-primary">
+                <Icon name="download" />
+                <span>Download</span>
+              </a>
+              <button
+                type="button"
+                class="button-primary"
+                on:click={() => void lightbox?.hide()}
+                aria-label="Close"
+                title="Close"
+              >
+                <Icon name="cancel" />
+              </button>
+            </div>
+            <div slot="content" class="pointer-events-none fixed inset-0">
+              <Show when={cursor() > 0}>
+                <button
+                  type="button"
+                  class="button-primary pointer-events-auto absolute top-1/2 left-4 -translate-y-1/2"
+                  on:click={() => step(-1)}
+                  aria-label="Previous image"
+                  title="Previous image"
+                >
+                  <Icon name="chevron-left-thin" />
+                </button>
+              </Show>
+              <Show when={cursor() < lightboxItems().length - 1}>
+                <button
+                  type="button"
+                  class="button-primary pointer-events-auto absolute top-1/2 right-4 -translate-y-1/2"
+                  on:click={() => step(1)}
+                  aria-label="Next image"
+                  title="Next image"
+                >
+                  <Icon name="chevron-right-thin" />
+                </button>
+              </Show>
+            </div>
+          </a-lightbox>
+        )}
+      </Show>
+    </>
+  );
 }
 
 export type RoleProposals = {

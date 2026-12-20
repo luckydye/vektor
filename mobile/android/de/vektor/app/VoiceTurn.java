@@ -61,6 +61,19 @@ final class VoiceTurn {
         void bargeIn(String text);
     }
 
+    /** External 16-bit mono PCM microphone source (e.g. Android Auto's CarAudioRecord). */
+    interface AudioInput {
+        int sampleRate();
+
+        int bufferSize();
+
+        void start() throws IOException;
+
+        int read(byte[] buffer, int offset, int length) throws IOException;
+
+        void stop();
+    }
+
     private final Context context;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -92,6 +105,24 @@ final class VoiceTurn {
      * audio never leaves the phone. The caller holds the microphone permission.
      */
     void listen() {
+        listenWith(null);
+    }
+
+    /**
+     * Recognises one utterance from an external 16-bit mono PCM source (such as Android Auto's
+     * CarAudioRecord), piped into the on-device recognizer via {@code EXTRA_AUDIO_SOURCE}.
+     * Falls back to {@link #listen()} on Android 12 or earlier where audio-source injection is
+     * unavailable.
+     */
+    void listenFromInput(AudioInput input) {
+        if (input == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            listen();
+            return;
+        }
+        listenWith(input);
+    }
+
+    private void listenWith(AudioInput input) {
         main.post(() -> {
             if (destroyed || recognizing) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
@@ -103,6 +134,7 @@ final class VoiceTurn {
             // Always cancel first: a session left active (busy) otherwise makes every new
             // startListening fail with ERROR_RECOGNIZER_BUSY.
             recognizer.cancel();
+            releaseExternalInput();
             recognizing = false;
             int request = ++listenRequest;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -110,7 +142,7 @@ final class VoiceTurn {
                 return;
             }
             if (installedLanguage != null) {
-                listenIn(installedLanguage);
+                startRecognition(installedLanguage, input);
                 return;
             }
             // Offline packs exist per language tag, which rarely matches the phone's locale exactly
@@ -123,7 +155,7 @@ final class VoiceTurn {
                             String installed = closestLanguage(support.getInstalledOnDeviceLanguages());
                             if (installed != null) {
                                 installedLanguage = installed;
-                                listenIn(installed);
+                                startRecognition(installed, input);
                                 return;
                             }
                             String available = closestLanguage(support.getSupportedOnDeviceLanguages());
@@ -145,9 +177,21 @@ final class VoiceTurn {
         });
     }
 
+    private void startRecognition(String lang, AudioInput input) {
+        if (input == null) {
+            listenIn(lang);
+        } else {
+            listenFromExternal(lang, input);
+        }
+    }
+
     /** Ends the utterance early; the recognizer still delivers what it heard. */
     void stopListening() {
         main.post(() -> {
+            if (externalInputActive) {
+                externalStopRequested = true;
+                return;
+            }
             if (recognizer != null) recognizer.stopListening();
         });
     }
@@ -157,9 +201,172 @@ final class VoiceTurn {
         main.post(() -> {
             listenRequest++;
             recognizing = false;
+            releaseExternalInput();
             if (recognizer != null) recognizer.cancel();
         });
     }
+
+    /** Pipes an external PCM microphone into the on-device recognizer with automatic endpointing. */
+    private void listenFromExternal(String lang, AudioInput input) {
+        releaseExternalInput();
+        final int generation = ++externalGeneration;
+        final int request = listenRequest;
+        try {
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            externalPipeRead = pipe[0];
+            externalPipeWrite = pipe[1];
+            externalInput = input;
+            externalInputActive = true;
+            externalStopRequested = false;
+            externalPartial = "";
+
+            Intent intent = recognizerIntent(lang);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0]);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, input.sampleRate());
+            listenIn(lang, intent);
+
+            final int sampleRate = Math.max(8000, input.sampleRate());
+            final int bytesPerSecond = sampleRate * 2;
+            final int maxInitialSilenceBytes = bytesPerSecond * 8;
+            final int endSilenceBytes = (int) (bytesPerSecond * 1.4);
+            final int maxTotalBytes = bytesPerSecond * 30;
+            final int tailSilenceBytes = bytesPerSecond / 4;
+            final int bufSize = Math.max(1024, input.bufferSize());
+
+            externalThread = new Thread(() -> {
+                boolean started = false;
+                try (OutputStream sink = new FileOutputStream(pipe[1].getFileDescriptor())) {
+                    input.start();
+                    started = true;
+                    main.post(() -> {
+                        if (!destroyed && generation == externalGeneration && request == listenRequest) {
+                            listener.recognition("recording", null);
+                        }
+                    });
+
+                    byte[] buffer = new byte[bufSize];
+                    boolean heardSpeech = false;
+                    int speechStreak = 0;
+                    int totalBytes = 0;
+                    int quietBytes = 0;
+
+                    while (!destroyed && generation == externalGeneration && !externalStopRequested) {
+                        int count = input.read(buffer, 0, buffer.length);
+                        if (count <= 0) break;
+                        sink.write(buffer, 0, count);
+                        totalBytes += count;
+
+                        double sum = 0;
+                        int samples = count / 2;
+                        for (int i = 0; i < samples; i++) {
+                            int value = (short) ((buffer[i * 2] & 0xff) | (buffer[i * 2 + 1] << 8));
+                            sum += (double) value * value;
+                        }
+                        double rms = Math.sqrt(sum / Math.max(1, samples));
+                        float level = (float) Math.min(1.0, rms / 4000.0);
+                        main.post(() -> {
+                            if (!destroyed && generation == externalGeneration && request == listenRequest) {
+                                listener.level(level);
+                            }
+                        });
+
+                        if (!externalPartial.isEmpty()) {
+                            heardSpeech = true;
+                        }
+                        if (rms > 350.0) {
+                            if (++speechStreak >= 2) heardSpeech = true;
+                            quietBytes = 0;
+                        } else {
+                            speechStreak = 0;
+                            quietBytes += count;
+                        }
+
+                        if (heardSpeech && quietBytes >= endSilenceBytes) break;
+                        if (!heardSpeech && totalBytes >= maxInitialSilenceBytes) break;
+                        if (totalBytes >= maxTotalBytes) break;
+                    }
+
+                    if (!destroyed && generation == externalGeneration) {
+                        byte[] silence = new byte[1024];
+                        for (int written = 0; written < tailSilenceBytes; written += silence.length) {
+                            sink.write(silence, 0, Math.min(silence.length, tailSilenceBytes - written));
+                        }
+                        sink.flush();
+                        main.post(() -> {
+                            if (!destroyed && generation == externalGeneration && request == listenRequest) {
+                                listener.recognition("transcribing", null);
+                            }
+                        });
+                    }
+                } catch (Exception error) {
+                    if (!destroyed && generation == externalGeneration && request == listenRequest) {
+                        String msg = error.getMessage();
+                        main.post(() -> {
+                            if (!destroyed && generation == externalGeneration && request == listenRequest) {
+                                recognizing = false;
+                                releaseExternalInput();
+                                if (recognizer != null) recognizer.cancel();
+                                listener.recognition("error",
+                                        msg != null && !msg.isEmpty() ? msg : "Car microphone error.");
+                            }
+                        });
+                    }
+                } finally {
+                    if (started) {
+                        try {
+                            input.stop();
+                        } catch (Exception ignored) {}
+                    }
+                    closeQuietly(pipe[1]);
+                }
+            }, "vektor-external-mic");
+            externalThread.start();
+        } catch (Exception error) {
+            recognizing = false;
+            releaseExternalInput();
+            listener.recognition("error", "Could not start car microphone: " + error.getMessage());
+        }
+    }
+
+    private void releaseExternalInput() {
+        externalGeneration++;
+        externalInputActive = false;
+        externalStopRequested = false;
+        externalPartial = "";
+        AudioInput active = externalInput;
+        externalInput = null;
+        if (active != null) {
+            try {
+                active.stop();
+            } catch (Exception ignored) {}
+        }
+        closeQuietly(externalPipeWrite);
+        externalPipeWrite = null;
+        closeQuietly(externalPipeRead);
+        externalPipeRead = null;
+        if (externalThread != null) {
+            externalThread.interrupt();
+            externalThread = null;
+        }
+    }
+
+    private static void closeQuietly(ParcelFileDescriptor pfd) {
+        if (pfd == null) return;
+        try {
+            pfd.close();
+        } catch (IOException ignored) {}
+    }
+
+    private volatile boolean externalInputActive;
+    private volatile boolean externalStopRequested;
+    private volatile int externalGeneration;
+    private volatile String externalPartial = "";
+    private AudioInput externalInput;
+    private Thread externalThread;
+    private ParcelFileDescriptor externalPipeRead;
+    private ParcelFileDescriptor externalPipeWrite;
 
     /**
      * Plays `wav` (16-bit PCM, as the server voices replies) after whatever is still playing, so a
@@ -705,9 +912,37 @@ final class VoiceTurn {
         });
     }
 
+    /**
+     * Requests or abandons transient media audio focus without switching into call/SCO mode.
+     * Used on Android Auto so bot replies duck car media and play through car speakers.
+     */
+    void setPlaybackFocus(boolean active) {
+        main.post(() -> {
+            if (destroyed || audioManager == null || active == playbackFocusActive) return;
+            if (active) {
+                if (audioFocusRequest == null) {
+                    audioFocusRequest = new AudioFocusRequest.Builder(
+                                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                            .setAudioAttributes(mediaAttributes())
+                            .build();
+                }
+                audioManager.requestAudioFocus(audioFocusRequest);
+                playbackFocusActive = true;
+            } else {
+                playbackFocusActive = false;
+                if (audioFocusRequest != null && !audioActive) {
+                    audioManager.abandonAudioFocusRequest(audioFocusRequest);
+                }
+            }
+        });
+    }
+
+    private boolean playbackFocusActive;
+
     /** Releases everything; the owner is going away. Runs synchronously on the main thread. */
     void destroy() {
         destroyed = true;
+        releaseExternalInput();
         releaseBargeCapture();
         releaseTrack();
         player.shutdown();
@@ -716,6 +951,12 @@ final class VoiceTurn {
             recognizer = null;
         }
         stopAudio();
+        if (playbackFocusActive && audioManager != null && audioFocusRequest != null) {
+            playbackFocusActive = false;
+            try {
+                audioManager.abandonAudioFocusRequest(audioFocusRequest);
+            } catch (Exception ignored) {}
+        }
     }
 
     /** The tag in `languages` closest to the phone's locale: exact, else the same language. */
@@ -759,13 +1000,13 @@ final class VoiceTurn {
         recognizer.setRecognitionListener(new RecognitionListener() {
             @Override
             public void onReadyForSpeech(Bundle params) {
-                if (bargeCaptureListening) return;
+                if (bargeCaptureListening || externalInputActive) return;
                 if (request == listenRequest) listener.recognition("recording", null);
             }
 
             @Override
             public void onEndOfSpeech() {
-                if (bargeCaptureListening) return;
+                if (bargeCaptureListening || externalInputActive) return;
                 if (request == listenRequest) listener.recognition("transcribing", null);
             }
 
@@ -783,9 +1024,12 @@ final class VoiceTurn {
                     finishBargeResult(text);
                     return;
                 }
+                String fallbackPartial = externalInputActive ? externalPartial : "";
+                if (externalInputActive) releaseExternalInput();
                 ArrayList<String> matches =
                         results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 String text = matches == null || matches.isEmpty() ? "" : matches.get(0).trim();
+                if (text.isEmpty() && !fallbackPartial.isEmpty()) text = fallbackPartial;
                 listener.recognition(text.isEmpty() ? "empty" : "transcript", text);
             }
 
@@ -797,6 +1041,14 @@ final class VoiceTurn {
                     Log.i("vektor-barge", "barge error " + error);
                     finishBargeResult(bargePartial);
                     return;
+                }
+                if (externalInputActive) {
+                    String partial = externalPartial;
+                    releaseExternalInput();
+                    if (!partial.isEmpty()) {
+                        listener.recognition("transcript", partial);
+                        return;
+                    }
                 }
                 if (error == SpeechRecognizer.ERROR_NO_MATCH
                         || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
@@ -834,6 +1086,7 @@ final class VoiceTurn {
                     }
                     return;
                 }
+                if (externalInputActive && !text.isEmpty()) externalPartial = text;
                 if (!text.isEmpty()) listener.recognition("partial", text);
             }
             @Override public void onEvent(int eventType, Bundle params) {}
