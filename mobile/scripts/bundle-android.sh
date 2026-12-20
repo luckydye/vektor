@@ -47,8 +47,10 @@ cargo build --lib --target "$TARGET" "$@"
 
 OUT="target/$TARGET/$PROFILE/bundle"
 WORK="$OUT/work"
+DEPS="target/android-deps"
+python3 scripts/fetch-android-deps.py "$DEPS"
 rm -rf "$OUT"
-mkdir -p "$WORK/res/values" "$WORK/res/values-night" "$WORK/res/xml" "$WORK/apk/lib/$ABI"
+mkdir -p "$WORK/res/values" "$WORK/res/values-night" "$WORK/res/xml" "$WORK/apk/lib/$ABI" "$WORK/gen"
 
 # Native libraries: the app (stripped of its debug info) and the C++ runtime it links.
 "$TOOLCHAIN/bin/llvm-strip" --strip-debug "target/$TARGET/$PROFILE/libvektor_mobile.so" \
@@ -104,6 +106,13 @@ cat > "$WORK/res/xml/interaction_service.xml" <<XML
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true" />
 XML
+# Android Auto: declares that Vektor provides a templated Car App.
+cat > "$WORK/res/xml/automotive_app_desc.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<automotiveApp>
+  <uses name="template" />
+</automotiveApp>
+XML
 cat > "$WORK/AndroidManifest.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -122,22 +131,36 @@ cat > "$WORK/AndroidManifest.xml" <<XML
   <!-- Dictation records from the page's microphone, see VektorActivity. -->
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <!-- Android Auto full-canvas Surface rendering (personal/sideloaded build). -->
+  <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+  <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
   <uses-feature android:glEsVersion="0x00030000" android:required="true" />
-  <!-- Lets the app find the system text-to-speech engine on Android 11+. -->
+  <!-- Lets the app find the system text-to-speech engine and Android Auto host on Android 11+. -->
   <queries>
     <intent>
       <action android:name="android.intent.action.TTS_SERVICE" />
     </intent>
+    <provider
+        android:name="androidx.car.app.connection.provider"
+        android:authorities="androidx.car.app.connection" />
   </queries>
   <!-- Back reaches the WebView as a key event rather than predictive back,
        which would finish the activity. -->
   <application
       android:label="Vektor"
       android:icon="@mipmap/ic_launcher"
+      android:appComponentFactory="androidx.core.app.CoreComponentFactory"
       android:extractNativeLibs="true"
       android:theme="@style/Vektor"
       android:usesCleartextTraffic="$CLEARTEXT"
       android:enableOnBackInvokedCallback="false">
+    <!-- Android Auto Car App descriptor and minimum supported Car API level. -->
+    <meta-data
+        android:name="com.google.android.gms.car.application"
+        android:resource="@xml/automotive_app_desc" />
+    <meta-data
+        android:name="androidx.car.app.minCarApiLevel"
+        android:value="1" />
     <!-- Every configuration change the app can take without being recreated:
          a recreated activity restarts the app process (see mobile/src/android.rs). -->
     <activity
@@ -195,20 +218,63 @@ cat > "$WORK/AndroidManifest.xml" <<XML
         <action android:name="android.speech.RecognitionService" />
       </intent-filter>
     </service>
+    <!-- Android Auto: talk to the configured Vektor bot from the car screen. -->
+    <service
+        android:name="de.vektor.app.VektorCarAppService"
+        android:exported="true"
+        android:label="Vektor"
+        android:icon="@mipmap/ic_launcher">
+      <intent-filter>
+        <action android:name="androidx.car.app.CarAppService" />
+        <category android:name="androidx.car.app.category.NAVIGATION" />
+      </intent-filter>
+    </service>
+    <!-- Components merged from androidx.car.app and androidx.car.app:app-projected. -->
+    <activity
+        android:name="androidx.car.app.CarAppPermissionActivity"
+        android:exported="false"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    <receiver
+        android:name="androidx.car.app.notification.CarAppNotificationBroadcastReceiver"
+        android:exported="false" />
+    <service
+        android:name="androidx.car.app.CarAppMetadataHolderService"
+        android:enabled="false"
+        android:exported="false"
+        android:process="">
+      <meta-data
+          android:name="androidx.car.app.CarAppMetadataHolderService.CAR_HARDWARE_MANAGER"
+          android:value="androidx.car.app.hardware.ProjectedCarHardwareManager" />
+    </service>
   </application>
 </manifest>
 XML
 
 "$BUILD_TOOLS/aapt2" compile --dir "$WORK/res" -o "$WORK/res.zip"
-"$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$WORK/AndroidManifest.xml" \
-  -o "$WORK/unsigned.apk" "$WORK/res.zip"
-# The activity and its WebView → classes.dex.
+LIB_RES_ZIPS=()
+idx=0
+for dir in "$DEPS"/res/*; do
+  [[ -d "$dir" ]] || continue
+  idx=$((idx + 1))
+  "$BUILD_TOOLS/aapt2" compile --dir "$dir" -o "$WORK/lib-res-$idx.zip"
+  LIB_RES_ZIPS+=("$WORK/lib-res-$idx.zip")
+done
+EXTRA_PACKAGES="$(cat "$DEPS/extra-packages.txt")"
+"$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --auto-add-overlay \
+  --extra-packages "$EXTRA_PACKAGES" --java "$WORK/gen" \
+  --manifest "$WORK/AndroidManifest.xml" \
+  -o "$WORK/unsigned.apk" "$WORK/res.zip" "${LIB_RES_ZIPS[@]}"
+# The activity, Android Auto service, and AndroidX Car App dependencies → classes*.dex.
 mkdir -p "$WORK/classes"
-"$JAVA_HOME/bin/javac" --release 11 -classpath "$ANDROID_JAR" -d "$WORK/classes" \
-  $(find android -name '*.java')
+DEP_JARS=("$DEPS"/jars/*.jar)
+DEP_CP="$(IFS=:; echo "${DEP_JARS[*]}")"
+"$JAVA_HOME/bin/javac" --release 11 -classpath "$ANDROID_JAR:$DEP_CP" -d "$WORK/classes" \
+  $(find android "$WORK/gen" -name '*.java')
 "$BUILD_TOOLS/d8" --min-api "$MIN_SDK" --lib "$ANDROID_JAR" --output "$WORK/apk" \
-  $(find "$WORK/classes" -name '*.class')
-(cd "$WORK/apk" && zip -qr ../unsigned.apk lib classes.dex)
+  $(find "$WORK/classes" -name '*.class') "${DEP_JARS[@]}"
+# androidx.car.app reads `car-app-api.level` from the APK root via ClassLoader.getResourceAsStream.
+unzip -qo "$DEPS"/jars/androidx.car.app_app_*.jar car-app-api.level -d "$WORK/apk"
+(cd "$WORK/apk" && zip -qr ../unsigned.apk lib classes*.dex car-app-api.level)
 "$BUILD_TOOLS/zipalign" -f -p 4 "$WORK/unsigned.apk" "$WORK/aligned.apk"
 # Releases are signed with the release key (ANDROID_KEYSTORE & co., see release.yml): Android
 # only updates an app signed with the same key. Local builds use the SDK's debug key (created by

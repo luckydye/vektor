@@ -34,6 +34,9 @@ final class AssistantClient {
         /** One phrase of the reply as a WAV file, to be played in order. */
         void audio(byte[] wav);
 
+        /** Optional: the bot started running a tool (e.g. searching, reading a document). */
+        default void tool(String name) {}
+
         /** The bot ended the conversation; stop listening after this reply. */
         void endSession();
 
@@ -150,6 +153,13 @@ final class AssistantClient {
                         });
                         continue;
                     }
+                    String toolName = toolCallName(chunk);
+                    if (toolName != null) {
+                        main.post(() -> {
+                            if (!cancelled) callback.tool(toolName);
+                        });
+                        continue;
+                    }
                     String delta = messageChunk(chunk);
                     if (delta == null) continue;
                     reply.append(delta);
@@ -212,6 +222,15 @@ final class AssistantClient {
         JSONObject content = messageContent(chunk);
         if (content == null || !"text".equals(content.optString("type"))) return null;
         return content.optString("text");
+    }
+
+    private static String toolCallName(JSONObject chunk) {
+        if (!"session/update".equals(chunk.optString("method"))) return null;
+        JSONObject params = chunk.optJSONObject("params");
+        JSONObject update = params == null ? null : params.optJSONObject("update");
+        if (update == null || !"tool_call".equals(update.optString("sessionUpdate"))) return null;
+        String title = update.optString("title", "").trim();
+        return title.isEmpty() ? null : title;
     }
 
     private static JSONObject messageContent(JSONObject chunk) {
