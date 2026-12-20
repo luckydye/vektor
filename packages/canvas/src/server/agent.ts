@@ -4,9 +4,9 @@ import {
   describeCanvas as describeSync,
 } from "#canvas-lib/agent/format.ts";
 import {
+  type StoredSnapshot,
   sceneShapes,
   sceneStrokes,
-  type StoredSnapshot,
 } from "#canvas-lib/agent/model.ts";
 import { CANVAS_OPERATION_SCHEMA } from "#canvas-lib/agent/schema.ts";
 import { decodePng, encodePng, type Raster } from "#canvas-lib/raster/rasterizer.ts";

@@ -63,30 +63,26 @@ export function canvasRoom(spaceId: string, documentId: string): CanvasRoom {
 
 function attachFlushListener(platform: Platform, room: CanvasRoom): void {
   if (room.unsubscribeFlush) return;
-  room.unsubscribeFlush = onCanvasFlushed(
-    room.spaceId,
-    room.documentId,
-    (flushed) => {
-      broadcast(
+  room.unsubscribeFlush = onCanvasFlushed(room.spaceId, room.documentId, (flushed) => {
+    broadcast(
+      room,
+      frame(
         room,
-        frame(
-          room,
-          WsMsgType.CanvasFlushed,
-          jsonPayload({
-            seq: flushed.seq,
-            bounds: flushed.bounds,
-          } satisfies CanvasFlushedPayload),
-        ),
-      );
-      void checkpointIfDue(platform, room).catch((error) => {
-        appLogger.warn("Failed to create a canvas checkpoint", {
-          error,
-          spaceId: room.spaceId,
-          documentId: room.documentId,
-        });
+        WsMsgType.CanvasFlushed,
+        jsonPayload({
+          seq: flushed.seq,
+          bounds: flushed.bounds,
+        } satisfies CanvasFlushedPayload),
+      ),
+    );
+    void checkpointIfDue(platform, room).catch((error) => {
+      appLogger.warn("Failed to create a canvas checkpoint", {
+        error,
+        spaceId: room.spaceId,
+        documentId: room.documentId,
       });
-    },
-  );
+    });
+  });
 }
 
 export async function roomWorkingSet(

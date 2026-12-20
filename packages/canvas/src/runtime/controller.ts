@@ -10,6 +10,7 @@ import { PEN_COLORS } from "#canvas-lib/extensions/drawTool.ts";
 import {
   activeShapeId,
   type CanvasShapeLibraryItem,
+  SHAPE_LIBRARY,
   setActiveShapeId,
 } from "#canvas-lib/extensions/geo.ts";
 import { type CanvasUploader, paintedImageUrl } from "#canvas-lib/extensions/media.ts";

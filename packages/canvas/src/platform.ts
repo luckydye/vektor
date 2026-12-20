@@ -413,6 +413,7 @@ const DEFAULT_PLATFORM: CanvasHostPlatform = {
           frame: { x: at.x, y: at.y, width: 280, height: 88, rotation: 0 },
           style: { color: "transparent" },
           data: { text: trimmed },
+          updatedAt: Date.now(),
         },
       ];
     },
@@ -429,7 +430,9 @@ const DEFAULT_PLATFORM: CanvasHostPlatform = {
     hasActiveTextSelection: () => {
       if (typeof window === "undefined") return false;
       const selection = window.getSelection();
-      return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
+      return Boolean(
+        selection && !selection.isCollapsed && selection.toString().length > 0,
+      );
     },
     isTextEditingEvent: (event) => {
       const target = event.target as HTMLElement | null;
@@ -468,8 +471,7 @@ const DEFAULT_PLATFORM: CanvasHostPlatform = {
     toolbarTag: "",
   },
   markdown: {
-    renderMessageMarkdown: (content) =>
-      String(marked.parse(content, { async: false })),
+    renderMessageMarkdown: (content) => String(marked.parse(content, { async: false })),
     tiptapJsonToMarkdown: () => "",
   },
   figma: {
@@ -493,7 +495,11 @@ const DEFAULT_PLATFORM: CanvasHostPlatform = {
     fetchDocument: async (_spaceId, documentId) => ({ id: documentId }),
     loadSpaces: async () => [],
     loadDocumentView: async () => undefined,
-    currentEditorPresenceState: () => ({ kind: "editor", focused: false, selection: null }),
+    currentEditorPresenceState: () => ({
+      kind: "editor",
+      focused: false,
+      selection: null,
+    }),
     isCollaborationJoinAbandoned: () => false,
   },
 };

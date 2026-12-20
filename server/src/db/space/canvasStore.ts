@@ -52,7 +52,8 @@ function spaceCanvasStorage(s: SpaceStore): CanvasStorage {
     baseKey: (documentId) => canvasBaseKey(s, documentId),
     commitBaseKey: (documentId, from, to) =>
       invoke<boolean>(s, "canvas.commitBaseKey", { documentId, from, to }),
-    warn: (message, details) => appLogger.warn(message, { spaceId: s.spaceId, ...details }),
+    warn: (message, details) =>
+      appLogger.warn(message, { spaceId: s.spaceId, ...details }),
   };
 }
 

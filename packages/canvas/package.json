@@ -12,6 +12,10 @@
     "#canvas-lib/*": "./src/*",
     "#canvas-assets/*": "./assets/*"
   },
+  "scripts": {
+    "example": "../../server/node_modules/.bin/vite --config example/vite.config.ts",
+    "example:build": "../../server/node_modules/.bin/vite build --config example/vite.config.ts"
+  },
   "dependencies": {
     "@tiptap/core": "3.9.1",
     "fflate": "^0.8.2",

@@ -1,8 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import {
-  type CanvasHostPlatform,
-  configureCanvasPlatform,
-} from "@vektorapp/canvas";
+import { type CanvasHostPlatform, configureCanvasPlatform } from "@vektorapp/canvas";
 import type * as Y from "yjs";
 import { api } from "#api/client.ts";
 import {

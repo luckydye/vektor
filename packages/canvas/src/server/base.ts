@@ -29,10 +29,10 @@ export interface CanvasStorage {
   stat(key: string): Promise<{ size: number } | null>;
   readStream(
     key: string,
-    range?: { start?: number; end?: number },
+    range?: { start: number; end: number },
   ): Promise<ReadableStream<Uint8Array> | null>;
-  put(key: string, data: Uint8Array): Promise<void>;
-  putStream(key: string, stream: ReadableStream<Uint8Array>): Promise<void>;
+  put(key: string, data: Uint8Array): Promise<unknown>;
+  putStream(key: string, stream: ReadableStream<Uint8Array>): Promise<unknown>;
   list(options: {
     prefix: string;
     cursor?: string;
@@ -242,12 +242,12 @@ function toStream(chunks: AsyncIterable<Uint8Array>): ReadableStream<Uint8Array>
   });
 }
 
-export function putBlobStream(
+export async function putBlobStream(
   storage: CanvasStorage,
   key: string,
   chunks: AsyncIterable<Uint8Array>,
 ): Promise<void> {
-  return storage.putStream(key, toStream(chunks));
+  await storage.putStream(key, toStream(chunks));
 }
 
 export async function writeCanvasBase(
