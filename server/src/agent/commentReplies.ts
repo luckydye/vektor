@@ -340,10 +340,25 @@ export async function replyToCanvasComment(options: {
     id: options.documentId,
   });
   if (!current || current.archived) return;
-  const text = round.events
+  let lastToolIndex = -1;
+  for (let i = round.events.length - 1; i >= 0; i--) {
+    const type = round.events[i]?.type;
+    if (type === "tool_call" || type === "tool_result") {
+      lastToolIndex = i;
+      break;
+    }
+  }
+  const finalText = round.events
+    .slice(lastToolIndex + 1)
     .flatMap((event) => (event.type === "text" ? [event.text] : []))
     .join("")
     .trim();
+  const text =
+    finalText ||
+    round.events
+      .flatMap((event) => (event.type === "text" ? [event.text] : []))
+      .join("")
+      .trim();
   const comment = await createComment(
     store,
     ResourceType.DOCUMENT,

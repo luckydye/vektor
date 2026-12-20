@@ -1,0 +1,92 @@
+---
+title: Create, measure and iterate on 3D models on a canvas
+keywords: 3d, model, mesh, glb, gltf, obj, cad, geometry, sculpture, prototype, measure, inspect, canvas
+---
+
+Build 3D models programmatically in the `code` sandbox, upload them, place or
+update them on a canvas, and verify geometry and visuals with `inspect_model`.
+
+## Workflow
+
+1. **Generate the model in `code`** (use meters for `.glb`, Y-up, right-handed).
+   Keep the parametric dimensions as variables at the top of your script so you
+   can iterate cleanly. Write the binary file with `writeBytes("model.glb", bytes)`
+   (or `writeFile("model.obj", text)` for simple untextured geometry).
+2. **Upload it:**
+     vektor upload model.glb -t model/gltf-binary -d <canvas-doc-id>
+   (or `-t model/obj` for `.obj`). Note the returned `url`.
+3. **Place or update on the canvas** with `edit_canvas`:
+   - First time:
+     {"op":"add","type":"model","id":"m1","x":120,"y":120,"w":420,"h":360,"src":"<url>","filename":"model.glb"}
+   - Subsequent iterations (replaces the mesh in place without moving the box):
+     {"op":"patch","id":"m1","src":"<new-url>"}
+   - Optional camera angle: `"yaw"` and `"pitch"` (radians).
+4. **Inspect and measure** with `inspect_model`:
+   - Multi-angle 2×2 sheet (isometric, front, right, top) + exact bounds/volume/area:
+     {"documentId":"<canvas-doc-id>","elementId":"m1"}
+   - Single orthographic view: `view: "front" | "right" | "top" | "left" | "back" | "bottom"`.
+   - Cross-section at a plane: `slice: {"axis":"y","at":0.5}`.
+   - Wall thickness / clearance along a ray: `ray: {"origin":[0,0.5,-2],"direction":[0,0,1]}`.
+   - Distance between two 3D points: `measure: {"from":[0,0,0],"to":[1,0,0]}`.
+5. **Iterate:** adjust parameters in your generator script, re-run `code`,
+   re-upload, `patch` `src` on the same element id, and re-check with `inspect_model`.
+
+## Minimal multi-part colored GLB encoder (for `code`)
+
+Build each part as `{ positions: number[], indices: number[], color: [r,g,b,a] }`
+(0–1 linear RGBA, counter-clockwise outward triangles; normals are computed on load
+if omitted, or include `normals` for sharp/smooth shading):
+
+    function encodeGlb(parts) {
+      const binChunks = [];
+      let byteOffset = 0;
+      const pushBuf = (arr) => {
+        const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+        const start = byteOffset;
+        binChunks.push(bytes);
+        byteOffset += bytes.byteLength;
+        const pad = (4 - (byteOffset % 4)) % 4;
+        if (pad) { binChunks.push(new Uint8Array(pad)); byteOffset += pad; }
+        return { byteOffset: start, byteLength: bytes.byteLength };
+      };
+      const bufferViews = [], accessors = [], materials = [], primitives = [];
+      for (const p of parts) {
+        const pos = new Float32Array(p.positions);
+        const idx = new Uint32Array(p.indices);
+        const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < pos.length; i += 3) {
+          for (let k = 0; k < 3; k++) {
+            if (pos[i + k] < min[k]) min[k] = pos[i + k];
+            if (pos[i + k] > max[k]) max[k] = pos[i + k];
+          }
+        }
+        const posView = bufferViews.push({ buffer: 0, ...pushBuf(pos), target: 34962 }) - 1;
+        const idxView = bufferViews.push({ buffer: 0, ...pushBuf(idx), target: 34963 }) - 1;
+        const posAcc = accessors.push({ bufferView: posView, componentType: 5126, count: pos.length / 3, type: "VEC3", min, max }) - 1;
+        const idxAcc = accessors.push({ bufferView: idxView, componentType: 5125, count: idx.length, type: "SCALAR" }) - 1;
+        const mat = materials.push({ pbrMetallicRoughness: { baseColorFactor: p.color ?? [0.7, 0.72, 0.76, 1] } }) - 1;
+        primitives.push({ attributes: { POSITION: posAcc }, indices: idxAcc, material: mat });
+      }
+      const jsonStr = JSON.stringify({
+        asset: { version: "2.0" },
+        scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+        meshes: [{ primitives }], materials, accessors, bufferViews,
+        buffers: [{ byteLength: byteOffset }],
+      });
+      const jsonRaw = new TextEncoder().encode(jsonStr);
+      const jsonPad = (4 - (jsonRaw.length % 4)) % 4;
+      const jsonLen = jsonRaw.length + jsonPad;
+      const total = 12 + 8 + jsonLen + 8 + byteOffset;
+      const out = new Uint8Array(total);
+      const dv = new DataView(out.buffer);
+      dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+      dv.setUint32(12, jsonLen, true); dv.setUint32(16, 0x4e4f534a, true);
+      out.set(jsonRaw, 20); out.fill(0x20, 20 + jsonRaw.length, 20 + jsonLen);
+      let off = 20 + jsonLen;
+      dv.setUint32(off, byteOffset, true); dv.setUint32(off + 4, 0x004e4942, true);
+      off += 8;
+      for (const c of binChunks) { out.set(c, off); off += c.byteLength; }
+      return out;
+    }
+
+Always verify dimensions and silhouette with `inspect_model` before finishing.

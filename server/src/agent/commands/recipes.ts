@@ -7,6 +7,7 @@ import editTextRaw from "./recipes/edit-text.txt" with { type: "text" };
 import extensionRaw from "./recipes/extension.txt" with { type: "text" };
 import findDocsRaw from "./recipes/find-docs.txt" with { type: "text" };
 import headerImageRaw from "./recipes/header-image.txt" with { type: "text" };
+import model3dRaw from "./recipes/model3d.txt" with { type: "text" };
 import uploadRaw from "./recipes/upload.txt" with { type: "text" };
 import workflowRaw from "./recipes/workflow.txt" with { type: "text" };
 
@@ -38,6 +39,7 @@ const RECIPES: Record<string, Recipe> = {
   database: parseRecipe(databaseRaw),
   "find-docs": parseRecipe(findDocsRaw),
   "header-image": parseRecipe(headerImageRaw),
+  model3d: parseRecipe(model3dRaw),
   workflow: parseRecipe(workflowRaw),
   upload: parseRecipe(uploadRaw),
   extension: parseRecipe(extensionRaw),

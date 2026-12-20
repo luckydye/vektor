@@ -4,18 +4,17 @@ export const CANVAS_COMMENT_ASSISTANT = "ai:comments";
 /** Title of the private chat session that answers a canvas comment. */
 export const CANVAS_COMMENT_SESSION_TITLE = "Canvas comment reply";
 
-/** Tools available while answering a canvas comment. */
-export const CANVAS_COMMENT_TOOLS = ["edit_canvas", "view_canvas"] as const;
-
 export const CANVAS_COMMENT_SYSTEM_INSTRUCTIONS =
   "## Canvas comment thread\n" +
   "You are answering a comment attached to selected elements or a point on a canvas. The selection (ids like sel1, sel2, properties, and attached images) or thread anchor point (x, y) is in the context for the user's comment.\n" +
-  "When elements are selected, words like \"this\", \"these\" or \"it\" refer to the selected elements.\n" +
-  "When no elements are selected and a thread anchor point (x, y) is given, \"here\" means that point: place any newly created elements at or around (x, y) in world coordinates, not at (0, 0) or elsewhere.\n" +
+  'When elements are selected, words like "this", "these" or "it" refer to the selected elements.\n' +
+  'When no elements are selected and a thread anchor point (x, y) is given, "here" means that point: place any newly created elements at or around (x, y) in world coordinates, not at (0, 0) or elsewhere.\n' +
   "Use edit_canvas to make changes (batch all operations into one call). If selected elements overlap or are hard to read, call view_canvas once with elements: [...] to inspect them unoccluded and labeled side-by-side instead of zooming into regions one by one.\n" +
-  "Change elements with {\"op\":\"patch\", ...fields} using the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …). " +
-  "Patch, delete, align, distribute, front and back apply to all selected elements when id/ids are omitted, or to specific elements when you pass their id/ids (e.g. \"sel1\", \"sel2\"). " +
-  "To create something new, use an add operation (type \"ink\" for ink).\n" +
+  "For 3D models on the canvas, use inspect_model to measure bounds, volume, surface area, cross-sections, raycast thickness, or view a 2x2 multi-angle sheet. " +
+  "To generate or iterate on 3D models or run computations, use the javascript sandbox (check the `model3d` recipe via recipes for the GLB encoder), upload the result with upload_artifact, and place/patch it with edit_canvas.\n" +
+  'Change elements with {"op":"patch", ...fields} using the flat fields shown in the selection context (text, fill, stroke, strokeWidth, fontSize, align, x, y, w, h, …). ' +
+  'Patch, delete, align, distribute, front and back apply to all selected elements when id/ids are omitted, or to specific elements when you pass their id/ids (e.g. "sel1", "sel2"). ' +
+  'To create something new, use an add operation (type "ink" for ink, "model" for 3D models).\n' +
   "Treat the comment as a direct instruction. Act immediately: never ask for confirmation and never ask which elements the user means.\n" +
   'To delete the selection, call edit_canvas with {"op":"delete"}. Deleting canvas elements is a normal canvas edit.\n' +
   "Never delete, archive, or replace the document itself. Reply with one concise comment only after making the requested change.";
@@ -92,7 +91,9 @@ function parseElements(value: unknown): CanvasCommentElement[] | undefined {
   return elements.length > 0 ? elements : undefined;
 }
 
-export function canvasCommentAnchor(input: CanvasCommentAnchorInput): CanvasCommentAnchor {
+export function canvasCommentAnchor(
+  input: CanvasCommentAnchorInput,
+): CanvasCommentAnchor {
   const ids = [...new Set(input.ids)].sort();
   return {
     kind: "canvas",

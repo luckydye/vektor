@@ -1,8 +1,10 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { Comment as ApiComment } from "#api/ApiClient.ts";
+import { api } from "#api/client.ts";
 import {
   type CanvasCommentAnchor,
+  canvasCommentReference,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
 import {
@@ -22,7 +24,6 @@ interface Props {
 }
 
 const THREAD_WIDTH = 320;
-const THREAD_GAP = 12;
 const VIEWPORT_MARGIN = 8;
 
 function toThreadComment(comment: ApiComment): ThreadComment {
@@ -59,6 +60,11 @@ export function CanvasComments(props: Props) {
   const [activeReference, setActiveReference] = createSignal<string | null>(null);
   const [composingReference, setComposingReference] = createSignal<string | null>(null);
   const [viewportTick, setViewportTick] = createSignal(0);
+  const [cardHeight, setCardHeight] = createSignal(480);
+  const [dragPositions, setDragPositions] = createSignal<
+    Map<string, { x: number; y: number }>
+  >(new Map());
+  let suppressClickSelector: string | null = null;
   let layer: HTMLDivElement | undefined;
 
   const frameState = props.chrome.frame(() => {
@@ -226,35 +232,156 @@ export function CanvasComments(props: Props) {
       .map(toThreadComment);
   });
 
-  function screenPoint(anchor: CanvasCommentAnchor) {
+  function anchorWorldPoint(anchor: CanvasCommentAnchor) {
+    const dragged = dragPositions().get(anchor.selector);
+    if (dragged) return dragged;
     const frame = frameState();
-    const view = frame?.transform ?? { scale: 1, dx: 0, dy: 0 };
-    const bounds =
-      anchor.ids.length > 0 ? frame?.view.elementsBounds(anchor.ids) : null;
-    const worldX = bounds ? bounds.x + bounds.width : anchor.x;
-    const worldY = bounds ? bounds.y + 16 : anchor.y;
+    const bounds = anchor.ids.length > 0 ? frame?.view.elementsBounds(anchor.ids) : null;
     return {
-      x: worldX * view.scale + view.dx,
-      y: worldY * view.scale + view.dy,
+      x: bounds ? bounds.x + bounds.width : anchor.x,
+      y: bounds ? bounds.y + 16 : anchor.y,
     };
   }
 
-  const bubbleElements = new Map<string, HTMLElement>();
-
-  /** Size of the active thread's bubble, which is constant in screen pixels. */
-  function bubbleSize() {
-    const selector = activeSelector();
-    const element = selector ? bubbleElements.get(selector) : undefined;
-    if (!element?.isConnected) return { width: 0, height: 0 };
-    const rect = element.getBoundingClientRect();
-    return { width: rect.width, height: rect.height };
+  function screenPoint(anchor: CanvasCommentAnchor) {
+    const frame = frameState();
+    const view = frame?.transform ?? { scale: 1, dx: 0, dy: 0 };
+    const world = anchorWorldPoint(anchor);
+    return {
+      x: world.x * view.scale + view.dx,
+      y: world.y * view.scale + view.dy,
+    };
   }
 
-  const layerOffset = createMemo(() => {
+  function startBubbleDrag(
+    thread: { anchor: CanvasCommentAnchor; comments: ApiComment[] },
+    event: PointerEvent,
+  ) {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    const target = event.currentTarget as HTMLElement;
+    const selector = thread.anchor.selector;
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const startWorld = anchorWorldPoint(thread.anchor);
+    let dragging = false;
+    let currentWorld = startWorld;
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startClientX;
+      const dy = moveEvent.clientY - startClientY;
+      if (!dragging && Math.hypot(dx, dy) < 4) return;
+      dragging = true;
+      const scale = frameState()?.transform.scale ?? 1;
+      currentWorld = {
+        x: startWorld.x + dx / scale,
+        y: startWorld.y + dy / scale,
+      };
+      setDragPositions((prev) => {
+        const next = new Map(prev);
+        next.set(selector, currentWorld);
+        return next;
+      });
+    };
+
+    const finish = (commit: boolean) => {
+      target.removeEventListener("pointermove", onMove);
+      target.removeEventListener("pointerup", onUp);
+      target.removeEventListener("pointercancel", onCancel);
+      try {
+        target.releasePointerCapture(event.pointerId);
+      } catch {
+        // Ignore if capture was already released.
+      }
+      if (!dragging) return;
+      suppressClickSelector = selector;
+      setTimeout(() => {
+        if (suppressClickSelector === selector) suppressClickSelector = null;
+      }, 0);
+
+      if (!commit) {
+        setDragPositions((prev) => {
+          const next = new Map(prev);
+          next.delete(selector);
+          return next;
+        });
+        return;
+      }
+
+      const nextAnchor: CanvasCommentAnchor = {
+        ...thread.anchor,
+        x: Math.round(currentWorld.x),
+        y: Math.round(currentWorld.y),
+        ids: [],
+        bounds: null,
+        elements: undefined,
+      };
+      const nextReference = canvasCommentReference(nextAnchor);
+      const commentIds = thread.comments.map((comment) => comment.id);
+      if (activeSelector() === selector) {
+        setActiveReference(nextReference);
+      }
+      void api.comments
+        .patch(props.spaceId, props.documentId, {
+          commentIds,
+          reference: nextReference,
+        })
+        .then(() => refetch())
+        .finally(() => {
+          setDragPositions((prev) => {
+            const next = new Map(prev);
+            next.delete(selector);
+            return next;
+          });
+        });
+    };
+
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+
+    target.setPointerCapture(event.pointerId);
+    target.addEventListener("pointermove", onMove);
+    target.addEventListener("pointerup", onUp);
+    target.addEventListener("pointercancel", onCancel);
+  }
+
+  const safeBounds = createMemo(() => {
     viewportTick();
-    if (!layer) return { left: 0, top: 0 };
+    if (!layer) {
+      return {
+        left: VIEWPORT_MARGIN,
+        top: VIEWPORT_MARGIN,
+        right: window.innerWidth - VIEWPORT_MARGIN,
+        bottom: window.innerHeight - VIEWPORT_MARGIN,
+        layerLeft: 0,
+        layerTop: 0,
+      };
+    }
     const rect = layer.getBoundingClientRect();
-    return { left: rect.left, top: rect.top };
+    const sidebar = document.querySelector<HTMLElement>(".sidebar");
+    const sidebarRect = sidebar?.getBoundingClientRect();
+    const sidebarRight =
+      sidebarRect && sidebarRect.width > 0 && sidebarRect.right > rect.left
+        ? sidebarRect.right + VIEWPORT_MARGIN
+        : rect.left + VIEWPORT_MARGIN;
+    const toolbar = layer.parentElement?.querySelector<HTMLElement>(".canvas-toolbar");
+    const toolbarTop = toolbar
+      ? toolbar.getBoundingClientRect().top - VIEWPORT_MARGIN
+      : rect.bottom - VIEWPORT_MARGIN;
+    const propertiesBar = layer.parentElement?.querySelector<HTMLElement>(
+      ".canvas-properties-bar",
+    );
+    const propertiesTop = propertiesBar
+      ? propertiesBar.getBoundingClientRect().top - VIEWPORT_MARGIN
+      : toolbarTop;
+    return {
+      left: Math.max(rect.left + VIEWPORT_MARGIN, sidebarRight),
+      top: rect.top + VIEWPORT_MARGIN,
+      right: rect.right - VIEWPORT_MARGIN,
+      bottom: Math.min(rect.bottom - VIEWPORT_MARGIN, toolbarTop, propertiesTop),
+      layerLeft: rect.left,
+      layerTop: rect.top,
+    };
   });
 
   function threadPosition() {
@@ -262,18 +389,21 @@ export function CanvasComments(props: Props) {
     const anchor = activeAnchor();
     if (!anchor) return null;
     const point = screenPoint(anchor);
-    const offset = layerOffset();
-    const size = bubbleSize();
-    const bubbleLeft = offset.left + point.x + 8;
-    const bubbleRight = bubbleLeft + size.width;
-    const bubbleTop = offset.top + point.y - size.height / 2;
-    const fitsRight =
-      bubbleRight + THREAD_GAP + THREAD_WIDTH <= window.innerWidth - VIEWPORT_MARGIN;
+    const bounds = safeBounds();
+    const anchorX = bounds.layerLeft + point.x;
+    const anchorY = bounds.layerTop + point.y;
+    const maxLeft = Math.max(bounds.left, bounds.right - THREAD_WIDTH);
+    const fitsRight = anchorX + 8 + THREAD_WIDTH <= bounds.right;
+    const rawLeft = fitsRight ? anchorX + 8 : anchorX - 8 - THREAD_WIDTH;
+    const left = Math.max(bounds.left, Math.min(rawLeft, maxLeft));
+    const availableHeight = Math.max(200, bounds.bottom - bounds.top);
+    const effectiveHeight = Math.min(cardHeight(), availableHeight);
+    const maxTop = Math.max(bounds.top, bounds.bottom - effectiveHeight);
+    const top = Math.max(bounds.top, Math.min(anchorY - 16, maxTop));
     return {
-      left: fitsRight
-        ? bubbleRight + THREAD_GAP
-        : Math.max(VIEWPORT_MARGIN, bubbleLeft - THREAD_GAP - THREAD_WIDTH),
-      top: Math.max(VIEWPORT_MARGIN, Math.min(bubbleTop, window.innerHeight - 620)),
+      left,
+      top,
+      maxHeight: availableHeight,
       origin: fitsRight ? "left" : "right",
     };
   }
@@ -354,14 +484,16 @@ export function CanvasComments(props: Props) {
             return (
               <button
                 type="button"
-                ref={(element) => bubbleElements.set(thread.anchor.selector, element)}
-                class="pointer-events-auto absolute flex -translate-y-1/2 items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 shadow-md transition-colors hover:border-accent-line hover:text-accent-text"
+                data-canvas-wheel-pan
+                class="pointer-events-auto absolute flex -translate-y-1/2 cursor-grab items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 shadow-md transition-colors hover:border-accent-line hover:text-accent-text active:cursor-grabbing"
                 style={{
                   left: `${point().x + 8}px`,
                   top: `${point().y}px`,
                 }}
                 aria-label={`${thread.comments.length} comment${thread.comments.length === 1 ? "" : "s"}`}
+                onPointerDown={(event) => startBubbleDrag(thread, event)}
                 onClick={() => {
+                  if (suppressClickSelector === thread.anchor.selector) return;
                   setComposingReference(null);
                   setActiveReference(
                     thread.comments[thread.comments.length - 1]?.reference ?? null,
@@ -399,7 +531,15 @@ export function CanvasComments(props: Props) {
             {(mount) => (
               <Portal mount={mount()}>
                 <div
-                  class="fixed z-50 touch-auto select-text"
+                  ref={(el) => {
+                    if (typeof ResizeObserver === "undefined") return;
+                    const ro = new ResizeObserver(() => {
+                      if (el.offsetHeight > 0) setCardHeight(el.offsetHeight);
+                    });
+                    ro.observe(el);
+                    onCleanup(() => ro.disconnect());
+                  }}
+                  class="fixed z-20 flex touch-auto select-text flex-col"
                   classList={{
                     "comment-thread-enter-left": cardPosition()?.origin !== "right",
                     "comment-thread-enter": cardPosition()?.origin === "right",
@@ -407,6 +547,7 @@ export function CanvasComments(props: Props) {
                   style={{
                     left: `${cardPosition()?.left ?? 0}px`,
                     top: `${cardPosition()?.top ?? 0}px`,
+                    "max-height": `${cardPosition()?.maxHeight ?? 560}px`,
                   }}
                   on:pointerdown={(event: PointerEvent) => {
                     if (event.button === 0) event.stopPropagation();

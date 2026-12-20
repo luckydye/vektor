@@ -418,11 +418,11 @@ export function createViewportControls({
     setCamera(result);
   }
 
-  function handleViewportWheel(e: WheelEvent) {
-    if (onWheel?.(e)) {
-      e.preventDefault();
-      return;
-    }
+  const WHEEL_GESTURE_GAP_MS = 180;
+  let wheelGestureMode: "canvas" | "overlay" | null = null;
+  let lastWheelAt = 0;
+
+  function classifyWheelTarget(e: WheelEvent): "canvas" | "overlay" {
     if (
       e
         .composedPath()
@@ -431,18 +431,38 @@ export function createViewportControls({
             node instanceof Element && node.hasAttribute("data-canvas-wheel-scroll"),
         )
     ) {
-      return;
+      return "overlay";
     }
+    const allowOverlayPan = e
+      .composedPath()
+      .some(
+        (node) => node instanceof Element && node.hasAttribute("data-canvas-wheel-pan"),
+      );
     if (
       wheelTarget !== target &&
+      !allowOverlayPan &&
       !e.ctrlKey &&
       !e.metaKey &&
       target instanceof HTMLElement &&
       e.target instanceof Node &&
       !target.contains(e.target)
     ) {
+      return "overlay";
+    }
+    return "canvas";
+  }
+
+  function handleViewportWheel(e: WheelEvent) {
+    if (onWheel?.(e)) {
+      e.preventDefault();
       return;
     }
+    const now = performance.now();
+    if (now - lastWheelAt > WHEEL_GESTURE_GAP_MS || wheelGestureMode === null) {
+      wheelGestureMode = classifyWheelTarget(e);
+    }
+    lastWheelAt = now;
+    if (wheelGestureMode === "overlay") return;
     e.preventDefault();
     if (nativeGesture) return;
     const pointer = targetPoint(target, e.clientX, e.clientY);

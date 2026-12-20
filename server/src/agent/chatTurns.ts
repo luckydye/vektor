@@ -14,13 +14,11 @@ import type { ChatImage, ChatMessage } from "#api/provider/types.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
-  CANVAS_COMMENT_TOOLS,
 } from "#canvas/comments.ts";
 import { getLocalOrigin } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#db/space/aiUsage.ts";
-import { listExtensions } from "#db/space/extensions.ts";
 import {
   appendChatMessages,
   type ChatSessionSummary,
@@ -35,6 +33,7 @@ import {
   type StoredChatSession,
   updateChatSessionState,
 } from "#db/space/chatSessions.ts";
+import { listExtensions } from "#db/space/extensions.ts";
 import { listOAuthIntegrationsForUser } from "#db/space/oauthIntegrations.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { createJobToken } from "#jobs/jobToken.ts";
@@ -749,7 +748,7 @@ async function sessionSections(
         "do what the person asked right away.\n\n" +
         "Your replies render markdown: use `![description](url)` to display an image inline (e.g. when asked to show a photo or file) and `[name](url)` to link any other file. Never inline a file's base64 contents.\n" +
         "When structured visual UI (stats, weather, schedules, dashboards, progress, galleries) is clearer than prose, you can include a fenced ```ui block using JSX-like syntax (no JS expressions — only literal strings, numbers, booleans, and arrays) composed from: " +
-        "`<Card title subtitle>`, `<Stack gap>`, `<Row gap>`, `<Grid cols gap>`, `<Divider />`, `<Stat label value note />`, `<Text muted bold size=\"sm|lg\">`, `<Badge tone=\"neutral|info|success|warning|error\">`, `<Progress value max label tone />`, `<Sparkline data={[...]} tone />`, `<Image src alt />`, `<Gallery>` (with `<Image>` children), `<List>`, `<Item title subtitle trailing />`.\n" +
+        '`<Card title subtitle>`, `<Stack gap>`, `<Row gap>`, `<Grid cols gap>`, `<Divider />`, `<Stat label value note />`, `<Text muted bold size="sm|lg">`, `<Badge tone="neutral|info|success|warning|error">`, `<Progress value max label tone />`, `<Sparkline data={[...]} tone />`, `<Image src alt />`, `<Gallery>` (with `<Image>` children), `<List>`, `<Item title subtitle trailing />`.\n' +
         extUiPrompt +
         "\n" +
         (session.node && !context.channel.managedBy && session.nodeAgent !== "vektor"
@@ -1057,7 +1056,6 @@ async function runRound(
     } else {
       const isPrivate = session.visibility === "private";
       const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
-      const allowedTools = canvasComment ? CANVAS_COMMENT_TOOLS : undefined;
       const [userProfile, integrations, provider, sections] = await Promise.all([
         isPrivate
           ? invoke<string | null>(store, "preferences.profile", {
@@ -1094,7 +1092,6 @@ async function runRound(
         skipDocumentContext: canvasComment,
         jobToken: context.jobToken,
         shellSnapshot,
-        allowedTools,
         idAliases: latest.metadata.idAliases,
         screen,
         voiceTurn,
