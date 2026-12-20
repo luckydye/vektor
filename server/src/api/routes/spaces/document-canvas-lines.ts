@@ -1,9 +1,8 @@
+import { applyCanvasOperations, CanvasEditError } from "@vektorapp/canvas/server";
 import { Permission } from "#acl/permissions.ts";
 import { forbiddenResponse, withApiErrorHandling } from "#api/http.ts";
-import type { ApiRouteHandler } from "#api/server/types.ts";
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";
-import { applyCanvasOperations, CanvasEditError } from "#canvas/agent/format.ts";
-import { serverFonts } from "#canvas/raster/text.ts";
+import type { ApiRouteHandler } from "#api/server/types.ts";
 import { documentIsReadonly } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
@@ -24,7 +23,6 @@ export const POST: ApiRouteHandler = (context) =>
       throw forbiddenResponse("Cannot edit readonly document");
     const body = context.req.raw.body;
     if (!body) throw new Error("Expected a request body");
-    const faces = await serverFonts();
     let state = await snapshot();
     const source = auth.type === "job" ? "ai" : "user";
     const encoder = new TextEncoder();
@@ -74,7 +72,7 @@ export const POST: ApiRouteHandler = (context) =>
             const operation = "operation" in parsed ? parsed.operation : parsed;
             const previous = state;
             try {
-              const edited = applyCanvasOperations(state, [operation], faces);
+              const edited = await applyCanvasOperations(state, [operation]);
               state = edited.snapshot;
               const changed = await writeCanvasSnapshot(
                 context.var.platform,

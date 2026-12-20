@@ -1,5 +1,5 @@
-import { config } from "#config";
 import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
+import { config } from "#config";
 import { getUserIdsByEmail } from "#db/auth/users.ts";
 
 import { listDocumentContributorIds } from "#db/space/auditLogs.ts";

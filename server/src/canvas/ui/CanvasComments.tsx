@@ -1,7 +1,6 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { Comment as ApiComment } from "#api/ApiClient.ts";
-import type { CanvasChrome } from "#canvas/ui/Canvas.tsx";
 import {
   type CanvasCommentAnchor,
   parseCanvasCommentReference,
@@ -11,12 +10,10 @@ import {
   type Comment as ThreadComment,
 } from "#components/CommentThread.tsx";
 import { Icon } from "#components/Icon.tsx";
-import {
-  resolveReferenceSelector,
-  useComments,
-} from "#composeables/useComments.ts";
+import { resolveReferenceSelector, useComments } from "#composeables/useComments.ts";
 import { useSync } from "#composeables/useSync.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import type { CanvasChrome } from "./Canvas.tsx";
 
 interface Props {
   spaceId: string;
@@ -74,9 +71,7 @@ export function CanvasComments(props: Props) {
     new Map(),
   );
   const replyTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const [localReplying, setLocalReplying] = createSignal<ReadonlySet<string>>(
-    new Set(),
-  );
+  const [localReplying, setLocalReplying] = createSignal<ReadonlySet<string>>(new Set());
   const localReplyTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const [stoppedReplies, setStoppedReplies] = createSignal<ReadonlySet<string>>(
     new Set(),
@@ -215,7 +210,9 @@ export function CanvasComments(props: Props) {
     const composing = parseCanvasCommentReference(composingReference());
     if (composing) return composing;
     const selector = activeSelector();
-    return threads().find((thread) => thread.anchor.selector === selector)?.anchor ?? null;
+    return (
+      threads().find((thread) => thread.anchor.selector === selector)?.anchor ?? null
+    );
   });
 
   const activeComments = createMemo(() => {
@@ -224,8 +221,7 @@ export function CanvasComments(props: Props) {
     return comments()
       .filter(
         (comment) =>
-          comment.reference &&
-          resolveReferenceSelector(comment.reference) === selector,
+          comment.reference && resolveReferenceSelector(comment.reference) === selector,
       )
       .map(toThreadComment);
   });
@@ -272,16 +268,12 @@ export function CanvasComments(props: Props) {
     const bubbleRight = bubbleLeft + size.width;
     const bubbleTop = offset.top + point.y - size.height / 2;
     const fitsRight =
-      bubbleRight + THREAD_GAP + THREAD_WIDTH <=
-      window.innerWidth - VIEWPORT_MARGIN;
+      bubbleRight + THREAD_GAP + THREAD_WIDTH <= window.innerWidth - VIEWPORT_MARGIN;
     return {
       left: fitsRight
         ? bubbleRight + THREAD_GAP
         : Math.max(VIEWPORT_MARGIN, bubbleLeft - THREAD_GAP - THREAD_WIDTH),
-      top: Math.max(
-        VIEWPORT_MARGIN,
-        Math.min(bubbleTop, window.innerHeight - 620),
-      ),
+      top: Math.max(VIEWPORT_MARGIN, Math.min(bubbleTop, window.innerHeight - 620)),
       origin: fitsRight ? "left" : "right",
     };
   }
@@ -333,8 +325,7 @@ export function CanvasComments(props: Props) {
 
   onMount(() => {
     const handleCreate = (event: Event) => {
-      const reference = (event as CustomEvent<{ reference?: string }>).detail
-        ?.reference;
+      const reference = (event as CustomEvent<{ reference?: string }>).detail?.reference;
       if (!reference || !parseCanvasCommentReference(reference)) return;
       setComposingReference(reference);
       setActiveReference(reference);
@@ -437,9 +428,7 @@ export function CanvasComments(props: Props) {
                     }
                     onStopReplying={stopReplying}
                     emptyTitle={
-                      activeAnchor()?.assistant
-                        ? "Ask about this selection"
-                        : undefined
+                      activeAnchor()?.assistant ? "Ask about this selection" : undefined
                     }
                     emptyHint={
                       activeAnchor()?.assistant

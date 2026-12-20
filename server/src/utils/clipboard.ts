@@ -2,7 +2,7 @@ import type {
   CanvasSerializedShape,
   CanvasShape,
   CanvasStrokeSnapshot,
-} from "#canvas/index.ts";
+} from "@vektorapp/canvas";
 import { escapeHtml } from "#utils/html.ts";
 import { htmlToMarkdown, renderMessageMarkdown } from "./markdown.ts";
 

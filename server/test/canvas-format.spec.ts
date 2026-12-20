@@ -5,25 +5,28 @@ import path from "node:path";
 import { brotliCompressSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type * as Y from "yjs";
-import { objectBounds } from "#canvas/agent/objectBounds.ts";
+import { objectBounds } from "../../packages/canvas/src/agent/objectBounds.ts";
 import {
   CanvasCatchUpRefused,
   type CanvasSync,
   type CanvasTransport,
-} from "#canvas/document/canvasSync.ts";
-import { BODY_FIELD } from "#canvas/document/format/object.ts";
-import { readProperty } from "#canvas/document/format/properties.ts";
+} from "../../packages/canvas/src/document/canvasSync.ts";
+import { BODY_FIELD } from "../../packages/canvas/src/document/format/object.ts";
+import { readProperty } from "../../packages/canvas/src/document/format/properties.ts";
 import {
   type BBox,
   decodeObjectPayload,
   encodeObjectRecord,
   type ObjectRecord,
   RecordKind,
-} from "#canvas/document/format/records.ts";
-import { streamRecords } from "#canvas/document/format/stream.ts";
-import type { CanvasObjectStore } from "#canvas/document/objectStore.ts";
-import { type CanvasDocument, createCanvasDocument } from "#canvas/runtime/canvasDocument.ts";
-import type { CanvasExtensionManager } from "#canvas/runtime/registry.ts";
+} from "../../packages/canvas/src/document/format/records.ts";
+import { streamRecords } from "../../packages/canvas/src/document/format/stream.ts";
+import type { CanvasObjectStore } from "../../packages/canvas/src/document/objectStore.ts";
+import {
+  type CanvasDocument,
+  createCanvasDocument,
+} from "../../packages/canvas/src/runtime/canvasDocument.ts";
+import type { CanvasExtensionManager } from "../../packages/canvas/src/runtime/registry.ts";
 import {
   decodeCanvasOps,
   encodeCanvasOps,

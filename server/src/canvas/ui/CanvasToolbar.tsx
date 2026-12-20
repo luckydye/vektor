@@ -1,9 +1,8 @@
 import { For, Show } from "solid-js";
-import { SHAPE_LIBRARY } from "#canvas/extensions/geo.ts";
 import "@atrium-ui/elements/popover";
-import { type CanvasChrome, swallowPointer } from "#canvas/ui/Canvas.tsx";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { type CanvasChrome, swallowPointer } from "./Canvas.tsx";
 
 export function CanvasToolbar(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
@@ -16,6 +15,7 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
   const canEdit = frame(() => view()?.canEdit ?? false);
   const activeShapeId = frame(() => view()?.activeShapeId);
   const tools = frame(() => view()?.tools ?? []);
+  const shapeLibrary = frame(() => view()?.shapeLibrary ?? []);
 
   return (
     <div class="canvas-toolbar" onPointerDown={swallowPointer}>
@@ -48,7 +48,7 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
         <a-popover placements="top">
           <div class="canvas-shape-popover" onPointerDown={swallowPointer}>
             <div class="canvas-shape-popover-panel">
-              <For each={SHAPE_LIBRARY}>
+              <For each={shapeLibrary()}>
                 {(item) => (
                   <button
                     type="button"

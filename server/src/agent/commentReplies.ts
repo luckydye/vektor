@@ -1,9 +1,8 @@
+import { describeCanvas } from "@vektorapp/canvas/server";
 import { inArray } from "drizzle-orm";
 import { authenticateChatCaller } from "#acl/guards.ts";
 import { ResourceType } from "#acl/permissions.ts";
-import { postChatMessage, cancelChatRound } from "#agent/chatTurns.ts";
-import { describeCanvas } from "#canvas/agent/format.ts";
-import type { StoredSnapshot } from "#canvas/agent/model.ts";
+import { cancelChatRound, postChatMessage } from "#agent/chatTurns.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
   CANVAS_COMMENT_SESSION_TITLE,
@@ -12,18 +11,17 @@ import {
   canvasCommentReference,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
-import { serverFonts } from "#canvas/raster/text.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
 import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
+import { createChatSession } from "#db/space/chatSessions.ts";
 import {
+  type Comment,
   createComment,
   getComment,
   listComments,
-  type Comment,
 } from "#db/space/comments.ts";
-import { createChatSession } from "#db/space/chatSessions.ts";
 import { isSafeUploadPath } from "#files/uploads.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -92,8 +90,7 @@ export async function prepareCanvasCommentReply(options: {
     ...options.anchor,
     assistant: true,
     bounds: options.anchor.bounds ?? thread.anchor?.bounds ?? null,
-    ids:
-      options.anchor.ids.length > 0 ? options.anchor.ids : (thread.anchor?.ids ?? []),
+    ids: options.anchor.ids.length > 0 ? options.anchor.ids : (thread.anchor?.ids ?? []),
     ...(options.anchor.imageKey || thread.imageKey
       ? { imageKey: options.anchor.imageKey ?? thread.imageKey ?? undefined }
       : {}),
@@ -140,11 +137,8 @@ async function enrichSelection(
     return anchor;
   }
   try {
-    const snapshot = (await readCanvasSnapshot(
-      store,
-      documentId,
-    )) as unknown as StoredSnapshot;
-    const described = describeCanvas(snapshot, await serverFonts()).elements;
+    const snapshot = await readCanvasSnapshot(store, documentId);
+    const described = (await describeCanvas(snapshot)).elements;
     const byId = new Map(
       described.map((element) => [String(element.id), element] as const),
     );
@@ -163,7 +157,10 @@ async function enrichSelection(
             )
           : undefined;
       if (current) {
-        return { ...current, ...(props && Object.keys(props).length > 0 ? { props } : {}) };
+        return {
+          ...current,
+          ...(props && Object.keys(props).length > 0 ? { props } : {}),
+        };
       }
       const raw =
         element && typeof element.text === "string"
@@ -378,10 +375,7 @@ function replySessionKey(spaceId: string, documentId: string, selector: string):
 }
 
 /** Whether an AI reply for a canvas comment thread is still running. */
-export function canvasCommentReplyPending(
-  documentId: string,
-  selector: string,
-): boolean {
+export function canvasCommentReplyPending(documentId: string, selector: string): boolean {
   return (activeReplies.get(`${documentId}:${selector}`) ?? 0) > 0;
 }
 

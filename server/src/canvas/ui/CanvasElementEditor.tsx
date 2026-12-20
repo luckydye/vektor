@@ -1,4 +1,11 @@
 import {
+  type CanvasEditChipView,
+  type CanvasEditMode,
+  type CanvasInspectorHandle,
+  createInspectorHandle,
+  slotDisabled,
+} from "@vektorapp/canvas";
+import {
   createEffect,
   createMemo,
   For,
@@ -9,16 +16,9 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import type { CanvasEditChipView } from "#canvas/runtime/controller.ts";
-import {
-  type CanvasEditMode,
-  type CanvasInspectorHandle,
-  createInspectorHandle,
-  slotDisabled,
-} from "#canvas/runtime/plugins.ts";
-import type { CanvasChrome } from "#canvas/ui/Canvas.tsx";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import type { CanvasChrome } from "./Canvas.tsx";
 
 export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
@@ -294,8 +294,7 @@ function EditChip(props: {
       type="button"
       classList={{
         "canvas-edit-chip": true,
-        "is-icon":
-          props.chip.kind === "palette" || props.chip.kind === "inspector",
+        "is-icon": props.chip.kind === "palette" || props.chip.kind === "inspector",
         active: props.active,
       }}
       aria-label={props.chip.label}

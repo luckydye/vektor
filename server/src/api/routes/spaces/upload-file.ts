@@ -13,8 +13,10 @@ import { invoke } from "#core/client.ts";
 import { getFileIndexEntry } from "#db/space/files.ts";
 import { isMediaExtension, mimeTypeForExtension } from "#files/fileTypes.ts";
 import {
+  isModelPreviewRequest,
   parseTransformParams,
   queueTransformPurge,
+  serveModelPreview,
   serveTransformed,
 } from "#files/transforms.ts";
 import { isSafeUploadPath } from "#files/uploads.ts";
@@ -68,10 +70,12 @@ export const GET: ApiRouteHandler = (context) =>
         }
       }
 
-      const transformParams = parseTransformParams(
-        new URL(context.req.url).searchParams,
-        extension,
-      );
+      const searchParams = new URL(context.req.url).searchParams;
+      if (isModelPreviewRequest(searchParams, extension)) {
+        return serveModelPreview(context.var.platform, spaceId, path, extension, storage);
+      }
+
+      const transformParams = parseTransformParams(searchParams, extension);
       if (transformParams) {
         return serveTransformed(
           context.var.platform,

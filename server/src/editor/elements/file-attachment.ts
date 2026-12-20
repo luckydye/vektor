@@ -1,5 +1,4 @@
 import { iconMarkup } from "#components/Icon.tsx";
-import { MODEL_VIEWER_TAG } from "#components/model-viewer/ModelViewerElement.ts";
 import { escapeHtml, isSafeUrlValue } from "#utils/html.ts";
 
 const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
@@ -154,10 +153,11 @@ if (
               text-align: left;
               width: 100%;
             }
-            ${MODEL_VIEWER_TAG} {
+            .model-preview-img {
               display: block;
               width: 100%;
               height: 100%;
+              object-fit: contain;
             }
             .icon-wrapper {
               width: 48px;
@@ -207,6 +207,15 @@ if (
         if (fileType === "text" && src) {
           this.loadTextPreview(src, run);
         }
+        if (fileType === "model" && src) {
+          const img = this.shadow.querySelector<HTMLImageElement>(".model-preview-img");
+          img?.addEventListener("error", () => {
+            const area = this.shadow.querySelector(".preview-area");
+            if (area) {
+              area.innerHTML = `<div class="icon-wrapper" style="color: ${FILE_COLORS[fileType]}">${FILE_ICONS[fileType]}</div>`;
+            }
+          });
+        }
       }
 
       safeSrc(): string {
@@ -218,14 +227,14 @@ if (
         if (fileType === "text") {
           return `<pre class="text-content">Loading preview...</pre>`;
         }
-        if (fileType === "model") {
-          return `<${MODEL_VIEWER_TAG} src="${escapeHtml(src)}"></${MODEL_VIEWER_TAG}>`;
+        if (fileType === "model" && src) {
+          const previewSrc = `${src}${src.includes("?") ? "&" : "?"}preview=1`;
+          return `<img class="model-preview-img" src="${escapeHtml(previewSrc)}" alt="" loading="lazy" />`;
         }
         return `<div class="icon-wrapper" style="color: ${FILE_COLORS[fileType]}">${FILE_ICONS[fileType]}</div>`;
       }
 
       handleClick = (e: Event) => {
-        if ((e.target as Element | null)?.closest?.(MODEL_VIEWER_TAG)) return;
         e.preventDefault();
         const src = this.safeSrc();
         if (src) {

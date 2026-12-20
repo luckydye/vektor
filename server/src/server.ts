@@ -1,3 +1,4 @@
+import "./canvas/platform-node.ts";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";

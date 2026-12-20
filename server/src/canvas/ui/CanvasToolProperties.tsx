@@ -1,9 +1,8 @@
+import type { CanvasToolProperty } from "@vektorapp/canvas";
 import { For, Match, Show, Switch } from "solid-js";
-import { PEN_COLORS } from "#canvas/extensions/drawTool.ts";
-import type { CanvasToolProperty } from "#canvas/runtime/extensionApi.ts";
-import { type CanvasChrome, swallowPointer } from "#canvas/ui/Canvas.tsx";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { type CanvasChrome, swallowPointer } from "./Canvas.tsx";
 
 export function CanvasToolProperties(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
@@ -16,6 +15,7 @@ export function CanvasToolProperties(props: { chrome: CanvasChrome }) {
   const activeColors = frame(() => view()?.state.activeColors ?? {});
   const inkTool = frame(() => view()?.state.activeTool === "draw");
   const penColor = frame(() => view()?.state.penColor);
+  const penColors = frame(() => view()?.penColors ?? []);
   const currentValue = (property: CanvasToolProperty) =>
     view()?.toolPropertyValue(property.id);
 
@@ -150,7 +150,7 @@ export function CanvasToolProperties(props: { chrome: CanvasChrome }) {
 
           <Show when={inkTool()}>
             <span class="canvas-note-colors">
-              <For each={PEN_COLORS}>
+              <For each={penColors()}>
                 {(color) => (
                   <button
                     type="button"

@@ -1,14 +1,13 @@
-import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
-import type { Attribution } from "#acl/apps.ts";
-import type { NodeSummary } from "#agent/nodes/protocol.ts";
 import {
   CanvasCatchUpRefused,
   type CanvasJoined,
   type CanvasOutbox,
   type CanvasTransport,
-  createCanvasSync,
-} from "#canvas/document/canvasSync.ts";
-import { createCanvasObjectStore } from "#canvas/document/objectStore.ts";
+  drainCanvasTransport,
+} from "@vektorapp/canvas";
+import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
+import type { Attribution } from "#acl/apps.ts";
+import type { NodeSummary } from "#agent/nodes/protocol.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";
@@ -3985,20 +3984,10 @@ export class ApiClient {
 
   /** Same as drainText, for a canvas: a headless sync that leaves once drained. */
   drainCanvas(spaceId: string, documentId: string): void {
-    const store = createCanvasObjectStore({
-      bounds: () => null,
-      send: (records) => sync.send(records),
-    });
-    const sync = createCanvasSync({
-      transport: this.canvasTransport(spaceId, documentId),
-      store,
-      pinned: () => new Set(),
-      bounds: () => null,
-      onBounds: () => {},
-      onReload: () => {},
-      onError: (error) => console.error("Could not sync unsaved canvas changes", error),
-    });
-    sync.destroy();
+    drainCanvasTransport(
+      this.canvasTransport(spaceId, documentId),
+      (error) => console.error("Could not sync unsaved canvas changes", error),
+    );
   }
 
   /** Replays every document's unsaved changes stored by earlier tabs of this space. */

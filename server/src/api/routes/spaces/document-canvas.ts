@@ -1,3 +1,4 @@
+import { type BBox, describeCanvas } from "@vektorapp/canvas/server";
 import { authenticateJobTokenOrSpaceRole, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -10,18 +11,12 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { describeCanvas } from "#canvas/agent/format.ts";
-import type { StoredSnapshot } from "#canvas/agent/model.ts";
-import type { BBox } from "#canvas/document/format/records.ts";
-import { serverFonts } from "#canvas/raster/text.ts";
 
 import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
 import {
-  assertCanCatchUp,
   CanvasCatchUpError,
   type CanvasLoadQuery,
   canvasWorkingSet,
-  loadCanvas,
 } from "#db/space/canvasStore.ts";
 import { getDocument } from "#db/space/documents.ts";
 
@@ -54,15 +49,14 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
     store,
     document,
     auth,
-    snapshot: async () =>
-      (await readCanvasSnapshot(store, id)) as unknown as StoredSnapshot,
+    snapshot: () => readCanvasSnapshot(store, id),
   };
 }
 
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { snapshot } = await canvasRequest(context, Permission.VIEWER);
-    return jsonResponse(describeCanvas(await snapshot(), await serverFonts()));
+    return jsonResponse(await describeCanvas(await snapshot()));
   }, "Failed to read canvas");
 
 function parseLoadQuery(body: Record<string, unknown>): CanvasLoadQuery {
@@ -98,14 +92,14 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { store, id } = await canvasRequest(context, Permission.VIEWER);
     const query = parseLoadQuery(await parseJsonBody(context.req.raw));
-    const ws = await canvasWorkingSet(store, id);
+    const canvas = await canvasWorkingSet(store, id);
+    let records: AsyncGenerator<Uint8Array>;
     try {
-      assertCanCatchUp(ws, query);
+      records = canvas.load(query);
     } catch (error) {
       if (error instanceof CanvasCatchUpError) return errorResponse(error.message, 409);
       throw error;
     }
-    const records = loadCanvas(ws, query);
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
         const { done, value } = await records.next();
@@ -123,5 +117,3 @@ export const POST: ApiRouteHandler = (context) =>
       },
     });
   }, "Failed to load canvas");
-
-

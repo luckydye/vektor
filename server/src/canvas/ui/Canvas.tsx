@@ -2,10 +2,6 @@ import { createEffect, onCleanup, onMount, Show } from "solid-js";
 import type * as Y from "yjs";
 import { canComment, canEdit } from "#acl/permissions.ts";
 import { canvasCommentReference } from "#canvas/comments.ts";
-import { CanvasComments } from "#canvas/ui/CanvasComments.tsx";
-import { CanvasElementEditor } from "#canvas/ui/CanvasElementEditor.tsx";
-import { CanvasToolbar } from "#canvas/ui/CanvasToolbar.tsx";
-import { CanvasToolProperties } from "#canvas/ui/CanvasToolProperties.tsx";
 import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";
 import {
   type CollaborationPresenceProfile,
@@ -23,16 +19,25 @@ import type {
   DocumentPresenceState,
 } from "#editor/collaboration.ts";
 import { getAvatarColor } from "#utils/avatarColor.ts";
-import "#canvas/ui/CanvasHostElement.ts";
-import { type Accessor, createMemo, createSignal } from "solid-js";
-import type { CanvasTransport } from "#canvas/document/canvasSync.ts";
-import type { CanvasDocumentCollaboration } from "#canvas/document/collaboration.ts";
+import { CanvasComments } from "./CanvasComments.tsx";
+import { CanvasElementEditor } from "./CanvasElementEditor.tsx";
+import { CanvasToolbar } from "./CanvasToolbar.tsx";
+import { CanvasToolProperties } from "./CanvasToolProperties.tsx";
+import "#canvasPlatform";
+import "#cosmetics/CosmeticElement.ts";
+import "#editor/elements/rich-text-editor.ts";
+import "#editor/elements/toolbar.ts";
+import "./canvas-theme.css";
+import "@vektorapp/canvas";
 import type {
   CanvasCommentDraft,
+  CanvasDocumentCollaboration,
+  CanvasHostElement,
+  CanvasPlugins,
+  CanvasTransport,
   CanvasView,
-} from "#canvas/runtime/controller.ts";
-import type { CanvasPlugins } from "#canvas/runtime/plugins.ts";
-import type { CanvasHostElement } from "#canvas/ui/CanvasHostElement.ts";
+} from "@vektorapp/canvas";
+import { type Accessor, createMemo, createSignal } from "solid-js";
 
 export interface CanvasChrome {
   view: Accessor<CanvasView | null>;
@@ -159,7 +164,8 @@ export function Canvas(props: Props) {
     return {
       ydoc: () => session.ydoc(),
       joinUntilReady: () => session.joinUntilReady(),
-      setPresenceState: (state) => session.setPresenceState(state),
+      setPresenceState: (state) =>
+        session.setPresenceState(state as DocumentPresenceState),
       setupPresence: () => session.setupPresence(),
       updatePresence: () => session.updatePresence(),
       presenceProfiles: () => session.presenceProfiles(),

@@ -7,6 +7,14 @@ import {
 } from "#acl/guards.ts";
 import { Feature, Permission, ResourceType } from "#acl/permissions.ts";
 import {
+  canvasCommentReplyPending,
+  logCanvasCommentReplyFailure,
+  prepareCanvasCommentReply,
+  queueCanvasCommentReply,
+  replyToCanvasComment,
+  stopCanvasCommentReply,
+} from "#agent/commentReplies.ts";
+import {
   badRequestResponse,
   forbiddenResponse,
   jsonResponse,
@@ -17,26 +25,17 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { invoke } from "#core/client.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { many } from "#db/client/query.ts";
-
-import { user as userTable } from "#db/schema/auth.ts";
-import { createAuditLog } from "#db/space/auditLogs.ts";
-import { createComment, getComment, listComments } from "#db/space/comments.ts";
-import { getDocument } from "#db/space/documents.ts";
-import {
-  canvasCommentReplyPending,
-  logCanvasCommentReplyFailure,
-  prepareCanvasCommentReply,
-  queueCanvasCommentReply,
-  replyToCanvasComment,
-  stopCanvasCommentReply,
-} from "#agent/commentReplies.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
+import { invoke } from "#core/client.ts";
+import { getAuthDb } from "#db/client/db.ts";
+import { many } from "#db/client/query.ts";
+import { user as userTable } from "#db/schema/auth.ts";
+import { createAuditLog } from "#db/space/auditLogs.ts";
+import { createComment, getComment, listComments } from "#db/space/comments.ts";
+import { getDocument } from "#db/space/documents.ts";
 import { enqueueCommentCreatedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -244,20 +243,18 @@ export const POST: ApiRouteHandler = (context) =>
         });
       };
       sendActivity("started");
-      void queueCanvasCommentReply(
-        `${documentId}:${prepared.anchor.selector}`,
-        () =>
-          replyToCanvasComment({
-            platform: context.var.platform,
-            spaceId,
-            documentId,
-            reference: prepared.reference,
-            anchor: prepared.anchor,
-            source: prepared.source,
-            comment,
-            userId: user.id,
-            jobToken: prepared.jobToken,
-          }),
+      void queueCanvasCommentReply(`${documentId}:${prepared.anchor.selector}`, () =>
+        replyToCanvasComment({
+          platform: context.var.platform,
+          spaceId,
+          documentId,
+          reference: prepared.reference,
+          anchor: prepared.anchor,
+          source: prepared.source,
+          comment,
+          userId: user.id,
+          jobToken: prepared.jobToken,
+        }),
       )
         .catch((error) => logCanvasCommentReplyFailure(error, spaceId, documentId))
         .finally(() => sendActivity("finished"));

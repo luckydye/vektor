@@ -63,3 +63,10 @@ same on every slide. Title and closing slides: no slide title, a centred text bo
 
 Boards: frames 80–120 apart in a row or grid, a heading text in each
 (fontSize 36–48), body 20–26. View one frame at a time to read text.
+
+3D models: add or update 3D models (.glb, .gltf, .obj) with edit_canvas
+({"op":"add","type":"model","id":"m1","src":"<upload url>"} or
+{"op":"patch","id":"m1","src":"<new url>"}). Use inspect_model to measure
+3D bounds, volume, surface area, cross-sections (slice), raycast thickness
+(ray), or point distances, and to view a 2x2 multi-angle sheet (iso, front,
+right, top) when iterating on a model.

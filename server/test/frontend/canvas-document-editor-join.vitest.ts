@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import "#canvas/extensions/documentEditor.ts";
+import "@vektorapp/canvas";
 import "#editor/document.ts";
-import type { CanvasDocumentCollaboration } from "#canvas/document/collaboration.ts";
+import type { CanvasDocumentCollaboration } from "@vektorapp/canvas";
 import { CollaborationJoinAbandoned } from "#editor/collaboration.ts";
 
 function collaborationRejectingWith(error: Error): CanvasDocumentCollaboration {

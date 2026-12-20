@@ -1,8 +1,11 @@
 import tailwindcss from "@tailwindcss/vite";
-import solid from "vite-plugin-solid";
 import { defineConfig } from "vite";
+import solid from "vite-plugin-solid";
 import pkg from "./package.json";
 import { CLIENT_ENTRY } from "./src/web/pages.ts";
+import { viteAliases } from "./test/helpers/subpathImports.ts";
+
+const alias = viteAliases();
 
 export default defineConfig({
   appType: "custom",
@@ -21,6 +24,7 @@ export default defineConfig({
   },
 
   resolve: {
+    alias,
     dedupe: ["@ironcalc/wasm", "solid-js"],
   },
 
