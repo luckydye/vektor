@@ -9,14 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import {
-  getAuditLogsForDocument,
-  getRecentAuditLogs,
-  parseAuditAttribution,
-  parseAuditDetails,
-} from "#core/auditLogs.ts";
-import { getDocument } from "#core/documents.ts";
-import type { Platform } from "#platform/platform.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * List the space's audit log
@@ -33,7 +26,9 @@ export const GET: ApiRouteHandler = (context) =>
     await requireSpace(context.var.platform, spaceId);
 
     const store = { platform: context.var.platform, spaceId };
-    const document = documentId ? await getDocument(store, documentId) : null;
+    const document = documentId
+      ? await invoke(store, "documents.get", { id: documentId })
+      : null;
 
     if (documentId && document) {
       await verifyAccess(
@@ -59,20 +54,20 @@ export const GET: ApiRouteHandler = (context) =>
       new URL(context.req.url).searchParams,
     );
 
-    const { rows, nextCursor } = documentId
-      ? await getAuditLogsForDocument(store, documentId, limit, cursor)
-      : await getRecentAuditLogs(store, limit, cursor);
+    const { logs, nextCursor } = documentId
+      ? await invoke(store, "audit.document", { documentId, limit, cursor })
+      : await invoke(store, "audit.list", { limit, cursor });
 
     const tokens = new Map(
       (await listAccessTokens(store)).map((token) => [token.id, token]),
     );
 
-    const auditLogs = rows.map((log) => {
+    const auditLogs = logs.map((log) => {
       const token = log.userId ? tokens.get(log.userId) : undefined;
       return {
         ...log,
-        details: parseAuditDetails(log),
-        attribution: parseAuditAttribution(log),
+        details: log.details && JSON.parse(log.details),
+        attribution: log.attribution && JSON.parse(log.attribution),
         credential: token ? { name: token.name, createdBy: token.createdBy } : null,
       };
     });

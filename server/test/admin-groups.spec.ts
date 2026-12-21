@@ -4,7 +4,6 @@ import { canCreateSpace, isInstanceAdmin, userAdminGroups } from "#acl/identity.
 import { adminGroups } from "#acl/instanceGroups.ts";
 import { LOCAL_USER_ID } from "#config";
 import { getAuthDb, initializeDatabases } from "#db/client/db.ts";
-import { createId } from "#db/ids.ts";
 import { spaceIndex, user } from "#db/schema/auth.ts";
 import { platform } from "./helpers/platform.ts";
 
@@ -40,7 +39,7 @@ afterEach(async () => {
 });
 
 async function createUserInGroups(groups: string[]): Promise<string> {
-  const id = createId("user");
+  const id = `user_${crypto.randomUUID()}`;
   const now = new Date();
   await getAuthDb(platform)
     .insert(user)
@@ -57,8 +56,8 @@ async function createUserInGroups(groups: string[]): Promise<string> {
 }
 
 async function recordSpaceCreatedBy(createdBy: string): Promise<void> {
-  const spaceId = createId("space");
-  const recordId = createId("database");
+  const spaceId = `space_${crypto.randomUUID()}`;
+  const recordId = `database_${crypto.randomUUID()}`;
   const now = new Date();
   await getAuthDb(platform)
     .insert(spaceIndex)
@@ -118,7 +117,7 @@ describe("isInstanceAdmin", () => {
 
   it("never admits an access token principal", async () => {
     setAdmins("vektor-admins");
-    await expect(isInstanceAdmin(platform, createId("accessToken"))).resolves.toBe(false);
+    await expect(isInstanceAdmin(platform, `token_${crypto.randomUUID()}`)).resolves.toBe(false);
   });
 
   it("admits the local user in no-auth mode", async () => {

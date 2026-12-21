@@ -1,29 +1,26 @@
 import { verifyAccess } from "#acl/guards.ts";
-import { Permission, ResourceType } from "#acl/permissions.ts";
-import type { SpaceStore } from "#db/client/store.ts";
-import type { WorkflowSchedule } from "#core/workflowSchedules.ts";
-import { getLocalOrigin } from "#config";
 import { createJobToken } from "#acl/jobToken.ts";
-import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
+import { Permission, ResourceType } from "#acl/permissions.ts";
 import { assertTriggersEnabled } from "#acl/propertyTriggers.ts";
-import {
-  claimDueWorkflowSchedules,
-  nextWorkflowScheduleAt,
-  parseWorkflowScheduleInputs,
-} from "#core/workflowSchedules.ts";
+import { getLocalOrigin } from "#config";
+import { invoke } from "#core/client.ts";
+import type { WorkflowSchedule } from "#core/types.ts";
+import type { SpaceStore } from "#db/client/store.ts";
+import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { SpaceWork } from "#platform/spaceWorkType.ts";
 import { getLatestRunIdForDoc, getRunForRead } from "./runStore.ts";
 import { startWorkflowRun } from "./workflowRuns.ts";
+import { parseWorkflowScheduleInputs } from "./workflowSchedules.ts";
 
 export const workflowScheduleWork: SpaceWork = {
   name: "workflow schedules",
-  async run(store, now) {
-    for (const schedule of await claimDueWorkflowSchedules(store, now)) {
+  async run(store) {
+    for (const schedule of await invoke(store, "schedules.claimDue")) {
       void runScheduledWorkflow(store, schedule);
     }
   },
-  nextAt: (store) => nextWorkflowScheduleAt(store),
+  nextAt: (store) => invoke(store, "schedules.nextAt"),
 };
 
 async function runScheduledWorkflow(

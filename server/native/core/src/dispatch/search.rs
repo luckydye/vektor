@@ -4,7 +4,6 @@ use vektor_core::documents::filters::PropertyValueFilter;
 use vektor_core::search::documents::{
     parse_filter_date, PropertyFilter, PropertyRangeFilter, SearchDocumentsOptions,
 };
-use vektor_core::search::indexing;
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
 
@@ -77,11 +76,11 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "search.updateDocumentEmbedding" => {
-            indexing::update_document_embedding(space.store(), args.str("id")?).await?;
+            space.search().index_document(args.str("id")?).await?;
             Value::Null
         }
         "search.refreshStaleDocumentIndexes" => {
-            indexing::refresh_stale_document_indexes(space.store()).await?;
+            space.search().index_stale_documents().await?;
             Value::Null
         }
         _ => return Ok(None),

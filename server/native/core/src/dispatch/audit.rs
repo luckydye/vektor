@@ -41,9 +41,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             params.revision_id = args.opt_i64("revisionId");
             let created = match args.opt_str("detailsJson") {
                 Some(details) => {
-                    vektor_core::space::audit_logs::create_audit_log_raw(
-                        space.store(),
-                        params,
+                    space.audit().create_raw(params,
                         Some(details.to_owned()),
                     )
                     .await?
@@ -74,9 +72,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 .await?,
         )?,
         "audit.contributorIds" => to_value(
-            vektor_core::space::audit_logs::list_document_contributor_ids(
-                space.store(),
-                args.str("documentId")?,
+            space.audit().document_contributors(args.str("documentId")?,
             )
             .await?,
         )?,

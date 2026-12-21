@@ -1,9 +1,6 @@
 use serde_json::{json, Map, Value};
 use vektor_core::acl::actor::Actor;
-use vektor_core::db::{create_id, IdType};
-use vektor_core::documents::revisions::get_revision_content;
 use vektor_core::documents::store::{CreateDocumentOptions, ListDocumentsOptions};
-use vektor_core::documents::stored_content::store_document_content;
 use vektor_core::platform::config::Config;
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::state::Platform;
@@ -61,7 +58,6 @@ async fn reads_and_writes_a_ts_written_space() {
     let platform = Platform::open(deps, config).await.expect("platform");
     let space = platform.get_space(&space_id).await.expect("get_space").expect("space exists");
     let handle = platform.space(&space_id).await.expect("open space");
-    let s = handle.store();
 
     let listing = handle
         .documents()
@@ -76,7 +72,7 @@ async fn reads_and_writes_a_ts_written_space() {
         let comments = handle.comments().list("document", id).await.expect("list_comments");
         let mut revisions = Vec::new();
         for rev in handle.revisions().list(id).await.expect("list_revision_metadata") {
-            let content = get_revision_content(s, id, rev.rev).await.expect("revision content");
+            let content = handle.revisions().content(id, rev.rev).await.expect("revision content");
             revisions.push(json!({ "meta": rev, "content": content }));
         }
         documents.insert(
@@ -91,7 +87,7 @@ async fn reads_and_writes_a_ts_written_space() {
     }
 
     let audit = handle.audit().list(Some(100), None).await.expect("audit").logs;
-    let properties = handle.documents().properties(None).await.expect("space properties");
+    let properties = handle.properties().list(None).await.expect("space properties");
     let uploads = vektor_core::blob::list_all_files(platform.blobs.as_ref(), &space_id, None)
         .await
         .expect("uploads");
@@ -121,10 +117,6 @@ async fn reads_and_writes_a_ts_written_space() {
     let author = listing.documents[0].created_by.clone();
     let handle = handle.with_actor(Actor::user(author.clone()));
     let parent = listing.documents.iter().find(|d| d.slug == "parent").expect("parent doc");
-    let id = create_id(IdType::Document);
-    let stored = store_document_content(s, &id, "# Written by core\n\nHello **TS**. 🦀")
-        .await
-        .expect("store content");
     let mut props = Map::new();
     props.insert("title".into(), json!("Written by core"));
     props.insert("count".into(), json!(7));
@@ -134,7 +126,7 @@ async fn reads_and_writes_a_ts_written_space() {
         .documents()
         .create(
         "written-by-core",
-        stored,
+        "# Written by core\n\nHello **TS**. 🦀",
         CreateDocumentOptions {
             parent_id: Some(parent.id.clone()),
             properties: Some(props),
@@ -149,7 +141,7 @@ async fn reads_and_writes_a_ts_written_space() {
     let mut patch = Map::new();
     patch.insert("count".into(), json!(8));
     patch.insert("labels".into(), Value::Null);
-    handle.documents().patch_properties(&created.meta.id, &patch, None)
+    handle.properties().patch(&created.meta.id, &patch, None)
         .await
         .expect("patch properties");
     handle.comments().create("document", &created.meta.id, "Core comment", None, "text", Some("3"))

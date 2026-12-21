@@ -12,11 +12,6 @@ pub fn max_weekly_ai_tokens_from(raw: Option<&str>) -> Result<Option<i64>> {
         .ok_or_else(|| Error::invalid("VEKTOR_AI_WEEKLY_MAX_TOKENS must be a positive integer."))
 }
 
-pub fn max_weekly_ai_tokens() -> Result<Option<i64>> {
-    let raw = std::env::var("VEKTOR_AI_WEEKLY_MAX_TOKENS").ok();
-    max_weekly_ai_tokens_from(raw.as_deref())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

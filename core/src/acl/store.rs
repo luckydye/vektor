@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::space::audit_logs::{create_audit_log_raw, AuditEvent, CreateAuditLogParams};
-use super::permissions::{is_valid_group_name, Permission, ResourceType, DENIED, PUBLIC_GROUP};
+use super::permissions::{is_valid_group_name, resource_type as resource};
 use crate::db::{placeholders, IntoValue, Params, Row, SpaceStore};
 use crate::{Error, Result};
 
@@ -102,14 +102,6 @@ impl AclGrantee {
     }
 }
 
-fn effective_groups(groups: &[String]) -> Vec<String> {
-    if groups.is_empty() {
-        vec![PUBLIC_GROUP.to_owned()]
-    } else {
-        groups.to_vec()
-    }
-}
-
 fn push_all(params: &mut Params, values: &[String]) {
     for v in values {
         params.push(v.clone().into_value());
@@ -139,8 +131,8 @@ pub struct AclChangeLog {
 
 impl AclChangeLog {
     fn is_document_scoped(&self) -> bool {
-        self.resource_type == ResourceType::Document.as_str()
-            || self.resource_type == ResourceType::DocumentTree.as_str()
+        self.resource_type == resource::DOCUMENT
+            || self.resource_type == resource::DOCUMENT_TREE
     }
 
     fn effective_target_name(&self) -> Option<&str> {
@@ -163,7 +155,7 @@ impl AclChangeLog {
         } else {
             format!("group {}", self.group_id.as_deref().unwrap_or("undefined"))
         };
-        let scope = if self.resource_type == ResourceType::Space.as_str() {
+        let scope = if self.resource_type == resource::SPACE {
             "the space".to_owned()
         } else {
             format!("{} {}", self.resource_type, self.resource_id)
@@ -198,7 +190,7 @@ impl AclChangeLog {
     }
 }
 
-pub async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()> {
+pub(crate) async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()> {
     let doc_id =
         if change.is_document_scoped() { change.resource_id.as_str() } else { s.space_id.as_str() };
     let event = match change.event {
@@ -214,13 +206,16 @@ pub async fn log_acl_change(s: &SpaceStore, change: &AclChangeLog) -> Result<()>
     Ok(())
 }
 
-pub async fn grant_permission(
+pub(crate) async fn grant_permission(
     s: &SpaceStore,
-    resource_type: ResourceType,
+    resource_type: &str,
     resource_id: &str,
     grantee: &AclGrantee,
     permission: &str,
 ) -> Result<AclEntry> {
+    if resource_type.is_empty() || resource_id.is_empty() || permission.is_empty() {
+        return Err(Error::invalid("A grant needs a resource type, a resource id and a permission"));
+    }
     let user_id = grantee.user_str();
     let group_id = grantee.group_str();
     if user_id.is_none() && group_id.is_none() {
@@ -234,7 +229,7 @@ pub async fn grant_permission(
 
     let now = s.now_secs();
     let mut cond = String::from("resource_type = ? AND resource_id = ?");
-    let mut cond_params: Params = crate::params![resource_type.as_str(), resource_id];
+    let mut cond_params: Params = crate::params![resource_type, resource_id];
     if let Some(u) = user_id {
         cond.push_str(" AND user_id = ? AND group_id IS NULL");
         cond_params.push(u.into_value());
@@ -261,7 +256,7 @@ pub async fn grant_permission(
         s.db
             .execute(
                 "INSERT INTO acl (resource_type, resource_id, user_id, group_id, permission, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                crate::params![resource_type.as_str(), resource_id, user_id, group_id, permission, now, now],
+                crate::params![resource_type, resource_id, user_id, group_id, permission, now, now],
             )
             .await?;
     }
@@ -272,7 +267,7 @@ pub async fn grant_permission(
             s,
             &AclChangeLog {
                 event: AclEvent::Grant,
-                resource_type: resource_type.as_str().to_owned(),
+                resource_type: resource_type.to_owned(),
                 resource_id: resource_id.to_owned(),
                 user_id: user_id.map(str::to_owned),
                 group_id: group_id.map(str::to_owned),
@@ -286,7 +281,7 @@ pub async fn grant_permission(
     }
 
     Ok(AclEntry {
-        resource_type: resource_type.as_str().to_owned(),
+        resource_type: resource_type.to_owned(),
         resource_id: resource_id.to_owned(),
         user_id: user_id.map(str::to_owned),
         group_id: group_id.map(str::to_owned),
@@ -297,7 +292,7 @@ pub async fn grant_permission(
     })
 }
 
-pub async fn revoke_all_user_grants(
+pub(crate) async fn revoke_all_user_grants(
     s: &SpaceStore,
     user_id: &str,
     target_name: Option<&str>,
@@ -337,14 +332,14 @@ pub async fn revoke_all_user_grants(
     Ok(removed.iter().map(AclRow::to_entry).collect())
 }
 
-pub async fn revoke_permission(
+pub(crate) async fn revoke_permission(
     s: &SpaceStore,
-    resource_type: ResourceType,
+    resource_type: &str,
     resource_id: &str,
     grantee: &AclGrantee,
 ) -> Result<bool> {
     let mut cond = String::from("resource_type = ? AND resource_id = ?");
-    let mut p: Params = crate::params![resource_type.as_str(), resource_id];
+    let mut p: Params = crate::params![resource_type, resource_id];
     if let Some(u) = grantee.user_str() {
         cond.push_str(" AND user_id = ?");
         p.push(u.into_value());
@@ -370,7 +365,7 @@ pub async fn revoke_permission(
             s,
             &AclChangeLog {
                 event: AclEvent::Revoke,
-                resource_type: resource_type.as_str().to_owned(),
+                resource_type: resource_type.to_owned(),
                 resource_id: resource_id.to_owned(),
                 user_id: entry.user_id.clone(),
                 group_id: entry.group_id.clone(),
@@ -386,34 +381,9 @@ pub async fn revoke_permission(
     Ok(true)
 }
 
-pub async fn grant_feature(
+pub(crate) async fn list_live_grants(
     s: &SpaceStore,
-    feature: &str,
-    grantee: &AclGrantee,
-) -> Result<AclEntry> {
-    grant_permission(s, ResourceType::Feature, feature, grantee, Permission::Viewer.as_str()).await
-}
-
-pub async fn deny_feature(
-    s: &SpaceStore,
-    feature: &str,
-    grantee: &AclGrantee,
-) -> Result<AclEntry> {
-    grant_permission(s, ResourceType::Feature, feature, grantee, DENIED)
-        .await
-}
-
-pub async fn revoke_feature(
-    s: &SpaceStore,
-    feature: &str,
-    grantee: &AclGrantee,
-) -> Result<bool> {
-    revoke_permission(s, ResourceType::Feature, feature, grantee).await
-}
-
-pub async fn list_live_grants(
-    s: &SpaceStore,
-    resource_type: ResourceType,
+    resource_type: &str,
     resource_ids: &[String],
     user_id: &str,
     groups: &[String],
@@ -421,12 +391,11 @@ pub async fn list_live_grants(
     if resource_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let groups = effective_groups(groups);
 
-    let mut params: Params = crate::params![resource_type.as_str()];
+    let mut params: Params = crate::params![resource_type];
     push_all(&mut params, resource_ids);
     params.push(user_id.into_value());
-    push_all(&mut params, &groups);
+    push_all(&mut params, groups);
     params.push(s.now_secs().into_value());
     s.db
         .query_all(
@@ -444,9 +413,9 @@ pub async fn list_live_grants(
         .await
 }
 
-pub async fn list_live_grants_on(
+pub(crate) async fn list_live_grants_on(
     s: &SpaceStore,
-    resource_type: ResourceType,
+    resource_type: &str,
     resource_id: &str,
     user_id: &str,
     groups: &[String],
@@ -454,7 +423,7 @@ pub async fn list_live_grants_on(
     list_live_grants(s, resource_type, &[resource_id.to_owned()], user_id, groups).await
 }
 
-pub async fn token_issuer_id(s: &SpaceStore, principal_id: &str) -> Result<Option<String>> {
+pub(crate) async fn token_issuer_id(s: &SpaceStore, principal_id: &str) -> Result<Option<String>> {
     if !principal_id.starts_with("token_") {
         return Ok(None);
     }
@@ -469,7 +438,7 @@ pub async fn token_issuer_id(s: &SpaceStore, principal_id: &str) -> Result<Optio
     Ok(created_by.flatten().filter(|s| !s.is_empty()))
 }
 
-pub async fn get_document_ancestor_ids(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
+pub(crate) async fn get_document_ancestor_ids(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
     s.db
         .query_all(
             "WITH RECURSIVE ancestor(id, parent_id) AS (\
@@ -483,7 +452,7 @@ pub async fn get_document_ancestor_ids(s: &SpaceStore, document_id: &str) -> Res
         .await
 }
 
-pub async fn get_document_descendant_ids(
+pub(crate) async fn get_document_descendant_ids(
     s: &SpaceStore,
     root_ids: &[String],
 ) -> Result<HashSet<String>> {
@@ -512,7 +481,7 @@ pub async fn get_document_descendant_ids(
     Ok(descendants)
 }
 
-pub async fn get_category_ids_for_document_ids(
+pub(crate) async fn get_category_ids_for_document_ids(
     s: &SpaceStore,
     document_ids: &[String],
 ) -> Result<Vec<String>> {
@@ -533,7 +502,7 @@ pub async fn get_category_ids_for_document_ids(
         .await
 }
 
-pub async fn get_document_category_resource_ids(
+pub(crate) async fn get_document_category_resource_ids(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Vec<String>> {
@@ -542,7 +511,7 @@ pub async fn get_document_category_resource_ids(
     get_category_ids_for_document_ids(s, &ids).await
 }
 
-pub async fn get_document_ids_for_category_roots(
+pub(crate) async fn get_document_ids_for_category_roots(
     s: &SpaceStore,
     category_ids: &[String],
 ) -> Result<HashSet<String>> {
@@ -579,7 +548,7 @@ pub async fn get_document_ids_for_category_roots(
     get_document_descendant_ids(s, &root_ids).await
 }
 
-pub async fn document_parent_map(s: &SpaceStore) -> Result<HashMap<String, Option<String>>> {
+pub(crate) async fn document_parent_map(s: &SpaceStore) -> Result<HashMap<String, Option<String>>> {
     let rows = s
         .db
         .query_all("SELECT id, parent_id FROM document", crate::params![], |r| {
@@ -591,7 +560,7 @@ pub async fn document_parent_map(s: &SpaceStore) -> Result<HashMap<String, Optio
 
 pub(crate) async fn list_permissions(
     s: &SpaceStore,
-    resource_type: ResourceType,
+    resource_type: &str,
     resource_id: &str,
 ) -> Result<Vec<AclEntry>> {
     let rows = s
@@ -601,14 +570,14 @@ pub(crate) async fn list_permissions(
                 "SELECT {} FROM acl WHERE resource_type = ? AND resource_id = ?",
                 AclRow::COLUMNS
             ),
-            crate::params![resource_type.as_str(), resource_id],
+            crate::params![resource_type, resource_id],
             AclRow::from_row,
         )
         .await?;
     Ok(rows.iter().map(AclRow::to_entry).collect())
 }
 
-pub async fn list_all_role_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
+pub(crate) async fn list_all_role_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
     let rows = s
         .db
         .query_all(
@@ -619,12 +588,12 @@ pub async fn list_all_role_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> 
         .await?;
     Ok(rows
         .iter()
-        .filter(|row| row.resource_type != ResourceType::Feature.as_str())
+        .filter(|row| row.resource_type != resource::FEATURE)
         .map(AclRow::to_entry)
         .collect())
 }
 
-pub async fn list_feature_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
+pub(crate) async fn list_feature_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
     let rows = s
         .db
         .query_all(
@@ -636,17 +605,17 @@ pub async fn list_feature_permissions(s: &SpaceStore) -> Result<Vec<AclEntry>> {
     Ok(rows.iter().map(AclRow::to_entry).collect())
 }
 
-pub async fn list_user_permissions(
+pub(crate) async fn list_user_permissions(
     s: &SpaceStore,
     user_id: &str,
     groups: &[String],
-    resource_type: Option<ResourceType>,
+    resource_type: Option<&str>,
 ) -> Result<Vec<AclEntry>> {
     let mut cond = String::from("user_id = ?");
     let mut p: Params = crate::params![user_id];
     if let Some(t) = resource_type {
         cond.push_str(" AND resource_type = ?");
-        p.push(t.as_str().into_value());
+        p.push(t.into_value());
     }
     let mut rows = s
         .db
@@ -663,7 +632,7 @@ pub async fn list_user_permissions(
         push_all(&mut p, groups);
         if let Some(t) = resource_type {
             cond.push_str(" AND resource_type = ?");
-            p.push(t.as_str().into_value());
+            p.push(t.into_value());
         }
         let group_rows = s
             .db
@@ -679,7 +648,7 @@ pub async fn list_user_permissions(
     Ok(rows.iter().map(AclRow::to_entry).collect())
 }
 
-pub async fn find_resource_scoped_grant(
+pub(crate) async fn find_resource_scoped_grant(
     s: &SpaceStore,
     user_id: &str,
     groups: &[String],
@@ -701,15 +670,14 @@ pub async fn find_resource_scoped_grant(
         .await
 }
 
-pub async fn list_grant_levels(
+pub(crate) async fn list_grant_levels(
     s: &SpaceStore,
-    resource_type: ResourceType,
+    resource_type: &str,
     user_id: &str,
     groups: &[String],
 ) -> Result<Vec<(String, String)>> {
-    let groups = effective_groups(groups);
-    let mut p: Params = crate::params![resource_type.as_str(), user_id];
-    push_all(&mut p, &groups);
+    let mut p: Params = crate::params![resource_type, user_id];
+    push_all(&mut p, groups);
     p.push(s.now_secs().into_value());
     s.db
         .query_all(
@@ -730,7 +698,7 @@ pub struct FeatureGrants {
     pub group: Option<AclRow>,
 }
 
-pub async fn list_live_feature_grants(
+pub(crate) async fn list_live_feature_grants(
     s: &SpaceStore,
     feature: &str,
     user_id: &str,
@@ -749,10 +717,8 @@ pub async fn list_live_feature_grants(
             AclRow::from_row,
         )
         .await?;
-
-    let groups = effective_groups(groups);
     let mut p: Params = crate::params![feature];
-    push_all(&mut p, &groups);
+    push_all(&mut p, groups);
     p.push(now.into_value());
     let group = s
         .db
@@ -771,7 +737,7 @@ pub async fn list_live_feature_grants(
     Ok(FeatureGrants { user, group })
 }
 
-pub async fn get_resource_scoped_grantees(
+pub(crate) async fn get_resource_scoped_grantees(
     s: &SpaceStore,
 ) -> Result<(HashSet<String>, HashSet<String>)> {
     let rows = s

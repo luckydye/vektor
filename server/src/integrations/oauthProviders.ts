@@ -2,13 +2,11 @@ import { createHmac } from "node:crypto";
 import { resolveProviderUrl } from "#ai/ollama.ts";
 import { config, integrationOAuthEnv } from "#config";
 import { invoke } from "#core/client.ts";
-
 import { listExtensions } from "#core/extensions.ts";
-import {
-  getOAuthIntegrationCredentialForUser,
-  type OAuthIntegrationConnection,
-  type OAuthIntegrationCredential,
-} from "#core/oauthIntegrations.ts";
+import type {
+  OAuthIntegrationConnection,
+  OAuthIntegrationCredential,
+} from "#core/types.ts";
 import type { ExtensionIntegration } from "#extensions/manifest.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -410,11 +408,10 @@ export async function resolveIntegrationAccessToken(
 
   const refresh = (async () => {
     const store = { platform, spaceId };
-    const current = await getOAuthIntegrationCredentialForUser(
-      store,
-      credential.userId,
-      credential.provider,
-    );
+    const current = await invoke(store, "oauth.credential", {
+      userId: credential.userId,
+      provider: credential.provider,
+    });
     if (!current) throw new Error(`${credential.provider} is not connected`);
     if (!needsRefresh(current)) return current.accessToken;
 

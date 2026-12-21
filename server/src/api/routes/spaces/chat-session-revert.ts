@@ -13,8 +13,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { getChatMessage, listChatMessagesAfter } from "#core/chatSessions.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * Rewind a session to one of your messages, to edit it
@@ -47,7 +46,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const store = { platform, spaceId };
-    const message = await getChatMessage(store, sessionId, seq);
+    const message = await invoke(store, "chat.message", { sessionId, seq });
     if (!message || message.role !== "user" || !message.visible) {
       throw notFoundResponse("Message");
     }
@@ -55,7 +54,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw forbiddenResponse("You can only rewind to a message of your own");
     }
 
-    const later = await listChatMessagesAfter(store, sessionId, seq);
+    const later = await invoke(store, "chat.listAfter", { sessionId, afterSeq: seq });
     const othersPosted = later.some(
       (row) =>
         row.role === "user" &&

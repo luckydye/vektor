@@ -12,13 +12,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
+import { invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import {
-  filterAccessibleFiles,
-  getFileIndexEntries,
-  storeUpload,
-} from "#core/files.ts";
+import { filterAccessibleFiles, storeUpload } from "#core/files.ts";
 import { appLogger } from "#observability/logger.ts";
 import { updateDocumentEmbedding } from "#search/indexing.ts";
 
@@ -55,16 +51,18 @@ export const GET: ApiRouteHandler = (context) =>
       });
       const files = listing.files;
 
-      const index = await getFileIndexEntries(
-        context.var.platform,
-        spaceId,
-        files.map((f) => f.key),
+      const index = await invoke(
+        { platform: context.var.platform, spaceId },
+        "files.getMany",
+        {
+          paths: files.map((f) => f.key),
+        },
       );
       const visible = await filterAccessibleFiles(
         context.var.platform,
         spaceId,
         files.map((f) => {
-          const entry = index.get(f.key);
+          const entry = index[f.key];
           return {
             ...f,
             documentId: entry?.documentId ?? null,

@@ -42,7 +42,7 @@ export async function querySeries(
   options: { prune?: boolean } = {},
 ): Promise<SeriesQueryResult> {
   try {
-    return await invoke<SeriesQueryResult>(store, "series.query", {
+    return await invoke(store, "series.query", {
       name,
       query,
       prune: options.prune ?? true,

@@ -151,11 +151,11 @@ pub fn filter_accessible_files(
         .collect()
 }
 
-pub async fn get_upload_image_dimensions(
+pub(crate) async fn get_upload_image_dimensions(
     s: &SpaceStore,
     url: Option<&str>,
 ) -> Result<Option<ImageDimensions>> {
-    let Some(key) = crate::files::uploads::upload_key_from_url(&s.space_id, url) else {
+    let Some(key) = s.deps().upload_urls.key(&s.space_id, url) else {
         return Ok(None);
     };
     let row: Option<(Option<i64>, Option<i64>)> = s

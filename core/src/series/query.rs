@@ -11,7 +11,7 @@ use crate::series::format::{
     compare_points, stored_point_value, ObjectHeader, SeriesValue, StoredPoint,
 };
 use crate::series::limits::{
-    input_error, input_error_status, series_limits, with_deadline, SERIES_READ_DEADLINE_MS,
+    input_error, input_error_status, with_deadline, SERIES_READ_DEADLINE_MS,
 };
 use crate::series::predicates::{
     matches_all, parse_predicates, prune_reason, SeriesPredicate,
@@ -262,7 +262,7 @@ pub(crate) async fn query_series(
     prune: bool,
 ) -> Result<SeriesQueryResult> {
     let started = Instant::now();
-    let limits = series_limits()?;
+    let limits = &store.deps().series;
     let every = query.every.unwrap_or(query.to - query.from);
     let buckets = (query.to - query.from + every - 1) / every;
     if buckets > limits.max_buckets {
@@ -277,7 +277,7 @@ pub(crate) async fn query_series(
     let row = require_series(store, name).await?;
 
     let run = async {
-        let windows = windows_between(&row, query.from, query.to, store.now_ms())?;
+        let windows = windows_between(&row, query.from, query.to, store.now_ms() + store.deps().series.max_future_ms)?;
         let per_window = map_limited(&windows, |window| {
             let window = *window;
             let row_id = row.id.clone();

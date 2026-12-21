@@ -1,10 +1,9 @@
 use serde_json::{json, Value};
 
-use vektor_core::series::catalog::{require_series, SeriesDeclaration, SeriesPatch};
+use vektor_core::series::catalog::{SeriesDeclaration, SeriesPatch};
 use vektor_core::series::filter::parse_series_filter;
-use vektor_core::series::maintenance::{maintain_space_series, next_series_maintenance_at};
 use vektor_core::series::predicates::parse_predicates;
-use vektor_core::series::store::{read_series_points, ReadOptions};
+use vektor_core::series::store::ReadOptions;
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
 
@@ -33,7 +32,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "series.patch" => {
             let patch = SeriesPatch {
                 retention_days: args
-                    .get("retentionDays")
+                    .raw("retentionDays")
                     .map(|_| args.opt_i64("retentionDays")),
                 compact_after_segments: args.opt_i64("compactAfterSegments"),
             };
@@ -74,9 +73,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                     )))
                 }
             };
-            let page = read_series_points(
-                space.store(),
-                args.str("name")?,
+            let page = space.series().read(args.str("name")?,
                 &ReadOptions {
                     from,
                     to,
@@ -92,13 +89,12 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 "nextCursor": page.next_cursor,
             })
         }
-        "series.require" => to_value(require_series(space.store(), args.str("name")?).await?)?,
         "series.maintain" => {
-            maintain_space_series(space.store()).await?;
+            space.series().maintain().await?;
             Value::Null
         }
         "series.nextMaintenanceAt" => {
-            to_value(next_series_maintenance_at(space.store()).await?)?
+            to_value(space.series().next_maintenance_at().await?)?
         }
         "series.query" => {
             let query = args

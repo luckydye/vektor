@@ -24,7 +24,8 @@ export function createCoreBlobStore(store: "blobs" | "transforms"): BlobStore {
   return {
     async put(spaceId: string, key: string, buffer: Buffer): Promise<string> {
       const platform = await corePlatform();
-      return platform.blobPut(store, spaceId, key, buffer);
+      await platform.blobPut(store, spaceId, key, buffer);
+      return uploadUrl(spaceId, key);
     },
 
     async putConditional(
@@ -54,7 +55,8 @@ export function createCoreBlobStore(store: "blobs" | "transforms"): BlobStore {
       const raw = await withBodySource(body, (source) =>
         platform.blobPutHashed(store, spaceId, extension, source),
       );
-      return JSON.parse(raw) as StoredUpload;
+      const stored = JSON.parse(raw) as Omit<StoredUpload, "url">;
+      return { ...stored, url: uploadUrl(spaceId, stored.key) };
     },
 
     async putStream(

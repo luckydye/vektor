@@ -144,7 +144,7 @@ pub struct DocumentIndex {
     pub search_updated_at: i64,
 }
 
-pub async fn read_document_type(
+pub(crate) async fn read_document_type(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Option<Option<String>>> {
@@ -154,7 +154,7 @@ pub async fn read_document_type(
     .await
 }
 
-pub async fn read_document_index_source(
+pub(crate) async fn read_document_index_source(
     s: &SpaceStore,
     document_id: &str,
     include_content: bool,
@@ -193,7 +193,7 @@ pub async fn read_document_index_source(
     Ok(Some(DocumentIndexSource { content, properties, files }))
 }
 
-pub async fn write_document_index(
+pub(crate) async fn write_document_index(
     s: &SpaceStore,
     document_id: &str,
     index: &DocumentIndex,
@@ -212,11 +212,11 @@ pub async fn write_document_index(
     Ok(())
 }
 
-pub async fn read_indexable_document_ids(s: &SpaceStore) -> Result<Vec<String>> {
+pub(crate) async fn read_indexable_document_ids(s: &SpaceStore) -> Result<Vec<String>> {
     s.db.query_all("SELECT id FROM document", params![], |r| r.string(0)).await
 }
 
-pub async fn read_stale_index_document_ids(
+pub(crate) async fn read_stale_index_document_ids(
     s: &SpaceStore,
     embedding_model: &str,
 ) -> Result<Vec<String>> {

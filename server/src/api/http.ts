@@ -7,6 +7,7 @@ import {
   ResourceUnavailableError,
 } from "#acl/errors.ts";
 import type { ApiContext } from "#api/server/types.ts";
+import { parseCoreError } from "#core/errors.ts";
 import { type PropertyFilter, parseFilterDate } from "#core/search.ts";
 import { DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY } from "#documents/properties.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -114,6 +115,13 @@ export async function withApiErrorHandling(
       if (mapped) {
         return mapped;
       }
+    }
+    const coreError = parseCoreError(error);
+    if (coreError.kind === "readonly") {
+      return errorResponse(coreError.message, 403);
+    }
+    if (coreError.kind === "invalid") {
+      return badRequestResponse(coreError.message);
     }
     appLogger.error("Unhandled API error", {
       error,

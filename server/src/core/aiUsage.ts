@@ -28,14 +28,6 @@ export function estimateModelInput(messages: ChatMessage[], tools: unknown[]): n
   return estimateTokens({ messages: withoutImages, tools }) + imageCount * 1024;
 }
 
-export function weekStart(date = new Date()): string {
-  const utc = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-  );
-  utc.setUTCDate(utc.getUTCDate() - ((utc.getUTCDay() + 6) % 7));
-  return utc.toISOString().slice(0, 10);
-}
-
 const LIMIT_REACHED = /limit reached \(([\d,]+) \/ ([\d,]+) estimated tokens\)/i;
 
 function weeklyLimitError(error: unknown): never {
@@ -57,7 +49,7 @@ export async function reserveAITokens(
   const input = Math.max(1, Math.ceil(inputTokens));
   let id: number;
   try {
-    ({ id } = await invoke<{ id: number }>(store, "ai.reserveTokens", {
+    ({ id } = await invoke(store, "ai.reserveTokens", {
       inputTokens: input,
     }));
   } catch (error) {

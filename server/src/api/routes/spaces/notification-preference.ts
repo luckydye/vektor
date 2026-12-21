@@ -11,9 +11,6 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
-import { isEmailMuted } from "#core/emailNotificationPreferences.ts";
-import type { Platform } from "#platform/platform.ts";
-
 /**
  * Read the caller's notification preference for this space
  *
@@ -46,7 +43,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     const store = { platform: context.var.platform, spaceId };
     return jsonResponse({
-      muted: await isEmailMuted(store, user.id, documentId),
+      muted: await invoke(store, "email.isMuted", { userId: user.id, documentId }),
     });
   }, "Failed to get notification preference");
 

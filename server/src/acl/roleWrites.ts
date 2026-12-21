@@ -8,13 +8,9 @@ import {
   permissionLevel,
   ResourceType,
 } from "#acl/permissions.ts";
-import {
-  type AclEntry,
-  aclEntryFromCore,
-  type CoreAclEntry,
-  listUserPermissions,
-} from "#acl/store.ts";
+import { listUserPermissions } from "#acl/store.ts";
 import { type CoreTxInvoke, coreTx } from "#core/client.ts";
+import type { AclEntry } from "#core/types.ts";
 import type { Platform } from "#platform/platform.ts";
 
 type AclTx = CoreTxInvoke;
@@ -57,7 +53,7 @@ async function currentRoleOnResource(
   resourceId: string,
   grantee: RoleGrantee,
 ): Promise<Permission | undefined> {
-  const entries = await tx<CoreAclEntry[]>("access.list", { resourceType, resourceId });
+  const entries = await tx("access.list", { resourceType, resourceId });
   return highestPermission(
     entries
       .filter(
@@ -121,7 +117,7 @@ async function removesLastOwner(
   }
 
   const ownerEntries = (
-    await tx<CoreAclEntry[]>("access.list", {
+    await tx("access.list", {
       resourceType: ResourceType.SPACE,
       resourceId: spaceId,
     })
@@ -178,13 +174,13 @@ export async function writeRolePermission(
 
       const grantee = { ...write.grantee, targetName };
       if (write.role) {
-        const entry = await tx<CoreAclEntry>("acl.grant", {
+        const entry = await tx("acl.grant", {
           resourceType: write.resourceType,
           resourceId: write.resourceId,
           ...grantee,
           permission: write.role,
         });
-        return { outcome: "granted", entry: aclEntryFromCore(entry) };
+        return { outcome: "granted", entry: entry };
       }
 
       await tx("acl.revoke", {

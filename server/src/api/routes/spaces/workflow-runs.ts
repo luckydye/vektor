@@ -12,8 +12,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { getDocument, getDocumentsByIds } from "#core/documents.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import {
   ensureSpaceRecovered,
@@ -24,7 +24,6 @@ import {
 import { startWorkflowRun } from "#jobs/workflowRuns.ts";
 import { readRunResumeState, type WorkflowStepCache } from "#jobs/workflowStepCache.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * List workflow runs
@@ -100,13 +99,12 @@ export const GET: ApiRouteHandler = (context) =>
       spaceRuns.map((entry) => entry.run.documentId),
     );
     const readableRuns = spaceRuns.filter((entry) => readable.has(entry.run.documentId));
-    const documentsById = await getDocumentsByIds(
-      store,
-      readableRuns.map((entry) => entry.run.documentId),
-    );
+    const documentsById = await invoke(store, "documents.getByIds", {
+      ids: readableRuns.map((entry) => entry.run.documentId),
+    });
 
     const allRuns = readableRuns.map(({ runId, run }) => {
-      const doc = documentsById.get(run.documentId);
+      const doc = documentsById[run.documentId];
       return {
         runId,
         documentId: run.documentId,
@@ -186,7 +184,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!documentId) return badRequestResponse("documentId is required");
 
-      const doc = await getDocument(store, documentId);
+      const doc = await invoke(store, "documents.get", { id: documentId });
       if (!doc) return notFoundResponse("Document");
       if (doc.type !== "workflow") {
         return badRequestResponse("Document type must be 'workflow'");

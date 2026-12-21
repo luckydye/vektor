@@ -6,7 +6,7 @@ use crate::db::{create_id, IdType, SpaceStore};
 use crate::space::preferences::set_preference;
 use crate::{params, Result};
 
-type Preferences = Map<String, Value>;
+pub type Preferences = Map<String, Value>;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +41,7 @@ pub fn default_space_preferences(overrides: &[(String, String)]) -> Preferences 
     prefs
 }
 
-pub async fn list_space_preferences(s: &SpaceStore) -> Result<Preferences> {
+pub(crate) async fn list_space_preferences(s: &SpaceStore) -> Result<Preferences> {
     let rows = s
         .db
         .query_all(
@@ -57,7 +57,7 @@ pub async fn list_space_preferences(s: &SpaceStore) -> Result<Preferences> {
     Ok(prefs)
 }
 
-pub async fn create_space_metadata(
+pub(crate) async fn create_space_metadata(
     s: &SpaceStore,
     id: &str,
     name: &str,
@@ -124,7 +124,7 @@ pub(crate) async fn read_space(store: &SpaceStore) -> Result<Option<Space>> {
     }))
 }
 
-pub async fn update_space_metadata(
+pub(crate) async fn update_space_metadata(
     s: &SpaceStore,
     name: &str,
     slug: &str,

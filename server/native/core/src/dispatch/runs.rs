@@ -1,10 +1,6 @@
 use serde_json::{json, Map, Value};
 
-use vektor_core::jobs::run_store::{
-    append_run_log, drain_run_logs, ensure_space_recovered, finalize_run,
-    get_latest_run_id_for_doc, set_run_error, set_run_status, write_run_result,
-    ListRunsOptions, RunLogLevel, RunStatus,
-};
+use vektor_core::jobs::run_store::{ListRunsOptions, RunLogLevel, RunStatus};
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
@@ -54,11 +50,11 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "runs.status" => {
             let status = RunStatus::parse(args.str("status")?)
                 .ok_or_else(|| vektor_core::Error::invalid("unknown run status"))?;
-            set_run_status(space.store(), args.str("runId")?, status).await?;
+            space.runs().set_status(args.str("runId")?, status).await?;
             Value::Null
         }
         "runs.error" => {
-            set_run_error(space.store(), args.str("runId")?, args.str("error")?).await?;
+            space.runs().set_error(args.str("runId")?, args.str("error")?).await?;
             Value::Null
         }
         "runs.log" => {
@@ -66,9 +62,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 Some("error") => RunLogLevel::Error,
                 _ => RunLogLevel::Info,
             };
-            append_run_log(
-                space.store(),
-                args.str("runId")?,
+            space.runs().log(args.str("runId")?,
                 args.str("message")?,
                 level,
             )
@@ -76,26 +70,26 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "runs.drainLogs" => {
-            drain_run_logs(space.store(), args.str("runId")?).await?;
+            space.runs().drain_logs(args.str("runId")?).await?;
             Value::Null
         }
         "runs.finalize" => {
-            finalize_run(space.store(), args.str("runId")?).await?;
+            space.runs().finalize(args.str("runId")?).await?;
             Value::Null
         }
         "runs.ensureRecovered" => {
-            ensure_space_recovered(space.store()).await?;
+            space.runs().ensure_recovered().await?;
             Value::Null
         }
         "runs.latestForDoc" => to_value(
-            get_latest_run_id_for_doc(space.store(), args.str("documentId")?).await?,
+            space.runs().latest_for_document(args.str("documentId")?).await?,
         )?,
         "runs.writeResult" => {
             let output = match args.get("output") {
                 Some(Value::Object(map)) => map.clone(),
                 _ => Map::new(),
             };
-            write_run_result(space.store(), args.str("runId")?, &output).await?;
+            space.runs().write_result(args.str("runId")?, &output).await?;
             Value::Null
         }
         _ => return Ok(None),

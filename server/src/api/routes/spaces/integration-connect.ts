@@ -10,18 +10,14 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import {
-  createOAuthIntegrationState,
-  getOAuthIntegrationForUser,
-} from "#core/oauthIntegrations.ts";
 import {
   buildOAuthAuthorizationUrl,
   getOAuthClientId,
   getOAuthProviderConfiguration,
   getOAuthRedirectUri,
 } from "#integrations/oauthProviders.ts";
-import type { Platform } from "#platform/platform.ts";
 import { normalizeRedirectPath, toBase64Url } from "#utils/url.ts";
 
 function createOAuthState(): string {
@@ -82,16 +78,18 @@ export const POST: ApiRouteHandler = (context) =>
     const redirectUri = getOAuthRedirectUri(spaceId, configured.config);
 
     const store = { platform: context.var.platform, spaceId };
-    const existing = await getOAuthIntegrationForUser(store, user.id, providerParam);
-    await createOAuthIntegrationState(
-      store,
-      user.id,
-      providerParam,
+    const existing = await invoke(store, "oauth.get", {
+      userId: user.id,
+      provider: providerParam,
+    });
+    await invoke(store, "oauth.createState", {
+      userId: user.id,
+      provider: providerParam,
       state,
       codeVerifier,
       redirectTo,
-      configured.config.instanceUrl,
-    );
+      instanceUrl: configured.config.instanceUrl,
+    });
 
     const authorizeUrl = buildOAuthAuthorizationUrl({
       providerConfig: configured.config,

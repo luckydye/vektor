@@ -9,11 +9,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import {
-  listSpaceRunnersWithSecrets,
-  setSpaceRunnerDescription,
-} from "#core/runners.ts";
 import { describeRunner } from "#runners/runners.ts";
 
 /**
@@ -36,7 +33,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
     const store = { platform: context.var.platform, spaceId };
     const runnerId = requireParam(context.var.params, "runnerId");
-    const runner = (await listSpaceRunnersWithSecrets(store)).find(
+    const runner = (await invoke(store, "runners.listWithSecrets")).find(
       (r) => r.id === runnerId,
     );
     if (!runner) throw notFoundResponse("Runner");
@@ -48,7 +45,7 @@ export const POST: ApiRouteHandler = (context) =>
         `Runner "${runner.name}" could not be reached: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    await setSpaceRunnerDescription(store, runner.id, description);
+    await invoke(store, "runners.setDescription", { id: runner.id, description });
     const { secret: _, ...summary } = runner;
     return jsonResponse({ runner: { ...summary, description } });
   }, "Failed to describe runner");

@@ -8,8 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { deleteSpaceRunner } from "#core/runners.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * Remove a job runner
@@ -28,10 +27,9 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
     const store = { platform: context.var.platform, spaceId };
-    const deleted = await deleteSpaceRunner(
-      store,
-      requireParam(context.var.params, "runnerId"),
-    );
+    const deleted = await invoke(store, "runners.delete", {
+      id: requireParam(context.var.params, "runnerId"),
+    });
     if (!deleted) throw notFoundResponse("Runner");
     return successResponse();
   }, "Failed to remove runner");

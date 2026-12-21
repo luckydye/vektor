@@ -8,7 +8,6 @@ export const seriesMaintenanceWork: SpaceWork = {
     await invoke(store, "series.maintain");
   },
   async nextAt(store: SpaceStore): Promise<Date | null> {
-    const at = await invoke<number | null>(store, "series.nextMaintenanceAt");
-    return at === null ? null : new Date(at);
+    return invoke(store, "series.nextMaintenanceAt");
   },
 };

@@ -16,7 +16,7 @@ use crate::series::format::{
     HEADER_LENGTH_DIGITS, HEADER_PROBE_BYTES, TYPE_COLUMN,
 };
 use crate::series::limits::{
-    input_error, input_error_status, series_limits, with_deadline, SERIES_READ_DEADLINE_MS,
+    input_error, input_error_status, with_deadline, SERIES_READ_DEADLINE_MS,
     SERIES_WRITE_DEADLINE_MS,
 };
 use crate::series::predicates::{matches_all, SeriesPredicate};
@@ -133,10 +133,7 @@ fn cache_get(store: &SpaceStore, key: &str) -> Option<Cached> {
 }
 
 fn cache_put(store: &SpaceStore, key: String, value: Cached, bytes: usize) {
-    let limit = match series_limits() {
-        Ok(limits) => limits.cache_bytes,
-        Err(_) => return,
-    };
+    let limit = store.deps().series.cache_bytes;
     let shared = object_cache(store);
     let mut cache = shared.0.lock().expect("series cache poisoned");
     if bytes > limit || cache.entries.contains_key(&key) {
@@ -187,7 +184,7 @@ async fn read_range(store: &SpaceStore, key: &str, end: usize) -> Result<Vec<u8>
     Ok(out)
 }
 
-pub async fn read_header(store: &SpaceStore, key: &str) -> Result<Arc<ObjectHeader>> {
+pub(crate) async fn read_header(store: &SpaceStore, key: &str) -> Result<Arc<ObjectHeader>> {
     if let Some(Cached::Object(full)) = cache_get(store, &format!("o:{}/{}", store.space_id, key)) {
         return Ok(Arc::new(full.header.clone()));
     }
@@ -205,7 +202,7 @@ pub async fn read_header(store: &SpaceStore, key: &str) -> Result<Arc<ObjectHead
     Ok(header)
 }
 
-pub async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<DecodedObject>> {
+pub(crate) async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<DecodedObject>> {
     let cache_key = format!("o:{}/{}", store.space_id, key);
     if let Some(Cached::Object(object)) = cache_get(store, &cache_key) {
         return Ok(object);
@@ -219,7 +216,7 @@ pub async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<DecodedObj
     Ok(object)
 }
 
-pub async fn list_window(
+pub(crate) async fn list_window(
     store: &SpaceStore,
     series_id: &str,
     window: i64,
@@ -258,7 +255,7 @@ pub struct ResolvedWindow {
     pub chunk: Option<(String, Arc<ObjectHeader>)>,
 }
 
-pub async fn resolve_window(store: &SpaceStore, keys: Vec<String>) -> Result<ResolvedWindow> {
+pub(crate) async fn resolve_window(store: &SpaceStore, keys: Vec<String>) -> Result<ResolvedWindow> {
     let newest = keys.iter().filter(|key| is_chunk(key)).last().cloned();
     let newest = match newest {
         Some(newest) => newest,
@@ -275,7 +272,7 @@ pub async fn resolve_window(store: &SpaceStore, keys: Vec<String>) -> Result<Res
     Ok(ResolvedWindow { keys: live, chunk: Some((newest, header)) })
 }
 
-pub async fn window_points(store: &SpaceStore, series_id: &str, window: i64) -> Result<Vec<StoredPoint>> {
+pub(crate) async fn window_points(store: &SpaceStore, series_id: &str, window: i64) -> Result<Vec<StoredPoint>> {
     let listed = list_window(store, series_id, window, false).await?;
     let resolved = resolve_window(store, listed).await?;
     let objects = futures::future::join_all(resolved.keys.iter().map(|key| read_object(store, key))).await;
@@ -287,14 +284,14 @@ pub async fn window_points(store: &SpaceStore, series_id: &str, window: i64) -> 
     Ok(points)
 }
 
-pub fn windows_between(row: &SeriesRow, from: i64, to: i64, now_ms: i64) -> Result<Vec<i64>> {
+/// The windows between two times, up to `latest`, the furthest future a point may lie in.
+pub fn windows_between(row: &SeriesRow, from: i64, to: i64, latest: i64) -> Result<Vec<i64>> {
     let oldest = match row.oldest_window {
         Some(oldest) => oldest,
         None => return Ok(Vec::new()),
     };
     let first = window_of(row, from).max(oldest);
-    let max_future = series_limits()?.max_future_ms;
-    let last = window_of(row, to.min(now_ms + max_future) - 1);
+    let last = window_of(row, to.min(latest) - 1);
     let count = (last - first).div_euclid(window_ms(row)) + 1;
     if count <= 0 {
         return Ok(Vec::new());
@@ -361,7 +358,7 @@ struct Landed {
 }
 
 pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value]) -> Result<AppendResult> {
-    let limits = series_limits()?;
+    let limits = &store.deps().series;
     if input.is_empty() || input.len() > limits.max_batch {
         return Err(input_error(format!(
             "points must be an array of 1-{} points",
@@ -526,7 +523,7 @@ fn assert_range(from: i64, to: i64) -> Result<()> {
     Ok(())
 }
 
-pub async fn read_series_points(
+pub(crate) async fn read_series_points(
     store: &SpaceStore,
     name: &str,
     options: &ReadOptions,
@@ -544,7 +541,7 @@ pub async fn read_series_points(
             Some((ts, _, _)) => options.to.min(ts + 1),
             None => options.to,
         };
-        let mut windows = windows_between(&row, options.from, upper, store.now_ms())?;
+        let mut windows = windows_between(&row, options.from, upper, store.now_ms() + store.deps().series.max_future_ms)?;
         windows.reverse();
         windows
     } else {
@@ -552,7 +549,7 @@ pub async fn read_series_points(
             Some((ts, _, _)) => options.from.max(*ts),
             None => options.from,
         };
-        windows_between(&row, lower, options.to, store.now_ms())?
+        windows_between(&row, lower, options.to, store.now_ms() + store.deps().series.max_future_ms)?
     };
 
     let read = async {

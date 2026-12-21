@@ -15,15 +15,11 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import {
-  CategorySlugTakenError,
-  deleteCategory,
-  getCategory,
-  updateCategory,
-} from "#core/categories.ts";
-import type { Platform } from "#platform/platform.ts";
+import { parseCoreError } from "#core/errors.ts";
 import { parseCategoryDocumentListing } from "#documents/categorySort.ts";
+import type { Platform } from "#platform/platform.ts";
 import { isCategoryColor } from "#utils/color.ts";
 
 async function verifyCategoryRead(
@@ -88,7 +84,7 @@ export const GET: ApiRouteHandler = (context) =>
     await verifyCategoryRead(context.var.platform, context, spaceId, id);
 
     const store = { platform: context.var.platform, spaceId };
-    const categoryData = await getCategory(store, id);
+    const categoryData = await invoke(store, "categories.get", { id });
     if (!categoryData) {
       throw notFoundResponse("Category");
     }
@@ -142,7 +138,8 @@ export const PUT: ApiRouteHandler = (context) =>
       if ("error" in listing) throw badRequestResponse(listing.error);
 
       const store = { platform: context.var.platform, spaceId };
-      const categoryData = await updateCategory(store, id, {
+      const categoryData = await invoke(store, "categories.update", {
+        id,
         name,
         slug,
         description,
@@ -159,10 +156,10 @@ export const PUT: ApiRouteHandler = (context) =>
     },
     {
       fallbackMessage: "Failed to update category",
-      onError: (error) =>
-        error instanceof CategorySlugTakenError
-          ? badRequestResponse(error.message)
-          : undefined,
+      onError: (error) => {
+        const { kind, message } = parseCoreError(error);
+        return kind === "conflict" ? badRequestResponse(message) : undefined;
+      },
     },
   );
 
@@ -189,6 +186,6 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    await deleteCategory(store, id);
+    await invoke(store, "categories.delete", { id });
     return successResponse();
   }, "Failed to delete category");

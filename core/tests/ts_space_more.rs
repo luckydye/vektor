@@ -1,14 +1,11 @@
 use serde_json::{json, Map, Value};
-use vektor_core::acl::access_tokens::{lookup_access_token, CreateAccessTokenOptions};
-use vektor_core::acl::permissions::ResourceType;
+use vektor_core::acl::access_tokens::CreateAccessTokenOptions;
+use vektor_core::acl::permissions::resource_type;
 use vektor_core::acl::actor::Actor;
 use vektor_core::ai::chat_sessions::{
     ChatAccess, ChatRole, ChatSessionSource, ChatVisibility, NewChatMessage, NewChatSession,
 };
-use vektor_core::canvas::snapshot::{read_canvas_snapshot, store_canvas_content};
-use vektor_core::db::{create_id, IdType};
 use vektor_core::documents::categories::CategoryInput;
-use vektor_core::documents::revisions::get_revision_content;
 use vektor_core::documents::store::{CreateDocumentOptions, ListDocumentsOptions};
 use vektor_core::jobs::run_store::{workflow_run_series_name, ListRunsOptions};
 use vektor_core::jobs::workflow_schedules::CreateWorkflowSchedule;
@@ -18,9 +15,7 @@ use std::sync::Arc;
 use vektor_core::platform::state::Platform;
 use vektor_core::series::catalog::SeriesDeclaration;
 use vektor_core::series::query::{AggregateFn, SeriesAggregate, SeriesQuery};
-use vektor_core::series::store::{read_series_points, ReadOptions};
-use vektor_core::space::extensions::{get_extension_package, list_extensions_with_errors};
-use vektor_core::space::spaces::list_space_preferences;
+use vektor_core::series::store::ReadOptions;
 
 fn record<T: serde::Serialize, E: std::fmt::Debug>(out: &mut Map<String, Value>, key: &str, value: Result<T, E>) {
     let value = match value {
@@ -46,7 +41,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         .with_manifests(Arc::new(|_: &[u8]| -> std::result::Result<Value, String> { Ok(json!({})) }));
     let platform = Platform::open(deps, config).await.expect("platform");
     let h = platform.space(&space_id).await.expect("open space").with_actor(Actor::user(user_id.clone()));
-    let s = h.store();
     let mut read = Map::new();
 
     let listing = h
@@ -64,7 +58,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     };
 
     let canvas_id = by_title("Golden canvas").expect("canvas doc");
-    record(&mut read, "canvasSnapshot", read_canvas_snapshot(s, &canvas_id).await);
+    record(&mut read, "canvasSnapshot", h.canvases().snapshot(&canvas_id).await);
     record(&mut read, "canvasContent", h.documents().content(&canvas_id).await);
 
     let big_id = by_title("Big").expect("big doc");
@@ -73,7 +67,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     read.insert("bigTail".into(), json!(&big[big.len().saturating_sub(60)..]));
     let mut big_revisions = Vec::new();
     for rev in h.revisions().list(&big_id).await.expect("revisions") {
-        let content = get_revision_content(s, &big_id, rev.rev).await.expect("revision content");
+        let content = h.revisions().content(&big_id, rev.rev).await.expect("revision content");
         big_revisions.push(json!({ "rev": rev.rev, "length": content.map(|c| c.len()) }));
     }
     read.insert("bigRevisions".into(), json!(big_revisions));
@@ -101,8 +95,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
             let bytes = platform.blobs.read(&space_id, &path).await;
             record(&mut one, "result", bytes.map(|b| b.map(|b| String::from_utf8_lossy(&b).into_owned())));
         }
-        let logs = read_series_points(
-            s,
+        let logs = h.series().read(
             &workflow_run_series_name(run_id),
             &ReadOptions { from: 0, to: i64::MAX / 2, limit: Some(100), ..Default::default() },
         )
@@ -124,7 +117,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     record(
         &mut read,
         "seriesPoints",
-        read_series_points(s, "golden-metric", &ReadOptions { from, to, limit: Some(100), ..Default::default() })
+        h.series().read("golden-metric", &ReadOptions { from, to, limit: Some(100), ..Default::default() })
             .await
             .map(|r| format!("{r:?}")),
     );
@@ -151,11 +144,11 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     );
 
     record(&mut read, "categories", h.categories().list().await);
-    let extensions = list_extensions_with_errors(s, true).await.map(|(extensions, _)| extensions);
+    let extensions = h.extensions().list_with_errors(true).await.map(|(extensions, _)| extensions);
     let extension_id = extensions.as_ref().ok().and_then(|list| list.first().map(|e| e.id.clone()));
     record(&mut read, "extensions", extensions);
     if let Some(id) = extension_id {
-        let package = get_extension_package(s, &id).await.expect("package");
+        let package = h.extensions().package(&id).await.expect("package");
         read.insert("extensionPackageBytes".into(), json!(package.map(|p| p.len())));
     }
     record(&mut read, "chatChannels", h.chat().channels(&user_id).await);
@@ -163,7 +156,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         record(&mut read, "chatSession", h.chat().get(&chat_id).await);
         record(&mut read, "chatMessages", h.chat().messages(&chat_id, None, 50).await);
     }
-    record(&mut read, "preferences", list_space_preferences(&s).await);
+    record(&mut read, "preferences", h.preferences().space().await);
 
     std::fs::write(
         std::path::Path::new(&dir).join("core-read2.json"),
@@ -172,7 +165,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     .unwrap();
 
     let mut wrote = Map::new();
-    let canvas_new = create_id(IdType::Document);
     let snapshot = json!({
         "version": 1,
         "shapes": [
@@ -187,18 +179,17 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
               "points": [{ "x": 1, "y": 2, "pressure": 0.5 }, { "x": 3, "y": 4, "pressure": 0.5 }], "updatedAt": 12 }
         ]
     });
-    let stored = store_canvas_content(s, &canvas_new, &snapshot.to_string()).await.expect("store canvas");
     let mut props = Map::new();
     props.insert("title".into(), json!("Core canvas"));
     let created = h.documents().create(
         "core-canvas",
-        stored,
+        &snapshot.to_string(),
         CreateDocumentOptions { document_type: Some("canvas".into()), properties: Some(props), ..Default::default() },
     )
     .await
     .expect("create canvas");
     wrote.insert("canvasId".into(), json!(created.meta.id));
-    record(&mut wrote, "canvasReadBack", read_canvas_snapshot(s, &created.meta.id).await);
+    record(&mut wrote, "canvasReadBack", h.canvases().snapshot(&created.meta.id).await);
     record(&mut wrote, "canvasMeta", h.documents().get(&created.meta.id).await);
 
     record(&mut wrote, "secret", h.secrets().set("CORE_SECRET", "from core ✓", Some("core")).await);
@@ -219,7 +210,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     let token = h.access().create_token(
         &CreateAccessTokenOptions {
             name: "Core token".into(),
-            resource_type: ResourceType::Space,
+            resource_type: resource_type::SPACE.into(),
             resource_id: space_id.clone(),
             permission: "viewer".into(),
             expires_at: None,
@@ -227,7 +218,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     )
     .await;
     if let Ok(created) = &token {
-        record(&mut wrote, "tokenLookup", lookup_access_token(s, &created.token).await.map(|t| t.is_some()));
+        record(&mut wrote, "tokenLookup", h.access().validate_token(&created.token).await.map(|t| t.is_some()));
     }
     record(&mut wrote, "token", token.map(|created| created.id));
     record(

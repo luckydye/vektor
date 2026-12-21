@@ -2,6 +2,7 @@ import { verifyAccess, verifyRevisionAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
+  forbiddenResponse,
   jsonResponse,
   notFoundResponse,
   parseJsonBodyOrEmpty,
@@ -11,14 +12,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { getDocument, updateDocument } from "#core/documents.ts";
-import {
-  getCanvasRevisionBaseKey,
-  listRevisionMetadata,
-  restoreRevision,
-} from "#core/revisions.ts";
-import type { Platform } from "#platform/platform.ts";
+import { documentIsReadonly } from "#documents/types.ts";
 import { restoreCanvasRevision } from "#realtime/canvasRooms.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
@@ -48,7 +44,7 @@ export const GET: ApiRouteHandler = (context) =>
     await verifyRevisionAccess(context.var.platform, spaceId, documentId, user.id);
 
     const store = { platform: context.var.platform, spaceId };
-    const revisions = await listRevisionMetadata(store, documentId);
+    const revisions = await invoke(store, "revisions.list", { documentId });
 
     return jsonResponse({ revisions });
   }, "Failed to list revisions");
@@ -83,20 +79,33 @@ export const POST: ApiRouteHandler = (context) =>
     const body = await parseJsonBodyOrEmpty<{ message?: string }>(context.req.raw);
     const message = typeof body.message === "string" ? body.message : undefined;
     const store = { platform: context.var.platform, spaceId };
-    const isCanvas = (await getDocument(store, documentId))?.type === "canvas";
+    const document = await invoke(store, "documents.get", { id: documentId });
+    if (!document) throw notFoundResponse("Document");
+    if (documentIsReadonly(document)) {
+      throw forbiddenResponse("Cannot restore a revision of a readonly document");
+    }
+    const isCanvas = document.type === "canvas";
     if (isCanvas) {
-      const baseKey = await getCanvasRevisionBaseKey(store, documentId, rev);
+      const baseKey = await invoke(store, "revisions.canvasBaseKey", { documentId, rev });
       if (!baseKey) throw notFoundResponse("Revision");
       await restoreCanvasRevision(context.var.platform, spaceId, documentId, baseKey);
     }
-    const restored = await restoreRevision(store, documentId, rev, user.id, message);
+    const restored = await invoke(
+      store,
+      "revisions.restore",
+      { documentId, rev, message },
+      { userId: user.id },
+    );
     if (!restored) {
       throw notFoundResponse("Revision");
     }
 
     const { revision, content } = restored;
     if (!isCanvas) {
-      const written = await updateDocument(store, documentId, content);
+      const written = await invoke(store, "documents.update", {
+        id: documentId,
+        content,
+      });
       if (!written.ok) {
         throw notFoundResponse("Document");
       }

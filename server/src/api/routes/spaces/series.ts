@@ -6,7 +6,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { deleteSeries, patchSeries } from "#series/catalog.ts";
+import { invoke } from "#core/client.ts";
+import { patchSeries } from "#series/catalog.ts";
 import { SeriesInputError, seriesLimits } from "#series/limits.ts";
 import { readSeriesPoints, windowMs, windowOf } from "#series/store.ts";
 import {
@@ -78,7 +79,7 @@ export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const { store, series } = await requireSeriesAccess(context, Permission.EDITOR);
-      await deleteSeries(store, series.name);
+      await invoke(store, "series.delete", { name: series.name });
       return successResponse();
     },
     { fallbackMessage: "Failed to delete series", onError: seriesErrorResponse },

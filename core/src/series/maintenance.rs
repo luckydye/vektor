@@ -12,7 +12,7 @@ use crate::series::catalog::{
 };
 use crate::series::format::{compare_points, encode_object, ObjectMeta};
 use crate::series::limits::{
-    series_limits, with_deadline, SERIES_CLAIM_TTL_MS, SERIES_SETTLE_MS,
+    with_deadline, SERIES_CLAIM_TTL_MS, SERIES_SETTLE_MS,
     SERIES_SUPERSEDED_GRACE_MS, SERIES_WRITE_DEADLINE_MS,
 };
 use crate::series::store::{
@@ -47,7 +47,7 @@ where
     Ok(true)
 }
 
-pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) -> Result<bool> {
+pub(crate) async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) -> Result<bool> {
     with_claim(store, &row.id, |claimed_at| async move {
         let absorbed = dirty_segment_count(store, &row.id, window).await?;
         let listed = list_window(store, &row.id, window, true).await?;
@@ -100,7 +100,7 @@ pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
                 compacted_at: Some(compacted_at),
             },
             &points,
-            series_limits()?.max_column_values,
+            store.deps().series.max_column_values,
         )?;
         let written = with_deadline(
             store.blobs.put_conditional(
@@ -129,7 +129,7 @@ pub async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
     .await
 }
 
-pub async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) -> Result<bool> {
+pub(crate) async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) -> Result<bool> {
     with_claim(store, &row.id, |_claimed_at| async move {
         let keys = list_window(store, &row.id, window, true).await?;
         let chunks: Vec<&String> = keys.iter().filter(|key| is_chunk(key)).collect();
@@ -160,7 +160,7 @@ pub async fn collect_window(store: &SpaceStore, row: &SeriesRow, window: i64) ->
     .await
 }
 
-pub async fn prune_series(store: &SpaceStore, row: &SeriesRow) -> Result<()> {
+pub(crate) async fn prune_series(store: &SpaceStore, row: &SeriesRow) -> Result<()> {
     let now = store.now_ms();
     let (retention_days, oldest_window) = match (row.retention_days, row.oldest_window) {
         (Some(days), Some(oldest)) => (days, oldest),
@@ -198,7 +198,7 @@ pub fn compactable_at(row: &SeriesRow, window: i64, segments: i64, now_ms: i64) 
     Some(window + window_ms(row) + SERIES_SETTLE_MS)
 }
 
-pub async fn maintain_space_series(store: &SpaceStore) -> Result<()> {
+pub(crate) async fn maintain_space_series(store: &SpaceStore) -> Result<()> {
     let now = store.now_ms();
     for dirty in list_dirty_windows(store).await? {
         let attempt: Result<()> = async {
@@ -240,7 +240,7 @@ pub async fn maintain_space_series(store: &SpaceStore) -> Result<()> {
     Ok(())
 }
 
-pub async fn next_series_maintenance_at(store: &SpaceStore) -> Result<Option<i64>> {
+pub(crate) async fn next_series_maintenance_at(store: &SpaceStore) -> Result<Option<i64>> {
     let now = store.now_ms();
     let mut times: Vec<i64> = Vec::new();
     for dirty in list_dirty_windows(store).await? {

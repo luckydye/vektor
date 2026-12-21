@@ -12,16 +12,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import {
-  deleteSpaceSecret,
-  getSpaceSecretMetadata,
-  getSpaceSecretValue,
-  hasSpaceSecret,
-  sanitizeSecretName,
-  upsertSpaceSecret,
-} from "#core/spaceSecrets.ts";
-import type { Platform } from "#platform/platform.ts";
+import { invoke } from "#core/client.ts";
+import { sanitizeSecretName } from "#utils/secretName.ts";
 
 /**
  * Read one secret's metadata
@@ -47,8 +39,8 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    if (!(await hasSpaceSecret(store, name))) throw notFoundResponse("Secret");
-    const value = await getSpaceSecretValue(store, name);
+    if (!(await invoke(store, "secrets.has", { name }))) throw notFoundResponse("Secret");
+    const value = await invoke(store, "secrets.value", { name });
     if (value === null) throw notFoundResponse("Secret");
 
     return jsonResponse({ name, value });
@@ -98,12 +90,11 @@ export const PUT: ApiRouteHandler = (context) =>
         : String(body.description).trim();
 
     const store = { platform: context.var.platform, spaceId };
-    const secret = await upsertSpaceSecret(
+    const secret = await invoke(
       store,
-      normalized,
-      body.value,
-      user.id,
-      description,
+      "secrets.set",
+      { name: normalized, value: body.value, description },
+      { userId: user.id },
     );
 
     return jsonResponse({ secret });
@@ -130,7 +121,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const deleted = await deleteSpaceSecret(store, name);
+    const deleted = await invoke(store, "secrets.delete", { name });
     if (!deleted) {
       throw notFoundResponse("Secret");
     }
@@ -159,7 +150,7 @@ export const HEAD: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const secret = await getSpaceSecretMetadata(store, name);
+    const secret = await invoke(store, "secrets.get", { name });
     if (!secret) {
       throw notFoundResponse("Secret");
     }

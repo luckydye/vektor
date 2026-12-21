@@ -9,10 +9,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
 import { getExtension } from "#core/extensions.ts";
-import { getOAuthIntegrationForUser } from "#core/oauthIntegrations.ts";
-import { getSpaceSecretValue } from "#core/spaceSecrets.ts";
 import {
   DISCORD_BOT_TOKEN_SECRET,
   DISCORD_EXTENSION_ID,
@@ -57,17 +56,18 @@ export const POST: ApiRouteHandler = (context) =>
     if (!(await getExtension(store, DISCORD_EXTENSION_ID))) {
       throw badRequestResponse("The Discord extension is not enabled in this space");
     }
-    const botToken = await getSpaceSecretValue(store, DISCORD_BOT_TOKEN_SECRET);
+    const botToken = await invoke(store, "secrets.value", {
+      name: DISCORD_BOT_TOKEN_SECRET,
+    });
     if (!botToken) {
       throw badRequestResponse(
         "This space has no DISCORD_BOT_TOKEN secret, so the Discord bot cannot send messages",
       );
     }
-    const linked = await getOAuthIntegrationForUser(
-      store,
-      session.createdBy,
-      DISCORD_EXTENSION_ID,
-    );
+    const linked = await invoke(store, "oauth.get", {
+      userId: session.createdBy,
+      provider: DISCORD_EXTENSION_ID,
+    });
     if (!linked) {
       throw badRequestResponse(
         "The bot's owner has not linked their Discord account in this space. " +

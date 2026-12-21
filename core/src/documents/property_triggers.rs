@@ -9,7 +9,7 @@ use crate::documents::properties::{
 };
 use crate::{params, Result};
 
-pub async fn trigger_keys(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
+pub(crate) async fn trigger_keys(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
     s.db
         .query_all(
             "SELECT key FROM property WHERE document_id = ? AND type = ?",
@@ -31,7 +31,7 @@ fn resolve_schedule(spec: &TriggerSpec, values: &HashMap<String, String>) -> Opt
     Some(millis.div_euclid(1000))
 }
 
-pub async fn sync_property_triggers(
+pub(crate) async fn sync_property_triggers(
     s: &SpaceStore,
     document_id: &str,
     written_keys: &HashSet<String>,

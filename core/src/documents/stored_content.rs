@@ -1,9 +1,12 @@
+use std::borrow::Cow;
+
 use bytes::Bytes;
 use serde::Serialize;
 
 use crate::canvas::base::is_canvas_base_key;
-use crate::canvas::snapshot::read_canvas_snapshot;
+use crate::canvas::snapshot::{read_canvas_snapshot, store_canvas_content};
 use crate::db::SpaceStore;
+use crate::documents::content::sanitize_document_html;
 use crate::{Error, Result};
 
 pub const INLINE_CONTENT_BYTES: usize = 1024 * 1024;
@@ -33,15 +36,34 @@ fn document_content_prefix(document_id: &str) -> String {
     format!("documents/{document_id}/")
 }
 
-pub async fn store_document_content(
+/// The content as it may be stored: sanitized, unless the type holds something other than HTML.
+pub(crate) fn prepare_document_content<'a>(
+    s: &SpaceStore,
+    document_type: Option<&str>,
+    content: &'a str,
+) -> Cow<'a, str> {
+    if s.deps().holds_html(document_type) {
+        Cow::Owned(sanitize_document_html(content))
+    } else {
+        Cow::Borrowed(content)
+    }
+}
+
+/// Stores content ahead of the transaction that writes it to its document.
+pub(crate) async fn store_document_content(
     s: &SpaceStore,
     document_id: &str,
+    document_type: Option<&str>,
     content: &str,
 ) -> Result<StoredDocumentContent> {
+    if document_type == Some("canvas") {
+        return store_canvas_content(s, document_id, content).await;
+    }
+    let content = prepare_document_content(s, document_type, content);
     if content.len() <= INLINE_CONTENT_BYTES {
         return Ok(StoredDocumentContent {
             document_id: document_id.to_owned(),
-            content: content.to_owned(),
+            content: content.into_owned(),
             content_key: None,
         });
     }
@@ -51,12 +73,12 @@ pub async fn store_document_content(
         .await?;
     Ok(StoredDocumentContent {
         document_id: document_id.to_owned(),
-        content: content.to_owned(),
+        content: content.into_owned(),
         content_key: Some(content_key),
     })
 }
 
-pub async fn read_document_content(
+pub(crate) async fn read_document_content(
     s: &SpaceStore,
     content: &str,
     content_key: Option<&str>,
@@ -75,7 +97,7 @@ pub async fn read_document_content(
     }
 }
 
-pub async fn delete_spilled_content(s: &SpaceStore, content_key: &str) -> Result<()> {
+pub(crate) async fn delete_spilled_content(s: &SpaceStore, content_key: &str) -> Result<()> {
     if is_canvas_base_key(content_key) {
         return Ok(());
     }
@@ -83,7 +105,7 @@ pub async fn delete_spilled_content(s: &SpaceStore, content_key: &str) -> Result
     Ok(())
 }
 
-pub async fn delete_document_contents(s: &SpaceStore, document_id: &str) -> Result<()> {
+pub(crate) async fn delete_document_contents(s: &SpaceStore, document_id: &str) -> Result<()> {
     crate::blob::delete_prefix(s.blobs.as_ref(), &s.space_id, &document_content_prefix(document_id))
         .await?;
     Ok(())

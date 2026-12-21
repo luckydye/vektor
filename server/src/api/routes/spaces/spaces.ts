@@ -1,10 +1,7 @@
+import { validateAccessToken } from "#acl/accessTokens.ts";
 import { extractAccessToken } from "#acl/guards.ts";
 import { spaceCreationRejection } from "#acl/identity.ts";
-import {
-  getUserSpaceRole,
-  listPublicSpaces,
-  listUserSpaces,
-} from "#acl/spaceAccess.ts";
+import { getUserSpaceRole, listPublicSpaces, listUserSpaces } from "#acl/spaceAccess.ts";
 import {
   badRequestResponse,
   createdResponse,
@@ -17,18 +14,15 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceQuery } from "#api/tokenSpace.ts";
-import { isActiveSpace } from "#db/auth/spaceIndex.ts";
-
-import { validateAccessToken } from "#acl/accessTokens.ts";
-import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
+import { invoke } from "#core/client.ts";
 import {
   createSpace,
   getSpace,
   InvalidSpaceSlugError,
   SpaceSlugTakenError,
 } from "#core/spaces.ts";
-import { setUserPreferences } from "#core/userPreferences.ts";
-import type { Platform } from "#platform/platform.ts";
+import { isActiveSpace } from "#db/auth/spaceIndex.ts";
+import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   splitPreferencesByScope,
   validateSpacePreferences,
@@ -104,10 +98,11 @@ export const POST: ApiRouteHandler = (context) =>
         slug,
         validated.preferences === undefined ? undefined : spacePreferences,
       );
-      await setUserPreferences(
+      await invoke(
         { platform: context.var.platform, spaceId: space.id },
-        user.id,
-        userPreferences,
+        "preferences.setUser",
+        { userId: user.id, preferences: userPreferences },
+        { userId: user.id },
       );
 
       return createdResponse({

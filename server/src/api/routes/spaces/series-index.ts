@@ -9,8 +9,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { declareSeries, listSeries, type SeriesKind } from "#series/catalog.ts";
+import { declareSeries, type SeriesKind } from "#series/catalog.ts";
 import {
   authenticateSeriesRole,
   publicSeries,
@@ -33,7 +34,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
       null,
     );
-    const rows = await listSeries({ platform: context.var.platform, spaceId });
+    const rows = await invoke({ platform: context.var.platform, spaceId }, "series.list");
     const documentIds = rows.flatMap((row) => (row.documentId ? [row.documentId] : []));
     const readable = aclUserId
       ? await filterReadableResources(

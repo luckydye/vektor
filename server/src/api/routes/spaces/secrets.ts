@@ -10,13 +10,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import {
-  listSpaceSecrets,
-  sanitizeSecretName,
-  upsertSpaceSecret,
-} from "#core/spaceSecrets.ts";
-import type { Platform } from "#platform/platform.ts";
+import { invoke } from "#core/client.ts";
+import { sanitizeSecretName } from "#utils/secretName.ts";
 
 /**
  * List the space's secret names
@@ -37,7 +32,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const secrets = await listSpaceSecrets(store);
+    const secrets = await invoke(store, "secrets.list");
     return jsonResponse({ secrets });
   }, "Failed to list secrets");
 
@@ -87,6 +82,11 @@ export const POST: ApiRouteHandler = (context) =>
         : String(body.description).trim();
 
     const store = { platform: context.var.platform, spaceId };
-    const secret = await upsertSpaceSecret(store, name, body.value, user.id, description);
+    const secret = await invoke(
+      store,
+      "secrets.set",
+      { name, value: body.value, description },
+      { userId: user.id },
+    );
     return createdResponse({ secret });
   }, "Failed to save secret");

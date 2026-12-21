@@ -9,21 +9,26 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { getDocument } from "#core/documents.ts";
-import { getRevisionContent, getRevisionMetadata } from "#core/revisions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
-import { inlineHtmlDiff } from "#utils/inlineHtmlDiff.ts";
 import type { Platform } from "#platform/platform.ts";
 import { escapeHtml, prettyPrintHtml } from "#utils/html.ts";
+import { inlineHtmlDiff } from "#utils/inlineHtmlDiff.ts";
 
 async function getRevision(platform: Platform, rev: number, spaceId: string, id: string) {
-  const metadata = await getRevisionMetadata({ platform, spaceId }, id, rev);
+  const metadata = await invoke({ platform, spaceId }, "revisions.getMetadata", {
+    documentId: id,
+    rev,
+  });
   if (!metadata) {
     throw notFoundResponse("Revision");
   }
 
-  const content = await getRevisionContent({ platform, spaceId }, id, rev);
+  const content = await invoke({ platform, spaceId }, "revisions.getContent", {
+    documentId: id,
+    rev,
+  });
   if (content === null) {
     throw notFoundResponse("Revision");
   }
@@ -70,7 +75,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     const revisionContent = await getRevision(context.var.platform, rev, spaceId, id);
     const store = { platform: context.var.platform, spaceId };
-    const document = await getDocument(store, id);
+    const document = await invoke(store, "documents.get", { id });
     if (!document) {
       throw notFoundResponse("Document");
     }
@@ -82,7 +87,10 @@ export const GET: ApiRouteHandler = (context) =>
       compareBaseRev,
     ]);
 
-    const baseContent = await getRevisionContent(store, id, compareBaseRev);
+    const baseContent = await invoke(store, "revisions.getContent", {
+      documentId: id,
+      rev: compareBaseRev,
+    });
     if (baseContent === null) {
       throw requestedBaseRev === null
         ? badRequestResponse("Document has no comparable base content")

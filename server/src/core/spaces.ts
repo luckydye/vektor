@@ -1,6 +1,8 @@
 import { countSpaceMembers, resolveGranteeName } from "#acl/directory.ts";
+import { Permission } from "#acl/permissions.ts";
 import { config } from "#config";
-import { createCoreSpace, invoke } from "#core/client.ts";
+import { corePlatform, createCoreSpace, invoke } from "#core/client.ts";
+import type { StoredSpace } from "#core/types.ts";
 import {
   deletionTime,
   disableSpaceDatabase,
@@ -17,7 +19,6 @@ import {
 } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { createId } from "#db/ids.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";
@@ -33,14 +34,7 @@ function retentionMs(): number {
   return days * 24 * 60 * 60 * 1000;
 }
 
-export interface Space {
-  id: string;
-  name: string;
-  slug: string;
-  createdBy: string;
-  preferences: Record<string, string>;
-  createdAt: Date;
-  updatedAt: Date;
+export interface Space extends StoredSpace {
   userRole?: string;
   memberCount?: number;
   adminAccess?: boolean;
@@ -86,7 +80,7 @@ export async function createSpace(
   slug: string,
   preferences?: Record<string, string>,
 ): Promise<Space> {
-  const id = createId("space");
+  const id = (await corePlatform()).createSpaceId();
   const now = new Date();
 
   slug = await resolveSpaceSlug(platform, slug);
@@ -106,7 +100,7 @@ export async function createSpace(
       slug,
       location,
       actor: { userId: createdBy },
-      creatorName: targetName,
+      grants: [{ userId: createdBy, targetName, permission: Permission.OWNER }],
       preferences,
     });
 
@@ -147,15 +141,7 @@ export async function getSpace(platform: Platform, id: string): Promise<Space | 
 
 export async function readSpace(store: SpaceStore): Promise<Space | null> {
   const { platform, spaceId: id } = store;
-  const row = await invoke<{
-    id: string;
-    name: string;
-    slug: string;
-    createdBy: string;
-    preferences: Record<string, string>;
-    createdAt: number;
-    updatedAt: number;
-  } | null>(store, "spaces.read");
+  const row = await invoke(store, "spaces.read");
 
   if (!row) return null;
 
@@ -166,13 +152,8 @@ export async function readSpace(store: SpaceStore): Promise<Space | null> {
   }
 
   return {
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-    createdBy: row.createdBy,
+    ...row,
     preferences,
-    createdAt: new Date(row.createdAt * 1000),
-    updatedAt: new Date(row.updatedAt * 1000),
     memberCount: await countSpaceMembers(platform, id),
   };
 }
@@ -233,13 +214,9 @@ export async function updateSpace(
 
   const now = new Date();
   await writeIndexedSpaceMetadata(store.platform, id, { name, slug, updatedAt: now });
-  let updated: { name: string; slug: string; preferences: Record<string, string> } | null;
+  let updated: StoredSpace | null;
   try {
-    updated = await invoke<{
-      name: string;
-      slug: string;
-      preferences: Record<string, string>;
-    } | null>(store, "spaces.update", { name, slug, preferences });
+    updated = await invoke(store, "spaces.update", { name, slug, preferences });
   } catch (error) {
     await updateIndexedSpaceMetadata(store.platform, id, {
       name: existing.name,

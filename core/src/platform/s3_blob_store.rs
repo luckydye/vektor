@@ -439,13 +439,13 @@ async fn failed(action: &str, response: reqwest::Response) -> Error {
 
 #[async_trait]
 impl BlobStore for S3BlobStore {
-    async fn put(&self, space_id: &str, key: &str, data: Bytes) -> Result<String> {
+    async fn put(&self, space_id: &str, key: &str, data: Bytes) -> Result<()> {
         let object_key = self.write_key(space_id, key)?;
         let response = self.put_bytes(&object_key, data, &[]).await?;
         if !response.status().is_success() {
             return Err(failed("write", response).await);
         }
-        Ok(self.url(space_id, key))
+        Ok(())
     }
 
     async fn put_conditional(
@@ -496,7 +496,7 @@ impl BlobStore for S3BlobStore {
             let (key, size) = crate::blob::stage_upload(&staged, body, extension).await?;
             let object_key = self.write_key(space_id, &key)?;
             self.put_file(&object_key, &staged).await?;
-            Ok(StoredUpload { url: self.url(space_id, &key), key, size })
+            Ok(StoredUpload { key, size })
         }
         .await;
 

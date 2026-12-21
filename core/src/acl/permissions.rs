@@ -1,61 +1,12 @@
 use serde::{Deserialize, Serialize};
 
-pub const PUBLIC_GROUP: &str = "public";
-pub const DENIED: &str = "denied";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ResourceType {
-    Space,
-    Document,
-    DocumentTree,
-    Category,
-    Extension,
-    Feature,
-}
-
-impl ResourceType {
-    pub const ALL: [ResourceType; 6] = [
-        ResourceType::Space,
-        ResourceType::Document,
-        ResourceType::DocumentTree,
-        ResourceType::Category,
-        ResourceType::Extension,
-        ResourceType::Feature,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ResourceType::Space => "space",
-            ResourceType::Document => "document",
-            ResourceType::DocumentTree => "document_tree",
-            ResourceType::Category => "category",
-            ResourceType::Extension => "extension",
-            ResourceType::Feature => "feature",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<ResourceType> {
-        ResourceType::ALL.iter().copied().find(|t| t.as_str() == value)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Permission {
-    Viewer,
-    Editor,
-    Owner,
-}
-
-impl Permission {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Permission::Viewer => "viewer",
-            Permission::Editor => "editor",
-            Permission::Owner => "owner",
-        }
-    }
+/// The resource types the core itself reads; a grant accepts any other name too.
+pub mod resource_type {
+    pub const SPACE: &str = "space";
+    pub const DOCUMENT: &str = "document";
+    pub const DOCUMENT_TREE: &str = "document_tree";
+    pub const CATEGORY: &str = "category";
+    pub const FEATURE: &str = "feature";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -108,12 +59,5 @@ mod tests {
         assert_eq!(AclKind::Bot.as_str(), "bot");
         assert_eq!(serde_json::to_string(&AclKind::Bot).unwrap(), r#""bot""#);
         assert_eq!(bot_principal("ch_1"), "bot:ch_1");
-    }
-
-    #[test]
-    fn parse_round_trips() {
-        for t in ResourceType::ALL {
-            assert_eq!(ResourceType::parse(t.as_str()), Some(t));
-        }
     }
 }

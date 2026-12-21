@@ -1,9 +1,7 @@
 import { invoke } from "#core/client.ts";
+import type { SeriesRow } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { SeriesRow } from "#core/rows.ts";
 import { SeriesInputError, seriesLimits } from "./limits.ts";
-
-export type { SeriesRow };
 
 const seriesKinds = ["gps", "log", "metric"] as const;
 export type SeriesKind = (typeof seriesKinds)[number];
@@ -25,19 +23,6 @@ interface SeriesPatch {
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/;
 
-type CoreSeriesRow = Omit<SeriesRow, "createdAt" | "updatedAt"> & {
-  createdAt: number;
-  updatedAt: number;
-};
-
-function toSeriesRow(row: CoreSeriesRow): SeriesRow {
-  return {
-    ...row,
-    createdAt: new Date(row.createdAt * 1000),
-    updatedAt: new Date(row.updatedAt * 1000),
-  };
-}
-
 function assertPositiveInt(value: unknown, what: string): asserts value is number {
   if (!Number.isSafeInteger(value) || (value as number) <= 0) {
     throw new SeriesInputError(`${what} must be a positive integer`);
@@ -53,26 +38,10 @@ function assertPatch(patch: SeriesPatch): void {
   }
 }
 
-export async function getSeries(
-  store: SpaceStore,
-  name: string,
-): Promise<SeriesRow | undefined> {
-  const row = await invoke<CoreSeriesRow | null>(store, "series.get", { name });
-  return row ? toSeriesRow(row) : undefined;
-}
-
 export async function requireSeries(store: SpaceStore, name: string): Promise<SeriesRow> {
-  try {
-    const row = await invoke<CoreSeriesRow>(store, "series.require", { name });
-    return toSeriesRow(row);
-  } catch {
-    throw new SeriesInputError(`Series "${name}" is not declared`, 404);
-  }
-}
-
-export async function listSeries(store: SpaceStore): Promise<SeriesRow[]> {
-  const rows = await invoke<CoreSeriesRow[]>(store, "series.list");
-  return rows.map(toSeriesRow);
+  const row = await invoke(store, "series.get", { name });
+  if (!row) throw new SeriesInputError(`Series "${name}" is not declared`, 404);
+  return row;
 }
 
 export async function declareSeries(
@@ -93,7 +62,7 @@ export async function declareSeries(
   assertPatch(declaration);
 
   try {
-    const result = await invoke<{ series: CoreSeriesRow; created: boolean }>(
+    return await invoke(
       store,
       "series.declare",
       {
@@ -106,7 +75,6 @@ export async function declareSeries(
       },
       { userId: declaration.createdBy },
     );
-    return { series: toSeriesRow(result.series), created: result.created };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new SeriesInputError(
@@ -122,15 +90,7 @@ export async function patchSeries(
   patch: SeriesPatch,
 ): Promise<SeriesRow> {
   assertPatch(patch);
-  const row = await invoke<CoreSeriesRow | null>(store, "series.patch", {
-    name,
-    retentionDays: patch.retentionDays,
-    compactAfterSegments: patch.compactAfterSegments,
-  });
+  const row = await invoke(store, "series.patch", { name, ...patch });
   if (!row) throw new SeriesInputError(`Series "${name}" is not declared`, 404);
-  return toSeriesRow(row);
-}
-
-export async function deleteSeries(store: SpaceStore, name: string): Promise<boolean> {
-  return invoke<boolean>(store, "series.delete", { name });
+  return row;
 }

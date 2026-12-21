@@ -106,7 +106,7 @@ async fn row_for_user(
     .await
 }
 
-pub async fn list_oauth_integrations_for_user(
+pub(crate) async fn list_oauth_integrations_for_user(
     s: &SpaceStore,
     user_id: &str,
 ) -> Result<Vec<OAuthIntegrationConnection>> {
@@ -121,7 +121,7 @@ pub async fn list_oauth_integrations_for_user(
     Ok(rows.into_iter().map(|r| r.connection).collect())
 }
 
-pub async fn get_oauth_integration_for_user(
+pub(crate) async fn get_oauth_integration_for_user(
     s: &SpaceStore,
     user_id: &str,
     provider: &str,
@@ -129,7 +129,7 @@ pub async fn get_oauth_integration_for_user(
     Ok(row_for_user(s, user_id, provider).await?.map(|r| r.connection))
 }
 
-pub async fn get_oauth_integration_by_external_account(
+pub(crate) async fn get_oauth_integration_by_external_account(
     s: &SpaceStore,
     provider: &str,
     external_account_id: &str,
@@ -152,7 +152,7 @@ pub async fn get_oauth_integration_by_external_account(
     Ok(rows.pop().map(|r| r.connection))
 }
 
-pub async fn get_oauth_integration_credential_for_user(
+pub(crate) async fn get_oauth_integration_credential_for_user(
     s: &SpaceStore,
     user_id: &str,
     provider: &str,
@@ -180,7 +180,7 @@ pub async fn get_oauth_integration_credential_for_user(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn upsert_oauth_integration_for_user(
+pub(crate) async fn upsert_oauth_integration_for_user(
     s: &SpaceStore,
     user_id: &str,
     provider: &str,
@@ -274,7 +274,7 @@ pub async fn upsert_oauth_integration_for_user(
     Ok(connection)
 }
 
-pub async fn update_oauth_integration_token_set(
+pub(crate) async fn update_oauth_integration_token_set(
     s: &SpaceStore,
     integration_id: &str,
     token_set: &OAuthIntegrationTokenSet,
@@ -301,7 +301,7 @@ pub async fn update_oauth_integration_token_set(
     Ok(())
 }
 
-pub async fn set_oauth_integration_ai_model(
+pub(crate) async fn set_oauth_integration_ai_model(
     s: &SpaceStore,
     user_id: &str,
     provider: &str,
@@ -330,7 +330,7 @@ pub async fn set_oauth_integration_ai_model(
     .await
 }
 
-pub async fn delete_oauth_integration_for_user(
+pub(crate) async fn delete_oauth_integration_for_user(
     s: &SpaceStore,
     user_id: &str,
     provider: &str,
@@ -346,7 +346,7 @@ pub async fn delete_oauth_integration_for_user(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn create_oauth_integration_state(
+pub(crate) async fn create_oauth_integration_state(
     s: &SpaceStore,
     user_id: &str,
     provider: &str,
@@ -385,7 +385,7 @@ pub async fn create_oauth_integration_state(
     Ok(())
 }
 
-pub async fn consume_oauth_integration_state(
+pub(crate) async fn consume_oauth_integration_state(
     s: &SpaceStore,
     user_id: &str,
     provider: &str,

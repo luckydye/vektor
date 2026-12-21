@@ -3,37 +3,35 @@ use std::collections::HashSet;
 use serde_json::{json, Map, Value};
 
 use vektor_core::documents::property_store::{
-    self, ListPropertyValuesOptions, PatchDocumentPropertiesResult,
+    ListPropertyValuesOptions, PatchDocumentPropertiesResult,
 };
-use vektor_core::documents::store as documents;
 use vektor_core::documents::store::{
-    CreateDocumentOptions, DocumentChildrenOptions, DocumentListing, DocumentParentChange,
+    CreateDocumentOptions, CreateDocumentOutcome, DocumentChildrenOptions, DocumentParentChange,
     DocumentSort, ListDocumentsOptions,
 };
 use vektor_core::documents::stored_content::StoredDocumentContent;
 use vektor_core::space::change_seq::{
-    touch_document, DocumentWriteOutcome, DocumentWriteResult, DocumentWriteValues, RevWrite,
+    DocumentWriteOutcome, DocumentWriteResult, DocumentWriteValues, RevWrite,
 };
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
 
 use super::{to_value, Args};
 
-fn readable(args: &Args) -> Option<HashSet<String>> {
-    args.opt_strings("readable")
-        .map(|ids| ids.into_iter().collect())
+fn readable(args: &Args) -> Result<Option<HashSet<String>>> {
+    args.opt_json("readable")
 }
 
-fn list_options(args: &Args) -> ListDocumentsOptions {
-    ListDocumentsOptions {
+fn list_options(args: &Args) -> Result<ListDocumentsOptions> {
+    Ok(ListDocumentsOptions {
         limit: args.opt_usize("limit"),
         document_type: args.opt_string("documentType"),
         exclude_type: args.opt_string("excludeType"),
-        readable: readable(args),
+        readable: readable(args)?,
         count_total: args.bool("countTotal"),
         cursor: args.opt_string("cursor"),
         include_files: args.bool("includeFiles"),
-    }
+    })
 }
 
 fn children_options(args: &Args) -> DocumentChildrenOptions {
@@ -99,28 +97,6 @@ fn write_values(args: &Args) -> Result<DocumentWriteValues> {
     })
 }
 
-fn stored_content(args: &Args) -> Result<StoredDocumentContent> {
-    let stored = args
-        .get("stored")
-        .ok_or_else(|| Error::invalid("missing argument: stored"))?;
-    Ok(StoredDocumentContent {
-        document_id: stored
-            .get("documentId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| Error::invalid("missing stored.documentId"))?
-            .to_owned(),
-        content: stored
-            .get("content")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
-        content_key: stored
-            .get("contentKey")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-    })
-}
-
 fn expected(args: &Args) -> Result<Option<Vec<i64>>> {
     args.opt_json("expected")
 }
@@ -159,10 +135,10 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Some(content) => Value::String(content),
             None => Value::Null,
         },
-        "documents.list" => to_value(documents().list(list_options(args)).await?)?,
+        "documents.list" => to_value(documents().list(list_options(args)?).await?)?,
         "documents.children" => {
             let parent = args.str("parentId")?;
-            let readable = readable(args);
+            let readable = readable(args)?;
             to_value(
                 documents()
                     .children(parent, readable.as_ref(), children_options(args))
@@ -171,13 +147,22 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         }
         "documents.breadcrumbs" => to_value(documents().breadcrumbs(args.str("id")?).await?)?,
         "documents.create" => {
-            let stored = stored_content(args)?;
             let options = create_options(args);
-            to_value(
-                documents()
-                    .create(args.str("slug")?, stored, options)
-                    .await?,
-            )?
+            to_value(documents().create(args.str("slug")?, args.str("content")?, options).await?)?
+        }
+        "documents.createUnique" => {
+            let options = create_options(args);
+            let outcome = documents()
+                .create_unique(args.str("slug")?, args.str("content")?, args.str("uniqueKey")?, options)
+                .await?;
+            match outcome {
+                CreateDocumentOutcome::Created(document) => {
+                    json!({ "ok": true, "document": to_value(document)? })
+                }
+                CreateDocumentOutcome::Taken(holder) => {
+                    json!({ "ok": false, "holder": to_value(holder)? })
+                }
+            }
         }
         "documents.update" => {
             let document_type = match args.get("documentType") {
@@ -210,18 +195,17 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         }
         "documents.patchProperties" => {
             let patch: Map<String, Value> = args.object("patch")?;
-            let result: PatchDocumentPropertiesResult = documents()
-                .patch_properties(args.str("id")?, &patch, expected(args)?.as_deref())
+            let result: PatchDocumentPropertiesResult = space
+                .properties()
+                .patch(args.str("id")?, &patch, expected(args)?.as_deref())
                 .await?;
             to_value(result)?
         }
         "documents.properties" => {
-            to_value(documents().properties(args.opt_str("parentId")).await?)?
+            to_value(space.properties().list(args.opt_str("parentId")).await?)?
         }
         "properties.triggerKeys" => to_value(
-            vektor_core::documents::property_triggers::trigger_keys(
-                space.store(),
-                args.str("documentId")?,
+            space.properties().trigger_keys(args.str("documentId")?,
             )
             .await?
             .into_iter()
@@ -230,9 +214,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         )?,
         "properties.insertUnique" => {
             json!(
-                property_store::insert_unique_property(
-                    space.store(),
-                    args.str("documentId")?,
+                space.properties().insert_unique(args.str("documentId")?,
                     args.str("key")?,
                     args.str("value")?,
                 )
@@ -240,9 +222,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             )
         }
         "properties.renameColumn" => {
-            let renamed = property_store::rename_database_column(
-                space.store(),
-                args.str("databaseId")?,
+            let renamed = space.properties().rename_column(args.str("databaseId")?,
                 args.str("from")?,
                 args.str("to")?,
             )
@@ -250,9 +230,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             to_value(renamed.schema_json)?
         }
         "properties.listValues" => {
-            let (values, has_more) = property_store::list_property_values(
-                space.store(),
-                args.str("key")?,
+            let (values, has_more) = space.properties().values(args.str("key")?,
                 &ListPropertyValuesOptions {
                     prefix: args.opt_string("prefix").unwrap_or_default(),
                     limit: args.opt_usize("limit").unwrap_or(50),
@@ -261,6 +239,15 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             )
             .await?;
             json!({ "values": values, "hasMore": has_more })
+        }
+        "documents.setReadonly" => {
+            let readonly =
+                args.opt_bool("readonly").ok_or_else(|| Error::invalid("missing argument: readonly"))?;
+            written(
+                documents()
+                    .set_readonly(args.str("id")?, readonly, expected(args)?.as_deref())
+                    .await?,
+            )
         }
         "documents.archive" => written(
             documents()
@@ -280,17 +267,13 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             )
         }
         "documents.storeContent" => {
-            let stored = vektor_core::documents::stored_content::store_document_content(
-                space.store(),
-                args.str("id")?,
-                args.str("content")?,
+            let stored = space.documents().store_content(args.str("id")?,
+                args.opt_str("type"), args.str("content")?,
             )
             .await?;
             to_value(stored)?
         }
-        "documents.findByProperty" => match documents::find_document_by_property(
-            space.store(),
-            args.str("key")?,
+        "documents.findByProperty" => match space.documents().find_by_property(args.str("key")?,
             args.str("value")?,
         )
         .await?
@@ -300,23 +283,21 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         },
         "documents.getByIds" => {
             let ids = args.strings("ids")?;
-            let docs = documents::get_documents_by_ids(space.store(), &ids).await?;
+            let docs = space.documents().by_ids(&ids).await?;
             to_value(docs)?
         }
         "documents.authState" => {
-            match documents::get_document_auth_state(space.store(), args.str("id")?).await? {
+            match space.documents().archived_state(args.str("id")?).await? {
                 Some(archived) => Value::Bool(archived),
                 None => Value::Null,
             }
         }
         "documents.isReadonly" => {
-            json!(documents::document_is_readonly_by_id(space.store(), args.str("id")?).await?)
+            json!(space.documents().is_readonly(args.str("id")?).await?)
         }
         "documents.listArchived" => {
-            let readable = readable(args);
-            let (docs, cursor) = documents::list_archived_documents(
-                space.store(),
-                args.opt_str("parentId"),
+            let readable = readable(args)?;
+            let (docs, cursor) = space.documents().archived(args.opt_str("parentId"),
                 readable.as_ref(),
                 args.opt_usize("limit"),
                 args.opt_str("cursor"),
@@ -325,17 +306,15 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             json!({ "documents": to_value(docs)?, "nextCursor": cursor })
         }
         "documents.listPinned" => {
-            let readable = readable(args);
-            to_value(documents::list_pinned_documents(space.store(), readable.as_ref()).await?)?
+            let readable = readable(args)?;
+            to_value(space.documents().pinned(readable.as_ref()).await?)?
         }
         "documents.allByCategories" => {
             let slugs = args.strings("categorySlugs")?;
-            let readable = readable(args);
+            let readable = readable(args)?;
             let user_email = args.opt_str("userEmail");
             to_value(
-                documents::list_all_documents_by_categories(
-                    space.store(),
-                    &slugs,
+                space.documents().by_categories(&slugs,
                     readable.as_ref(),
                     user_email,
                 )
@@ -350,9 +329,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 )
             });
             written(
-                touch_document(
-                    space.store(),
-                    args.str("id")?,
+                space.documents().touch(args.str("id")?,
                     write_values(args)?,
                     expected(args)?.as_deref(),
                     guard,
@@ -360,20 +337,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 .await?,
             )
         }
-        "documents.deleteSpilledContent" => {
-            vektor_core::documents::stored_content::delete_spilled_content(
-                space.store(),
-                args.str("contentKey")?,
-            )
-            .await?;
-            Value::Null
-        }
         _ => return Ok(None),
     };
     Ok(Some(value))
-}
-
-#[allow(dead_code)]
-fn listing(value: DocumentListing) -> Result<Value> {
-    serde_json::to_value(value).map_err(Error::from)
 }

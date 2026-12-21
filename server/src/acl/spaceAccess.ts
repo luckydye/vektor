@@ -2,8 +2,8 @@ import { canAccess } from "#acl/guards.ts";
 import { principalOf, type ResolvedIdentity, resolveIdentity } from "#acl/identity.ts";
 import { highestPermission, Permission, ResourceType } from "#acl/permissions.ts";
 import { hasAnyResourceScopedAccess, listUserPermissions } from "#acl/store.ts";
+import { invoke } from "#core/client.ts";
 import { readIndexedSpaces, readSpace, type Space } from "#core/spaces.ts";
-import { getUserPreferences } from "#core/userPreferences.ts";
 import { getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import type { SpaceStore } from "#db/client/store.ts";
@@ -86,7 +86,9 @@ async function describeSpaceFor(
   }
   return {
     ...listed,
-    userPreferences: await getUserPreferences(store, principalOf(identity)),
+    userPreferences: await invoke(store, "preferences.user", {
+      userId: principalOf(identity),
+    }),
   };
 }
 

@@ -5,7 +5,7 @@ use crate::db::state::ChangeCounters;
 use crate::documents::stored_content::{
     content_columns, delete_spilled_content, StoredDocumentContent,
 };
-use crate::db::{placeholders, IntoValue, Params, SpaceStore};
+use crate::db::{placeholders, DocumentAction, IntoValue, Params, SpaceStore};
 use crate::{params, Error, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,7 +136,7 @@ pub(crate) fn property_keys_changed(s: &SpaceStore) {
     counters(s).properties.fetch_add(1, Ordering::SeqCst);
 }
 
-pub async fn next_change_seq(s: &SpaceStore) -> Result<i64> {
+pub(crate) async fn next_change_seq(s: &SpaceStore) -> Result<i64> {
     let rows: Vec<i64> = s
         .db
         .query_all(
@@ -175,7 +175,7 @@ fn document_condition(
     (parts.join(" AND "), values)
 }
 
-pub async fn touch_document(
+pub(crate) async fn touch_document(
     s: &SpaceStore,
     id: &str,
     values: DocumentWriteValues,
@@ -219,6 +219,9 @@ pub async fn touch_document(
         );
         let rows: Vec<String> = tx.db.query_all(&sql, set_params, |r| r.string(0)).await?;
         let written = !rows.is_empty();
+        if written {
+            tx.document_changed(&id, DocumentAction::Updated, values.content.is_some());
+        }
         if written && values.changes_tree() {
             document_tree_changed(&tx);
         }
@@ -249,7 +252,7 @@ pub async fn touch_document(
     .await
 }
 
-pub async fn touch_documents(
+pub(crate) async fn touch_documents(
     s: &SpaceStore,
     ids: &[String],
     values: DocumentWriteValues,
@@ -275,6 +278,9 @@ pub async fn touch_documents(
             placeholders(ids.len())
         );
         tx.db.execute(&sql, set_params).await?;
+        for id in &ids {
+            tx.document_changed(id, DocumentAction::Updated, false);
+        }
         Ok(())
     })
     .await?;
@@ -284,7 +290,7 @@ pub async fn touch_documents(
     Ok(())
 }
 
-pub async fn delete_document_row(
+pub(crate) async fn delete_document_row(
     s: &SpaceStore,
     id: &str,
     expected: Option<&[i64]>,
@@ -294,6 +300,7 @@ pub async fn delete_document_row(
     let rows: Vec<String> = s.db.query_all(&sql, condition_params, |r| r.string(0)).await?;
     if !rows.is_empty() {
         document_tree_changed(s);
+        s.document_changed(id, DocumentAction::Deleted, true);
     }
     Ok(!rows.is_empty())
 }

@@ -7,6 +7,8 @@ use crate::canvas::base::is_canvas_base_key;
 use crate::canvas::snapshot::read_base_snapshot;
 use crate::space::change_seq::{touch_document, DocumentWriteValues, RevWrite};
 use crate::db::{create_id, IdType, Row, SpaceStore};
+use crate::documents::store::readonly_error;
+use crate::documents::stored_content::prepare_document_content;
 use crate::{params, Error, Result};
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,7 +174,7 @@ async fn read_snapshot(s: &SpaceStore, id: &str, document_id: &str, snapshot: &[
     }
 }
 
-pub async fn delete_revision_snapshots(s: &SpaceStore, document_id: &str) -> Result<()> {
+pub(crate) async fn delete_revision_snapshots(s: &SpaceStore, document_id: &str) -> Result<()> {
     crate::blob::delete_prefix(s.blobs.as_ref(), &s.space_id, &revision_snapshot_prefix(document_id))
         .await?;
     Ok(())
@@ -185,7 +187,7 @@ async fn get_document_slug(s: &SpaceStore, document_id: &str) -> Result<String> 
         .ok_or_else(|| Error::Other(format!("Document {document_id} not found")))
 }
 
-pub async fn get_latest_revision_created_at(
+pub(crate) async fn get_latest_revision_created_at(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Option<i64>> {
@@ -242,16 +244,26 @@ async fn insert_revision(
         .ok_or_else(|| Error::Other(format!("Failed to create revision for document {document_id}")))
 }
 
-async fn is_canvas_document(s: &SpaceStore, document_id: &str) -> Result<bool> {
-    let key: Option<Option<String>> = s
-        .db
-        .query_opt(
-            "SELECT content_key FROM document WHERE id = ?",
-            params![document_id],
-            |r| r.opt_string(0),
-        )
-        .await?;
-    Ok(key.flatten().is_some_and(|key| is_canvas_base_key(&key)))
+struct RevisedDocument {
+    document_type: Option<String>,
+    canvas: bool,
+    readonly: bool,
+}
+
+async fn revised_document(s: &SpaceStore, document_id: &str) -> Result<RevisedDocument> {
+    s.db.query_opt(
+        "SELECT type, content_key, readonly FROM document WHERE id = ?",
+        params![document_id],
+        |r| {
+            Ok(RevisedDocument {
+                document_type: r.opt_string(0)?,
+                canvas: r.opt_string(1)?.is_some_and(|key| is_canvas_base_key(&key)),
+                readonly: r.bool(2)?,
+            })
+        },
+    )
+    .await?
+    .ok_or_else(|| Error::NotFound(format!("Document {document_id}")))
 }
 
 /// A canvas revision points at a base snapshotted by the server process,
@@ -263,17 +275,20 @@ pub(crate) async fn create_revision(
     options: CreateRevisionOptions,
 ) -> Result<Revision> {
     let created_by = s.actor().creator()?.to_owned();
+    let document = revised_document(s, document_id).await?;
     let canvas_key = match options.canvas_base_key.clone() {
         Some(key) if is_canvas_base_key(&key) => Some(key),
         Some(key) => return Err(Error::Other(format!("{key} is not a canvas base key"))),
-        None if is_canvas_document(s, document_id).await? => {
+        None if document.canvas => {
             return Err(Error::invalid(
                 "A canvas revision needs a snapshot of the live canvas",
             ));
         }
         None => None,
     };
-    let content: String = canvas_key.clone().unwrap_or_else(|| document_content.to_owned());
+    let content: String = canvas_key.clone().unwrap_or_else(|| {
+        prepare_document_content(s, document.document_type.as_deref(), document_content).into_owned()
+    });
     let checksum = sha256_hex(&content);
     let kind = options.kind.unwrap_or(RevisionKind::Save);
     let parent_rev = options.parent_rev;
@@ -457,7 +472,7 @@ pub(crate) async fn get_revision(s: &SpaceStore, document_id: &str, rev: i64) ->
     s.db.query_opt(&sql, params![document_id, rev], Revision::from_row).await
 }
 
-pub async fn get_revision_content(
+pub(crate) async fn get_revision_content(
     s: &SpaceStore,
     document_id: &str,
     rev: i64,
@@ -480,7 +495,7 @@ pub async fn get_revision_content(
     }
 }
 
-pub async fn get_canvas_revision_base_key(
+pub(crate) async fn get_canvas_revision_base_key(
     s: &SpaceStore,
     document_id: &str,
     rev: i64,
@@ -512,7 +527,17 @@ pub(crate) async fn restore_revision(
     let Some(content) = get_revision_content(s, document_id, rev).await? else {
         return Ok(None);
     };
+    let document = revised_document(s, document_id).await?;
+    if document.readonly {
+        return Err(readonly_error(document_id));
+    }
     let canvas_key = get_canvas_revision_base_key(s, document_id, rev).await?;
+    let content = match canvas_key {
+        Some(_) => content,
+        None => {
+            prepare_document_content(s, document.document_type.as_deref(), &content).into_owned()
+        }
+    };
 
     let restored_message = match message {
         Some(message) if !message.is_empty() => message.to_owned(),
@@ -540,7 +565,7 @@ pub(crate) async fn restore_revision(
     Ok(Some(RestoredRevision { revision, content }))
 }
 
-pub async fn get_revision_metadata(
+pub(crate) async fn get_revision_metadata(
     s: &SpaceStore,
     document_id: &str,
     rev: i64,

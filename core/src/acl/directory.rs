@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::permissions::ResourceType;
+use super::permissions::resource_type;
 use super::store::list_permissions;
 use crate::db::SpaceStore;
 use crate::Result;
@@ -11,9 +11,9 @@ pub struct SpaceGrantees {
     pub group_ids: Vec<String>,
 }
 
-pub async fn space_grantees(s: &SpaceStore) -> Result<SpaceGrantees> {
+pub(crate) async fn space_grantees(s: &SpaceStore) -> Result<SpaceGrantees> {
     let mut grantees = SpaceGrantees::default();
-    for entry in list_permissions(s, ResourceType::Space, &s.space_id).await? {
+    for entry in list_permissions(s, resource_type::SPACE, &s.space_id).await? {
         if let (Some(user_id), None) = (&entry.user_id, &entry.kind) {
             grantees.user_ids.insert(user_id.clone());
         }

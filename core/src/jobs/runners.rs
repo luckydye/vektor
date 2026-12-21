@@ -61,7 +61,7 @@ pub(crate) async fn list_space_runners(s: &SpaceStore) -> Result<Vec<SpaceRunner
     Ok(runners)
 }
 
-pub async fn list_space_runners_with_secrets(
+pub(crate) async fn list_space_runners_with_secrets(
     s: &SpaceStore,
 ) -> Result<Vec<SpaceRunnerWithSecret>> {
     let key = s.deps().secrets_key()?;
@@ -107,7 +107,7 @@ pub(crate) async fn create_space_runner(s: &SpaceStore, input: NewSpaceRunner) -
     Ok(SpaceRunnerWithSecret { runner, secret })
 }
 
-pub async fn set_space_runner_description(s: &SpaceStore, id: &str, description: &Value) -> Result<()> {
+pub(crate) async fn set_space_runner_description(s: &SpaceStore, id: &str, description: &Value) -> Result<()> {
     s.db.execute(
         "UPDATE runner SET description = ? WHERE id = ?",
         params![serde_json::to_string(description)?, id],

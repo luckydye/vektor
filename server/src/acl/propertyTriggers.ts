@@ -41,7 +41,7 @@ export async function authorizeTriggerWrites(
 ): Promise<void> {
   const operations = normalizeDocumentPropertyPatch(patch);
   const existingTriggerKeys = new Set(
-    documentId ? await invoke<string[]>(s, "properties.triggerKeys", { documentId }) : [],
+    documentId ? await invoke(s, "properties.triggerKeys", { documentId }) : [],
   );
 
   for (const operation of operations) {
@@ -56,7 +56,7 @@ export async function authorizeTriggerWrites(
 
     const writer = writerOf(operation.key, userId);
     const { workflow } = parseTriggerSpec(operation.key, operation.value);
-    const target = await invoke<{ type?: string | null } | null>(s, "documents.get", {
+    const target = await invoke(s, "documents.get", {
       id: workflow,
     });
     if (target?.type !== "workflow") {

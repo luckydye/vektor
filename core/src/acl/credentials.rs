@@ -1,4 +1,4 @@
-use crate::acl::permissions::{AclKind, ResourceType};
+use crate::acl::permissions::AclKind;
 use crate::acl::store::{log_acl_change, AclChangeLog, AclEvent, AclRow};
 use crate::db::SpaceStore;
 use crate::{params, Result};
@@ -10,7 +10,7 @@ pub(crate) fn credential_row(kind: AclKind) -> String {
 pub(crate) struct NewCredential<'a> {
     pub kind: AclKind,
     pub id: &'a str,
-    pub resource_type: ResourceType,
+    pub resource_type: &'a str,
     pub resource_id: &'a str,
     pub permission: &'a str,
     pub name: &'a str,
@@ -25,7 +25,7 @@ pub(crate) async fn insert_credential(s: &SpaceStore, c: NewCredential<'_>) -> R
          updated_at, name, secret, kind, expires_at, last_used_at, created_by, revoked_at) \
          VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL)",
         params![
-            c.resource_type.as_str(),
+            c.resource_type,
             c.resource_id,
             c.id,
             c.permission,
@@ -43,7 +43,7 @@ pub(crate) async fn insert_credential(s: &SpaceStore, c: NewCredential<'_>) -> R
         s,
         &AclChangeLog {
             event: AclEvent::Grant,
-            resource_type: c.resource_type.as_str().to_owned(),
+            resource_type: c.resource_type.to_owned(),
             resource_id: c.resource_id.to_owned(),
             user_id: Some(c.id.to_owned()),
             permission: Some(c.permission.to_owned()),

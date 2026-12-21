@@ -13,15 +13,9 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
 import {
-  deleteOAuthIntegrationForUser,
-  getOAuthIntegrationForUser,
-} from "#core/oauthIntegrations.ts";
-
-import {
   buildIntegrationView,
   getOAuthProviderDefinition,
 } from "#integrations/oauthProviders.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * Read one integration's connection state
@@ -53,7 +47,10 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    const connection = await getOAuthIntegrationForUser(store, user.id, providerParam);
+    const connection = await invoke(store, "oauth.get", {
+      userId: user.id,
+      provider: providerParam,
+    });
 
     return jsonResponse({ connection: buildIntegrationView(definition, connection) });
   }, "Failed to get integration status");
@@ -98,7 +95,10 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    const connection = await getOAuthIntegrationForUser(store, user.id, providerParam);
+    const connection = await invoke(store, "oauth.get", {
+      userId: user.id,
+      provider: providerParam,
+    });
     if (!connection) {
       throw badRequestResponse(`${providerParam} is not connected for this user`);
     }
@@ -108,7 +108,10 @@ export const PATCH: ApiRouteHandler = (context) =>
       provider: providerParam,
       aiModel,
     });
-    const updated = await getOAuthIntegrationForUser(store, user.id, providerParam);
+    const updated = await invoke(store, "oauth.get", {
+      userId: user.id,
+      provider: providerParam,
+    });
     return jsonResponse({ connection: buildIntegrationView(definition, updated) });
   }, "Failed to update integration");
 
@@ -133,6 +136,6 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    await deleteOAuthIntegrationForUser(store, user.id, providerParam);
+    await invoke(store, "oauth.delete", { userId: user.id, provider: providerParam });
     return successResponse();
   }, "Failed to disconnect integration");

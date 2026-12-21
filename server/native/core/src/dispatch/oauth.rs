@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use vektor_core::space::oauth_integrations::{
-    self, OAuthIntegrationTokenSet, DEFAULT_STATE_TTL_SECS,
+    OAuthIntegrationTokenSet, DEFAULT_STATE_TTL_SECS,
 };
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
@@ -33,15 +33,11 @@ fn token_set(args: &Args) -> Result<OAuthIntegrationTokenSet> {
 pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<Option<Value>> {
     let value = match method {
         "oauth.list" => to_value(
-            oauth_integrations::list_oauth_integrations_for_user(
-                space.store(),
-                args.str("userId")?,
+            space.integrations().list(args.str("userId")?,
             )
             .await?,
         )?,
-        "oauth.get" => match oauth_integrations::get_oauth_integration_for_user(
-            space.store(),
-            args.str("userId")?,
+        "oauth.get" => match space.integrations().get(args.str("userId")?,
             args.str("provider")?,
         )
         .await?
@@ -50,9 +46,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             None => Value::Null,
         },
         "oauth.getByExternalAccount" => {
-            match oauth_integrations::get_oauth_integration_by_external_account(
-                space.store(),
-                args.str("provider")?,
+            match space.integrations().by_external_account(args.str("provider")?,
                 args.str("externalAccountId")?,
             )
             .await?
@@ -61,9 +55,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 None => Value::Null,
             }
         }
-        "oauth.credential" => match oauth_integrations::get_oauth_integration_credential_for_user(
-            space.store(),
-            args.str("userId")?,
+        "oauth.credential" => match space.integrations().credential(args.str("userId")?,
             args.str("provider")?,
         )
         .await?
@@ -72,9 +64,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             None => Value::Null,
         },
         "oauth.upsert" => to_value(
-            oauth_integrations::upsert_oauth_integration_for_user(
-                space.store(),
-                args.str("userId")?,
+            space.integrations().upsert(args.str("userId")?,
                 args.str("provider")?,
                 args.str("externalAccountId")?,
                 args.opt_str("externalUsername"),
@@ -85,18 +75,14 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             .await?,
         )?,
         "oauth.updateTokens" => {
-            oauth_integrations::update_oauth_integration_token_set(
-                space.store(),
-                args.str("integrationId")?,
+            space.integrations().update_tokens(args.str("integrationId")?,
                 &token_set(args)?,
             )
             .await?;
             Value::Null
         }
         "oauth.setAiModel" => {
-            oauth_integrations::set_oauth_integration_ai_model(
-                space.store(),
-                args.str("userId")?,
+            space.integrations().set_ai_model(args.str("userId")?,
                 args.str("provider")?,
                 args.opt_str("aiModel"),
             )
@@ -104,17 +90,13 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "oauth.delete" => json!(
-            oauth_integrations::delete_oauth_integration_for_user(
-                space.store(),
-                args.str("userId")?,
+            space.integrations().delete(args.str("userId")?,
                 args.str("provider")?,
             )
             .await?
         ),
         "oauth.createState" => {
-            oauth_integrations::create_oauth_integration_state(
-                space.store(),
-                args.str("userId")?,
+            space.integrations().create_state(args.str("userId")?,
                 args.str("provider")?,
                 args.str("state")?,
                 args.str("codeVerifier")?,
@@ -126,9 +108,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "oauth.consumeState" => {
-            match oauth_integrations::consume_oauth_integration_state(
-                space.store(),
-                args.str("userId")?,
+            match space.integrations().consume_state(args.str("userId")?,
                 args.str("provider")?,
                 args.str("state")?,
             )

@@ -1,6 +1,7 @@
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import { requireChatSession } from "#agent/chatAccess.ts";
+import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -10,17 +11,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
+import { invoke } from "#core/client.ts";
+import type { AgentSchedule } from "#core/types.ts";
 
-import {
-  type AgentSchedule,
-  createAgentSchedule,
-  createEventTrigger,
-  eventMatchOf,
-  InvalidEventTriggerError,
-  listAgentTriggers,
-} from "#core/agentSchedules.ts";
-import { validateCronExpression } from "#core/workflowSchedules.ts";
+import { validateCronExpression } from "#jobs/workflowSchedules.ts";
 
 export async function requireTriggerOwner(
   context: ApiContext,
@@ -47,7 +41,7 @@ function toAgentTriggerDto(trigger: AgentSchedule) {
     cronExpression: trigger.cronExpression,
     timezone: trigger.timezone,
     topic: trigger.topic,
-    match: eventMatchOf(trigger),
+    match: trigger.eventMatch === null ? null : JSON.parse(trigger.eventMatch),
     quiet: trigger.quiet,
     enabled: trigger.enabled,
     nextRunAt: trigger.nextRunAt?.toISOString() ?? null,
@@ -66,7 +60,7 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const userId = await requireTriggerOwner(context, spaceId);
     const store = { platform: context.var.platform, spaceId };
-    const triggers = await listAgentTriggers(store, userId);
+    const triggers = await invoke(store, "schedules.listAgent", { createdBy: userId });
     return jsonResponse({ triggers: triggers.map(toAgentTriggerDto) });
   }, "Failed to list agent triggers");
 
@@ -114,26 +108,14 @@ export const POST: ApiRouteHandler = (context) =>
       if (quiet !== undefined && typeof quiet !== "boolean") {
         throw badRequestResponse("quiet must be a boolean");
       }
-      try {
-        const trigger = await createEventTrigger(
-          { platform: context.var.platform, spaceId },
-          {
-            sessionId,
-            topic,
-            prompt,
-            match,
-            quiet: quiet === true,
-            createdBy: userId,
-          },
-        );
-        invalidateEventTriggers(spaceId);
-        return jsonResponse({ trigger: toAgentTriggerDto(trigger) });
-      } catch (error) {
-        if (error instanceof InvalidEventTriggerError) {
-          throw badRequestResponse(error.message);
-        }
-        throw error;
-      }
+      const trigger = await invoke(
+        { platform: context.var.platform, spaceId },
+        "schedules.createEventTrigger",
+        { sessionId, topic, prompt, match, quiet: quiet === true },
+        { userId },
+      );
+      invalidateEventTriggers(spaceId);
+      return jsonResponse({ trigger: toAgentTriggerDto(trigger) });
     }
     if (quiet !== undefined) {
       throw badRequestResponse("quiet needs a topic");
@@ -165,13 +147,17 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    const trigger = await createAgentSchedule(store, {
-      prompt,
-      sessionId,
-      runAt: due,
-      cronExpression: typeof cronExpression === "string" ? cronExpression : undefined,
-      timezone,
-      createdBy: userId,
-    });
+    const trigger = await invoke(
+      store,
+      "schedules.createAgent",
+      {
+        prompt,
+        sessionId,
+        runAt: due,
+        cronExpression: typeof cronExpression === "string" ? cronExpression : undefined,
+        timezone,
+      },
+      { userId },
+    );
     return jsonResponse({ trigger: toAgentTriggerDto(trigger) });
   }, "Failed to create agent trigger");

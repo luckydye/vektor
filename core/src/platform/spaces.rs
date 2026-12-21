@@ -1,5 +1,5 @@
 use crate::acl::actor::Actor;
-use crate::acl::permissions::{Permission, ResourceType};
+use crate::acl::permissions::resource_type;
 use crate::acl::store::{grant_permission, AclGrantee};
 use crate::db::SpaceStore;
 use crate::documents::types::slugify;
@@ -72,7 +72,8 @@ pub struct NewSpace<'a> {
     pub id: &'a str,
     pub name: &'a str,
     pub slug: &'a str,
-    pub creator_name: Option<String>,
+    /// Who starts with which permission on the space; nobody has any by default.
+    pub grants: &'a [(AclGrantee, &'a str)],
     pub preferences: &'a [(String, String)],
 }
 
@@ -87,15 +88,9 @@ impl Platform {
             let preferences =
                 create_space_metadata(&store, new.id, new.name, &slug, new.preferences)
                     .await?;
-            let grantee = AclGrantee { target_name: new.creator_name.clone(), ..AclGrantee::user(&created_by) };
-            grant_permission(
-                &store,
-                ResourceType::Space,
-                new.id,
-                &grantee,
-                Permission::Owner.as_str(),
-            )
-            .await?;
+            for (grantee, permission) in new.grants {
+                grant_permission(&store, resource_type::SPACE, new.id, grantee, permission).await?;
+            }
             Ok::<_, Error>(preferences)
         }
         .await;

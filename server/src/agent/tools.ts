@@ -16,11 +16,11 @@ import {
   scoreCandidates,
 } from "#agent/decision.ts";
 import type { ChatImage } from "#ai/types.ts";
-import type { ChatSessionSummary, StoredChatMessage } from "#core/chatSessions.ts";
+import { isSafeUploadPath, uploadKeyFromUrl } from "#core/native/addon.ts";
+import type { ChatSessionSummary, StoredChatMessage } from "#core/types.ts";
 import type { JobDefinition } from "#extensions/manifest.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import type { PdfReader } from "#files/pdf.ts";
-import { isSafeUploadPath, uploadKeyFromUrl } from "#core/native/addon.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 

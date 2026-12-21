@@ -14,6 +14,8 @@ pub enum Error {
     NotFound(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    #[error("readonly: {0}")]
+    Readonly(String),
     #[error("invalid: {0}")]
     Invalid(String),
     #[error("schema: {0}")]

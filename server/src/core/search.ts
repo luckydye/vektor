@@ -1,7 +1,7 @@
 import { invoke } from "#core/client.ts";
+import type { DocumentMeta } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { recordSearchDuration } from "#observability/metrics.ts";
-import type { DocumentMeta } from "./documents.ts";
 
 export type SearchResult = DocumentMeta & {
   rank: number;
@@ -39,24 +39,6 @@ interface SearchDocumentsOptions {
   queryEmbedding?: number[] | null;
 }
 
-type CoreSearchResult = Omit<SearchResult, "createdAt" | "updatedAt"> & {
-  createdAt: number;
-  updatedAt: number;
-};
-
-interface CoreSearchPage {
-  results: CoreSearchResult[];
-  nextCursor: string | null;
-}
-
-function toSearchResult(row: CoreSearchResult): SearchResult {
-  return {
-    ...row,
-    createdAt: new Date(row.createdAt * 1000),
-    updatedAt: new Date(row.updatedAt * 1000),
-  };
-}
-
 export async function searchDocuments(
   s: SpaceStore,
   docIds: string[] | null,
@@ -64,19 +46,7 @@ export async function searchDocuments(
   options: SearchDocumentsOptions = {},
 ): Promise<{ results: SearchResult[]; nextCursor: string | null }> {
   const startedAt = performance.now();
-  const page = await invoke<CoreSearchPage>(s, "search.query", {
-    docIds,
-    query,
-    limit: options.limit,
-    cursor: options.cursor,
-    filters: options.filters,
-    parentId: options.parentId,
-    strict: options.strict ?? false,
-    queryEmbedding: options.queryEmbedding,
-  });
+  const page = await invoke(s, "search.query", { ...options, docIds, query });
   recordSearchDuration((performance.now() - startedAt) / 1000);
-  return {
-    results: page.results.map(toSearchResult),
-    nextCursor: page.nextCursor,
-  };
+  return page;
 }

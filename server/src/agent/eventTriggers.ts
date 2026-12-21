@@ -1,12 +1,15 @@
-import { type EventTrigger, listEventTriggers } from "#core/agentSchedules.ts";
-import { getChatSession } from "#core/chatSessions.ts";
+import { invoke } from "#core/client.ts";
+import type { EventTrigger } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { type RealtimeEventEnvelope, subscribeToSyncEvents } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { postChatEvents, waitForChatIdle } from "./chatTurns.ts";
 
-const triggersBySpace = new Map<string, EventTrigger[]>();
+/** A trigger with its match pattern parsed once, since every sync event is tested against it. */
+type LoadedTrigger = EventTrigger & { match: unknown };
+
+const triggersBySpace = new Map<string, LoadedTrigger[]>();
 let unsubscribe: (() => void) | null = null;
 
 export function invalidateEventTriggers(spaceId: string): void {
@@ -49,10 +52,14 @@ function matchesTriggerPattern(value: unknown, pattern: unknown): boolean {
   return Object.is(value, pattern);
 }
 
-async function triggersOf(platform: Platform, spaceId: string): Promise<EventTrigger[]> {
+async function triggersOf(platform: Platform, spaceId: string): Promise<LoadedTrigger[]> {
   const cached = triggersBySpace.get(spaceId);
   if (cached) return cached;
-  const triggers = await listEventTriggers({ platform, spaceId });
+  const rows = await invoke({ platform, spaceId }, "schedules.listEventTriggers");
+  const triggers = rows.map((trigger) => ({
+    ...trigger,
+    match: trigger.eventMatch === null ? null : JSON.parse(trigger.eventMatch),
+  }));
   triggersBySpace.set(spaceId, triggers);
   return triggers;
 }
@@ -120,7 +127,9 @@ async function flush(platform: Platform, spaceId: string, key: string): Promise<
   if (pendingBatches.get(key) !== batch) return;
   pendingBatches.delete(key);
 
-  const session = await getChatSession({ platform, spaceId }, batch.sessionId);
+  const session = await invoke({ platform, spaceId }, "chat.get", {
+    sessionId: batch.sessionId,
+  });
   if (!session || session.visibility !== "space" || session.archived) {
     appLogger.warn("An event trigger batch has no bot session to post into", {
       spaceId,

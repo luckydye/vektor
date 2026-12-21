@@ -1,8 +1,7 @@
 use serde_json::Value;
 
-use vektor_core::space::email_notification_preferences as notification_preferences;
 use vektor_core::space::email_outbox::{
-    self, EmailNotificationInit, EmailNotificationKind, EmailNotificationOutbox,
+    EmailNotificationInit, EmailNotificationKind, EmailNotificationOutbox,
 };
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
@@ -68,25 +67,19 @@ fn retry_row(args: &Args) -> Result<EmailNotificationOutbox> {
 pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<Option<Value>> {
     let value = match method {
         "email.isMuted" => serde_json::json!(
-            notification_preferences::is_email_muted(
-                space.store(),
-                args.str("userId")?,
+            space.emails().is_muted(args.str("userId")?,
                 args.opt_str("documentId"),
             )
             .await?
         ),
         "email.mutedUserIds" => to_value(
-            notification_preferences::get_email_muted_user_ids(
-                space.store(),
-                &args.strings("userIds")?,
+            space.emails().muted_users(&args.strings("userIds")?,
                 args.opt_str("documentId"),
             )
             .await?,
         )?,
         "email.setMuted" => {
-            notification_preferences::set_email_muted(
-                space.store(),
-                args.str("userId")?,
+            space.emails().set_muted(args.str("userId")?,
                 args.bool("muted"),
                 args.opt_str("documentId"),
             )
@@ -94,38 +87,30 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "email.insertNotifications" => to_value(
-            email_outbox::insert_email_notifications(
-                space.store(),
-                &notification(args)?,
+            space.emails().enqueue(&notification(args)?,
                 &args.strings("recipientUserIds")?,
             )
             .await?,
         )?,
-        "email.nextAt" => to_value(email_outbox::next_email_notification_at(space.store()).await?)?,
+        "email.nextAt" => to_value(space.emails().next_at().await?)?,
         "email.claimDue" => to_value(
-            email_outbox::claim_due_email_notifications(
-                space.store(),
-                args.opt_i64("limit").unwrap_or(50),
+            space.emails().claim_due(args.opt_i64("limit").unwrap_or(50),
             )
             .await?,
         )?,
         "email.markSent" => {
-            email_outbox::mark_email_notification_sent(space.store(), args.str("id")?).await?;
+            space.emails().mark_sent(args.str("id")?).await?;
             Value::Null
         }
         "email.markSkipped" => {
-            email_outbox::mark_email_notification_skipped(
-                space.store(),
-                args.str("id")?,
+            space.emails().mark_skipped(args.str("id")?,
                 args.str("reason")?,
             )
             .await?;
             Value::Null
         }
         "email.retry" => {
-            email_outbox::retry_email_notification(
-                space.store(),
-                &retry_row(args)?,
+            space.emails().retry(&retry_row(args)?,
                 args.str("error")?,
             )
             .await?;

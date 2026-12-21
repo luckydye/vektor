@@ -9,15 +9,12 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { getDocument } from "#core/documents.ts";
 import {
-  createWorkflowSchedule,
-  listWorkflowSchedules,
   toWorkflowScheduleDto,
   validateCronExpression,
-} from "#core/workflowSchedules.ts";
-import type { Platform } from "#platform/platform.ts";
+} from "#jobs/workflowSchedules.ts";
 
 /**
  * List workflow schedules
@@ -38,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const schedules = await listWorkflowSchedules(store);
+    const schedules = await invoke(store, "schedules.list");
 
     return jsonResponse({ schedules: schedules.map(toWorkflowScheduleDto) });
   }, "Failed to list workflow schedules");
@@ -95,7 +92,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    const doc = await getDocument(store, documentId);
+    const doc = await invoke(store, "documents.get", { id: documentId });
     if (!doc) {
       throw badRequestResponse(`Document "${documentId}" not found`);
     }
@@ -103,14 +100,18 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Document type must be 'workflow'");
     }
 
-    const schedule = await createWorkflowSchedule(store, {
-      documentId,
-      cronExpression,
-      timezone,
-      inputs: inputs as Record<string, unknown> | null | undefined,
-      enabled,
-      createdBy: user.id,
-    });
+    const schedule = await invoke(
+      store,
+      "schedules.create",
+      {
+        documentId,
+        cronExpression,
+        timezone,
+        inputs: inputs as Record<string, unknown> | null | undefined,
+        enabled,
+      },
+      { userId: user.id },
+    );
 
     return jsonResponse({ schedule: toWorkflowScheduleDto(schedule) });
   }, "Failed to create workflow schedule");

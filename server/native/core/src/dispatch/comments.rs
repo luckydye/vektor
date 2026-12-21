@@ -40,26 +40,20 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Value::Null
         }
         "comments.updateReferences" => {
-            vektor_core::documents::comments::update_comment_references(
-                space.store(),
-                &args.strings("ids")?,
+            space.comments().update_references(&args.strings("ids")?,
                 args.str("reference")?,
             )
             .await?;
             Value::Null
         }
         "comments.archiveMany" => {
-            vektor_core::documents::comments::archive_comments(
-                space.store(),
-                &args.strings("ids")?,
+            space.comments().archive_many(&args.strings("ids")?,
             )
             .await?;
             Value::Null
         }
         "comments.threadParticipants" => to_value(
-            vektor_core::documents::comments::list_thread_participant_ids(
-                space.store(),
-                args.str("documentId")?,
+            space.comments().thread_participants(args.str("documentId")?,
                 args.opt_str("reference"),
                 args.opt_str("parentId"),
             )

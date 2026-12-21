@@ -1,7 +1,7 @@
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use super::changes::SpaceChange;
+use super::changes::{DocumentAction, SpaceChange};
 use super::conn::{Db, Source};
 use super::state::SpaceState;
 use crate::acl::actor::Actor;
@@ -97,6 +97,10 @@ impl SpaceStore {
         self.emit([SpaceChange::SearchRefresh { document_id: document_id.to_owned() }]);
     }
 
+    pub fn document_changed(&self, document_id: &str, action: DocumentAction, content: bool) {
+        self.emit([SpaceChange::Document { document_id: document_id.to_owned(), action, content }]);
+    }
+
     pub fn emit(&self, changes: impl IntoIterator<Item = SpaceChange>) {
         let changes: Vec<SpaceChange> = changes.into_iter().collect();
         if changes.is_empty() {
@@ -148,7 +152,7 @@ impl SpaceStore {
             Ok(value) => {
                 let Pending { changes, tasks } =
                     std::mem::take(&mut *pending.lock().expect("pending poisoned"));
-                self.sink.publish(&self.space_id, &changes);
+                self.emit(changes);
                 for task in tasks {
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| task(self)));
                 }

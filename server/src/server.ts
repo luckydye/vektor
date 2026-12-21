@@ -1,3 +1,4 @@
+import { invoke } from "#core/client.ts";
 import "./canvas/platform-node.ts";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -6,6 +7,7 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { shutdownCore } from "#core/client.ts";
+import { purgeExpiredSpaces } from "#core/spaces.ts";
 import { createEmbeddedClientAssetMiddleware } from "#platform/bun/clientAssets.ts";
 import { createBunPlatform } from "#platform/bun/index.ts";
 import { attachNodeWebSocketServer } from "#platform/bun/nodeServer.ts";
@@ -22,9 +24,6 @@ import type { ApiBindings } from "./api/server/types.ts";
 import { config, isTrustProxyEnabled } from "./config.ts";
 import { listActiveSpaceIds } from "./db/auth/spaceIndex.ts";
 import { initializeDatabases } from "./db/client/db.ts";
-import { migrateCanvases } from "#core/canvasMigration.ts";
-import { restoreInterruptedChatTurns } from "#core/chatSessions.ts";
-import { purgeExpiredSpaces } from "#core/spaces.ts";
 import { startDiscordBots, stopDiscordBots } from "./integrations/discordBot.ts";
 import { renderPrometheusMetrics } from "./metrics.ts";
 import { isEmailDeliveryAvailable } from "./notifications/email.ts";
@@ -189,11 +188,12 @@ export async function startServer(platform: Platform): Promise<void> {
   for (const spaceId of await listActiveSpaceIds(platform)) {
     interruptedTurns.set(
       spaceId,
-      await restoreInterruptedChatTurns({ platform, spaceId }, RESUME_NOTE),
+      await invoke({ platform, spaceId }, "chat.restoreInterrupted", {
+        note: RESUME_NOTE,
+      }),
     );
+    await invoke({ platform, spaceId }, "canvas.migrate");
   }
-
-  await migrateCanvases(platform);
 
   const generateOpenApiScript = join(import.meta.dir, "../scripts/generate-openapi.ts");
   if (existsSync(generateOpenApiScript)) {

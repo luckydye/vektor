@@ -4,24 +4,31 @@ use std::future::Future;
 use serde_json::{Map, Value};
 
 use crate::acl::actor::Actor;
-use crate::acl::{access_tokens, permissions::ResourceType, share_links, store as acl};
-use crate::ai::{chat_sessions as chat, usage};
-use crate::db::SpaceStore;
+use crate::acl::{access_tokens as tokens, directory, share_links as links, store as acl};
+use crate::ai::{chat_sessions as chats, usage};
+use crate::blob::ByteStream;
+use crate::canvas::{migrate, snapshot, store as canvases};
+use crate::db::{Params, SpaceStore};
 use crate::documents::{
-    categories, comments, properties::DocumentPropertyPatch, properties::SpaceProperty, property_store,
-    revisions, store as documents, stored_content::StoredDocumentContent,
+    categories as category_store, comments as comment_store, properties, property_store,
+    property_triggers, revisions as revision_store, store as document_store, stored_content,
 };
-use crate::blob::{ByteStream, StoredUpload};
-use crate::files::{ingest, store as files};
-use crate::jobs::{run_store as runs, runners, workflow_schedules as schedules};
-use crate::search::{documents as search, indexing};
-use crate::series::{catalog, events, query as series_query};
-use crate::space::change_seq::{DocumentWriteOutcome, DocumentWriteResult};
+use crate::files::{image_dimensions, ingest, store as file_store};
+use crate::jobs::{
+    agent_schedules as agents, run_store, runners as runner_store, workflow_schedules as workflows,
+};
+use crate::search::{documents as search_documents, indexing};
+use crate::series::{catalog, events, maintenance, query as series_query, store as series_store};
+use crate::space::change_seq::{self, DocumentWriteOutcome, DocumentWriteResult, DocumentWriteValues};
 use crate::space::{
-    audit_logs, extensions, preferences, space_secrets as secrets, spaces, user_preferences, user_profiles,
+    audit_logs, email_notification_preferences as muting, email_outbox as outbox,
+    extensions as extension_store, oauth_integrations as oauth, preferences as preference_store,
+    space_secrets as secret_store, spaces, user_preferences, user_profiles,
 };
 use crate::Result;
 
+/// Everything a frontend does with one space, as one actor. The core makes no access decisions:
+/// the caller checks its own policy first and passes the ids a reader may see to listings.
 #[derive(Clone)]
 pub struct SpaceHandle {
     store: SpaceStore,
@@ -38,6 +45,7 @@ impl SpaceHandle {
         &self.store.space_id
     }
 
+    /// Direct database and blob access, for a frontend's own tables and queries.
     pub fn store(&self) -> &SpaceStore {
         &self.store
     }
@@ -46,6 +54,7 @@ impl SpaceHandle {
         SpaceHandle { store: self.store.with_actor(actor) }
     }
 
+    /// Runs `f` in one transaction; its changes are published once it commits.
     pub async fn tx<T, F, Fut>(&self, f: F) -> Result<T>
     where
         F: FnOnce(SpaceHandle) -> Fut,
@@ -66,582 +75,334 @@ impl SpaceHandle {
     ) -> Result<Option<spaces::Space>> {
         crate::platform::spaces::update_space(&self.store, name, slug, preferences).await
     }
-
-    pub fn documents(&self) -> Documents<'_> {
-        Documents { s: &self.store }
-    }
-    pub fn revisions(&self) -> Revisions<'_> {
-        Revisions { s: &self.store }
-    }
-    pub fn comments(&self) -> Comments<'_> {
-        Comments { s: &self.store }
-    }
-    pub fn categories(&self) -> Categories<'_> {
-        Categories { s: &self.store }
-    }
-    pub fn files(&self) -> Files<'_> {
-        Files { s: &self.store }
-    }
-    pub fn search(&self) -> Search<'_> {
-        Search { s: &self.store }
-    }
-    pub fn runs(&self) -> Runs<'_> {
-        Runs { s: &self.store }
-    }
-    pub fn schedules(&self) -> Schedules<'_> {
-        Schedules { s: &self.store }
-    }
-    pub fn runners(&self) -> Runners<'_> {
-        Runners { s: &self.store }
-    }
-    pub fn series(&self) -> Series<'_> {
-        Series { s: &self.store }
-    }
-    pub fn access(&self) -> Access<'_> {
-        Access { s: &self.store }
-    }
-    pub fn chat(&self) -> Chat<'_> {
-        Chat { s: &self.store }
-    }
-    pub fn secrets(&self) -> Secrets<'_> {
-        Secrets { s: &self.store }
-    }
-    pub fn extensions(&self) -> Extensions<'_> {
-        Extensions { s: &self.store }
-    }
-    pub fn audit(&self) -> Audit<'_> {
-        Audit { s: &self.store }
-    }
-    pub fn ai(&self) -> Ai<'_> {
-        Ai { s: &self.store }
-    }
-    pub fn preferences(&self) -> Preferences<'_> {
-        Preferences { s: &self.store }
-    }
 }
 
-pub struct Documents<'a> {
-    s: &'a SpaceStore,
+/// One line per operation: the method, its arguments and result, and the function behind it.
+macro_rules! facade {
+    ($(
+        $(#[$group_doc:meta])*
+        $group:ident: $Group:ident {
+            $( $(#[$doc:meta])* $name:ident($($arg:ident: $ty:ty),*) -> $ret:ty = $path:path; )*
+        }
+    )*) => {
+        impl SpaceHandle {
+            $( $(#[$group_doc])* pub fn $group(&self) -> $Group<'_> { $Group { s: &self.store } } )*
+        }
+        $(
+            $(#[$group_doc])*
+            pub struct $Group<'a> {
+                s: &'a SpaceStore,
+            }
+
+            impl $Group<'_> {
+                $( $(#[$doc])* pub async fn $name(&self, $($arg: $ty),*) -> Result<$ret> {
+                    $path(self.s, $($arg),*).await
+                } )*
+            }
+        )*
+    };
 }
 
-impl Documents<'_> {
-    pub async fn get(&self, id: &str) -> Result<Option<documents::DocumentMeta>> {
-        documents::get_document(self.s, id).await
+facade! {
+    /// Documents and their content. Content is sanitized unless its type is in `SpaceDeps::raw_content_types`.
+    documents: Documents {
+        get(id: &str) -> Option<document_store::DocumentMeta> = document_store::get_document;
+        get_by_slug(slug: &str) -> Option<document_store::DocumentMeta> = document_store::get_document_by_slug;
+        by_ids(ids: &[String]) -> HashMap<String, document_store::DocumentMeta> = document_store::get_documents_by_ids;
+        find_by_property(key: &str, value: &str) -> Option<document_store::DocumentMeta> = document_store::find_document_by_property;
+        content(id: &str) -> Option<String> = document_store::get_document_content;
+        /// Whether the document or an ancestor is archived; `None` when it does not exist.
+        archived_state(id: &str) -> Option<bool> = document_store::get_document_auth_state;
+        /// True for a missing document too.
+        is_readonly(id: &str) -> bool = document_store::document_is_readonly_by_id;
+        list(options: document_store::ListDocumentsOptions) -> document_store::DocumentListing = document_store::list_documents;
+        archived(parent_id: Option<&str>, readable: Option<&HashSet<String>>, limit: Option<usize>, cursor: Option<&str>) -> (Vec<document_store::DocumentMeta>, Option<String>) = document_store::list_archived_documents;
+        pinned(readable: Option<&HashSet<String>>) -> Vec<document_store::DocumentMeta> = document_store::list_pinned_documents;
+        by_categories(category_slugs: &[String], readable: Option<&HashSet<String>>, user_email: Option<&str>) -> Vec<(String, Vec<document_store::DocumentMeta>)> = document_store::list_all_documents_by_categories;
+        children(parent_id: &str, readable: Option<&HashSet<String>>, options: document_store::DocumentChildrenOptions) -> document_store::DocumentListing = document_store::get_document_children;
+        breadcrumbs(id: &str) -> Vec<document_store::BreadcrumbItem> = document_store::get_document_breadcrumbs;
+        ancestor_ids(id: &str) -> Vec<String> = acl::get_document_ancestor_ids;
+        descendant_ids(root_ids: &[String]) -> HashSet<String> = acl::get_document_descendant_ids;
+        parents() -> HashMap<String, Option<String>> = acl::document_parent_map;
+        create(slug: &str, content: &str, options: document_store::CreateDocumentOptions) -> document_store::DocumentWithProperties = document_store::create_document;
+        /// Creates only while no document carries the same value for the property `unique_key`.
+        create_unique(slug: &str, content: &str, unique_key: &str, options: document_store::CreateDocumentOptions) -> document_store::CreateDocumentOutcome = document_store::create_unique_document;
+        /// Refused for a readonly document. A canvas is written through its live room; this records the update.
+        update(id: &str, content: &str, document_type: Option<Option<String>>, expected: Option<&[i64]>) -> DocumentWriteOutcome<document_store::DocumentWithProperties> = document_store::update_document;
+        set_readonly(id: &str, readonly: bool, expected: Option<&[i64]>) -> DocumentWriteResult = document_store::set_document_readonly;
+        set_parent(id: &str, parent_id: Option<&str>, expected: Option<&[i64]>) -> Option<document_store::DocumentParentChange> = document_store::set_document_parent;
+        archive(id: &str, expected: Option<&[i64]>) -> DocumentWriteResult = document_store::archive_document;
+        restore(id: &str, expected: Option<&[i64]>) -> DocumentWriteResult = document_store::restore_document;
+        delete(id: &str, expected: Option<&[i64]>) -> bool = document_store::delete_document;
+        /// Stores content before a transaction that writes it with `touch`.
+        store_content(id: &str, document_type: Option<&str>, content: &str) -> stored_content::StoredDocumentContent = stored_content::store_document_content;
+        /// Drops stored content no document ended up using.
+        discard_content(content_key: &str) -> () = stored_content::delete_spilled_content;
+        /// Writes columns as given: no readonly check and no sanitizing. `guard` is an extra SQL condition.
+        touch(id: &str, values: DocumentWriteValues, expected: Option<&[i64]>, guard: Option<(String, Params)>) -> DocumentWriteResult = change_seq::touch_document;
     }
-    pub async fn get_by_slug(&self, slug: &str) -> Result<Option<documents::DocumentMeta>> {
-        documents::get_document_by_slug(self.s, slug).await
-    }
-    pub async fn content(&self, id: &str) -> Result<Option<String>> {
-        documents::get_document_content(self.s, id).await
-    }
-    pub async fn list(&self, options: documents::ListDocumentsOptions) -> Result<documents::DocumentListing> {
-        documents::list_documents(self.s, options).await
-    }
-    pub async fn children(
-        &self,
-        parent_id: &str,
-        readable: Option<&HashSet<String>>,
-        options: documents::DocumentChildrenOptions,
-    ) -> Result<documents::DocumentListing> {
-        documents::get_document_children(self.s, parent_id, readable, options).await
-    }
-    pub async fn breadcrumbs(&self, id: &str) -> Result<Vec<documents::BreadcrumbItem>> {
-        documents::get_document_breadcrumbs(self.s, id).await
-    }
-    pub async fn create(
-        &self,
-        slug: &str,
-        stored: StoredDocumentContent,
-        options: documents::CreateDocumentOptions,
-    ) -> Result<documents::DocumentWithProperties> {
-        documents::create_document(self.s, slug, stored, options).await
-    }
-    pub async fn update(
-        &self,
-        id: &str,
-        content: &str,
-        document_type: Option<Option<String>>,
-        expected: Option<&[i64]>,
-    ) -> Result<DocumentWriteOutcome<documents::DocumentWithProperties>> {
-        documents::update_document(self.s, id, content, document_type, expected).await
-    }
-    pub async fn set_parent(
-        &self,
-        id: &str,
-        parent_id: Option<&str>,
-        expected: Option<&[i64]>,
-    ) -> Result<Option<documents::DocumentParentChange>> {
-        documents::set_document_parent(self.s, id, parent_id, expected).await
-    }
-    pub async fn patch_properties(
-        &self,
-        id: &str,
-        patch: &DocumentPropertyPatch,
-        expected: Option<&[i64]>,
-    ) -> Result<property_store::PatchDocumentPropertiesResult> {
-        property_store::patch_document_properties(self.s, id, patch, expected).await
-    }
-    pub async fn properties(&self, parent_id: Option<&str>) -> Result<Vec<SpaceProperty>> {
-        property_store::list_space_properties(self.s, parent_id).await
-    }
-    pub async fn archive(
-        &self,
-        id: &str,
-        expected: Option<&[i64]>,
-    ) -> Result<DocumentWriteResult> {
-        documents::archive_document(self.s, id, expected).await
-    }
-    pub async fn restore(
-        &self,
-        id: &str,
-        expected: Option<&[i64]>,
-    ) -> Result<DocumentWriteResult> {
-        documents::restore_document(self.s, id, expected).await
-    }
-    pub async fn delete(&self, id: &str, expected: Option<&[i64]>) -> Result<bool> {
-        documents::delete_document(self.s, id, expected).await
-    }
-}
 
-pub struct Revisions<'a> {
-    s: &'a SpaceStore,
-}
+    /// Document properties.
+    properties: Properties {
+        patch(document_id: &str, patch: &properties::DocumentPropertyPatch, expected: Option<&[i64]>) -> property_store::PatchDocumentPropertiesResult = property_store::patch_document_properties;
+        /// The property keys in use below `parent_id`, or in the whole space.
+        list(parent_id: Option<&str>) -> Vec<properties::SpaceProperty> = property_store::list_space_properties;
+        values(key: &str, options: &property_store::ListPropertyValuesOptions) -> (Vec<String>, bool) = property_store::list_property_values;
+        /// False when another document already holds the value.
+        insert_unique(document_id: &str, key: &str, value: &str) -> bool = property_store::insert_unique_property;
+        rename_column(database_id: &str, from: &str, to: &str) -> property_store::RenamedColumn = property_store::rename_database_column;
+        trigger_keys(document_id: &str) -> Vec<String> = property_triggers::trigger_keys;
+    }
 
-impl Revisions<'_> {
-    pub async fn list(&self, document_id: &str) -> Result<Vec<revisions::RevisionMetadata>> {
-        revisions::list_revision_metadata(self.s, document_id).await
+    revisions: Revisions {
+        list(document_id: &str) -> Vec<revision_store::RevisionMetadata> = revision_store::list_revision_metadata;
+        get(document_id: &str, rev: i64) -> Option<revision_store::Revision> = revision_store::get_revision;
+        metadata(document_id: &str, rev: i64) -> Option<revision_store::RevisionMetadata> = revision_store::get_revision_metadata;
+        content(document_id: &str, rev: i64) -> Option<String> = revision_store::get_revision_content;
+        canvas_base_key(document_id: &str, rev: i64) -> Option<String> = revision_store::get_canvas_revision_base_key;
+        latest_created_at(document_id: &str) -> Option<i64> = revision_store::get_latest_revision_created_at;
+        create(document_id: &str, content: &str, options: revision_store::CreateRevisionOptions) -> revision_store::Revision = revision_store::create_revision;
+        /// Records the restore and returns the content for the caller to write; refused for a readonly document.
+        restore(document_id: &str, rev: i64, message: Option<&str>) -> Option<revision_store::RestoredRevision> = revision_store::restore_revision;
     }
-    pub async fn get(&self, document_id: &str, rev: i64) -> Result<Option<revisions::Revision>> {
-        revisions::get_revision(self.s, document_id, rev).await
-    }
-    pub async fn create(
-        &self,
-        document_id: &str,
-        content: &str,
-        options: revisions::CreateRevisionOptions,
-    ) -> Result<revisions::Revision> {
-        revisions::create_revision(self.s, document_id, content, options).await
-    }
-    pub async fn restore(
-        &self,
-        document_id: &str,
-        rev: i64,
-        message: Option<&str>,
-    ) -> Result<Option<revisions::RestoredRevision>> {
-        revisions::restore_revision(self.s, document_id, rev, message).await
-    }
-}
 
-pub struct Comments<'a> {
-    s: &'a SpaceStore,
-}
+    /// Stored canvases. Live editing belongs to the frontend's own collaboration layer.
+    canvases: Canvases {
+        snapshot(document_id: &str) -> Value = snapshot::read_canvas_snapshot;
+        base_key(document_id: &str) -> String = canvases::canvas_base_key;
+        /// Moves a canvas from one base to the next; false when `from` is no longer current.
+        commit_base_key(document_id: &str, from: &str, to: &str) -> bool = canvases::commit_base_key;
+        collect_garbage(document_id: &str) -> usize = canvases::collect_canvas_garbage;
+        migrate() -> () = migrate::migrate_canvases;
+    }
 
-impl Comments<'_> {
-    pub async fn list(&self, resource_type: &str, resource_id: &str) -> Result<Vec<comments::Comment>> {
-        comments::list_comments(self.s, resource_type, resource_id).await
+    comments: Comments {
+        list(resource_type: &str, resource_id: &str) -> Vec<comment_store::Comment> = comment_store::list_comments;
+        get(id: &str, resource: Option<(&str, &str)>) -> Option<comment_store::Comment> = comment_store::get_comment;
+        create(resource_type: &str, resource_id: &str, content: &str, parent_id: Option<&str>, comment_type: &str, reference: Option<&str>) -> comment_store::Comment = comment_store::create_comment;
+        update_references(ids: &[String], reference: &str) -> () = comment_store::update_comment_references;
+        archive(id: &str) -> bool = comment_store::archive_comment;
+        archive_many(ids: &[String]) -> () = comment_store::archive_comments;
+        thread_participants(document_id: &str, reference: Option<&str>, parent_id: Option<&str>) -> Vec<String> = comment_store::list_thread_participant_ids;
     }
-    pub async fn get(&self, id: &str, resource: Option<(&str, &str)>) -> Result<Option<comments::Comment>> {
-        comments::get_comment(self.s, id, resource).await
-    }
-    #[allow(clippy::too_many_arguments)]
-    pub async fn create(
-        &self,
-        resource_type: &str,
-        resource_id: &str,
-        content: &str,
-        parent_id: Option<&str>,
-        comment_type: &str,
-        reference: Option<&str>,
-    ) -> Result<comments::Comment> {
-        comments::create_comment(
-            self.s,
-            resource_type,
-            resource_id,
-            content,
-            parent_id,
-            comment_type,
-            reference,
-        )
-        .await
-    }
-    pub async fn archive(&self, id: &str) -> Result<bool> {
-        comments::archive_comment(self.s, id).await
-    }
-}
 
-pub struct Categories<'a> {
-    s: &'a SpaceStore,
-}
+    categories: Categories {
+        list() -> Vec<category_store::Category> = category_store::list_categories;
+        get(id: &str) -> Option<category_store::Category> = category_store::get_category;
+        get_by_slug(slug: &str) -> Option<category_store::Category> = category_store::get_category_by_slug;
+        create(input: category_store::CategoryInput) -> category_store::Category = category_store::create_category;
+        update(id: &str, input: category_store::CategoryInput) -> Option<category_store::Category> = category_store::update_category;
+        reorder(ids: &[String]) -> bool = category_store::reorder_categories;
+        delete(id: &str) -> bool = category_store::delete_category;
+        ids_for_documents(document_ids: &[String]) -> Vec<String> = acl::get_category_ids_for_document_ids;
+        document_ids(category_ids: &[String]) -> HashSet<String> = acl::get_document_ids_for_category_roots;
+    }
 
-impl Categories<'_> {
-    pub async fn list(&self) -> Result<Vec<categories::Category>> {
-        categories::list_categories(self.s).await
+    files: Files {
+        get(path: &str) -> Option<file_store::FileIndexEntry> = file_store::get_file_index_entry;
+        get_many(paths: &[String]) -> HashMap<String, file_store::FileIndexEntry> = file_store::get_file_index_entries;
+        image_dimensions(url: Option<&str>) -> Option<image_dimensions::ImageDimensions> = file_store::get_upload_image_dimensions;
+        store_upload(upload: ingest::NewUpload, body: ByteStream) -> ingest::IndexedUpload = ingest::store_upload;
+        delete(path: &str) -> bool = ingest::delete_upload;
     }
-    pub async fn get(&self, id: &str) -> Result<Option<categories::Category>> {
-        categories::get_category(self.s, id).await
-    }
-    pub async fn create(&self, input: categories::CategoryInput) -> Result<categories::Category> {
-        categories::create_category(self.s, input).await
-    }
-    pub async fn update(&self, id: &str, input: categories::CategoryInput) -> Result<Option<categories::Category>> {
-        categories::update_category(self.s, id, input).await
-    }
-    pub async fn delete(&self, id: &str) -> Result<bool> {
-        categories::delete_category(self.s, id).await
-    }
-}
 
-pub struct Files<'a> {
-    s: &'a SpaceStore,
-}
+    search: Search {
+        /// Searches `doc_ids`, or the whole space when `None`.
+        query(doc_ids: Option<&[String]>, query: &str, options: &search_documents::SearchDocumentsOptions) -> search_documents::SearchPage = search_documents::search_documents;
+        /// Indexes one document; called for each `SpaceChange::SearchRefresh`.
+        index_document(document_id: &str) -> () = indexing::update_document_embedding;
+        index_stale_documents() -> () = indexing::refresh_stale_document_indexes;
+        rebuild() -> () = indexing::rebuild_search_index;
+    }
 
-impl Files<'_> {
-    pub async fn get(&self, path: &str) -> Result<Option<files::FileIndexEntry>> {
-        files::get_file_index_entry(self.s, path).await
+    runs: Runs {
+        list(options: &run_store::ListRunsOptions) -> run_store::RunPage = run_store::list_runs;
+        get(run_id: &str) -> Option<run_store::RunState> = run_store::get_run_for_read;
+        latest_for_document(document_id: &str) -> Option<String> = run_store::get_latest_run_id_for_doc;
+        create(document_id: &str, owner: &str, source_extension_id: Option<&str>, runtime_inputs: &Map<String, Value>) -> String = run_store::create_run;
+        set_status(run_id: &str, status: run_store::RunStatus) -> () = run_store::set_run_status;
+        set_error(run_id: &str, error: &str) -> () = run_store::set_run_error;
+        log(run_id: &str, message: &str, level: run_store::RunLogLevel) -> () = run_store::append_run_log;
+        drain_logs(run_id: &str) -> () = run_store::drain_run_logs;
+        write_result(run_id: &str, output: &Map<String, Value>) -> () = run_store::write_run_result;
+        finalize(run_id: &str) -> () = run_store::finalize_run;
+        cancel(run_id: &str) -> () = run_store::cancel_run;
+        /// Fails the runs a previous process left unfinished.
+        ensure_recovered() -> () = run_store::ensure_space_recovered;
     }
-    pub async fn get_many(&self, paths: &[String]) -> Result<HashMap<String, files::FileIndexEntry>> {
-        files::get_file_index_entries(self.s, paths).await
-    }
-    pub async fn delete(&self, path: &str) -> Result<bool> {
-        ingest::delete_upload(self.s, path).await
-    }
-    pub async fn store_upload(&self, upload: ingest::NewUpload, body: ByteStream) -> Result<StoredUpload> {
-        ingest::store_upload(self.s, upload, body).await
-    }
-}
 
-pub struct Search<'a> {
-    s: &'a SpaceStore,
-}
+    schedules: Schedules {
+        list() -> Vec<workflows::WorkflowDocumentSchedule> = workflows::list_workflow_schedules;
+        get(id: &str) -> Option<workflows::WorkflowDocumentSchedule> = workflows::get_workflow_schedule;
+        create(params: workflows::CreateWorkflowSchedule) -> workflows::WorkflowDocumentSchedule = workflows::create_workflow_schedule;
+        update(id: &str, update: workflows::UpdateWorkflowSchedule) -> Option<workflows::WorkflowDocumentSchedule> = workflows::update_workflow_schedule;
+        delete(id: &str) -> bool = workflows::delete_workflow_schedule;
+        next_at() -> Option<i64> = workflows::next_workflow_schedule_at;
+        claim_due() -> Vec<workflows::WorkflowSchedule> = workflows::claim_due_workflow_schedules;
+        create_agent(input: agents::CreateAgentSchedule) -> agents::AgentSchedule = agents::create_agent_schedule;
+        agent_triggers(created_by: &str) -> Vec<agents::AgentSchedule> = agents::list_agent_triggers;
+        delete_agent_trigger(id: &str) -> bool = agents::delete_agent_trigger;
+        create_event_trigger(input: agents::CreateEventTrigger) -> agents::EventTrigger = agents::create_event_trigger;
+        event_triggers() -> Vec<agents::EventTrigger> = agents::list_event_triggers;
+    }
 
-impl Search<'_> {
-    pub async fn query(
-        &self,
-        doc_ids: Option<&[String]>,
-        query: &str,
-        options: &search::SearchDocumentsOptions,
-    ) -> Result<search::SearchPage> {
-        search::search_documents(self.s, doc_ids, query, options).await
+    runners: Runners {
+        list() -> Vec<runner_store::SpaceRunner> = runner_store::list_space_runners;
+        list_with_secrets() -> Vec<runner_store::SpaceRunnerWithSecret> = runner_store::list_space_runners_with_secrets;
+        create(input: runner_store::NewSpaceRunner) -> runner_store::SpaceRunnerWithSecret = runner_store::create_space_runner;
+        set_description(id: &str, description: &Value) -> () = runner_store::set_space_runner_description;
+        delete(id: &str) -> bool = runner_store::delete_space_runner;
     }
-    pub async fn rebuild(&self) -> Result<()> {
-        indexing::rebuild_search_index(self.s).await
-    }
-}
 
-pub struct Runs<'a> {
-    s: &'a SpaceStore,
-}
+    series: Series {
+        list() -> Vec<catalog::SeriesRow> = catalog::list_series;
+        get(name: &str) -> Option<catalog::SeriesRow> = catalog::get_series;
+        require(name: &str) -> catalog::SeriesRow = catalog::require_series;
+        declare(declaration: &catalog::SeriesDeclaration) -> catalog::DeclaredSeries = catalog::declare_series;
+        patch(name: &str, patch: &catalog::SeriesPatch) -> Option<catalog::SeriesRow> = catalog::patch_series;
+        delete(name: &str) -> bool = catalog::delete_series;
+        ingest(name: &str, points: &[Value]) -> events::IngestResult = events::ingest_points;
+        read(name: &str, options: &series_store::ReadOptions) -> series_store::ReadResult = series_store::read_series_points;
+        query(name: &str, query: &series_query::SeriesQuery, prune: bool) -> series_query::SeriesQueryResult = series_query::query_series;
+        maintain() -> () = maintenance::maintain_space_series;
+        next_maintenance_at() -> Option<i64> = maintenance::next_series_maintenance_at;
+    }
 
-impl Runs<'_> {
-    pub async fn list(&self, options: &runs::ListRunsOptions) -> Result<runs::RunPage> {
-        runs::list_runs(self.s, options).await
+    /// Grants, access tokens and share links. The core stores them; what a permission allows is the caller's policy.
+    access: Access {
+        grant(resource_type: &str, resource_id: &str, grantee: &acl::AclGrantee, permission: &str) -> acl::AclEntry = acl::grant_permission;
+        revoke(resource_type: &str, resource_id: &str, grantee: &acl::AclGrantee) -> bool = acl::revoke_permission;
+        revoke_all_from_user(user_id: &str, target_name: Option<&str>) -> Vec<acl::AclEntry> = acl::revoke_all_user_grants;
+        list(resource_type: &str, resource_id: &str) -> Vec<acl::AclEntry> = acl::list_permissions;
+        all() -> Vec<acl::AclEntry> = acl::list_all_role_permissions;
+        /// Unexpired, unrevoked grants held by the user or any of the groups.
+        live_grants(resource_type: &str, resource_ids: &[String], user_id: &str, groups: &[String]) -> Vec<acl::AclRow> = acl::list_live_grants;
+        live_grants_on(resource_type: &str, resource_id: &str, user_id: &str, groups: &[String]) -> Vec<acl::AclRow> = acl::list_live_grants_on;
+        /// Resource id and permission of every live grant on a resource type.
+        levels(resource_type: &str, user_id: &str, groups: &[String]) -> Vec<(String, String)> = acl::list_grant_levels;
+        of_user(user_id: &str, groups: &[String], resource_type: Option<&str>) -> Vec<acl::AclEntry> = acl::list_user_permissions;
+        /// Everyone with access to a document, directly or through its tree, category or space.
+        document(document_id: &str) -> Vec<acl::DocumentAccessEntry> = acl::list_document_access;
+        /// Any live grant on a single document, tree or category.
+        resource_scoped_grant(user_id: &str, groups: &[String]) -> Option<(String, String)> = acl::find_resource_scoped_grant;
+        resource_scoped_grantees() -> (HashSet<String>, HashSet<String>) = acl::get_resource_scoped_grantees;
+        space_grantees() -> directory::SpaceGrantees = directory::space_grantees;
+        features() -> Vec<acl::AclEntry> = acl::list_feature_permissions;
+        feature_grants(feature: &str, user_id: &str, groups: &[String]) -> acl::FeatureGrants = acl::list_live_feature_grants;
+        tokens() -> Vec<tokens::AccessTokenSummary> = tokens::list_access_tokens;
+        tokens_created_by(user_id: &str) -> Vec<tokens::AccessTokenSummary> = tokens::list_access_tokens_created_by;
+        token(token_id: &str) -> Option<tokens::AccessTokenSummary> = tokens::get_access_token;
+        token_resources(token_id: &str, resource_type: Option<&str>) -> Vec<tokens::TokenResource> = tokens::list_token_resources;
+        create_token(options: &tokens::CreateAccessTokenOptions) -> tokens::CreatedAccessToken = tokens::create_access_token;
+        /// The live token behind a secret.
+        validate_token(token: &str) -> Option<tokens::ValidatedToken> = tokens::lookup_access_token;
+        touch_token(token_id: &str) -> () = tokens::touch_access_token;
+        revoke_token(token_id: &str) -> bool = tokens::revoke_access_token;
+        delete_token(token_id: &str) -> bool = tokens::delete_access_token;
+        token_issuer(principal_id: &str) -> Option<String> = acl::token_issuer_id;
+        has_credential_grant(principal_id: &str) -> bool = tokens::has_credential_grant;
+        share_links(resource: Option<(&str, &[String])>) -> Vec<links::ShareLinkSummary> = links::list_share_links;
+        share_link(link_id: &str) -> Option<links::ShareLinkSummary> = links::get_share_link;
+        create_share_link(options: &links::CreateShareLinkOptions) -> String = links::create_share_link;
+        validate_share_link(link_id: &str) -> Option<acl::AclRow> = links::validate_share_link;
+        touch_share_link(link_id: &str) -> () = links::mark_share_link_used;
+        revoke_share_link(link_id: &str) -> bool = links::revoke_share_link;
     }
-    pub async fn get(&self, run_id: &str) -> Result<Option<runs::RunState>> {
-        runs::get_run_for_read(self.s, run_id).await
-    }
-    pub async fn create(
-        &self,
-        document_id: &str,
-        owner: &str,
-        source_extension_id: Option<&str>,
-        runtime_inputs: &Map<String, Value>,
-    ) -> Result<String> {
-        runs::create_run(self.s, document_id, owner, source_extension_id, runtime_inputs)
-            .await
-    }
-    pub async fn cancel(&self, run_id: &str) -> Result<()> {
-        runs::cancel_run(self.s, run_id).await
-    }
-}
 
-pub struct Schedules<'a> {
-    s: &'a SpaceStore,
-}
+    chat: Chat {
+        get(session_id: &str) -> Option<chats::StoredChatSession> = chats::get_chat_session;
+        channels(viewer_id: &str) -> Vec<chats::ChannelListing> = chats::list_channels;
+        threads(parent_session_id: &str) -> Vec<chats::ThreadListing> = chats::list_threads;
+        create(session: chats::NewChatSession) -> chats::StoredChatSession = chats::create_chat_session;
+        update_channel(channel_id: &str, patch: chats::ChannelPatch) -> () = chats::update_channel;
+        update_state(session_id: &str, state: &chats::ChatSessionState) -> () = chats::update_chat_session_state;
+        delete(session_id: &str) -> Vec<String> = chats::delete_chat_session;
+        is_archived(archived: bool, parent_session_id: Option<&str>) -> bool = chats::is_chat_session_archived;
+        messages(session_id: &str, before_seq: Option<i64>, limit: usize) -> Vec<chats::StoredChatMessage> = chats::list_visible_chat_messages;
+        messages_after(session_id: &str, after_seq: i64) -> Vec<chats::StoredChatMessage> = chats::list_chat_messages_after;
+        messages_for_tool_call(session_id: &str, call_id: &str) -> Vec<chats::StoredChatMessage> = chats::list_chat_messages_for_tool_call;
+        message(session_id: &str, seq: i64) -> Option<chats::StoredChatMessage> = chats::get_chat_message;
+        append(session_id: &str, messages: Vec<chats::NewChatMessage>) -> Vec<i64> = chats::append_chat_messages;
+        revert(session_id: &str, seq: i64) -> () = chats::revert_chat_messages;
+        settle_pending(session_id: &str) -> () = chats::settle_pending_chat_messages;
+        restore_interrupted(note: &str) -> Vec<String> = chats::restore_interrupted_chat_turns;
+        last_user_seq(session_id: &str) -> i64 = chats::last_user_seq;
+        mark_read(session_id: &str, viewer_id: &str, through_seq: Option<i64>) -> i64 = chats::mark_chat_read;
+        count_consecutive_bot_messages(session_id: &str) -> usize = chats::count_consecutive_bot_messages;
+        count_managed_bots(parent_id: &str) -> i64 = chats::count_managed_bots;
+        count_channels_created_by(created_by: &str) -> i64 = chats::count_channels_created_by;
+    }
 
-impl Schedules<'_> {
-    pub async fn list(&self) -> Result<Vec<schedules::WorkflowDocumentSchedule>> {
-        schedules::list_workflow_schedules(self.s).await
+    ai: Ai {
+        usage() -> usage::AiUsage = usage::get_ai_usage;
+        set_weekly_token_limit(limit: i64) -> () = usage::set_ai_weekly_token_limit;
+        reserve_tokens(input_tokens: i64) -> usage::AiTokenReservation = usage::reserve_ai_tokens;
+        settle_tokens(reservation: usage::AiTokenReservation, actual_tokens: Option<i64>) -> () = usage::settle_ai_tokens;
     }
-    pub async fn get(&self, id: &str) -> Result<Option<schedules::WorkflowDocumentSchedule>> {
-        schedules::get_workflow_schedule(self.s, id).await
-    }
-    pub async fn create(
-        &self,
-        params: schedules::CreateWorkflowSchedule,
-    ) -> Result<schedules::WorkflowDocumentSchedule> {
-        schedules::create_workflow_schedule(self.s, params).await
-    }
-    pub async fn update(
-        &self,
-        id: &str,
-        update: schedules::UpdateWorkflowSchedule,
-    ) -> Result<Option<schedules::WorkflowDocumentSchedule>> {
-        schedules::update_workflow_schedule(self.s, id, update).await
-    }
-    pub async fn delete(&self, id: &str) -> Result<bool> {
-        schedules::delete_workflow_schedule(self.s, id).await
-    }
-}
 
-pub struct Runners<'a> {
-    s: &'a SpaceStore,
-}
+    secrets: Secrets {
+        list() -> Vec<secret_store::SpaceSecretMetadata> = secret_store::list_space_secrets;
+        get(name: &str) -> Option<secret_store::SpaceSecretMetadata> = secret_store::get_space_secret_metadata;
+        has(name: &str) -> bool = secret_store::has_space_secret;
+        value(name: &str) -> Option<String> = secret_store::get_space_secret_value;
+        set(name: &str, value: &str, description: Option<&str>) -> secret_store::SpaceSecretMetadata = secret_store::upsert_space_secret;
+        delete(name: &str) -> bool = secret_store::delete_space_secret;
+    }
 
-impl Runners<'_> {
-    pub async fn list(&self) -> Result<Vec<runners::SpaceRunner>> {
-        runners::list_space_runners(self.s).await
+    extensions: Extensions {
+        list_with_errors(include_disabled: bool) -> (Vec<extension_store::Extension>, Vec<extension_store::ExtensionManifestLoadError>) = extension_store::list_extensions_with_errors;
+        get(id: &str, include_disabled: bool) -> Option<extension_store::Extension> = extension_store::get_extension;
+        package(id: &str) -> Option<Vec<u8>> = extension_store::get_extension_package;
+        find_for_route(route_path: &str) -> Option<(extension_store::Extension, Value)> = extension_store::find_extension_for_route;
+        create(id: &str, package: &[u8], options: &extension_store::CreateExtensionOptions) -> extension_store::Extension = extension_store::create_extension;
+        update(id: &str, package: &[u8], options: &extension_store::CreateExtensionOptions) -> Option<extension_store::Extension> = extension_store::update_extension;
+        set_enabled(id: &str, enabled: bool) -> Option<extension_store::Extension> = extension_store::set_extension_enabled;
+        delete(id: &str) -> bool = extension_store::delete_extension;
     }
-    pub async fn create(&self, input: runners::NewSpaceRunner) -> Result<runners::SpaceRunnerWithSecret> {
-        runners::create_space_runner(self.s, input).await
-    }
-    pub async fn delete(&self, id: &str) -> Result<bool> {
-        runners::delete_space_runner(self.s, id).await
-    }
-}
 
-pub struct Series<'a> {
-    s: &'a SpaceStore,
-}
+    audit: Audit {
+        create(params: audit_logs::CreateAuditLogParams) -> audit_logs::AuditLog = audit_logs::create_audit_log;
+        /// Like `create`, with the details already serialized to JSON.
+        create_raw(params: audit_logs::CreateAuditLogParams, details: Option<String>) -> audit_logs::AuditLog = audit_logs::create_audit_log_raw;
+        list(limit: Option<usize>, cursor: Option<&str>) -> audit_logs::AuditLogPage = audit_logs::get_recent_audit_logs;
+        document(document_id: &str, limit: Option<usize>, cursor: Option<&str>) -> audit_logs::AuditLogPage = audit_logs::get_audit_logs_for_document;
+        document_contributors(document_id: &str) -> Vec<String> = audit_logs::list_document_contributor_ids;
+    }
 
-impl Series<'_> {
-    pub async fn list(&self) -> Result<Vec<catalog::SeriesRow>> {
-        catalog::list_series(self.s).await
+    preferences: Preferences {
+        space() -> spaces::Preferences = spaces::list_space_preferences;
+        get(key: &str, user_id: Option<&str>) -> Option<String> = preference_store::get_preference;
+        set(key: &str, user_id: Option<&str>, value: &str) -> () = preference_store::set_preference;
+        user(user_id: &str) -> user_preferences::UserPreferences = user_preferences::get_user_preferences;
+        set_user(user_id: &str, preferences: &[(String, String)]) -> () = user_preferences::set_user_preferences;
+        profile(user_id: &str) -> Option<String> = user_profiles::get_user_profile;
+        set_profile(user_id: &str, profile: &str) -> () = user_profiles::set_user_profile;
     }
-    pub async fn get(&self, name: &str) -> Result<Option<catalog::SeriesRow>> {
-        catalog::get_series(self.s, name).await
-    }
-    pub async fn declare(&self, declaration: &catalog::SeriesDeclaration) -> Result<catalog::DeclaredSeries> {
-        catalog::declare_series(self.s, declaration).await
-    }
-    pub async fn patch(&self, name: &str, patch: &catalog::SeriesPatch) -> Result<Option<catalog::SeriesRow>> {
-        catalog::patch_series(self.s, name, patch).await
-    }
-    pub async fn delete(&self, name: &str) -> Result<bool> {
-        catalog::delete_series(self.s, name).await
-    }
-    pub async fn ingest(&self, name: &str, points: &[Value]) -> Result<events::IngestResult> {
-        events::ingest_points(self.s, name, points).await
-    }
-    pub async fn query(
-        &self,
-        name: &str,
-        query: &series_query::SeriesQuery,
-        prune: bool,
-    ) -> Result<series_query::SeriesQueryResult> {
-        series_query::query_series(self.s, name, query, prune).await
-    }
-}
 
-pub struct Access<'a> {
-    s: &'a SpaceStore,
-}
+    /// The outbox of notification emails and who muted them; sending is the frontend's job.
+    emails: Emails {
+        enqueue(notification: &outbox::EmailNotificationInit, recipient_user_ids: &[String]) -> u64 = outbox::insert_email_notifications;
+        next_at() -> Option<i64> = outbox::next_email_notification_at;
+        claim_due(limit: i64) -> Vec<outbox::EmailNotificationOutbox> = outbox::claim_due_email_notifications;
+        mark_sent(id: &str) -> () = outbox::mark_email_notification_sent;
+        mark_skipped(id: &str, reason: &str) -> () = outbox::mark_email_notification_skipped;
+        retry(row: &outbox::EmailNotificationOutbox, error: &str) -> () = outbox::retry_email_notification;
+        is_muted(user_id: &str, document_id: Option<&str>) -> bool = muting::is_email_muted;
+        muted_users(user_ids: &[String], document_id: Option<&str>) -> HashSet<String> = muting::get_email_muted_user_ids;
+        set_muted(user_id: &str, muted: bool, document_id: Option<&str>) -> () = muting::set_email_muted;
+    }
 
-impl Access<'_> {
-    pub async fn list(&self, resource_type: ResourceType, resource_id: &str) -> Result<Vec<acl::AclEntry>> {
-        acl::list_permissions(self.s, resource_type, resource_id).await
-    }
-    pub async fn document(&self, document_id: &str) -> Result<Vec<acl::DocumentAccessEntry>> {
-        acl::list_document_access(self.s, document_id).await
-    }
-    pub async fn share_links(
-        &self,
-        resource: Option<(&str, &[ResourceType])>,
-    ) -> Result<Vec<share_links::ShareLinkSummary>> {
-        share_links::list_share_links(self.s, resource).await
-    }
-    pub async fn create_share_link(
-        &self,
-        options: &share_links::CreateShareLinkOptions,
-        space_slug: &str,
-    ) -> Result<share_links::CreatedShareLink> {
-        share_links::create_share_link(self.s, options, space_slug).await
-    }
-    pub async fn revoke_share_link(&self, link_id: &str) -> Result<bool> {
-        share_links::revoke_share_link(self.s, link_id).await
-    }
-    pub async fn tokens(&self) -> Result<Vec<access_tokens::AccessTokenSummary>> {
-        access_tokens::list_access_tokens(self.s).await
-    }
-    pub async fn create_token(
-        &self,
-        options: &access_tokens::CreateAccessTokenOptions,
-    ) -> Result<access_tokens::CreatedAccessToken> {
-        access_tokens::create_access_token(self.s, options).await
-    }
-    pub async fn revoke_token(&self, token_id: &str) -> Result<bool> {
-        access_tokens::revoke_access_token(self.s, token_id).await
-    }
-}
-
-pub struct Chat<'a> {
-    s: &'a SpaceStore,
-}
-
-impl Chat<'_> {
-    pub async fn get(&self, session_id: &str) -> Result<Option<chat::StoredChatSession>> {
-        chat::get_chat_session(self.s, session_id).await
-    }
-    pub async fn channels(&self, viewer_id: &str) -> Result<Vec<chat::ChannelListing>> {
-        chat::list_channels(self.s, viewer_id).await
-    }
-    pub async fn mark_read(
-        &self,
-        session_id: &str,
-        viewer_id: &str,
-        through_seq: Option<i64>,
-    ) -> Result<i64> {
-        chat::mark_chat_read(self.s, session_id, viewer_id, through_seq).await
-    }
-    pub async fn threads(&self, parent_session_id: &str) -> Result<Vec<chat::ThreadListing>> {
-        chat::list_threads(self.s, parent_session_id).await
-    }
-    pub async fn create(&self, session: chat::NewChatSession) -> Result<chat::StoredChatSession> {
-        chat::create_chat_session(self.s, session).await
-    }
-    pub async fn delete(&self, session_id: &str) -> Result<Vec<String>> {
-        chat::delete_chat_session(self.s, session_id).await
-    }
-    pub async fn append(&self, session_id: &str, messages: Vec<chat::NewChatMessage>) -> Result<Vec<i64>> {
-        chat::append_chat_messages(self.s, session_id, messages).await
-    }
-    pub async fn messages(
-        &self,
-        session_id: &str,
-        before_seq: Option<i64>,
-        limit: usize,
-    ) -> Result<Vec<chat::StoredChatMessage>> {
-        chat::list_visible_chat_messages(self.s, session_id, before_seq, limit).await
-    }
-    pub async fn message(&self, session_id: &str, seq: i64) -> Result<Option<chat::StoredChatMessage>> {
-        chat::get_chat_message(self.s, session_id, seq).await
-    }
-}
-
-pub struct Secrets<'a> {
-    s: &'a SpaceStore,
-}
-
-impl Secrets<'_> {
-    pub async fn list(&self) -> Result<Vec<secrets::SpaceSecretMetadata>> {
-        secrets::list_space_secrets(self.s).await
-    }
-    pub async fn get(&self, name: &str) -> Result<Option<secrets::SpaceSecretMetadata>> {
-        secrets::get_space_secret_metadata(self.s, name).await
-    }
-    pub async fn value(&self, name: &str) -> Result<Option<String>> {
-        secrets::get_space_secret_value(self.s, name).await
-    }
-    pub async fn set(
-        &self,
-        name: &str,
-        value: &str,
-        description: Option<&str>,
-    ) -> Result<secrets::SpaceSecretMetadata> {
-        secrets::upsert_space_secret(self.s, name, value, description).await
-    }
-    pub async fn delete(&self, name: &str) -> Result<bool> {
-        secrets::delete_space_secret(self.s, name).await
-    }
-}
-
-pub struct Extensions<'a> {
-    s: &'a SpaceStore,
-}
-
-impl Extensions<'_> {
-    pub async fn get(
-        &self,
-        id: &str,
-        include_disabled: bool,
-    ) -> Result<Option<extensions::Extension>> {
-        extensions::get_extension(self.s, id, include_disabled).await
-    }
-    pub async fn create(
-        &self,
-        id: &str,
-        package: &[u8],
-        options: &extensions::CreateExtensionOptions,
-    ) -> Result<extensions::Extension> {
-        extensions::create_extension(self.s, id, package, options).await
-    }
-    pub async fn update(
-        &self,
-        id: &str,
-        package: &[u8],
-        options: &extensions::CreateExtensionOptions,
-    ) -> Result<Option<extensions::Extension>> {
-        extensions::update_extension(self.s, id, package, options).await
-    }
-    pub async fn set_enabled(
-        &self,
-        id: &str,
-        enabled: bool,
-    ) -> Result<Option<extensions::Extension>> {
-        extensions::set_extension_enabled(self.s, id, enabled).await
-    }
-    pub async fn delete(&self, id: &str) -> Result<bool> {
-        extensions::delete_extension(self.s, id).await
-    }
-}
-
-pub struct Audit<'a> {
-    s: &'a SpaceStore,
-}
-
-impl Audit<'_> {
-    pub async fn create(&self, params: audit_logs::CreateAuditLogParams) -> Result<audit_logs::AuditLog> {
-        audit_logs::create_audit_log(self.s, params).await
-    }
-    pub async fn document(
-        &self,
-        document_id: &str,
-        limit: Option<usize>,
-        cursor: Option<&str>,
-    ) -> Result<audit_logs::AuditLogPage> {
-        audit_logs::get_audit_logs_for_document(self.s, document_id, limit, cursor).await
-    }
-    pub async fn list(&self, limit: Option<usize>, cursor: Option<&str>) -> Result<audit_logs::AuditLogPage> {
-        audit_logs::get_recent_audit_logs(self.s, limit, cursor).await
-    }
-}
-
-pub struct Ai<'a> {
-    s: &'a SpaceStore,
-}
-
-impl Ai<'_> {
-    pub async fn usage(&self) -> Result<usage::AiUsage> {
-        usage::get_ai_usage(self.s).await
-    }
-    pub async fn set_weekly_token_limit(&self, limit: i64) -> Result<()> {
-        usage::set_ai_weekly_token_limit(self.s, limit).await
-    }
-    pub async fn reserve_tokens(&self, input_tokens: i64) -> Result<usage::AiTokenReservation> {
-        usage::reserve_ai_tokens(self.s, input_tokens).await
-    }
-}
-
-pub struct Preferences<'a> {
-    s: &'a SpaceStore,
-}
-
-impl Preferences<'_> {
-    pub async fn get(&self, key: &str, user_id: Option<&str>) -> Result<Option<String>> {
-        preferences::get_preference(self.s, key, user_id).await
-    }
-    pub async fn set(&self, key: &str, user_id: Option<&str>, value: &str) -> Result<()> {
-        preferences::set_preference(self.s, key, user_id, value).await
-    }
-    pub async fn user(&self, user_id: &str) -> Result<user_preferences::UserPreferences> {
-        user_preferences::get_user_preferences(self.s, user_id).await
-    }
-    pub async fn set_user(&self, user_id: &str, preferences: &[(String, String)]) -> Result<()> {
-        user_preferences::set_user_preferences(self.s, user_id, preferences).await
-    }
-    pub async fn profile(&self, user_id: &str) -> Result<Option<String>> {
-        user_profiles::get_user_profile(self.s, user_id).await
-    }
-    pub async fn set_profile(&self, user_id: &str, profile: &str) -> Result<()> {
-        user_profiles::set_user_profile(self.s, user_id, profile).await
+    /// Users' connections to external OAuth providers.
+    integrations: Integrations {
+        list(user_id: &str) -> Vec<oauth::OAuthIntegrationConnection> = oauth::list_oauth_integrations_for_user;
+        get(user_id: &str, provider: &str) -> Option<oauth::OAuthIntegrationConnection> = oauth::get_oauth_integration_for_user;
+        by_external_account(provider: &str, external_account_id: &str) -> Option<oauth::OAuthIntegrationConnection> = oauth::get_oauth_integration_by_external_account;
+        credential(user_id: &str, provider: &str) -> Option<oauth::OAuthIntegrationCredential> = oauth::get_oauth_integration_credential_for_user;
+        upsert(user_id: &str, provider: &str, external_account_id: &str, external_username: Option<&str>, instance_url: Option<&str>, client_id: Option<&str>, token_set: &oauth::OAuthIntegrationTokenSet) -> oauth::OAuthIntegrationConnection = oauth::upsert_oauth_integration_for_user;
+        update_tokens(integration_id: &str, token_set: &oauth::OAuthIntegrationTokenSet) -> () = oauth::update_oauth_integration_token_set;
+        set_ai_model(user_id: &str, provider: &str, ai_model: Option<&str>) -> () = oauth::set_oauth_integration_ai_model;
+        delete(user_id: &str, provider: &str) -> bool = oauth::delete_oauth_integration_for_user;
+        create_state(user_id: &str, provider: &str, state: &str, code_verifier: &str, redirect_to: Option<&str>, instance_url: Option<&str>, ttl_secs: i64) -> () = oauth::create_oauth_integration_state;
+        consume_state(user_id: &str, provider: &str, state: &str) -> Option<oauth::OAuthIntegrationStateData> = oauth::consume_oauth_integration_state;
     }
 }

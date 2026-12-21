@@ -1,5 +1,10 @@
 import { config } from "#config";
-import type { CoreMethodMap, CoreMethodName } from "#core/methods.ts";
+import {
+  type CoreArgs,
+  type CoreMethodName,
+  type CoreResult,
+  coreMethods,
+} from "#core/methods.ts";
 import { CorePlatform } from "#core/native/addon.ts";
 import type {
   CorePlatform as CorePlatformHandle,
@@ -94,9 +99,7 @@ export function corePlatform(): Promise<CorePlatformHandle> {
     platformLoading ??
     (async () => {
       const embedder = coreEmbedder;
-      const onEmbed = embedder
-        ? (texts: string[]) => embedder.embed(texts)
-        : undefined;
+      const onEmbed = embedder ? (texts: string[]) => embedder.embed(texts) : undefined;
       const files = coreFiles;
       const onPdf = files ? async (pdf: Buffer) => files.pdfText(pdf) : undefined;
       const onImage = files
@@ -144,13 +147,20 @@ interface CoreCreatedSpace {
   updatedAt: number;
 }
 
+interface CoreInitialGrant {
+  userId?: string;
+  groupId?: string;
+  targetName?: string;
+  permission: string;
+}
+
 export async function createCoreSpace(input: {
   spaceId: string;
   name: string;
   slug: string;
   location: string;
   actor: CoreActor;
-  creatorName?: string | null;
+  grants?: CoreInitialGrant[];
   preferences?: Record<string, string>;
 }): Promise<CoreCreatedSpace> {
   const platform = await corePlatform();
@@ -160,7 +170,7 @@ export async function createCoreSpace(input: {
     input.slug,
     input.location,
     JSON.stringify(input.actor),
-    input.creatorName ?? undefined,
+    input.grants ? JSON.stringify(input.grants) : undefined,
     input.preferences ? JSON.stringify(Object.entries(input.preferences)) : undefined,
   );
   return JSON.parse(raw) as CoreCreatedSpace;
@@ -184,32 +194,35 @@ export async function coreSpace(
     : platform.space(target.spaceId, actorJson);
 }
 
-function encode(args: Record<string, unknown>): string {
-  return JSON.stringify(encodeValue(args));
+type Args<M extends CoreMethodName> =
+  Record<never, never> extends CoreArgs<M> ? [args?: CoreArgs<M>] : [args: CoreArgs<M>];
+
+async function call<M extends CoreMethodName>(
+  method: M,
+  args: CoreArgs<M> | undefined,
+  send: (method: string, args: string) => Promise<string>,
+): Promise<CoreResult<M>> {
+  const raw = JSON.parse(await send(method, JSON.stringify(encodeValue(args ?? {}))));
+  return coreMethods[method].decode(raw) as CoreResult<M>;
 }
 
-export async function invoke<
-  R = unknown,
-  M extends CoreMethodName = CoreMethodName,
->(
+/** Runs a core method; an actor needs the arguments spelled out, even when they are empty. */
+export async function invoke<M extends CoreMethodName>(
   target: CoreSpaceTarget,
   method: M,
-  args: CoreMethodMap[M]["args"] = {} as CoreMethodMap[M]["args"],
-  actor?: CoreActor,
-): Promise<R> {
+  ...rest: Args<M> | [args: CoreArgs<M>, actor: CoreActor | undefined]
+): Promise<CoreResult<M>> {
+  const [args, actor] = rest as [CoreArgs<M>?, CoreActor?];
   const space = await coreSpace(target, actor);
-  const raw = await space.invoke(method, encode(args));
-  return JSON.parse(raw) as R;
+  return call(method, args, (name, encoded) => space.invoke(name, encoded));
 }
 
-export type CoreTxInvoke = <
-  R = unknown,
-  M extends CoreMethodName = CoreMethodName,
->(
+export type CoreTxInvoke = <M extends CoreMethodName>(
   method: M,
-  args?: CoreMethodMap[M]["args"],
-) => Promise<R>;
+  ...args: Args<M>
+) => Promise<CoreResult<M>>;
 
+/** Runs `run` in one transaction; an error it throws rolls back and reaches the caller unchanged. */
 export async function coreTx<T>(
   target: CoreSpaceTarget,
   actor: CoreActor | undefined,
@@ -217,16 +230,20 @@ export async function coreTx<T>(
 ): Promise<T> {
   const space = await coreSpace(target, actor);
   let result: T | undefined;
-  await space.tx(async (id: number) => {
-    result = await run(
-      async <R, M extends CoreMethodName>(
-        method: M,
-        args: CoreMethodMap[M]["args"] = {} as CoreMethodMap[M]["args"],
-      ) => {
-        const raw = await space.txInvoke(id, method, encode(args));
-        return JSON.parse(raw) as R;
-      },
-    );
-  });
+  let failure: { error: unknown } | undefined;
+  try {
+    await space.tx(async (id: number) => {
+      try {
+        result = await run((method, ...[args]) =>
+          call(method, args, (name, encoded) => space.txInvoke(id, name, encoded)),
+        );
+      } catch (error) {
+        failure = { error };
+        throw error;
+      }
+    });
+  } catch (error) {
+    throw failure ? failure.error : error;
+  }
   return result as T;
 }

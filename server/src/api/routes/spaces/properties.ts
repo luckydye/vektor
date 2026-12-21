@@ -2,9 +2,7 @@ import { authenticateSpaceAccess } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import { jsonResponse, requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { listSpaceProperties } from "#core/properties.ts";
-import type { Platform } from "#platform/platform.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * List the document property keys used in a space, with their types
@@ -24,7 +22,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     const store = { platform: context.var.platform, spaceId };
     const parentId = new URL(context.req.url).searchParams.get("parentId") ?? undefined;
-    const properties = await listSpaceProperties(store, { parentId });
+    const properties = await invoke(store, "documents.properties", { parentId });
 
     return jsonResponse({ properties });
   }, "Failed to list space properties");

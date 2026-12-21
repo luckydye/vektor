@@ -10,6 +10,13 @@ pub enum SpaceChange {
         action: CategoryAction,
         data: Map<String, Value>,
     },
+    /// Every committed write to a document; `content` says whether its content changed.
+    #[serde(rename_all = "camelCase")]
+    Document {
+        document_id: String,
+        action: DocumentAction,
+        content: bool,
+    },
     #[serde(rename_all = "camelCase")]
     DocumentProperties {
         document_id: String,
@@ -33,6 +40,14 @@ pub enum SpaceChange {
     #[serde(rename_all = "camelCase")]
     GitRefs { document_id: String, refs: Vec<RefUpdate> },
     Reloaded,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DocumentAction {
+    Created,
+    Updated,
+    Deleted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

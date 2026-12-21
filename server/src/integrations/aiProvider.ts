@@ -1,10 +1,7 @@
 import type { AIProvider } from "#ai/types.ts";
+import { invoke } from "#core/client.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
 import { buildIntegrationApiUrl } from "#integrations/apiUrl.ts";
-import {
-  getOAuthIntegrationCredentialForUser,
-  listOAuthIntegrationsForUser,
-} from "#core/oauthIntegrations.ts";
 import {
   getOAuthProviderConfiguration,
   resolveIntegrationAccessToken,
@@ -17,7 +14,7 @@ export async function resolveUserAIProvider(
   userId: string,
 ): Promise<AIProvider> {
   const store = { platform, spaceId };
-  const connections = await listOAuthIntegrationsForUser(store, userId);
+  const connections = await invoke(store, "oauth.list", { userId });
   const selected = connections.find((connection) => connection.aiModel);
   if (!selected?.aiModel) return getAIProvider();
 
@@ -39,11 +36,10 @@ export async function resolveUserAIProvider(
     format: providerConfig.ai.format,
     url: buildIntegrationApiUrl(providerConfig, providerConfig.ai.path).href,
     accessToken: async () => {
-      const credential = await getOAuthIntegrationCredentialForUser(
-        store,
+      const credential = await invoke(store, "oauth.credential", {
         userId,
-        selected.provider,
-      );
+        provider: selected.provider,
+      });
       if (!credential) throw new Error(`${selected.provider} is not connected`);
       return resolveIntegrationAccessToken(platform, spaceId, credential, providerConfig);
     },

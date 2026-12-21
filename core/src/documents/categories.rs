@@ -138,7 +138,7 @@ pub(crate) async fn get_category(s: &SpaceStore, id: &str) -> Result<Option<Cate
     s.db.query_opt(&sql, params![id], Category::from_row).await
 }
 
-pub async fn get_category_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<Category>> {
+pub(crate) async fn get_category_by_slug(s: &SpaceStore, slug: &str) -> Result<Option<Category>> {
     let sql = format!("SELECT {} FROM category WHERE slug = ?", Category::COLUMNS);
     s.db.query_opt(&sql, params![slug], Category::from_row).await
 }
@@ -228,7 +228,7 @@ pub(crate) async fn delete_category(s: &SpaceStore, id: &str) -> Result<bool> {
     .await
 }
 
-pub async fn reorder_categories(s: &SpaceStore, category_ids: &[String]) -> Result<bool> {
+pub(crate) async fn reorder_categories(s: &SpaceStore, category_ids: &[String]) -> Result<bool> {
     let category_ids: Vec<String> = category_ids.to_vec();
     s.tx(move |tx| async move {
         let now = s.now_secs();

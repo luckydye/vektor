@@ -97,7 +97,7 @@ function parseStoredPropertyValue(value: string): DocumentPropertyValue {
   return value;
 }
 
-export function serializePropertyValue(value: unknown): string {
+function serializePropertyValue(value: unknown): string {
   if (Array.isArray(value)) {
     return JSON.stringify(value.map((item) => String(item)));
   }

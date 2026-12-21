@@ -8,12 +8,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import {
-  consumeOAuthIntegrationState,
-  getOAuthIntegrationForUser,
-  upsertOAuthIntegrationForUser,
-} from "#core/oauthIntegrations.ts";
 import { getSpace } from "#core/spaces.ts";
 import {
   exchangeOAuthCode,
@@ -95,12 +91,11 @@ export const GET: ApiRouteHandler = (context) =>
       }
       const store = { platform: context.var.platform, spaceId };
 
-      const statePayload = await consumeOAuthIntegrationState(
-        store,
-        user.id,
-        providerParam,
+      const statePayload = await invoke(store, "oauth.consumeState", {
+        userId: user.id,
+        provider: providerParam,
         state,
-      );
+      });
 
       if (!statePayload) {
         return redirectWithResult({
@@ -129,7 +124,10 @@ export const GET: ApiRouteHandler = (context) =>
         );
       }
 
-      const existing = await getOAuthIntegrationForUser(store, user.id, providerParam);
+      const existing = await invoke(store, "oauth.get", {
+        userId: user.id,
+        provider: providerParam,
+      });
       const clientId = configured.config.registration
         ? (url.searchParams.get("client_id") ?? existing?.clientId ?? null)
         : null;
@@ -155,16 +153,15 @@ export const GET: ApiRouteHandler = (context) =>
         tokenSet,
       );
 
-      await upsertOAuthIntegrationForUser(
-        store,
-        user.id,
-        providerParam,
-        externalUser.accountId,
-        externalUser.username,
-        configured.config.instanceUrl,
+      await invoke(store, "oauth.upsert", {
+        userId: user.id,
+        provider: providerParam,
+        externalAccountId: externalUser.accountId,
+        externalUsername: externalUser.username,
+        instanceUrl: configured.config.instanceUrl,
         clientId,
         tokenSet,
-      );
+      });
 
       return redirectWithResult(
         {

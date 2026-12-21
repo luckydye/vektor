@@ -1,20 +1,19 @@
 import { type Attribution, appPrincipal } from "#acl/apps.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import { runAgentInWorker } from "#agent/agent.ts";
-import { type AgentSpace } from "#agent/tools.ts";
+import type { AgentSpace } from "#agent/tools.ts";
 import type { AIProvider, ChatMessage } from "#ai/types.ts";
 import { getLocalOrigin } from "#config";
-import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
+import { invoke } from "#core/client.ts";
 
 import { getExtension } from "#core/extensions.ts";
-import { getOAuthIntegrationByExternalAccount } from "#core/oauthIntegrations.ts";
-import { getSpaceSecretMetadata, getSpaceSecretValue } from "#core/spaceSecrets.ts";
 import { getSpace } from "#core/spaces.ts";
+import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import {
   attachmentInputs,
   type DiscordAttachment,
 } from "#integrations/discordAttachments.ts";
-import { createJobToken } from "#acl/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -208,8 +207,7 @@ function connectDiscordBot(
           `- ${image.name} (${image.mediaType}): included directly as an image input`,
       ),
       ...files.map(
-        (file) =>
-          `- ${file.name} (${file.contentType}, ${file.size} bytes): ${file.url}`,
+        (file) => `- ${file.name} (${file.contentType}, ${file.size} bytes): ${file.url}`,
       ),
     ];
     if (lines.length === 0) return { role: "user", content: line };
@@ -295,11 +293,10 @@ function connectDiscordBot(
       spaces().map(async (spaceId) => {
         const space = await getSpace(platform, spaceId);
         if (!space) throw new Error(`Space ${spaceId} not found`);
-        const linked = await getOAuthIntegrationByExternalAccount(
-          { platform, spaceId },
-          DISCORD_EXTENSION_ID,
-          message.author.id,
-        );
+        const linked = await invoke({ platform, spaceId }, "oauth.getByExternalAccount", {
+          provider: DISCORD_EXTENSION_ID,
+          externalAccountId: message.author.id,
+        });
         const attribution: Attribution = {
           app: DISCORD_EXTENSION_ID,
           onBehalfOf: {
@@ -516,7 +513,9 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
       try {
         const store = { platform, spaceId };
         if (!(await getExtension(store, DISCORD_EXTENSION_ID))) continue;
-        const secret = await getSpaceSecretMetadata(store, DISCORD_BOT_TOKEN_SECRET);
+        const secret = await invoke(store, "secrets.get", {
+          name: DISCORD_BOT_TOKEN_SECRET,
+        });
         if (secret) wanted.set(spaceId, secret.updatedAt.getTime());
       } catch (error) {
         appLogger.error("Discord bot reconcile failed for space", { spaceId, error });
@@ -528,10 +527,9 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
     }
     for (const [spaceId, secretUpdatedAt] of wanted) {
       if (spaceTokens.has(spaceId)) continue;
-      const botToken = await getSpaceSecretValue(
-        { platform, spaceId },
-        DISCORD_BOT_TOKEN_SECRET,
-      );
+      const botToken = await invoke({ platform, spaceId }, "secrets.value", {
+        name: DISCORD_BOT_TOKEN_SECRET,
+      });
       if (botToken) spaceTokens.set(spaceId, { secretUpdatedAt, botToken });
     }
 

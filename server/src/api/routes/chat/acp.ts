@@ -1,18 +1,19 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import type { AgentEvent } from "#agent/agent.ts";
 import {
   authenticateChatCaller,
   chatRoleNeeded,
   requireChatSession,
 } from "#agent/chatAccess.ts";
-import type { AgentEvent } from "#agent/agent.ts";
-import type { ScreenContext } from "#agent/tools.ts";
 import {
-  cancelChatRound,
   type ChatRound,
+  cancelChatRound,
   chatRound,
   postChatMessage,
 } from "#agent/chatTurns.ts";
+import type { ScreenContext } from "#agent/tools.ts";
+import type { ChatImageAttachment } from "#ai/types.ts";
 import {
   badRequestResponse,
   errorResponse,
@@ -20,28 +21,24 @@ import {
   parseJsonBody,
   withApiErrorHandling,
 } from "#api/http.ts";
-import type { ChatImageAttachment } from "#ai/types.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import {
-  type ChatAccess,
-  type ChatAttachment,
-  type ChatVisibility,
-  createChatSession,
-  getChatMessage,
-  getChatSession,
-  isChatSessionArchived,
-  listThreads,
-} from "#core/chatSessions.ts";
-import { getUserPreferences } from "#core/userPreferences.ts";
+import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
+import type { ChatAccess, ChatAttachment, ChatVisibility } from "#core/types.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { agentRunners } from "#runners/runners.ts";
-import { assistantVoiceSpec, ASSISTANT_VOICE_PREFERENCE } from "#speech/assistantVoices.ts";
+import {
+  ASSISTANT_VOICE_PREFERENCE,
+  assistantVoiceSpec,
+} from "#speech/assistantVoices.ts";
 import { speechVoice } from "#speech/piper.ts";
-import { createVoiceSpeaker, type VoiceSpeaker, voiceTurnContext } from "#speech/voiceTurn.ts";
+import {
+  createVoiceSpeaker,
+  type VoiceSpeaker,
+  voiceTurnContext,
+} from "#speech/voiceTurn.ts";
 import { isTimeZone } from "#utils/dateFormat.ts";
 import { mentionsToText } from "#utils/markdown.ts";
 
@@ -283,16 +280,20 @@ function createStreamingResponse(
           (heartbeat as { unref?: () => void }).unref?.();
 
           if (voiceRequest) {
-            speaker = createVoiceSpeaker(voiceRequest.language, voiceRequest.voice, (wav) => {
-              sendUpdate(send, sessionId, {
-                sessionUpdate: "agent_message_chunk",
-                content: {
-                  type: "audio",
-                  mimeType: "audio/wav",
-                  data: Buffer.from(wav).toString("base64"),
-                },
-              });
-            });
+            speaker = createVoiceSpeaker(
+              voiceRequest.language,
+              voiceRequest.voice,
+              (wav) => {
+                sendUpdate(send, sessionId, {
+                  sessionUpdate: "agent_message_chunk",
+                  content: {
+                    type: "audio",
+                    mimeType: "audio/wav",
+                    data: Buffer.from(wav).toString("base64"),
+                  },
+                });
+              },
+            );
           }
 
           round = await roundPromise;
@@ -356,7 +357,12 @@ function createStreamingResponse(
   );
 }
 
-const SCREEN_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+const SCREEN_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+] as const;
 const MAX_SCREEN_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_SCREEN_TEXT_CHARS = 16_000;
 
@@ -367,13 +373,16 @@ function parseScreenContext(value: unknown): ScreenContext | undefined {
     throw badRequestResponse("params.screen must be an object");
   }
   const raw = value as { text?: unknown; image?: unknown };
-  const text = typeof raw.text === "string" ? raw.text.slice(0, MAX_SCREEN_TEXT_CHARS) : undefined;
+  const text =
+    typeof raw.text === "string" ? raw.text.slice(0, MAX_SCREEN_TEXT_CHARS) : undefined;
   let image: ScreenContext["image"];
   if (raw.image !== undefined && raw.image !== null) {
     const rawImage = raw.image as { mediaType?: unknown; data?: unknown };
     if (
       typeof rawImage.mediaType !== "string" ||
-      !SCREEN_IMAGE_TYPES.includes(rawImage.mediaType as (typeof SCREEN_IMAGE_TYPES)[number]) ||
+      !SCREEN_IMAGE_TYPES.includes(
+        rawImage.mediaType as (typeof SCREEN_IMAGE_TYPES)[number],
+      ) ||
       typeof rawImage.data !== "string" ||
       rawImage.data.length === 0
     ) {
@@ -384,7 +393,10 @@ function parseScreenContext(value: unknown): ScreenContext | undefined {
     if (Buffer.byteLength(rawImage.data, "base64") > MAX_SCREEN_IMAGE_BYTES) {
       throw badRequestResponse("params.screen.image is too large");
     }
-    image = { mediaType: rawImage.mediaType as NonNullable<ScreenContext["image"]>["mediaType"], data: rawImage.data };
+    image = {
+      mediaType: rawImage.mediaType as NonNullable<ScreenContext["image"]>["mediaType"],
+      data: rawImage.data,
+    };
   }
   if (!text && !image) return undefined;
   return { ...(text ? { text } : {}), ...(image ? { image } : {}) };
@@ -481,7 +493,7 @@ async function newSession(
     if (typeof rootSeq !== "number" || !Number.isSafeInteger(rootSeq)) {
       throw badRequestResponse("params.threadRootSeq is required for a thread");
     }
-    const parent = await getChatSession(store, parentSessionId);
+    const parent = await invoke(store, "chat.get", { sessionId: parentSessionId });
     if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
       throw badRequestResponse("A thread's parent must be a bot's channel");
     }
@@ -492,28 +504,37 @@ async function newSession(
       userId,
       chatRoleNeeded(parent, "post"),
     );
-    const root = await getChatMessage(store, parent.id, rootSeq);
+    const root = await invoke(store, "chat.message", {
+      sessionId: parent.id,
+      seq: rootSeq,
+    });
     if (!root?.visible) {
       throw badRequestResponse("params.threadRootSeq must be a message in the channel");
     }
-    const existing = (await listThreads(store, parent.id)).find(
-      (thread) => thread.threadRootSeq === rootSeq,
-    );
+    const existing = (
+      await invoke(store, "chat.threads", { parentSessionId: parent.id })
+    ).find((thread) => thread.threadRootSeq === rootSeq);
     if (existing) return existing.id;
-    const thread = await createChatSession(store, {
-      title: mentionsToText(root.content).trim().slice(0, 60) || "Thread",
-      createdBy: userId,
-      source,
-      visibility: "space",
-      access: parent.access,
-      rolePrompt: null,
-      avatar: null,
-      node: parent.node,
-      nodeAgent: parent.nodeAgent,
-      managedBy: null,
-      parentSessionId: parent.id,
-      threadRootSeq: rootSeq,
-    });
+    const thread = await invoke(
+      store,
+      "chat.create",
+      {
+        session: {
+          title: mentionsToText(root.content).trim().slice(0, 60) || "Thread",
+          source,
+          visibility: "space",
+          access: parent.access,
+          rolePrompt: null,
+          avatar: null,
+          node: parent.node,
+          nodeAgent: parent.nodeAgent,
+          managedBy: null,
+          parentSessionId: parent.id,
+          threadRootSeq: rootSeq,
+        },
+      },
+      { userId },
+    );
     sendSyncEvent(spaceId, {
       topic: realtimeTopics.chat,
       data: { sessionId: thread.id, parentSessionId: parent.id, state: "created" },
@@ -540,20 +561,26 @@ async function newSession(
         throw badRequestResponse(`params.${name} is only for a bot's channel`);
       }
     }
-    const session = await createChatSession(store, {
-      title,
-      createdBy: userId,
-      source,
-      visibility,
-      access: "editor",
-      rolePrompt: null,
-      avatar: null,
-      node,
-      nodeAgent,
-      managedBy: null,
-      parentSessionId: null,
-      threadRootSeq: null,
-    });
+    const session = await invoke(
+      store,
+      "chat.create",
+      {
+        session: {
+          title,
+          source,
+          visibility,
+          access: "editor",
+          rolePrompt: null,
+          avatar: null,
+          node,
+          nodeAgent,
+          managedBy: null,
+          parentSessionId: null,
+          threadRootSeq: null,
+        },
+      },
+      { userId },
+    );
     return session.id;
   }
 
@@ -567,20 +594,26 @@ async function newSession(
   const access: ChatAccess = node
     ? "editor"
     : oneOf<ChatAccess>(params, "access", ["viewer", "editor"], "editor");
-  const channel = await createChatSession(store, {
-    title,
-    createdBy: userId,
-    source,
-    visibility,
-    access,
-    rolePrompt: optionalStringParam(params, "rolePrompt")?.trim() || null,
-    avatar: optionalStringParam(params, "avatar")?.trim() || null,
-    node,
-    nodeAgent,
-    managedBy: null,
-    parentSessionId: null,
-    threadRootSeq: null,
-  });
+  const channel = await invoke(
+    store,
+    "chat.create",
+    {
+      session: {
+        title,
+        source,
+        visibility,
+        access,
+        rolePrompt: optionalStringParam(params, "rolePrompt")?.trim() || null,
+        avatar: optionalStringParam(params, "avatar")?.trim() || null,
+        node,
+        nodeAgent,
+        managedBy: null,
+        parentSessionId: null,
+        threadRootSeq: null,
+      },
+    },
+    { userId },
+  );
   sendSyncEvent(spaceId, {
     topic: realtimeTopics.chat,
     data: { sessionId: channel.id, parentSessionId: null, state: "created" },
@@ -662,17 +695,25 @@ export const POST: ApiRouteHandler = (context) =>
         );
         let voiceRequest = parsedVoice;
         if (parsedVoice) {
-          const preferences = await getUserPreferences({ platform, spaceId }, userId);
+          const preferences = await invoke({ platform, spaceId }, "preferences.user", {
+            userId,
+          });
           const preferred = assistantVoiceSpec(
             parsedVoice.language,
             preferences[ASSISTANT_VOICE_PREFERENCE] ?? "libritts",
           );
-          if (preferred) voiceRequest = { language: parsedVoice.language, voice: preferred };
+          if (preferred)
+            voiceRequest = { language: parsedVoice.language, voice: preferred };
         }
         if (session.node && imageAttachments.length) {
           return badRequestResponse("Chats on a node take no image attachments");
         }
-        if (await isChatSessionArchived({ platform, spaceId }, session)) {
+        if (
+          await invoke({ platform, spaceId }, "chat.isArchived", {
+            archived: session.archived,
+            parentSessionId: session.parentSessionId,
+          })
+        ) {
           return badRequestResponse("This bot is archived; restore it before posting");
         }
 
@@ -689,7 +730,9 @@ export const POST: ApiRouteHandler = (context) =>
             timeZone: timeZone as string | undefined,
             screen,
             voiceTurn: voiceRequest !== undefined,
-            voiceContext: voiceRequest ? voiceTurnContext(voiceRequest.language) : undefined,
+            voiceContext: voiceRequest
+              ? voiceTurnContext(voiceRequest.language)
+              : undefined,
           },
           jobToken,
         );

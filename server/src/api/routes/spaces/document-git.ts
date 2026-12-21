@@ -12,9 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
-import { getChatSession } from "#core/chatSessions.ts";
-import { getDocument } from "#core/documents.ts";
+import { invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import {
   type CommitFile,
@@ -26,6 +24,7 @@ import {
   repositoryTree,
   resolveCommit,
 } from "#core/git.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { optionalPropertyValueToText } from "#documents/properties.ts";
 import { documentIsReadonly, repositoryDocumentType } from "#documents/types.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
@@ -45,7 +44,7 @@ async function authorizeRepository(context: ApiContext, role: Permission) {
     { type: ResourceType.DOCUMENT, id: documentId },
   );
   const store = { platform: context.var.platform, spaceId };
-  const document = await getDocument(store, documentId);
+  const document = await invoke(store, "documents.get", { id: documentId });
   if (!document || document.type !== repositoryDocumentType) {
     throw notFoundResponse("Repository");
   }
@@ -63,7 +62,7 @@ async function commitAuthor(
   if (!auth.userId) return { name: "Vektor", email };
   const channelId = channelOfBotPrincipal(auth.userId);
   if (channelId) {
-    const channel = await getChatSession(store, channelId);
+    const channel = await invoke(store, "chat.get", { sessionId: channelId });
     return { name: channel?.title ?? "Bot", email };
   }
   return {

@@ -1,9 +1,9 @@
 # vektor-core
 
 Headless Rust data layer of vektor: everything between a space's database /
-object storage and the API routes. It reads and writes the same space SQLite
-files and blob layout as the TypeScript server (`server/`), and is meant to
-replace that layer later (as a napi addon).
+object storage and a frontend. The TypeScript server (`server/`) is one consumer,
+through a napi addon; `examples/own_frontend.rs` is another, with its own access
+rules, and runs as a test (`tests/own_frontend.rs`).
 
 **Status:** compiles warning-free (rustc 1.92, `yrs` 0.26, `libsql` 0.9); `cargo test`
 runs the unit tests and an in-memory end-to-end test (`tests/platform_wiring.rs`).
@@ -34,18 +34,28 @@ matched except `data-style` key order (risk 2 below).
   uniqueness, allocation, listing spaces, member counts and retention are the
   consumer's too.
 - **No authorization.** The crate stores and returns ACL rows, grant chains and
-  ancestry; it never takes a principal to refuse a call. Where a query and a
-  decision were mixed, the query is exposed and the decision is a consumer
-  closure/parameter (e.g. `role_writes::write_role_permission(.., gate)`).
+  ancestry; it never takes a principal to refuse a call. Listings and search
+  take the ids a reader may see. Resource types and permissions are free-form
+  strings, a new space has only the grants passed in `NewSpace::grants`, and no
+  group is implied: a consumer with a public group passes it.
   Group membership is the consumer's: `acl::directory::space_grantees` returns
   the user and group ids a space grants to.
+- **Safe content.** Document content and revisions are sanitized as HTML unless
+  the document's type is in `SpaceDeps::raw_content_types`, and a readonly
+  document refuses new content with `Error::Readonly`. `documents().touch`
+  writes what it is given.
+- **Ids come from the core.** Every operation that creates a row returns its id.
+  A space's location depends on its id, so that one is taken up front with
+  `create_id(IdType::Space)`.
+- **No live collaboration.** Rooms, presence and merging live editors belong to
+  the consumer, which writes the outcome back.
 - **Headless.** Writes `emit` `SpaceChange`s to a `ChangeSink`; the consumer maps
-  them to topics. No HTTP, sessions, realtime rooms or job VM. After-commit work
-  is a change as well: `Wake` (run `SpaceHandle::run_work`),
-  `SearchRefresh` (`search::indexing::update_document_embedding`), `Series`
-  (points ingested).
+  them to topics. Every committed document write is a `Document` change. No HTTP,
+  sessions or job VM. After-commit work is a change as well: `Wake` (something
+  is due: schedules, emails, series maintenance), `SearchRefresh`
+  (`search().index_document`), `Series` (points ingested).
 - **TS owns migrations** until cutover. `db/migrate.rs` creates the final schema
-  on an empty database and otherwise requires exactly migration 30. Data from
+  on an empty database and otherwise requires exactly `LATEST_SPACE_MIGRATION`. Data from
   older TS versions is expected to have been migrated; the core reads only the
   current formats.
 
@@ -61,19 +71,19 @@ let messages = space.chat().messages(&session_id, None, 50).await?;
 let created = platform.create_space(Actor::user("user_…"), &location, new_space).await?;
 ```
 
-`SpaceHandle` groups the common operations by domain (`documents`,
-`revisions`, `comments`, `categories`, `files`, `search`, `runs`,
-`schedules`, `runners`, `series`, `access`, `chat`, `secrets`, `extensions`,
-`audit`, `ai`, `preferences`), plus the space's own `read`, `update`,
-`run_work` and `tx`. Each facade method calls the module function of the same
-operation, and that function is crate-private: one public path per operation.
-What the facades do not cover stays a public module function taking
-`handle.store()`. Operations over a whole space that need no open store sit on
+`SpaceHandle` has every operation on a space, grouped by domain (`documents`,
+`properties`, `revisions`, `canvases`, `comments`, `categories`, `files`,
+`search`, `runs`, `schedules`, `runners`, `series`, `access`, `chat`, `ai`,
+`secrets`, `extensions`, `audit`, `preferences`, `emails`, `integrations`), plus
+the space's own `read`, `update` and `tx`. The table in `space/handle.rs` lists
+them one per line; the functions behind them are crate-private.
+`handle.store()` is only for a consumer's own SQL and blobs. Operations over a whole space that need no open store sit on
 `Platform` (`create_space`, `get_space`, `wipe_space_at`).
 
 **Services are bound once.** The consumer's services (secrets key, embedder,
-run-log settings, manifest reader) are a `platform::deps::SpaceDeps` handed to
-`Platform::open`; store code reads them as `s.deps()`, so operations take
+run-log settings, manifest reader) and its settings (upload URLs, series limits,
+the weekly AI token cap, raw content types) are a `platform::deps::SpaceDeps`
+handed to `Platform::open`; store code reads them as `s.deps()`, so operations take
 only data. Without an embedder, search ranks by keywords.
 
 **Writes carry an actor.** `space.with_actor(Actor { user_id, attribution })`
@@ -104,7 +114,7 @@ such foreign commits; the space's caches are then dropped and
 reads (document tree, property keys) check first. Remote databases are not
 watched.
 On `Reloaded` the consumer tells realtime clients to refetch and runs
-`search::indexing::refresh_stale_document_indexes`.
+`search().index_stale_documents()`.
 What spans spaces (the series object cache and its byte budget) is in the
 platform's `db::SharedState`.
 
@@ -118,7 +128,7 @@ platform's `db::SharedState`.
 | --- | --- |
 | `db`, `schema` | libsql wrapper, `SpaceStore` (tx, emit), ids, cursors; space DDL |
 | `blob`, `platform::s3_blob_store` | keyed byte storage, local and S3 |
-| `platform` | config, `SpaceLocator`, the `Platform` cache of open spaces, space lifecycle, background `space_work`, job cache |
+| `platform` | config, `SpaceLocator`, the `Platform` cache of open spaces, space lifecycle, job cache |
 | `space` | space-wide tables: metadata, preferences, profiles, secrets, extensions, integrations, audit log, email outbox, change sequence |
 | `documents` | document rows, content, revisions, properties and triggers, filters, categories, comments; the editor schema and HTML <-> Y.Doc codec (`yrs`) |
 | `canvas` | canvas base format, working set, snapshot JSON |
@@ -169,6 +179,6 @@ platform's `db::SharedState`.
 - The global database: users, groups, sessions, the space index and slug
   uniqueness, allocating and reclaiming space databases, retention.
 - Access decisions (`acl/guards.ts` and the listings built on them).
-- The `SpaceWork` for workflow schedules and email delivery (they need the job
-  executor and the mailer); the crate supplies `SeriesMaintenanceWork`.
+- Running what is due: workflow schedules, email delivery and series maintenance
+  (`next_at`, `claim_due` and `maintain` on the handle).
 - Realtime fan-out of `SpaceChange`s, and the canvas room reload after a revision restore.

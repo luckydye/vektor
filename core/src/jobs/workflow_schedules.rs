@@ -267,7 +267,7 @@ pub struct PropertyWorkflowSchedule {
     pub changed: bool,
 }
 
-pub async fn sync_property_workflow_schedules(
+pub(crate) async fn sync_property_workflow_schedules(
     s: &SpaceStore,
     source_document_id: &str,
     desired: &[PropertyWorkflowSchedule],
@@ -413,7 +413,7 @@ pub async fn sync_property_workflow_schedules(
     Ok(())
 }
 
-pub async fn rename_property_workflow_schedule(
+pub(crate) async fn rename_property_workflow_schedule(
     s: &SpaceStore,
     source_document_id: &str,
     from: &str,
@@ -566,7 +566,7 @@ pub(crate) async fn update_workflow_schedule(
     read_schedule(s, id).await
 }
 
-pub async fn next_workflow_schedule_at(s: &SpaceStore) -> Result<Option<i64>> {
+pub(crate) async fn next_workflow_schedule_at(s: &SpaceStore) -> Result<Option<i64>> {
     s.db.query_opt(
         "SELECT next_run_at FROM workflow_schedule WHERE enabled = 1 AND next_run_at IS NOT NULL ORDER BY next_run_at ASC LIMIT 1",
         params![],
@@ -585,7 +585,7 @@ pub(crate) async fn delete_workflow_schedule(s: &SpaceStore, id: &str) -> Result
     Ok(deleted > 0)
 }
 
-pub async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<WorkflowSchedule>> {
+pub(crate) async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<WorkflowSchedule>> {
     let now = s.now_secs();
     let due = s
         .db

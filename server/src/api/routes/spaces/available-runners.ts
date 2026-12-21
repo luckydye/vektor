@@ -8,7 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getChatSession } from "#core/chatSessions.ts";
+import { invoke } from "#core/client.ts";
 import type { Platform } from "#platform/platform.ts";
 import { agentRunners, jobRunners, runnerTarget } from "#runners/runners.ts";
 
@@ -21,7 +21,9 @@ async function scopeUser(
   if (!auth.userId) return null;
   const channelId = channelOfBotPrincipal(auth.userId);
   if (!channelId) return auth.userId;
-  const channel = await getChatSession({ platform, spaceId }, channelId);
+  const channel = await invoke({ platform, spaceId }, "chat.get", {
+    sessionId: channelId,
+  });
   return channel?.createdBy ?? null;
 }
 

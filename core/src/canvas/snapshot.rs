@@ -33,13 +33,13 @@ pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
 /// Reads the canvas as committed to storage. The server process owns live
 /// canvases and may hold edits that are not flushed yet; it reads those
 /// through its own working set instead of this.
-pub async fn read_canvas_snapshot(s: &SpaceStore, document_id: &str) -> Result<Value> {
+pub(crate) async fn read_canvas_snapshot(s: &SpaceStore, document_id: &str) -> Result<Value> {
     let canvas = open_committed_canvas(s, document_id).await?;
     let objects = read_all_canvas_objects(&canvas).await?;
     objects_to_snapshot(&objects)
 }
 
-pub async fn read_base_snapshot(s: &SpaceStore, base_key: &str) -> Result<Value> {
+pub(crate) async fn read_base_snapshot(s: &SpaceStore, base_key: &str) -> Result<Value> {
     let objects = read_base_objects(s, base_key).await?;
     objects_to_snapshot(&objects)
 }
@@ -57,7 +57,7 @@ pub fn parse_canvas_snapshot(content: &str) -> Result<Value> {
     }
 }
 
-pub async fn store_canvas_content(
+pub(crate) async fn store_canvas_content(
     s: &SpaceStore,
     document_id: &str,
     content: &str,

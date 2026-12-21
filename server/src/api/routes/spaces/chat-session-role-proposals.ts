@@ -9,12 +9,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import {
-  appendChatMessages,
-  listChatMessagesForToolCall,
-  updateChannel,
-} from "#core/chatSessions.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 
@@ -55,7 +51,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const store = { platform, spaceId };
-    const rows = await listChatMessagesForToolCall(store, sessionId, callId);
+    const rows = await invoke(store, "chat.listForToolCall", { sessionId, callId });
     const call = rows
       .flatMap((row) => row.metadata.tool_calls ?? [])
       .find((candidate) => candidate.id === callId);
@@ -83,15 +79,23 @@ export const POST: ApiRouteHandler = (context) =>
       throw errorResponse("The role changed since this was proposed", 409);
     }
 
-    await updateChannel(store, channel.id, { rolePrompt: rolePrompt.trim() }, userId);
-    await appendChatMessages(store, sessionId, [
-      {
-        role: "user",
-        authorId: userId,
-        content: "Applied your proposed role update.",
-        metadata: { quiet: true, roleApplied: { callId } },
-      },
-    ]);
+    await invoke(
+      store,
+      "chat.updateChannel",
+      { channelId: channel.id, rolePrompt: rolePrompt.trim() },
+      { userId },
+    );
+    await invoke(store, "chat.append", {
+      sessionId,
+      messages: [
+        {
+          role: "user",
+          authorId: userId,
+          content: "Applied your proposed role update.",
+          metadata: { quiet: true, roleApplied: { callId } },
+        },
+      ],
+    });
     sendSyncEvent(spaceId, {
       topic: realtimeTopics.chat,
       data: { sessionId, parentSessionId: session.parentSessionId, state: "updated" },

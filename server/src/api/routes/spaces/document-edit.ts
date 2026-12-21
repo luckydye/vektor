@@ -10,12 +10,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { getDocument, updateDocument } from "#core/documents.ts";
-import { createRevision } from "#core/revisions.ts";
 import { applyEditOperations, parseEditOperations } from "#documents/edit.ts";
 import { documentIsReadonly } from "#documents/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { createCanvasRevision } from "#realtime/canvasRooms.ts";
 import { transformDocumentContent } from "#realtime/yjsRooms.ts";
 
@@ -57,7 +55,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const existingDoc = await getDocument(store, id);
+    const existingDoc = await invoke(store, "documents.get", { id });
     if (!existingDoc) {
       throw notFoundResponse("Document");
     }
@@ -92,7 +90,10 @@ export const POST: ApiRouteHandler = (context) =>
       throw notFoundResponse("Document");
     }
 
-    const written = await updateDocument(store, id, result.content);
+    const written = await invoke(store, "documents.update", {
+      id,
+      content: result.content,
+    });
     if (!written.ok) {
       throw notFoundResponse("Document");
     }
@@ -105,11 +106,20 @@ export const POST: ApiRouteHandler = (context) =>
         message: "Document edited",
       });
     } else {
-      await createRevision(store, id, result.content, userId, {
-        message: "Document edited",
-      });
+      await invoke(
+        store,
+        "revisions.create",
+        {
+          documentId: id,
+          content: result.content,
+          options: {
+            message: "Document edited",
+          },
+        },
+        { userId },
+      );
     }
-    const document = await getDocument(store, id);
+    const document = await invoke(store, "documents.get", { id });
     if (!document) {
       throw notFoundResponse("Document");
     }

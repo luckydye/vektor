@@ -1,6 +1,7 @@
 import { appOfPrincipal } from "#acl/apps.ts";
 import { resolveGranteeName } from "#acl/directory.ts";
 import { canAccess } from "#acl/guards.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import {
   botPrincipal,
   channelOfBotPrincipal,
@@ -16,27 +17,17 @@ import {
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
 } from "#canvas/comments.ts";
 import { getLocalOrigin } from "#config";
-import { coreTx, invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { reserveAITokens } from "#core/aiUsage.ts";
-import {
-  appendChatMessages,
-  type ChatSessionSummary,
-  getChatMessage,
-  getChatSession,
-  isAnsweredRow,
-  isChatSessionArchived,
-  lastUserSeq,
-  listChatMessagesAfter,
-  type NewChatMessage,
-  type StoredChatMessage,
-  type StoredChatSession,
-  updateChatSessionState,
-} from "#core/chatSessions.ts";
+import { coreTx, invoke } from "#core/client.ts";
 import { listExtensions } from "#core/extensions.ts";
-import { listOAuthIntegrationsForUser } from "#core/oauthIntegrations.ts";
+import type {
+  ChatSessionSummary,
+  NewChatMessage,
+  StoredChatMessage,
+  StoredChatSession,
+} from "#core/types.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
-import { createJobToken } from "#acl/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
@@ -148,7 +139,7 @@ export async function revertChat(
   seq: number,
 ): Promise<{ ok: true } | { ok: false; reason: "in-memory" }> {
   await stopChat(store.spaceId, session.id);
-  const current = await getChatSession(store, session.id);
+  const current = await invoke(store, "chat.get", { sessionId: session.id });
   if (!current) throw new Error(`Chat session ${session.id} was deleted`);
   if (seq <= current.memoryThroughSeq) return { ok: false, reason: "in-memory" };
   await invoke(store, "chat.revert", { sessionId: session.id, seq });
@@ -252,35 +243,43 @@ async function appendPostRows(
     if (waiting?.loop.stopping) {
       throw new Error("The chat was rewound before this message was posted");
     }
-    if (await isChatSessionArchived(store, session)) {
+    if (
+      await invoke(store, "chat.isArchived", {
+        archived: session.archived,
+        parentSessionId: session.parentSessionId,
+      })
+    ) {
       throw new Error("This bot is archived; restore it before posting");
     }
-    const seqs = await appendChatMessages(store, session.id, [
-      ...(post.additionalContext
-        ? [
-            {
-              role: "user" as const,
-              content: `Additional context for the following message:\n${post.additionalContext}`,
-              visible: false,
-            },
-          ]
-        : []),
-      {
-        role: "user",
-        authorId: post.authorId,
-        content: post.text,
-        metadata: {
-          ...(post.attachments?.length ? { attachments: post.attachments } : {}),
-          ...(post.imageAttachments?.length
-            ? { imageAttachments: post.imageAttachments }
-            : {}),
-          ...(post.documentId ? { documentId: post.documentId } : {}),
-          ...(post.timeZone ? { timeZone: post.timeZone } : {}),
-          ...(post.idAliases ? { idAliases: post.idAliases } : {}),
-          ...(post.fromBot ? { fromBot: post.fromBot } : {}),
+    const seqs = await invoke(store, "chat.append", {
+      sessionId: session.id,
+      messages: [
+        ...(post.additionalContext
+          ? [
+              {
+                role: "user" as const,
+                content: `Additional context for the following message:\n${post.additionalContext}`,
+                visible: false,
+              },
+            ]
+          : []),
+        {
+          role: "user",
+          authorId: post.authorId,
+          content: post.text,
+          metadata: {
+            ...(post.attachments?.length ? { attachments: post.attachments } : {}),
+            ...(post.imageAttachments?.length
+              ? { imageAttachments: post.imageAttachments }
+              : {}),
+            ...(post.documentId ? { documentId: post.documentId } : {}),
+            ...(post.timeZone ? { timeZone: post.timeZone } : {}),
+            ...(post.idAliases ? { idAliases: post.idAliases } : {}),
+            ...(post.fromBot ? { fromBot: post.fromBot } : {}),
+          },
         },
-      },
-    ]);
+      ],
+    });
     seq = seqs[seqs.length - 1];
   } finally {
     // A queued entry must leave the list even if archiving or the append
@@ -311,13 +310,17 @@ async function appendChatEvents(
   jobToken: string | null,
 ): Promise<number> {
   const store = { platform, spaceId: session.spaceId };
-  if (await isChatSessionArchived(store, session)) {
+  if (
+    await invoke(store, "chat.isArchived", {
+      archived: session.archived,
+      parentSessionId: session.parentSessionId,
+    })
+  ) {
     throw new Error("This bot is archived; restore it before posting events");
   }
-  const seqs = await appendChatMessages(
-    store,
-    session.id,
-    events.map((event) => ({
+  const seqs = await invoke(store, "chat.append", {
+    sessionId: session.id,
+    messages: events.map((event) => ({
       role: "user",
       authorId: eventAuthor(event.source),
       content: event.text,
@@ -330,7 +333,7 @@ async function appendChatEvents(
         ...(event.quiet ? { quiet: true } : {}),
       },
     })),
-  );
+  });
   const last = seqs.at(-1);
   if (last === undefined) throw new Error("An event appended no row");
   const waking = events.findLastIndex((event) => !event.quiet);
@@ -461,9 +464,9 @@ async function runLoop(
   try {
     for (;;) {
       const store = { platform, spaceId };
-      const session = await getChatSession(store, sessionId);
+      const session = await invoke(store, "chat.get", { sessionId });
       if (!session) throw new Error(`Chat session ${sessionId} was deleted`);
-      const target = await lastUserSeq(store, sessionId);
+      const target = await invoke(store, "chat.lastUserSeq", { sessionId });
       if (target <= session.repliedThroughSeq) {
         if (loop.wanted > session.repliedThroughSeq && loop.wanted !== rechecked) {
           rechecked = loop.wanted;
@@ -576,7 +579,7 @@ async function roundContext(
     };
   } else {
     const channel = session.parentSessionId
-      ? await getChatSession(store, session.parentSessionId)
+      ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
       : session;
     if (!channel) throw new Error(`Channel ${session.parentSessionId} was deleted`);
     const owner = channel.createdBy;
@@ -595,7 +598,10 @@ async function roundContext(
     const root =
       session.threadRootSeq === null
         ? null
-        : await getChatMessage(store, channel.id, session.threadRootSeq);
+        : await invoke(store, "chat.message", {
+            sessionId: channel.id,
+            seq: session.threadRootSeq,
+          });
     context = {
       channel,
       ownerId: owner,
@@ -628,7 +634,7 @@ async function authorNames(
       if (app) return [id, app.label] as const;
       const channelId = channelOfBotPrincipal(id);
       if (channelId) {
-        const channel = await getChatSession(store, channelId);
+        const channel = await invoke(store, "chat.get", { sessionId: channelId });
         return [id, channel?.title ?? id] as const;
       }
       return [id, (await resolveGranteeName(store.platform, id)) ?? id] as const;
@@ -938,16 +944,19 @@ export async function resumeChatTurns(
 ): Promise<void> {
   const store = { platform, spaceId };
   for (const sessionId of sessionIds) {
-    const session = await getChatSession(store, sessionId);
+    const session = await invoke(store, "chat.get", { sessionId });
     if (!session) continue;
     const jobToken = createJobToken(spaceId, session.createdBy, {
       app: "agent",
     });
-    waitForRound(platform, session, await lastUserSeq(store, sessionId), jobToken).catch(
-      (error) => {
-        appLogger.error("Resuming a chat round failed", { spaceId, sessionId, error });
-      },
-    );
+    waitForRound(
+      platform,
+      session,
+      await invoke(store, "chat.lastUserSeq", { sessionId }),
+      jobToken,
+    ).catch((error) => {
+      appLogger.error("Resuming a chat round failed", { spaceId, sessionId, error });
+    });
   }
 }
 
@@ -963,7 +972,10 @@ async function runRound(
   loop: ChatLoop,
 ): Promise<void> {
   const { spaceId } = store;
-  const rows = await listChatMessagesAfter(store, session.id, session.memoryThroughSeq);
+  const rows = await invoke(store, "chat.listAfter", {
+    sessionId: session.id,
+    afterSeq: session.memoryThroughSeq,
+  });
   const batch = rows.filter(
     (row) => row.seq > session.repliedThroughSeq && row.seq <= round.target,
   );
@@ -994,11 +1006,10 @@ async function runRound(
     steps.push(...rowsOfStep);
     written = { messages: covers.messages, events: round.events.length };
     saving = saving.then(async () => {
-      await appendChatMessages(
-        store,
-        session.id,
-        rowsOfStep.map((row) => ({ ...row, pending: true })),
-      );
+      await invoke(store, "chat.append", {
+        sessionId: session.id,
+        messages: rowsOfStep.map((row) => ({ ...row, pending: true })),
+      });
       if (snapshot) await writeShellSnapshot(platform, spaceId, session.id, snapshot);
     });
     saving.catch(() => {});
@@ -1058,11 +1069,11 @@ async function runRound(
       const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
       const [userProfile, integrations, provider, sections] = await Promise.all([
         isPrivate
-          ? invoke<string | null>(store, "preferences.profile", {
+          ? invoke(store, "preferences.profile", {
               userId: context.ownerId,
             })
           : null,
-        isPrivate ? listOAuthIntegrationsForUser(store, context.ownerId) : [],
+        isPrivate ? invoke(store, "oauth.list", { userId: context.ownerId }) : [],
         resolveUserAIProvider(platform, spaceId, context.ownerId),
         sessionSections(store, session, context, names),
       ]);
@@ -1164,6 +1175,10 @@ async function runRound(
 }
 
 /** Voice turns only carry the last few exchanges: long history slows the model's first token. */
+function isAnsweredRow(row: StoredChatMessage): boolean {
+  return row.role === "user" && !!row.authorId && !row.metadata.quiet;
+}
+
 function recentVoiceHistory(rows: StoredChatMessage[]): StoredChatMessage[] {
   const userSeqs = rows
     .filter((row) => row.role === "user" && row.visible && row.authorId)
@@ -1180,9 +1195,12 @@ async function compactMemory(
   store: SpaceStore,
   sessionId: string,
 ): Promise<void> {
-  const session = await getChatSession(store, sessionId);
+  const session = await invoke(store, "chat.get", { sessionId });
   if (!session) return;
-  let rows = await listChatMessagesAfter(store, sessionId, session.memoryThroughSeq);
+  let rows = await invoke(store, "chat.listAfter", {
+    sessionId,
+    afterSeq: session.memoryThroughSeq,
+  });
   const size = (list: StoredChatMessage[]) =>
     list.reduce(
       (total, row) => total + row.content.length + (row.metadata.tool_calls ? 200 : 0),
@@ -1190,7 +1208,7 @@ async function compactMemory(
     );
   let memory = session.memory;
   const channel = session.parentSessionId
-    ? await getChatSession(store, session.parentSessionId)
+    ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
     : session;
   if (!channel) return;
 
@@ -1239,7 +1257,8 @@ async function compactMemory(
     const content = typeof message.content === "string" ? message.content.trim() : "";
     if (!content) throw new Error("The model returned an empty memory");
     memory = content;
-    await updateChatSessionState(store, sessionId, {
+    await invoke(store, "chat.updateState", {
+      sessionId,
       memory,
       memoryThroughSeq: (chunk.at(-1) as StoredChatMessage).seq,
     });

@@ -14,24 +14,18 @@ import {
 import { SIGN_IN_PATH } from "#acl/oidcSession.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
+import { getUserSpaceRole } from "#acl/spaceAccess.ts";
 import { resolveClientIp } from "#api/clientIp.ts";
 import { withSetCookie } from "#api/http.ts";
 import { checkRateLimit, SHARE_LINK_ROUTE_PATTERN } from "#api/rateLimit.ts";
 import type { ApiBindings, ApiContext } from "#api/server/types.ts";
 import { getPublicEnv, isHeadlessAuth, isHttpsSite } from "#config";
-
+import { invoke } from "#core/client.ts";
 import {
-  getDocument,
-  getDocumentBySlug,
-  getDocumentChildren,
-  getDocumentContent,
+  listDocumentChildren,
+  resolvePublishedDocumentContent,
 } from "#core/documents.ts";
 import { getUploadImageAspectRatio } from "#core/files.ts";
-import {
-  getRevisionContent,
-  resolvePublishedDocumentContent,
-} from "#core/revisions.ts";
-import { getUserSpaceRole } from "#acl/spaceAccess.ts";
 import { getSpaceBySlug } from "#core/spaces.ts";
 import apiMd from "#docs/api.md" with { type: "text" };
 import extensionsMd from "#docs/extensions.md" with { type: "text" };
@@ -326,25 +320,30 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       throw error;
     }
 
-    const record = await getDocument(store, documentId);
+    const record = await invoke(store, "documents.get", { id: documentId });
     if (!record) return notFound();
     const publishedRev = record.publishedRev;
     if (publishedRev === null) return notFound();
 
     const htmlRenderedDocumentTypes = new Set(["document", "record"]);
     const rendersAsHtml = htmlRenderedDocumentTypes.has(record.type ?? "document");
-    const publishedContent = await getRevisionContent(store, documentId, publishedRev);
+    const publishedContent = await invoke(store, "revisions.getContent", {
+      documentId,
+      rev: publishedRev,
+    });
     if (publishedContent === null) return notFound();
 
     const children =
       link.resourceType === ResourceType.DOCUMENT_TREE
-        ? await getDocumentChildren(store, documentId, {
-            userId: link.aclUserId,
-            userGroups: [],
-          })
+        ? (
+            await listDocumentChildren(
+              store,
+              { userId: link.aclUserId, userGroups: [] },
+              { parentId: documentId },
+            )
+          ).documents
         : [];
 
-    const childDocuments = Array.isArray(children) ? children : children.documents;
     const title = documentTitle(record, lang);
     const response = await web.html(
       "share",
@@ -354,7 +353,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         documentId,
         publishedContent: rendersAsHtml ? publishedContent : null,
         documentType: record.type ?? "document",
-        children: childDocuments.map((child) => ({
+        children: children.map((child) => ({
           href: `/${spaceSlug}/s/${linkId}/${child.id}`,
           title: documentTitle(child, lang),
         })),
@@ -422,7 +421,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     }
 
     const storedDocumentRecord = docSlugMatch
-      ? await getDocumentBySlug(store, docSlugMatch[1])
+      ? await invoke(store, "documents.getBySlug", { slug: docSlugMatch[1] })
       : null;
 
     async function holdsDocumentViewerRole(documentId: string): Promise<boolean> {
@@ -462,7 +461,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     }
 
     if (docSlugMatch && !storedDocumentRecord) {
-      const documentById = await getDocument(store, docSlugMatch[1]);
+      const documentById = await invoke(store, "documents.get", { id: docSlugMatch[1] });
       if (documentById && (await holdsDocumentViewerRole(documentById.id))) {
         return c.redirect(`/${space.slug}/doc/${documentById.slug}${url.search}`);
       }
@@ -471,7 +470,10 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const documentRecord = readableDocumentRecord
       ? await resolvePublishedDocumentContent(store, {
           ...readableDocumentRecord,
-          content: (await getDocumentContent(store, readableDocumentRecord.id)) ?? "",
+          content:
+            (await invoke(store, "documents.content", {
+              id: readableDocumentRecord.id,
+            })) ?? "",
         })
       : null;
     const initialDocument = documentRecord

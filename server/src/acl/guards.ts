@@ -1,3 +1,5 @@
+import type { ValidateTokenResult } from "#acl/accessTokens.ts";
+import { hasCredentialGrant, validateAccessToken } from "#acl/accessTokens.ts";
 import {
   type AclFailure,
   AuthenticationRequiredError,
@@ -14,6 +16,7 @@ import {
   resolveIdentity,
   toIdentity,
 } from "#acl/identity.ts";
+import { parseJobToken } from "#acl/jobToken.ts";
 import {
   type AclViewer,
   allPermissions,
@@ -25,6 +28,12 @@ import {
   ResourceType,
 } from "#acl/permissions.ts";
 import {
+  findShareLink,
+  shareLinkProof,
+  validateShareLink,
+  verifyShareLinkProof,
+} from "#acl/shareLinks.ts";
+import {
   hasAnyResourceScopedAccess,
   hasFeature,
   hasPermission,
@@ -33,16 +42,6 @@ import {
 import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
-
-import type { ValidateTokenResult } from "#acl/accessTokens.ts";
-import { hasCredentialGrant, validateAccessToken } from "#acl/accessTokens.ts";
-import {
-  findShareLink,
-  shareLinkProof,
-  validateShareLink,
-  verifyShareLinkProof,
-} from "#acl/shareLinks.ts";
-import { parseJobToken } from "#acl/jobToken.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export { isAccessDenied } from "#acl/errors.ts";
@@ -456,11 +455,9 @@ async function requiredRoleForDocument(
   documentId: string,
   requiredRole: Permission,
 ): Promise<{ exists: boolean; requiredRole: Permission }> {
-  const archived = await invoke<boolean | null>(
-    { platform, spaceId },
-    "documents.authState",
-    { id: documentId },
-  );
+  const archived = await invoke({ platform, spaceId }, "documents.authState", {
+    id: documentId,
+  });
   if (!archived) {
     return { exists: archived !== null, requiredRole };
   }
@@ -510,11 +507,9 @@ export async function verifyRevisionAccess(
 
   let publishedRev: number | null = null;
   if (requested.length > 0) {
-    const document = await invoke<{ publishedRev: number | null } | null>(
-      { platform, spaceId },
-      "documents.get",
-      { id: documentId },
-    );
+    const document = await invoke({ platform, spaceId }, "documents.get", {
+      id: documentId,
+    });
     if (!document) {
       throw new ResourceUnavailableError("Document");
     }

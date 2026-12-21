@@ -82,7 +82,7 @@ impl CoreSpace {
                 let transactions = transactions.clone();
                 let callback = callback.clone();
                 async move {
-                    let id = transactions.open(SpaceHandle::from(tx));
+                    let id = transactions.open(tx);
                     let result = callback.call_async::<Promise<()>>(id as u32).await;
                     let promise = result.map_err(|error| {
                         vektor_core::Error::other(format!("transaction callback failed: {error}"))
@@ -157,12 +157,13 @@ impl CoreSpace {
             }
             "ai.settleTokens" => {
                 let id = args.i64("id").map_err(napi_err)? as u64;
-                let mut reservation = self
+                let reservation = self
                     .reservations
                     .take(self.inner.id(), id)
                     .ok_or_else(|| Error::from_reason("unknown AI token reservation"))?;
-                reservation
-                    .settle(self.inner.store(), args.opt_i64("actualTokens"))
+                self.inner
+                    .ai()
+                    .settle_tokens(reservation, args.opt_i64("actualTokens"))
                     .await
                     .map_err(napi_err)?;
                 serde_json::Value::Null

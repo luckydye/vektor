@@ -114,11 +114,11 @@ async fn stat_path(path: &Path) -> Option<Metadata> {
 
 #[async_trait]
 impl BlobStore for LocalBlobStore {
-    async fn put(&self, space_id: &str, key: &str, data: Bytes) -> Result<String> {
+    async fn put(&self, space_id: &str, key: &str, data: Bytes) -> Result<()> {
         let path = self.resolve_for_write(space_id, key)?;
         ensure_parent(&path).await?;
         fs::write(&path, &data).await?;
-        Ok(self.url(space_id, key))
+        Ok(())
     }
 
     async fn put_conditional(
@@ -194,7 +194,7 @@ impl BlobStore for LocalBlobStore {
             let path = self.resolve_for_write(space_id, &key)?;
             ensure_parent(&path).await?;
             fs::rename(&staged, &path).await?;
-            Ok(StoredUpload { url: self.url(space_id, &key), key, size })
+            Ok(StoredUpload { key, size })
         }
         .await;
 

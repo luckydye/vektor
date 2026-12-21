@@ -15,7 +15,7 @@ fn content_is_indexed(doc_type: Option<&str>) -> bool {
     }
 }
 
-pub async fn update_document_embedding(s: &SpaceStore, document_id: &str) -> Result<()> {
+pub(crate) async fn update_document_embedding(s: &SpaceStore, document_id: &str) -> Result<()> {
     let Some(embedder) = s.deps().embedder.clone() else { return Ok(()) };
     index_document(s, embedder.as_ref(), document_id).await
 }
@@ -87,7 +87,7 @@ pub(crate) async fn rebuild_search_index(s: &SpaceStore) -> Result<()> {
     Ok(())
 }
 
-pub async fn refresh_stale_document_indexes(s: &SpaceStore) -> Result<()> {
+pub(crate) async fn refresh_stale_document_indexes(s: &SpaceStore) -> Result<()> {
     let Some(embedder) = s.deps().embedder.clone() else { return Ok(()) };
     for document_id in read_stale_index_document_ids(s, embedder.model()).await? {
         index_document(s, embedder.as_ref(), &document_id).await?;

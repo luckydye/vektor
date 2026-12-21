@@ -381,6 +381,10 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
         .with_decode_allow_trailing_bits(true),
 );
 
+pub fn encode_base64(bytes: &[u8]) -> String {
+    BASE64.encode(bytes)
+}
+
 pub fn decode_base64(s: &str) -> Option<Vec<u8>> {
     let normalized: String = trim(s)
         .chars()

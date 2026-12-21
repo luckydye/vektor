@@ -9,10 +9,8 @@ use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::{MemorySpaces, SpaceLocation};
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::Platform;
-use vektor_core::documents::stored_content::store_document_content;
 use vektor_core::documents::store::CreateDocumentOptions;
 use vektor_core::series::catalog::SeriesDeclaration;
-use vektor_core::series::maintenance::next_series_maintenance_at;
 use vektor_core::Error;
 
 #[derive(Default)]
@@ -65,7 +63,6 @@ async fn space_lifecycle_hooks_and_run_logs() {
     assert!(platform.get_space("space_unknown").await.unwrap().is_none());
 
     let team = platform.space(&space.id).await.unwrap().with_actor(Actor::user("user_1"));
-    let store = team.store();
     let updated = team
         .update("Renamed", "renamed", Some(&[("brandColor".to_owned(), "#fff".to_owned())]))
         .await
@@ -75,8 +72,8 @@ async fn space_lifecycle_hooks_and_run_logs() {
     assert_eq!(updated.preferences["brandColor"], "#fff");
     sink.take();
 
-    let stored = store_document_content(store, "doc_1", "<p>hello</p>").await.unwrap();
-    let document = team.documents().create("hello", stored, CreateDocumentOptions::default()).await.unwrap();
+    let document =
+        team.documents().create("hello", "<p>hello</p>", CreateDocumentOptions::default()).await.unwrap();
     let changes = sink.take();
     assert!(
         changes.iter().any(|change| matches!(
@@ -112,7 +109,7 @@ async fn space_lifecycle_hooks_and_run_logs() {
     )));
     assert!(changes.iter().any(|change| matches!(change, SpaceChange::Wake)));
 
-    let next = next_series_maintenance_at(store).await.unwrap();
+    let next = team.series().next_maintenance_at().await.unwrap();
     assert!(next.is_some(), "a dirty window is pending maintenance");
 
     let handle = platform.space(&space.id).await.unwrap().with_actor(Actor::user("user_1"));
@@ -122,8 +119,8 @@ async fn space_lifecycle_hooks_and_run_logs() {
         .await
         .unwrap();
     assert!(handle.documents().get(&document.meta.id).await.unwrap().unwrap().archived);
-    let reopened = platform.open_space_store(&space.id).await.unwrap();
-    assert!(Arc::ptr_eq(reopened.state(), handle.store().state()));
+    let reopened = platform.space(&space.id).await.unwrap();
+    assert!(Arc::ptr_eq(reopened.store().state(), handle.store().state()));
 
     drop((team, handle, reopened));
 

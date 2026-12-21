@@ -8,12 +8,11 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 
 import { user } from "#db/schema/auth.ts";
-import { listDocumentContributorIds } from "#core/auditLogs.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * The accounts that have revised this document
@@ -36,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     const store = { platform: context.var.platform, spaceId };
     const userIdsArray = [
-      ...new Set(await listDocumentContributorIds(store, documentId)),
+      ...new Set(await invoke(store, "audit.contributorIds", { documentId })),
     ];
 
     if (userIdsArray.length === 0) {

@@ -1,6 +1,5 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { isResourceType, Permission, ResourceType } from "#acl/permissions.ts";
-import { getShareLink } from "#acl/shareLinks.ts";
 import {
   notFoundResponse,
   requireParam,
@@ -10,7 +9,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * Revoke a share link
@@ -32,7 +30,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const link = await getShareLink(store, linkId);
+    const link = await invoke(store, "access.getShareLink", { linkId });
     if (!link || !isResourceType(link.resourceType)) {
       throw notFoundResponse("Share link");
     }

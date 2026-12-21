@@ -87,7 +87,7 @@ pub struct CreateAgentSchedule {
     pub timezone: Option<String>,
 }
 
-pub async fn create_agent_schedule(
+pub(crate) async fn create_agent_schedule(
     s: &SpaceStore,
     input: CreateAgentSchedule,
 ) -> Result<AgentSchedule> {
@@ -126,7 +126,7 @@ pub async fn create_agent_schedule(
     }
 }
 
-pub async fn list_agent_triggers(s: &SpaceStore, created_by: &str) -> Result<Vec<AgentSchedule>> {
+pub(crate) async fn list_agent_triggers(s: &SpaceStore, created_by: &str) -> Result<Vec<AgentSchedule>> {
     s.db.query_all(
         &format!(
             "SELECT {} FROM workflow_schedule WHERE prompt IS NOT NULL AND created_by = ? ORDER BY created_at DESC",
@@ -138,7 +138,7 @@ pub async fn list_agent_triggers(s: &SpaceStore, created_by: &str) -> Result<Vec
     .await
 }
 
-pub async fn list_event_triggers(s: &SpaceStore) -> Result<Vec<EventTrigger>> {
+pub(crate) async fn list_event_triggers(s: &SpaceStore) -> Result<Vec<EventTrigger>> {
     let rows = s
         .db
         .query_all(
@@ -158,7 +158,7 @@ pub struct CreateEventTrigger {
     pub quiet: bool,
 }
 
-pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> Result<EventTrigger> {
+pub(crate) async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> Result<EventTrigger> {
     let existing = s
         .db
         .query_scalar_i64(
@@ -200,7 +200,7 @@ pub async fn create_event_trigger(s: &SpaceStore, input: CreateEventTrigger) -> 
     }
 }
 
-pub async fn delete_agent_trigger(s: &SpaceStore, id: &str) -> Result<bool> {
+pub(crate) async fn delete_agent_trigger(s: &SpaceStore, id: &str) -> Result<bool> {
     let deleted = s
         .db
         .execute(

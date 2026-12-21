@@ -4,7 +4,3 @@ export interface SpaceStore {
   readonly platform: Platform;
   readonly spaceId: string;
 }
-
-export function wakeSpaceAfterCommit(s: SpaceStore): void {
-  s.platform.spaceHost.at(s.spaceId, new Date());
-}

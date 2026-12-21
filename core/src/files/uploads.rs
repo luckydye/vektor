@@ -24,24 +24,30 @@ pub fn is_safe_upload_path(value: &str) -> bool {
         .all(|part| part != "." && part != ".." && is_safe_upload_path_part(part))
 }
 
-pub fn upload_url(space_id: &str, key: &str) -> String {
-    format!("{}{key}", upload_url_prefix(space_id))
+/// Where uploads are served from; `{space}` stands for the space id.
+#[derive(Debug, Clone)]
+pub struct UploadUrls(pub String);
+
+impl Default for UploadUrls {
+    fn default() -> Self {
+        Self("/api/v1/spaces/{space}/uploads/".to_owned())
+    }
 }
 
-fn upload_url_prefix(space_id: &str) -> String {
-    format!("/api/v1/spaces/{}/uploads/", encode_uri_component(space_id))
-}
+impl UploadUrls {
+    pub fn prefix(&self, space_id: &str) -> String {
+        self.0.replace("{space}", &encode_uri_component(space_id))
+    }
 
-pub fn upload_key_from_url(space_id: &str, url: Option<&str>) -> Option<String> {
-    let url = url.filter(|u| !u.is_empty())?;
-    let pathname = url_pathname(url)?;
+    pub fn url(&self, space_id: &str, key: &str) -> String {
+        format!("{}{key}", self.prefix(space_id))
+    }
 
-    let rest = pathname.strip_prefix(&upload_url_prefix(space_id))?;
-    let key = decode_uri_component(rest)?;
-    if is_safe_upload_path(&key) {
-        Some(key)
-    } else {
-        None
+    pub fn key(&self, space_id: &str, url: Option<&str>) -> Option<String> {
+        let pathname = url_pathname(url.filter(|u| !u.is_empty())?)?;
+        let prefix = url_pathname(&self.prefix(space_id))?;
+        let key = decode_uri_component(pathname.strip_prefix(&prefix)?)?;
+        is_safe_upload_path(&key).then_some(key)
     }
 }
 
@@ -71,20 +77,26 @@ mod tests {
 
     #[test]
     fn key_from_url() {
-        let url = &upload_url("space_1", "ab/abc123.png");
+        let urls = UploadUrls::default();
+        let url = &urls.url("space_1", "ab/abc123.png");
         assert_eq!(url, "/api/v1/spaces/space_1/uploads/ab/abc123.png");
-        assert_eq!(upload_key_from_url("space_1", Some(url)).as_deref(), Some("ab/abc123.png"));
+        assert_eq!(urls.key("space_1", Some(url)).as_deref(), Some("ab/abc123.png"));
         assert_eq!(
-            upload_key_from_url("space_1", Some(&format!("https://h.example{url}?w=320")))
+            urls.key("space_1", Some(&format!("https://h.example{url}?w=320")))
                 .as_deref(),
             Some("ab/abc123.png")
         );
-        assert_eq!(upload_key_from_url("space_2", Some(url)), None);
-        assert_eq!(upload_key_from_url("space_1", None), None);
+        assert_eq!(urls.key("space_2", Some(url)), None);
+        assert_eq!(urls.key("space_1", None), None);
         assert_eq!(
-            upload_key_from_url("space_1", Some("/api/v1/spaces/space_1/uploads/%2e%2e/x")),
+            urls.key("space_1", Some("/api/v1/spaces/space_1/uploads/%2e%2e/x")),
             None
         );
-        assert_eq!(upload_key_from_url("space_1", Some("/api/v1/spaces/space_1/uploads/%zz")), None);
+        assert_eq!(urls.key("space_1", Some("/api/v1/spaces/space_1/uploads/%zz")), None);
+
+        let own = UploadUrls("https://cdn.example/{space}/".to_owned());
+        let url = own.url("space_1", "ab/x.png");
+        assert_eq!(url, "https://cdn.example/space_1/ab/x.png");
+        assert_eq!(own.key("space_1", Some(&url)).as_deref(), Some("ab/x.png"));
     }
 }

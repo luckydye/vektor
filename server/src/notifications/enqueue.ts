@@ -1,15 +1,9 @@
 import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
 import { config } from "#config";
+import { invoke } from "#core/client.ts";
+import type { EmailNotificationInit } from "#core/types.ts";
 import { getUserIdsByEmail } from "#db/auth/users.ts";
 
-import { listDocumentContributorIds } from "#core/auditLogs.ts";
-import { listThreadParticipantIds } from "#core/comments.ts";
-import { getEmailMutedUserIds } from "#core/emailNotificationPreferences.ts";
-import {
-  type EmailNotificationInit,
-  insertEmailNotifications,
-} from "#core/emailOutbox.ts";
-import { getRevisionContent } from "#core/revisions.ts";
 import { getUniqueMentionedEmails } from "#documents/mentions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -39,13 +33,17 @@ async function enqueueRecipients(
     (userId) => userId !== notification.actorId,
   );
   const store = { platform, spaceId };
-  const muted = await getEmailMutedUserIds(store, candidates, notification.documentId);
-
-  return insertEmailNotifications(
-    store,
-    notification,
-    candidates.filter((userId) => !muted.has(userId)),
+  const muted = new Set(
+    await invoke(store, "email.mutedUserIds", {
+      userIds: candidates,
+      documentId: notification.documentId,
+    }),
   );
+
+  return invoke(store, "email.insertNotifications", {
+    notification,
+    recipientUserIds: candidates.filter((userId) => !muted.has(userId)),
+  });
 }
 
 export async function enqueueDocumentPublishedEmails(
@@ -64,11 +62,14 @@ export async function enqueueDocumentPublishedEmails(
   const store = { platform, spaceId: params.spaceId };
   const contentIsHtml = !isSerializedDocumentType(params.documentType);
   const [contributors, mentioned, previousContent] = await Promise.all([
-    listDocumentContributorIds(store, params.documentId),
+    invoke(store, "audit.contributorIds", { documentId: params.documentId }),
     contentIsHtml ? mentionedUserIds(platform, params.publishedContent) : [],
     !contentIsHtml || params.previousPublishedRevision === null
       ? null
-      : getRevisionContent(store, params.documentId, params.previousPublishedRevision),
+      : invoke(store, "revisions.getContent", {
+          documentId: params.documentId,
+          rev: params.previousPublishedRevision,
+        }),
   ]);
 
   const carriedOver = new Set(await mentionedUserIds(platform, previousContent));
@@ -115,13 +116,12 @@ export async function enqueueCommentCreatedEmails(
 ): Promise<number> {
   const store = { platform, spaceId: params.spaceId };
   const [contributors, threadParticipants, mentioned] = await Promise.all([
-    listDocumentContributorIds(store, params.documentId),
-    listThreadParticipantIds(
-      store,
-      params.documentId,
-      params.commentReference,
-      params.commentParentId,
-    ),
+    invoke(store, "audit.contributorIds", { documentId: params.documentId }),
+    invoke(store, "comments.threadParticipants", {
+      documentId: params.documentId,
+      reference: params.commentReference,
+      parentId: params.commentParentId,
+    }),
     mentionedUserIds(
       platform,
       params.commentContent ? renderMessageMarkdown(params.commentContent) : null,
@@ -170,17 +170,16 @@ export async function enqueueJobNotificationEmail(
   if (!deliveryConfigured && !developmentDelivery) return 0;
 
   const store = { platform, spaceId: params.spaceId };
-  const muted = await getEmailMutedUserIds(store, [params.actorId], params.documentId);
-  if (muted.has(params.actorId)) return 0;
+  const { actorId: userId, documentId } = params;
+  if (await invoke(store, "email.isMuted", { userId, documentId })) return 0;
 
-  return insertEmailNotifications(
-    store,
-    {
+  return invoke(store, "email.insertNotifications", {
+    notification: {
       kind: "job_notification",
       sourceId: params.documentId,
       documentId: params.documentId,
       actorId: params.actorId,
     },
-    [params.actorId],
-  );
+    recipientUserIds: [params.actorId],
+  });
 }

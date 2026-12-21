@@ -11,6 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
 import {
   CanvasCatchUpError,
@@ -18,7 +19,6 @@ import {
   canvasWorkingSet,
   readLiveCanvasSnapshot,
 } from "#realtime/canvasStore.ts";
-import { getDocument } from "#core/documents.ts";
 
 export async function canvasRequest(context: ApiContext, permission: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
@@ -31,7 +31,7 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
     permission,
     { type: ResourceType.DOCUMENT, id },
   );
-  const document = await getDocument(store, id);
+  const document = await invoke(store, "documents.get", { id });
   if (!document) throw notFoundResponse("Document");
   if (document.type !== "canvas") throw badRequestResponse("Not a canvas document");
   return {

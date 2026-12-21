@@ -2,9 +2,7 @@ import { authenticateDocumentAccess } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import { jsonResponse, requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { getDocumentBreadcrumbs } from "#core/documents.ts";
-import type { Platform } from "#platform/platform.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * The document's ancestors, root first
@@ -26,6 +24,6 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const breadcrumbs = await getDocumentBreadcrumbs(store, id);
+    const breadcrumbs = await invoke(store, "documents.breadcrumbs", { id });
     return jsonResponse({ breadcrumbs });
   }, "Failed to get document breadcrumbs");

@@ -5,6 +5,7 @@ import {
   verifyAccess,
   verifyRevisionAccess,
 } from "#acl/guards.ts";
+import { parseJobToken } from "#acl/jobToken.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { authorizeTriggerWrites } from "#acl/propertyTriggers.ts";
 import {
@@ -31,31 +32,11 @@ import {
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx, invoke } from "#core/client.ts";
+import { resolvePublishedDocumentContent } from "#core/documents.ts";
+import { getUploadImageAspectRatio } from "#core/files.ts";
+import type { DocumentMeta, Revision } from "#core/types.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import {
-  archiveDocument,
-  type DocumentMeta,
-  deleteDocument,
-  getDocument,
-  getDocumentBySlug,
-  getDocumentContent,
-  InvalidDocumentParentError,
-  restoreDocument,
-  setDocumentParent,
-  updateDocument,
-} from "#core/documents.ts";
-import { parseCanvasSnapshot } from "#core/canvasSnapshot.ts";
-import { getUploadImageAspectRatio } from "#core/files.ts";
-import { patchDocumentProperties } from "#core/properties.ts";
-import {
-  createRevision,
-  getCanvasRevisionBaseKey,
-  getRevisionContent,
-  getRevisionMetadata,
-  type Revision,
-  resolvePublishedDocumentContent,
-} from "#core/revisions.ts";
 import { getMimeType, prepareDocumentContent } from "#documents/content.ts";
 import {
   type DocumentPropertyPatch,
@@ -67,10 +48,8 @@ import {
   isSerializedDocumentType,
   workflowRunDocumentType,
 } from "#documents/types.ts";
-import { parseJobToken } from "#acl/jobToken.ts";
 import { enqueueDocumentPublishedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
 import {
   createCanvasRevision,
@@ -78,7 +57,11 @@ import {
   setCanvasRoomWriteBlocked,
   settleCanvasRoom,
 } from "#realtime/canvasRooms.ts";
-import { canvasWorkingSetIsOpen, readLiveCanvasSnapshot } from "#realtime/canvasStore.ts";
+import {
+  canvasWorkingSetIsOpen,
+  parseCanvasSnapshot,
+  readLiveCanvasSnapshot,
+} from "#realtime/canvasStore.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import {
@@ -147,7 +130,7 @@ function requestedCondition(context: ApiContext): number[] | undefined {
 }
 
 async function conflictResponse(store: SpaceStore, id: string): Promise<Response> {
-  const current = await getDocument(store, id);
+  const current = await invoke(store, "documents.get", { id });
   if (!current) throw notFoundResponse("Document");
   return preconditionFailed(current, documentEtag(current.changeSeq));
 }
@@ -175,7 +158,7 @@ async function handlePublishedRevisionPatch(
   const { spaceId } = store;
   const revToPublish = publishedRev === null ? null : publishedRev;
 
-  const existing = await getDocument(store, documentId);
+  const existing = await invoke(store, "documents.get", { id: documentId });
   if (existing?.publishedRev === revToPublish) {
     return { ok: true, next: expected };
   }
@@ -183,23 +166,20 @@ async function handlePublishedRevisionPatch(
   const revisionContent =
     revToPublish === null
       ? null
-      : await getRevisionContent(store, documentId, revToPublish);
+      : await invoke(store, "revisions.getContent", { documentId, rev: revToPublish });
   if (revToPublish !== null && revisionContent === null) {
     throw notFoundResponse("Revision");
   }
   const canvasKey =
     revToPublish === null
       ? null
-      : await getCanvasRevisionBaseKey(store, documentId, revToPublish);
+      : await invoke(store, "revisions.canvasBaseKey", { documentId, rev: revToPublish });
   const storedContent =
     revisionContent === null || canvasKey !== null
       ? null
-      : await invoke<{
-          documentId: string;
-          content: string;
-          contentKey: string | null;
-        }>(store, "documents.storeContent", {
+      : await invoke(store, "documents.storeContent", {
           id: documentId,
+          type: existing?.type,
           content: revisionContent,
         });
 
@@ -207,14 +187,15 @@ async function handlePublishedRevisionPatch(
     store,
     { userId },
     async (tx) => {
-      const first = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
-        "documents.touch",
-        { id: documentId, publishedRev: revToPublish, expected },
-      );
+      const first = await tx("documents.touch", {
+        id: documentId,
+        publishedRev: revToPublish,
+        expected,
+      });
       if (!first.ok) return null;
       let changeSeq = first.changeSeq;
 
-      const entry = await tx<{ id: number }>("audit.create", {
+      const entry = await tx("audit.create", {
         docId: documentId,
         revisionId: revToPublish || undefined,
         event: revToPublish === null ? "unpublish" : "publish",
@@ -227,10 +208,11 @@ async function handlePublishedRevisionPatch(
       });
 
       if (storedContent !== null) {
-        const second = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
-          "documents.touch",
-          { id: documentId, content: storedContent, expected: [changeSeq] },
-        );
+        const second = await tx("documents.touch", {
+          id: documentId,
+          content: storedContent,
+          expected: [changeSeq],
+        });
         if (!second.ok) return null;
         changeSeq = second.changeSeq;
       }
@@ -308,23 +290,12 @@ async function handleReadonlyPatch(
       await settleCanvasRoom(store.platform, spaceId, documentId);
     }
 
-    const written = await coreTx(store, { userId }, async (tx) => {
-      const result = await tx<{ ok: true; changeSeq: number } | { ok: false }>(
-        "documents.touch",
-        { id: documentId, readonly, expected },
-      );
-      if (!result.ok) return result;
-
-      await tx("audit.create", {
-        docId: documentId,
-        userId,
-        event: readonly ? "lock" : "unlock",
-        details: {
-          message: readonly ? "Document set to readonly" : "Document readonly removed",
-        },
-      });
-      return result;
-    });
+    const written = await invoke(
+      store,
+      "documents.setReadonly",
+      { id: documentId, readonly, expected },
+      { userId },
+    );
 
     if (!written.ok) {
       if (readonly) setDocumentWriteBlocked(spaceId, documentId, previousWriteBlock);
@@ -371,9 +342,9 @@ export const GET: ApiRouteHandler = (context) =>
     const store = { platform: context.var.platform, spaceId };
 
     let id = rawId;
-    let meta = await getDocument(store, rawId);
+    let meta = await invoke(store, "documents.get", { id: rawId });
     if (!meta) {
-      const bySlug = await getDocumentBySlug(store, rawId);
+      const bySlug = await invoke(store, "documents.getBySlug", { slug: rawId });
       if (bySlug) {
         id = bySlug.id;
         meta = bySlug;
@@ -408,12 +379,18 @@ export const GET: ApiRouteHandler = (context) =>
         [rev],
       );
 
-      const metadata = await getRevisionMetadata(store, id, rev);
+      const metadata = await invoke(store, "revisions.getMetadata", {
+        documentId: id,
+        rev,
+      });
       if (!metadata) {
         throw notFoundResponse("Revision");
       }
 
-      const content = await getRevisionContent(store, id, rev);
+      const content = await invoke(store, "revisions.getContent", {
+        documentId: id,
+        rev,
+      });
       if (content === null) {
         throw notFoundResponse("Revision");
       }
@@ -446,7 +423,7 @@ export const GET: ApiRouteHandler = (context) =>
     const readContent = async () =>
       meta.type === "canvas" && canvasWorkingSetIsOpen(spaceId, id)
         ? JSON.stringify(await readLiveCanvasSnapshot(store, id))
-        : ((await getDocumentContent(store, id)) ?? "");
+        : ((await invoke(store, "documents.content", { id })) ?? "");
 
     let document: DocumentMeta & { content: string };
     if (meta.type === "canvas" && !canvasContent) {
@@ -454,12 +431,7 @@ export const GET: ApiRouteHandler = (context) =>
     } else if (live) {
       document = {
         ...meta,
-        content: getLiveDocumentContent(
-          spaceId,
-          id,
-          meta.type,
-          await readContent(),
-        ),
+        content: getLiveDocumentContent(spaceId, id, meta.type, await readContent()),
       };
     } else if (!draft && meta.publishedRev !== null) {
       document = await resolvePublishedDocumentContent(store, {
@@ -581,7 +553,7 @@ export const PUT: ApiRouteHandler = (context) =>
       }
     }
 
-    const existingDoc = await getDocument(store, id);
+    const existingDoc = await invoke(store, "documents.get", { id });
     if (!existingDoc) {
       throw notFoundResponse("Document");
     }
@@ -613,7 +585,12 @@ export const PUT: ApiRouteHandler = (context) =>
           throw forbiddenResponse("Invalid restore request");
         }
 
-        const restored = await restoreDocument(store, id, userId, expected);
+        const restored = await invoke(
+          store,
+          "documents.restore",
+          { id, expected },
+          { userId },
+        );
         if (!restored.ok) return conflictResponse(store, id);
 
         sendSyncEvent(
@@ -662,7 +639,12 @@ export const PUT: ApiRouteHandler = (context) =>
     }
     const canvasSnapshot = isCanvas ? parseCanvasContent(content) : null;
 
-    const written = await updateDocument(store, id, content, existingDoc.type, expected);
+    const written = await invoke(store, "documents.update", {
+      id,
+      content,
+      documentType: existingDoc.type,
+      expected,
+    });
     if (!written.ok) {
       if (written.reason === "missing") throw notFoundResponse("Document");
       return conflictResponse(store, id);
@@ -681,14 +663,23 @@ export const PUT: ApiRouteHandler = (context) =>
             kind: "save",
             message: "Document updated",
           })
-        : await createRevision(store, id, content, userId, {
-            message: "Document updated",
-          });
+        : await invoke(
+            store,
+            "revisions.create",
+            {
+              documentId: id,
+              content,
+              options: {
+                message: "Document updated",
+              },
+            },
+            { userId },
+          );
       if (publish === true) {
         await handlePublishedRevisionPatch(store, id, userId, revision.rev);
       }
 
-      const savedDocument = await getDocument(store, id);
+      const savedDocument = await invoke(store, "documents.get", { id });
       if (!savedDocument) {
         throw notFoundResponse("Document");
       }
@@ -730,7 +721,7 @@ export const PATCH: ApiRouteHandler = (context) =>
         throw forbiddenResponse("Job token is missing user context");
       }
 
-      const existingDoc = await getDocument(store, id);
+      const existingDoc = await invoke(store, "documents.get", { id });
       if (!existingDoc) {
         throw notFoundResponse("Document");
       }
@@ -753,20 +744,19 @@ export const PATCH: ApiRouteHandler = (context) =>
         }
 
         await authorizeTriggerWrites(store, id, properties, userId);
-        const payload = await patchDocumentProperties(
+        const payload = await invoke(
           store,
-          id,
-          properties,
-          userId,
-          expected,
+          "documents.patchProperties",
+          { id, patch: properties, expected },
+          { userId },
         );
         if (payload.conflict) return conflictResponse(store, id);
 
-        const { changeSeq, conflict: _conflict, ...result } = payload;
+        const { slug, changeSeq } = payload;
         return jsonResponse(
-          result,
+          slug === null ? {} : { slug },
           200,
-          changeSeq === undefined ? undefined : { ETag: documentEtag(changeSeq) },
+          changeSeq === null ? undefined : { ETag: documentEtag(changeSeq) },
         );
       }
 
@@ -787,16 +777,10 @@ export const PATCH: ApiRouteHandler = (context) =>
           );
         }
 
-        const parentChange = await setDocumentParent(
-          store,
+        const parentChange = await invoke(store, "documents.setParent", {
           id,
           parentId,
-          condition,
-        ).catch((error) => {
-          if (error instanceof InvalidDocumentParentError) {
-            throw badRequestResponse(error.message);
-          }
-          throw error;
+          expected: condition,
         });
         if (!parentChange) return conflictResponse(store, id);
         condition = [parentChange.changeSeq];
@@ -847,7 +831,7 @@ export const PATCH: ApiRouteHandler = (context) =>
         condition = step.next;
       }
 
-      const patched = await getDocument(store, id);
+      const patched = await invoke(store, "documents.get", { id });
       return jsonResponse(
         { success: true },
         200,
@@ -896,7 +880,7 @@ export const DELETE: ApiRouteHandler = (context) =>
 
     const store = { platform: context.var.platform, spaceId };
     const expected = requestedCondition(context);
-    if (expected && !(await getDocument(store, id))) {
+    if (expected && !(await invoke(store, "documents.get", { id }))) {
       throw notFoundResponse("Document");
     }
 
@@ -908,7 +892,7 @@ export const DELETE: ApiRouteHandler = (context) =>
         userId,
         Permission.OWNER,
       );
-      if (!(await deleteDocument(store, id, userId, expected))) {
+      if (!(await invoke(store, "documents.delete", { id, expected }, { userId }))) {
         return conflictResponse(store, id);
       }
     } else {
@@ -919,7 +903,12 @@ export const DELETE: ApiRouteHandler = (context) =>
         userId,
         Permission.EDITOR,
       );
-      const archived = await archiveDocument(store, id, userId, expected);
+      const archived = await invoke(
+        store,
+        "documents.archive",
+        { id, expected },
+        { userId },
+      );
       if (!archived.ok) return conflictResponse(store, id);
     }
 
@@ -949,7 +938,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const document = await getDocument(store, documentId);
+    const document = await invoke(store, "documents.get", { id: documentId });
     if (!document) {
       throw badRequestResponse("Document not found");
     }
@@ -1018,9 +1007,18 @@ export const POST: ApiRouteHandler = (context) =>
         : prepareDocumentContent(rawContent, contentType);
     }
 
-    const revision = await createRevision(store, documentId, revisionContent, user.id, {
-      message,
-    });
+    const revision = await invoke(
+      store,
+      "revisions.create",
+      {
+        documentId,
+        content: revisionContent,
+        options: {
+          message,
+        },
+      },
+      { userId: user.id },
+    );
 
     return jsonResponse({ revision: revisionSummary(revision) });
   }, "Failed to create revision");

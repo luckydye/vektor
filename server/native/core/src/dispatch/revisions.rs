@@ -1,55 +1,17 @@
-use std::fmt::Write as _;
-
 use serde_json::Value;
 
-use vektor_core::documents::revisions::{self, CreateRevisionOptions, RestoredRevision, Revision};
+use vektor_core::documents::revisions::CreateRevisionOptions;
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
 use super::{to_value, Args};
 
-fn snapshot_hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
-}
-
-fn revision_value(revision: &Revision) -> Result<Value> {
-    let mut value = to_value(revision)?;
-    if let Value::Object(map) = &mut value {
-        map.insert(
-            "snapshot".to_owned(),
-            Value::String(snapshot_hex(&revision.snapshot)),
-        );
-    }
-    Ok(value)
-}
-
-fn restored_value(restored: &RestoredRevision) -> Result<Value> {
-    let mut value = to_value(restored)?;
-    if let Value::Object(map) = &mut value {
-        map.insert("revision".to_owned(), revision_value(&restored.revision)?);
-    }
-    Ok(value)
-}
-
 pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<Option<Value>> {
     let handle = || space.revisions();
     let value = match method {
         "revisions.list" => to_value(handle().list(args.str("documentId")?).await?)?,
-        "revisions.get" => match handle()
-            .get(args.str("documentId")?, args.i64("rev")?)
-            .await?
-        {
-            Some(revision) => revision_value(&revision)?,
-            None => Value::Null,
-        },
         "revisions.getMetadata" => {
-            match revisions::get_revision_metadata(
-                space.store(),
-                args.str("documentId")?,
+            match space.revisions().metadata(args.str("documentId")?,
                 args.i64("rev")?,
             )
             .await?
@@ -59,9 +21,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             }
         }
         "revisions.getContent" => {
-            match revisions::get_revision_content(
-                space.store(),
-                args.str("documentId")?,
+            match space.revisions().content(args.str("documentId")?,
                 args.i64("rev")?,
             )
             .await?
@@ -71,9 +31,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             }
         }
         "revisions.canvasBaseKey" => {
-            match revisions::get_canvas_revision_base_key(
-                space.store(),
-                args.str("documentId")?,
+            match space.revisions().canvas_base_key(args.str("documentId")?,
                 args.i64("rev")?,
             )
             .await?
@@ -83,7 +41,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             }
         }
         "revisions.latestCreatedAt" => {
-            match revisions::get_latest_revision_created_at(space.store(), args.str("documentId")?)
+            match space.revisions().latest_created_at(args.str("documentId")?)
                 .await?
             {
                 Some(created_at) => Value::from(created_at),
@@ -95,7 +53,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             let created = handle()
                 .create(args.str("documentId")?, args.str("content")?, options)
                 .await?;
-            revision_value(&created)?
+            to_value(created)?
         }
         "revisions.restore" => match handle()
             .restore(
@@ -105,7 +63,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             )
             .await?
         {
-            Some(restored) => restored_value(&restored)?,
+            Some(restored) => to_value(restored)?,
             None => Value::Null,
         },
         _ => return Ok(None),

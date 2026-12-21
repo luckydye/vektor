@@ -10,7 +10,7 @@ use crate::Result;
 /// Convert every canvas still stored as JSON into the object-store base format.
 /// A canvas whose row already names a base is skipped, so an interrupted run
 /// resumes where it stopped.
-pub async fn migrate_canvases(s: &SpaceStore) -> Result<()> {
+pub(crate) async fn migrate_canvases(s: &SpaceStore) -> Result<()> {
     let canvases: Vec<(String, String, Option<String>)> = s
         .db
         .query_all(

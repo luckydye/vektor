@@ -9,16 +9,11 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
+import { parseCoreError } from "#core/errors.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
-
-import {
-  CategorySlugTakenError,
-  createCategory,
-  listCategories,
-  reorderCategories,
-} from "#core/categories.ts";
-import type { Platform } from "#platform/platform.ts";
 import { parseCategoryDocumentListing } from "#documents/categorySort.ts";
+import type { Platform } from "#platform/platform.ts";
 import { isCategoryColor } from "#utils/color.ts";
 
 async function visibleCategoryIds(
@@ -59,7 +54,7 @@ export const GET: ApiRouteHandler = (context) =>
     const visibleIds = await visibleCategoryIds(context.var.platform, context, spaceId);
 
     const store = { platform: context.var.platform, spaceId };
-    const categories = await listCategories(store);
+    const categories = await invoke(store, "categories.list");
     const visibleCategories = visibleIds
       ? categories.filter((category) => visibleIds.has(category.id))
       : categories;
@@ -111,7 +106,7 @@ export const POST: ApiRouteHandler = (context) =>
       if ("error" in listing) throw badRequestResponse(listing.error);
 
       const store = { platform: context.var.platform, spaceId };
-      const categoryData = await createCategory(store, {
+      const categoryData = await invoke(store, "categories.create", {
         name,
         slug,
         description,
@@ -123,10 +118,10 @@ export const POST: ApiRouteHandler = (context) =>
     },
     {
       fallbackMessage: "Failed to create category",
-      onError: (error) =>
-        error instanceof CategorySlugTakenError
-          ? badRequestResponse(error.message)
-          : undefined,
+      onError: (error) => {
+        const { kind, message } = parseCoreError(error);
+        return kind === "conflict" ? badRequestResponse(message) : undefined;
+      },
     },
   );
 
@@ -155,6 +150,6 @@ export const PUT: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    await reorderCategories(store, categoryIds);
+    await invoke(store, "categories.reorder", { categoryIds });
     return jsonResponse({ success: true });
   }, "Failed to reorder categories");

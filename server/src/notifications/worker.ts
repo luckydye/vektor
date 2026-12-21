@@ -3,21 +3,11 @@ import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
+import { getSpace } from "#core/spaces.ts";
+import type { EmailNotificationOutbox } from "#core/types.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
-
 import { user } from "#db/schema/auth.ts";
-import { getComment } from "#core/comments.ts";
-import { getDocument } from "#core/documents.ts";
-import { isEmailMuted } from "#core/emailNotificationPreferences.ts";
-import type { EmailNotificationOutbox } from "#core/emailOutbox.ts";
-import {
-  claimDueEmailNotifications,
-  nextEmailNotificationAt,
-  retryEmailNotification,
-} from "#core/emailOutbox.ts";
-import { getRevisionContent } from "#core/revisions.ts";
-import { getSpace } from "#core/spaces.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -51,7 +41,12 @@ async function deliver(
   notification: EmailNotificationOutbox,
 ): Promise<void> {
   const store = { platform, spaceId };
-  if (await isEmailMuted(store, notification.recipientUserId, notification.documentId)) {
+  if (
+    await invoke(store, "email.isMuted", {
+      userId: notification.recipientUserId,
+      documentId: notification.documentId,
+    })
+  ) {
     await invoke(store, "email.markSkipped", {
       id: notification.id,
       reason: "Document muted",
@@ -89,7 +84,7 @@ async function deliver(
         .from(user)
         .where(eq(user.id, notification.actorId)),
     ),
-    getDocument({ platform, spaceId }, notification.documentId),
+    invoke({ platform, spaceId }, "documents.get", { id: notification.documentId }),
     getSpace(platform, spaceId),
   ]);
 
@@ -118,18 +113,22 @@ async function deliver(
   const publicationHasHtmlContent =
     aboutPublication && !isSerializedDocumentType(doc.type);
   const [commentRecord, publishedContent, previousPublishedContent] = await Promise.all([
-    aboutComment ? getComment(store, notification.sourceId) : undefined,
+    aboutComment
+      ? invoke(store, "comments.get", { id: notification.sourceId })
+      : undefined,
     publicationHasHtmlContent && typeof notification.publishedRevision === "number"
-      ? getRevisionContent(store, notification.documentId, notification.publishedRevision)
+      ? invoke(store, "revisions.getContent", {
+          documentId: notification.documentId,
+          rev: notification.publishedRevision,
+        })
       : undefined,
     publicationHasHtmlContent &&
     notification.kind === "document_published" &&
     typeof notification.previousPublishedRevision === "number"
-      ? getRevisionContent(
-          store,
-          notification.documentId,
-          notification.previousPublishedRevision,
-        )
+      ? invoke(store, "revisions.getContent", {
+          documentId: notification.documentId,
+          rev: notification.previousPublishedRevision,
+        })
       : undefined,
   ]);
   if (aboutComment && !commentRecord) {
@@ -161,11 +160,15 @@ export const emailNotificationWork: SpaceWork = {
   name: "email notifications",
   async run(store) {
     if (!isEmailDeliveryAvailable(store.platform)) return;
-    for (const notification of await claimDueEmailNotifications(store)) {
+    for (const notification of await invoke(store, "email.claimDue")) {
       try {
         await deliver(store.platform, store.spaceId, notification);
       } catch (error) {
-        await retryEmailNotification(store, notification, error);
+        await invoke(store, "email.retry", {
+          id: notification.id,
+          attempts: notification.attempts,
+          error: error instanceof Error ? error.message : String(error),
+        });
         appLogger.warn("Email notification delivery failed", {
           error,
           spaceId: store.spaceId,
@@ -176,7 +179,5 @@ export const emailNotificationWork: SpaceWork = {
     }
   },
   nextAt: async (store) =>
-    isEmailDeliveryAvailable(store.platform)
-      ? await nextEmailNotificationAt(store)
-      : null,
+    isEmailDeliveryAvailable(store.platform) ? await invoke(store, "email.nextAt") : null,
 };

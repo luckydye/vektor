@@ -433,7 +433,7 @@ pub(crate) async fn list_runs(s: &SpaceStore, options: &ListRunsOptions) -> Resu
     Ok(RunPage { runs, next_cursor: stored.next_cursor })
 }
 
-pub async fn get_latest_run_id_for_doc(s: &SpaceStore, document_id: &str) -> Result<Option<String>> {
+pub(crate) async fn get_latest_run_id_for_doc(s: &SpaceStore, document_id: &str) -> Result<Option<String>> {
     let stored = list_stored_runs(
         s,
         &ListStoredRunsOptions {
@@ -511,7 +511,7 @@ async fn recover_space(s: &SpaceStore) -> Result<()> {
     Ok(())
 }
 
-pub async fn ensure_space_recovered(s: &SpaceStore) -> Result<()> {
+pub(crate) async fn ensure_space_recovered(s: &SpaceStore) -> Result<()> {
     if runs(s).recovered.load(Ordering::SeqCst) {
         return Ok(());
     }
@@ -557,6 +557,7 @@ pub(crate) async fn create_run(
                     params![run_id.clone(), slug, WORKFLOW_RUN_DOCUMENT_TYPE, document_id, secs, secs, owner],
                 )
                 .await?;
+            tx.document_changed(&run_id, crate::db::DocumentAction::Created, true);
             write_run_to_document(&tx, &run_id, &run).await?;
             declare_log_series(&tx, &workflow_run_series_name(&run_id), &run_id, owner).await?;
             Ok(())
@@ -584,7 +585,7 @@ async fn update_active<F: FnOnce(&mut RunState)>(
     Ok(Some(snapshot))
 }
 
-pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) -> Result<()> {
+pub(crate) async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) -> Result<()> {
     let blocked = {
         let registry = runs(s);
         let active = registry.active.lock().expect("runs poisoned");
@@ -606,13 +607,13 @@ pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) -> 
     Ok(())
 }
 
-pub async fn set_run_error(s: &SpaceStore, run_id: &str, error: &str) -> Result<()> {
+pub(crate) async fn set_run_error(s: &SpaceStore, run_id: &str, error: &str) -> Result<()> {
     let error = summarize_string(error);
     update_active(s, run_id, |run| run.error = Some(error)).await?;
     Ok(())
 }
 
-pub async fn append_run_log(s: &SpaceStore, run_id: &str, message: &str, level: RunLogLevel) -> Result<()> {
+pub(crate) async fn append_run_log(s: &SpaceStore, run_id: &str, message: &str, level: RunLogLevel) -> Result<()> {
     if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
         return Ok(());
     }
@@ -640,7 +641,7 @@ pub async fn append_run_log(s: &SpaceStore, run_id: &str, message: &str, level: 
     Ok(())
 }
 
-pub async fn flush_run_logs(s: &SpaceStore, run_id: &str) -> Result<()> {
+pub(crate) async fn flush_run_logs(s: &SpaceStore, run_id: &str) -> Result<()> {
     let registry = runs(s);
     let lines = registry.pending_logs.lock().expect("logs poisoned").remove(run_id);
     let Some(lines) = lines else { return Ok(()) };
@@ -652,7 +653,7 @@ pub async fn flush_run_logs(s: &SpaceStore, run_id: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn write_run_result(
+pub(crate) async fn write_run_result(
     s: &SpaceStore,
     run_id: &str,
     output: &Map<String, Value>,
@@ -667,14 +668,14 @@ pub async fn write_run_result(
     Ok(())
 }
 
-pub async fn drain_run_logs(s: &SpaceStore, run_id: &str) -> Result<()> {
+pub(crate) async fn drain_run_logs(s: &SpaceStore, run_id: &str) -> Result<()> {
     if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
         return Ok(());
     }
     flush_run_logs(s, run_id).await
 }
 
-pub async fn finalize_run(s: &SpaceStore, run_id: &str) -> Result<()> {
+pub(crate) async fn finalize_run(s: &SpaceStore, run_id: &str) -> Result<()> {
     if !runs(s).active.lock().expect("runs poisoned").contains_key(run_id) {
         return Ok(());
     }

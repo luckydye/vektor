@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { ResourceType } from "#acl/permissions.ts";
+import { Permission, type ResourceType } from "#acl/permissions.ts";
 import { config } from "#config";
 import { invoke } from "#core/client.ts";
+import type { CredentialRow, ShareLinkSummary } from "#core/types.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { Platform } from "#platform/platform.ts";
-import type { AclEntry } from "./rows.ts";
 
 interface CreateShareLinkOptions {
   name: string;
@@ -17,75 +17,7 @@ interface CreateShareLinkOptions {
   createdBy: string;
 }
 
-interface ShareLinkSummary {
-  id: string;
-  name: string | null;
-  resourceType: string;
-  resourceId: string;
-  hasPassword: boolean;
-  expiresAt: Date | null;
-  lastUsedAt: Date | null;
-  createdAt: Date;
-  createdBy: string | null;
-  revokedAt: Date | null;
-}
-
-type ValidatedShareLink = AclEntry & { userId: string };
-
-type CoreAclRow = {
-  resourceType: string;
-  resourceId: string;
-  userId: string | null;
-  groupId: string | null;
-  permission: string;
-  createdAt: number;
-  updatedAt: number;
-  name: string | null;
-  secret: string | null;
-  kind: string | null;
-  expiresAt: number | null;
-  lastUsedAt: number | null;
-  createdBy: string | null;
-  revokedAt: number | null;
-};
-
-type CoreShareLinkSummary = {
-  id: string;
-  name: string | null;
-  resourceType: string;
-  resourceId: string;
-  hasPassword: boolean;
-  expiresAt: number | null;
-  lastUsedAt: number | null;
-  createdAt: number;
-  createdBy: string | null;
-  revokedAt: number | null;
-};
-
-const fromSeconds = (value: number): Date => new Date(value * 1000);
-const fromOptionalSeconds = (value: number | null): Date | null =>
-  value === null ? null : fromSeconds(value);
-
-function toAclEntry(row: CoreAclRow): AclEntry {
-  return {
-    ...row,
-    createdAt: fromSeconds(row.createdAt),
-    updatedAt: fromSeconds(row.updatedAt),
-    expiresAt: fromOptionalSeconds(row.expiresAt),
-    lastUsedAt: fromOptionalSeconds(row.lastUsedAt),
-    revokedAt: fromOptionalSeconds(row.revokedAt),
-  };
-}
-
-function toSummary(row: CoreShareLinkSummary): ShareLinkSummary {
-  return {
-    ...row,
-    expiresAt: fromOptionalSeconds(row.expiresAt),
-    lastUsedAt: fromOptionalSeconds(row.lastUsedAt),
-    createdAt: fromSeconds(row.createdAt),
-    revokedAt: fromOptionalSeconds(row.revokedAt),
-  };
-}
+type ValidatedShareLink = CredentialRow & { userId: string };
 
 export async function createShareLink(
   s: SpaceStore,
@@ -94,33 +26,34 @@ export async function createShareLink(
   const space = await getIndexedSpace(s.platform, s.spaceId);
   if (!space) throw new Error(`Active space not found: ${s.spaceId}`);
 
-  return invoke<{ id: string; path: string }>(
+  const id = await invoke(
     s,
     "access.createShareLink",
     {
       name: options.name,
       resourceType: options.resourceType,
       resourceId: options.resourceId,
+      permission: Permission.VIEWER,
       expiresAt: options.expiresAt,
       password: options.password,
-      spaceSlug: space.slug,
     },
     { userId: options.createdBy },
   );
+  return { id, path: `/${space.slug}/s/${id}` };
 }
 
 export async function validateShareLink(
   s: SpaceStore,
   linkId: string,
 ): Promise<ValidatedShareLink | null> {
-  const row = await invoke<CoreAclRow | null>(s, "access.validateShareLink", {
+  const row = await invoke(s, "access.validateShareLink", {
     linkId,
   });
 
   if (!row) return null;
   if (!row.userId) throw new Error(`Validated share link ${linkId} has no id`);
 
-  return { ...toAclEntry(row), userId: row.userId };
+  return { ...row, userId: row.userId };
 }
 
 export async function findShareLink(
@@ -137,7 +70,7 @@ export async function findShareLink(
   return result ? { link: result, spaceId: space.spaceId } : null;
 }
 
-export function shareLinkProof(link: AclEntry): string | null {
+export function shareLinkProof(link: CredentialRow): string | null {
   if (!link.secret || !link.userId) return null;
 
   const key = config().AUTH_SECRET?.trim();
@@ -148,7 +81,7 @@ export function shareLinkProof(link: AclEntry): string | null {
     .digest("hex");
 }
 
-export function verifyShareLinkProof(link: AclEntry, proof: string | null): boolean {
+export function verifyShareLinkProof(link: CredentialRow, proof: string | null): boolean {
   if (!link.secret) return true;
 
   const expected = shareLinkProof(link);
@@ -160,19 +93,8 @@ export async function listShareLinks(
   s: SpaceStore,
   resource?: { resourceId: string; resourceTypes: ResourceType[] },
 ): Promise<ShareLinkSummary[]> {
-  const rows = await invoke<CoreShareLinkSummary[]>(s, "access.shareLinks", {
+  return invoke(s, "access.shareLinks", {
     resourceId: resource?.resourceId,
     resourceTypes: resource?.resourceTypes,
   });
-  return rows.map(toSummary);
-}
-
-export async function getShareLink(
-  s: SpaceStore,
-  linkId: string,
-): Promise<ShareLinkSummary | null> {
-  const row = await invoke<CoreShareLinkSummary | null>(s, "access.getShareLink", {
-    linkId,
-  });
-  return row ? toSummary(row) : null;
 }

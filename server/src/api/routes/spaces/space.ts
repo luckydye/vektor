@@ -12,8 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
+import { invoke } from "#core/client.ts";
 import {
   deleteSpace,
   getSpace,
@@ -22,8 +21,7 @@ import {
   SpaceSlugTakenError,
   updateSpace,
 } from "#core/spaces.ts";
-import { getUserPreferences, setUserPreferences } from "#core/userPreferences.ts";
-import type { Platform } from "#platform/platform.ts";
+import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   requiredPreferenceWriteRole,
   splitPreferencesByScope,
@@ -63,9 +61,10 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({
       ...space,
       userRole: await getUserSpaceRole(context.var.platform, space, user.id),
-      userPreferences: await getUserPreferences(
+      userPreferences: await invoke(
         { platform: context.var.platform, spaceId },
-        user.id,
+        "preferences.user",
+        { userId: user.id },
       ),
     });
   }, "Failed to get space");
@@ -146,12 +145,17 @@ export const PATCH: ApiRouteHandler = (context) =>
         throw badRequestResponse("Space not found");
       }
 
-      await setUserPreferences(store, user.id, userPreferences);
+      await invoke(
+        store,
+        "preferences.setUser",
+        { userId: user.id, preferences: userPreferences },
+        { userId: user.id },
+      );
 
       return jsonResponse({
         ...updated,
         userRole: await getUserSpaceRole(store.platform, updated, user.id),
-        userPreferences: await getUserPreferences(store, user.id),
+        userPreferences: await invoke(store, "preferences.user", { userId: user.id }),
       });
     },
     {

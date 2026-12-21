@@ -168,7 +168,7 @@ impl Platform {
         self.open_space_store(space_id).await.map(SpaceHandle::from)
     }
 
-    pub async fn open_space_store(&self, space_id: &str) -> Result<SpaceStore> {
+    pub(crate) async fn open_space_store(&self, space_id: &str) -> Result<SpaceStore> {
         if let Some(store) = self.state.cached(space_id) {
             return Ok(store);
         }
@@ -263,19 +263,19 @@ impl Platform {
         })
     }
 
-    pub async fn open_space_at(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceStore> {
+    pub async fn open_space_at(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceHandle> {
         if let Some(store) = self.state.cached(space_id) {
-            return Ok(store);
+            return Ok(store.into());
         }
         let lock = self.state.open_lock(space_id);
         let _guard = lock.lock().await;
         if let Some(store) = self.state.cached(space_id) {
-            return Ok(store);
+            return Ok(store.into());
         }
-        self.open_at(space_id, location).await
+        self.open_at(space_id, location).await.map(SpaceHandle::from)
     }
 
-    pub async fn create_space_store(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceStore> {
+    pub(crate) async fn create_space_store(&self, space_id: &str, location: &SpaceLocation) -> Result<SpaceStore> {
         let lock = self.state.open_lock(space_id);
         let _guard = lock.lock().await;
         if self.state.cached(space_id).is_some() {

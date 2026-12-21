@@ -1,7 +1,11 @@
-import { authenticateJobTokenOrSpaceRole, type CallerCredentials } from "#acl/guards.ts";
 import { appOfPrincipal } from "#acl/apps.ts";
-import { Permission, channelOfBotPrincipal } from "#acl/permissions.ts";
-import { authenticateChatCaller, requireChatSession } from "#agent/chatAccess.ts";
+import { authenticateJobTokenOrSpaceRole, type CallerCredentials } from "#acl/guards.ts";
+import { channelOfBotPrincipal, Permission } from "#acl/permissions.ts";
+import {
+  authenticateChatCaller,
+  requireChatSession,
+  toChatSessionSummary,
+} from "#agent/chatAccess.ts";
 import { postChatMessage, withRunning } from "#agent/chatTurns.ts";
 import {
   badRequestResponse,
@@ -12,17 +16,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
+import type { StoredChatSession } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import {
-  countChannelsCreatedBy,
-  countManagedBots,
-  createChatSession,
-  getChatSession,
-  listChannels,
-  listThreads,
-  type StoredChatSession,
-  toChatSessionSummary,
-} from "#core/chatSessions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
@@ -48,7 +44,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (parent) {
       await requireChatSession(platform, credentials, spaceId, parent, "read");
-      const threads = await listThreads(store, parent);
+      const threads = await invoke(store, "chat.threads", { parentSessionId: parent });
       return jsonResponse({
         sessions: threads.map((thread) => ({
           ...withRunning(toChatSessionSummary(thread)),
@@ -58,7 +54,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const { userId } = await authenticateChatCaller(platform, credentials, spaceId);
-    const channels = await listChannels(store, userId);
+    const channels = await invoke(store, "chat.channels", { viewerId: userId });
     const runnersOf = new Map<string, Promise<string[]>>();
     const nodesOf = (owner: string) => {
       let names = runnersOf.get(owner);
@@ -122,11 +118,13 @@ async function requireBotManager(
       parent: null,
       principal,
       jobToken,
-      spawned: await countChannelsCreatedBy(store, principal),
+      spawned: await invoke(store, "chat.countChannelsCreatedBy", {
+        createdBy: principal,
+      }),
     };
   }
 
-  const parent = await getChatSession(store, parentId);
+  const parent = await invoke(store, "chat.get", { sessionId: parentId });
   if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
     throw notFoundResponse("Bot");
   }
@@ -138,7 +136,7 @@ async function requireBotManager(
     parent,
     principal,
     jobToken,
-    spawned: await countManagedBots(store, parent.id),
+    spawned: await invoke(store, "chat.countManagedBots", { parentId: parent.id }),
   };
 }
 
@@ -205,20 +203,26 @@ export const POST: ApiRouteHandler = (context) =>
       }
     }
 
-    const bot = await createChatSession(store, {
-      title: name,
-      createdBy: parent?.createdBy ?? principal,
-      source: parent?.source ?? "chat",
-      visibility: "space",
-      access: node !== undefined || !parent || parent.node ? "editor" : parent.access,
-      rolePrompt: rolePrompt ?? null,
-      avatar: null,
-      node: node ?? parent?.node ?? null,
-      nodeAgent: nodeAgent ?? parent?.nodeAgent ?? null,
-      managedBy: parent?.id ?? null,
-      parentSessionId: null,
-      threadRootSeq: null,
-    });
+    const bot = await invoke(
+      store,
+      "chat.create",
+      {
+        session: {
+          title: name,
+          source: parent?.source ?? "chat",
+          visibility: "space",
+          access: node !== undefined || !parent || parent.node ? "editor" : parent.access,
+          rolePrompt: rolePrompt ?? null,
+          avatar: null,
+          node: node ?? parent?.node ?? null,
+          nodeAgent: nodeAgent ?? parent?.nodeAgent ?? null,
+          managedBy: parent?.id ?? null,
+          parentSessionId: null,
+          threadRootSeq: null,
+        },
+      },
+      { userId: parent?.createdBy ?? principal },
+    );
     sendSyncEvent(spaceId, {
       topic: realtimeTopics.chat,
       data: { sessionId: bot.id, parentSessionId: null, state: "created" },

@@ -7,11 +7,13 @@ use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 
 use vektor_core::acl::actor::Actor;
+use vektor_core::acl::store::AclGrantee;
 use vektor_core::blob::{BlobStore, ByteRange, ConditionalPut, ListOptions, PutCondition};
 use vektor_core::db::{ChangeSink, SpaceChange};
 use vektor_core::platform::config::{Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::SpaceLocation;
+use vektor_core::db::{create_id, IdType};
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::{
     configured_blob_store, configured_locator, Platform, SpaceInspection,
@@ -198,6 +200,25 @@ impl LocationInput {
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitialGrant {
+    user_id: Option<String>,
+    group_id: Option<String>,
+    target_name: Option<String>,
+    permission: String,
+}
+
+impl InitialGrant {
+    fn grantee(&self) -> AclGrantee {
+        AclGrantee {
+            user_id: self.user_id.clone(),
+            group_id: self.group_id.clone(),
+            target_name: self.target_name.clone(),
+        }
+    }
+}
+
 fn actor_from(raw: Option<String>) -> Result<Actor> {
     match raw.filter(|raw| !raw.trim().is_empty()) {
         Some(raw) => serde_json::from_str(&raw)
@@ -292,13 +313,13 @@ impl CorePlatform {
     ) -> Result<CoreSpace> {
         let location: LocationInput = serde_json::from_str(&location)
             .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
-        let store = self
+        let space = self
             .inner
             .open_space_at(&space_id, &location.into_location())
             .await
             .map_err(napi_err)?;
         Ok(CoreSpace::new(
-            vektor_core::space::SpaceHandle::from(store).with_actor(actor_from(actor)?),
+            space.with_actor(actor_from(actor)?),
             self.reservations.clone(),
             self.transactions.clone(),
         ))
@@ -333,6 +354,13 @@ impl CorePlatform {
         serde_json::to_string(&payload).map_err(|error| Error::from_reason(error.to_string()))
     }
 
+    /// Taken before `createSpace`, because where a space is stored depends on its id.
+    #[napi]
+    pub fn create_space_id(&self) -> String {
+        create_id(IdType::Space)
+    }
+
+    /// `grants` is a JSON list of the first grants on the space: `{ userId | groupId, targetName?, permission }`.
     #[napi]
     pub async fn create_space(
         &self,
@@ -341,7 +369,7 @@ impl CorePlatform {
         slug: String,
         location: String,
         actor: String,
-        creator_name: Option<String>,
+        grants: Option<String>,
         preferences: Option<String>,
     ) -> Result<String> {
         let location: LocationInput = serde_json::from_str(&location)
@@ -351,6 +379,15 @@ impl CorePlatform {
                 .map_err(|error| Error::from_reason(format!("invalid preferences: {error}")))?,
             None => Vec::new(),
         };
+        let grants: Vec<InitialGrant> = match grants {
+            Some(raw) => serde_json::from_str(&raw)
+                .map_err(|error| Error::from_reason(format!("invalid grants: {error}")))?,
+            None => Vec::new(),
+        };
+        let grants: Vec<(AclGrantee, &str)> = grants
+            .iter()
+            .map(|grant| (grant.grantee(), grant.permission.as_str()))
+            .collect();
         let space = self
             .inner
             .create_space(
@@ -360,7 +397,7 @@ impl CorePlatform {
                     id: &space_id,
                     name: &name,
                     slug: &slug,
-                    creator_name,
+                    grants: &grants,
                     preferences: &preferences,
                 },
             )
@@ -415,7 +452,7 @@ impl CorePlatform {
         space_id: String,
         key: String,
         data: Buffer,
-    ) -> Result<String> {
+    ) -> Result<()> {
         let blobs = self.select_blob_store(&store)?;
         blobs
             .put(&space_id, &key, data.to_vec().into())

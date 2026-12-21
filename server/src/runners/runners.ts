@@ -3,8 +3,8 @@ import { canAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type NodeScreens, nodeRegistry } from "#agent/nodes/registry.ts";
 import { config, getLocalOrigin } from "#config";
+import { invoke } from "#core/client.ts";
 
-import { listSpaceRunnersWithSecrets } from "#core/runners.ts";
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
@@ -168,10 +168,13 @@ export async function describeRunner(
 }
 
 async function httpRunners(platform: Platform, spaceId: string): Promise<Runner[]> {
-  const runners = await listSpaceRunnersWithSecrets({
-    platform,
-    spaceId,
-  });
+  const runners = await invoke(
+    {
+      platform,
+      spaceId,
+    },
+    "runners.listWithSecrets",
+  );
   return runners.map((runner) => ({
     key: `http:${spaceId}:${runner.id}`,
     name: runner.name,

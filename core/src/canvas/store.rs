@@ -86,7 +86,7 @@ pub struct CommittedCanvas {
     segments: OrderedMap<Vec<RecordLocation>>,
 }
 
-pub async fn canvas_base_key(s: &SpaceStore, document_id: &str) -> Result<String> {
+pub(crate) async fn canvas_base_key(s: &SpaceStore, document_id: &str) -> Result<String> {
     let row = s
         .db
         .query_opt(
@@ -146,7 +146,7 @@ fn live_segments(listed: &[SegmentInfo], covered_seq: u64) -> Result<Vec<Segment
     Ok(live)
 }
 
-pub async fn open_committed_canvas(s: &SpaceStore, document_id: &str) -> Result<CommittedCanvas> {
+pub(crate) async fn open_committed_canvas(s: &SpaceStore, document_id: &str) -> Result<CommittedCanvas> {
     let key = canvas_base_key(s, document_id).await?;
     let base = read_canvas_base(s, &key).await?;
     let listed = list_segments(s, document_id).await?;
@@ -293,7 +293,7 @@ pub async fn read_all_canvas_objects(canvas: &CommittedCanvas) -> Result<Vec<Can
     Ok(objects)
 }
 
-pub async fn read_base_objects(s: &SpaceStore, key: &str) -> Result<Vec<CanvasObject>> {
+pub(crate) async fn read_base_objects(s: &SpaceStore, key: &str) -> Result<Vec<CanvasObject>> {
     let base = read_canvas_base(s, key).await?;
     let mut objects: Vec<CanvasObject> = Vec::new();
     if base.tree.offsets.is_empty() {
@@ -307,7 +307,7 @@ pub async fn read_base_objects(s: &SpaceStore, key: &str) -> Result<Vec<CanvasOb
     Ok(objects)
 }
 
-pub async fn commit_base_key(
+pub(crate) async fn commit_base_key(
     s: &SpaceStore,
     document_id: &str,
     from: &str,
@@ -325,12 +325,15 @@ pub async fn commit_base_key(
                 |r| r.string(0),
             )
             .await?;
+        for id in &rows {
+            tx.document_changed(id, crate::db::DocumentAction::Updated, true);
+        }
         Ok(!rows.is_empty())
     })
     .await
 }
 
-pub async fn collect_canvas_garbage(s: &SpaceStore, document_id: &str) -> Result<usize> {
+pub(crate) async fn collect_canvas_garbage(s: &SpaceStore, document_id: &str) -> Result<usize> {
     let current = canvas_base_key(s, document_id).await?;
     let base = read_canvas_base(s, &current).await?;
     let snapshots = s

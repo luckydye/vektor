@@ -3,13 +3,16 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::ai::config::max_weekly_ai_tokens_from;
 use crate::blob::BlobStore;
 use crate::files::ingest::PdfText;
 use crate::files::transforms::ImageTransformer;
+use crate::files::uploads::UploadUrls;
 use crate::git::GitRepos;
 use crate::platform::config::Config;
 use crate::search::embedding::Embedder;
 use crate::secrets::SecretsKey;
+use crate::series::limits::SeriesLimits;
 use crate::{Error, Result};
 
 pub type ManifestExtractor = Arc<dyn Fn(&[u8]) -> std::result::Result<Value, String> + Send + Sync>;
@@ -86,6 +89,11 @@ pub struct SpaceDeps {
     pub images: Option<Arc<dyn ImageTransformer>>,
     pub transform_cache: Option<Arc<dyn BlobStore>>,
     pub git: Option<Arc<GitRepos>>,
+    pub upload_urls: UploadUrls,
+    pub series: SeriesLimits,
+    pub max_weekly_ai_tokens: Option<i64>,
+    /// Document types whose content is stored as is; every other type holds HTML and is sanitized.
+    pub raw_content_types: Vec<String>,
 }
 
 impl Default for SpaceDeps {
@@ -99,6 +107,10 @@ impl Default for SpaceDeps {
             images: None,
             transform_cache: None,
             git: None,
+            upload_urls: UploadUrls::default(),
+            series: SeriesLimits::default(),
+            max_weekly_ai_tokens: None,
+            raw_content_types: ["canvas", "workflow", "app"].map(str::to_owned).to_vec(),
         }
     }
 }
@@ -109,7 +121,14 @@ impl SpaceDeps {
             .iter()
             .any(|value| value.as_deref().is_some_and(|v| !v.trim().is_empty()));
         let secrets_key = if configured { Some(config.secrets_key()?) } else { None };
-        Ok(Self { secrets_key, ..Self::default() })
+        Ok(Self {
+            secrets_key,
+            series: SeriesLimits::from_settings(
+                config.series.iter().map(|(name, value)| (*name, value.as_str())),
+            )?,
+            max_weekly_ai_tokens: max_weekly_ai_tokens_from(config.ai_weekly_max_tokens.as_deref())?,
+            ..Self::default()
+        })
     }
 
     pub fn with_embedder(mut self, embedder: Arc<dyn Embedder>) -> Self {
@@ -130,6 +149,10 @@ impl SpaceDeps {
     pub fn with_manifests(mut self, manifests: ManifestExtractor) -> Self {
         self.manifests = manifests;
         self
+    }
+
+    pub fn holds_html(&self, document_type: Option<&str>) -> bool {
+        !document_type.is_some_and(|t| self.raw_content_types.iter().any(|raw| raw == t))
     }
 
     pub fn secrets_key(&self) -> Result<&SecretsKey> {

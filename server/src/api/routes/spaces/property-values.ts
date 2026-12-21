@@ -8,9 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { listPropertyValues } from "#core/properties.ts";
-import type { Platform } from "#platform/platform.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * List the distinct values documents hold for one property key
@@ -37,7 +35,8 @@ export const GET: ApiRouteHandler = (context) =>
     });
 
     const store = { platform: context.var.platform, spaceId };
-    const result = await listPropertyValues(store, key, {
+    const result = await invoke(store, "properties.listValues", {
+      key,
       prefix: searchParams.get("prefix") ?? "",
       limit,
       minDocuments: parseQueryInt(searchParams, "minDocuments", {

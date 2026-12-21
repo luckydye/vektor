@@ -7,7 +7,7 @@ use super::image_dimensions::{read_image_dimensions, read_stored_image_dimension
 use super::store::{delete_file_index_entry, upsert_file_index_entry, FileIndexWrite};
 use super::transforms::delete_transform_variants;
 use super::uploads::is_safe_upload_id_part;
-use crate::blob::{ByteStream, StoredUpload};
+use crate::blob::ByteStream;
 use crate::db::SpaceStore;
 use crate::{Error, Result};
 
@@ -24,6 +24,13 @@ pub struct NewUpload {
     pub original_name: String,
     pub document_id: Option<String>,
     pub mime_type: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct IndexedUpload {
+    pub key: String,
+    pub url: String,
+    pub size: u64,
 }
 
 fn safe_extension(original_name: &str) -> String {
@@ -59,7 +66,7 @@ pub(crate) async fn store_upload(
     s: &SpaceStore,
     upload: NewUpload,
     body: ByteStream,
-) -> Result<StoredUpload> {
+) -> Result<IndexedUpload> {
     if upload.document_id.as_deref().is_some_and(|id| !is_safe_upload_id_part(id)) {
         return Err(Error::invalid("Invalid documentId"));
     }
@@ -78,6 +85,7 @@ pub(crate) async fn store_upload(
         (read_image_dimensions(&data), extract_text(s, data, &upload).await?)
     };
 
+    let url = s.deps().upload_urls.url(&s.space_id, &stored.key);
     upsert_file_index_entry(
         s,
         FileIndexWrite {
@@ -88,12 +96,12 @@ pub(crate) async fn store_upload(
             size: stored.size as i64,
             width: dimensions.map(|d| i64::from(d.width)),
             height: dimensions.map(|d| i64::from(d.height)),
-            url: stored.url.clone(),
+            url: url.clone(),
             extracted_text,
         },
     )
     .await?;
-    Ok(stored)
+    Ok(IndexedUpload { key: stored.key, url, size: stored.size })
 }
 
 /// Removes a file with its index entry and cached transforms.

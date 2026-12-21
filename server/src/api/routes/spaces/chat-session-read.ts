@@ -7,7 +7,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { markChatRead } from "#core/chatSessions.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * Mark a chat session read, up to `seq` or to its latest message
@@ -35,11 +35,10 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("seq must be a non-negative integer");
     }
 
-    const lastReadSeq = await markChatRead(
-      { platform, spaceId },
-      session.id,
-      userId,
-      body.seq,
-    );
+    const lastReadSeq = await invoke({ platform, spaceId }, "chat.markRead", {
+      sessionId: session.id,
+      viewerId: userId,
+      throughSeq: body.seq,
+    });
     return jsonResponse({ lastReadSeq });
   }, "Failed to mark chat read");

@@ -2,9 +2,9 @@ import { authenticateJobTokenOrSpaceRole, requireSpace } from "#acl/guards.ts";
 import { type Permission, ResourceType } from "#acl/permissions.ts";
 import { errorResponse, notFoundResponse, requireParam } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
+import type { SeriesRow } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { SeriesRow } from "#series/catalog.ts";
-import { getSeries } from "#series/catalog.ts";
 import { SeriesInputError } from "#series/limits.ts";
 
 interface SeriesAccess {
@@ -38,7 +38,7 @@ export async function requireSeriesAccess(
   const name = requireParam(context.var.params, "name");
   await requireSpace(context.var.platform, spaceId);
   const store = { platform: context.var.platform, spaceId };
-  const series = await getSeries(store, name);
+  const series = await invoke(store, "series.get", { name });
   const aclUserId = await authenticateSeriesRole(
     context,
     spaceId,

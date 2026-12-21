@@ -10,13 +10,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import {
-  countConsecutiveBotMessages,
-  isChatSessionArchived,
-  listVisibleChatMessages,
-  MAX_CONSECUTIVE_BOT_MESSAGES,
-} from "#core/chatSessions.ts";
 import { appLogger } from "#observability/logger.ts";
 
 const DEFAULT_LIMIT = 50;
@@ -33,6 +28,8 @@ function intParam(url: URL, name: string): number | undefined {
   return value;
 }
 
+const MAX_CONSECUTIVE_BOT_MESSAGES = 6;
+
 /**
  * Page through a chat session's messages, newest page first: `?before=<seq>&limit=<n>`
  *
@@ -48,7 +45,8 @@ export const GET: ApiRouteHandler = (context) =>
 
     const url = new URL(context.req.url);
     const limit = Math.min(intParam(url, "limit") ?? DEFAULT_LIMIT, MAX_LIMIT);
-    const messages = await listVisibleChatMessages({ platform, spaceId }, sessionId, {
+    const messages = await invoke({ platform, spaceId }, "chat.messages", {
+      sessionId,
       beforeSeq: intParam(url, "before"),
       limit,
     });
@@ -93,7 +91,12 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const store = { platform, spaceId };
-    if (await isChatSessionArchived(store, session)) {
+    if (
+      await invoke(store, "chat.isArchived", {
+        archived: session.archived,
+        parentSessionId: session.parentSessionId,
+      })
+    ) {
       throw badRequestResponse("This bot is archived; restore it before posting");
     }
 
@@ -106,7 +109,9 @@ export const POST: ApiRouteHandler = (context) =>
       if (session.id === fromBot) {
         throw badRequestResponse("A bot cannot message itself");
       }
-      const consecutive = await countConsecutiveBotMessages(store, session.id);
+      const consecutive = await invoke(store, "chat.countConsecutiveBotMessages", {
+        sessionId: session.id,
+      });
       if (consecutive >= MAX_CONSECUTIVE_BOT_MESSAGES) {
         throw badRequestResponse(
           "These bots have gone back and forth too many times without a person; stop here.",

@@ -15,7 +15,8 @@ use crate::space::change_seq::{
     DocumentWriteResult, DocumentWriteValues,
 };
 use crate::documents::stored_content::{
-    content_columns, delete_document_contents, read_document_content, store_document_content,
+    content_columns, delete_document_contents, delete_spilled_content, read_document_content,
+    store_document_content,
     StoredDocumentContent,
 };
 use crate::documents::sql::{ARCHIVED_DOCUMENT_CONDITION, DOCUMENT_TYPE_UNALIASED_SQL, NON_ARCHIVED_DOCUMENT_CONDITION};
@@ -28,7 +29,7 @@ use crate::blob::list_all_files;
 use crate::db::cursor::{
     decode_seek_cursor, encode_seek_cursor, seek_before, split_page, CursorId, DEFAULT_PAGE_LIMIT,
 };
-use crate::db::{and_conditions, create_id, Condition, IdType, Params, Row, SpaceStore};
+use crate::db::{and_conditions, create_id, Condition, DocumentAction, IdType, Params, Row, SpaceStore};
 use crate::documents::category_sort::collate_numeric;
 use crate::documents::properties::{
     assert_writable_document_property_key, canonical_property_key, parse_stored_property_value,
@@ -246,7 +247,7 @@ async fn attach_properties(s: &SpaceStore, rows: Vec<DocumentMetaRow>) -> Result
         .collect())
 }
 
-pub async fn generate_unique_slug(
+pub(crate) async fn generate_unique_slug(
     s: &SpaceStore,
     base_title: &str,
     exclude_document_id: Option<&str>,
@@ -313,7 +314,7 @@ pub struct CreateDocumentOptions {
     pub updated_at: Option<i64>,
 }
 
-pub async fn assert_document_can_parent(
+pub(crate) async fn assert_document_can_parent(
     s: &SpaceStore,
     parent_id: &str,
     child_type: Option<&str>,
@@ -333,7 +334,89 @@ pub async fn assert_document_can_parent(
     Ok(())
 }
 
+pub enum CreateDocumentOutcome {
+    Created(DocumentWithProperties),
+    /// The document that already carries the unique property.
+    Taken(DocumentMeta),
+}
+
+/// Stores the content and creates the document around it, or neither.
 pub(crate) async fn create_document(
+    s: &SpaceStore,
+    slug: &str,
+    content: &str,
+    options: CreateDocumentOptions,
+) -> Result<DocumentWithProperties> {
+    match create_unless_taken(s, slug, content, None, options).await? {
+        CreateDocumentOutcome::Created(document) => Ok(document),
+        CreateDocumentOutcome::Taken(_) => unreachable!("no unique property was asked for"),
+    }
+}
+
+/// Creates the document only while no other carries the same value for its property `unique_key`.
+pub(crate) async fn create_unique_document(
+    s: &SpaceStore,
+    slug: &str,
+    content: &str,
+    unique_key: &str,
+    options: CreateDocumentOptions,
+) -> Result<CreateDocumentOutcome> {
+    let raw = options
+        .properties
+        .as_ref()
+        .and_then(|properties| properties.get(unique_key))
+        .ok_or_else(|| Error::invalid(format!("\"{unique_key}\" names no supplied property")))?;
+    let key = stored_property_key(unique_key);
+    let value = stored_initial_value(&key, raw)?.0;
+    create_unless_taken(s, slug, content, Some((key, value)), options).await
+}
+
+async fn create_unless_taken(
+    s: &SpaceStore,
+    slug: &str,
+    content: &str,
+    unique: Option<(String, String)>,
+    options: CreateDocumentOptions,
+) -> Result<CreateDocumentOutcome> {
+    let id = create_id(IdType::Document);
+    let document_type = options.document_type.as_deref().filter(|t| !t.is_empty());
+    let stored = store_document_content(s, &id, document_type, content).await?;
+    let content_key = stored.content_key.clone();
+    let slug = slug.to_owned();
+    let outcome = s
+        .tx(move |tx| async move {
+            if let Some((key, value)) = &unique {
+                if let Some(holder) = find_document_by_property(&tx, key, value).await? {
+                    return Ok(CreateDocumentOutcome::Taken(holder));
+                }
+            }
+            let document = create_stored_document(&tx, &slug, stored, options).await?;
+            Ok(CreateDocumentOutcome::Created(document))
+        })
+        .await;
+    if let (Err(_) | Ok(CreateDocumentOutcome::Taken(_)), Some(key)) = (&outcome, &content_key) {
+        delete_spilled_content(s, key).await?;
+    }
+    outcome
+}
+
+/// An initial property as its column text and type; it is given bare or as `{ value, type }`.
+fn stored_initial_value(key: &str, raw: &Value) -> Result<(String, Option<String>)> {
+    let (value, property_type) = match raw {
+        Value::Object(object) if object.contains_key("value") => {
+            (&object["value"], object.get("type").and_then(Value::as_str))
+        }
+        _ => (raw, None),
+    };
+    let stored = if property_type == Some(TRIGGER_PROPERTY_TYPE) {
+        serialize_trigger_value(key, value)?
+    } else {
+        serialize_property_value(value)
+    };
+    Ok((stored, property_type.map(str::to_owned)))
+}
+
+async fn create_stored_document(
     s: &SpaceStore,
     slug: &str,
     stored: StoredDocumentContent,
@@ -411,23 +494,7 @@ pub(crate) async fn create_document(
 
     let mut stored_properties = DocumentProperties::new();
     for (_, key, raw) in &initial_entries {
-        let wrapped = match raw {
-            Value::Object(object) if object.contains_key("value") => Some(object),
-            _ => None,
-        };
-        let prop_value: Value = match wrapped {
-            Some(object) => object.get("value").cloned().unwrap_or(Value::Null),
-            None => raw.clone(),
-        };
-        let prop_type: Option<String> = match wrapped {
-            Some(object) => object.get("type").and_then(Value::as_str).map(str::to_owned),
-            None => None,
-        };
-        let stored_value = if prop_type.as_deref() == Some(TRIGGER_PROPERTY_TYPE) {
-            serialize_trigger_value(key, &prop_value)?
-        } else {
-            serialize_property_value(&prop_value)
-        };
+        let (stored_value, prop_type) = stored_initial_value(key, raw)?;
         stored_properties.insert(key.clone(), parse_stored_property_value(&stored_value).to_json());
         s.db.execute(
             "INSERT INTO property (id, document_id, key, value, type, created_at, updated_at) \
@@ -443,6 +510,7 @@ pub(crate) async fn create_document(
     let written_keys: HashSet<String> =
         initial_entries.iter().map(|(canonical, _, _)| canonical.clone()).collect();
     sync_property_triggers(s, &id, &written_keys).await?;
+    s.document_changed(&id, DocumentAction::Created, true);
     s.schedule_search_refresh(&id);
 
     let mut log = CreateAuditLogParams::new(id.clone(), AuditEvent::Create);
@@ -499,7 +567,7 @@ pub(crate) async fn get_document(s: &SpaceStore, id: &str) -> Result<Option<Docu
     Ok(Some(meta))
 }
 
-pub async fn find_document_by_property(
+pub(crate) async fn find_document_by_property(
     s: &SpaceStore,
     key: &str,
     value: &str,
@@ -518,7 +586,7 @@ pub async fn find_document_by_property(
     }
 }
 
-pub async fn get_documents_by_ids(
+pub(crate) async fn get_documents_by_ids(
     s: &SpaceStore,
     ids: &[String],
 ) -> Result<HashMap<String, DocumentMeta>> {
@@ -551,14 +619,14 @@ pub(crate) async fn get_document_content(s: &SpaceStore, id: &str) -> Result<Opt
     }
 }
 
-pub async fn get_document_auth_state(s: &SpaceStore, id: &str) -> Result<Option<bool>> {
+pub(crate) async fn get_document_auth_state(s: &SpaceStore, id: &str) -> Result<Option<bool>> {
     let sql = format!(
         "SELECT CASE WHEN {ARCHIVED_DOCUMENT_CONDITION} THEN 1 ELSE 0 END FROM document WHERE id = ?"
     );
     Ok(s.db.query_opt(&sql, params![id], |r| r.i64(0)).await?.map(|archived| archived == 1))
 }
 
-pub async fn document_is_readonly_by_id(s: &SpaceStore, id: &str) -> Result<bool> {
+pub(crate) async fn document_is_readonly_by_id(s: &SpaceStore, id: &str) -> Result<bool> {
     Ok(s.db
         .query_opt("SELECT readonly FROM document WHERE id = ?", params![id], |r| r.bool(0))
         .await?
@@ -598,8 +666,10 @@ pub(crate) async fn update_document(
         return Err(Error::invalid("A document cannot change to or from a canvas"));
     }
     let canvas = next_type.as_deref() == Some("canvas");
+    let not_readonly = Some(("document.readonly = 0".to_owned(), params![]));
 
-    let stored = if canvas { None } else { Some(store_document_content(s, id, content).await?) };
+    let stored = if canvas { None } else { Some(store_document_content(s, id, next_type.as_deref(), content).await?) };
+    let content = stored.as_ref().map_or_else(|| content.to_owned(), |stored| stored.content.clone());
     let written = touch_document(
         s,
         id,
@@ -614,11 +684,15 @@ pub(crate) async fn update_document(
             ..Default::default()
         },
         expected,
-        None,
+        not_readonly,
     )
     .await?;
     let DocumentWriteResult::Written { change_seq } = written else {
-        return Ok(DocumentWriteOutcome::Conflict);
+        return match get_document(s, id).await? {
+            None => Ok(DocumentWriteOutcome::Missing),
+            Some(current) if current.readonly => Err(readonly_error(id)),
+            Some(_) => Ok(DocumentWriteOutcome::Conflict),
+        };
     };
     s.schedule_search_refresh(id);
 
@@ -643,8 +717,40 @@ pub(crate) async fn update_document(
             file_url: None,
             file_size: None,
         },
-        content: Some(content.to_owned()),
+        content: Some(content),
     }))
+}
+
+pub(crate) fn readonly_error(id: &str) -> Error {
+    Error::Readonly(format!("Document {id} is readonly"))
+}
+
+/// Locks or unlocks a document's content; everything else about it stays writable.
+pub(crate) async fn set_document_readonly(
+    s: &SpaceStore,
+    id: &str,
+    readonly: bool,
+    expected: Option<&[i64]>,
+) -> Result<DocumentWriteResult> {
+    let id = id.to_owned();
+    let expected: Option<Vec<i64>> = expected.map(|list| list.to_vec());
+    s.tx(move |tx| async move {
+        let values = DocumentWriteValues { readonly: Some(readonly), ..Default::default() };
+        let written = touch_document(&tx, &id, values, expected.as_deref(), None).await?;
+        if written.is_ok() && tx.actor().user_id().is_some() {
+            let (event, message) = if readonly {
+                (AuditEvent::Lock, "Document set to readonly")
+            } else {
+                (AuditEvent::Unlock, "Document readonly removed")
+            };
+            let mut log = CreateAuditLogParams::new(id.clone(), event);
+            log.space_id = Some(tx.space_id.clone());
+            log.details = Some(AuditDetails::message(message));
+            create_audit_log(&tx, log).await?;
+        }
+        Ok(written)
+    })
+    .await
 }
 
 async fn revoke_document_grants(s: &SpaceStore, id: &str) -> Result<()> {
@@ -814,7 +920,7 @@ async fn sync_file_index(s: &SpaceStore) -> Result<()> {
         let name = file.key.rsplit('/').next().unwrap_or(&file.key).to_owned();
         let extracted = crate::files::extract_text::extract_file_text_from_buffer(&buffer, &name, None);
         let dimensions = crate::files::image_dimensions::read_image_dimensions(&buffer);
-        let url = s.blobs.url(&s.space_id, &file.key);
+        let url = s.deps().upload_urls.url(&s.space_id, &file.key);
         let updated_at = file
             .updated_at
             .duration_since(UNIX_EPOCH)
@@ -1160,7 +1266,7 @@ pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions
 
 /// One page of the archive, newest first. Paged in SQL: the archive only grows,
 /// so materialising it whole per page made reading it quadratic.
-pub async fn list_archived_documents(
+pub(crate) async fn list_archived_documents(
     s: &SpaceStore,
     parent_id: Option<&str>,
     readable: Option<&HashSet<String>>,
@@ -1185,7 +1291,7 @@ pub async fn list_archived_documents(
     }
 }
 
-pub async fn list_pinned_documents(
+pub(crate) async fn list_pinned_documents(
     s: &SpaceStore,
     readable: Option<&HashSet<String>>,
 ) -> Result<Vec<DocumentMeta>> {
@@ -1284,7 +1390,7 @@ async fn live_document_nodes(s: &SpaceStore) -> Result<std::sync::Arc<Vec<LiveDo
     Ok(nodes)
 }
 
-pub async fn list_all_documents_by_categories(
+pub(crate) async fn list_all_documents_by_categories(
     s: &SpaceStore,
     category_slugs: &[String],
     readable: Option<&HashSet<String>>,

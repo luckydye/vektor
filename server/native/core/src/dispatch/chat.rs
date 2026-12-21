@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 use vektor_core::ai::chat_sessions::{
-    self, ChannelPatch, ChatAccess, ChatMessageMetadata, ChatRole, ChatSessionSource,
+    ChannelPatch, ChatAccess, ChatMessageMetadata, ChatRole, ChatSessionSource,
     ChatSessionState, ChatVisibility, NewChatMessage, NewChatSession,
 };
 use vektor_core::space::SpaceHandle;
@@ -85,10 +85,10 @@ fn channel_patch(args: &Args) -> Result<ChannelPatch> {
     if let Some(title) = args.opt_string("title") {
         patch.title = Some(title);
     }
-    if args.bool("rolePromptSet") {
+    if args.raw("rolePrompt").is_some() {
         patch.role_prompt = Some(args.opt_string("rolePrompt"));
     }
-    if args.bool("avatarSet") {
+    if args.raw("avatar").is_some() {
         patch.avatar = Some(args.opt_string("avatar"));
     }
     if let Some(access) = args.opt_str("access") {
@@ -149,72 +149,60 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             None => Value::Null,
         },
         "chat.isArchived" => to_value(
-            chat_sessions::is_chat_session_archived(
-                space.store(),
-                args.bool("archived"),
+            space.chat().is_archived(args.bool("archived"),
                 args.opt_str("parentSessionId"),
             )
             .await?,
         )?,
         "chat.countConsecutiveBotMessages" => to_value(
-            chat_sessions::count_consecutive_bot_messages(space.store(), args.str("sessionId")?)
+            space.chat().count_consecutive_bot_messages(args.str("sessionId")?)
                 .await?,
         )?,
         "chat.countManagedBots" => to_value(
-            chat_sessions::count_managed_bots(space.store(), args.str("parentId")?).await?,
+            space.chat().count_managed_bots(args.str("parentId")?).await?,
         )?,
         "chat.countChannelsCreatedBy" => to_value(
-            chat_sessions::count_channels_created_by(space.store(), args.str("createdBy")?).await?,
+            space.chat().count_channels_created_by(args.str("createdBy")?).await?,
         )?,
         "chat.updateChannel" => to_value(
-            chat_sessions::update_channel(
-                space.store(),
-                args.str("channelId")?,
+            space.chat().update_channel(args.str("channelId")?,
                 channel_patch(args)?,
             )
             .await?,
         )?,
         "chat.listAfter" => to_value(
-            chat_sessions::list_chat_messages_after(
-                space.store(),
-                args.str("sessionId")?,
+            space.chat().messages_after(args.str("sessionId")?,
                 args.i64("afterSeq")?,
             )
             .await?,
         )?,
         "chat.listForToolCall" => to_value(
-            chat_sessions::list_chat_messages_for_tool_call(
-                space.store(),
-                args.str("sessionId")?,
+            space.chat().messages_for_tool_call(args.str("sessionId")?,
                 args.str("callId")?,
             )
             .await?,
         )?,
         "chat.revert" => to_value(
-            chat_sessions::revert_chat_messages(
-                space.store(),
-                args.str("sessionId")?,
+            space.chat().revert(args.str("sessionId")?,
                 args.i64("seq")?,
             )
             .await?,
         )?,
         "chat.settlePending" => to_value(
-            chat_sessions::settle_pending_chat_messages(space.store(), args.str("sessionId")?)
+            space.chat().settle_pending(args.str("sessionId")?)
                 .await?,
         )?,
         "chat.lastUserSeq" => {
-            to_value(chat_sessions::last_user_seq(space.store(), args.str("sessionId")?).await?)?
+            to_value(space.chat().last_user_seq(args.str("sessionId")?).await?)?
         }
         "chat.updateState" => to_value(
-            chat_sessions::update_chat_session_state(
-                space.store(),
-                args.str("sessionId")?,
+            space.chat().update_state(args.str("sessionId")?,
                 &session_state(args),
             )
             .await?,
         )?,
         "chat.restoreInterrupted" => to_value(
-            chat_sessions::restore_interrupted_chat_turns(space.store(), args.str("note")?).await?,
+            space.chat().restore_interrupted(args.str("note")?).await?,
         )?,
         _ => return Ok(None),
     };

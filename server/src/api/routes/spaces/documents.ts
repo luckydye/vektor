@@ -4,6 +4,7 @@ import {
   spaceAccessToViewer,
 } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
+import { authorizeTriggerWrites } from "#acl/propertyTriggers.ts";
 import { documentEtag, preconditionFailed } from "#api/conditional.ts";
 import {
   badRequestResponse,
@@ -15,24 +16,16 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { coreTx, invoke } from "#core/client.ts";
-
-import { createId } from "#db/ids.ts";
-import { storeCanvasContent } from "#core/canvasSnapshot.ts";
+import { invoke } from "#core/client.ts";
 import {
-  findDocumentByProperty,
-  getDocument,
-  getDocumentChildren,
-  getDocumentContent,
-  InvalidDocumentParentError,
-  listAllDocumentsByCategories,
   listArchivedDocuments,
+  listDocumentChildren,
   listDocuments,
+  listDocumentsByCategories,
   listPinnedDocuments,
-  type PropertyInit,
 } from "#core/documents.ts";
-import { authorizeTriggerWrites } from "#acl/propertyTriggers.ts";
 import { getSpace } from "#core/spaces.ts";
+import type { PropertyInit } from "#core/types.ts";
 import {
   getDocumentTypeForContentType,
   getMimeType,
@@ -42,11 +35,9 @@ import {
   InvalidDocumentPropertyPatchError,
   propertyValueToText,
   ReservedDocumentPropertyKeyError,
-  serializePropertyValue,
   TRIGGER_PROPERTY_TYPE,
 } from "#documents/properties.ts";
 import { isSerializedDocumentType, repositoryDocumentType } from "#documents/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
 import {
   isRepositoryCreationEnabled,
@@ -165,18 +156,17 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (categorySlugs.length > 0) {
       const userEmail = access.user?.email;
-      const documentsByCategory = await listAllDocumentsByCategories(
+      const documentsByCategory = await listDocumentsByCategories(
         store,
-        categorySlugs,
         viewer,
+        categorySlugs,
         userEmail,
       );
       const filteredDocumentsByCategory = new Map(
-        Array.from(
-          documentsByCategory,
-          ([slug, docs]) =>
-            [slug, docs.filter((doc) => !typeParam || doc.type === typeParam)] as const,
-        ),
+        documentsByCategory.map(([slug, docs]) => [
+          slug,
+          docs.filter((doc) => !typeParam || doc.type === typeParam),
+        ]),
       );
 
       if (grouped) {
@@ -202,24 +192,20 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     if (parentIdParam) {
-      const { documents, total, nextCursor } = await getDocumentChildren(
-        store,
-        parentIdParam,
-        viewer,
-        {
-          limit,
-          cursor,
-          sort: sortParam ? { key: sortParam, order: orderParam } : undefined,
-        },
-      );
+      const { documents, total, nextCursor } = await listDocumentChildren(store, viewer, {
+        parentId: parentIdParam,
+        limit,
+        cursor,
+        sort: sortParam,
+        descending: orderParam === "desc",
+      });
       return jsonResponse({ documents, total, limit, nextCursor });
     }
 
-    const { documents, total, nextCursor } = await listDocuments(store, {
+    const { documents, total, nextCursor } = await listDocuments(store, viewer, {
       limit,
-      type: typeParam,
+      documentType: typeParam,
       excludeType: excludeTypeParam,
-      viewer,
       cursor,
       includeFiles,
     });
@@ -363,88 +349,35 @@ export const POST: ApiRouteHandler = (context) =>
       throw error;
     }
 
-    const documentId = createId("document");
-    const stored =
-      type === "canvas"
-        ? await storeCanvasContent(store, documentId, content)
-        : await invoke<{
-            documentId: string;
-            content: string;
-            contentKey: string | null;
-          }>(store, "documents.storeContent", { id: documentId, content });
-    const createdId = await coreTx<string | IdentityTakenError>(
-      store,
-      { userId },
-      async (tx) => {
-        const withheld = identityKey
-          ? Object.fromEntries(
-              Object.entries(properties ?? {}).filter(([key]) => key !== identityKey),
-            )
-          : properties;
-
-        const document = await tx<{ id: string }>("documents.create", {
-          slug: slugBase,
-          stored,
-          properties: withheld,
-          parentId,
-          type,
-          readonly,
-          createdAt,
-          updatedAt,
-        });
-
-        if (!identityKey) return document.id;
-
-        const value = serializePropertyValue(
-          propertyInitValue(properties?.[identityKey]),
-        );
-        if (
-          !(await tx<boolean>("properties.insertUnique", {
-            documentId: document.id,
-            key: identityKey,
-            value,
-          }))
-        ) {
-          throw new IdentityTakenError(identityKey, value);
-        }
-        return document.id;
-      },
-    ).catch(async (error) => {
-      if (stored.contentKey) {
-        await invoke(store, "documents.deleteSpilledContent", {
-          contentKey: stored.contentKey,
-        });
+    const input = {
+      slug: slugBase,
+      content,
+      properties,
+      parentId,
+      type,
+      readonly,
+      createdAt,
+      updatedAt,
+    };
+    let createdId: string;
+    if (identityKey) {
+      const outcome = await invoke(
+        store,
+        "documents.createUnique",
+        { ...input, uniqueKey: identityKey },
+        { userId },
+      );
+      if (!outcome.ok) {
+        return preconditionFailed(outcome.holder, documentEtag(outcome.holder.changeSeq));
       }
-      if (
-        error instanceof InvalidDocumentParentError ||
-        error instanceof InvalidDocumentPropertyPatchError ||
-        error instanceof ReservedDocumentPropertyKeyError
-      ) {
-        throw badRequestResponse(error.message);
-      }
-      if (error instanceof IdentityTakenError) return error;
-      const message = error instanceof Error ? error.message : String(error);
-      if (
-        message.includes("Parent document not found") ||
-        message.includes("cannot contain documents")
-      ) {
-        throw badRequestResponse(message.replace(/^invalid:\s*/, ""));
-      }
-      if (message.includes("reserved") || message.includes("Cannot write")) {
-        throw badRequestResponse(message.replace(/^invalid:\s*/, ""));
-      }
-      throw error;
-    });
-
-    if (createdId instanceof IdentityTakenError) {
-      const holder = await findDocumentByProperty(store, createdId.key, createdId.value);
-      if (!holder) throw new Error("Identity is taken but no document holds it");
-      return preconditionFailed(holder, documentEtag(holder.changeSeq));
+      createdId = outcome.document.id;
+    } else {
+      createdId = (await invoke(store, "documents.create", input, { userId })).id;
     }
 
-    const created = await getDocument(store, createdId);
+    const created = await invoke(store, "documents.get", { id: createdId });
     if (!created) throw new Error("Created document is missing");
-    const createdContent = await getDocumentContent(store, createdId);
+    const createdContent = await invoke(store, "documents.content", { id: createdId });
 
     return jsonResponse(
       {
@@ -457,27 +390,6 @@ export const POST: ApiRouteHandler = (context) =>
       },
     );
   }, "Failed to create document");
-
-class IdentityTakenError extends Error {
-  constructor(
-    readonly key: string,
-    readonly value: string,
-  ) {
-    super(`Property ${key} is already claimed`);
-  }
-}
-
-function propertyInitValue(init: PropertyInit | undefined): unknown {
-  if (
-    typeof init === "object" &&
-    init !== null &&
-    !Array.isArray(init) &&
-    "value" in init
-  ) {
-    return init.value;
-  }
-  return init;
-}
 
 function requireIdentityKey(
   key: unknown,

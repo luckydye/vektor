@@ -12,7 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { getOAuthIntegrationCredentialForUser } from "#core/oauthIntegrations.ts";
+import { invoke } from "#core/client.ts";
 import {
   buildIntegrationApiUrl,
   InvalidIntegrationUrlError,
@@ -21,7 +21,6 @@ import {
   getOAuthProviderConfiguration,
   resolveIntegrationAccessToken,
 } from "#integrations/oauthProviders.ts";
-import type { Platform } from "#platform/platform.ts";
 
 type IntegrationProxyRequest = {
   method?: string;
@@ -128,11 +127,10 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const store = { platform: context.var.platform, spaceId };
-      const credential = await getOAuthIntegrationCredentialForUser(
-        store,
+      const credential = await invoke(store, "oauth.credential", {
         userId,
-        providerParam,
-      );
+        provider: providerParam,
+      });
       if (!credential) {
         throw badRequestResponse(`${providerParam} is not connected for this user`);
       }

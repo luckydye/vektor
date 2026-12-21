@@ -1,6 +1,5 @@
-import { invoke } from "#core/client.ts";
-
 import { reserveAITokens } from "#core/aiUsage.ts";
+import { invoke } from "#core/client.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -50,7 +49,7 @@ async function runProfileUpdate(
 ): Promise<void> {
   const store = { platform, spaceId: options.spaceId };
   const provider = await resolveUserAIProvider(platform, options.spaceId, options.userId);
-  const currentProfile = await invoke<string | null>(store, "preferences.profile", {
+  const currentProfile = await invoke(store, "preferences.profile", {
     userId: options.userId,
   });
 

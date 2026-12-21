@@ -5,6 +5,7 @@ import {
   type OpenCanvasOptions,
   openCanvas,
 } from "@vektorapp/canvas/server";
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
 import {
@@ -13,7 +14,6 @@ import {
   findSpaceSync,
   spaceSync,
 } from "./spaceSync.ts";
-import { syncStorage } from "./storage.ts";
 
 export {
   CanvasCatchUpError,
@@ -46,9 +46,9 @@ function spaceCanvasStorage(s: SpaceStore): CanvasStorage {
     put: (key, data) => s.platform.blobStore.put(s.spaceId, key, Buffer.from(data)),
     putStream: (key, stream) => s.platform.blobStore.putStream(s.spaceId, key, stream),
     list: (options) => s.platform.blobStore.list(s.spaceId, options),
-    baseKey: (documentId) => canvasBaseKey(s, documentId),
+    baseKey: (documentId) => invoke(s, "canvas.baseKey", { documentId }),
     commitBaseKey: (documentId, from, to) =>
-      syncStorage.commitCanvasBaseKey(s, documentId, from, to),
+      invoke(s, "canvas.commitBaseKey", { documentId, from, to }),
     warn: (message, details) =>
       appLogger.warn(message, { spaceId: s.spaceId, ...details }),
   };
@@ -105,15 +105,17 @@ export function canvasWorkingSetIsOpen(spaceId: string, documentId: string): boo
   return findSpaceSync(spaceId)?.canvasWorkingSets.has(documentId) ?? false;
 }
 
-export async function canvasBaseKey(s: SpaceStore, documentId: string): Promise<string> {
-  return syncStorage.canvasBaseKey(s, documentId);
-}
-
-export async function collectCanvasGarbage(
-  s: SpaceStore,
-  documentId: string,
-): Promise<number> {
-  return syncStorage.collectCanvasGarbage(s, documentId);
+/** Parses canvas JSON as written by an editor or API caller, whose shapes are still unchecked. */
+export function parseCanvasSnapshot(content: string): {
+  shapes?: unknown;
+  strokes?: unknown;
+} {
+  if (!content.trim()) return {};
+  const parsed = JSON.parse(content) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Canvas content must be an object with shapes and strokes");
+  }
+  return parsed;
 }
 
 /**
@@ -127,5 +129,5 @@ export async function readLiveCanvasSnapshot(
   if (canvasWorkingSetIsOpen(s.spaceId, documentId)) {
     return (await canvasWorkingSet(s, documentId)).snapshot();
   }
-  return syncStorage.readCanvasSnapshot(s, documentId);
+  return invoke(s, "canvas.readSnapshot", { documentId });
 }

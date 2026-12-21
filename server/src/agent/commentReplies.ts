@@ -11,27 +11,22 @@ import {
   canvasCommentReference,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
+import { invoke } from "#core/client.ts";
+import { isSafeUploadPath } from "#core/native/addon.ts";
+import type { ChatSessionSource, Comment } from "#core/types.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
-import { readLiveCanvasSnapshot } from "#realtime/canvasStore.ts";
-import { createChatSession } from "#core/chatSessions.ts";
-import {
-  type Comment,
-  createComment,
-  getComment,
-  listComments,
-} from "#core/comments.ts";
-import { isSafeUploadPath } from "#core/native/addon.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { readLiveCanvasSnapshot } from "#realtime/canvasStore.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 
 export interface CanvasCommentReply {
   reference: string;
   anchor: CanvasCommentAnchor;
-  source: Parameters<typeof createChatSession>[1]["source"];
+  source: ChatSessionSource;
   jobToken: string;
 }
 
@@ -47,11 +42,10 @@ async function threadInfo(
   documentId: string,
   selector: string,
 ): Promise<ThreadInfo> {
-  const comments = await listComments(
-    { platform, spaceId },
-    ResourceType.DOCUMENT,
-    documentId,
-  );
+  const comments = await invoke({ platform, spaceId }, "comments.list", {
+    resourceType: ResourceType.DOCUMENT,
+    resourceId: documentId,
+  });
   let assistant = false;
   let imageKey: string | null = null;
   let anchor: CanvasCommentAnchor | null = null;
@@ -244,13 +238,16 @@ export async function replyToCanvasComment(options: {
   documentId: string;
   reference: string;
   anchor: CanvasCommentAnchor;
-  source: Parameters<typeof createChatSession>[1]["source"];
+  source: ChatSessionSource;
   comment: Comment;
   userId: string;
   jobToken: string;
 }): Promise<void> {
   const store = { platform: options.platform, spaceId: options.spaceId };
-  const comments = await listComments(store, ResourceType.DOCUMENT, options.documentId);
+  const comments = await invoke(store, "comments.list", {
+    resourceType: ResourceType.DOCUMENT,
+    resourceId: options.documentId,
+  });
   const index = comments.findIndex((comment) => comment.id === options.comment.id);
   const earlier = index >= 0 ? comments.slice(0, index) : comments;
   const thread = earlier.filter((comment) => {
@@ -268,9 +265,10 @@ export async function replyToCanvasComment(options: {
     historyText.length > 20_000
       ? historyText.slice(historyText.length - 20_000)
       : historyText;
-  const before = await getComment(store, options.comment.id, {
-    type: ResourceType.DOCUMENT,
-    id: options.documentId,
+  const before = await invoke(store, "comments.get", {
+    id: options.comment.id,
+    resourceType: ResourceType.DOCUMENT,
+    resourceId: options.documentId,
   });
   if (!before || before.archived) return;
   const anchor = await enrichSelection(store, options.documentId, options.anchor);
@@ -293,20 +291,26 @@ export async function replyToCanvasComment(options: {
     ids: anchor.ids.map((id) => aliasOf.get(id) ?? id),
     ...(promptElements.length > 0 ? { elements: promptElements } : {}),
   };
-  const session = await createChatSession(store, {
-    title: CANVAS_COMMENT_SESSION_TITLE,
-    createdBy: options.userId,
-    source: options.source,
-    visibility: "private",
-    access: "editor",
-    rolePrompt: null,
-    avatar: null,
-    node: null,
-    nodeAgent: null,
-    managedBy: null,
-    parentSessionId: null,
-    threadRootSeq: null,
-  });
+  const session = await invoke(
+    store,
+    "chat.create",
+    {
+      session: {
+        title: CANVAS_COMMENT_SESSION_TITLE,
+        source: options.source,
+        visibility: "private",
+        access: "editor",
+        rolePrompt: null,
+        avatar: null,
+        node: null,
+        nodeAgent: null,
+        managedBy: null,
+        parentSessionId: null,
+        threadRootSeq: null,
+      },
+    },
+    { userId: options.userId },
+  );
   const sessionKey = replySessionKey(
     options.spaceId,
     options.documentId,
@@ -335,9 +339,10 @@ export async function replyToCanvasComment(options: {
   activeReplySessions.delete(sessionKey);
   if (round.stopped) return;
   if (round.error) throw new Error(round.error);
-  const current = await getComment(store, options.comment.id, {
-    type: ResourceType.DOCUMENT,
-    id: options.documentId,
+  const current = await invoke(store, "comments.get", {
+    id: options.comment.id,
+    resourceType: ResourceType.DOCUMENT,
+    resourceId: options.documentId,
   });
   if (!current || current.archived) return;
   let lastToolIndex = -1;
@@ -359,15 +364,18 @@ export async function replyToCanvasComment(options: {
       .flatMap((event) => (event.type === "text" ? [event.text] : []))
       .join("")
       .trim();
-  const comment = await createComment(
+  const comment = await invoke(
     store,
-    ResourceType.DOCUMENT,
-    options.documentId,
-    text || "Done.",
-    CANVAS_COMMENT_ASSISTANT,
-    null,
-    "comment",
-    options.reference,
+    "comments.create",
+    {
+      resourceType: ResourceType.DOCUMENT,
+      resourceId: options.documentId,
+      content: text || "Done.",
+      parentId: null,
+      type: "comment",
+      reference: options.reference,
+    },
+    { userId: CANVAS_COMMENT_ASSISTANT },
   );
   sendSyncEvent(options.spaceId, {
     topic: realtimeTopics.documentComments(options.documentId),

@@ -4,7 +4,7 @@ use serde::Serialize;
 use crate::blob::delete_prefix;
 use crate::db::{Row, SpaceStore};
 use crate::params;
-use crate::series::limits::{input_error, input_error_status, series_limits, SERIES_CLAIM_TTL_MS};
+use crate::series::limits::{input_error, input_error_status, SERIES_CLAIM_TTL_MS};
 use crate::Result;
 
 pub const SERIES_KINDS: [&str; 3] = ["gps", "log", "metric"];
@@ -115,7 +115,7 @@ pub(crate) async fn get_series(store: &SpaceStore, name: &str) -> Result<Option<
         .await
 }
 
-pub async fn require_series(store: &SpaceStore, name: &str) -> Result<SeriesRow> {
+pub(crate) async fn require_series(store: &SpaceStore, name: &str) -> Result<SeriesRow> {
     match get_series(store, name).await? {
         Some(row) => Ok(row),
         None => Err(input_error_status(format!("Series \"{}\" is not declared", name), 404)),
@@ -149,7 +149,7 @@ pub(crate) async fn declare_series(store: &SpaceStore, declaration: &SeriesDecla
     if !SERIES_KINDS.contains(&declaration.kind.as_str()) {
         return Err(input_error(format!("kind must be one of {}", SERIES_KINDS.join(", "))));
     }
-    let limits = series_limits()?;
+    let limits = &store.deps().series;
     let window_seconds = declaration.window_seconds.unwrap_or(limits.window_seconds);
     assert_positive_int(window_seconds, "windowSeconds")?;
     assert_patch(declaration.retention_days.map(Some), declaration.compact_after_segments)?;
@@ -226,7 +226,7 @@ pub(crate) async fn patch_series(store: &SpaceStore, name: &str, patch: &SeriesP
         .await
 }
 
-pub async fn delete_series_objects(store: &SpaceStore, ids: &[String]) -> Result<()> {
+pub(crate) async fn delete_series_objects(store: &SpaceStore, ids: &[String]) -> Result<()> {
     for id in ids {
         delete_prefix(store.blobs.as_ref(), &store.space_id, &series_prefix(id)).await?;
     }
@@ -247,7 +247,7 @@ pub(crate) async fn delete_series(store: &SpaceStore, name: &str) -> Result<bool
     }
 }
 
-pub async fn series_ids_for_document(store: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
+pub(crate) async fn series_ids_for_document(store: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
     store
         .db
         .query_all("SELECT id FROM series WHERE document_id = ?", params![document_id], |r| {
@@ -256,7 +256,7 @@ pub async fn series_ids_for_document(store: &SpaceStore, document_id: &str) -> R
         .await
 }
 
-pub async fn record_append(
+pub(crate) async fn record_append(
     store: &SpaceStore,
     series_id: &str,
     windows: &[i64],
@@ -287,7 +287,7 @@ pub async fn record_append(
     Ok(())
 }
 
-pub async fn claim_compaction(store: &SpaceStore, series_id: &str) -> Result<Option<i64>> {
+pub(crate) async fn claim_compaction(store: &SpaceStore, series_id: &str) -> Result<Option<i64>> {
     let now = store.now_ms();
     let claimed = store
         .db
@@ -300,7 +300,7 @@ pub async fn claim_compaction(store: &SpaceStore, series_id: &str) -> Result<Opt
     Ok(claimed.map(|_| now))
 }
 
-pub async fn release_compaction(store: &SpaceStore, series_id: &str, claimed_at: i64) -> Result<()> {
+pub(crate) async fn release_compaction(store: &SpaceStore, series_id: &str, claimed_at: i64) -> Result<()> {
     store
         .db
         .execute(
@@ -319,7 +319,7 @@ pub struct DirtyWindow {
     pub collect_at: Option<i64>,
 }
 
-pub async fn list_dirty_windows(store: &SpaceStore) -> Result<Vec<DirtyWindow>> {
+pub(crate) async fn list_dirty_windows(store: &SpaceStore) -> Result<Vec<DirtyWindow>> {
     store
         .db
         .query_all(
@@ -340,7 +340,7 @@ pub async fn list_dirty_windows(store: &SpaceStore) -> Result<Vec<DirtyWindow>> 
         .await
 }
 
-pub async fn dirty_segment_count(store: &SpaceStore, series_id: &str, window: i64) -> Result<i64> {
+pub(crate) async fn dirty_segment_count(store: &SpaceStore, series_id: &str, window: i64) -> Result<i64> {
     let segments = store
         .db
         .query_scalar_i64(
@@ -351,7 +351,7 @@ pub async fn dirty_segment_count(store: &SpaceStore, series_id: &str, window: i6
     Ok(segments.unwrap_or(0))
 }
 
-pub async fn settle_dirty_window(
+pub(crate) async fn settle_dirty_window(
     store: &SpaceStore,
     series_id: &str,
     window: i64,
@@ -388,7 +388,7 @@ pub async fn settle_dirty_window(
     Ok(())
 }
 
-pub async fn forget_dirty_windows(store: &SpaceStore, series_id: &str, before_window: i64) -> Result<()> {
+pub(crate) async fn forget_dirty_windows(store: &SpaceStore, series_id: &str, before_window: i64) -> Result<()> {
     store
         .db
         .execute(
@@ -399,7 +399,7 @@ pub async fn forget_dirty_windows(store: &SpaceStore, series_id: &str, before_wi
     Ok(())
 }
 
-pub async fn advance_oldest_window(store: &SpaceStore, series_id: &str, window: i64) -> Result<()> {
+pub(crate) async fn advance_oldest_window(store: &SpaceStore, series_id: &str, window: i64) -> Result<()> {
     store
         .db
         .execute(

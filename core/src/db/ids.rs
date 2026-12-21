@@ -16,6 +16,7 @@ pub enum IdType {
     Runner,
     Secret,
     ShareLink,
+    Space,
     WorkflowSchedule,
 }
 
@@ -36,6 +37,7 @@ impl IdType {
             IdType::Runner => "runner",
             IdType::Secret => "secret",
             IdType::ShareLink => "share",
+            IdType::Space => "space",
             IdType::WorkflowSchedule => "sched",
         }
     }

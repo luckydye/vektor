@@ -1491,7 +1491,7 @@ pub fn is_canvas_base_key_opt(key: Option<&str>) -> bool {
     key.map(is_canvas_base_key).unwrap_or(false)
 }
 
-pub async fn read_blob_range(s: &SpaceStore, key: &str, start: u64, end: u64) -> Result<Vec<u8>> {
+pub(crate) async fn read_blob_range(s: &SpaceStore, key: &str, start: u64, end: u64) -> Result<Vec<u8>> {
     if end <= start {
         return Ok(Vec::new());
     }
@@ -1513,7 +1513,7 @@ pub async fn read_blob_range(s: &SpaceStore, key: &str, start: u64, end: u64) ->
     Ok(bytes)
 }
 
-pub async fn read_spans(
+pub(crate) async fn read_spans(
     s: &SpaceStore,
     key: &str,
     spans: &[Span],
@@ -1606,7 +1606,7 @@ impl RecordReader {
     }
 }
 
-pub async fn blob_records(s: &SpaceStore, key: &str, start: u64, end: u64) -> Result<RecordReader> {
+pub(crate) async fn blob_records(s: &SpaceStore, key: &str, start: u64, end: u64) -> Result<RecordReader> {
     if end <= start {
         return Ok(RecordReader::empty());
     }
@@ -1635,7 +1635,7 @@ pub struct CanvasBase {
     pub ids: LookupTable,
 }
 
-pub async fn read_canvas_base(s: &SpaceStore, key: &str) -> Result<CanvasBase> {
+pub(crate) async fn read_canvas_base(s: &SpaceStore, key: &str) -> Result<CanvasBase> {
     let info = match s.blobs.stat(&s.space_id, key).await? {
         Some(info) => info,
         None => return Err(Error::Other(format!("Canvas base {key} is missing from storage"))),
@@ -1725,7 +1725,7 @@ fn is_aborted(error: &Error) -> bool {
     matches!(error, Error::Other(message) if message == ABORTED)
 }
 
-pub async fn put_blob_stream<F, Fut>(
+pub(crate) async fn put_blob_stream<F, Fut>(
     s: &SpaceStore,
     key: &str,
     lengths: Option<Vec<u64>>,
@@ -1777,7 +1777,7 @@ fn encoded_length(payload_length: u64) -> u64 {
     1 + varint_encoded_length(payload_length) + payload_length
 }
 
-pub async fn write_canvas_base_with<F, Fut>(
+pub(crate) async fn write_canvas_base_with<F, Fut>(
     s: &SpaceStore,
     key: &str,
     plan: &CanvasBasePlan,
@@ -1855,7 +1855,7 @@ where
     Ok(CanvasBase { key: key.to_owned(), size, header, tree, ids })
 }
 
-pub async fn write_canvas_base(
+pub(crate) async fn write_canvas_base(
     s: &SpaceStore,
     key: &str,
     plan: &CanvasBasePlan,
@@ -1898,7 +1898,7 @@ fn snapshot_items(value: Option<&Value>) -> Vec<&Map<String, Value>> {
     }
 }
 
-pub async fn write_base_from_snapshot(
+pub(crate) async fn write_base_from_snapshot(
     s: &SpaceStore,
     document_id: &str,
     snapshot: &Value,

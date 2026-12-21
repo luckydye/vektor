@@ -8,8 +8,8 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { matchesWeak } from "#api/conditional.ts";
 import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { corePlatform } from "#core/client.ts";
-import { deleteUpload, getFileIndexEntry } from "#core/files.ts";
+import { corePlatform, invoke } from "#core/client.ts";
+import { getFileIndexEntry } from "#core/files.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import {
   isMediaExtension,
@@ -249,7 +249,7 @@ export const DELETE: ApiRouteHandler = (context) =>
         documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
       );
 
-      await deleteUpload({ platform: context.var.platform, spaceId }, path);
+      await invoke({ platform: context.var.platform, spaceId }, "files.delete", { path });
 
       return new Response(null, { status: 204 });
     },

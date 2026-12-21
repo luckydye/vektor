@@ -1,8 +1,8 @@
 use serde_json::Value;
 
-use vektor_core::jobs::agent_schedules::{self, CreateAgentSchedule, CreateEventTrigger};
+use vektor_core::jobs::agent_schedules::{CreateAgentSchedule, CreateEventTrigger};
 use vektor_core::jobs::workflow_schedules::{
-    self, CreateWorkflowSchedule, UpdateWorkflowSchedule,
+    CreateWorkflowSchedule, UpdateWorkflowSchedule,
 };
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
@@ -37,16 +37,8 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "schedules.update" => {
             let update = UpdateWorkflowSchedule {
                 cron_expression: args.opt_string("cronExpression"),
-                timezone: if args.bool("timezoneSet") {
-                    Some(args.opt_string("timezone"))
-                } else {
-                    None
-                },
-                inputs: if args.bool("inputsSet") {
-                    Some(map_inputs(args))
-                } else {
-                    None
-                },
+                timezone: args.raw("timezone").map(|_| args.opt_string("timezone")),
+                inputs: args.raw("inputs").map(|_| map_inputs(args)),
                 enabled: args.opt_bool("enabled"),
             };
             match schedules().update(args.str("id")?, update).await? {
@@ -56,15 +48,13 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         }
         "schedules.delete" => to_value(schedules().delete(args.str("id")?).await?)?,
         "schedules.nextAt" => {
-            to_value(workflow_schedules::next_workflow_schedule_at(space.store()).await?)?
+            to_value(space.schedules().next_at().await?)?
         }
         "schedules.claimDue" => {
-            to_value(workflow_schedules::claim_due_workflow_schedules(space.store()).await?)?
+            to_value(space.schedules().claim_due().await?)?
         }
         "schedules.createAgent" => to_value(
-            agent_schedules::create_agent_schedule(
-                space.store(),
-                CreateAgentSchedule {
+            space.schedules().create_agent(CreateAgentSchedule {
                     prompt: args.string("prompt")?,
                     session_id: args.opt_string("sessionId"),
                     run_at: args.opt_i64("runAt"),
@@ -75,15 +65,13 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             .await?,
         )?,
         "schedules.listAgent" => to_value(
-            agent_schedules::list_agent_triggers(space.store(), args.str("createdBy")?).await?,
+            space.schedules().agent_triggers(args.str("createdBy")?).await?,
         )?,
         "schedules.listEventTriggers" => {
-            to_value(agent_schedules::list_event_triggers(space.store()).await?)?
+            to_value(space.schedules().event_triggers().await?)?
         }
         "schedules.createEventTrigger" => to_value(
-            agent_schedules::create_event_trigger(
-                space.store(),
-                CreateEventTrigger {
+            space.schedules().create_event_trigger(CreateEventTrigger {
                     session_id: args.string("sessionId")?,
                     topic: args.string("topic")?,
                     prompt: args.string("prompt")?,
@@ -94,7 +82,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             .await?,
         )?,
         "schedules.deleteAgent" => serde_json::json!(
-            agent_schedules::delete_agent_trigger(space.store(), args.str("id")?).await?
+            space.schedules().delete_agent_trigger(args.str("id")?).await?
         ),
         _ => return Ok(None),
     };

@@ -16,86 +16,13 @@ import {
 } from "#acl/permissions.ts";
 import { isNoAuthMode, LOCAL_USER_ID } from "#config";
 import { type CoreActor, invoke } from "#core/client.ts";
+import type { AclEntry, AclGrantee, AclRow, DocumentAccessGrant } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
-export interface AclEntry {
-  resourceType: string;
-  resourceId: string;
-  userId?: string;
-  groupId?: string;
-  permission: string;
-  createdAt: Date;
-  updatedAt: Date;
-  kind?: string | null;
-}
-
-type AclRow = {
-  resourceType: string;
-  resourceId: string;
-  userId: string | null;
-  groupId: string | null;
-  permission: string;
-  createdAt: Date;
-  updatedAt: Date;
-  createdBy?: string | null;
-  kind?: string | null;
-};
-
-type CoreAclRow = {
-  resourceType: string;
-  resourceId: string;
-  userId: string | null;
-  groupId: string | null;
-  permission: string;
-  createdAt: number;
-  updatedAt: number;
-  kind?: string | null;
-  createdBy?: string | null;
-};
-
-export type CoreAclEntry = {
-  resourceType: string;
-  resourceId: string;
-  userId?: string;
-  groupId?: string;
-  permission: string;
-  createdAt: number;
-  updatedAt: number;
-  kind?: string | null;
-};
-
 function actorOf(userId?: string): CoreActor | undefined {
   return userId ? { userId } : undefined;
-}
-
-function fromCoreRow(row: CoreAclRow): AclRow {
-  return {
-    ...row,
-    createdAt: new Date(row.createdAt * 1000),
-    updatedAt: new Date(row.updatedAt * 1000),
-    kind: row.kind ?? null,
-  };
-}
-
-export function aclEntryFromCore(row: CoreAclEntry): AclEntry {
-  return {
-    resourceType: row.resourceType,
-    resourceId: row.resourceId,
-    userId: row.userId || undefined,
-    groupId: row.groupId || undefined,
-    permission: row.permission,
-    createdAt: new Date(row.createdAt * 1000),
-    updatedAt: new Date(row.updatedAt * 1000),
-    kind: row.kind ?? null,
-  };
-}
-
-interface AclGrantee {
-  userId?: string;
-  groupId?: string;
-  targetName?: string;
 }
 
 export async function revokeAllUserGrants(
@@ -104,7 +31,7 @@ export async function revokeAllUserGrants(
   actorUserId?: string,
   targetName?: string,
 ): Promise<AclEntry[]> {
-  const removed = await invoke<CoreAclEntry[]>(
+  const removed = await invoke(
     store,
     "acl.revokeAllUserGrants",
     { userId, targetName },
@@ -112,7 +39,7 @@ export async function revokeAllUserGrants(
   );
 
   forgetPermissions();
-  return removed.map(aclEntryFromCore);
+  return removed;
 }
 
 async function tokenIssuer(
@@ -122,7 +49,7 @@ async function tokenIssuer(
 ): Promise<ResolvedIdentity | null> {
   if (!principalId.startsWith("token_")) return null;
 
-  const createdBy = await invoke<string | null>(spaceId, "acl.tokenIssuerId", {
+  const createdBy = await invoke(spaceId, "acl.tokenIssuerId", {
     principalId,
   });
 
@@ -257,16 +184,14 @@ async function readPermission(
   userId: string,
   effectiveGroups: string[],
 ): Promise<AclEntry | null> {
-  const rows = await invoke<CoreAclRow[]>(spaceId, "acl.listLiveGrantsOn", {
+  const rows = await invoke(spaceId, "acl.listLiveGrantsOn", {
     resourceType,
     resourceId,
     userId,
     groups: effectiveGroups,
   });
 
-  return bestAclEntry(
-    await capRowsToIssuer(platform, spaceId, resourceType, rows.map(fromCoreRow)),
-  );
+  return bestAclEntry(await capRowsToIssuer(platform, spaceId, resourceType, rows));
 }
 
 function bestAclEntry(rows: Array<AclRow | AclEntry>): AclEntry | null {
@@ -279,8 +204,8 @@ function bestAclEntry(rows: Array<AclRow | AclEntry>): AclEntry | null {
     userId: result.userId || undefined,
     groupId: result.groupId || undefined,
     permission: result.permission,
-    createdAt: new Date(result.createdAt),
-    updatedAt: new Date(result.updatedAt),
+    createdAt: result.createdAt,
+    updatedAt: result.updatedAt,
   };
 }
 
@@ -297,16 +222,14 @@ async function getBestPermissionForResourceIds(
   const effectiveGroups =
     userGroups && userGroups.length > 0 ? userGroups : [PUBLIC_GROUP];
 
-  const rows = await invoke<CoreAclRow[]>(spaceId, "acl.listLiveGrants", {
+  const rows = await invoke(spaceId, "acl.listLiveGrants", {
     resourceType,
     resourceIds,
     userId,
     groups: effectiveGroups,
   });
 
-  return bestAclEntry(
-    await capRowsToIssuer(platform, spaceId, resourceType, rows.map(fromCoreRow)),
-  );
+  return bestAclEntry(await capRowsToIssuer(platform, spaceId, resourceType, rows));
 }
 
 async function getDocumentAncestorIds(
@@ -314,7 +237,7 @@ async function getDocumentAncestorIds(
   spaceId: string,
   documentId: string,
 ): Promise<string[]> {
-  return await invoke<string[]>(spaceId, "acl.documentAncestorIds", { documentId });
+  return invoke(spaceId, "acl.documentAncestorIds", { documentId });
 }
 
 async function getDocumentDescendantIds(
@@ -325,7 +248,7 @@ async function getDocumentDescendantIds(
   const descendants = new Set(rootIds);
   if (rootIds.length === 0) return descendants;
 
-  const rows = await invoke<string[]>(spaceId, "acl.documentDescendantIds", { rootIds });
+  const rows = await invoke(spaceId, "acl.documentDescendantIds", { rootIds });
 
   for (const id of rows) descendants.add(id);
   return descendants;
@@ -336,7 +259,7 @@ async function getCategoryIdsForDocumentIds(
   spaceId: string,
   documentIds: string[],
 ): Promise<string[]> {
-  return await invoke<string[]>(spaceId, "acl.categoryIdsForDocumentIds", {
+  return invoke(spaceId, "acl.categoryIdsForDocumentIds", {
     documentIds,
   });
 }
@@ -349,7 +272,7 @@ async function getDocumentIdsForCategoryRoots(
   const ids = new Set<string>();
   if (categoryIds.length === 0) return ids;
 
-  const documentIds = await invoke<string[]>(spaceId, "acl.documentIdsForCategoryRoots", {
+  const documentIds = await invoke(spaceId, "acl.documentIdsForCategoryRoots", {
     categoryIds,
   });
   for (const id of documentIds) ids.add(id);
@@ -361,21 +284,10 @@ export async function listPermissions(
   resourceType: ResourceType,
   resourceId: string,
 ): Promise<AclEntry[]> {
-  const results = await invoke<CoreAclEntry[]>(store, "access.list", {
+  return invoke(store, "access.list", {
     resourceType,
     resourceId,
   });
-
-  return results.map(aclEntryFromCore);
-}
-
-export interface DocumentAccessGrant {
-  resourceType: string;
-  resourceId: string;
-  inherited: boolean;
-  resourceLabel?: string;
-  permission: string;
-  createdAt: Date;
 }
 
 export interface DocumentAccessEntry {
@@ -391,15 +303,11 @@ export async function listDocumentAccess(
   spaceId: string,
   documentId: string,
 ): Promise<DocumentAccessEntry[]> {
-  const results = await invoke<CoreDocumentAccessEntry[]>(spaceId, "access.document", {
-    documentId,
-  });
+  const results = await invoke(spaceId, "access.document", { documentId });
 
   const entries: DocumentAccessEntry[] = [];
   for (const entry of results) {
-    const grants = entry.grants
-      .filter((grant) => isPermission(grant.permission))
-      .map(fromCoreGrant);
+    const grants = entry.grants.filter((grant) => isPermission(grant.permission));
     const via = strongestGrant(grants, (grant) => grant.permission);
     if (!via) continue;
     entries.push({
@@ -413,24 +321,8 @@ export async function listDocumentAccess(
   return entries;
 }
 
-type CoreDocumentAccessGrant = Omit<DocumentAccessGrant, "createdAt"> & {
-  createdAt: number;
-};
-
-type CoreDocumentAccessEntry = {
-  userId?: string;
-  groupId?: string;
-  grants: CoreDocumentAccessGrant[];
-};
-
-function fromCoreGrant(grant: CoreDocumentAccessGrant): DocumentAccessGrant {
-  return { ...grant, createdAt: new Date(grant.createdAt * 1000) };
-}
-
 export async function listAllRolePermissions(store: SpaceStore): Promise<AclEntry[]> {
-  const results = await invoke<CoreAclEntry[]>(store, "acl.listAllRolePermissions");
-
-  return results.map(aclEntryFromCore);
+  return invoke(store, "acl.listAllRolePermissions");
 }
 
 export async function listUserPermissions(
@@ -440,13 +332,11 @@ export async function listUserPermissions(
   userGroups?: string[],
   resourceType?: ResourceType,
 ): Promise<AclEntry[]> {
-  const results = await invoke<CoreAclEntry[]>(spaceId, "acl.listUserPermissions", {
+  return invoke(spaceId, "acl.listUserPermissions", {
     userId,
     groups: userGroups ?? [],
     resourceType,
   });
-
-  return results.map(aclEntryFromCore);
 }
 
 export async function hasAnyResourceScopedAccess(
@@ -455,11 +345,10 @@ export async function hasAnyResourceScopedAccess(
   userId: string,
   userGroups?: string[],
 ): Promise<boolean> {
-  const row = await invoke<{ resourceType: string; resourceId: string } | null>(
-    spaceId,
-    "acl.findResourceScopedGrant",
-    { userId, groups: userGroups ?? [] },
-  );
+  const row = await invoke(spaceId, "acl.findResourceScopedGrant", {
+    userId,
+    groups: userGroups ?? [],
+  });
 
   if (!row) return false;
 
@@ -647,13 +536,10 @@ export async function hasFeature(
     return false;
   }
 
-  const grants = await invoke<{
-    user: CoreAclRow | null;
-    group: CoreAclRow | null;
-  }>(spaceId, "acl.listLiveFeatureGrants", {
+  const grants = await invoke(spaceId, "acl.listLiveFeatureGrants", {
     feature,
     userId,
-    groups: identity.groups,
+    groups: identity.groups.length > 0 ? identity.groups : [PUBLIC_GROUP],
   });
 
   if (grants.user) {
@@ -684,14 +570,19 @@ export async function grantFeature(
   grantee: AclGrantee,
   actorUserId?: string,
 ): Promise<AclEntry> {
-  const entry = await invoke<CoreAclEntry>(
+  const entry = await invoke(
     spaceId,
-    "acl.grantFeature",
-    { feature, ...grantee },
+    "acl.grant",
+    {
+      resourceType: ResourceType.FEATURE,
+      resourceId: feature,
+      permission: Permission.VIEWER,
+      ...grantee,
+    },
     actorOf(actorUserId),
   );
   forgetPermissions();
-  return aclEntryFromCore(entry);
+  return entry;
 }
 
 export async function denyFeature(
@@ -701,14 +592,19 @@ export async function denyFeature(
   grantee: AclGrantee,
   actorUserId?: string,
 ): Promise<AclEntry> {
-  const entry = await invoke<CoreAclEntry>(
+  const entry = await invoke(
     spaceId,
-    "acl.denyFeature",
-    { feature, ...grantee },
+    "acl.grant",
+    {
+      resourceType: ResourceType.FEATURE,
+      resourceId: feature,
+      permission: "denied",
+      ...grantee,
+    },
     actorOf(actorUserId),
   );
   forgetPermissions();
-  return aclEntryFromCore(entry);
+  return entry;
 }
 
 export async function revokeFeature(
@@ -718,10 +614,10 @@ export async function revokeFeature(
   grantee: AclGrantee,
   actorUserId?: string,
 ): Promise<boolean> {
-  const revoked = await invoke<boolean>(
+  const revoked = await invoke(
     spaceId,
-    "acl.revokeFeature",
-    { feature, ...grantee },
+    "acl.revoke",
+    { resourceType: ResourceType.FEATURE, resourceId: feature, ...grantee },
     actorOf(actorUserId),
   );
   forgetPermissions();
@@ -729,9 +625,7 @@ export async function revokeFeature(
 }
 
 export async function listFeaturePermissions(store: SpaceStore): Promise<AclEntry[]> {
-  const results = await invoke<CoreAclEntry[]>(store, "acl.listFeaturePermissions");
-
-  return results.map(aclEntryFromCore);
+  return invoke(store, "acl.listFeaturePermissions");
 }
 
 function listGrantLevels(
@@ -898,10 +792,7 @@ async function resolveReadableResources(
     }
 
     if (treeBestLevel.size > 0) {
-      const parents = await invoke<Record<string, string | null>>(
-        spaceId,
-        "acl.documentParentMap",
-      );
+      const parents = await invoke(spaceId, "acl.documentParentMap");
       parentById = new Map(Object.entries(parents));
     }
 
@@ -1010,10 +901,7 @@ export async function getResourceScopedGrantees(
   platform: Platform,
   spaceId: string,
 ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
-  const grantees = await invoke<{ userIds: string[]; groupIds: string[] }>(
-    spaceId,
-    "acl.getResourceScopedGrantees",
-  );
+  const grantees = await invoke(spaceId, "acl.getResourceScopedGrantees");
 
   return {
     userIds: new Set(grantees.userIds),

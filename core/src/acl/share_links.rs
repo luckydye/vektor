@@ -5,7 +5,7 @@ use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::Serialize;
 
-use crate::acl::permissions::{AclKind, Permission, ResourceType};
+use crate::acl::permissions::AclKind;
 use crate::acl::credentials::{
     find_credential, insert_credential, revoke_credential, touch_credential, NewCredential,
 };
@@ -20,8 +20,9 @@ const ARGON2_LANES: u32 = 1;
 #[derive(Debug, Clone)]
 pub struct CreateShareLinkOptions {
     pub name: String,
-    pub resource_type: ResourceType,
+    pub resource_type: String,
     pub resource_id: String,
+    pub permission: String,
     pub expires_at: i64,
     pub password: Option<String>,
 }
@@ -85,18 +86,11 @@ pub async fn hash_password(password: &str) -> Result<String> {
     .map_err(|e| Error::other(format!("argon2 task: {e}")))?
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreatedShareLink {
-    pub id: String,
-    pub path: String,
-}
-
+/// Creates a link credential and returns its id; the URL it lives under is the caller's.
 pub(crate) async fn create_share_link(
     s: &SpaceStore,
     options: &CreateShareLinkOptions,
-    space_slug: &str,
-) -> Result<CreatedShareLink> {
+) -> Result<String> {
     let id = create_id(IdType::ShareLink);
     let now = s.now_secs();
 
@@ -110,9 +104,9 @@ pub(crate) async fn create_share_link(
         NewCredential {
             kind: AclKind::Link,
             id: &id,
-            resource_type: options.resource_type,
+            resource_type: &options.resource_type,
             resource_id: &options.resource_id,
-            permission: Permission::Viewer.as_str(),
+            permission: &options.permission,
             name: &options.name,
             secret: secret.as_deref(),
             expires_at: Some(options.expires_at),
@@ -121,11 +115,10 @@ pub(crate) async fn create_share_link(
     )
     .await?;
 
-    let path = format!("/{space_slug}/s/{id}");
-    Ok(CreatedShareLink { id, path })
+    Ok(id)
 }
 
-pub async fn validate_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<AclRow>> {
+pub(crate) async fn validate_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<AclRow>> {
     let Some(row) = find_credential(s, AclKind::Link, link_id).await? else {
         return Ok(None);
     };
@@ -138,13 +131,13 @@ pub async fn validate_share_link(s: &SpaceStore, link_id: &str) -> Result<Option
     Ok(Some(row))
 }
 
-pub async fn mark_share_link_used(s: &SpaceStore, link_id: &str) -> Result<()> {
+pub(crate) async fn mark_share_link_used(s: &SpaceStore, link_id: &str) -> Result<()> {
     touch_credential(s, AclKind::Link, link_id).await
 }
 
 pub(crate) async fn list_share_links(
     s: &SpaceStore,
-    resource: Option<(&str, &[ResourceType])>,
+    resource: Option<(&str, &[String])>,
 ) -> Result<Vec<ShareLinkSummary>> {
     let rows = match resource {
         Some((resource_id, types)) => {
@@ -183,7 +176,7 @@ pub(crate) async fn list_share_links(
     Ok(rows.iter().map(to_summary).collect())
 }
 
-pub async fn get_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<ShareLinkSummary>> {
+pub(crate) async fn get_share_link(s: &SpaceStore, link_id: &str) -> Result<Option<ShareLinkSummary>> {
     Ok(find_credential(s, AclKind::Link, link_id).await?.as_ref().map(to_summary))
 }
 

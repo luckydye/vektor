@@ -2,9 +2,9 @@ import { resolveIdentity } from "#acl/identity.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { hasPermission } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
+import type { AccessTokenSummary, CredentialRow, TokenResource } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { Platform } from "#platform/platform.ts";
-import type { AccessToken } from "./rows.ts";
 
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
 
@@ -17,25 +17,6 @@ interface CreateAccessTokenOptions {
   createdBy: string;
 }
 
-interface TokenResource {
-  resourceType: string;
-  resourceId: string;
-  userId: string | null;
-  permission: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-interface AccessTokenSummary {
-  id: string;
-  name: string | null;
-  expiresAt: Date | null;
-  lastUsedAt: Date | null;
-  createdAt: Date;
-  createdBy: string | null;
-  revokedAt: Date | null;
-}
-
 export interface PersonalAccessToken extends AccessTokenSummary {
   spaceId: string;
   spaceName: string;
@@ -43,89 +24,15 @@ export interface PersonalAccessToken extends AccessTokenSummary {
 }
 
 export interface ValidateTokenResult {
-  token: AccessToken;
+  token: CredentialRow & { createdBy: string };
   tokenId: string;
-}
-
-type CoreAclRow = {
-  resourceType: string;
-  resourceId: string;
-  userId: string | null;
-  groupId: string | null;
-  permission: string;
-  createdAt: number;
-  updatedAt: number;
-  name: string | null;
-  secret: string | null;
-  kind: string | null;
-  expiresAt: number | null;
-  lastUsedAt: number | null;
-  createdBy: string | null;
-  revokedAt: number | null;
-};
-
-type CoreAccessTokenSummary = {
-  id: string;
-  name: string | null;
-  expiresAt: number | null;
-  lastUsedAt: number | null;
-  createdAt: number;
-  createdBy: string | null;
-  revokedAt: number | null;
-};
-
-type CoreTokenResource = {
-  resourceType: string;
-  resourceId: string;
-  userId: string | null;
-  permission: string;
-  createdAt: number;
-  updatedAt: number;
-};
-
-const fromSeconds = (value: number): Date => new Date(value * 1000);
-const fromOptionalSeconds = (value: number | null): Date | null =>
-  value === null ? null : fromSeconds(value);
-
-function toSummary(row: CoreAccessTokenSummary): AccessTokenSummary {
-  return {
-    ...row,
-    expiresAt: fromOptionalSeconds(row.expiresAt),
-    lastUsedAt: fromOptionalSeconds(row.lastUsedAt),
-    createdAt: fromSeconds(row.createdAt),
-    revokedAt: fromOptionalSeconds(row.revokedAt),
-  };
-}
-
-function toTokenResource(row: CoreTokenResource): TokenResource {
-  return {
-    ...row,
-    createdAt: fromSeconds(row.createdAt),
-    updatedAt: fromSeconds(row.updatedAt),
-  };
-}
-
-function toAccessToken(row: CoreAclRow): AccessToken {
-  if (row.secret === null || row.createdBy === null) {
-    throw new Error("Validated access token is missing its credential");
-  }
-  return {
-    ...row,
-    secret: row.secret,
-    createdBy: row.createdBy,
-    createdAt: fromSeconds(row.createdAt),
-    updatedAt: fromSeconds(row.updatedAt),
-    expiresAt: fromOptionalSeconds(row.expiresAt),
-    lastUsedAt: fromOptionalSeconds(row.lastUsedAt),
-    revokedAt: fromOptionalSeconds(row.revokedAt),
-  };
 }
 
 export async function createAccessToken(
   s: SpaceStore,
   options: CreateAccessTokenOptions,
 ): Promise<{ id: string; token: string }> {
-  return invoke<{ id: string; token: string }>(
+  return invoke(
     s,
     "access.createToken",
     {
@@ -144,35 +51,29 @@ export async function listTokenResources(
   tokenId: string,
   resourceType?: ResourceType,
 ): Promise<TokenResource[]> {
-  const rows = await invoke<CoreTokenResource[]>(s, "access.listTokenResources", {
+  return invoke(s, "access.listTokenResources", {
     tokenId,
     resourceType,
   });
-  return rows.map(toTokenResource);
 }
 
 export async function validateAccessToken(
   s: SpaceStore,
   token: string,
 ): Promise<ValidateTokenResult | null> {
-  const result = await invoke<{ token: CoreAclRow; tokenId: string } | null>(
-    s,
-    "access.validateToken",
-    { token },
-  );
+  const result = await invoke(s, "access.validateToken", { token });
   if (!result) return null;
-  if (!result.token.createdBy) {
-    throw new Error("Validated access token has no issuer");
-  }
+  const { createdBy } = result.token;
+  if (!createdBy) throw new Error("Validated access token has no issuer");
 
   const creatorStillBelongsToSpace = await hasPermission(
     s.platform,
     s.spaceId,
     ResourceType.SPACE,
     s.spaceId,
-    result.token.createdBy,
+    createdBy,
     Permission.VIEWER,
-    (await resolveIdentity(s.platform, result.token.createdBy)).groups,
+    (await resolveIdentity(s.platform, createdBy)).groups,
   );
   if (!creatorStillBelongsToSpace) {
     await revokeAccessToken(s, result.tokenId);
@@ -181,7 +82,7 @@ export async function validateAccessToken(
 
   await invoke(s, "access.touchToken", { tokenId: result.tokenId });
 
-  return { token: toAccessToken(result.token), tokenId: result.tokenId };
+  return { token: { ...result.token, createdBy }, tokenId: result.tokenId };
 }
 
 export async function revokeAccessToken(
@@ -189,7 +90,7 @@ export async function revokeAccessToken(
   tokenId: string,
   actorUserId?: string,
 ): Promise<boolean> {
-  return invoke<boolean>(
+  return invoke(
     s,
     "access.revokeToken",
     { tokenId },
@@ -198,35 +99,32 @@ export async function revokeAccessToken(
 }
 
 export async function listAccessTokens(s: SpaceStore): Promise<AccessTokenSummary[]> {
-  const rows = await invoke<CoreAccessTokenSummary[]>(s, "access.tokens");
-  return rows.map(toSummary);
+  return invoke(s, "access.tokens");
 }
 
 export async function getAccessToken(
   s: SpaceStore,
   tokenId: string,
 ): Promise<AccessTokenSummary | null> {
-  const row = await invoke<CoreAccessTokenSummary | null>(s, "access.getToken", {
+  return invoke(s, "access.getToken", {
     tokenId,
   });
-  return row ? toSummary(row) : null;
 }
 
 export async function hasCredentialGrant(
   s: SpaceStore,
   principalId: string,
 ): Promise<boolean> {
-  return invoke<boolean>(s, "access.hasCredentialGrant", { principalId });
+  return invoke(s, "access.hasCredentialGrant", { principalId });
 }
 
 async function listAccessTokensCreatedBy(
   s: SpaceStore,
   userId: string,
 ): Promise<AccessTokenSummary[]> {
-  const rows = await invoke<CoreAccessTokenSummary[]>(s, "access.tokensCreatedBy", {
+  return invoke(s, "access.tokensCreatedBy", {
     userId,
   });
-  return rows.map(toSummary);
 }
 
 export async function listPersonalAccessTokens(
@@ -264,7 +162,7 @@ export async function deleteAccessToken(
   tokenId: string,
   actorUserId?: string,
 ): Promise<boolean> {
-  return invoke<boolean>(
+  return invoke(
     s,
     "access.deleteToken",
     { tokenId },

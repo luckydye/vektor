@@ -142,7 +142,7 @@ fn reads(c: &mut Criterion) {
         b.to_async(&rt).iter(|| async { space.search().query(None, "", &options).await.unwrap() })
     });
     g.bench_function("property_keys", |b| {
-        b.to_async(&rt).iter(|| async { space.documents().properties(None).await.unwrap() })
+        b.to_async(&rt).iter(|| async { space.properties().list(None).await.unwrap() })
     });
     g.finish();
 }
@@ -159,7 +159,7 @@ fn writes(c: &mut Criterion) {
             n += 1;
             let mut patch = Map::new();
             patch.insert("k0".into(), Value::from(format!("patched {n}")));
-            async move { space.documents().patch_properties(MID_DOC, &patch, None).await.unwrap() }
+            async move { space.properties().patch(MID_DOC, &patch, None).await.unwrap() }
         })
     });
     g.bench_function("append_chat_message", |b| {

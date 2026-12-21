@@ -11,9 +11,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getDocumentsByIds } from "#core/documents.ts";
+import { invoke } from "#core/client.ts";
 import { propertyValueToText } from "#documents/properties.ts";
-import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 
 const MAX_SHARE_LINK_EXPIRY_DAYS = 365;
@@ -82,13 +81,12 @@ export const GET: ApiRouteHandler = (context) =>
     );
     if (documentId) return jsonResponse({ links });
 
-    const documents = await getDocumentsByIds(
-      store,
-      links.map((link) => link.resourceId),
-    );
+    const documents = await invoke(store, "documents.getByIds", {
+      ids: links.map((link) => link.resourceId),
+    });
     return jsonResponse({
       links: links.map((link) => {
-        const document = documents.get(link.resourceId);
+        const document = documents[link.resourceId];
         return {
           ...link,
           resource: document

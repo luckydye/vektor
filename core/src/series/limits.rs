@@ -35,32 +35,69 @@ pub struct SeriesLimits {
     pub max_column_values: usize,
 }
 
-fn positive_int_setting(name: &str, default: i64) -> Result<i64> {
-    let raw = match std::env::var(name) {
-        Ok(raw) => raw,
-        Err(_) => return Ok(default),
-    };
-    if raw.trim().is_empty() {
-        return Ok(default);
-    }
-    match raw.trim().parse::<i64>() {
-        Ok(value) if value > 0 && value <= crate::wire::MAX_SAFE_INTEGER => Ok(value),
-        _ => Err(Error::invalid(format!("{} must be a positive integer, got \"{}\"", name, raw))),
+impl Default for SeriesLimits {
+    fn default() -> Self {
+        Self {
+            window_seconds: 3600,
+            max_batch: 1000,
+            compact_after_segments: 20,
+            max_future_ms: 300_000,
+            cache_bytes: 64 * 1024 * 1024,
+            max_scan_points: 5_000_000,
+            max_buckets: 10_000,
+            max_groups: 1000,
+            max_column_values: 256,
+        }
     }
 }
 
-pub fn series_limits() -> Result<SeriesLimits> {
-    Ok(SeriesLimits {
-        window_seconds: positive_int_setting("VEKTOR_SERIES_WINDOW_SECONDS", 3600)?,
-        max_batch: positive_int_setting("VEKTOR_SERIES_MAX_BATCH", 1000)? as usize,
-        compact_after_segments: positive_int_setting("VEKTOR_SERIES_COMPACT_AFTER_SEGMENTS", 20)?,
-        max_future_ms: positive_int_setting("VEKTOR_SERIES_MAX_FUTURE_SECONDS", 300)? * 1000,
-        cache_bytes: positive_int_setting("VEKTOR_SERIES_CACHE_BYTES", 64 * 1024 * 1024)? as usize,
-        max_scan_points: positive_int_setting("VEKTOR_SERIES_MAX_SCAN_POINTS", 5_000_000)?,
-        max_buckets: positive_int_setting("VEKTOR_SERIES_MAX_BUCKETS", 10_000)?,
-        max_groups: positive_int_setting("VEKTOR_SERIES_MAX_GROUPS", 1000)? as usize,
-        max_column_values: positive_int_setting("VEKTOR_SERIES_MAX_COLUMN_VALUES", 256)? as usize,
-    })
+impl SeriesLimits {
+    pub const SETTINGS: [&'static str; 9] = [
+        "VEKTOR_SERIES_WINDOW_SECONDS",
+        "VEKTOR_SERIES_MAX_BATCH",
+        "VEKTOR_SERIES_COMPACT_AFTER_SEGMENTS",
+        "VEKTOR_SERIES_MAX_FUTURE_SECONDS",
+        "VEKTOR_SERIES_CACHE_BYTES",
+        "VEKTOR_SERIES_MAX_SCAN_POINTS",
+        "VEKTOR_SERIES_MAX_BUCKETS",
+        "VEKTOR_SERIES_MAX_GROUPS",
+        "VEKTOR_SERIES_MAX_COLUMN_VALUES",
+    ];
+
+    /// The defaults with every named setting applied; blank settings count as unset.
+    pub fn from_settings<'a>(
+        settings: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<Self> {
+        let mut limits = Self::default();
+        for (name, raw) in settings {
+            if raw.trim().is_empty() {
+                continue;
+            }
+            let value = raw
+                .trim()
+                .parse::<i64>()
+                .ok()
+                .filter(|value| (1..=crate::wire::MAX_SAFE_INTEGER).contains(value))
+                .ok_or_else(|| {
+                    Error::invalid(format!("{name} must be a positive integer, got \"{raw}\""))
+                })?;
+            match name {
+                "VEKTOR_SERIES_WINDOW_SECONDS" => limits.window_seconds = value,
+                "VEKTOR_SERIES_MAX_BATCH" => limits.max_batch = value as usize,
+                "VEKTOR_SERIES_COMPACT_AFTER_SEGMENTS" => limits.compact_after_segments = value,
+                "VEKTOR_SERIES_MAX_FUTURE_SECONDS" => {
+                    limits.max_future_ms = value.saturating_mul(1000)
+                }
+                "VEKTOR_SERIES_CACHE_BYTES" => limits.cache_bytes = value as usize,
+                "VEKTOR_SERIES_MAX_SCAN_POINTS" => limits.max_scan_points = value,
+                "VEKTOR_SERIES_MAX_BUCKETS" => limits.max_buckets = value,
+                "VEKTOR_SERIES_MAX_GROUPS" => limits.max_groups = value as usize,
+                "VEKTOR_SERIES_MAX_COLUMN_VALUES" => limits.max_column_values = value as usize,
+                other => return Err(Error::invalid(format!("unknown series setting {other}"))),
+            }
+        }
+        Ok(limits)
+    }
 }
 
 #[derive(Debug, Clone)]

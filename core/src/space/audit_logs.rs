@@ -163,7 +163,7 @@ pub(crate) async fn create_audit_log(s: &SpaceStore, params: CreateAuditLogParam
     create_audit_log_raw(s, params, details).await
 }
 
-pub async fn create_audit_log_raw(
+pub(crate) async fn create_audit_log_raw(
     s: &SpaceStore,
     params: CreateAuditLogParams,
     details: Option<String>,
@@ -274,7 +274,7 @@ pub(crate) async fn get_recent_audit_logs(
     audit_page(s, None, limit.unwrap_or(DEFAULT_PAGE_LIMIT), cursor).await
 }
 
-pub async fn list_document_contributor_ids(
+pub(crate) async fn list_document_contributor_ids(
     s: &SpaceStore,
     document_id: &str,
 ) -> Result<Vec<String>> {

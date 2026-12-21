@@ -147,7 +147,7 @@ pub(crate) async fn delete_space_secret(s: &SpaceStore, name: &str) -> Result<bo
     Ok(deleted > 0)
 }
 
-pub async fn has_space_secret(s: &SpaceStore, name: &str) -> Result<bool> {
+pub(crate) async fn has_space_secret(s: &SpaceStore, name: &str) -> Result<bool> {
     if !is_user_managed_secret_name(name) {
         return Ok(false);
     }

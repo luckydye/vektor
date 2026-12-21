@@ -8,8 +8,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { getDocumentBySlug, getDocumentContent } from "#core/documents.ts";
 import { getSpaceBySlug } from "#core/spaces.ts";
 import { createVektorDocumentAddress } from "#documents/address.ts";
 import { propertyValueToText } from "#documents/properties.ts";
@@ -481,7 +481,9 @@ export const GET: ApiRouteHandler = (context) =>
         }
 
         const store = { platform: context.var.platform, spaceId: space.id };
-        const doc = await getDocumentBySlug(store, internalPath.documentSlug);
+        const doc = await invoke(store, "documents.getBySlug", {
+          slug: internalPath.documentSlug,
+        });
         if (!doc) {
           throw badRequestResponse("Document not found");
         }
@@ -499,7 +501,7 @@ export const GET: ApiRouteHandler = (context) =>
           throw badRequestResponse("Access denied");
         }
 
-        const content = await getDocumentContent(store, doc.id);
+        const content = await invoke(store, "documents.content", { id: doc.id });
         const metadata: LinkMetadata = {
           url,
           title: doc.properties?.title

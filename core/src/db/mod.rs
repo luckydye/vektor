@@ -8,7 +8,7 @@ pub mod store;
 pub mod value;
 mod watch;
 
-pub use changes::{CategoryAction, SpaceChange};
+pub use changes::{CategoryAction, DocumentAction, SpaceChange};
 pub use conn::{Db, Source};
 pub use ids::{create_id, IdType};
 pub use state::{SharedState, SpaceState};

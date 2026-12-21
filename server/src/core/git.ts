@@ -1,5 +1,4 @@
-import { corePlatform } from "#core/client.ts";
-import { getDocumentBySlug } from "#core/documents.ts";
+import { corePlatform, invoke } from "#core/client.ts";
 import type { CoreBody } from "#core/native/index.d.ts";
 import { bodySource, bodyToStream, withBodySource } from "#core/streams.ts";
 import type { SpaceStore } from "#db/client/store.ts";
@@ -64,7 +63,7 @@ export async function resolveRepository(
   store: SpaceStore,
   slug: string,
 ): Promise<RepositoryDocument | null> {
-  const doc = await getDocumentBySlug(store, slug);
+  const doc = await invoke(store, "documents.getBySlug", { slug });
   if (!doc || doc.type !== repositoryDocumentType) return null;
   return { id: doc.id, writable: !doc.archived && !doc.readonly };
 }

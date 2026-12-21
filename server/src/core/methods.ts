@@ -1,274 +1,826 @@
-type AnyArgs = Record<string, unknown>;
+import type { CanvasSnapshot } from "@vektorapp/canvas/server";
+import type { DocumentPropertyPatch, SpaceProperty } from "#documents/properties.ts";
+import type { RunnerDescription } from "#runners/contract.ts";
+import type { SeriesPoint } from "#series/format.ts";
+import type { SeriesQueryResult } from "#series/query.ts";
+import type { Extension, ExtensionManifestLoadError } from "./extensions.ts";
+import type { PropertyFilter, SearchResult } from "./search.ts";
+import type {
+  AccessTokenSummary,
+  AclEntry,
+  AclGrantee,
+  AclRow,
+  AgentSchedule,
+  AiUsage,
+  AuditDetails,
+  AuditEvent,
+  AuditLog,
+  BreadcrumbItem,
+  Category,
+  CategoryInput,
+  ChatAccess,
+  ChatChannelListing,
+  Comment,
+  CreateRevisionOptions,
+  CredentialRow,
+  DocumentAccessGrant,
+  DocumentListing,
+  DocumentMeta,
+  DocumentParentChange,
+  DocumentSchedule,
+  DocumentWithProperties,
+  DocumentWriteOutcome,
+  DocumentWriteResult,
+  EmailNotificationInit,
+  EmailNotificationOutbox,
+  EventTrigger,
+  FileIndexEntry,
+  NewChatMessage,
+  NewChatSession,
+  OAuthIntegrationConnection,
+  OAuthIntegrationCredential,
+  OAuthIntegrationTokenSet,
+  PropertyInit,
+  PropertyPatchResult,
+  Revision,
+  RunStatus,
+  SeriesRow,
+  ShareLinkSummary,
+  SpaceRunner,
+  SpaceSecret,
+  StoredChatMessage,
+  StoredChatSession,
+  StoredDocumentContent,
+  StoredRun,
+  StoredSpace,
+  TokenResource,
+  WorkflowSchedule,
+} from "./types.ts";
 
-interface MethodSpec<A extends AnyArgs = AnyArgs, R = unknown> {
-  args: A;
-  result: R;
+/** A result as it crosses the addon boundary: dates are epochs and buffers are base64. */
+type Raw<T> = T extends Date
+  ? number
+  : T extends Buffer
+    ? string
+    : T extends object
+      ? { [K in keyof T]: Raw<T[K]> }
+      : T;
+
+type DateKey<T> = {
+  [K in keyof T]-?: NonNullable<T[K]> extends Date ? K : never;
+}[keyof T];
+
+interface CreateDocument {
+  slug: string;
+  content: string;
+  properties?: Record<string, PropertyInit>;
+  parentId?: string | null;
+  type?: string | null;
+  readonly?: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
-/**
- * Compile-time registry of all Rust core dispatch methods
- * (`server/native/core/src/dispatch/*.rs`).
- */
-export interface CoreMethodMap {
-  // access
-  "access.createShareLink": MethodSpec;
-  "access.createToken": MethodSpec;
-  "access.deleteToken": MethodSpec<{ id: string }, boolean>;
-  "access.document": MethodSpec;
-  "access.getShareLink": MethodSpec;
-  "access.getToken": MethodSpec;
-  "access.hasCredentialGrant": MethodSpec;
-  "access.list": MethodSpec;
-  "access.listTokenResources": MethodSpec;
-  "access.markShareLinkUsed": MethodSpec;
-  "access.revokeShareLink": MethodSpec;
-  "access.revokeToken": MethodSpec;
-  "access.shareLinks": MethodSpec;
-  "access.tokens": MethodSpec;
-  "access.tokensCreatedBy": MethodSpec;
-  "access.touchToken": MethodSpec;
-  "access.validateShareLink": MethodSpec;
-  "access.validateToken": MethodSpec;
+type NoArgs = Record<never, never>;
 
-  // acl
-  "acl.categoryIdsForDocumentIds": MethodSpec;
-  "acl.denyFeature": MethodSpec;
-  "acl.documentAncestorIds": MethodSpec;
-  "acl.documentDescendantIds": MethodSpec;
-  "acl.documentIdsForCategoryRoots": MethodSpec;
-  "acl.documentParentMap": MethodSpec;
-  "acl.findResourceScopedGrant": MethodSpec;
-  "acl.getResourceScopedGrantees": MethodSpec;
-  "acl.grant": MethodSpec;
-  "acl.grantFeature": MethodSpec;
-  "acl.listAllRolePermissions": MethodSpec;
-  "acl.listFeaturePermissions": MethodSpec;
-  "acl.listGrantLevels": MethodSpec;
-  "acl.listLiveFeatureGrants": MethodSpec;
-  "acl.listLiveGrants": MethodSpec;
-  "acl.listLiveGrantsOn": MethodSpec;
-  "acl.listUserPermissions": MethodSpec;
-  "acl.revoke": MethodSpec;
-  "acl.revokeAllUserGrants": MethodSpec;
-  "acl.revokeFeature": MethodSpec;
-  "acl.spaceGrantees": MethodSpec;
-  "acl.tokenIssuerId": MethodSpec;
-
-  // ai
-  "ai.reserveTokens": MethodSpec;
-  "ai.settleTokens": MethodSpec;
-  "ai.setWeeklyTokenLimit": MethodSpec;
-  "ai.usage": MethodSpec;
-
-  // audit
-  "audit.contributorIds": MethodSpec;
-  "audit.create": MethodSpec;
-  "audit.document": MethodSpec;
-  "audit.list": MethodSpec;
-
-  // canvas
-  "canvas.baseKey": MethodSpec<{ documentId: string }, string>;
-  "canvas.commitBaseKey": MethodSpec;
-  "canvas.garbage": MethodSpec<{ documentId: string }, number>;
-  "canvas.migrate": MethodSpec<Record<string, never>, null>;
-  "canvas.readSnapshot": MethodSpec<{ documentId: string }, unknown>;
-  "canvas.storeContent": MethodSpec;
-
-  // categories
-  "categories.create": MethodSpec;
-  "categories.delete": MethodSpec<{ id: string }, boolean>;
-  "categories.get": MethodSpec;
-  "categories.getBySlug": MethodSpec;
-  "categories.list": MethodSpec;
-  "categories.reorder": MethodSpec<{ categoryIds: string[] }, boolean>;
-  "categories.update": MethodSpec;
-
-  // chat
-  "chat.append": MethodSpec;
-  "chat.channels": MethodSpec;
-  "chat.countChannelsCreatedBy": MethodSpec;
-  "chat.countConsecutiveBotMessages": MethodSpec;
-  "chat.countManagedBots": MethodSpec;
-  "chat.create": MethodSpec;
-  "chat.delete": MethodSpec;
-  "chat.get": MethodSpec;
-  "chat.isArchived": MethodSpec;
-  "chat.lastUserSeq": MethodSpec;
-  "chat.listAfter": MethodSpec;
-  "chat.listForToolCall": MethodSpec;
-  "chat.markRead": MethodSpec;
-  "chat.message": MethodSpec;
-  "chat.messages": MethodSpec;
-  "chat.restoreInterrupted": MethodSpec;
-  "chat.revert": MethodSpec;
-  "chat.settlePending": MethodSpec;
-  "chat.threads": MethodSpec;
-  "chat.updateChannel": MethodSpec;
-  "chat.updateState": MethodSpec;
-
-  // comments
-  "comments.archive": MethodSpec;
-  "comments.archiveMany": MethodSpec;
-  "comments.create": MethodSpec;
-  "comments.get": MethodSpec;
-  "comments.list": MethodSpec;
-  "comments.threadParticipants": MethodSpec;
-  "comments.updateReferences": MethodSpec;
-
-  // documents
-  "documents.allByCategories": MethodSpec;
-  "documents.archive": MethodSpec;
-  "documents.authState": MethodSpec;
-  "documents.breadcrumbs": MethodSpec;
-  "documents.children": MethodSpec;
-  "documents.content": MethodSpec;
-  "documents.create": MethodSpec;
-  "documents.delete": MethodSpec;
-  "documents.deleteSpilledContent": MethodSpec;
-  "documents.findByProperty": MethodSpec;
-  "documents.get": MethodSpec;
-  "documents.getByIds": MethodSpec;
-  "documents.getBySlug": MethodSpec;
-  "documents.isReadonly": MethodSpec;
-  "documents.list": MethodSpec;
-  "documents.listArchived": MethodSpec;
-  "documents.listPinned": MethodSpec;
-  "documents.patchProperties": MethodSpec;
-  "documents.properties": MethodSpec;
-  "documents.restore": MethodSpec;
-  "documents.setParent": MethodSpec;
-  "documents.storeContent": MethodSpec;
-  "documents.touch": MethodSpec;
-  "documents.update": MethodSpec;
-
-  // email
-  "email.claimDue": MethodSpec;
-  "email.insertNotifications": MethodSpec;
-  "email.isMuted": MethodSpec;
-  "email.markSent": MethodSpec;
-  "email.markSkipped": MethodSpec;
-  "email.mutedUserIds": MethodSpec;
-  "email.nextAt": MethodSpec;
-  "email.retry": MethodSpec;
-  "email.setMuted": MethodSpec;
-
-  // extensions
-  "extensions.create": MethodSpec;
-  "extensions.delete": MethodSpec;
-  "extensions.findForRoute": MethodSpec;
-  "extensions.get": MethodSpec;
-  "extensions.listWithErrors": MethodSpec;
-  "extensions.package": MethodSpec;
-  "extensions.setEnabled": MethodSpec;
-  "extensions.update": MethodSpec;
-
-  // files
-  "files.delete": MethodSpec;
-  "files.get": MethodSpec;
-  "files.getMany": MethodSpec;
-  "files.imageDimensions": MethodSpec;
-
-  // oauth
-  "oauth.consumeState": MethodSpec;
-  "oauth.createState": MethodSpec;
-  "oauth.credential": MethodSpec;
-  "oauth.delete": MethodSpec;
-  "oauth.get": MethodSpec;
-  "oauth.getByExternalAccount": MethodSpec;
-  "oauth.list": MethodSpec;
-  "oauth.setAiModel": MethodSpec;
-  "oauth.updateTokens": MethodSpec;
-  "oauth.upsert": MethodSpec;
-
-  // preferences
-  "preferences.get": MethodSpec;
-  "preferences.profile": MethodSpec;
-  "preferences.set": MethodSpec;
-  "preferences.setProfile": MethodSpec;
-  "preferences.setUser": MethodSpec;
-  "preferences.user": MethodSpec;
-
-  // properties
-  "properties.insertUnique": MethodSpec;
-  "properties.listValues": MethodSpec;
-  "properties.renameColumn": MethodSpec;
-  "properties.triggerKeys": MethodSpec;
-
-  // revisions
-  "revisions.canvasBaseKey": MethodSpec;
-  "revisions.create": MethodSpec;
-  "revisions.get": MethodSpec;
-  "revisions.getContent": MethodSpec;
-  "revisions.getMetadata": MethodSpec;
-  "revisions.latestCreatedAt": MethodSpec;
-  "revisions.list": MethodSpec;
-  "revisions.restore": MethodSpec;
-
-  // runners
-  "runners.create": MethodSpec;
-  "runners.delete": MethodSpec<{ id: string }, boolean>;
-  "runners.list": MethodSpec;
-  "runners.listWithSecrets": MethodSpec;
-  "runners.setDescription": MethodSpec;
-
-  // runs
-  "runs.cancel": MethodSpec;
-  "runs.create": MethodSpec;
-  "runs.drainLogs": MethodSpec;
-  "runs.ensureRecovered": MethodSpec;
-  "runs.error": MethodSpec;
-  "runs.finalize": MethodSpec;
-  "runs.get": MethodSpec;
-  "runs.latestForDoc": MethodSpec;
-  "runs.list": MethodSpec;
-  "runs.log": MethodSpec;
-  "runs.status": MethodSpec;
-  "runs.writeResult": MethodSpec;
-
-  // schedules
-  "schedules.claimDue": MethodSpec;
-  "schedules.create": MethodSpec;
-  "schedules.createAgent": MethodSpec;
-  "schedules.createEventTrigger": MethodSpec;
-  "schedules.delete": MethodSpec;
-  "schedules.deleteAgent": MethodSpec;
-  "schedules.get": MethodSpec;
-  "schedules.list": MethodSpec;
-  "schedules.listAgent": MethodSpec;
-  "schedules.listEventTriggers": MethodSpec;
-  "schedules.nextAt": MethodSpec;
-  "schedules.update": MethodSpec;
-
-  // search
-  "search.query": MethodSpec;
-  "search.rebuild": MethodSpec<Record<string, never>, null>;
-  "search.refreshStaleDocumentIndexes": MethodSpec<Record<string, never>, null>;
-  "search.updateDocumentEmbedding": MethodSpec<{ id: string }, null>;
-
-  // secrets
-  "secrets.delete": MethodSpec;
-  "secrets.get": MethodSpec;
-  "secrets.has": MethodSpec;
-  "secrets.list": MethodSpec;
-  "secrets.set": MethodSpec;
-  "secrets.value": MethodSpec;
-
-  // series
-  "series.declare": MethodSpec;
-  "series.delete": MethodSpec<{ name: string }, boolean>;
-  "series.get": MethodSpec;
-  "series.ingest": MethodSpec;
-  "series.list": MethodSpec;
-  "series.maintain": MethodSpec<Record<string, never>, null>;
-  "series.nextMaintenanceAt": MethodSpec<Record<string, never>, number | null>;
-  "series.patch": MethodSpec;
-  "series.query": MethodSpec;
-  "series.readPoints": MethodSpec;
-  "series.require": MethodSpec;
-
-  // spaces
-  "spaces.read": MethodSpec;
-  "spaces.update": MethodSpec;
+interface CoreMethod<A, R> {
+  /** Carries the argument type only; it is never set. */
+  args?: A;
+  decode(raw: unknown): R;
 }
 
-export type CoreMethodName = keyof CoreMethodMap;
+/** Declares a method; a result holding dates or buffers must come with a decoder. */
+function method<A, R>(
+  ...[decode]: Raw<R> extends R ? [] : [decode: (raw: Raw<R>) => R]
+): CoreMethod<A, R> {
+  return { decode: (raw) => (decode ? decode(raw as Raw<R>) : (raw as R)) };
+}
+
+/** Decodes a row's epochs, `unit` milliseconds each; the type demands every date column. */
+function dated<T extends object>(columns: Record<DateKey<T>, true>, unit = 1000) {
+  const names = Object.keys(columns);
+  return (raw: Raw<T>): T => {
+    const row = { ...(raw as object) } as Record<string, unknown>;
+    for (const name of names) {
+      const epoch = row[name];
+      if (typeof epoch === "number") row[name] = new Date(epoch * unit);
+    }
+    return row as T;
+  };
+}
+
+const each =
+  <I, O>(decode: (raw: I) => O) =>
+  (rows: I[]): O[] =>
+    rows.map(decode);
+
+const optional =
+  <I, O>(decode: (raw: I) => O) =>
+  (raw: I | null): O | null =>
+    raw === null ? null : decode(raw);
+
+const seconds = (epoch: number) => new Date(epoch * 1000);
+const milliseconds = (epoch: number) => new Date(epoch);
+
+const createdUpdated = { createdAt: true, updatedAt: true } as const;
+const credentialDates = {
+  createdAt: true,
+  expiresAt: true,
+  lastUsedAt: true,
+  revokedAt: true,
+} as const;
+const scheduleDates = { ...createdUpdated, nextRunAt: true, lastRunAt: true } as const;
+const connectionDates = {
+  ...createdUpdated,
+  accessTokenExpiresAt: true,
+  lastUsedAt: true,
+} as const;
+
+const aclEntry = dated<AclEntry>(createdUpdated);
+const aclRow = dated<AclRow>({ ...credentialDates, updatedAt: true });
+const credentialRow = dated<CredentialRow>({ ...credentialDates, updatedAt: true });
+const accessGrant = dated<DocumentAccessGrant>({ createdAt: true });
+const accessToken = dated<AccessTokenSummary>(credentialDates);
+const shareLink = dated<ShareLinkSummary>(credentialDates);
+const auditLog = dated<AuditLog>({ createdAt: true });
+const category = dated<Category>(createdUpdated);
+const comment = dated<Comment>(createdUpdated);
+const connection = dated<OAuthIntegrationConnection>(connectionDates);
+const documentMeta = dated<DocumentMeta>(createdUpdated);
+const document = dated<DocumentWithProperties>(createdUpdated);
+const documentSchedule = dated<DocumentSchedule>(scheduleDates);
+const extension = dated<Extension>(createdUpdated);
+const revision = dated<Revision>({ createdAt: true });
+const run = dated<StoredRun>({ createdAt: true, startedAt: true, completedAt: true }, 1);
+const secret = dated<SpaceSecret>({ ...createdUpdated, lastUsedAt: true });
+const series = dated<SeriesRow>(createdUpdated);
+const space = dated<StoredSpace>(createdUpdated);
+
+const auditPage = (page: Raw<AuditPage>): AuditPage => ({
+  logs: page.logs.map(auditLog),
+  nextCursor: page.nextCursor,
+});
+const listing = (page: Raw<DocumentListing>): DocumentListing => ({
+  ...page,
+  documents: page.documents.map(documentMeta),
+});
+
+interface AuditPage {
+  logs: AuditLog[];
+  nextCursor: string | null;
+}
+
+interface Resource {
+  resourceType: string;
+  resourceId: string;
+}
+
+interface Grantees {
+  userIds: string[];
+  groupIds: string[];
+}
+
+interface Principal {
+  userId: string;
+  groups: string[];
+}
+
+interface GuardedWrite {
+  id: string;
+  expected?: number[];
+}
+
+interface Page {
+  limit?: number;
+  cursor?: string | null;
+}
+
+interface ExtensionPackage {
+  id: string;
+  package: string;
+  source?: string;
+  sourceRef?: string | null;
+  sourcePublisher?: string | null;
+}
+
+interface AgentTriggerInput {
+  prompt: string;
+  sessionId?: string;
+  runAt?: Date;
+  cronExpression?: string;
+  timezone?: string | null;
+}
+
+/** Every method the addon dispatches (`server/native/core/src/dispatch`), with its types. */
+export const coreMethods = {
+  "access.createShareLink": method<
+    Resource & { name: string; permission: string; expiresAt: Date; password?: string },
+    string
+  >(),
+  "access.createToken": method<
+    Resource & { name: string; permission: string; expiresAt?: Date },
+    { id: string; token: string }
+  >(),
+  "access.deleteToken": method<{ tokenId: string }, boolean>(),
+  "access.document": method<
+    { documentId: string },
+    Array<{ userId?: string; groupId?: string; grants: DocumentAccessGrant[] }>
+  >(each((entry) => ({ ...entry, grants: entry.grants.map(accessGrant) }))),
+  "access.getShareLink": method<{ linkId: string }, ShareLinkSummary | null>(
+    optional(shareLink),
+  ),
+  "access.getToken": method<{ tokenId: string }, AccessTokenSummary | null>(
+    optional(accessToken),
+  ),
+  "access.hasCredentialGrant": method<{ principalId: string }, boolean>(),
+  "access.list": method<Resource, AclEntry[]>(each(aclEntry)),
+  "access.listTokenResources": method<
+    { tokenId: string; resourceType?: string },
+    TokenResource[]
+  >(each(dated<TokenResource>(createdUpdated))),
+  "access.markShareLinkUsed": method<{ linkId: string }, unknown>(),
+  "access.revokeShareLink": method<{ linkId: string }, unknown>(),
+  "access.revokeToken": method<{ tokenId: string }, boolean>(),
+  "access.shareLinks": method<
+    { resourceId?: string; resourceTypes?: string[] },
+    ShareLinkSummary[]
+  >(each(shareLink)),
+  "access.tokens": method<NoArgs, AccessTokenSummary[]>(each(accessToken)),
+  "access.tokensCreatedBy": method<{ userId: string }, AccessTokenSummary[]>(
+    each(accessToken),
+  ),
+  "access.touchToken": method<{ tokenId: string }, unknown>(),
+  "access.validateShareLink": method<{ linkId: string }, CredentialRow | null>(
+    optional(credentialRow),
+  ),
+  "access.validateToken": method<
+    { token: string },
+    { token: CredentialRow; tokenId: string } | null
+  >(optional((valid) => ({ ...valid, token: credentialRow(valid.token) }))),
+
+  "acl.categoryIdsForDocumentIds": method<{ documentIds: string[] }, string[]>(),
+  "acl.documentAncestorIds": method<{ documentId: string }, string[]>(),
+  "acl.documentDescendantIds": method<{ rootIds: string[] }, string[]>(),
+  "acl.documentIdsForCategoryRoots": method<{ categoryIds: string[] }, string[]>(),
+  "acl.documentParentMap": method<NoArgs, Record<string, string | null>>(),
+  "acl.findResourceScopedGrant": method<Principal, Resource | null>(),
+  "acl.getResourceScopedGrantees": method<NoArgs, Grantees>(),
+  "acl.grant": method<Resource & AclGrantee & { permission: string }, AclEntry>(aclEntry),
+  "acl.listAllRolePermissions": method<NoArgs, AclEntry[]>(each(aclEntry)),
+  "acl.listFeaturePermissions": method<NoArgs, AclEntry[]>(each(aclEntry)),
+  "acl.listGrantLevels": method<
+    Principal & { resourceType: string },
+    Array<{ resourceId: string; permission: string }>
+  >(),
+  "acl.listLiveFeatureGrants": method<
+    Principal & { feature: string },
+    { user: AclRow | null; group: AclRow | null }
+  >(({ user, group }) => ({
+    user: optional(aclRow)(user),
+    group: optional(aclRow)(group),
+  })),
+  "acl.listLiveGrants": method<
+    Principal & { resourceType: string; resourceIds: string[] },
+    AclRow[]
+  >(each(aclRow)),
+  "acl.listLiveGrantsOn": method<Principal & Resource, AclRow[]>(each(aclRow)),
+  "acl.listUserPermissions": method<Principal & { resourceType?: string }, AclEntry[]>(
+    each(aclEntry),
+  ),
+  "acl.revoke": method<Resource & AclGrantee, boolean>(),
+  "acl.revokeAllUserGrants": method<{ userId: string; targetName?: string }, AclEntry[]>(
+    each(aclEntry),
+  ),
+  "acl.spaceGrantees": method<NoArgs, Grantees>(),
+  "acl.tokenIssuerId": method<{ principalId: string }, string | null>(),
+
+  "ai.reserveTokens": method<{ inputTokens: number }, { id: number }>(),
+  "ai.settleTokens": method<{ id: number; actualTokens?: number }, null>(),
+  "ai.setWeeklyTokenLimit": method<{ limit: number }, null>(),
+  "ai.usage": method<NoArgs, AiUsage>(),
+
+  "audit.contributorIds": method<{ documentId: string }, string[]>(),
+  "audit.create": method<
+    {
+      docId: string;
+      event: AuditEvent;
+      revisionId?: number;
+      details?: AuditDetails;
+      /** Details stored word for word, which keeps explicit nulls. */
+      detailsJson?: string;
+      silent?: boolean;
+    },
+    AuditLog
+  >(auditLog),
+  "audit.document": method<Page & { documentId: string }, AuditPage>(auditPage),
+  "audit.list": method<Page, AuditPage>(auditPage),
+
+  "canvas.baseKey": method<{ documentId: string }, string>(),
+  "canvas.commitBaseKey": method<
+    { documentId: string; from: string; to: string },
+    boolean
+  >(),
+  "canvas.garbage": method<{ documentId: string }, number>(),
+  "canvas.migrate": method<NoArgs, null>(),
+  "canvas.readSnapshot": method<{ documentId: string }, CanvasSnapshot>(),
+
+  "categories.create": method<CategoryInput, Category>(category),
+  "categories.delete": method<{ id: string }, boolean>(),
+  "categories.get": method<{ id: string }, Category | null>(optional(category)),
+  "categories.list": method<NoArgs, Category[]>(each(category)),
+  "categories.reorder": method<{ categoryIds: string[] }, boolean>(),
+  "categories.update": method<CategoryInput & { id: string }, Category | null>(
+    optional(category),
+  ),
+
+  "chat.append": method<{ sessionId: string; messages: NewChatMessage[] }, number[]>(),
+  "chat.channels": method<{ viewerId: string }, ChatChannelListing[]>(),
+  "chat.countChannelsCreatedBy": method<{ createdBy: string }, number>(),
+  "chat.countConsecutiveBotMessages": method<{ sessionId: string }, number>(),
+  "chat.countManagedBots": method<{ parentId: string }, number>(),
+  "chat.create": method<{ session: NewChatSession }, StoredChatSession>(),
+  "chat.delete": method<{ sessionId: string }, string[]>(),
+  "chat.get": method<{ sessionId: string }, StoredChatSession | null>(),
+  "chat.isArchived": method<
+    { archived: boolean; parentSessionId: string | null },
+    boolean
+  >(),
+  "chat.lastUserSeq": method<{ sessionId: string }, number>(),
+  "chat.listAfter": method<
+    { sessionId: string; afterSeq: number },
+    StoredChatMessage[]
+  >(),
+  "chat.listForToolCall": method<
+    { sessionId: string; callId: string },
+    StoredChatMessage[]
+  >(),
+  "chat.markRead": method<
+    { sessionId: string; viewerId: string; throughSeq?: number },
+    number
+  >(),
+  "chat.message": method<{ sessionId: string; seq: number }, StoredChatMessage | null>(),
+  "chat.messages": method<
+    { sessionId: string; beforeSeq?: number; limit: number },
+    StoredChatMessage[]
+  >(),
+  "chat.restoreInterrupted": method<{ note: string }, string[]>(),
+  "chat.revert": method<{ sessionId: string; seq: number }, unknown>(),
+  "chat.settlePending": method<{ sessionId: string }, unknown>(),
+  "chat.threads": method<
+    { parentSessionId: string },
+    Array<StoredChatSession & { messageCount: number }>
+  >(),
+  "chat.updateChannel": method<
+    {
+      channelId: string;
+      title?: string;
+      rolePrompt?: string | null;
+      avatar?: string | null;
+      access?: ChatAccess;
+      archived?: boolean;
+    },
+    unknown
+  >(),
+  "chat.updateState": method<
+    {
+      sessionId: string;
+      repliedThroughSeq?: number;
+      memory?: string;
+      memoryThroughSeq?: number;
+    },
+    unknown
+  >(),
+
+  "comments.archive": method<{ id: string }, null>(),
+  "comments.archiveMany": method<{ ids: string[] }, null>(),
+  "comments.create": method<
+    Resource & {
+      content: string;
+      parentId?: string | null;
+      type?: string;
+      reference?: string;
+    },
+    Comment
+  >(comment),
+  "comments.get": method<{ id: string } & Partial<Resource>, Comment | null>(
+    optional(comment),
+  ),
+  "comments.list": method<Resource, Comment[]>(each(comment)),
+  "comments.threadParticipants": method<
+    { documentId: string; reference: string | null; parentId: string | null },
+    string[]
+  >(),
+  "comments.updateReferences": method<{ ids: string[]; reference: string }, null>(),
+
+  "documents.allByCategories": method<
+    { categorySlugs: string[]; readable?: string[]; userEmail?: string },
+    Array<[string, DocumentMeta[]]>
+  >(each(([slug, documents]) => [slug, documents.map(documentMeta)])),
+  "documents.archive": method<GuardedWrite, DocumentWriteResult>(),
+  "documents.authState": method<{ id: string }, boolean | null>(),
+  "documents.breadcrumbs": method<{ id: string }, BreadcrumbItem[]>(),
+  "documents.children": method<
+    Page & {
+      parentId: string;
+      readable?: string[];
+      sort?: string;
+      descending?: boolean;
+    },
+    DocumentListing
+  >(listing),
+  "documents.content": method<{ id: string }, string | null>(),
+  "documents.create": method<CreateDocument, DocumentWithProperties>(document),
+  "documents.createUnique": method<
+    CreateDocument & { uniqueKey: string },
+    { ok: true; document: DocumentWithProperties } | { ok: false; holder: DocumentMeta }
+  >((outcome) =>
+    outcome.ok
+      ? { ok: true, document: document(outcome.document) }
+      : { ok: false, holder: documentMeta(outcome.holder) },
+  ),
+  "documents.delete": method<GuardedWrite, boolean>(),
+  "documents.findByProperty": method<{ key: string; value: string }, DocumentMeta | null>(
+    optional(documentMeta),
+  ),
+  "documents.get": method<{ id: string }, DocumentMeta | null>(optional(documentMeta)),
+  "documents.getByIds": method<{ ids: string[] }, Record<string, DocumentMeta>>((rows) =>
+    Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, documentMeta(row)])),
+  ),
+  "documents.getBySlug": method<{ slug: string }, DocumentMeta | null>(
+    optional(documentMeta),
+  ),
+  "documents.isReadonly": method<{ id: string }, boolean>(),
+  "documents.list": method<
+    Page & {
+      documentType?: string;
+      excludeType?: string;
+      readable?: string[];
+      countTotal?: boolean;
+      includeFiles?: boolean;
+    },
+    DocumentListing
+  >(listing),
+  "documents.listArchived": method<
+    Page & { parentId?: string; readable?: string[] },
+    { documents: DocumentMeta[]; nextCursor: string | null }
+  >((page) => ({ ...page, documents: page.documents.map(documentMeta) })),
+  "documents.listPinned": method<{ readable?: string[] }, DocumentMeta[]>(
+    each(documentMeta),
+  ),
+  "documents.patchProperties": method<
+    GuardedWrite & { patch: DocumentPropertyPatch },
+    PropertyPatchResult
+  >(),
+  "documents.properties": method<{ parentId?: string }, SpaceProperty[]>(),
+  "documents.restore": method<GuardedWrite, DocumentWriteResult>(),
+  "documents.setParent": method<
+    GuardedWrite & { parentId: string | null },
+    DocumentParentChange | null
+  >(),
+  "documents.setReadonly": method<
+    GuardedWrite & { readonly: boolean },
+    DocumentWriteResult
+  >(),
+  "documents.storeContent": method<
+    { id: string; type?: string | null; content: string },
+    StoredDocumentContent
+  >(),
+  "documents.touch": method<
+    GuardedWrite & {
+      slug?: string;
+      type?: string | null;
+      archived?: boolean;
+      readonly?: boolean;
+      parentId?: string | null;
+      createdAt?: Date;
+      updatedAt?: Date;
+      currentRev?: number;
+      publishedRev?: number | null;
+      content?: StoredDocumentContent;
+      guardType?: string;
+    },
+    DocumentWriteResult
+  >(),
+  "documents.update": method<
+    GuardedWrite & { content: string; documentType?: string | null },
+    DocumentWriteOutcome
+  >((outcome) =>
+    outcome.ok ? { ok: true, document: document(outcome.document) } : outcome,
+  ),
+
+  "email.claimDue": method<{ limit?: number }, EmailNotificationOutbox[]>(
+    each(
+      dated<EmailNotificationOutbox>({
+        ...createdUpdated,
+        availableAt: true,
+        sentAt: true,
+      }),
+    ),
+  ),
+  "email.insertNotifications": method<
+    { notification: EmailNotificationInit; recipientUserIds: string[] },
+    number
+  >(),
+  "email.isMuted": method<{ userId: string; documentId?: string }, boolean>(),
+  "email.markSent": method<{ id: string }, null>(),
+  "email.markSkipped": method<{ id: string; reason: string }, null>(),
+  "email.mutedUserIds": method<{ userIds: string[]; documentId?: string }, string[]>(),
+  "email.nextAt": method<NoArgs, Date | null>(optional(seconds)),
+  "email.retry": method<{ id: string; attempts: number; error: string }, null>(),
+  "email.setMuted": method<
+    { userId: string; muted: boolean; documentId?: string },
+    null
+  >(),
+
+  "extensions.create": method<ExtensionPackage, Extension>(extension),
+  "extensions.delete": method<{ id: string }, boolean>(),
+  "extensions.get": method<{ id: string; includeDisabled?: boolean }, Extension | null>(
+    optional(extension),
+  ),
+  "extensions.listWithErrors": method<
+    { includeDisabled?: boolean },
+    { extensions: Extension[]; errors: ExtensionManifestLoadError[] }
+  >((result) => ({ ...result, extensions: result.extensions.map(extension) })),
+  "extensions.package": method<{ id: string }, Buffer | null>(
+    optional((encoded) => Buffer.from(encoded, "base64")),
+  ),
+  "extensions.setEnabled": method<{ id: string; enabled: boolean }, Extension | null>(
+    optional(extension),
+  ),
+  "extensions.update": method<ExtensionPackage, Extension | null>(optional(extension)),
+
+  "files.delete": method<{ path: string }, boolean>(),
+  "files.get": method<{ path: string }, FileIndexEntry | null>(),
+  "files.getMany": method<{ paths: string[] }, Record<string, FileIndexEntry>>(),
+  "files.imageDimensions": method<
+    { url?: string },
+    { width: number; height: number } | null
+  >(),
+
+  "oauth.consumeState": method<
+    { userId: string; provider: string; state: string },
+    { codeVerifier: string; redirectTo: string | null; instanceUrl: string | null } | null
+  >(),
+  "oauth.createState": method<
+    {
+      userId: string;
+      provider: string;
+      state: string;
+      codeVerifier: string;
+      redirectTo?: string | null;
+      instanceUrl?: string | null;
+      ttlSecs?: number;
+    },
+    null
+  >(),
+  "oauth.credential": method<
+    { userId: string; provider: string },
+    OAuthIntegrationCredential | null
+  >(optional(dated<OAuthIntegrationCredential>(connectionDates))),
+  "oauth.delete": method<{ userId: string; provider: string }, boolean>(),
+  "oauth.get": method<
+    { userId: string; provider: string },
+    OAuthIntegrationConnection | null
+  >(optional(connection)),
+  "oauth.getByExternalAccount": method<
+    { provider: string; externalAccountId: string },
+    OAuthIntegrationConnection | null
+  >(optional(connection)),
+  "oauth.list": method<{ userId: string }, OAuthIntegrationConnection[]>(
+    each(connection),
+  ),
+  "oauth.setAiModel": method<
+    { userId: string; provider: string; aiModel: string | null },
+    null
+  >(),
+  "oauth.updateTokens": method<
+    { integrationId: string; tokenSet: OAuthIntegrationTokenSet },
+    null
+  >(),
+  "oauth.upsert": method<
+    {
+      userId: string;
+      provider: string;
+      externalAccountId: string;
+      externalUsername: string | null;
+      instanceUrl: string | null;
+      clientId: string | null;
+      tokenSet: OAuthIntegrationTokenSet;
+    },
+    OAuthIntegrationConnection
+  >(connection),
+
+  "preferences.get": method<{ key: string; userId?: string }, string | null>(),
+  "preferences.profile": method<{ userId: string }, string | null>(),
+  "preferences.set": method<{ key: string; userId?: string; value: string }, null>(),
+  "preferences.setProfile": method<{ userId: string; profile: string }, null>(),
+  "preferences.setUser": method<
+    { userId: string; preferences: Record<string, string> },
+    null
+  >(),
+  "preferences.user": method<{ userId: string }, Record<string, string>>(),
+
+  "properties.insertUnique": method<
+    { documentId: string; key: string; value: string },
+    boolean
+  >(),
+  "properties.listValues": method<
+    { key: string; prefix?: string; limit?: number; minDocuments?: number },
+    { values: string[]; hasMore: boolean }
+  >(),
+  "properties.renameColumn": method<
+    { databaseId: string; from: string; to: string },
+    string | null
+  >(),
+  "properties.triggerKeys": method<{ documentId: string }, string[]>(),
+
+  "revisions.canvasBaseKey": method<{ documentId: string; rev: number }, string | null>(),
+  "revisions.create": method<
+    { documentId: string; content: string; options?: CreateRevisionOptions },
+    Revision
+  >(revision),
+  "revisions.getContent": method<{ documentId: string; rev: number }, string | null>(),
+  "revisions.getMetadata": method<{ documentId: string; rev: number }, Revision | null>(
+    optional(revision),
+  ),
+  "revisions.latestCreatedAt": method<{ documentId: string }, Date | null>(
+    optional(seconds),
+  ),
+  "revisions.list": method<{ documentId: string }, Revision[]>(each(revision)),
+  /** Records a restore and returns the content to write; a live canvas is restored in its room first. */
+  "revisions.restore": method<
+    { documentId: string; rev: number; message?: string },
+    { revision: Revision; content: string } | null
+  >(optional((restored) => ({ ...restored, revision: revision(restored.revision) }))),
+
+  "runners.create": method<
+    { name: string; url: string },
+    SpaceRunner & { secret: string }
+  >(dated<SpaceRunner & { secret: string }>({ createdAt: true })),
+  "runners.delete": method<{ id: string }, boolean>(),
+  "runners.list": method<NoArgs, SpaceRunner[]>(
+    each(dated<SpaceRunner>({ createdAt: true })),
+  ),
+  "runners.listWithSecrets": method<NoArgs, Array<SpaceRunner & { secret: string }>>(
+    each(dated<SpaceRunner & { secret: string }>({ createdAt: true })),
+  ),
+  "runners.setDescription": method<
+    { id: string; description: RunnerDescription },
+    null
+  >(),
+
+  "runs.cancel": method<{ runId: string }, null>(),
+  "runs.create": method<
+    {
+      documentId: string;
+      owner: string;
+      sourceExtensionId: string | null;
+      runtimeInputs: Record<string, unknown>;
+    },
+    string
+  >(),
+  "runs.drainLogs": method<{ runId: string }, null>(),
+  "runs.ensureRecovered": method<NoArgs, null>(),
+  "runs.error": method<{ runId: string; error: string }, null>(),
+  "runs.finalize": method<{ runId: string }, null>(),
+  "runs.get": method<{ runId: string }, StoredRun | null>(optional(run)),
+  "runs.latestForDoc": method<{ documentId: string }, string | null>(),
+  "runs.list": method<
+    Page & { sourceExtensionId?: string | null; documentId?: string | null },
+    { runs: Array<{ id: string; run: StoredRun }>; nextCursor: string | null }
+  >((page) => ({
+    ...page,
+    runs: page.runs.map((entry) => ({ id: entry.id, run: run(entry.run) })),
+  })),
+  "runs.log": method<{ runId: string; message: string; level: "info" | "error" }, null>(),
+  "runs.status": method<{ runId: string; status: RunStatus }, null>(),
+  "runs.writeResult": method<{ runId: string; output: Record<string, unknown> }, null>(),
+
+  "schedules.claimDue": method<NoArgs, WorkflowSchedule[]>(
+    each(dated<WorkflowSchedule>(scheduleDates)),
+  ),
+  "schedules.create": method<
+    {
+      documentId: string;
+      cronExpression: string;
+      timezone?: string | null;
+      inputs?: Record<string, unknown> | null;
+      enabled?: boolean;
+    },
+    DocumentSchedule
+  >(documentSchedule),
+  "schedules.createAgent": method<AgentTriggerInput, AgentSchedule>(
+    dated<AgentSchedule>(scheduleDates),
+  ),
+  "schedules.createEventTrigger": method<
+    { sessionId: string; topic: string; prompt: string; match?: unknown; quiet: boolean },
+    EventTrigger
+  >(dated<EventTrigger>(scheduleDates)),
+  "schedules.delete": method<{ id: string }, unknown>(),
+  "schedules.deleteAgent": method<{ id: string }, boolean>(),
+  "schedules.get": method<{ id: string }, DocumentSchedule | null>(
+    optional(documentSchedule),
+  ),
+  "schedules.list": method<NoArgs, DocumentSchedule[]>(each(documentSchedule)),
+  "schedules.listAgent": method<{ createdBy: string }, AgentSchedule[]>(
+    each(dated<AgentSchedule>(scheduleDates)),
+  ),
+  "schedules.listEventTriggers": method<NoArgs, EventTrigger[]>(
+    each(dated<EventTrigger>(scheduleDates)),
+  ),
+  "schedules.nextAt": method<NoArgs, Date | null>(optional(seconds)),
+  "schedules.update": method<
+    {
+      id: string;
+      cronExpression?: string;
+      timezone?: string | null;
+      inputs?: Record<string, unknown> | null;
+      enabled?: boolean;
+    },
+    DocumentSchedule | null
+  >(optional(documentSchedule)),
+
+  "search.query": method<
+    Page & {
+      docIds: string[] | null;
+      query: string;
+      filters?: PropertyFilter[];
+      parentId?: string;
+      strict?: boolean;
+      queryEmbedding?: number[] | null;
+    },
+    { results: SearchResult[]; nextCursor: string | null }
+  >((page) => ({
+    ...page,
+    results: page.results.map(dated<SearchResult>(createdUpdated)),
+  })),
+  "search.rebuild": method<NoArgs, null>(),
+  "search.refreshStaleDocumentIndexes": method<NoArgs, null>(),
+  "search.updateDocumentEmbedding": method<{ id: string }, null>(),
+
+  "secrets.delete": method<{ name: string }, boolean>(),
+  "secrets.get": method<{ name: string }, SpaceSecret | null>(optional(secret)),
+  "secrets.has": method<{ name: string }, boolean>(),
+  "secrets.list": method<NoArgs, SpaceSecret[]>(each(secret)),
+  "secrets.set": method<
+    { name: string; value: string; description?: string | null },
+    SpaceSecret
+  >(secret),
+  "secrets.value": method<{ name: string }, string | null>(),
+
+  "series.declare": method<
+    {
+      name: string;
+      kind: string;
+      documentId: string | null;
+      windowSeconds?: number;
+      retentionDays?: number | null;
+      compactAfterSegments?: number;
+    },
+    { series: SeriesRow; created: boolean }
+  >((declared) => ({ ...declared, series: series(declared.series) })),
+  "series.delete": method<{ name: string }, boolean>(),
+  "series.get": method<{ name: string }, SeriesRow | null>(optional(series)),
+  "series.ingest": method<
+    { name: string; points: unknown[] },
+    { latestTs: number; count: number }
+  >(),
+  "series.list": method<NoArgs, SeriesRow[]>(each(series)),
+  "series.maintain": method<NoArgs, null>(),
+  "series.nextMaintenanceAt": method<NoArgs, Date | null>(optional(milliseconds)),
+  "series.patch": method<
+    { name: string; retentionDays?: number | null; compactAfterSegments?: number },
+    SeriesRow | null
+  >(optional(series)),
+  "series.query": method<
+    { name: string; query: unknown; prune?: boolean },
+    SeriesQueryResult
+  >(),
+  "series.readPoints": method<
+    Page & {
+      name: string;
+      from?: number;
+      to?: number;
+      where?: unknown;
+      filter?: string;
+      order?: "asc" | "desc";
+    },
+    { points: SeriesPoint[]; nextCursor: string | null }
+  >(),
+
+  "spaces.read": method<NoArgs, StoredSpace | null>(optional(space)),
+  "spaces.update": method<
+    { name: string; slug: string; preferences?: Record<string, string> },
+    StoredSpace | null
+  >(optional(space)),
+};
+
+export type CoreMethodName = keyof typeof coreMethods;
+
+export type CoreArgs<M extends CoreMethodName> = NonNullable<
+  (typeof coreMethods)[M]["args"]
+>;
+
+export type CoreResult<M extends CoreMethodName> = ReturnType<
+  (typeof coreMethods)[M]["decode"]
+>;

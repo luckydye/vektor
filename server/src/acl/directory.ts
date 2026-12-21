@@ -122,10 +122,7 @@ export async function getSpaceMemberIds(
   platform: Platform,
   spaceId: string,
 ): Promise<Set<string>> {
-  const grantees = await invoke<{ userIds: string[]; groupIds: string[] }>(
-    spaceId,
-    "acl.spaceGrantees",
-  );
+  const grantees = await invoke(spaceId, "acl.spaceGrantees");
 
   const memberIds = new Set<string>(grantees.userIds);
 
@@ -144,11 +141,10 @@ export async function getSpaceMembersWithGroups(
   groupMembers: Map<string, string[]>;
   groupsToCheck: string[];
 }> {
-  const results = await invoke<Array<{ userId?: string; groupId?: string }>>(
-    spaceId,
-    "access.list",
-    { resourceType: ResourceType.SPACE, resourceId: spaceId },
-  );
+  const results = await invoke(spaceId, "access.list", {
+    resourceType: ResourceType.SPACE,
+    resourceId: spaceId,
+  });
 
   const directUserIds = new Set<string>();
   const groupsToCheck: string[] = [];

@@ -10,6 +10,7 @@ import {
   type JobDefinition,
   type JobIOField,
 } from "#extensions/manifest.ts";
+import type { Platform } from "#platform/platform.ts";
 
 export interface LocalExtensionProvider {
   getExtension(platform: Platform): Extension | null;
@@ -53,26 +54,13 @@ export interface Extension {
   createdBy: string;
 }
 
-interface ExtensionManifestLoadError {
+export interface ExtensionManifestLoadError {
   id: string;
   error: string;
 }
 
 interface ExtensionQueryOptions {
   includeDisabled?: boolean;
-}
-
-type CoreExtension = Omit<Extension, "createdAt" | "updatedAt"> & {
-  createdAt: number;
-  updatedAt: number;
-};
-
-function toExtension(row: CoreExtension): Extension {
-  return {
-    ...row,
-    createdAt: new Date(row.createdAt * 1000),
-    updatedAt: new Date(row.updatedAt * 1000),
-  };
 }
 
 export async function listExtensions(
@@ -87,18 +75,15 @@ export async function listExtensionsWithErrors(
   s: SpaceStore,
   options: ExtensionQueryOptions = {},
 ): Promise<{ extensions: Extension[]; errors: ExtensionManifestLoadError[] }> {
-  const result = await invoke<{
-    extensions: CoreExtension[];
-    errors: ExtensionManifestLoadError[];
-  }>(s, "extensions.listWithErrors", {
+  const result = await invoke(s, "extensions.listWithErrors", {
     includeDisabled: options.includeDisabled ?? false,
   });
 
-  const extensions = result.extensions.map(toExtension);
+  const { extensions, errors } = result;
   const local = getLocalExtension(s.platform);
   if (local) extensions.push(local);
 
-  return { extensions, errors: result.errors };
+  return { extensions, errors };
 }
 
 export async function getExtension(
@@ -108,11 +93,10 @@ export async function getExtension(
 ): Promise<Extension | null> {
   const local = getLocalExtension(s.platform);
   if (local && extensionId === local.id) return local;
-  const row = await invoke<CoreExtension | null>(s, "extensions.get", {
+  return invoke(s, "extensions.get", {
     id: extensionId,
     includeDisabled: options.includeDisabled ?? false,
   });
-  return row ? toExtension(row) : null;
 }
 
 export async function getExtensionPackage(
@@ -121,10 +105,7 @@ export async function getExtensionPackage(
 ): Promise<Buffer | null> {
   const local = getLocalExtension(s.platform);
   if (local && extensionId === local.id) return getLocalExtensionPackage(s.platform);
-  const encoded = await invoke<string | null>(s, "extensions.package", {
-    id: extensionId,
-  });
-  return encoded ? Buffer.from(encoded, "base64") : null;
+  return invoke(s, "extensions.package", { id: extensionId });
 }
 
 interface CreateExtensionOptions {
@@ -145,7 +126,7 @@ export async function createExtension(
     throw new Error(`Extension id '${extensionId}' is reserved`);
   }
 
-  const created = await invoke<CoreExtension>(
+  return invoke(
     s,
     "extensions.create",
     {
@@ -157,7 +138,6 @@ export async function createExtension(
     },
     { userId },
   );
-  return toExtension(created);
 }
 
 export async function updateExtension(
@@ -171,14 +151,13 @@ export async function updateExtension(
     throw new Error(`Extension id '${extensionId}' is reserved`);
   }
 
-  const updated = await invoke<CoreExtension | null>(s, "extensions.update", {
+  return invoke(s, "extensions.update", {
     id: extensionId,
     package: packageBuffer.toString("base64"),
     source: options.source,
     sourceRef: options.sourceRef,
     sourcePublisher: options.sourcePublisher,
   });
-  return updated ? toExtension(updated) : null;
 }
 
 export async function setExtensionEnabled(
@@ -188,29 +167,10 @@ export async function setExtensionEnabled(
 ): Promise<Extension | null> {
   const local = getLocalExtension(s.platform);
   if (local && extensionId === local.id) return null;
-  const updated = await invoke<CoreExtension | null>(s, "extensions.setEnabled", {
+  return invoke(s, "extensions.setEnabled", {
     id: extensionId,
     enabled,
   });
-  return updated ? toExtension(updated) : null;
-}
-
-export async function deleteExtension(
-  s: SpaceStore,
-  extensionId: string,
-): Promise<boolean> {
-  return invoke<boolean>(s, "extensions.delete", { id: extensionId });
-}
-
-export async function findExtensionForRoute(
-  s: SpaceStore,
-  routePath: string,
-): Promise<{ extension: Extension; route: ExtensionRoute } | null> {
-  const found = await invoke<{
-    extension: CoreExtension;
-    route: ExtensionRoute;
-  } | null>(s, "extensions.findForRoute", { routePath });
-  return found ? { ...found, extension: toExtension(found.extension) } : null;
 }
 
 const ALL_EXTENSION_SOURCES: ExtensionSource[] = ["upload", "marketplace", "system"];

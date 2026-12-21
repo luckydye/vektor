@@ -10,18 +10,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import { getDocument } from "#core/documents.ts";
-import {
-  PropertyRenameConflictError,
-  renameDatabaseColumn,
-} from "#core/properties.ts";
-import {
-  canonicalPropertyKey,
-  InvalidDocumentPropertyPatchError,
-  ReservedDocumentPropertyKeyError,
-} from "#documents/properties.ts";
-import type { Platform } from "#platform/platform.ts";
+import { parseCoreError } from "#core/errors.ts";
+import { canonicalPropertyKey } from "#documents/properties.ts";
 
 /**
  * Rename a database column, on every row and in the database's `_schema`
@@ -44,7 +36,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
 
       const store = { platform: context.var.platform, spaceId };
-      const database = await getDocument(store, id);
+      const database = await invoke(store, "documents.get", { id });
       if (database?.type !== "database") throw notFoundResponse("Database");
 
       const { from, to } = await parseJsonBody<{ from?: unknown; to?: unknown }>(
@@ -58,27 +50,19 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse(`"${to.trim()}" cannot be used as a column name`);
       }
 
-      const schema = await renameDatabaseColumn(
+      const schema = await invoke(
         store,
-        id,
-        from,
-        to.trim(),
-        aclUserId ?? undefined,
+        "properties.renameColumn",
+        { databaseId: id, from, to: to.trim() },
+        { userId: aclUserId ?? undefined },
       );
-      return jsonResponse({ schema: schema ?? null });
+      return jsonResponse({ schema });
     },
     {
       fallbackMessage: "Failed to rename column",
       onError(error) {
-        if (error instanceof PropertyRenameConflictError) {
-          return errorResponse(error.message, 409);
-        }
-        if (
-          error instanceof InvalidDocumentPropertyPatchError ||
-          error instanceof ReservedDocumentPropertyKeyError
-        ) {
-          return badRequestResponse(error.message);
-        }
+        const { kind, message } = parseCoreError(error);
+        return kind === "conflict" ? errorResponse(message, 409) : undefined;
       },
     },
   );

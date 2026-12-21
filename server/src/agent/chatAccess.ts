@@ -6,12 +6,24 @@ import {
 } from "#acl/guards.ts";
 import { createJobToken } from "#acl/jobToken.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import {
-  type ChatSessionSource,
-  getChatSession,
-  type StoredChatSession,
-} from "#core/chatSessions.ts";
+import { invoke } from "#core/client.ts";
+import type {
+  ChatSessionSource,
+  ChatSessionSummary,
+  StoredChatSession,
+} from "#core/types.ts";
 import type { Platform } from "#platform/platform.ts";
+import { mentionsToText } from "#utils/markdown.ts";
+
+export function toChatSessionSummary(session: StoredChatSession): ChatSessionSummary {
+  const {
+    memory: _memory,
+    memoryThroughSeq: _memoryThroughSeq,
+    repliedThroughSeq: _repliedThroughSeq,
+    ...summary
+  } = session;
+  return { ...summary, title: mentionsToText(session.title) };
+}
 
 export async function authenticateChatCaller(
   platform: Platform,
@@ -59,7 +71,7 @@ export async function requireChatSession(
 }> {
   const caller = await authenticateChatCaller(platform, credentials, spaceId);
   const store = { platform, spaceId };
-  const session = await getChatSession(store, sessionId);
+  const session = await invoke(store, "chat.get", { sessionId });
   if (!session) throw new ResourceUnavailableError("Chat session");
   if (session.visibility === "private") {
     if (session.createdBy !== caller.userId) {
@@ -68,7 +80,7 @@ export async function requireChatSession(
     return { session, channel: session, ...caller };
   }
   const channel = session.parentSessionId
-    ? await getChatSession(store, session.parentSessionId)
+    ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
     : session;
   if (!channel) throw new ResourceUnavailableError("Chat session");
   await verifyAccess(

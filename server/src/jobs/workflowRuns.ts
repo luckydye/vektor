@@ -1,5 +1,5 @@
+import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { getDocument, getDocumentContent } from "#core/documents.ts";
 import { getLiveDocumentContent } from "#realtime/yjsRooms.ts";
 import { createRun } from "./runStore.ts";
 import { executeWorkflowScript } from "./workflowScript.ts";
@@ -17,7 +17,7 @@ export async function startWorkflowRun(
   },
 ): Promise<string> {
   const { spaceId } = store;
-  const doc = await getDocument(store, documentId);
+  const doc = await invoke(store, "documents.get", { id: documentId });
   if (!doc) {
     throw new Error("Workflow document not found");
   }
@@ -29,7 +29,7 @@ export async function startWorkflowRun(
     spaceId,
     documentId,
     doc.type,
-    (await getDocumentContent(store, documentId)) ?? "",
+    (await invoke(store, "documents.content", { id: documentId })) ?? "",
   );
   if (!code?.trim()) {
     throw new Error("Workflow script is empty");

@@ -1,42 +1,12 @@
 import { invoke } from "#core/client.ts";
+import type { RunStatus, StoredRun } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 
-export type RunStatus = "pending" | "running" | "completed" | "failed" | "cancelled";
-
-export type RunState = {
-  status: RunStatus;
-  spaceId: string;
-  documentId: string;
-  initiatedByUserId: string | null;
-  sourceExtensionId: string | null;
-  runtimeInputs: Record<string, unknown>;
-  resultArtifactPath: string | null;
-  error: string | null;
-  startedAt: Date | null;
-  completedAt: Date | null;
-  createdAt: Date;
-  abort?: () => void;
-};
-
-type CoreRunState = Omit<RunState, "startedAt" | "completedAt" | "createdAt"> & {
-  startedAt: number | null;
-  completedAt: number | null;
-  createdAt: number;
-};
-
-function toRunState(run: CoreRunState, spaceId: string): RunState {
-  return {
-    ...run,
-    spaceId,
-    startedAt: run.startedAt === null ? null : new Date(run.startedAt),
-    completedAt: run.completedAt === null ? null : new Date(run.completedAt),
-    createdAt: new Date(run.createdAt),
-  };
-}
+export type RunState = StoredRun & { abort?: () => void };
 
 export const activeRuns = new Map<string, RunState>();
 
@@ -153,7 +123,7 @@ export async function createRun(
   sourceExtensionId: string | null = null,
   runtimeInputs: Record<string, unknown> = {},
 ): Promise<string> {
-  const runId = await invoke<string>(
+  const runId = await invoke(
     store,
     "runs.create",
     {
@@ -240,7 +210,7 @@ export async function writeRunResult(
   if (!run) return;
   const store = resolveStore(platform, run.spaceId);
   await invoke(store, "runs.writeResult", { runId, output });
-  const persisted = await invoke<CoreRunState | null>(store, "runs.get", { runId });
+  const persisted = await invoke(store, "runs.get", { runId });
   if (persisted) {
     run.resultArtifactPath = persisted.resultArtifactPath;
     emitRunChanged(runId, run);
@@ -297,8 +267,7 @@ export async function getRunForRead(
 ): Promise<RunState | undefined> {
   const active = activeRuns.get(runId);
   if (active && active.spaceId === store.spaceId) return active;
-  const run = await invoke<CoreRunState | null>(store, "runs.get", { runId });
-  return run ? toRunState(run, store.spaceId) : undefined;
+  return (await invoke(store, "runs.get", { runId })) ?? undefined;
 }
 
 export async function listRuns(
@@ -310,10 +279,7 @@ export async function listRuns(
     limit?: number;
   },
 ): Promise<{ runs: Array<{ runId: string; run: RunState }>; nextCursor: string | null }> {
-  const page = await invoke<{
-    runs: Array<{ id: string; run: CoreRunState }>;
-    nextCursor: string | null;
-  }>(store, "runs.list", {
+  const page = await invoke(store, "runs.list", {
     sourceExtensionId: options?.sourceExtensionId,
     documentId: options?.documentId,
     cursor: options?.cursor,
@@ -323,10 +289,7 @@ export async function listRuns(
     const active = activeRuns.get(id);
     return {
       runId: id,
-      run:
-        active && active.spaceId === store.spaceId
-          ? active
-          : toRunState(run, store.spaceId),
+      run: active && active.spaceId === store.spaceId ? active : run,
     };
   });
   const filtered = options?.sourceExtensionId
@@ -339,19 +302,18 @@ export async function getLatestRunIdForDoc(
   store: SpaceStore,
   documentId: string,
 ): Promise<string | undefined> {
-  const latest = await invoke<string | null>(store, "runs.latestForDoc", {
+  const latest = await invoke(store, "runs.latestForDoc", {
     documentId,
   });
   let latestId = latest ?? undefined;
   let latestCreatedAt = latestId
-    ? (await invoke<CoreRunState | null>(store, "runs.get", { runId: latestId }))
-        ?.createdAt
+    ? (await invoke(store, "runs.get", { runId: latestId }))?.createdAt
     : undefined;
   for (const [runId, run] of activeRuns) {
     if (run.spaceId !== store.spaceId || run.documentId !== documentId) continue;
-    if (!latestCreatedAt || run.createdAt.getTime() > latestCreatedAt) {
+    if (!latestCreatedAt || run.createdAt > latestCreatedAt) {
       latestId = runId;
-      latestCreatedAt = run.createdAt.getTime();
+      latestCreatedAt = run.createdAt;
     }
   }
   return latestId;

@@ -13,14 +13,15 @@ pub fn workflow_artifact_key(run_id: &str) -> String {
     format!("artifacts/workflow/{run_id}/result.json")
 }
 
-pub async fn write_workflow_artifact(
+pub(crate) async fn write_workflow_artifact(
     s: &SpaceStore,
     run_id: &str,
     value: &serde_json::Value,
 ) -> Result<WorkflowArtifact> {
     let key = workflow_artifact_key(run_id);
     let body = Bytes::from(serde_json::to_vec(value)?);
-    let url = s.blobs.put(&s.space_id, &key, body).await?;
+    s.blobs.put(&s.space_id, &key, body).await?;
+    let url = s.deps().upload_urls.url(&s.space_id, &key);
     Ok(WorkflowArtifact { key, url })
 }
 

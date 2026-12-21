@@ -93,7 +93,7 @@ pub fn is_safe_upload_path(path: String) -> bool {
 
 #[napi]
 pub fn upload_key_from_url(space_id: String, url: Option<String>) -> Option<String> {
-    uploads::upload_key_from_url(&space_id, url.as_deref())
+    uploads::UploadUrls::default().key(&space_id, url.as_deref())
 }
 
 #[napi(object)]

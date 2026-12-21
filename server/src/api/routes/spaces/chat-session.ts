@@ -1,9 +1,9 @@
 import { appOfPrincipal } from "#acl/apps.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chatAccess.ts";
+import { requireChatSession, toChatSessionSummary } from "#agent/chatAccess.ts";
 import { cancelChatRound, withRunning } from "#agent/chatTurns.ts";
-import { deleteShellSnapshot } from "#agent/shellSnapshot.ts";
 import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
+import { deleteShellSnapshot } from "#agent/shellSnapshot.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -13,15 +13,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import {
-  type ChatAccess,
-  deleteChatSession,
-  listThreads,
-  type StoredChatSession,
-  toChatSessionSummary,
-  updateChannel,
-} from "#core/chatSessions.ts";
+import { invoke } from "#core/client.ts";
+import type { ChatAccess, StoredChatSession } from "#core/types.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
@@ -105,20 +98,21 @@ export const PATCH: ApiRouteHandler = (context) =>
     if (archived !== undefined) assertMayManage(userId, session);
 
     const store = { platform, spaceId };
-    await updateChannel(
+    await invoke(
       store,
-      sessionId,
+      "chat.updateChannel",
       {
+        channelId: sessionId,
         title,
         rolePrompt: optionalText(body, "rolePrompt"),
         avatar: optionalText(body, "avatar"),
         access: access as ChatAccess | undefined,
         archived: archived as boolean | undefined,
       },
-      userId,
+      { userId },
     );
     if (archived === true) {
-      const threads = await listThreads(store, sessionId);
+      const threads = await invoke(store, "chat.threads", { parentSessionId: sessionId });
       for (const id of [sessionId, ...threads.map((thread) => thread.id)]) {
         cancelChatRound(spaceId, id);
         closeChat({ spaceId, chatId: id });
@@ -151,7 +145,12 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
     assertMayManage(userId, session);
 
-    const deleted = await deleteChatSession({ platform, spaceId }, sessionId, userId);
+    const deleted = await invoke(
+      { platform, spaceId },
+      "chat.delete",
+      { sessionId },
+      { userId },
+    );
     invalidateEventTriggers(spaceId);
     for (const id of deleted) {
       cancelChatRound(spaceId, id);

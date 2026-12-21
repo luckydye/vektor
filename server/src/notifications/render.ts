@@ -1,5 +1,5 @@
 import { type Change, diffWordsWithSpace } from "diff";
-import type { EmailNotificationOutbox } from "#core/emailOutbox.ts";
+import type { EmailNotificationOutbox } from "#core/types.ts";
 import { getMentionContexts } from "#documents/mentions.ts";
 import { generateColorPalette, isHexColor } from "#utils/color.ts";
 import { escapeHtml, htmlToPlainText } from "#utils/html.ts";

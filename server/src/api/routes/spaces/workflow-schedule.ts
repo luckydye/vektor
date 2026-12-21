@@ -13,12 +13,9 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
 import {
-  getWorkflowSchedule,
   toWorkflowScheduleDto,
-  updateWorkflowSchedule,
   validateCronExpression,
-} from "#core/workflowSchedules.ts";
-import type { Platform } from "#platform/platform.ts";
+} from "#jobs/workflowSchedules.ts";
 
 /**
  * Read one workflow schedule
@@ -40,7 +37,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const schedule = await getWorkflowSchedule(store, scheduleId);
+    const schedule = await invoke(store, "schedules.get", { id: scheduleId });
 
     if (!schedule) {
       throw notFoundResponse("Workflow schedule");
@@ -70,7 +67,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const existing = await getWorkflowSchedule(store, scheduleId);
+    const existing = await invoke(store, "schedules.get", { id: scheduleId });
 
     if (!existing) {
       throw notFoundResponse("Workflow schedule");
@@ -109,12 +106,15 @@ export const PATCH: ApiRouteHandler = (context) =>
       }
     }
 
-    const schedule = await updateWorkflowSchedule(store, scheduleId, {
+    const schedule = await invoke(store, "schedules.update", {
+      id: scheduleId,
       cronExpression,
       timezone,
       inputs: inputs as Record<string, unknown> | null | undefined,
       enabled,
     });
+
+    if (!schedule) throw notFoundResponse("Workflow schedule");
 
     return jsonResponse({ schedule: toWorkflowScheduleDto(schedule) });
   }, "Failed to update workflow schedule");
@@ -139,7 +139,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const schedule = await getWorkflowSchedule(store, scheduleId);
+    const schedule = await invoke(store, "schedules.get", { id: scheduleId });
 
     if (!schedule) {
       throw notFoundResponse("Workflow schedule");

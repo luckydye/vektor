@@ -144,7 +144,7 @@ pub(crate) async fn list_extensions(
     Ok(list_extensions_with_errors(s, include_disabled).await?.0)
 }
 
-pub async fn list_extensions_with_errors(
+pub(crate) async fn list_extensions_with_errors(
     s: &SpaceStore,
     include_disabled: bool,
 ) -> Result<(Vec<Extension>, Vec<ExtensionManifestLoadError>)> {
@@ -187,7 +187,7 @@ pub(crate) async fn get_extension(
     Ok(loaded.manifest.map(|manifest| to_extension(row, manifest)))
 }
 
-pub async fn get_extension_package(s: &SpaceStore, extension_id: &str) -> Result<Option<Vec<u8>>> {
+pub(crate) async fn get_extension_package(s: &SpaceStore, extension_id: &str) -> Result<Option<Vec<u8>>> {
     read_package(s, extension_id).await
 }
 
@@ -389,7 +389,7 @@ pub(crate) async fn delete_extension(s: &SpaceStore, extension_id: &str) -> Resu
     Ok(deleted > 0)
 }
 
-pub async fn find_extension_for_route(
+pub(crate) async fn find_extension_for_route(
     s: &SpaceStore,
     route_path: &str,
 ) -> Result<Option<(Extension, Value)>> {

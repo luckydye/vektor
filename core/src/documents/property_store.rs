@@ -104,7 +104,7 @@ async fn resolve_renamed_slug(
     Ok(Some(generate_unique_slug(s, &title, Some(document_id)).await?))
 }
 
-pub async fn insert_unique_property(
+pub(crate) async fn insert_unique_property(
     s: &SpaceStore,
     document_id: &str,
     key: &str,
@@ -376,7 +376,7 @@ pub struct RenamedColumn {
     pub schema_json: Option<String>,
 }
 
-pub async fn rename_database_column(
+pub(crate) async fn rename_database_column(
     s: &SpaceStore,
     database_id: &str,
     from: &str,
@@ -703,7 +703,7 @@ pub struct ListPropertyValuesOptions {
     pub min_documents: i64,
 }
 
-pub async fn list_property_values(
+pub(crate) async fn list_property_values(
     s: &SpaceStore,
     key: &str,
     options: &ListPropertyValuesOptions,

@@ -83,7 +83,7 @@ const SENDING_STALE_SECS: i64 = 5 * 60;
 
 const INSERT_CHUNK: usize = 500;
 
-pub async fn insert_email_notifications(
+pub(crate) async fn insert_email_notifications(
     s: &SpaceStore,
     notification: &EmailNotificationInit,
     recipient_user_ids: &[String],
@@ -124,7 +124,7 @@ pub async fn insert_email_notifications(
     Ok(inserted)
 }
 
-pub async fn next_email_notification_at(s: &SpaceStore) -> Result<Option<i64>> {
+pub(crate) async fn next_email_notification_at(s: &SpaceStore) -> Result<Option<i64>> {
     let pending = s
         .db
         .query_opt(
@@ -149,7 +149,7 @@ pub async fn next_email_notification_at(s: &SpaceStore) -> Result<Option<i64>> {
     })
 }
 
-pub async fn claim_due_email_notifications(
+pub(crate) async fn claim_due_email_notifications(
     s: &SpaceStore,
     limit: i64,
 ) -> Result<Vec<EmailNotificationOutbox>> {
@@ -187,7 +187,7 @@ pub async fn claim_due_email_notifications(
     Ok(claimed)
 }
 
-pub async fn mark_email_notification_sent(s: &SpaceStore, id: &str) -> Result<()> {
+pub(crate) async fn mark_email_notification_sent(s: &SpaceStore, id: &str) -> Result<()> {
     let now = s.now_secs();
     s.db.execute(
         "UPDATE email_notification_outbox SET status = 'sent', sent_at = ?, updated_at = ?, last_error = NULL WHERE id = ?",
@@ -197,7 +197,7 @@ pub async fn mark_email_notification_sent(s: &SpaceStore, id: &str) -> Result<()
     Ok(())
 }
 
-pub async fn mark_email_notification_skipped(s: &SpaceStore, id: &str, reason: &str) -> Result<()> {
+pub(crate) async fn mark_email_notification_skipped(s: &SpaceStore, id: &str, reason: &str) -> Result<()> {
     s.db.execute(
         "UPDATE email_notification_outbox SET status = 'skipped', last_error = ?, updated_at = ? WHERE id = ?",
         params![reason, s.now_secs(), id],
@@ -211,7 +211,7 @@ fn retry_delay_secs(attempts: i64) -> i64 {
     (30i64 << exponent).min(60 * 60)
 }
 
-pub async fn retry_email_notification(
+pub(crate) async fn retry_email_notification(
     s: &SpaceStore,
     row: &EmailNotificationOutbox,
     error: &str,

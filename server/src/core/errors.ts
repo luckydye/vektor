@@ -1,4 +1,10 @@
-export type CoreErrorKind = "not_found" | "conflict" | "invalid" | "schema" | "other";
+export type CoreErrorKind =
+  | "not_found"
+  | "conflict"
+  | "readonly"
+  | "invalid"
+  | "schema"
+  | "other";
 
 export interface ParsedCoreError {
   kind: CoreErrorKind;
@@ -8,6 +14,7 @@ export interface ParsedCoreError {
 const PREFIXES: ReadonlyArray<readonly [string, CoreErrorKind]> = [
   ["not found: ", "not_found"],
   ["conflict: ", "conflict"],
+  ["readonly: ", "readonly"],
   ["invalid: ", "invalid"],
   ["schema: ", "schema"],
 ];

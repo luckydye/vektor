@@ -11,8 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { createSpaceRunner, listSpaceRunners } from "#core/runners.ts";
+import { invoke } from "#core/client.ts";
 
 /**
  * List the space's runners and the caller's nodes
@@ -32,7 +31,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
     const store = { platform: context.var.platform, spaceId };
     return jsonResponse({
-      runners: await listSpaceRunners(store),
+      runners: await invoke(store, "runners.list"),
       nodes: nodeRegistry.listNodes({ spaceId, userId: user.id }),
     });
   }, "Failed to list runners");
@@ -67,7 +66,11 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("url must be an http(s) URL");
     }
     const store = { platform: context.var.platform, spaceId };
-    return createdResponse(
-      await createSpaceRunner(store, { name, url: url.href, createdBy: user.id }),
+    const { secret, ...runner } = await invoke(
+      store,
+      "runners.create",
+      { name, url: url.href },
+      { userId: user.id },
     );
+    return createdResponse({ runner, secret });
   }, "Failed to register runner");

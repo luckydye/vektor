@@ -1,6 +1,5 @@
 use serde::Serialize;
 
-use crate::ai::config::max_weekly_ai_tokens;
 use crate::db::SpaceStore;
 use crate::{params, Error, Result};
 use crate::wire;
@@ -27,7 +26,7 @@ pub struct AiUsage {
 }
 
 pub(crate) async fn get_ai_usage(store: &SpaceStore) -> Result<AiUsage> {
-    let max_limit = max_weekly_ai_tokens()?;
+    let max_limit = store.deps().max_weekly_ai_tokens;
     let configured = crate::space::preferences::get_preference(store, LIMIT_KEY, None)
         .await?
         .and_then(|v| wire::parse_positive_safe_integer(&v));
@@ -99,28 +98,26 @@ impl std::fmt::Display for AiWeeklyLimitError {
 pub struct AiTokenReservation {
     week: String,
     amount: i64,
-    settled: bool,
 }
 
-impl AiTokenReservation {
-    pub async fn settle(&mut self, store: &SpaceStore, actual_tokens: Option<i64>) -> Result<()> {
-        if self.settled {
-            return Ok(());
-        }
-        self.settled = true;
-        let actual = actual_tokens.unwrap_or(self.amount);
-        let difference = actual.max(0) - self.amount;
-        if difference != 0 {
-            store
-                .db
-                .execute(
-                    "UPDATE ai_weekly_usage SET tokens = MAX(0, tokens + ?) WHERE week_start = ?",
-                    params![difference, self.week.clone()],
-                )
-                .await?;
-        }
-        Ok(())
+/// Replaces a reservation's estimate with the tokens actually used; without a count the estimate stays.
+pub(crate) async fn settle_ai_tokens(
+    store: &SpaceStore,
+    reservation: AiTokenReservation,
+    actual_tokens: Option<i64>,
+) -> Result<()> {
+    let actual = actual_tokens.unwrap_or(reservation.amount);
+    let difference = actual.max(0) - reservation.amount;
+    if difference != 0 {
+        store
+            .db
+            .execute(
+                "UPDATE ai_weekly_usage SET tokens = MAX(0, tokens + ?) WHERE week_start = ?",
+                params![difference, reservation.week],
+            )
+            .await?;
     }
+    Ok(())
 }
 
 pub(crate) async fn reserve_ai_tokens(store: &SpaceStore, input_tokens: i64) -> Result<AiTokenReservation> {
@@ -150,7 +147,7 @@ pub(crate) async fn reserve_ai_tokens(store: &SpaceStore, input_tokens: i64) -> 
             Ok((usage.week_start, amount))
         })
         .await?;
-    Ok(AiTokenReservation { week, amount, settled: false })
+    Ok(AiTokenReservation { week, amount })
 }
 
 #[cfg(test)]

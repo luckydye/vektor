@@ -7,14 +7,12 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { listOAuthIntegrationsForUser } from "#core/oauthIntegrations.ts";
+import { invoke } from "#core/client.ts";
 
 import {
   buildIntegrationView,
   listOAuthProviderDefinitions,
 } from "#integrations/oauthProviders.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * List the integrations configured for a space
@@ -34,7 +32,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const existing = await listOAuthIntegrationsForUser(store, user.id);
+    const existing = await invoke(store, "oauth.list", { userId: user.id });
     const definitions = await listOAuthProviderDefinitions(context.var.platform, spaceId);
 
     const connections = definitions.map((definition) =>

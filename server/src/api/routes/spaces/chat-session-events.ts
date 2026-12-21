@@ -9,8 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { isChatSessionArchived } from "#core/chatSessions.ts";
+import { invoke } from "#core/client.ts";
 
 const MAX_TEXT_CHARS = 20_000;
 const MAX_DATA_CHARS = 20_000;
@@ -58,7 +57,12 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("wake must be a boolean");
     }
 
-    if (await isChatSessionArchived({ platform, spaceId }, session)) {
+    if (
+      await invoke({ platform, spaceId }, "chat.isArchived", {
+        archived: session.archived,
+        parentSessionId: session.parentSessionId,
+      })
+    ) {
       throw badRequestResponse("This bot is archived; restore it before posting events");
     }
 

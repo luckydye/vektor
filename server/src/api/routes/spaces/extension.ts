@@ -14,14 +14,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invoke } from "#core/client.ts";
 
-import {
-  deleteExtension,
-  getExtension,
-  setExtensionEnabled,
-} from "#core/extensions.ts";
+import { getExtension, setExtensionEnabled } from "#core/extensions.ts";
 import { serializeExtension } from "#extensions/serialize.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * Read one installed extension
@@ -123,7 +119,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const deleted = await deleteExtension(store, extensionId);
+    const deleted = await invoke(store, "extensions.delete", { id: extensionId });
     if (!deleted) {
       return notFoundResponse("Extension");
     }

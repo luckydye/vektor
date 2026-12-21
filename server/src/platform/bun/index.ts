@@ -124,6 +124,12 @@ export function createBunPlatform(): Platform {
         | { kind: "searchRefresh"; documentId: string }
         | { kind: "reloaded" }
         | {
+            kind: "document";
+            documentId: string;
+            action: "created" | "updated" | "deleted";
+            content: boolean;
+          }
+        | {
             kind: "series";
             name: string;
             documentId: string | null;
@@ -155,6 +161,7 @@ export function createBunPlatform(): Platform {
           );
           break;
         }
+        case "document":
         case "reloaded":
           break;
         default:

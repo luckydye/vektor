@@ -28,9 +28,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         )?,
         "secrets.has" => {
             serde_json::json!(
-                vektor_core::space::space_secrets::has_space_secret(
-                    space.store(),
-                    args.str("name")?,
+                space.secrets().has(args.str("name")?,
                 )
                 .await?
             )

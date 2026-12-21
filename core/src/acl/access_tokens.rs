@@ -1,7 +1,7 @@
 use rand::RngCore;
 use serde::Serialize;
 
-use crate::acl::permissions::{AclKind, ResourceType};
+use crate::acl::permissions::AclKind;
 use crate::acl::credentials::{
     credential_row, find_credential, insert_credential, revoke_credential, touch_credential,
     NewCredential,
@@ -14,7 +14,7 @@ use crate::Result;
 #[derive(Debug, Clone)]
 pub struct CreateAccessTokenOptions {
     pub name: String,
-    pub resource_type: ResourceType,
+    pub resource_type: String,
     pub resource_id: String,
     pub permission: String,
     pub expires_at: Option<i64>,
@@ -86,7 +86,7 @@ pub(crate) async fn create_access_token(
         NewCredential {
             kind: AclKind::Token,
             id: &id,
-            resource_type: options.resource_type,
+            resource_type: &options.resource_type,
             resource_id: &options.resource_id,
             permission: &options.permission,
             name: &options.name,
@@ -99,10 +99,10 @@ pub(crate) async fn create_access_token(
     Ok(CreatedAccessToken { id, token })
 }
 
-pub async fn list_token_resources(
+pub(crate) async fn list_token_resources(
     s: &SpaceStore,
     token_id: &str,
-    resource_type: Option<ResourceType>,
+    resource_type: Option<&str>,
 ) -> Result<Vec<TokenResource>> {
     let rows = s
         .db
@@ -125,7 +125,7 @@ pub async fn list_token_resources(
         .await?;
     Ok(rows
         .into_iter()
-        .filter(|row| resource_type.map(|t| row.resource_type == t.as_str()).unwrap_or(true))
+        .filter(|row| resource_type.map(|t| row.resource_type == t).unwrap_or(true))
         .collect())
 }
 
@@ -136,7 +136,7 @@ pub fn is_expired(expires_at: Option<i64>, now_ms: i64) -> bool {
     }
 }
 
-pub async fn lookup_access_token(s: &SpaceStore, token: &str) -> Result<Option<ValidatedToken>> {
+pub(crate) async fn lookup_access_token(s: &SpaceStore, token: &str) -> Result<Option<ValidatedToken>> {
     let row = s
         .db
         .query_opt(
@@ -164,7 +164,7 @@ pub async fn lookup_access_token(s: &SpaceStore, token: &str) -> Result<Option<V
     Ok(Some(ValidatedToken { token: row, token_id }))
 }
 
-pub async fn touch_access_token(s: &SpaceStore, token_id: &str) -> Result<()> {
+pub(crate) async fn touch_access_token(s: &SpaceStore, token_id: &str) -> Result<()> {
     touch_credential(s, AclKind::Token, token_id).await
 }
 
@@ -193,14 +193,14 @@ pub(crate) async fn list_access_tokens(s: &SpaceStore) -> Result<Vec<AccessToken
     Ok(rows.iter().map(to_summary).collect())
 }
 
-pub async fn get_access_token(
+pub(crate) async fn get_access_token(
     s: &SpaceStore,
     token_id: &str,
 ) -> Result<Option<AccessTokenSummary>> {
     Ok(find_credential(s, AclKind::Token, token_id).await?.as_ref().map(to_summary))
 }
 
-pub async fn has_credential_grant(s: &SpaceStore, principal_id: &str) -> Result<bool> {
+pub(crate) async fn has_credential_grant(s: &SpaceStore, principal_id: &str) -> Result<bool> {
     let row = s
         .db
         .query_opt(
@@ -212,7 +212,7 @@ pub async fn has_credential_grant(s: &SpaceStore, principal_id: &str) -> Result<
     Ok(row.is_some())
 }
 
-pub async fn list_access_tokens_created_by(
+pub(crate) async fn list_access_tokens_created_by(
     s: &SpaceStore,
     user_id: &str,
 ) -> Result<Vec<AccessTokenSummary>> {
@@ -227,7 +227,7 @@ pub async fn list_access_tokens_created_by(
     Ok(rows.iter().map(to_summary).collect())
 }
 
-pub async fn delete_access_token(
+pub(crate) async fn delete_access_token(
     s: &SpaceStore,
     token_id: &str,
 ) -> Result<bool> {

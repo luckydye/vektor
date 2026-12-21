@@ -14,7 +14,7 @@ fn email_muted_key(document_id: Option<&str>) -> String {
     }
 }
 
-pub async fn is_email_muted(
+pub(crate) async fn is_email_muted(
     s: &SpaceStore,
     user_id: &str,
     document_id: Option<&str>,
@@ -28,7 +28,7 @@ pub async fn is_email_muted(
     Ok(space.as_deref() == Some("true"))
 }
 
-pub async fn get_email_muted_user_ids(
+pub(crate) async fn get_email_muted_user_ids(
     s: &SpaceStore,
     user_ids: &[String],
     document_id: Option<&str>,
@@ -72,7 +72,7 @@ pub async fn get_email_muted_user_ids(
     Ok(resolved.into_iter().filter(|(_, muted)| *muted).map(|(u, _)| u).collect())
 }
 
-pub async fn set_email_muted(
+pub(crate) async fn set_email_muted(
     s: &SpaceStore,
     user_id: &str,
     muted: bool,
@@ -82,7 +82,7 @@ pub async fn set_email_muted(
     set_preference(s, &email_muted_key(document_id), Some(user_id), value).await
 }
 
-pub async fn delete_document_email_preferences(s: &SpaceStore, document_id: &str) -> Result<()> {
+pub(crate) async fn delete_document_email_preferences(s: &SpaceStore, document_id: &str) -> Result<()> {
     s.db.execute(
         "DELETE FROM preference WHERE key = ?",
         params![email_muted_key(Some(document_id))],

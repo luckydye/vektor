@@ -1,13 +1,14 @@
+import { invoke } from "#core/client.ts";
+import type { Revision } from "#core/types.ts";
+import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
 import {
   type CanvasDocumentHandle,
   canvasWorkingSet,
-  collectCanvasGarbage,
   dropCanvasWorkingSet,
   onCanvasFlushed,
   openCanvasWorkingSetKeys,
 } from "#realtime/canvasStore.ts";
-import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";
 import {
   type CanvasFlushedPayload,
@@ -18,9 +19,6 @@ import {
   wsEncodeDocumentFrame,
 } from "./protocol.ts";
 import { findSpaceSync, spaceSync } from "./spaceSync.ts";
-import { type Revision, syncStorage } from "./storage.ts";
-
-const { createRevision, getLatestRevisionCreatedAt } = syncStorage;
 
 interface CanvasRoom {
   spaceId: string;
@@ -170,10 +168,19 @@ export function createCanvasRevision(
   const run = room.ordering.then(async () => {
     const ws = await roomWorkingSet(platform, room);
     const canvasBaseKey = await ws.createRevisionBase();
-    return createRevision({ platform, spaceId }, documentId, "", userId, {
-      ...options,
-      canvasBaseKey,
-    });
+    return invoke(
+      { platform, spaceId },
+      "revisions.create",
+      {
+        documentId,
+        content: "",
+        options: {
+          ...options,
+          canvasBaseKey,
+        },
+      },
+      { userId },
+    );
   });
   room.ordering = run.catch(() => undefined);
   return run;
@@ -188,9 +195,10 @@ async function checkpointIfDue(platform: Platform, room: CanvasRoom): Promise<vo
   const now = Date.now();
   if (!editorId || now - room.checkpointCheckedAt < CHECKPOINT_CHECK_MS) return;
   room.checkpointCheckedAt = now;
-  const latest = await getLatestRevisionCreatedAt(
+  const latest = await invoke(
     { platform, spaceId: room.spaceId },
-    room.documentId,
+    "revisions.latestCreatedAt",
+    { documentId: room.documentId },
   );
   if (latest && now - latest.getTime() < CHECKPOINT_INTERVAL_MS) return;
   await createCanvasRevision(platform, room.spaceId, room.documentId, editorId, {
@@ -280,7 +288,7 @@ async function sweepCanvasRooms(platform: Platform, now = Date.now()): Promise<v
       room.unsubscribeFlush = null;
       dropCanvasWorkingSet(spaceId, documentId);
       findSpaceSync(spaceId)?.canvasRooms.delete(documentId);
-      await collectCanvasGarbage({ platform, spaceId }, documentId);
+      await invoke({ platform, spaceId }, "canvas.garbage", { documentId });
     } catch (error) {
       appLogger.warn("Failed to evict a canvas working set", {
         error,

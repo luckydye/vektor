@@ -1,7 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::acl::permissions::{bot_principal, ResourceType};
+use crate::acl::permissions::{bot_principal, resource_type};
 use crate::acl::store::{log_acl_change, AclChangeLog, AclEvent, AclRow};
 use crate::db::{create_id, placeholders, IdType, IntoValue, Params, Row, SpaceStore};
 use crate::{params, wire, Error, Result};
@@ -329,7 +329,7 @@ pub(crate) async fn get_chat_session(s: &SpaceStore, session_id: &str) -> Result
     .await
 }
 
-pub async fn is_chat_session_archived(
+pub(crate) async fn is_chat_session_archived(
     s: &SpaceStore,
     archived: bool,
     parent_session_id: Option<&str>,
@@ -347,7 +347,7 @@ pub async fn is_chat_session_archived(
 
 pub const MAX_CONSECUTIVE_BOT_MESSAGES: usize = 6;
 
-pub async fn count_consecutive_bot_messages(s: &SpaceStore, session_id: &str) -> Result<usize> {
+pub(crate) async fn count_consecutive_bot_messages(s: &SpaceStore, session_id: &str) -> Result<usize> {
     let rows = s
         .db
         .query_all(
@@ -369,7 +369,7 @@ pub async fn count_consecutive_bot_messages(s: &SpaceStore, session_id: &str) ->
     Ok(count)
 }
 
-pub async fn count_managed_bots(s: &SpaceStore, parent_id: &str) -> Result<i64> {
+pub(crate) async fn count_managed_bots(s: &SpaceStore, parent_id: &str) -> Result<i64> {
     Ok(s.db
         .query_scalar_i64(
             "SELECT count(*) FROM chat_session WHERE managed_by = ? AND archived = 0",
@@ -379,7 +379,7 @@ pub async fn count_managed_bots(s: &SpaceStore, parent_id: &str) -> Result<i64> 
         .unwrap_or(0))
 }
 
-pub async fn count_channels_created_by(s: &SpaceStore, created_by: &str) -> Result<i64> {
+pub(crate) async fn count_channels_created_by(s: &SpaceStore, created_by: &str) -> Result<i64> {
     Ok(s.db
         .query_scalar_i64(
             "SELECT count(*) FROM chat_session WHERE created_by = ? AND visibility = 'space' AND archived = 0 AND parent_session_id IS NULL",
@@ -426,7 +426,7 @@ pub(crate) async fn list_channels(
     .await
 }
 
-pub async fn mark_chat_read(
+pub(crate) async fn mark_chat_read(
     s: &SpaceStore,
     session_id: &str,
     viewer_id: &str,
@@ -530,7 +530,7 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
                 .execute(
                     "INSERT INTO acl (resource_type, resource_id, user_id, group_id, permission, created_at, updated_at, name, kind) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)",
                     params![
-                        ResourceType::Space.as_str(),
+                        resource_type::SPACE,
                         space_id.clone(),
                         principal.clone(),
                         session.access.as_str(),
@@ -545,7 +545,7 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
                 &tx,
                 &AclChangeLog {
                     event: AclEvent::Grant,
-                    resource_type: ResourceType::Space.as_str().to_owned(),
+                    resource_type: resource_type::SPACE.to_owned(),
                     resource_id: space_id,
                     user_id: Some(principal),
                     permission: Some(session.access.as_str().to_owned()),
@@ -560,7 +560,7 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
     .await
 }
 
-pub async fn update_channel(
+pub(crate) async fn update_channel(
     s: &SpaceStore,
     channel_id: &str,
     patch: ChannelPatch,
@@ -626,7 +626,7 @@ pub async fn update_channel(
                 &tx,
                 &AclChangeLog {
                     event: AclEvent::Grant,
-                    resource_type: ResourceType::Space.as_str().to_owned(),
+                    resource_type: resource_type::SPACE.to_owned(),
                     resource_id: tx.space_id.clone(),
                     user_id: Some(principal),
                     permission: Some(access.as_str().to_owned()),
@@ -713,7 +713,7 @@ pub(crate) async fn delete_chat_session(
                 &tx,
                 &AclChangeLog {
                     event: AclEvent::Revoke,
-                    resource_type: ResourceType::Space.as_str().to_owned(),
+                    resource_type: resource_type::SPACE.to_owned(),
                     resource_id: tx.space_id.clone(),
                     user_id: grant.user_id,
                     previous_permission: Some(grant.permission),
@@ -728,7 +728,7 @@ pub(crate) async fn delete_chat_session(
     .await
 }
 
-pub async fn update_chat_session_state(
+pub(crate) async fn update_chat_session_state(
     s: &SpaceStore,
     session_id: &str,
     state: &ChatSessionState,
@@ -821,7 +821,7 @@ pub(crate) async fn list_visible_chat_messages(
     Ok(rows)
 }
 
-pub async fn list_chat_messages_after(
+pub(crate) async fn list_chat_messages_after(
     s: &SpaceStore,
     session_id: &str,
     after_seq: i64,
@@ -837,7 +837,7 @@ pub async fn list_chat_messages_after(
     .await
 }
 
-pub async fn list_chat_messages_for_tool_call(
+pub(crate) async fn list_chat_messages_for_tool_call(
     s: &SpaceStore,
     session_id: &str,
     call_id: &str,
@@ -870,7 +870,7 @@ pub(crate) async fn get_chat_message(
     .await
 }
 
-pub async fn revert_chat_messages(s: &SpaceStore, session_id: &str, seq: i64) -> Result<()> {
+pub(crate) async fn revert_chat_messages(s: &SpaceStore, session_id: &str, seq: i64) -> Result<()> {
     let session_id = session_id.to_owned();
     s.tx(|tx| async move {
         tx.db
@@ -890,7 +890,7 @@ pub async fn revert_chat_messages(s: &SpaceStore, session_id: &str, seq: i64) ->
     .await
 }
 
-pub async fn settle_pending_chat_messages(s: &SpaceStore, session_id: &str) -> Result<()> {
+pub(crate) async fn settle_pending_chat_messages(s: &SpaceStore, session_id: &str) -> Result<()> {
     s.db.execute(
         "UPDATE chat_message SET pending = 0 WHERE session_id = ? AND pending = 1",
         params![session_id],
@@ -899,7 +899,7 @@ pub async fn settle_pending_chat_messages(s: &SpaceStore, session_id: &str) -> R
     Ok(())
 }
 
-pub async fn last_user_seq(s: &SpaceStore, session_id: &str) -> Result<i64> {
+pub(crate) async fn last_user_seq(s: &SpaceStore, session_id: &str) -> Result<i64> {
     Ok(s.db
         .query_scalar_i64(
             &format!("SELECT max(seq) FROM chat_message WHERE chat_message.session_id = ? AND {ANSWERABLE_ROW}"),
@@ -911,7 +911,7 @@ pub async fn last_user_seq(s: &SpaceStore, session_id: &str) -> Result<i64> {
 
 const MAX_ROUND_RESUMES: i64 = 2;
 
-pub async fn restore_interrupted_chat_turns(s: &SpaceStore, note: &str) -> Result<Vec<String>> {
+pub(crate) async fn restore_interrupted_chat_turns(s: &SpaceStore, note: &str) -> Result<Vec<String>> {
     let rounds = s
         .db
         .query_all(

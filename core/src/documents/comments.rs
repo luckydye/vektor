@@ -110,7 +110,7 @@ pub(crate) async fn get_comment(
     }
 }
 
-pub async fn update_comment_references(
+pub(crate) async fn update_comment_references(
     s: &SpaceStore,
     comment_ids: &[String],
     reference: &str,
@@ -141,7 +141,7 @@ pub(crate) async fn archive_comment(s: &SpaceStore, comment_id: &str) -> Result<
     Ok(changed > 0)
 }
 
-pub async fn archive_comments(s: &SpaceStore, comment_ids: &[String]) -> Result<()> {
+pub(crate) async fn archive_comments(s: &SpaceStore, comment_ids: &[String]) -> Result<()> {
     if comment_ids.is_empty() {
         return Ok(());
     }
@@ -162,7 +162,7 @@ fn normalize_comment_reference(reference: Option<&str>) -> Option<String> {
     parsed.get("selector")?.as_str().map(str::to_owned)
 }
 
-pub async fn list_thread_participant_ids(
+pub(crate) async fn list_thread_participant_ids(
     s: &SpaceStore,
     document_id: &str,
     reference: Option<&str>,

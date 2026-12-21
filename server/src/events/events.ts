@@ -8,7 +8,7 @@ export async function ingestPoints(
   points: unknown[],
 ): Promise<{ latestTs: number; count: number }> {
   try {
-    return await invoke<{ latestTs: number; count: number }>(store, "series.ingest", {
+    return await invoke(store, "series.ingest", {
       name,
       points,
     });

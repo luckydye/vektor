@@ -112,7 +112,6 @@ pub enum ConditionalPut {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct StoredUpload {
     pub key: String,
-    pub url: String,
     pub size: u64,
 }
 
@@ -143,7 +142,7 @@ pub fn is_safe_space_id(space_id: &str) -> bool {
 
 #[async_trait]
 pub trait BlobStore: Send + Sync {
-    async fn put(&self, space_id: &str, key: &str, data: Bytes) -> Result<String>;
+    async fn put(&self, space_id: &str, key: &str, data: Bytes) -> Result<()>;
 
     async fn put_conditional(
         &self,
@@ -178,10 +177,6 @@ pub trait BlobStore: Send + Sync {
     async fn delete_all(&self, space_id: &str) -> Result<()>;
 
     async fn list(&self, space_id: &str, options: ListOptions) -> Result<StoredFileListing>;
-
-    fn url(&self, space_id: &str, key: &str) -> String {
-        crate::files::uploads::upload_url(space_id, key)
-    }
 
     async fn redirect_url(&self, _space_id: &str, _key: &str) -> Result<Option<String>> {
         Ok(None)

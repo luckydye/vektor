@@ -1,4 +1,5 @@
 import { inArray } from "drizzle-orm";
+import { currentAttribution } from "#acl/attribution.ts";
 import {
   authenticateDocumentAccess,
   canAccess,
@@ -33,12 +34,8 @@ import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
-import { createAuditLog } from "#core/auditLogs.ts";
-import { createComment, getComment, listComments } from "#core/comments.ts";
-import { getDocument } from "#core/documents.ts";
 import { enqueueCommentCreatedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 
@@ -66,7 +63,10 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const store = { platform: context.var.platform, spaceId };
-    const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
+    const comments = await invoke(store, "comments.list", {
+      resourceType: ResourceType.DOCUMENT,
+      resourceId: documentId,
+    });
 
     const authDb = getAuthDb(context.var.platform);
     const userIds = [...new Set(comments.map((c) => c.createdBy))];
@@ -170,7 +170,7 @@ export const POST: ApiRouteHandler = (context) =>
     let reply: Awaited<ReturnType<typeof prepareCanvasCommentReply>> = null;
     let storedReference = typeof reference === "string" ? reference : undefined;
     if (anchor) {
-      const document = await getDocument(store, documentId);
+      const document = await invoke(store, "documents.get", { id: documentId });
       if (document?.type === "canvas") {
         try {
           reply = await prepareCanvasCommentReply({
@@ -188,29 +188,35 @@ export const POST: ApiRouteHandler = (context) =>
       }
     }
 
-    const comment = await createComment(
+    const comment = await invoke(
       store,
-      ResourceType.DOCUMENT,
-      documentId,
-      content,
-      user.id,
-      typeof parentId === "string" ? parentId : null,
-      typeof type === "string" ? type : undefined,
-      storedReference,
+      "comments.create",
+      {
+        resourceType: ResourceType.DOCUMENT,
+        resourceId: documentId,
+        content,
+        parentId: typeof parentId === "string" ? parentId : null,
+        type: typeof type === "string" ? type : undefined,
+        reference: storedReference,
+      },
+      { userId: user.id },
     );
 
-    await createAuditLog(store, {
-      spaceId,
-      docId: documentId,
-      userId: user.id,
-      event: "comment",
-      details: {
-        message: "Comment created",
-        commentId: comment.id,
-        parentId: comment.parentId,
-        reference: comment.reference,
+    await invoke(
+      store,
+      "audit.create",
+      {
+        docId: documentId,
+        event: "comment",
+        detailsJson: JSON.stringify({
+          message: "Comment created",
+          commentId: comment.id,
+          parentId: comment.parentId,
+          reference: comment.reference,
+        }),
       },
-    });
+      { userId: user.id, attribution: currentAttribution() ?? undefined },
+    );
 
     try {
       await enqueueCommentCreatedEmails(context.var.platform, {
@@ -318,7 +324,10 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    const comments = await listComments(store, ResourceType.DOCUMENT, documentId);
+    const comments = await invoke(store, "comments.list", {
+      resourceType: ResourceType.DOCUMENT,
+      resourceId: documentId,
+    });
     const commentsById = new Map(comments.map((comment) => [comment.id, comment]));
     const validIds = [...new Set(commentIds)];
     const requestedComments = validIds.map((id) => {
@@ -410,9 +419,10 @@ export const DELETE: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    const comment = await getComment(store, commentId, {
-      type: ResourceType.DOCUMENT,
-      id: documentId,
+    const comment = await invoke(store, "comments.get", {
+      id: commentId,
+      resourceType: ResourceType.DOCUMENT,
+      resourceId: documentId,
     });
     if (!comment) {
       throw notFoundResponse("Comment");
