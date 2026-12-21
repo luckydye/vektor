@@ -118,7 +118,7 @@ async fn list_segments(s: &SpaceStore, document_id: &str) -> Result<Vec<SegmentI
         .collect())
 }
 
-fn live_segments(listed: &[SegmentInfo], covered_seq: u64) -> Result<Vec<SegmentInfo>> {
+fn live_segments(listed: &[SegmentInfo], covered_seq: u64) -> Vec<SegmentInfo> {
     let mut live: Vec<SegmentInfo> = Vec::new();
     for (i, segment) in listed.iter().enumerate() {
         if segment.last_seq <= covered_seq {
@@ -143,7 +143,7 @@ fn live_segments(listed: &[SegmentInfo], covered_seq: u64) -> Result<Vec<Segment
             ));
         }
     }
-    Ok(live)
+    live
 }
 
 pub(crate) async fn open_committed_canvas(s: &SpaceStore, document_id: &str) -> Result<CommittedCanvas> {
@@ -151,7 +151,7 @@ pub(crate) async fn open_committed_canvas(s: &SpaceStore, document_id: &str) -> 
     let base = read_canvas_base(s, &key).await?;
     let listed = list_segments(s, document_id).await?;
     let mut segments: OrderedMap<Vec<RecordLocation>> = OrderedMap::new();
-    for segment in live_segments(&listed, base.header.covered_seq)? {
+    for segment in live_segments(&listed, base.header.covered_seq) {
         let mut reader = blob_records(s, &segment.key, PREAMBLE_BYTES, segment.size).await?;
         while let Some(record) = reader.next().await? {
             if record.kind != RECORD_OBJECT {
@@ -356,7 +356,7 @@ pub(crate) async fn collect_canvas_garbage(s: &SpaceStore, document_id: &str) ->
             segments.push(SegmentInfo { key: file.key.clone(), first_seq, last_seq, size: file.size });
         }
     }
-    let live: HashSet<String> = live_segments(&segments, base.header.covered_seq)?
+    let live: HashSet<String> = live_segments(&segments, base.header.covered_seq)
         .into_iter()
         .map(|s| s.key)
         .collect();
@@ -395,14 +395,14 @@ mod tests {
     #[test]
     fn live_segments_drop_covered_and_contained() {
         let listed = vec![segment(1, 3), segment(4, 6), segment(7, 9), segment(4, 9), segment(10, 10)];
-        let live = live_segments(&listed, 3).unwrap();
+        let live = live_segments(&listed, 3);
         let ranges: Vec<(u64, u64)> = live.iter().map(|s| (s.first_seq, s.last_seq)).collect();
         assert_eq!(ranges, vec![(4, 9), (10, 10)]);
     }
 
     #[test]
-    fn live_segments_reject_straddling() {
-        assert!(live_segments(&[segment(2, 8)], 5).is_err());
+    fn live_segments_keep_one_overlapping_the_base() {
+        assert_eq!(live_segments(&[segment(2, 8)], 5).len(), 1);
     }
 
     #[test]
