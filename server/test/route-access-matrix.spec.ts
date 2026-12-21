@@ -48,6 +48,9 @@ const USER_SCOPED_ROUTES: Record<string, string> = {
   "/api/v1/search":
     "searches only the spaces the caller can read; empty without a session",
   "/api/v1/spaces": "lists only spaces the caller belongs to",
+  "/api/v1/transcribe": "transcribes the recording in the request; no space data",
+  "/api/v1/transcribe/on-device": "describes the instance's speech model; no space data",
+  "/api/v1/transcribe/on-device/[asset]": "the speech model's files; no space data",
   "/api/v1/users/me": "the caller's own profile",
   "/api/v1/users/suggestions": "invite suggestions from the caller's own groups",
 };
@@ -105,7 +108,8 @@ function outcomeOf(status: number | null): Outcome {
   if (status === null) return "not-probed";
   if (status >= 200 && status < 400) return "allowed";
   if (status === 401 || status === 403) return "denied";
-  if (status >= 500) return "error";
+  // 503 answers for an engine this instance does not run; a crash is a 500.
+  if (status >= 500 && status !== 503) return "error";
   return "inconclusive";
 }
 
@@ -162,6 +166,8 @@ function methodsOf(module: Record<string, unknown>): string[] {
 
 function probeOrder(pattern: string, method: string): number {
   if (READ_METHODS.has(method)) return 0;
+  // Leaving takes the caller's role with it, so nothing may be probed afterwards.
+  if (pattern === "/api/v1/spaces/[spaceId]/leave") return 5;
   if (method !== "DELETE") return 1;
   if (pattern === "/api/v1/spaces/[spaceId]") return 4;
   if (pattern === "/api/v1/spaces/[spaceId]/documents/[documentId]") return 3;

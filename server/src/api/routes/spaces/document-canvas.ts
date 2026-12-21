@@ -1,5 +1,5 @@
 import { type BBox, describeCanvas } from "@vektorapp/canvas/server";
-import { authenticateJobTokenOrSpaceRole, verifyAccess } from "#acl/guards.ts";
+import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
@@ -24,9 +24,6 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
   const spaceId = requireParam(context.var.params, "spaceId");
   const id = requireParam(context.var.params, "documentId");
   const store = { platform: context.var.platform, spaceId };
-  const document = await getDocument(store, id);
-  if (!document) throw notFoundResponse("Document");
-  if (document.type !== "canvas") throw badRequestResponse("Not a canvas document");
   const auth = await authenticateJobTokenOrSpaceRole(
     store.platform,
     context.var.credentials,
@@ -34,15 +31,9 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
     permission,
     { type: ResourceType.DOCUMENT, id },
   );
-  if (auth.type === "user") {
-    await verifyAccess(
-      store.platform,
-      spaceId,
-      { type: ResourceType.DOCUMENT, id },
-      auth.user.id,
-      permission,
-    );
-  }
+  const document = await getDocument(store, id);
+  if (!document) throw notFoundResponse("Document");
+  if (document.type !== "canvas") throw badRequestResponse("Not a canvas document");
   return {
     spaceId,
     id,

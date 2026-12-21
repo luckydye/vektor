@@ -514,11 +514,6 @@ export const PUT: ApiRouteHandler = (context) =>
     const id = requireParam(context.var.params, "documentId");
 
     const store = { platform: context.var.platform, spaceId };
-    const existingDoc = await getDocument(store, id);
-    if (!existingDoc) {
-      throw notFoundResponse("Document");
-    }
-
     const publish = new URL(context.req.url).searchParams.get("publish") === "true";
     const expected = requestedCondition(context);
     let userId: string | undefined;
@@ -566,6 +561,11 @@ export const PUT: ApiRouteHandler = (context) =>
         );
         userId = auth.user.id;
       }
+    }
+
+    const existingDoc = await getDocument(store, id);
+    if (!existingDoc) {
+      throw notFoundResponse("Document");
     }
 
     const contentType = getMimeType(context.req.raw.headers.get("Content-Type"));
@@ -689,11 +689,6 @@ export const PATCH: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
       const id = requireParam(context.var.params, "documentId");
       const store = { platform: context.var.platform, spaceId };
-      const existingDoc = await getDocument(store, id);
-      if (!existingDoc) {
-        throw notFoundResponse("Document");
-      }
-
       const auth = await authenticateJobTokenOrSpaceRole(
         store.platform,
         context.var.credentials,
@@ -707,6 +702,11 @@ export const PATCH: ApiRouteHandler = (context) =>
       const userId = auth.type === "user" ? auth.user.id : auth.userId;
       if (!userId) {
         throw forbiddenResponse("Job token is missing user context");
+      }
+
+      const existingDoc = await getDocument(store, id);
+      if (!existingDoc) {
+        throw notFoundResponse("Document");
       }
 
       const body = parseDocumentPatchBody(await parseJsonBody<unknown>(context.req.raw));

@@ -22,6 +22,8 @@
 | `/api/v1/openapi.json` | GET | 200 | 200 | 200 | 200 | 200 | public — the instance's own API description: routes, never data — read before a client has credentials |
 | `/api/v1/openapi.json` | OPTIONS | 204 | 204 | 204 | 204 | 204 | public — the instance's own API description: routes, never data — read before a client has credentials |
 | `/api/v1/proxy-media` | GET | 401 | 400 | 400 | 400 | 400 |  |
+| `/api/v1/repository/[token]/[...path]` | GET | 404 | 404 | 404 | 404 | 404 | no fixture for token |
+| `/api/v1/runs/[runId]/call` | POST | 401 | 401 | 401 | 401 | 401 |  |
 | `/api/v1/search` | GET | 200 | 200 | 200 | 200 | 200 | caller-scoped — searches only the spaces the caller can read; empty without a session |
 | `/api/v1/spaces` | GET | 200 | 200 | 200 | 200 | 200 | caller-scoped — lists only spaces the caller belongs to |
 | `/api/v1/spaces` | POST | 401 | 400 | 400 | 400 | 400 | caller-scoped — lists only spaces the caller belongs to |
@@ -33,7 +35,11 @@
 | `/api/v1/spaces/[spaceId]/access-tokens/[tokenId]` | DELETE | 401 | 403 | 403 | 403 | 404 |  |
 | `/api/v1/spaces/[spaceId]/access-tokens/[tokenId]` | GET | 401 | 403 | 403 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/access-tokens/[tokenId]` | PATCH | 401 | 403 | 403 | 403 | 404 |  |
+| `/api/v1/spaces/[spaceId]/agent-triggers` | GET | 401 | 403 | 403 | 200 | 200 |  |
+| `/api/v1/spaces/[spaceId]/agent-triggers` | POST | 401 | 403 | 403 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/agent-triggers/[triggerId]` | DELETE | 401 | 403 | 403 | 404 | 404 | no fixture for triggerId |
 | `/api/v1/spaces/[spaceId]/audit-logs` | GET | 401 | 403 | 403 | 200 | 200 |  |
+| `/api/v1/spaces/[spaceId]/available-runners` | GET | 400 | 400 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/categories` | GET | 404 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/categories` | POST | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/categories` | PUT | 401 | 403 | 403 | 400 | 400 |  |
@@ -41,11 +47,15 @@
 | `/api/v1/spaces/[spaceId]/categories/[id]` | GET | 404 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/categories/[id]` | PUT | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions` | GET | 401 | 403 | 200 | 200 | 200 |  |
+| `/api/v1/spaces/[spaceId]/chat/sessions` | POST | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]` | DELETE | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]` | GET | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]` | PATCH | 401 | 403 | 404 | 404 | 404 |  |
+| `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/direct-message` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/events` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/messages` | GET | 401 | 403 | 404 | 404 | 404 |  |
+| `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/messages` | POST | 401 | 403 | 404 | 404 | 404 |  |
+| `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/read` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/revert` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/role-proposals` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/comments` | DELETE | 401 | 403 | 403 | 400 | 400 |  |
@@ -61,11 +71,17 @@
 | `/api/v1/spaces/[spaceId]/documents/[documentId]` | PUT | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/access` | GET | 401 | 403 | 403 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/breadcrumbs` | GET | 404 | 403 | 200 | 200 | 200 |  |
+| `/api/v1/spaces/[spaceId]/documents/[documentId]/canvas` | GET | 401 | 403 | 400 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/documents/[documentId]/canvas` | POST | 401 | 403 | 400 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/documents/[documentId]/canvas/lines` | POST | 401 | 403 | 403 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/documents/[documentId]/canvas/render` | GET | 401 | 403 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/columns/rename` | POST | 404 | 403 | 403 | 404 | 404 |  |
+| `/api/v1/spaces/[spaceId]/documents/[documentId]/comments/stop` | POST | 401 | 403 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/contributors` | GET | 401 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/diff` | GET | 404 | 403 | 403 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/edit` | POST | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/git` | GET | 401 | 403 | 404 | 404 | 404 |  |
+| `/api/v1/spaces/[spaceId]/documents/[documentId]/git` | POST | 401 | 403 | 403 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/revisions` | GET | 401 | 403 | 403 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/documents/[documentId]/revisions` | POST | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/extensions` | GET | 401 | 403 | 200 | 200 | 200 |  |
@@ -85,6 +101,7 @@
 | `/api/v1/spaces/[spaceId]/integrations/[provider]/proxy` | POST | 401 | 403 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/jobs/blobs/[blobId]` | GET | 401 | 403 | 404 | 404 | 404 | no fixture for blobId |
 | `/api/v1/spaces/[spaceId]/jobs/run` | POST | 401 | 403 | 403 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/leave` | POST | 401 | 403 | 200 | 200 | 404 |  |
 | `/api/v1/spaces/[spaceId]/members` | GET | 401 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/notification-preference` | GET | 401 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/notification-preference` | PATCH | 401 | 403 | 400 | 400 | 400 |  |
@@ -93,6 +110,10 @@
 | `/api/v1/spaces/[spaceId]/permissions/me` | GET | 401 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/properties` | GET | 404 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/properties/values` | GET | 404 | 403 | 400 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/runners` | GET | 401 | 403 | 403 | 403 | 200 |  |
+| `/api/v1/spaces/[spaceId]/runners` | POST | 401 | 403 | 403 | 403 | 400 |  |
+| `/api/v1/spaces/[spaceId]/runners/[runnerId]` | DELETE | 401 | 403 | 403 | 403 | 404 | no fixture for runnerId |
+| `/api/v1/spaces/[spaceId]/runners/[runnerId]/describe` | POST | 401 | 403 | 403 | 403 | 404 | no fixture for runnerId |
 | `/api/v1/spaces/[spaceId]/search` | GET | 404 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/search/rebuild` | POST | 401 | 403 | 403 | 403 | 200 |  |
 | `/api/v1/spaces/[spaceId]/secrets` | GET | 401 | 403 | 403 | 403 | 200 |  |
@@ -128,6 +149,9 @@
 | `/api/v1/spaces/[spaceId]/workflows/schedules/[scheduleId]` | DELETE | 401 | 403 | 403 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/workflows/schedules/[scheduleId]` | GET | 401 | 403 | 403 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/workflows/schedules/[scheduleId]` | PATCH | 401 | 403 | 403 | 404 | 404 |  |
+| `/api/v1/transcribe` | POST | 401 | 503 | 503 | 503 | 503 | caller-scoped — transcribes the recording in the request; no space data |
+| `/api/v1/transcribe/on-device` | GET | 401 | 200 | 200 | 200 | 200 | caller-scoped — describes the instance's speech model; no space data |
+| `/api/v1/transcribe/on-device/[asset]` | GET | 401 | 404 | 404 | 404 | 404 | caller-scoped — the speech model's files; no space data; no fixture for asset |
 | `/api/v1/url-metadata` | GET | 401 | 400 | 400 | 400 | 400 |  |
 | `/api/v1/users` | GET | 401 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/users/me` | GET | 401 | 200 | 200 | 200 | 200 | caller-scoped — the caller's own profile |

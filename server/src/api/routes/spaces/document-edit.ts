@@ -25,11 +25,6 @@ export const POST: ApiRouteHandler = (context) =>
     const id = requireParam(context.var.params, "documentId");
 
     const store = { platform: context.var.platform, spaceId };
-    const existingDoc = await getDocument(store, id);
-    if (!existingDoc) {
-      throw notFoundResponse("Document");
-    }
-
     const auth = await authenticateJobTokenOrSpaceRole(
       store.platform,
       context.var.credentials,
@@ -48,6 +43,11 @@ export const POST: ApiRouteHandler = (context) =>
         auth.user.id,
         Permission.EDITOR,
       );
+    }
+
+    const existingDoc = await getDocument(store, id);
+    if (!existingDoc) {
+      throw notFoundResponse("Document");
     }
 
     if (documentIsReadonly(existingDoc)) {
