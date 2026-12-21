@@ -6,7 +6,9 @@ through a napi addon; `examples/own_frontend.rs` is another, with its own access
 rules, and runs as a test (`tests/own_frontend.rs`).
 
 **Status:** compiles warning-free (rustc 1.92, `yrs` 0.26, `libsql` 0.9); `cargo test`
-runs the unit tests and an in-memory end-to-end test (`tests/platform_wiring.rs`).
+runs the unit tests, an in-memory end-to-end test (`tests/platform_wiring.rs`) and
+the domain tests: `tests/space/` has one file per `SpaceHandle` domain, each
+against a space on disk (`cargo test --test space`).
 
 Checks against data the TS server wrote (all skip unless their env is set; point
 them at a copy, they write):

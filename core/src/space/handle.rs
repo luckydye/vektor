@@ -111,7 +111,7 @@ facade! {
         by_ids(ids: &[String]) -> HashMap<String, document_store::DocumentMeta> = document_store::get_documents_by_ids;
         find_by_property(key: &str, value: &str) -> Option<document_store::DocumentMeta> = document_store::find_document_by_property;
         content(id: &str) -> Option<String> = document_store::get_document_content;
-        /// Whether the document or an ancestor is archived; `None` when it does not exist.
+        /// Whether the document itself is archived, whatever its ancestors are; `None` when it does not exist.
         archived_state(id: &str) -> Option<bool> = document_store::get_document_auth_state;
         /// True for a missing document too.
         is_readonly(id: &str) -> bool = document_store::document_is_readonly_by_id;
