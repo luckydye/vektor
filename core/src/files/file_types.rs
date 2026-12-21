@@ -1,6 +1,6 @@
 
 pub fn extension_of(name: &str) -> String {
-    name.rsplit('.').next().unwrap_or("").to_lowercase()
+    name.rsplit_once('.').map_or("", |(_, extension)| extension).to_lowercase()
 }
 
 pub const MIME_TYPES: &[(&str, &str)] = &[
