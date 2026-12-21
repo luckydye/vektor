@@ -32,7 +32,7 @@ graphify-out
 
 .task
 
-api-example
+/packages/api/example/
 
 *.log
 

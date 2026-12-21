@@ -18,7 +18,7 @@
 - `server/` — the app (Solid SSR frontend in `src/web` + Hono API), compiled into the single `vektor` binary
 - `desktop/` — native macOS app (Rust), the web UI in native webviews (`task app`)
 - `mobile/` — native iOS/Android app (`task mobile:dev`, `task ios:sim`, `task android:run`)
-- `api/` — API client package
+- `packages/api/` — API client package
 - `extensions/` — first-party extensions
 
 ## General Guidelines
