@@ -138,7 +138,11 @@ function wrapWorkingSet(
       await flush();
       return snapshotCanvasBase(ws);
     },
-    restoreBase: (revisionBaseKey) => restoreCanvasBase(ws, revisionBaseKey),
+    restoreBase: async (revisionBaseKey) => {
+      // Clients resend edits they were not told are persisted, which would undo the restore.
+      await flush();
+      await restoreCanvasBase(ws, revisionBaseKey);
+    },
   };
 }
 
