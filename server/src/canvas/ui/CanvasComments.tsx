@@ -15,7 +15,7 @@ import { Icon } from "#components/Icon.tsx";
 import { resolveReferenceSelector, useComments } from "#composeables/useComments.ts";
 import { useSync } from "#composeables/useSync.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import type { CanvasChrome } from "./Canvas.tsx";
+import type { CanvasChrome } from "./chrome.ts";
 
 interface Props {
   spaceId: string;

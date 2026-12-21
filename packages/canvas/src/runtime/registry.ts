@@ -131,6 +131,7 @@ export class CanvasExtensionManager {
     if (toolId) {
       this.#tools.set(toolId, {
         id: toolId,
+        properties: extension.creation?.properties,
         onPointerDown: extension.creation?.dragToSize
           ? (at, event, context) => dragToCreate(extension.type, at, event, context)
           : (at, _event, context) => context.createElement(extension.type, at),
@@ -195,7 +196,7 @@ export class CanvasExtensionManager {
           ]
         : [],
     );
-    return [...fromTools, ...this.elementTools().filter((tool) => tool.button !== false)];
+    return [...fromTools, ...this.elementTools()];
   }
 
   toolProperties(id: CanvasToolId): readonly CanvasToolProperty[] {

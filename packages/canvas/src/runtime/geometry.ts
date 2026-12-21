@@ -343,7 +343,7 @@ export interface SnapGuide {
   priority?: number;
 }
 
-interface SnapTarget {
+export interface SnapTarget {
   id: string;
   bounds: WorldRect;
   include?: Array<"edges" | "center">;
@@ -534,11 +534,7 @@ function snapRectToGuides(options: SnapRectOptions): SnapRectResult {
   };
 }
 
-interface DragSnapOptions {
-  bounds: WorldRect | null;
-  dx: number;
-  dy: number;
-  disabled: boolean;
+interface SnapView {
   scale: number;
   camera: ViewportCamera;
   screen: ScreenSize;
@@ -546,35 +542,90 @@ interface DragSnapOptions {
   candidates: readonly SnapTarget[];
 }
 
+interface DragSnapOptions extends SnapView {
+  bounds: WorldRect | null;
+  dx: number;
+  dy: number;
+  disabled: boolean;
+}
+
+interface ResizeSnapOptions extends SnapView {
+  resize: Parameters<typeof resizeRotatedShape>[0];
+}
+
 const SNAP_PROXIMITY_PX = 320;
 const SNAP_THRESHOLD_PX = 6;
+
+function nearbySnapGuides(view: SnapView, bounds: WorldRect): SnapGuide[] {
+  const margin = SNAP_PROXIMITY_PX / view.scale;
+  const near: WorldRect = {
+    x: bounds.x - margin,
+    y: bounds.y - margin,
+    width: bounds.width + margin * 2,
+    height: bounds.height + margin * 2,
+  };
+  return computeSnapGuides({
+    camera: view.camera,
+    screen: view.screen,
+    fit: view.fit,
+    targets: view.candidates.filter((target) => rectsOverlap(near, target.bounds)),
+  });
+}
 
 export function snapDragOffset(options: DragSnapOptions): SnapRectResult {
   const { bounds, dx, dy, scale } = options;
   if (options.disabled || !bounds) return { dx, dy, guides: [] };
 
-  const margin = SNAP_PROXIMITY_PX / scale;
-  const near: WorldRect = {
-    x: bounds.x + dx - margin,
-    y: bounds.y + dy - margin,
-    width: bounds.width + margin * 2,
-    height: bounds.height + margin * 2,
-  };
-
-  const guides = computeSnapGuides({
-    camera: options.camera,
-    screen: options.screen,
-    fit: options.fit,
-    targets: options.candidates.filter((target) => rectsOverlap(near, target.bounds)),
-  });
-
+  const moved = { ...bounds, x: bounds.x + dx, y: bounds.y + dy };
   const snap = snapRectToGuides({
-    guides,
-    bounds: { ...bounds, x: bounds.x + dx, y: bounds.y + dy },
+    guides: nearbySnapGuides(options, moved),
+    bounds: moved,
     threshold: SNAP_THRESHOLD_PX / scale,
   });
 
   return { dx: dx + snap.dx, dy: dy + snap.dy, guides: snap.guides };
+}
+
+/** Moves a resize pointer so the dragged edges land on nearby guides; expects an unrotated box. */
+export function snapResizePointer(options: ResizeSnapOptions): {
+  pointer: CanvasPoint;
+  guides: SnapGuide[];
+} {
+  const { resize, scale } = options;
+  const { handle, aspect } = resize;
+  const draggedCorner = (box: WorldRect): CanvasPoint => ({
+    x: handle.x === 1 ? box.x + box.width : box.x,
+    y: handle.y === 1 ? box.y + box.height : box.y,
+  });
+
+  const box = resizeRotatedShape(resize);
+  const corner = draggedCorner(box);
+  const snap = snapRectToGuides({
+    guides: nearbySnapGuides(options, box).filter((guide) => handle[guide.axis] !== 0),
+    bounds: { ...corner, width: 0, height: 0 },
+    threshold: SNAP_THRESHOLD_PX / scale,
+  });
+  if (snap.guides.length === 0) return { pointer: resize.pointer, guides: [] };
+
+  let { dx, dy } = snap;
+  if (aspect && handle.x !== 0 && handle.y !== 0) {
+    // A locked ratio leaves one free axis, so the closer guide drives the other edge.
+    const slope = (handle.x * handle.y) / aspect;
+    const snapsX = snap.guides.some((guide) => guide.axis === "x");
+    const snapsY = snap.guides.some((guide) => guide.axis === "y");
+    if (snapsX && (!snapsY || Math.abs(dx) <= Math.abs(dy))) dy = dx * slope;
+    else dx = dy / slope;
+  }
+
+  const pointer = { x: corner.x + dx, y: corner.y + dy };
+  const snapped = draggedCorner(resizeRotatedShape({ ...resize, pointer }));
+  return {
+    pointer,
+    guides: snap.guides.filter(
+      (guide) =>
+        Math.abs(guide.value - snapped[guide.axis]) <= SNAP_GUIDE_DISTANCE_EPSILON,
+    ),
+  };
 }
 
 function rectsOverlap(a: WorldRect, b: WorldRect): boolean {

@@ -1,8 +1,7 @@
 import { For, Show } from "solid-js";
-import "@atrium-ui/elements/popover";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
-import { type CanvasChrome, swallowPointer } from "./Canvas.tsx";
+import { type CanvasChrome, swallowPointer } from "./chrome.ts";
 
 export function CanvasToolbar(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
@@ -13,9 +12,7 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
   const canUndo = frame(() => view()?.state.canUndo ?? false);
   const canRedo = frame(() => view()?.state.canRedo ?? false);
   const canEdit = frame(() => view()?.canEdit ?? false);
-  const activeShapeId = frame(() => view()?.activeShapeId);
   const tools = frame(() => view()?.tools ?? []);
-  const shapeLibrary = frame(() => view()?.shapeLibrary ?? []);
 
   return (
     <div class="canvas-toolbar" onPointerDown={swallowPointer}>
@@ -33,41 +30,6 @@ export function CanvasToolbar(props: { chrome: CanvasChrome }) {
           </button>
         )}
       </For>
-
-      <a-popover-trigger class="canvas-shape-trigger">
-        <button
-          slot="trigger"
-          type="button"
-          classList={{ "canvas-tool": true, active: activeTool() === "shape" }}
-          aria-label={t("Shape")}
-          aria-pressed={activeTool() === "shape"}
-          data-tooltip={`${t("Shape")} · R`}
-        >
-          <Icon class="canvas-tool-icon" name="shapes-tool" />
-        </button>
-        <a-popover placements="top">
-          <div class="canvas-shape-popover" onPointerDown={swallowPointer}>
-            <div class="canvas-shape-popover-panel">
-              <For each={shapeLibrary()}>
-                {(item) => (
-                  <button
-                    type="button"
-                    classList={{
-                      "canvas-shape-option": true,
-                      active: activeTool() === "shape" && activeShapeId() === item.id,
-                    }}
-                    aria-label={t(item.label)}
-                    onClick={() => run((canvas) => canvas.pickShapeLibraryItem(item))}
-                  >
-                    <Icon class="canvas-shape-option-icon" svg={item.icon} />
-                    <span class="canvas-shape-option-label">{t(item.label)}</span>
-                  </button>
-                )}
-              </For>
-            </div>
-          </div>
-        </a-popover>
-      </a-popover-trigger>
 
       <Show when={canEdit()}>
         <button

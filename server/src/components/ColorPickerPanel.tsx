@@ -9,6 +9,7 @@ const COLOR_PICKER_CLASS =
 
 interface Props {
   value: string;
+  presets?: readonly string[];
   allowTransparent?: boolean;
   onUpdateValue?: (value: string) => void;
 }
@@ -21,7 +22,7 @@ export function ColorPickerPanel(props: Props) {
     <div class="flex flex-col gap-2">
       <a-color-picker
         class={COLOR_PICKER_CLASS}
-        attr:palette={PRESET_COLORS.join(",")}
+        attr:palette={(props.presets ?? PRESET_COLORS).join(",")}
         attr:value={isTransparent() ? PRESET_COLORS[0] : props.value}
         on:change={(event: Event) =>
           props.onUpdateValue?.((event.target as HTMLElement & { value: string }).value)

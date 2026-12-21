@@ -11,10 +11,30 @@ export type CanvasIconName =
   | "paste"
   | "pen-tool"
   | "select-tool"
-  | "shape-circle"
-  | "shape-diamond"
-  | "shape-rectangle"
-  | "shape-triangle"
+  | "geo-rect"
+  | "geo-ellipse"
+  | "geo-diamond"
+  | "geo-triangle"
+  | "geo-hexagon"
+  | "geo-parallelogram"
+  | "geo-star"
+  | "geo-cylinder"
+  | "line-solid"
+  | "line-dashed"
+  | "line-dotted"
+  | "line-thin"
+  | "line-medium"
+  | "line-thick"
+  | "route-straight"
+  | "route-elbow"
+  | "route-curve"
+  | "end-arrow"
+  | "end-triangle"
+  | "end-circle"
+  | "start-arrow"
+  | "start-triangle"
+  | "start-circle"
+  | "text-size"
   | "shapes-tool"
   | "text-tool"
   | "unlock-element"
@@ -24,7 +44,49 @@ export type CanvasIconName =
   | "file"
   | "image";
 
+function glyph(body: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+}
+
+function shapeGlyph(outline: string, detail = ""): string {
+  return glyph(
+    `<path fill="currentColor" fill-opacity="0.28" d="${outline}" /><path d="${detail}" />`,
+  );
+}
+
+function lineGlyph(path: string, strokeWidth: number): string {
+  return glyph(`<path stroke-width="${strokeWidth}" d="${path}" />`);
+}
+
+function headGlyph(line: string, head: string): string {
+  return glyph(`<path d="${line}" /><path fill="currentColor" d="${head}" />`);
+}
+
 const icons: Record<string, string> = {
+  "geo-rect": shapeGlyph("M4.5 5h15a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5Z"),
+  "geo-ellipse": shapeGlyph("M2 12a10 7 0 1 0 20 0a10 7 0 1 0-20 0Z"),
+  "geo-diamond": shapeGlyph("M12 2.5 21.5 12 12 21.5 2.5 12Z"),
+  "geo-triangle": shapeGlyph("M12 3.5 21.5 20h-19Z"),
+  "geo-hexagon": shapeGlyph("M7 3.5h10l5 8.5-5 8.5H7L2 12Z"),
+  "geo-parallelogram": shapeGlyph("M7.5 5H22l-5.5 14H2Z"),
+  "geo-star": shapeGlyph("M12 2.5l2.9 6.2 6.8.8-5 4.6 1.3 6.7L12 17.5l-6 3.3 1.3-6.7-5-4.6 6.8-.8Z"),
+  "geo-cylinder": shapeGlyph("M4 6a8 3.5 0 0 1 16 0v12a8 3.5 0 0 1-16 0Z", "M4 6a8 3.5 0 0 0 16 0"),
+  "line-solid": lineGlyph("M2.5 12h19", 3),
+  "line-dashed": lineGlyph("M2.5 12h3.5M10.25 12h3.5M18 12h3.5", 3),
+  "line-dotted": lineGlyph("M3 12h.01M9 12h.01M15 12h.01M21 12h.01", 3.4),
+  "line-thin": lineGlyph("M2.5 12h19", 1.5),
+  "line-medium": lineGlyph("M3 12h18", 4),
+  "line-thick": lineGlyph("M5 12h14", 8),
+  "route-straight": glyph('<path d="M4 20 20 4" />'),
+  "route-elbow": glyph('<path d="M3 19h9V5h9" />'),
+  "route-curve": glyph('<path d="M3 19c12 0 6-14 18-14" />'),
+  "end-arrow": glyph('<path d="M2.5 12h19M14 4.5l7.5 7.5-7.5 7.5" />'),
+  "end-triangle": headGlyph("M2.5 12H12", "M12 6v12l9.5-6Z"),
+  "end-circle": headGlyph("M2.5 12H12", "M12.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0Z"),
+  "start-arrow": glyph('<path d="M21.5 12h-19M10 4.5 2.5 12l7.5 7.5" />'),
+  "start-triangle": headGlyph("M21.5 12H12", "M12 6v12l-9.5-6Z"),
+  "start-circle": headGlyph("M21.5 12H12", "M2.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0Z"),
+  "text-size": glyph('<path d="M2 19 7.5 5 13 19M4 14.5h7M22 11.5V19M15 15.25a3.5 3.75 0 1 0 7 0a3.5 3.75 0 1 0-7 0" />'),
   "arrow-tool":
     '<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="1.8"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M5 19 19 5M10 5h9v9" />\n</svg>',
   "chevron-right-thin":
@@ -47,14 +109,6 @@ const icons: Record<string, string> = {
     '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"> <path d="M20.25 6.80078C20.25 6.54297 20.1641 6.32812 19.9922 6.15625L17.8438 4.00781C17.6719 3.83594 17.457 3.75 17.1992 3.75C16.9414 3.75 16.7266 3.83594 16.5547 4.00781L14.8789 5.68359L18.3164 9.12109L19.9922 7.44531C20.1641 7.27344 20.25 7.05859 20.25 6.80078ZM3.75 20.25H7.1875L17.3281 10.1094L13.8906 6.67188L3.75 16.8125V20.25ZM21.3496 6.80078C21.3496 7.33069 21.1612 7.83101 20.7695 8.22266L19.0938 9.89844C18.9058 10.0863 18.6672 10.1913 18.4219 10.2148C18.3984 10.4602 18.2934 10.6988 18.1055 10.8867L7.96484 21.0273C7.75855 21.2336 7.47924 21.3496 7.1875 21.3496H3.75C3.14249 21.3496 2.65039 20.8575 2.65039 20.25V16.8125C2.65039 16.5208 2.76637 16.2414 2.97266 16.0352L13.1133 5.89453L13.1963 5.81836C13.3688 5.67766 13.5742 5.59745 13.7842 5.57715C13.8079 5.33209 13.9139 5.09393 14.1016 4.90625L15.7773 3.23047L15.9287 3.09277C16.2942 2.79431 16.7355 2.65039 17.1992 2.65039C17.7291 2.65039 18.2294 2.83882 18.6211 3.23047L20.7695 5.37891C21.1612 5.77056 21.3496 6.27087 21.3496 6.80078Z" fill="currentColor"/> </svg>',
   "select-tool":
     '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"> <path d="M19.8242 2.73531C20.2361 2.56262 20.7115 2.6568 21.0273 2.97262C21.3432 3.28844 21.4373 3.76385 21.2646 4.17574L14.3467 20.6757C14.1752 21.0843 13.7751 21.3496 13.332 21.3496H12.4297C11.9742 21.3496 11.5655 21.0688 11.4023 20.6435L9.1709 14.8281L3.35645 12.5976C2.93114 12.4345 2.65039 12.0258 2.65039 11.5703V10.6679C2.65039 10.2249 2.91568 9.82472 3.32422 9.65328L19.8242 2.73531ZM3.75 11.5703L10.0234 13.9766L12.4297 20.25H13.332L20.25 3.75L3.75 10.668V11.5703Z" fill="currentColor"/> </svg>',
-  "shape-circle":
-    '<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="1.8"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <circle cx="12" cy="12" r="8.5" />\n</svg>',
-  "shape-diamond":
-    '<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="1.8"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M12 3.5 20.5 12 12 20.5 3.5 12Z" />\n</svg>',
-  "shape-rectangle":
-    '<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="1.8"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" />\n</svg>',
-  "shape-triangle":
-    '<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="1.8"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M12 4.5 20.5 19h-17Z" />\n</svg>',
   "shapes-tool":
     '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"> <path d="M11.75 12C11.9585 12 12.1579 12.0865 12.2998 12.2393L18.7998 19.2393C19.0028 19.4579 19.0567 19.7764 18.9375 20.0498C18.8183 20.3232 18.5483 20.5 18.25 20.5H5.25C4.9517 20.5 4.68174 20.3232 4.5625 20.0498C4.44326 19.7764 4.49722 19.4579 4.7002 19.2393L11.2002 12.2393C11.3421 12.0865 11.5415 12 11.75 12ZM6.9707 19H16.5293L11.75 13.8525L6.9707 19ZM10 7.75C10 6.23121 8.76879 5 7.25 5C5.73121 5 4.5 6.23121 4.5 7.75C4.5 9.26879 5.73121 10.5 7.25 10.5C8.76879 10.5 10 9.26879 10 7.75ZM20.25 3.5C20.6642 3.5 21 3.83579 21 4.25V10.25C21 10.6642 20.6642 11 20.25 11H14.25C13.8358 11 13.5 10.6642 13.5 10.25V4.25C13.5 3.83579 13.8358 3.5 14.25 3.5H20.25ZM15 9.5H19.5V5H15V9.5ZM11.5 7.75C11.5 10.0972 9.59721 12 7.25 12C4.90279 12 3 10.0972 3 7.75C3 5.40279 4.90279 3.5 7.25 3.5C9.59721 3.5 11.5 5.40279 11.5 7.75Z" fill="currentColor"/> </svg>',
   "text-tool":

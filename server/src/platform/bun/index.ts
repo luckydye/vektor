@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#core/blobStore.ts";
-import { invoke, setCoreChangeHandler } from "#core/client.ts";
+import { invoke, setCoreChangeHandler, setCoreEmbedder } from "#core/client.ts";
+import { setLocalExtensionProvider } from "#core/extensions.ts";
 import { createPlatformState } from "#db/client/db.ts";
 import type { BlobStore } from "#files/storage.ts";
 import { invalidateCache } from "#git/cache.ts";
+import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
 import { trackEmbedding } from "#observability/metrics.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
 import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
@@ -96,6 +98,11 @@ export function createBunPlatform(): Platform {
 
   void warmSpeechVoices();
 
+  setCoreEmbedder(platform.embedder);
+  setLocalExtensionProvider({
+    getExtension: getLocalExtension,
+    getPackage: getLocalExtensionPackage,
+  });
   setAuthorizationChangeHandler(publishAuthorizationChange);
 
   setCoreChangeHandler(({ spaceId, changes }) => {

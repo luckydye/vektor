@@ -5,7 +5,6 @@ import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { AccessToken } from "./rows.ts";
 import type { Platform } from "#platform/platform.ts";
-import { listUserSpaces } from "./spaces.ts";
 
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
 
@@ -233,10 +232,11 @@ async function listAccessTokensCreatedBy(
 export async function listPersonalAccessTokens(
   platform: Platform,
   userId: string,
+  spaces: ReadonlyArray<{ id: string; name: string }>,
 ): Promise<PersonalAccessToken[]> {
   const tokens: PersonalAccessToken[] = [];
 
-  for (const space of await listUserSpaces(platform, userId)) {
+  for (const space of spaces) {
     const store = { platform, spaceId: space.id };
     for (const token of await listAccessTokensCreatedBy(store, userId)) {
       tokens.push({

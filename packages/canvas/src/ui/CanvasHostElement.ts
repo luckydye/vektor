@@ -74,7 +74,6 @@ export class CanvasHostElement extends HostElement {
     viewport: null,
     scene: null,
     overlay: null,
-    shapePopover: null,
     canvasToolbar: null,
     activeEditorElement: null,
   };

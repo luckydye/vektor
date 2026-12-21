@@ -7,14 +7,22 @@ import type {
 } from "#core/native/index.d.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
-import { trackEmbedding } from "#observability/metrics.ts";
-import { getNativeEmbedding } from "#platform/bun/native.ts";
-import { EMBEDDING_MODEL } from "#search/model.ts";
 import { isInTransaction } from "#utils/transactionScope.ts";
 
 export interface CoreActor {
   userId?: string;
   attribution?: { app: string; onBehalfOf?: { userId?: string; name: string } };
+}
+
+export interface CoreEmbedder {
+  readonly model: string;
+  embed(texts: string[]): Promise<number[][]>;
+}
+
+let coreEmbedder: CoreEmbedder | undefined;
+
+export function setCoreEmbedder(embedder: CoreEmbedder): void {
+  coreEmbedder = embedder;
 }
 
 let platformLoading: Promise<CorePlatformHandle> | undefined;
@@ -42,7 +50,7 @@ function platformOptions(): string {
     maxOpenSpaceDbs: env.MAX_OPEN_SPACE_DBS,
     jobCacheMaxBytes: env.JOB_CACHE_MAX_BYTES,
     s3,
-    embeddingModel: EMBEDDING_MODEL,
+    embeddingModel: coreEmbedder?.model,
   });
 }
 
@@ -71,15 +79,10 @@ export function corePlatform(): Promise<CorePlatformHandle> {
   const loading =
     platformLoading ??
     (async () => {
-      let onEmbed: ((texts: string[]) => Promise<number[][]>) | undefined;
-      try {
-        const embedding = await getNativeEmbedding();
-        onEmbed = (texts) =>
-          trackEmbedding(
-            texts.length,
-            () => embedding.embed(texts) as Promise<number[][]>,
-          );
-      } catch {}
+      const embedder = coreEmbedder;
+      const onEmbed = embedder
+        ? (texts: string[]) => embedder.embed(texts)
+        : undefined;
       return CorePlatform.open(onChanges, platformOptions(), onEmbed);
     })().catch((error: unknown) => {
       platformLoading = undefined;

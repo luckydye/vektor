@@ -1,15 +1,11 @@
-import type { SpaceStore } from "#db/client/store.ts";
 import { workflowScheduleWork } from "#jobs/cronScheduler.ts";
 import { emailNotificationWork } from "#notifications/worker.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import type { SpaceWork } from "#platform/spaceWorkType.ts";
 import { seriesMaintenanceWork } from "#series/maintenance.ts";
 
-export interface SpaceWork {
-  name: string;
-  run(store: SpaceStore, now: Date): Promise<void>;
-  nextAt(store: SpaceStore, now: Date): Promise<Date | null>;
-}
+export type { SpaceWork };
 
 const work: SpaceWork[] = [
   workflowScheduleWork,

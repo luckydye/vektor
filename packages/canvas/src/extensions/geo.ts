@@ -22,6 +22,7 @@ import { type CanvasGpu, parseColor } from "#canvas-lib/render/webgl.ts";
 import { CanvasRichTextElement } from "#canvas-lib/runtime/elementBase.ts";
 import type {
   CanvasClientPoint,
+  CanvasCreationContext,
   CanvasEditHandle,
   CanvasEditSession,
   CanvasHitTestHelpers,
@@ -30,7 +31,6 @@ import type {
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
-import { shared } from "#canvas-lib/runtime/state.ts";
 import { beginPointEdit } from "./pointEdit.ts";
 import { editorTheme, shapePlacement, shapeTextLayout } from "./shapePaint.ts";
 
@@ -131,23 +131,20 @@ function geoEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEdit
   return { shapeId: shape.id, tag: "canvas-geo", props: { caret: at } };
 }
 
-export type CanvasShapeLibraryItem = {
-  id: GeoKind;
-  label: TranslationKey;
-  icon: string;
-};
-
-export const SHAPE_LIBRARY: CanvasShapeLibraryItem[] = [
-  { id: "rect", label: "Rectangle", icon: iconMarkup("shape-rectangle") },
-  { id: "ellipse", label: "Circle", icon: iconMarkup("shape-circle") },
-  { id: "diamond", label: "Diamond", icon: iconMarkup("shape-diamond") },
-  { id: "triangle", label: "Triangle", icon: iconMarkup("shape-triangle") },
-];
-
-export const activeShapeId = shared<GeoKind>("rect");
-export function setActiveShapeId(id: GeoKind) {
-  activeShapeId.set(id);
-}
+const SHAPE_KINDS = [
+  { value: "rect", label: "Rectangle", icon: iconMarkup("geo-rect") },
+  { value: "ellipse", label: "Ellipse", icon: iconMarkup("geo-ellipse") },
+  { value: "diamond", label: "Diamond", icon: iconMarkup("geo-diamond") },
+  { value: "triangle", label: "Triangle", icon: iconMarkup("geo-triangle") },
+  { value: "hexagon", label: "Hexagon", icon: iconMarkup("geo-hexagon") },
+  {
+    value: "parallelogram",
+    label: "Parallelogram",
+    icon: iconMarkup("geo-parallelogram"),
+  },
+  { value: "star", label: "Star", icon: iconMarkup("geo-star") },
+  { value: "cylinder", label: "Cylinder", icon: iconMarkup("geo-cylinder") },
+] as const;
 
 const GEO_COLORS = [
   "#ffffff",
@@ -199,12 +196,24 @@ export const CanvasGeo = CanvasElement.create({
         label: "Shape" as const,
         shortcut: "S",
         icon: iconMarkup("shapes-tool"),
-        button: false as const,
       },
+      properties: [
+        {
+          kind: "choice" as const,
+          id: "kind",
+          label: "Shape" as const,
+          options: SHAPE_KINDS.map(({ value, label, icon }) => ({
+            id: value,
+            label,
+            icon,
+          })),
+          default: "rect",
+        },
+      ],
       dragToSize: true,
-      create: (at: CanvasPoint, ctx: { color?: string }): CanvasShape => {
-        const kind = activeShapeId.get();
-        const square = kind === "ellipse" || kind === "diamond" || kind === "triangle";
+      create: (at: CanvasPoint, ctx: CanvasCreationContext): CanvasShape => {
+        const kind = ctx.property<GeoKind>("kind");
+        const square = ["ellipse", "diamond", "triangle", "star"].includes(kind);
         return {
           id: `shape-${crypto.randomUUID()}`,
           type: "geo",
@@ -325,22 +334,14 @@ export const CanvasGeo = CanvasElement.create({
         kind: "select",
         id: "kind",
         label: "Shape",
-        options: [
-          { value: "rect", label: "Rectangle" },
-          { value: "ellipse", label: "Ellipse" },
-          { value: "diamond", label: "Diamond" },
-          { value: "triangle", label: "Triangle" },
-          { value: "hexagon", label: "Hexagon" },
-          { value: "parallelogram", label: "Parallelogram" },
-          { value: "star", label: "Star" },
-          { value: "cylinder", label: "Cylinder" },
-        ],
+        options: SHAPE_KINDS,
         default: "rect",
       },
       {
         kind: "swatches",
         id: "stroke",
         label: "Outline",
+        ring: true,
         options: STROKE_COLORS,
         default: "#334155",
       },
@@ -348,10 +349,11 @@ export const CanvasGeo = CanvasElement.create({
         kind: "select",
         id: "dash",
         label: "Outline",
+        showValue: true,
         options: [
-          { value: "solid", label: "Solid" },
-          { value: "dashed", label: "Dashed" },
-          { value: "dotted", label: "Dotted" },
+          { value: "solid", label: "Solid", icon: iconMarkup("line-solid") },
+          { value: "dashed", label: "Dashed", icon: iconMarkup("line-dashed") },
+          { value: "dotted", label: "Dotted", icon: iconMarkup("line-dotted") },
         ],
         default: "solid",
       },
@@ -359,6 +361,8 @@ export const CanvasGeo = CanvasElement.create({
         kind: "select",
         id: "fontSize",
         label: "Text size",
+        icon: iconMarkup("text-size"),
+        showValue: true,
         options: [
           { value: 14, label: "Small" },
           { value: 18, label: "Medium" },

@@ -25,7 +25,7 @@ function renderToolbar() {
   const activeTool = view.state.activeTool;
   const key = [
     activeTool,
-    view.activeShapeId,
+    JSON.stringify(view.state.toolProperties),
     view.state.penColor,
     view.state.canUndo,
     view.state.canRedo,
@@ -45,19 +45,23 @@ function renderToolbar() {
     fragment.append(button);
   }
 
-  const shapeDivider = document.createElement("span");
-  shapeDivider.className = "example-divider";
-  fragment.append(shapeDivider);
+  for (const property of view.activeToolProperties()) {
+    if (property.kind !== "choice") continue;
+    const choiceDivider = document.createElement("span");
+    choiceDivider.className = "example-divider";
+    fragment.append(choiceDivider);
 
-  for (const item of view.shapeLibrary.slice(0, 4)) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.title = item.label;
-    button.className =
-      activeTool === "shape" && view.activeShapeId === item.id ? "active" : "";
-    button.innerHTML = item.icon;
-    button.addEventListener("click", () => run((v) => v.pickShapeLibraryItem(item)));
-    fragment.append(button);
+    for (const option of property.options) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = option.label;
+      button.className = view.toolPropertyValue(property.id) === option.id ? "active" : "";
+      button.innerHTML = option.icon;
+      button.addEventListener("click", () =>
+        run((v) => v.setToolProperty(property.id, option.id)),
+      );
+      fragment.append(button);
+    }
   }
 
   if (activeTool === "draw") {

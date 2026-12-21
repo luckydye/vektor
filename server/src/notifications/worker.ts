@@ -22,7 +22,7 @@ import { propertyValueToText } from "#documents/properties.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
-import type { SpaceWork } from "#platform/spaceWork.ts";
+import type { SpaceWork } from "#platform/spaceWorkType.ts";
 import { isEmailDeliveryAvailable, sendEmail } from "./email.ts";
 import { renderNotificationEmail } from "./render.ts";
 

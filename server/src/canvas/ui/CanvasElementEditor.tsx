@@ -16,9 +16,13 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import { ColorPickerPanel } from "#components/ColorPickerPanel.tsx";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
-import type { CanvasChrome } from "./Canvas.tsx";
+import type { CanvasChrome } from "./chrome.ts";
+
+const CHIP_ROW_HEIGHT = 30;
+const COLOR_MENU_HEIGHT = 290;
 
 export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
@@ -52,6 +56,17 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
     const current = anchor();
     if (!current) return true;
     return current.y + current.height + 120 < screenHeight();
+  };
+  // The colour menu opens away from the element when it fits, so the colour stays visible.
+  const popoverBelow = () => {
+    const current = anchor();
+    if (!current || menuChip()?.kind !== "palette") return !chipsBelow();
+    const roomAbove = chipsBelow()
+      ? current.y + current.height + 10
+      : current.y - 10 - CHIP_ROW_HEIGHT;
+    const roomBelow = screenHeight() - roomAbove - CHIP_ROW_HEIGHT;
+    const roomAway = chipsBelow() ? roomBelow : roomAbove;
+    return roomAway >= COLOR_MENU_HEIGHT ? chipsBelow() : roomBelow > roomAbove;
   };
   const close = () => run((canvas) => canvas.exitElementEdit());
 
@@ -154,7 +169,7 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                 {(chip) => (
                   <div
                     class="canvas-edit-popover"
-                    classList={{ "is-above": !chipsBelow() }}
+                    classList={{ "is-below": popoverBelow() }}
                     style={{ left: `${menu()?.x ?? 0}px` }}
                     onPointerDown={(event) => event.stopPropagation()}
                   >
@@ -193,6 +208,25 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                                   )}
                                 </For>
                               </div>
+                              {/* Keyed because the picker only reads its value on mount. */}
+                              <Show when={currentChip().id} keyed>
+                                <div
+                                  on:keydown={(event) => {
+                                    if (event.defaultPrevented) event.stopPropagation();
+                                  }}
+                                  on:copy={(event) => event.stopPropagation()}
+                                  on:cut={(event) => event.stopPropagation()}
+                                  on:paste={(event) => event.stopPropagation()}
+                                >
+                                  <ColorPickerPanel
+                                    value={currentChip().color as string}
+                                    presets={[]}
+                                    onUpdateValue={(color) =>
+                                      run((canvas) => canvas.applyEditOption(color))
+                                    }
+                                  />
+                                </div>
+                              </Show>
                             </Match>
                             <Match when={currentChip().kind === "select"}>
                               <div class="canvas-edit-options">
@@ -213,6 +247,14 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                                         )
                                       }
                                     >
+                                      <Show when={option.icon}>
+                                        {(icon) => (
+                                          <Icon
+                                            class="canvas-edit-chip-icon"
+                                            svg={icon()}
+                                          />
+                                        )}
+                                      </Show>
                                       {option.label}
                                     </button>
                                   )}
@@ -289,20 +331,30 @@ function EditChip(props: {
   active: boolean;
   onOpen: (x: number) => void;
 }) {
+  const description = () =>
+    props.chip.kind === "select"
+      ? `${props.chip.label}: ${props.chip.value}`
+      : props.chip.label;
+
   return (
     <button
       type="button"
       classList={{
         "canvas-edit-chip": true,
-        "is-icon": props.chip.kind === "palette" || props.chip.kind === "inspector",
+        "is-icon":
+          props.chip.kind === "palette" ||
+          props.chip.kind === "inspector" ||
+          (props.chip.icon !== undefined &&
+            !props.chip.showLabel &&
+            !props.chip.showValue),
         active: props.active,
       }}
-      aria-label={props.chip.label}
+      aria-label={description()}
       aria-pressed={
         props.chip.kind === "toggle" ? props.chip.checked === true : undefined
       }
       aria-expanded={props.active}
-      data-tooltip={props.chip.label}
+      data-tooltip={description()}
       onClick={(event) => {
         const chip = event.currentTarget;
         const container = chip.closest<HTMLElement>(".canvas-edit-chips");
@@ -315,17 +367,26 @@ function EditChip(props: {
         <span
           classList={{
             "canvas-edit-chip-swatch": true,
+            "is-ring": props.chip.ring === true && props.chip.color !== "transparent",
             "canvas-color-swatch-none": props.chip.color === "transparent",
           }}
-          style={{ background: props.chip.color }}
+          style={{ "--swatch-color": props.chip.color }}
         />
       </Show>
       <Show when={props.chip.kind === "inspector"}>
         <Icon class="canvas-edit-chip-icon" name="settings" />
       </Show>
       <Show when={props.chip.kind === "select"}>
-        <span class="canvas-edit-chip-label">{props.chip.label}</span>
-        <span class="canvas-edit-chip-value">{props.chip.value}</span>
+        <Show when={props.chip.showLabel}>
+          <span class="canvas-edit-chip-label">{props.chip.label}</span>
+        </Show>
+        {/* Pen-edited shapes hold a value outside the options, which has no icon. */}
+        <Show when={props.chip.icon}>
+          {(icon) => <Icon class="canvas-edit-chip-icon" svg={icon()} />}
+        </Show>
+        <Show when={props.chip.showValue || !props.chip.icon}>
+          <span class="canvas-edit-chip-value">{props.chip.value}</span>
+        </Show>
       </Show>
       <Show when={props.chip.kind === "toggle"}>
         <span class="canvas-edit-chip-label">{props.chip.label}</span>

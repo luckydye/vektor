@@ -99,7 +99,6 @@ export type CanvasElementTool = {
   label: TranslationKey;
   shortcut: string;
   icon: string;
-  button?: false;
 };
 
 export type CanvasPointerGestureSample = {
@@ -152,6 +151,11 @@ export interface CanvasToolContext {
 
 export type CanvasToolPropertyValue = string | number;
 
+export interface CanvasCreationContext {
+  color?: string;
+  property: <T extends CanvasToolPropertyValue>(id: string) => T;
+}
+
 export type CanvasToolProperty =
   | {
       kind: "swatches";
@@ -183,13 +187,25 @@ export type CanvasElementProperty = (
       label: TranslationKey;
       options: readonly string[];
       default: string;
+      /** Draws the colour as a ring, to tell an outline from a fill. */
+      ring?: boolean;
     }
   | {
       kind: "select";
       id: string;
       label: TranslationKey;
-      options: readonly { value: string | number; label: TranslationKey }[];
+      options: readonly {
+        value: string | number;
+        label: TranslationKey;
+        icon?: string;
+      }[];
       default: string | number;
+      /** Shows the label beside the icon, for icons that are ambiguous on their own. */
+      showLabel?: boolean;
+      /** Shows the value beside the icon, for icons that do not identify it on their own. */
+      showValue?: boolean;
+      /** Stands in for the value when the options have no icons of their own. */
+      icon?: string;
     }
 ) & {
   when?: (shape: CanvasShape) => boolean;
@@ -367,8 +383,10 @@ export interface CanvasElementExtension {
   };
   isValid?: (shape: CanvasShape) => boolean;
   creation?: {
-    create: (at: CanvasPoint, ctx: { color?: string }) => CanvasShape;
+    create: (at: CanvasPoint, ctx: CanvasCreationContext) => CanvasShape;
     tool?: CanvasElementTool;
+    /** Settings of the creation tool, read back through the creation context. */
+    properties?: readonly CanvasToolProperty[];
     editOnCreate?: CanvasEditOnCreate;
     doubleClick?: boolean;
     dragToSize?: boolean;

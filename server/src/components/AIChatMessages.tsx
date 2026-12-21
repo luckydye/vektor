@@ -27,11 +27,9 @@ import { Icon, type IconName } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
 import "./AvatarElement.ts";
 
-export interface AIChatMessagesHandle {
-  scrollToBottom: () => void;
-  scrollToBottomIfFollowing: () => void;
-  scrollThinkingToBottom: () => void;
-}
+import type { AIChatMessagesHandle } from "#composeables/useChatSession.ts";
+
+export type { AIChatMessagesHandle };
 
 interface Props {
   messages: AIChatMessage[];

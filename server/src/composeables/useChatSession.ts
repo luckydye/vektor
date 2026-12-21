@@ -7,7 +7,11 @@ import {
   type ChatDocumentRef,
   type ChatMessageRow,
 } from "#api/client.ts";
-import type { AIChatMessagesHandle } from "#components/AIChatMessages.tsx";
+export interface AIChatMessagesHandle {
+  scrollToBottom: () => void;
+  scrollToBottomIfFollowing: () => void;
+  scrollThinkingToBottom: () => void;
+}
 import type { ChatComposerHandle } from "#components/ChatComposer.tsx";
 import {
   type ChatAttachment,

@@ -32,3 +32,8 @@ export type ApiRouteMethod =
   | "ALL";
 
 export type ApiRouteModule = Partial<Record<ApiRouteMethod, ApiRouteHandler>>;
+
+export interface ApiRoute {
+  pattern: string;
+  module: ApiRouteModule;
+}

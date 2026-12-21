@@ -17,15 +17,16 @@ import {
   listTokenResources,
   MAX_ACCESS_TOKEN_EXPIRY_DAYS,
 } from "#core/accessTokens.ts";
-import { getSpace, getUserSpaceRole } from "#core/spaces.ts";
+import { getSpace, getUserSpaceRole, listUserSpaces } from "#core/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
+    const spaces = await listUserSpaces(context.var.platform, user.id);
     return jsonResponse({
-      tokens: await listPersonalAccessTokens(context.var.platform, user.id),
+      tokens: await listPersonalAccessTokens(context.var.platform, user.id, spaces),
     });
   }, "Failed to list access tokens");
 

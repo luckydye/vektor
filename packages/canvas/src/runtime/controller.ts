@@ -7,12 +7,6 @@ import { shapeFromSource } from "#canvas-lib/document/serialization.ts";
 import { cloneFreehandPoint, toCanvasStroke } from "#canvas-lib/document/strokes.ts";
 import type { DocumentPreviewSource } from "#canvas-lib/extensions/documentLink.ts";
 import { PEN_COLORS } from "#canvas-lib/extensions/drawTool.ts";
-import {
-  activeShapeId,
-  type CanvasShapeLibraryItem,
-  SHAPE_LIBRARY,
-  setActiveShapeId,
-} from "#canvas-lib/extensions/geo.ts";
 import { type CanvasUploader, paintedImageUrl } from "#canvas-lib/extensions/media.ts";
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
@@ -123,7 +117,9 @@ import {
   rotationFromPointer,
   type ScreenSize,
   type SnapGuide,
+  type SnapTarget,
   snapDragOffset as snapDrag,
+  snapResizePointer,
   snapRotation,
   tidyLayout,
   unionBounds,
@@ -171,7 +167,6 @@ export interface CanvasDomRefs {
   viewport: HTMLElement | null;
   scene: HTMLCanvasElement | null;
   overlay: HTMLCanvasElement | null;
-  shapePopover: (HTMLElement & { hide: () => void }) | null;
   canvasToolbar:
     | (HTMLElement & { editor: unknown; dismiss: () => void; reposition: () => void })
     | null;
@@ -197,8 +192,12 @@ export interface CanvasEditChipView {
   current?: string | number | boolean;
   checked?: boolean;
   palette?: readonly string[];
-  options?: readonly { value: string | number; label: string }[];
+  icon?: string;
+  options?: readonly { value: string | number; label: string; icon?: string }[];
   inspectorId?: string;
+  showLabel?: boolean;
+  showValue?: boolean;
+  ring?: boolean;
 }
 
 export type CanvasEditMenuView = { chipId: string; x: number } | null;
@@ -317,6 +316,7 @@ export function createCanvasController(
         aspect?: number;
         initial: CanvasFrame;
         target: ResizeTarget;
+        snapTargets: SnapTarget[];
       }
     | {
         type: "selection-scale";
@@ -325,6 +325,7 @@ export function createCanvasController(
         anchor: { x: number; y: number };
         startBounds: Rect;
         minimumScale: number;
+        snapTargets: SnapTarget[];
         shapes: Array<{
           id: string;
           frame: CanvasFrame;
@@ -875,6 +876,7 @@ export function createCanvasController(
           label: t(property.label),
           color: typeof value === "string" ? value : property.default,
           palette: property.options,
+          ring: property.ring,
         });
       } else if (property.kind === "select") {
         const selected = property.options.find((option) => option.value === value);
@@ -883,6 +885,9 @@ export function createCanvasController(
           kind: "select",
           label: t(property.label),
           value: selected ? t(selected.label) : String(value),
+          icon: property.icon ?? selected?.icon,
+          showLabel: property.showLabel,
+          showValue: property.showValue,
           current:
             typeof value === "string" || typeof value === "number"
               ? value
@@ -890,6 +895,7 @@ export function createCanvasController(
           options: property.options.map((option) => ({
             value: option.value,
             label: t(option.label),
+            icon: option.icon,
           })),
         });
       } else {
@@ -1055,13 +1061,17 @@ export function createCanvasController(
     invalidate();
   }
 
-  function chooseEditOption(value: unknown) {
+  /** Applies a value from the open menu and leaves the menu open for further changes. */
+  function applyEditOption(value: unknown) {
     const menu = state.editMenu;
     if (!menu) return;
     const chip = elementEditChips().find((entry) => entry.id === menu.chipId);
-    state.editMenu = null;
     if (chip) applyEditChipValue(chip, value);
-    invalidate();
+  }
+
+  function chooseEditOption(value: unknown) {
+    applyEditOption(value);
+    closeEditMenu();
   }
 
   function closeEditMenu() {
@@ -2806,7 +2816,14 @@ export function createCanvasController(
 
   function addShape(type: CanvasShapeType, at: CanvasPoint, size?: CanvasSize) {
     const extension = extensionManager.get(type);
-    const created = extension.creation?.create(at, { color: state.activeColors[type] });
+    const created = extension.creation?.create(at, {
+      color: state.activeColors[type],
+      property: <T extends CanvasToolPropertyValue>(id: string) => {
+        const tool = extension.creation?.tool;
+        if (!tool) throw new Error(`${type} has no tool to read "${id}" from`);
+        return toolPropertyValue(tool.id, id) as T;
+      },
+    });
     if (!created) return;
     const { minSize } = extension.defaults;
     const shape = size
@@ -2960,12 +2977,6 @@ export function createCanvasController(
 
   const hasToolProperties = () =>
     activeToolProperties().length > 0 || activeToolColorPalettes().length > 0;
-
-  function pickShapeLibraryItem(item: CanvasShapeLibraryItem) {
-    setActiveShapeId(item.id);
-    state.activeTool = "shape";
-    dom.shapePopover?.hide();
-  }
 
   function setActivePenColor(color: string) {
     state.penColor = color;
@@ -3290,6 +3301,7 @@ export function createCanvasController(
         mode: usesIntrinsicScale ? "font" : "box",
         initialScale: Number(shape.data.fontScale) || 1,
       },
+      snapTargets: snapTargetsExcept(new Set([shape.id])),
     };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     event.preventDefault();
@@ -3352,6 +3364,7 @@ export function createCanvasController(
       },
       startBounds: { ...bounds },
       minimumScale,
+      snapTargets: snapTargetsExcept(new Set(shapes.map((shape) => shape.id))),
       shapes: shapes.map((shape) => ({
         id: shape.id,
         frame: { ...shape.frame },
@@ -3436,6 +3449,7 @@ export function createCanvasController(
       minSize: { width: 32, height: 32 },
       initial: { ...bounds, rotation: 0 },
       target: { store: "stroke", initialPoints: stroke.points.map(cloneFreehandPoint) },
+      snapTargets: snapTargetsExcept(new Set([stroke.id])),
     };
     startStrokeTransformInteraction([stroke]);
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -4118,6 +4132,32 @@ export function createCanvasController(
     return unionBounds(boxes);
   }
 
+  function snapTargetsExcept(excluded: ReadonlySet<string>): SnapTarget[] {
+    return state.shapes
+      .filter((shape) => !excluded.has(shape.id))
+      .map((shape) => ({ id: shape.id, bounds: shapeAabb(shape) }));
+  }
+
+  function snapResize(
+    resize: Parameters<typeof resizeRotatedShape>[0],
+    candidates: readonly SnapTarget[],
+    disabled: boolean,
+  ): CanvasPoint {
+    const snap = disabled
+      ? { pointer: resize.pointer, guides: [] }
+      : snapResizePointer({
+          resize,
+          candidates,
+          scale: transform().scale,
+          camera: state.camera,
+          screen: state.screen,
+          fit: FIT_REFERENCE,
+        });
+    activeSnapGuides = snap.guides;
+    scheduleInkRender();
+    return snap.pointer;
+  }
+
   function snapDragOffset(
     drag: Extract<DragState, { type: "shape" }>,
     dx: number,
@@ -4134,9 +4174,7 @@ export function createCanvasController(
       camera: state.camera,
       screen: state.screen,
       fit: FIT_REFERENCE,
-      candidates: state.shapes
-        .filter((shape) => !movingIds.has(shape.id))
-        .map((shape) => ({ id: shape.id, bounds: shapeAabb(shape) })),
+      candidates: snapTargetsExcept(movingIds),
     });
     activeSnapGuides = snap.guides;
     return { dx: snap.dx, dy: snap.dy };
@@ -4324,13 +4362,21 @@ export function createCanvasController(
     },
 
     resize: {
-      move(drag, { world }) {
-        const box = resizeRotatedShape({
+      move(drag, { event, world }) {
+        const resize = {
           initial: drag.initial,
           handle: drag.handle,
           pointer: world,
           minSize: drag.minSize,
           aspect: drag.aspect,
+        };
+        // Guides are axis-aligned, and font-sized text only approximates its box.
+        const cannotSnap =
+          normalizeRotation(drag.initial.rotation) !== 0 ||
+          (drag.target.store === "shape" && drag.target.mode === "font");
+        const box = resizeRotatedShape({
+          ...resize,
+          pointer: snapResize(resize, drag.snapTargets, event.metaKey || cannotSnap),
         });
 
         if (drag.target.store === "stroke") {
@@ -4420,7 +4466,22 @@ export function createCanvasController(
     },
 
     "selection-scale": {
-      move(drag, { world }) {
+      move(drag, { event, world: pointer }) {
+        const { width, height } = drag.startBounds;
+        const world = snapResize(
+          {
+            initial: { ...drag.startBounds, rotation: 0 },
+            handle: drag.handle,
+            pointer,
+            minSize: {
+              width: width * drag.minimumScale,
+              height: height * drag.minimumScale,
+            },
+            aspect: width / height,
+          },
+          drag.snapTargets,
+          event.metaKey || width <= 0 || height <= 0,
+        );
         const ratioX =
           drag.handle.x === 0
             ? null
@@ -5094,9 +5155,6 @@ export function createCanvasController(
     },
     activeToolProperties,
     toolPropertyValue: (id: string) => toolPropertyValue(state.activeTool, id),
-    get activeShapeId() {
-      return activeShapeId.get();
-    },
 
     get cursorColor() {
       return host.cursorColor;
@@ -5105,7 +5163,6 @@ export function createCanvasController(
       return host.cursorCompanion;
     },
     tools: CANVAS_TOOLS,
-    shapeLibrary: SHAPE_LIBRARY,
     penColors: PEN_COLORS,
 
     transform,
@@ -5124,6 +5181,7 @@ export function createCanvasController(
     beginEditHandleDrag,
     openEditInput,
     openEditChip,
+    applyEditOption,
     chooseEditOption,
     closeEditMenu,
     setEditInputValue,
@@ -5166,7 +5224,6 @@ export function createCanvasController(
     updateShapeData: (id: string, patch: Record<string, unknown>) =>
       doc.transact(() => hostContext.updateData(id, patch)),
     resizeShape,
-    pickShapeLibraryItem,
     startPresenting,
     contextMenuEntries,
     closeMenu: () => {

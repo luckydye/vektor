@@ -10,7 +10,25 @@ import {
   type JobDefinition,
   type JobIOField,
 } from "#extensions/manifest.ts";
-import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
+
+export interface LocalExtensionProvider {
+  getExtension(platform: Platform): Extension | null;
+  getPackage(platform: Platform): Buffer | null;
+}
+
+let localExtensionProvider: LocalExtensionProvider | undefined;
+
+export function setLocalExtensionProvider(provider: LocalExtensionProvider): void {
+  localExtensionProvider = provider;
+}
+
+function getLocalExtension(platform: Platform): Extension | null {
+  return localExtensionProvider?.getExtension(platform) ?? null;
+}
+
+function getLocalExtensionPackage(platform: Platform): Buffer | null {
+  return localExtensionProvider?.getPackage(platform) ?? null;
+}
 
 export type {
   ExtensionManifest,

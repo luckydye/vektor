@@ -38,15 +38,7 @@ import type {
   CanvasView,
 } from "@vektorapp/canvas";
 import { type Accessor, createMemo, createSignal } from "solid-js";
-
-export interface CanvasChrome {
-  view: Accessor<CanvasView | null>;
-  frame<T>(read: () => T): Accessor<T>;
-  run<T>(command: (view: CanvasView) => T): T | undefined;
-  onFrame(): void;
-}
-
-export const swallowPointer = (event: PointerEvent) => event.stopPropagation();
+import type { CanvasChrome } from "./chrome.ts";
 
 function createCanvasChrome(host: () => CanvasHostElement | undefined): CanvasChrome {
   const [painted, setPainted] = createSignal(0, { equals: false });

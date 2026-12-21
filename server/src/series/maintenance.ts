@@ -1,6 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { SpaceWork } from "#platform/spaceWork.ts";
+import type { SpaceWork } from "#platform/spaceWorkType.ts";
 
 export const seriesMaintenanceWork: SpaceWork = {
   name: "series maintenance",

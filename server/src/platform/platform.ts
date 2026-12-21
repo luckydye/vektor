@@ -1,5 +1,5 @@
 import type * as Y from "yjs";
-import type { ApiRoute } from "#api/routes.ts";
+import type { ApiRoute } from "#api/server/types.ts";
 import type { SpaceIndexRecord } from "#db/auth/spaceIndex.ts";
 import type { Database } from "#db/client/connection.ts";
 import type { PlatformState } from "#db/client/db.ts";

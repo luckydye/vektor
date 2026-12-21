@@ -2,7 +2,7 @@ import type { CanvasToolProperty } from "@vektorapp/canvas";
 import { For, Match, Show, Switch } from "solid-js";
 import { Icon } from "#components/Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
-import { type CanvasChrome, swallowPointer } from "./Canvas.tsx";
+import { type CanvasChrome, swallowPointer } from "./chrome.ts";
 
 export function CanvasToolProperties(props: { chrome: CanvasChrome }) {
   const t = useTranslation();

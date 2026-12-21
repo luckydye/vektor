@@ -12,7 +12,7 @@ import {
   parseWorkflowScheduleInputs,
 } from "#core/workflowSchedules.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { SpaceWork } from "#platform/spaceWork.ts";
+import type { SpaceWork } from "#platform/spaceWorkType.ts";
 import { getLatestRunIdForDoc, getRunForRead } from "./runStore.ts";
 import { startWorkflowRun } from "./workflowRuns.ts";
 

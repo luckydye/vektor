@@ -13,7 +13,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getDocument } from "#core/documents.ts";
 import { getRevisionContent, getRevisionMetadata } from "#core/revisions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
-import { inlineHtmlDiff } from "#editor/inlineHtmlDiff.ts";
+import { inlineHtmlDiff } from "#utils/inlineHtmlDiff.ts";
 import type { Platform } from "#platform/platform.ts";
 import { escapeHtml, prettyPrintHtml } from "#utils/html.ts";
 

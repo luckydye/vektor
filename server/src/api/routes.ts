@@ -92,12 +92,9 @@ import * as usersSuggestions from "./routes/users/suggestions.ts";
 import * as users from "./routes/users/users.ts";
 import * as wellKnownJwks from "./routes/well-known/jwks.ts";
 import * as wellKnownVektor from "./routes/well-known/vektor.ts";
-import type { ApiRouteModule } from "./server/types.ts";
+import type { ApiRoute } from "./server/types.ts";
 
-export interface ApiRoute {
-  pattern: string;
-  module: ApiRouteModule;
-}
+export type { ApiRoute };
 
 export const apiRoutes: ApiRoute[] = [
   { pattern: "/.well-known/vektor", module: wellKnownVektor },
