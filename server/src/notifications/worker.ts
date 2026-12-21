@@ -3,7 +3,6 @@ import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
-import { getSpace } from "#core/spaces.ts";
 import type { EmailNotificationOutbox } from "#core/types.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
@@ -13,6 +12,7 @@ import { isSerializedDocumentType } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import type { SpaceWork } from "#platform/spaceWorkType.ts";
+import { getSpace } from "#spaces/spaces.ts";
 import { isEmailDeliveryAvailable, sendEmail } from "./email.ts";
 import { renderNotificationEmail } from "./render.ts";
 

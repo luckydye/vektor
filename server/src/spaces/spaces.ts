@@ -1,7 +1,7 @@
 import { countSpaceMembers, resolveGranteeName } from "#acl/directory.ts";
 import { Permission } from "#acl/permissions.ts";
 import { config } from "#config";
-import { corePlatform, createCoreSpace, invoke } from "#core/client.ts";
+import { corePlatform, invoke } from "#core/client.ts";
 import type { StoredSpace } from "#core/types.ts";
 import {
   deletionTime,
@@ -80,7 +80,8 @@ export async function createSpace(
   slug: string,
   preferences?: Record<string, string>,
 ): Promise<Space> {
-  const id = (await corePlatform()).createSpaceId();
+  const core = await corePlatform();
+  const id = core.createSpaceId();
   const now = new Date();
 
   slug = await resolveSpaceSlug(platform, slug);
@@ -94,15 +95,23 @@ export async function createSpace(
     }
 
     const targetName = await resolveGranteeName(platform, createdBy);
-    const space = await createCoreSpace({
-      spaceId: id,
-      name,
-      slug,
-      location,
-      actor: { userId: createdBy },
-      grants: [{ userId: createdBy, targetName, permission: Permission.OWNER }],
-      preferences,
-    });
+    const space = JSON.parse(
+      await core.createSpace(
+        id,
+        name,
+        slug,
+        location,
+        JSON.stringify({ userId: createdBy }),
+        JSON.stringify([{ userId: createdBy, targetName, permission: Permission.OWNER }]),
+        JSON.stringify(Object.entries(preferences ?? {})),
+      ),
+    ) as {
+      name: string;
+      slug: string;
+      preferences: Record<string, string>;
+      createdAt: number;
+      updatedAt: number;
+    };
 
     await upsertSpaceIndex(
       platform,

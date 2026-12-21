@@ -5,6 +5,7 @@ import {
   type Feature,
   isPermission,
   meetsPermissionLevel,
+  needsDocumentFilter,
   Permission,
   PUBLIC_GROUP,
   permissionLevel,
@@ -907,4 +908,37 @@ export async function getResourceScopedGrantees(
     userIds: new Set(grantees.userIds),
     groupIds: new Set(grantees.groupIds),
   };
+}
+
+/** The ids a listing may show this viewer; undefined when it needs no filter. */
+export async function readableDocumentIds(
+  s: SpaceStore,
+  viewer: AclViewer | null,
+  minPermission: Permission = Permission.VIEWER,
+): Promise<string[] | undefined> {
+  if (!needsDocumentFilter(viewer)) return undefined;
+
+  const ids =
+    viewer.documentScope ??
+    (await listAccessibleResources(
+      s.platform,
+      s.spaceId,
+      {
+        userId: viewer.userId,
+        groups: viewer.userGroups ?? [],
+        isInstanceAdmin: false,
+      },
+      ResourceType.DOCUMENT,
+    ));
+  if (ids === null) return undefined;
+
+  const readable = await filterReadableResources(
+    s.platform,
+    s.spaceId,
+    ResourceType.DOCUMENT,
+    ids,
+    viewer,
+    minPermission,
+  );
+  return [...readable];
 }

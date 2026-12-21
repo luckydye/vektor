@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getUploadImageAspectRatio, getUploadImageDimensions } from "#core/files.ts";
+import { getUploadImageAspectRatio, getUploadImageDimensions } from "#files/imageDimensions.ts";
 import { uploadKeyFromUrl } from "#core/native/addon.ts";
 import { platform } from "./helpers/platform.ts";
 

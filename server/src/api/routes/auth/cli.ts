@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { isPermission } from "#acl/permissions.ts";
+import { listUserSpaces } from "#acl/spaceAccess.ts";
 import {
   badRequestResponse,
   parseFormBody,
@@ -7,9 +8,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { listUserSpaces } from "#acl/spaceAccess.ts";
-import type { Space } from "#core/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
+import type { Space } from "#spaces/spaces.ts";
 import { escapeHtml } from "#utils/html.ts";
 
 export const pendingCliCodes = new Map<

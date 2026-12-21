@@ -2,7 +2,6 @@ import { PermissionDeniedError } from "#acl/errors.ts";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { invoke } from "#core/client.ts";
-import { getSpace } from "#core/spaces.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import {
   canonicalPropertyKey,
@@ -13,6 +12,7 @@ import {
   TRIGGER_PROPERTY_TYPE,
 } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
+import { getSpace } from "#spaces/spaces.ts";
 import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
 
 function writerOf(key: string, userId: string | undefined): string {

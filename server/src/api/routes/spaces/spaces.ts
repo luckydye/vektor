@@ -15,14 +15,14 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceQuery } from "#api/tokenSpace.ts";
 import { invoke } from "#core/client.ts";
+import { isActiveSpace } from "#db/auth/spaceIndex.ts";
+import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   createSpace,
   getSpace,
   InvalidSpaceSlugError,
   SpaceSlugTakenError,
-} from "#core/spaces.ts";
-import { isActiveSpace } from "#db/auth/spaceIndex.ts";
-import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
+} from "#spaces/spaces.ts";
 import {
   splitPreferencesByScope,
   validateSpacePreferences,

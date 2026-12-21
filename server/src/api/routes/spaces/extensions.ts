@@ -12,19 +12,17 @@ import {
 } from "#api/http.ts";
 import { authorizeExtensionInstall } from "#api/routes/spaces/extensionAuth.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
+import { type ExtensionManifest, extractFile } from "#extensions/manifest.ts";
+import { MAX_PACKAGE_ARCHIVE_BYTES } from "#extensions/packageCache.ts";
+import { serializeExtension } from "#extensions/serialize.ts";
 import {
   createExtension,
-  type ExtensionManifest,
   getExtension,
   getExtensionSourcePolicy,
   listExtensionsWithErrors,
   updateExtension,
-} from "#core/extensions.ts";
-import { MAX_PACKAGE_ARCHIVE_BYTES } from "#extensions/packageCache.ts";
-import { serializeExtension } from "#extensions/serialize.ts";
+} from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * List the extensions installed in a space
@@ -120,7 +118,6 @@ export const POST: ApiRouteHandler = (context) =>
 
       let manifest: ExtensionManifest;
       try {
-        const { extractFile } = await import("#core/extensions.ts");
         const manifestData = extractFile(buffer, "manifest.json");
         if (!manifestData) {
           return badRequestResponse("Extension package missing manifest.json");

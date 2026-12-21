@@ -1,7 +1,7 @@
 import type { AgentHost } from "#agent/core.ts";
 
-import { reserveAITokens } from "#core/aiUsage.ts";
-import { getExtensionPackage } from "#core/extensions.ts";
+import { reserveAITokens } from "#ai/usage.ts";
+import { getExtensionPackage } from "#extensions/store.ts";
 import { runJob } from "#jobs/scheduler.ts";
 import type { Platform } from "#platform/platform.ts";
 

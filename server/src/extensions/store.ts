@@ -1,15 +1,11 @@
 import { config } from "#config";
 import { invoke } from "#core/client.ts";
+import type {
+  Extension,
+  ExtensionManifestLoadError,
+  ExtensionSource,
+} from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import {
-  type ExtensionManifest,
-  type ExtensionRoute,
-  type ExtensionRouteMenuItem,
-  extractFile,
-  extractManifest,
-  type JobDefinition,
-  type JobIOField,
-} from "#extensions/manifest.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export interface LocalExtensionProvider {
@@ -29,34 +25,6 @@ function getLocalExtension(platform: Platform): Extension | null {
 
 function getLocalExtensionPackage(platform: Platform): Buffer | null {
   return localExtensionProvider?.getPackage(platform) ?? null;
-}
-
-export type {
-  ExtensionManifest,
-  ExtensionRoute,
-  ExtensionRouteMenuItem,
-  JobDefinition,
-  JobIOField,
-};
-export { extractFile, extractManifest };
-
-export type ExtensionSource = "upload" | "marketplace" | "system";
-
-export interface Extension {
-  id: string;
-  manifest: ExtensionManifest;
-  enabled: boolean;
-  source: ExtensionSource;
-  sourceRef: string | null;
-  sourcePublisher: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-  createdBy: string;
-}
-
-export interface ExtensionManifestLoadError {
-  id: string;
-  error: string;
 }
 
 interface ExtensionQueryOptions {

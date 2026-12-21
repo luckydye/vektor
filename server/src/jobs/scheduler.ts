@@ -1,5 +1,5 @@
 import type { Attribution } from "#acl/apps.ts";
-import { extractFile } from "#core/extensions.ts";
+import { extractFile } from "#extensions/manifest.ts";
 import type { Platform } from "#platform/platform.ts";
 import { executeJob } from "./runtime/execute.ts";
 import type { CapabilityTable } from "./runtime/types.ts";

@@ -9,8 +9,9 @@ import { matchesWeak } from "#api/conditional.ts";
 import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { corePlatform, invoke } from "#core/client.ts";
-import { getFileIndexEntry } from "#core/files.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
+import type { FileIndexEntry } from "#core/types.ts";
+import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import {
   isMediaExtension,
   mimeTypeForExtension,
@@ -18,7 +19,18 @@ import {
 } from "#files/fileTypes.ts";
 import { isModelPreviewRequest, serveModelPreview } from "#files/modelPreview.ts";
 import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
 import { EXTENSION_ASSET_CSP, servedFileSecurityHeaders } from "#utils/csp.ts";
+
+async function getFileIndexEntry(
+  platform: Platform,
+  spaceId: string,
+  path: string,
+): Promise<FileIndexEntry | null> {
+  if (!(await isActiveSpace(platform, spaceId))) return null;
+
+  return invoke(spaceId, "files.get", { path });
+}
 
 function withMediaCors(response: Response): Response {
   response.headers.set("Access-Control-Allow-Origin", "*");

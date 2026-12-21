@@ -5,8 +5,8 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isGitPath } from "#api/server/router.ts";
 import { config } from "#config";
-import { createCoreBlobStore } from "#core/blobStore.ts";
-import { receiveGit, serveGit } from "#core/git.ts";
+import { createCoreBlobStore } from "#files/coreBlobStore.ts";
+import { receiveGit, serveGit } from "#git/http.ts";
 import type { BlobStore } from "#files/storage.ts";
 import {
   startTestServer,

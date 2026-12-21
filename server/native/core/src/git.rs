@@ -1,21 +1,94 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
-use serde::Serialize;
 
 use vektor_core::blob::collect_stream;
-use vektor_core::git::{CommitFile, CommitRequest, ServiceRequest};
+use vektor_core::git::{Commit, CommitAuthor, CommitFile, CommitRequest, ServiceRequest};
 
-use crate::body::{body_from, BodySource, CoreBody};
+use crate::body::{body_from, BodySource, CoreBody, CoreResponseHead};
 use crate::napi_err;
 use crate::platform::CorePlatform;
-
-fn to_json<T: Serialize>(value: &T) -> Result<String> {
-    serde_json::to_string(value).map_err(|error| Error::from_reason(error.to_string()))
-}
 
 fn service_request(raw: &str) -> Result<ServiceRequest> {
     serde_json::from_str(raw)
         .map_err(|error| Error::from_reason(format!("invalid git request: {error}")))
+}
+
+#[napi(object)]
+pub struct CoreCommit {
+    pub oid: String,
+    pub short_oid: String,
+    pub subject: String,
+    pub author: String,
+    pub authored_at: String,
+    pub parents: Vec<String>,
+}
+
+impl From<Commit> for CoreCommit {
+    fn from(commit: Commit) -> Self {
+        Self {
+            oid: commit.oid,
+            short_oid: commit.short_oid,
+            subject: commit.subject,
+            author: commit.author,
+            authored_at: commit.authored_at,
+            parents: commit.parents,
+        }
+    }
+}
+
+#[napi(object, use_nullable = true)]
+pub struct CoreGitOverview {
+    pub empty: bool,
+    pub branch: String,
+    pub branches: Vec<String>,
+    pub head: Option<CoreCommit>,
+}
+
+#[napi(object, use_nullable = true)]
+pub struct CoreTreeEntry {
+    pub name: String,
+    pub path: String,
+    #[napi(js_name = "type", ts_type = "'blob' | 'tree'")]
+    pub kind: String,
+    pub size: Option<f64>,
+}
+
+#[napi(object)]
+pub struct CoreLfsFile {
+    pub oid: String,
+    pub available: bool,
+}
+
+#[napi(object, use_nullable = true)]
+pub struct CoreGitBlob {
+    /// Null for binary, oversized and LFS files.
+    pub text: Option<String>,
+    pub size: f64,
+    pub lfs: Option<CoreLfsFile>,
+}
+
+#[napi(object)]
+pub struct CoreCommitAuthor {
+    pub name: String,
+    pub email: String,
+}
+
+#[napi(object)]
+pub struct CoreCommitRequest {
+    pub branch: String,
+    /// The commit the branch must be at.
+    pub parent: Option<String>,
+    pub message: String,
+    pub author: CoreCommitAuthor,
+    /// Start from an empty tree instead of the parent's.
+    pub replace: Option<bool>,
+}
+
+#[napi(object, use_nullable = true)]
+pub struct CoreCommitResult {
+    pub commit: String,
+    pub branch: String,
+    pub parent: Option<String>,
 }
 
 #[napi(object)]
@@ -28,17 +101,32 @@ pub struct CoreCommitFile {
 #[napi(object)]
 pub struct CoreGitReceived {
     pub status: u32,
+    #[napi(ts_type = "Array<[string, string]>")]
     pub headers: Vec<Vec<String>>,
     pub body: Buffer,
     /// False when another push moved the same refs first.
     pub published: bool,
 }
 
+fn header_pairs(headers: Vec<(String, String)>) -> Vec<Vec<String>> {
+    headers.into_iter().map(|(name, value)| vec![name, value]).collect()
+}
+
 #[napi]
 impl CorePlatform {
     #[napi]
-    pub async fn git_overview(&self, space_id: String, document_id: String) -> Result<String> {
-        to_json(&self.inner.git.overview(&space_id, &document_id).await.map_err(napi_err)?)
+    pub async fn git_overview(
+        &self,
+        space_id: String,
+        document_id: String,
+    ) -> Result<CoreGitOverview> {
+        let overview = self.inner.git.overview(&space_id, &document_id).await.map_err(napi_err)?;
+        Ok(CoreGitOverview {
+            empty: overview.empty,
+            branch: overview.branch,
+            branches: overview.branches,
+            head: overview.head.map(CoreCommit::from),
+        })
     }
 
     #[napi]
@@ -48,8 +136,10 @@ impl CorePlatform {
         document_id: String,
         rev: String,
         limit: u32,
-    ) -> Result<String> {
-        to_json(&self.inner.git.log(&space_id, &document_id, &rev, limit).await.map_err(napi_err)?)
+    ) -> Result<Vec<CoreCommit>> {
+        let log =
+            self.inner.git.log(&space_id, &document_id, &rev, limit).await.map_err(napi_err)?;
+        Ok(log.into_iter().map(CoreCommit::from).collect())
     }
 
     #[napi]
@@ -59,10 +149,20 @@ impl CorePlatform {
         document_id: String,
         rev: String,
         path: String,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<Vec<CoreTreeEntry>>> {
         let tree =
             self.inner.git.tree(&space_id, &document_id, &rev, &path).await.map_err(napi_err)?;
-        tree.as_ref().map(to_json).transpose()
+        Ok(tree.map(|entries| {
+            entries
+                .into_iter()
+                .map(|entry| CoreTreeEntry {
+                    name: entry.name,
+                    path: entry.path,
+                    kind: entry.kind,
+                    size: entry.size.map(|size| size as f64),
+                })
+                .collect()
+        }))
     }
 
     #[napi]
@@ -72,10 +172,14 @@ impl CorePlatform {
         document_id: String,
         rev: String,
         path: String,
-    ) -> Result<Option<String>> {
+    ) -> Result<Option<CoreGitBlob>> {
         let blob =
             self.inner.git.blob(&space_id, &document_id, &rev, &path).await.map_err(napi_err)?;
-        blob.as_ref().map(to_json).transpose()
+        Ok(blob.map(|blob| CoreGitBlob {
+            text: blob.text,
+            size: blob.size as f64,
+            lfs: blob.lfs.map(|lfs| CoreLfsFile { oid: lfs.oid, available: lfs.available }),
+        }))
     }
 
     #[napi]
@@ -88,9 +192,7 @@ impl CorePlatform {
     ) -> Result<Option<CoreBody>> {
         let raw =
             self.inner.git.raw(&space_id, &document_id, &rev, &path).await.map_err(napi_err)?;
-        Ok(raw.map(|file| {
-            CoreBody::new(file.body, Some(serde_json::json!({ "size": file.size }).to_string()))
-        }))
+        Ok(raw.map(|file| CoreBody::sized(file.body, file.size)))
     }
 
     #[napi]
@@ -108,11 +210,16 @@ impl CorePlatform {
         &self,
         space_id: String,
         document_id: String,
-        request: String,
+        request: CoreCommitRequest,
         files: Vec<CoreCommitFile>,
-    ) -> Result<String> {
-        let request: CommitRequest = serde_json::from_str(&request)
-            .map_err(|error| Error::from_reason(format!("invalid commit: {error}")))?;
+    ) -> Result<CoreCommitResult> {
+        let request = CommitRequest {
+            branch: request.branch,
+            parent: request.parent,
+            message: request.message,
+            author: CommitAuthor { name: request.author.name, email: request.author.email },
+            replace: request.replace.unwrap_or(false),
+        };
         let files = files
             .into_iter()
             .map(|file| CommitFile {
@@ -126,7 +233,11 @@ impl CorePlatform {
             .commit(&space_id, &document_id, &request, files)
             .await
             .map_err(napi_err)?;
-        to_json(&result)
+        Ok(CoreCommitResult {
+            commit: result.commit,
+            branch: result.branch,
+            parent: result.parent,
+        })
     }
 
     /// Answers a smart HTTP request that leaves the repository unchanged.
@@ -147,9 +258,11 @@ impl CorePlatform {
             .serve(&space_id, &document_id, request, body.map(body_from))
             .await
             .map_err(napi_err)?;
-        let meta =
-            serde_json::json!({ "status": response.status, "headers": response.headers }).to_string();
-        Ok(CoreBody::new(response.body, Some(meta)))
+        let head = CoreResponseHead {
+            status: u32::from(response.status),
+            headers: header_pairs(response.headers),
+        };
+        Ok(CoreBody::response(response.body, head))
     }
 
     /// Runs a push and publishes the refs it moved.
@@ -173,12 +286,7 @@ impl CorePlatform {
         let report = collect_stream(received.response.body).await.map_err(napi_err)?;
         Ok(CoreGitReceived {
             status: u32::from(received.response.status),
-            headers: received
-                .response
-                .headers
-                .into_iter()
-                .map(|(name, value)| vec![name, value])
-                .collect(),
+            headers: header_pairs(received.response.headers),
             body: Buffer::from(report),
             published: received.published,
         })
@@ -205,9 +313,7 @@ impl CorePlatform {
     ) -> Result<Option<CoreBody>> {
         let object =
             self.inner.git.lfs_get(&space_id, &document_id, &oid).await.map_err(napi_err)?;
-        Ok(object.map(|object| {
-            CoreBody::new(object.body, Some(serde_json::json!({ "size": object.size }).to_string()))
-        }))
+        Ok(object.map(|object| CoreBody::sized(object.body, object.size)))
     }
 
     #[napi]

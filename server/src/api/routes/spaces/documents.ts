@@ -5,6 +5,7 @@ import {
 } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import { authorizeTriggerWrites } from "#acl/propertyTriggers.ts";
+import { readableDocumentIds } from "#acl/store.ts";
 import { documentEtag, preconditionFailed } from "#api/conditional.ts";
 import {
   badRequestResponse,
@@ -17,14 +18,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import {
-  listArchivedDocuments,
-  listDocumentChildren,
-  listDocuments,
-  listDocumentsByCategories,
-  listPinnedDocuments,
-} from "#core/documents.ts";
-import { getSpace } from "#core/spaces.ts";
 import type { PropertyInit } from "#core/types.ts";
 import {
   getDocumentTypeForContentType,
@@ -38,6 +31,7 @@ import {
   TRIGGER_PROPERTY_TYPE,
 } from "#documents/properties.ts";
 import { isSerializedDocumentType, repositoryDocumentType } from "#documents/types.ts";
+import { getSpace } from "#spaces/spaces.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
 import {
   isRepositoryCreationEnabled,
@@ -139,9 +133,15 @@ export const GET: ApiRouteHandler = (context) =>
       : [];
 
     const store = { platform: context.var.platform, spaceId };
+    const readable = await readableDocumentIds(
+      store,
+      viewer,
+      archived ? Permission.EDITOR : Permission.VIEWER,
+    );
 
     if (archived) {
-      const { documents, nextCursor } = await listArchivedDocuments(store, viewer, {
+      const { documents, nextCursor } = await invoke(store, "documents.listArchived", {
+        readable,
         limit,
         cursor,
         parentId: parentIdParam,
@@ -150,18 +150,16 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     if (pinned) {
-      const documents = await listPinnedDocuments(store, viewer);
+      const documents = await invoke(store, "documents.listPinned", { readable });
       return jsonResponse({ documents, total: documents.length, nextCursor: null });
     }
 
     if (categorySlugs.length > 0) {
-      const userEmail = access.user?.email;
-      const documentsByCategory = await listDocumentsByCategories(
-        store,
-        viewer,
+      const documentsByCategory = await invoke(store, "documents.allByCategories", {
         categorySlugs,
-        userEmail,
-      );
+        readable,
+        userEmail: access.user?.email,
+      });
       const filteredDocumentsByCategory = new Map(
         documentsByCategory.map(([slug, docs]) => [
           slug,
@@ -192,7 +190,8 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     if (parentIdParam) {
-      const { documents, total, nextCursor } = await listDocumentChildren(store, viewer, {
+      const { documents, total, nextCursor } = await invoke(store, "documents.children", {
+        readable,
         parentId: parentIdParam,
         limit,
         cursor,
@@ -202,7 +201,9 @@ export const GET: ApiRouteHandler = (context) =>
       return jsonResponse({ documents, total, limit, nextCursor });
     }
 
-    const { documents, total, nextCursor } = await listDocuments(store, viewer, {
+    const { documents, total, nextCursor } = await invoke(store, "documents.list", {
+      readable,
+      countTotal: viewer !== null,
       limit,
       documentType: typeParam,
       excludeType: excludeTypeParam,

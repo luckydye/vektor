@@ -1,4 +1,4 @@
-import type { Extension } from "#core/extensions.ts";
+import type { Extension } from "#core/types.ts";
 
 export function serializeExtension(ext: Extension) {
   return {

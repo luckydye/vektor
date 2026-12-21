@@ -1,5 +1,6 @@
+import { corePlatform } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import { lfsObjectSize, readLfsObject, storeLfsObject } from "#core/git.ts";
+import { bodyToStream, withBodySource } from "#core/streams.ts";
 
 const LFS_TYPE = "application/vnd.git-lfs+json";
 
@@ -44,9 +45,10 @@ export async function answerLfsBatch(
   authorization: string | null,
 ): Promise<Response> {
   const header = authorization ? { Authorization: authorization } : undefined;
+  const core = await corePlatform();
   const objects = await Promise.all(
     request.objects.map(async ({ oid, size }) => {
-      const stored = await lfsObjectSize(spaceId, documentId, oid);
+      const stored = await core.gitLfsSize(spaceId, documentId, oid);
       const action = { href: `${objectsUrl}/${oid}`, header };
       if (request.operation === "upload") {
         if (stored === size) return { oid, size };
@@ -67,8 +69,11 @@ export async function putLfsObject(
   oid: string,
   body: ReadableStream<Uint8Array>,
 ): Promise<Response> {
+  const core = await corePlatform();
   try {
-    await storeLfsObject(spaceId, documentId, oid, body);
+    await withBodySource(body, (source) =>
+      core.gitLfsPut(spaceId, documentId, oid, source),
+    );
   } catch (error) {
     const { kind, message } = parseCoreError(error);
     if (kind !== "invalid") throw error;
@@ -82,9 +87,10 @@ export async function getLfsObject(
   documentId: string,
   oid: string,
 ): Promise<Response> {
-  const object = await readLfsObject(spaceId, documentId, oid);
+  const core = await corePlatform();
+  const object = await core.gitLfsGet(spaceId, documentId, oid);
   if (!object) return lfsResponse(404, { message: "Object not found" });
-  return new Response(object.body, {
+  return new Response(bodyToStream(object), {
     headers: {
       "Content-Type": "application/octet-stream",
       "Content-Length": String(object.size),

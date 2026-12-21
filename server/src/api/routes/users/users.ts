@@ -19,9 +19,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
-import { decodeSeekCursor, encodeSeekCursor } from "#db/cursor.ts";
 import { user } from "#db/schema/auth.ts";
-import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
 const KNOWN_PARAMS = new Set(["id", "spaceId", "limit", "cursor"]);
@@ -29,9 +27,20 @@ const KNOWN_PARAMS = new Set(["id", "spaceId", "limit", "cursor"]);
 const REGISTER_DEFAULT_LIMIT = 50;
 const REGISTER_MAX_LIMIT = 500;
 
-function decodeRegisterCursor(cursor: string): { createdAt: Date; id: string } | null {
-  const pos = decodeSeekCursor(cursor, "string");
-  return pos ? { createdAt: new Date(pos.t), id: pos.id as string } : null;
+function encodeCursor(row: { createdAt: Date; id: string }): string {
+  return Buffer.from(JSON.stringify({ t: row.createdAt.getTime(), id: row.id })).toString(
+    "base64url",
+  );
+}
+
+function decodeCursor(cursor: string): { createdAt: Date; id: string } {
+  try {
+    const { t, id } = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+    if (Number.isInteger(t) && typeof id === "string") {
+      return { createdAt: new Date(t), id };
+    }
+  } catch {}
+  throw badRequestResponse("Invalid cursor");
 }
 
 function storedGroups(raw: string | null): string[] {
@@ -169,7 +178,7 @@ export const GET: ApiRouteHandler = (context) =>
       return jsonResponse({ users: [], limit, nextCursor: null });
     }
 
-    const pos = cursor ? decodeRegisterCursor(cursor) : null;
+    const pos = cursor ? decodeCursor(cursor) : null;
     const rows = await db
       .select({
         id: user.id,
@@ -204,6 +213,6 @@ export const GET: ApiRouteHandler = (context) =>
         createdAt: row.createdAt,
       })),
       limit,
-      nextCursor: last ? encodeSeekCursor(last.createdAt.getTime(), last.id) : null,
+      nextCursor: last ? encodeCursor(last) : null,
     });
   }, "Failed to list users");

@@ -1,27 +1,21 @@
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
-import {
-  badRequestResponse,
-  errorResponse,
-  parseJsonBody,
-  withApiErrorHandling,
-} from "#api/http.ts";
 import { proxyToAnthropic } from "#ai/anthropic.ts";
 import { proxyToOllama } from "#ai/ollama.ts";
 import {
   getOpenAICompatibleChatCompletionsUrl,
   getOpenAICompatibleHeaders,
 } from "#ai/openaiCompatible.ts";
-import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { getAIProvider } from "#integrations/aiConfig.ts";
+import { AIWeeklyLimitError, estimateProxyInput, reserveAITokens } from "#ai/usage.ts";
 import {
-  AIWeeklyLimitError,
-  estimateProxyInput,
-  reserveAITokens,
-} from "#core/aiUsage.ts";
+  badRequestResponse,
+  errorResponse,
+  parseJsonBody,
+  withApiErrorHandling,
+} from "#api/http.ts";
+import type { ApiRouteHandler } from "#api/server/types.ts";
+import { getAIProvider } from "#integrations/aiConfig.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { SsrfError } from "#utils/ssrf.ts";
 
 /**

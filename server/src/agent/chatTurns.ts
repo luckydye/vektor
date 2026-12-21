@@ -12,14 +12,13 @@ import {
 } from "#acl/permissions.ts";
 import type { ScreenContext } from "#agent/tools.ts";
 import type { ChatImage, ChatMessage } from "#ai/types.ts";
+import { reserveAITokens } from "#ai/usage.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
 } from "#canvas/comments.ts";
 import { getLocalOrigin } from "#config";
-import { reserveAITokens } from "#core/aiUsage.ts";
 import { coreTx, invoke } from "#core/client.ts";
-import { listExtensions } from "#core/extensions.ts";
 import type {
   ChatSessionSummary,
   NewChatMessage,
@@ -27,6 +26,7 @@ import type {
   StoredChatSession,
 } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
+import { listExtensions } from "#extensions/store.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";

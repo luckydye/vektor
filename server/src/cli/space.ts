@@ -5,7 +5,6 @@ import {
   listSpaceDatabaseRecords,
 } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
-import { purgeExpiredSpaces, purgeSpace } from "#core/spaces.ts";
 import { resolveSpaceLocation } from "#platform/bun/database.ts";
 import {
   attachExistingSpaceDatabase,
@@ -14,6 +13,7 @@ import {
   setSpaceDatabaseAuthToken,
 } from "#platform/bun/spaceDatabase.ts";
 import type { Platform } from "#platform/platform.ts";
+import { purgeExpiredSpaces, purgeSpace } from "#spaces/spaces.ts";
 
 export async function commandSpaceRegister(
   platform: Platform,

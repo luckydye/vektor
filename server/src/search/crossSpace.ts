@@ -1,14 +1,11 @@
 import { canView } from "#acl/permissions.ts";
 import { listUserSpaces } from "#acl/spaceAccess.ts";
-import {
-  type PropertyFilter,
-  type SearchResult,
-  searchDocuments,
-} from "#core/search.ts";
-import type { Space } from "#core/spaces.ts";
+import type { PropertyFilter, SearchResult } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { searchDocuments } from "#search/documents.ts";
 import { embedSearchQuery } from "#search/embedding.ts";
+import type { Space } from "#spaces/spaces.ts";
 
 const MAX_RESULTS = 5;
 const MAX_PER_SPACE = 2;

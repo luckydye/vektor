@@ -15,9 +15,8 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-
-import { getExtension, setExtensionEnabled } from "#core/extensions.ts";
 import { serializeExtension } from "#extensions/serialize.ts";
+import { getExtension, setExtensionEnabled } from "#extensions/store.ts";
 
 /**
  * Read one installed extension

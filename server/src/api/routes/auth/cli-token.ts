@@ -1,5 +1,6 @@
 import { createAccessToken } from "#acl/accessTokens.ts";
 import { isPermission, ResourceType } from "#acl/permissions.ts";
+import { getUserSpaceRole } from "#acl/spaceAccess.ts";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -8,9 +9,7 @@ import {
 } from "#api/http.ts";
 import { pendingCliCodes } from "#api/routes/auth/cli.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getUserSpaceRole } from "#acl/spaceAccess.ts";
-import { getSpace } from "#core/spaces.ts";
-import type { Platform } from "#platform/platform.ts";
+import { getSpace } from "#spaces/spaces.ts";
 
 const CLI_TOKEN_TTL_DAYS = 30;
 

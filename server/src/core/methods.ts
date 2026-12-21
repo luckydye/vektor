@@ -3,8 +3,6 @@ import type { DocumentPropertyPatch, SpaceProperty } from "#documents/properties
 import type { RunnerDescription } from "#runners/contract.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesQueryResult } from "#series/query.ts";
-import type { Extension, ExtensionManifestLoadError } from "./extensions.ts";
-import type { PropertyFilter, SearchResult } from "./search.ts";
 import type {
   AccessTokenSummary,
   AclEntry,
@@ -34,16 +32,20 @@ import type {
   EmailNotificationInit,
   EmailNotificationOutbox,
   EventTrigger,
+  Extension,
+  ExtensionManifestLoadError,
   FileIndexEntry,
   NewChatMessage,
   NewChatSession,
   OAuthIntegrationConnection,
   OAuthIntegrationCredential,
   OAuthIntegrationTokenSet,
+  PropertyFilter,
   PropertyInit,
   PropertyPatchResult,
   Revision,
   RunStatus,
+  SearchResult,
   SeriesRow,
   ShareLinkSummary,
   SpaceRunner,

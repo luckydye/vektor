@@ -1,9 +1,6 @@
 import { basename } from "node:path";
-import type {
-  Extension,
-  ExtensionManifest,
-  JobDefinition,
-} from "#core/extensions.ts";
+import type { Extension } from "#core/types.ts";
+import type { ExtensionManifest, JobDefinition } from "#extensions/manifest.ts";
 import type { Platform } from "#platform/platform.ts";
 import { kebabToTitle } from "#utils/utils.ts";
 import { createZipBuffer, type ZipEntry } from "#utils/zip.ts";

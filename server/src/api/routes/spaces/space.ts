@@ -13,6 +13,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
+import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   deleteSpace,
   getSpace,
@@ -20,8 +21,7 @@ import {
   SpacePurgeFailedError,
   SpaceSlugTakenError,
   updateSpace,
-} from "#core/spaces.ts";
-import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
+} from "#spaces/spaces.ts";
 import {
   requiredPreferenceWriteRole,
   splitPreferencesByScope,

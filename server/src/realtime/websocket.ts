@@ -3,7 +3,7 @@ import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
 import { isNoAuthMode } from "#config";
-import { getExtension } from "#core/extensions.ts";
+import { getExtension } from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";

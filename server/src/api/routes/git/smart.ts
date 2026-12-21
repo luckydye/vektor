@@ -3,16 +3,13 @@ import { canAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type BasicAuthUser, verifyBasicAuthUser } from "#api/basicAuth.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-
-import {
-  type RepositoryDocument,
-  receiveGit,
-  resolveRepository,
-  serveGit,
-} from "#core/git.ts";
-import { getSpaceBySlug } from "#core/spaces.ts";
+import { invoke } from "#core/client.ts";
+import type { SpaceStore } from "#db/client/store.ts";
+import { repositoryDocumentType } from "#documents/types.ts";
+import { receiveGit, serveGit } from "#git/http.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { getSpaceBySlug } from "#spaces/spaces.ts";
 import {
   answerLfsBatch,
   getLfsObject,
@@ -25,6 +22,20 @@ import {
 const GIT_SUFFIX = ".git";
 
 const LFS_PATH = "info/lfs/";
+
+interface RepositoryDocument {
+  id: string;
+  writable: boolean;
+}
+
+async function resolveRepository(
+  store: SpaceStore,
+  slug: string,
+): Promise<RepositoryDocument | null> {
+  const doc = await invoke(store, "documents.getBySlug", { slug });
+  if (!doc || doc.type !== repositoryDocumentType) return null;
+  return { id: doc.id, writable: !doc.archived && !doc.readonly };
+}
 
 function unauthorized(): Response {
   return new Response("Authentication required\n", {

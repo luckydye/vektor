@@ -5,6 +5,7 @@ import {
   MAX_ACCESS_TOKEN_EXPIRY_DAYS,
 } from "#acl/accessTokens.ts";
 import { isPermission, ResourceType } from "#acl/permissions.ts";
+import { getUserSpaceRole, listUserSpaces } from "#acl/spaceAccess.ts";
 import {
   badRequestResponse,
   createdResponse,
@@ -16,9 +17,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getUserSpaceRole, listUserSpaces } from "#acl/spaceAccess.ts";
-import { getSpace } from "#core/spaces.ts";
-import type { Platform } from "#platform/platform.ts";
+import { getSpace } from "#spaces/spaces.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 
 /**

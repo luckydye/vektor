@@ -8,14 +8,14 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { extractFile, getExtension, getExtensionPackage } from "#core/extensions.ts";
+import { extractFile } from "#extensions/manifest.ts";
 import {
   cacheExtensionArchive,
   getCachedExtensionArchive,
 } from "#extensions/packageCache.ts";
+import { getExtension, getExtensionPackage } from "#extensions/store.ts";
 import { webMimeTypeForPath } from "#files/fileTypes.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { EXTENSION_ASSET_CSP, EXTENSION_ASSET_CSP_SCRIPT } from "#utils/csp.ts";
 
 /**

@@ -1,6 +1,7 @@
 import type { ChatImage, ChatImageAttachment } from "#ai/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";
+import type { ExtensionManifest } from "#extensions/manifest.ts";
 import type { RunnerDescription } from "#runners/contract.ts";
 
 export interface StoredDocumentContent {
@@ -504,4 +505,41 @@ export interface NewChatMessage {
   visible?: boolean;
   metadata?: ChatMessageMetadata;
   pending?: boolean;
+}
+
+export type SearchResult = DocumentMeta & {
+  rank: number;
+  snippet: string;
+};
+
+interface PropertyValueFilter {
+  key: string;
+  value: string | null;
+}
+
+interface PropertyRangeFilter {
+  key: string;
+  from?: string;
+  before?: string;
+}
+
+export type PropertyFilter = PropertyValueFilter | PropertyRangeFilter;
+
+export type ExtensionSource = "upload" | "marketplace" | "system";
+
+export interface Extension {
+  id: string;
+  manifest: ExtensionManifest;
+  enabled: boolean;
+  source: ExtensionSource;
+  sourceRef: string | null;
+  sourcePublisher: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: string;
+}
+
+export interface ExtensionManifestLoadError {
+  id: string;
+  error: string;
 }

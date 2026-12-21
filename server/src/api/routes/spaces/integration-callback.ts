@@ -9,8 +9,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-
-import { getSpace } from "#core/spaces.ts";
 import {
   exchangeOAuthCode,
   fetchOAuthExternalUser,
@@ -20,6 +18,7 @@ import {
 } from "#integrations/oauthProviders.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { getSpace } from "#spaces/spaces.ts";
 import { appendQueryParams, normalizeRedirectPath } from "#utils/url.ts";
 
 function redirectToPath(path: string): Response {

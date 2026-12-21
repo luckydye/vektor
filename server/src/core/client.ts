@@ -137,45 +137,6 @@ function encodeValue(value: unknown): unknown {
   return value;
 }
 
-interface CoreCreatedSpace {
-  id: string;
-  name: string;
-  slug: string;
-  createdBy: string;
-  preferences: Record<string, string>;
-  createdAt: number;
-  updatedAt: number;
-}
-
-interface CoreInitialGrant {
-  userId?: string;
-  groupId?: string;
-  targetName?: string;
-  permission: string;
-}
-
-export async function createCoreSpace(input: {
-  spaceId: string;
-  name: string;
-  slug: string;
-  location: string;
-  actor: CoreActor;
-  grants?: CoreInitialGrant[];
-  preferences?: Record<string, string>;
-}): Promise<CoreCreatedSpace> {
-  const platform = await corePlatform();
-  const raw = await platform.createSpace(
-    input.spaceId,
-    input.name,
-    input.slug,
-    input.location,
-    JSON.stringify(input.actor),
-    input.grants ? JSON.stringify(input.grants) : undefined,
-    input.preferences ? JSON.stringify(Object.entries(input.preferences)) : undefined,
-  );
-  return JSON.parse(raw) as CoreCreatedSpace;
-}
-
 type CoreSpaceTarget = string | SpaceStore;
 
 export async function coreSpace(

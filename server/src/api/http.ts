@@ -8,9 +8,18 @@ import {
 } from "#acl/errors.ts";
 import type { ApiContext } from "#api/server/types.ts";
 import { parseCoreError } from "#core/errors.ts";
-import { type PropertyFilter, parseFilterDate } from "#core/search.ts";
+import type { PropertyFilter } from "#core/types.ts";
 import { DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY } from "#documents/properties.ts";
 import { appLogger } from "#observability/logger.ts";
+
+const FILTER_DATE_PATTERN =
+  /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+function parseFilterDate(value: string): number | null {
+  if (!FILTER_DATE_PATTERN.test(value)) return null;
+  const time = Date.parse(value.replace(" ", "T"));
+  return Number.isNaN(time) ? null : time;
+}
 
 export function jsonResponse(
   data: unknown,

@@ -1,6 +1,7 @@
 use napi::bindgen_prelude::{Buffer, Promise, Result};
 use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction};
 use napi::tokio::sync::Mutex;
+use napi::Error;
 use napi_derive::napi;
 
 use vektor_core::blob::ByteStream;
@@ -25,25 +26,50 @@ pub fn body_from(source: BodySource) -> ByteStream {
     }))
 }
 
+/// The status and headers of a response whose body is streamed.
+#[napi(object)]
+#[derive(Clone)]
+pub struct CoreResponseHead {
+    pub status: u32,
+    #[napi(ts_type = "Array<[string, string]>")]
+    pub headers: Vec<Vec<String>>,
+}
+
 /// A stream read chunk by chunk from JavaScript.
 #[napi]
 pub struct CoreBody {
     stream: Mutex<Option<ByteStream>>,
-    meta: Option<String>,
+    size: Option<u64>,
+    head: Option<CoreResponseHead>,
 }
 
 impl CoreBody {
-    pub fn new(stream: ByteStream, meta: Option<String>) -> Self {
-        Self { stream: Mutex::new(Some(stream)), meta }
+    pub fn new(stream: ByteStream) -> Self {
+        Self { stream: Mutex::new(Some(stream)), size: None, head: None }
+    }
+
+    pub fn sized(stream: ByteStream, size: u64) -> Self {
+        Self { size: Some(size), ..Self::new(stream) }
+    }
+
+    pub fn response(stream: ByteStream, head: CoreResponseHead) -> Self {
+        Self { head: Some(head), ..Self::new(stream) }
     }
 }
 
 #[napi]
 impl CoreBody {
-    /// JSON describing the body: its size, or the response it belongs to.
+    /// Throws for a body whose size was not known up front.
     #[napi(getter)]
-    pub fn meta(&self) -> Option<String> {
-        self.meta.clone()
+    pub fn size(&self) -> Result<f64> {
+        let size = self.size.ok_or_else(|| Error::from_reason("the body has no known size"))?;
+        Ok(size as f64)
+    }
+
+    /// Throws for a body that is not a response.
+    #[napi(getter)]
+    pub fn head(&self) -> Result<CoreResponseHead> {
+        self.head.clone().ok_or_else(|| Error::from_reason("the body is not a response"))
     }
 
     #[napi]

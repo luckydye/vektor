@@ -11,7 +11,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
-import { getExtension } from "#core/extensions.ts";
+import { getExtension } from "#extensions/store.ts";
 import {
   DISCORD_BOT_TOKEN_SECRET,
   DISCORD_EXTENSION_ID,

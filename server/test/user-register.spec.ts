@@ -146,18 +146,9 @@ describe("GET /api/v1/users (unscoped: the register)", () => {
     expect(stepped).toEqual(page.users.map((entry) => entry.id));
   });
 
-  it("reads an unusable cursor as the first page", async () => {
-    const first: RegisterPage = await (
-      await apiRequest("/api/v1/users?limit=1", admin.token)
-    ).json();
-    const res = await apiRequest(
-      "/api/v1/users?limit=1&cursor=not-a-cursor",
-      admin.token,
-    );
-    expect(res.status).toBe(200);
-
-    const body: RegisterPage = await res.json();
-    expect(body.users[0]?.id).toBe(first.users[0]?.id);
+  it("refuses a cursor it did not hand out", async () => {
+    const res = await apiRequest("/api/v1/users?cursor=not-a-cursor", admin.token);
+    expect(res.status).toBe(400);
   });
 
   it("refuses a page size it cannot answer", async () => {

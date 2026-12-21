@@ -2,15 +2,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
-import { createCoreBlobStore, createCoreJobCacheStore } from "#core/blobStore.ts";
 import {
   invoke,
   setCoreChangeHandler,
   setCoreEmbedder,
   setCoreFileProcessor,
 } from "#core/client.ts";
-import { setLocalExtensionProvider } from "#core/extensions.ts";
 import { createPlatformState } from "#db/client/db.ts";
+import { setLocalExtensionProvider } from "#extensions/store.ts";
+import { createCoreBlobStore, createCoreJobCacheStore } from "#files/coreBlobStore.ts";
 import type { BlobStore } from "#files/storage.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
 import { trackEmbedding } from "#observability/metrics.ts";
@@ -108,7 +108,8 @@ export function createBunPlatform(): Platform {
   setCoreEmbedder(platform.embedder);
   setCoreFileProcessor({
     pdfText: async (pdf) => (await platform.pdf.inspect(pdf))?.markdown ?? null,
-    transformImage: (input, options) => platform.imageTransformer.transform(input, options),
+    transformImage: (input, options) =>
+      platform.imageTransformer.transform(input, options),
   });
   setLocalExtensionProvider({
     getExtension: getLocalExtension,

@@ -2,8 +2,8 @@ import { callAnthropic } from "#ai/anthropic.ts";
 import { callOllama } from "#ai/ollama.ts";
 import { callOpenAICompatible, callOpenAIResponses } from "#ai/openaiCompatible.ts";
 import type { AIProvider, ChatMessage } from "#ai/types.ts";
+import { estimateModelInput, estimateTokens } from "#ai/usage.ts";
 import { ProviderHttpError, type ToolCallDelta } from "#ai/utils.ts";
-import { estimateModelInput, estimateTokens } from "#core/aiUsage.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
 export type SettleAITokens = (actualTokens?: number) => Promise<void>;

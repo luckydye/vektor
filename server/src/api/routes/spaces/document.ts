@@ -32,8 +32,6 @@ import {
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx, invoke } from "#core/client.ts";
-import { resolvePublishedDocumentContent } from "#core/documents.ts";
-import { getUploadImageAspectRatio } from "#core/files.ts";
 import type { DocumentMeta, Revision } from "#core/types.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import type { SpaceStore } from "#db/client/store.ts";
@@ -43,11 +41,13 @@ import {
   InvalidDocumentPropertyPatchError,
   ReservedDocumentPropertyKeyError,
 } from "#documents/properties.ts";
+import { resolvePublishedDocumentContent } from "#documents/publishedContent.ts";
 import {
   documentIsReadonly,
   isSerializedDocumentType,
   workflowRunDocumentType,
 } from "#documents/types.ts";
+import { getUploadImageAspectRatio } from "#files/imageDimensions.ts";
 import { enqueueDocumentPublishedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
 import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";

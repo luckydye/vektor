@@ -15,24 +15,22 @@ import { SIGN_IN_PATH } from "#acl/oidcSession.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
 import { getUserSpaceRole } from "#acl/spaceAccess.ts";
+import { readableDocumentIds } from "#acl/store.ts";
 import { resolveClientIp } from "#api/clientIp.ts";
 import { withSetCookie } from "#api/http.ts";
 import { checkRateLimit, SHARE_LINK_ROUTE_PATTERN } from "#api/rateLimit.ts";
 import type { ApiBindings, ApiContext } from "#api/server/types.ts";
 import { getPublicEnv, isHeadlessAuth, isHttpsSite } from "#config";
 import { invoke } from "#core/client.ts";
-import {
-  listDocumentChildren,
-  resolvePublishedDocumentContent,
-} from "#core/documents.ts";
-import { getUploadImageAspectRatio } from "#core/files.ts";
-import { getSpaceBySlug } from "#core/spaces.ts";
 import apiMd from "#docs/api.md" with { type: "text" };
 import extensionsMd from "#docs/extensions.md" with { type: "text" };
 import permissionsMd from "#docs/permissions.md" with { type: "text" };
+import { resolvePublishedDocumentContent } from "#documents/publishedContent.ts";
 import { documentTitle } from "#documents/title.ts";
+import { getUploadImageAspectRatio } from "#files/imageDimensions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
 import { isReservedSpaceSlug } from "#utils/slug.ts";
@@ -336,11 +334,13 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const children =
       link.resourceType === ResourceType.DOCUMENT_TREE
         ? (
-            await listDocumentChildren(
-              store,
-              { userId: link.aclUserId, userGroups: [] },
-              { parentId: documentId },
-            )
+            await invoke(store, "documents.children", {
+              parentId: documentId,
+              readable: await readableDocumentIds(store, {
+                userId: link.aclUserId,
+                userGroups: [],
+              }),
+            })
           ).documents
         : [];
 

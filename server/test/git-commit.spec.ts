@@ -10,9 +10,11 @@ import {
   parseLfsBatch,
 } from "#api/routes/git/lfs.ts";
 import { config } from "#config";
-import { createCoreBlobStore } from "#core/blobStore.ts";
+import { createCoreBlobStore } from "#files/coreBlobStore.ts";
+import { corePlatform } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import { commitFiles, repositoryFile, serveGit } from "#core/git.ts";
+import { serveGit } from "#git/http.ts";
+import { bodyToStream } from "#core/streams.ts";
 import type { BlobStore } from "#files/storage.ts";
 import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
 
@@ -116,7 +118,7 @@ describe("a server-side commit", () => {
   let first: string;
 
   it("publishes text and binary files as one commit", async () => {
-    const result = await commitFiles(
+    const result = await (await corePlatform()).gitCommit(
       SPACE,
       REPOSITORY,
       {
@@ -164,14 +166,15 @@ describe("a server-side commit", () => {
   });
 
   it("serves the real bytes of an LFS file to the preview", async () => {
-    const content = await repositoryFile(SPACE, REPOSITORY, first, "assets/logo.png");
-    expect(content).not.toBeNull();
-    const bytes = new Uint8Array(await new Response(content?.body).arrayBuffer());
+    const core = await corePlatform();
+    const content = await core.gitRaw(SPACE, REPOSITORY, first, "assets/logo.png");
+    if (!content) throw new Error("The logo is missing");
+    const bytes = new Uint8Array(await new Response(bodyToStream(content)).arrayBuffer());
     expect(bytes).toEqual(IMAGE);
   });
 
   it("builds on its parent, keeping and extending .gitattributes", async () => {
-    const result = await commitFiles(
+    const result = await (await corePlatform()).gitCommit(
       SPACE,
       REPOSITORY,
       {
@@ -198,7 +201,7 @@ describe("a server-side commit", () => {
   }, 30_000);
 
   it("refuses a commit built on a parent the branch has moved past", async () => {
-    const refused = commitFiles(
+    const refused = (await corePlatform()).gitCommit(
       SPACE,
       REPOSITORY,
       {
@@ -213,7 +216,7 @@ describe("a server-side commit", () => {
   });
 
   it("replaces the whole tree when asked", async () => {
-    await commitFiles(
+    await (await corePlatform()).gitCommit(
       SPACE,
       REPOSITORY,
       {
@@ -229,7 +232,7 @@ describe("a server-side commit", () => {
   }, 30_000);
 
   it("rejects paths that leave the tree", async () => {
-    const refused = commitFiles(
+    const refused = (await corePlatform()).gitCommit(
       SPACE,
       REPOSITORY,
       {

@@ -2103,7 +2103,7 @@ export class ApiClient {
       this.apiGet<{
         text: string | null;
         size: number;
-        lfs?: { oid: string; available: boolean };
+        lfs: { oid: string; available: boolean } | null;
       }>(this.baseUrl, `/api/v1/spaces/${spaceId}/documents/${documentId}/git`, {
         view: "blob",
         rev,

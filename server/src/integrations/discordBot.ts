@@ -5,10 +5,8 @@ import type { AgentSpace } from "#agent/tools.ts";
 import type { AIProvider, ChatMessage } from "#ai/types.ts";
 import { getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
-
-import { getExtension } from "#core/extensions.ts";
-import { getSpace } from "#core/spaces.ts";
 import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
+import { getExtension } from "#extensions/store.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import {
   attachmentInputs,
@@ -16,6 +14,7 @@ import {
 } from "#integrations/discordAttachments.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { getSpace } from "#spaces/spaces.ts";
 
 export const DISCORD_EXTENSION_ID = "discord";
 const DISCORD_BOT_PRINCIPAL = appPrincipal(DISCORD_EXTENSION_ID);

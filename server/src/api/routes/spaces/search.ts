@@ -11,10 +11,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { searchDocuments } from "#core/search.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import { searchDocuments } from "#search/documents.ts";
 import { scheduleStaleIndexRefresh } from "#search/indexing.ts";
 
 /**

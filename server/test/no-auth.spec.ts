@@ -3,7 +3,7 @@ import { resolveIdentity } from "#acl/identity.ts";
 import { Feature, ResourceType } from "#acl/permissions.ts";
 import { hasFeature, listAccessibleResources } from "#acl/store.ts";
 import { LOCAL_USER_ID } from "#config";
-import { createSpace, deleteSpace } from "#core/spaces.ts";
+import { createSpace, deleteSpace } from "#spaces/spaces.ts";
 import { platform } from "./helpers/platform.ts";
 
 const createdSpaceIds: string[] = [];

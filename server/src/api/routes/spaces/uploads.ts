@@ -3,7 +3,8 @@ import {
   authenticateSpaceAccess,
   spaceAccessToViewer,
 } from "#acl/guards.ts";
-import { Permission, ResourceType } from "#acl/permissions.ts";
+import { type AclViewer, Permission, ResourceType } from "#acl/permissions.ts";
+import { filterReadableResources } from "#acl/store.ts";
 import {
   badRequestResponse,
   errorResponse,
@@ -12,11 +13,43 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { invoke } from "#core/client.ts";
+import { coreSpace, invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import { filterAccessibleFiles, storeUpload } from "#core/files.ts";
+import { withBodySource } from "#core/streams.ts";
+import type { StoredUpload } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
 import { updateDocumentEmbedding } from "#search/indexing.ts";
+
+async function filterAccessibleFiles<T extends { documentId: string | null }>(
+  platform: Platform,
+  spaceId: string,
+  files: T[],
+  viewer: AclViewer | null,
+): Promise<T[]> {
+  if (!viewer) return files;
+
+  const parentIds = [
+    ...new Set(
+      files
+        .map((file) => file.documentId)
+        .filter((documentId): documentId is string => documentId !== null),
+    ),
+  ];
+  const readableParentIds = await filterReadableResources(
+    platform,
+    spaceId,
+    ResourceType.DOCUMENT,
+    parentIds,
+    viewer,
+  );
+
+  return files.filter((file) =>
+    file.documentId === null
+      ? !viewer.documentScope
+      : readableParentIds.has(file.documentId),
+  );
+}
 
 /**
  * List the files uploaded to a space
@@ -134,15 +167,16 @@ export const POST: ApiRouteHandler = (context) =>
       );
 
       const store = { platform: context.var.platform, spaceId };
-      const { key, url } = await storeUpload(
-        store,
-        {
+      const space = await coreSpace(store);
+      const stored = await withBodySource(body, (source) =>
+        space.storeUpload(
           originalName,
-          documentId: documentId ?? undefined,
-          mimeType: context.req.raw.headers.get("content-type") ?? undefined,
-        },
-        body,
+          documentId,
+          context.req.raw.headers.get("content-type"),
+          source,
+        ),
       );
+      const { key, url } = JSON.parse(stored) as StoredUpload;
 
       if (documentId) {
         updateDocumentEmbedding(store, documentId).catch((err) => {

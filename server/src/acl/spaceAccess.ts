@@ -3,11 +3,11 @@ import { principalOf, type ResolvedIdentity, resolveIdentity } from "#acl/identi
 import { highestPermission, Permission, ResourceType } from "#acl/permissions.ts";
 import { hasAnyResourceScopedAccess, listUserPermissions } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
-import { readIndexedSpaces, readSpace, type Space } from "#core/spaces.ts";
 import { getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { Platform } from "#platform/platform.ts";
+import { readIndexedSpaces, readSpace, type Space } from "#spaces/spaces.ts";
 
 export async function getUserSpaceRole(
   platform: Platform,

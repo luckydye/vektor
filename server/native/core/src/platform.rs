@@ -540,7 +540,7 @@ impl CorePlatform {
             end: end.max(0.0) as u64,
         });
         let stream = blobs.read_stream(&space_id, &key, range).await.map_err(napi_err)?;
-        Ok(stream.map(|stream| CoreBody::new(stream, None)))
+        Ok(stream.map(|stream| CoreBody::new(stream)))
     }
 
     #[napi]

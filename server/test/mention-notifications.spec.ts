@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { invoke } from "#core/client.ts";
-import { deleteSpace } from "#core/spaces.ts";
+import { deleteSpace } from "#spaces/spaces.ts";
 import {
   createSessionApiRequest,
   createTestUser,

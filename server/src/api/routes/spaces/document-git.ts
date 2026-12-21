@@ -12,18 +12,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { invoke } from "#core/client.ts";
+import { corePlatform, invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import {
-  type CommitFile,
-  commitFiles,
-  repositoryBlob,
-  repositoryFile,
-  repositoryLog,
-  repositoryOverview,
-  repositoryTree,
-  resolveCommit,
-} from "#core/git.ts";
+import type { CoreCommitFile } from "#core/native/index.d.ts";
+import { bodyToStream } from "#core/streams.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { optionalPropertyValueToText } from "#documents/properties.ts";
 import { documentIsReadonly, repositoryDocumentType } from "#documents/types.ts";
@@ -71,9 +63,9 @@ async function commitAuthor(
   };
 }
 
-function parseCommitFiles(value: unknown): CommitFile[] {
+function parseCommitFiles(value: unknown): CoreCommitFile[] {
   if (!Array.isArray(value)) throw badRequestResponse("files must be an array");
-  return value.map((entry): CommitFile => {
+  return value.map((entry): CoreCommitFile => {
     const file = entry as {
       path?: unknown;
       content?: unknown;
@@ -137,7 +129,8 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("parent must be a string");
       }
 
-      const result = await commitFiles(
+      const core = await corePlatform();
+      const result = await core.gitCommit(
         spaceId,
         document.id,
         {
@@ -181,29 +174,30 @@ export const GET: ApiRouteHandler = (context) =>
       const query = new URL(context.req.url).searchParams;
       const rev = query.get("rev") ?? "main";
       const path = query.get("path") ?? "";
+      const core = await corePlatform();
 
       switch (query.get("view") ?? "overview") {
         case "overview":
-          return jsonResponse(await repositoryOverview(spaceId, documentId));
+          return jsonResponse(await core.gitOverview(spaceId, documentId));
         case "tree": {
-          const entries = await repositoryTree(spaceId, documentId, rev, path);
+          const entries = await core.gitTree(spaceId, documentId, rev, path);
           if (!entries) throw notFoundResponse("Tree");
           return jsonResponse({ entries });
         }
         case "blob": {
           if (path === "") throw badRequestResponse("A blob needs a path");
-          const file = await repositoryBlob(spaceId, documentId, rev, path);
+          const file = await core.gitBlob(spaceId, documentId, rev, path);
           if (!file) throw notFoundResponse("File");
           return jsonResponse(file);
         }
         case "raw": {
           if (path === "") throw badRequestResponse("A file needs a path");
-          const content = await repositoryFile(spaceId, documentId, rev, path);
+          const content = await core.gitRaw(spaceId, documentId, rev, path);
           if (!content) throw notFoundResponse("File");
 
           const name = path.split("/").pop() ?? "";
           const extension = name.includes(".") ? name.split(".").pop() : undefined;
-          return new Response(content.body, {
+          return new Response(bodyToStream(content), {
             headers: {
               "Content-Type": mimeTypeForExtension(extension),
               "Content-Length": String(content.size),
@@ -213,7 +207,7 @@ export const GET: ApiRouteHandler = (context) =>
           });
         }
         case "preview": {
-          const commit = await resolveCommit(spaceId, documentId, rev);
+          const commit = await core.gitResolveCommit(spaceId, documentId, rev);
           if (!commit) throw notFoundResponse("Revision");
           return jsonResponse({
             commit,
@@ -226,7 +220,7 @@ export const GET: ApiRouteHandler = (context) =>
             ? Math.min(Math.max(requested, 1), MAX_LOG)
             : 30;
           return jsonResponse({
-            commits: await repositoryLog(spaceId, documentId, rev, limit),
+            commits: await core.gitLog(spaceId, documentId, rev, limit),
           });
         }
         default:

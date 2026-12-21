@@ -9,17 +9,15 @@ import {
 import { registryErrorResponse } from "#api/routes/marketplace/errors.ts";
 import { authorizeExtensionInstall } from "#api/routes/spaces/extensionAuth.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
+import { downloadRegistryPackage } from "#extensions/registry.ts";
+import { serializeExtension } from "#extensions/serialize.ts";
 import {
   createExtension,
   getExtension,
   getExtensionSourcePolicy,
   updateExtension,
-} from "#core/extensions.ts";
-import { downloadRegistryPackage } from "#extensions/registry.ts";
-import { serializeExtension } from "#extensions/serialize.ts";
+} from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 
 interface InstallBody {
   extensionId?: unknown;

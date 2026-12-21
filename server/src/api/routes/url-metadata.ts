@@ -9,12 +9,11 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-
-import { getSpaceBySlug } from "#core/spaces.ts";
 import { createVektorDocumentAddress } from "#documents/address.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
+import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { sanitizeVektorDocumentPreviewHtml } from "#utils/html.ts";
 import { assertPublicUrl, SsrfError } from "#utils/ssrf.ts";
 

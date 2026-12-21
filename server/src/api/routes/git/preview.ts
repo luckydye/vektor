@@ -1,7 +1,8 @@
 import { notFoundResponse, requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { corePlatform } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import { repositoryFile } from "#core/git.ts";
+import { bodyToStream } from "#core/streams.ts";
 import { webMimeTypeForPath } from "#files/fileTypes.ts";
 import { verifyPreviewToken } from "#git/preview.ts";
 import { EXTENSION_ASSET_CSP } from "#utils/csp.ts";
@@ -28,7 +29,8 @@ export const GET: ApiRouteHandler = (context) =>
           ? `${requested}index.html`
           : requested;
 
-      const content = await repositoryFile(
+      const core = await corePlatform();
+      const content = await core.gitRaw(
         grant.spaceId,
         grant.documentId,
         grant.commit,
@@ -37,7 +39,7 @@ export const GET: ApiRouteHandler = (context) =>
       if (!content) throw notFoundResponse("File");
 
       const type = webMimeTypeForPath(path);
-      return new Response(content.body, {
+      return new Response(bodyToStream(content), {
         headers: {
           "Content-Type": type,
           "Content-Length": String(content.size),
