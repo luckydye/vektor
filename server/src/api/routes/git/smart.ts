@@ -4,7 +4,7 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type BasicAuthUser, verifyBasicAuthUser } from "#api/basicAuth.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 
-import { getSpaceBySlug } from "#db/space/spaces.ts";
+import { getSpaceBySlug } from "#core/spaces.ts";
 import { ensureCache, invalidateCache, withRepoLock } from "#git/cache.ts";
 import { runHttpBackend } from "#git/httpBackend.ts";
 import {

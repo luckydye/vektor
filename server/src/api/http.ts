@@ -7,7 +7,7 @@ import {
   ResourceUnavailableError,
 } from "#acl/errors.ts";
 import type { ApiContext } from "#api/server/types.ts";
-import { type PropertyFilter, parseFilterDate } from "#db/space/search.ts";
+import { type PropertyFilter, parseFilterDate } from "#core/search.ts";
 import { DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY } from "#documents/properties.ts";
 import { appLogger } from "#observability/logger.ts";
 

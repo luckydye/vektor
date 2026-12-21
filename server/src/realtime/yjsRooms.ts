@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import * as Y from "yjs";
 
-import { parseCanvasSnapshot, readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
-import { getDocument, getDocumentContent, updateDocument } from "#db/space/documents.ts";
-import { createRevision, getLatestRevisionCreatedAt } from "#db/space/revisions.ts";
+import { parseCanvasSnapshot, readCanvasSnapshot } from "#core/canvasSnapshot.ts";
+import { getDocument, getDocumentContent, updateDocument } from "#core/documents.ts";
+import { createRevision, getLatestRevisionCreatedAt } from "#core/revisions.ts";
 import type { EditOperation } from "#documents/edit.ts";
 import { htmlToDoc } from "#documents/schema/parse.ts";
 import { docToHtml, nodeToHtml } from "#documents/schema/render.ts";

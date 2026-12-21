@@ -2,7 +2,7 @@ import * as Y from "yjs";
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 
-import { documentIsReadonlyById } from "#db/space/documents.ts";
+import { documentIsReadonlyById } from "#core/documents.ts";
 import { appLogger } from "#observability/logger.ts";
 import { tracedSync } from "#observability/trace.ts";
 import type { Platform } from "#platform/platform.ts";

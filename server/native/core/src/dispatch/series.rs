@@ -3,9 +3,12 @@ use serde_json::{json, Value};
 use vektor_core::series::catalog::{
     record_append, require_series, SeriesDeclaration, SeriesPatch,
 };
+use vektor_core::series::filter::parse_series_filter;
 use vektor_core::series::maintenance::{maintain_space_series, next_series_maintenance_at};
+use vektor_core::series::predicates::parse_predicates;
+use vektor_core::series::store::{read_series_points, ReadOptions};
 use vektor_core::space::SpaceHandle;
-use vektor_core::Result;
+use vektor_core::{Error, Result};
 
 use super::{to_value, Args};
 
@@ -53,6 +56,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 "series": to_value(appended.series)?,
                 "points": to_value(appended.points)?,
                 "latestTs": appended.latest_ts,
+                "count": appended.count,
             })
         }
         "series.ingest" => {
@@ -63,6 +67,46 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 .unwrap_or_default();
             let result = series().ingest(args.str("name")?, &points).await?;
             json!({ "latestTs": result.latest_ts, "count": result.count })
+        }
+        "series.readPoints" => {
+            let from = args
+                .opt_i64("from")
+                .ok_or_else(|| Error::invalid("from and to must be integers (ms) with from < to"))?;
+            let to = args
+                .opt_i64("to")
+                .ok_or_else(|| Error::invalid("from and to must be integers (ms) with from < to"))?;
+            let mut where_ = parse_predicates(args.get("where"))?;
+            if let Some(filter) = args.opt_str("filter") {
+                if !filter.is_empty() {
+                    where_.extend(parse_series_filter(filter)?);
+                }
+            }
+            let descending = match args.opt_str("order") {
+                None | Some("asc") => false,
+                Some("desc") => true,
+                Some(other) => {
+                    return Err(Error::invalid(format!(
+                        "order must be \"asc\" or \"desc\", got \"{other}\""
+                    )))
+                }
+            };
+            let page = read_series_points(
+                space.store(),
+                args.str("name")?,
+                &ReadOptions {
+                    from,
+                    to,
+                    where_,
+                    limit: args.opt_usize("limit"),
+                    cursor: args.opt_string("cursor"),
+                    descending,
+                },
+            )
+            .await?;
+            json!({
+                "points": to_value(page.points)?,
+                "nextCursor": page.next_cursor,
+            })
         }
         "series.require" => to_value(require_series(space.store(), args.str("name")?).await?)?,
         "series.recordAppend" => {
@@ -87,13 +131,10 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             let query = args
                 .get("query")
                 .cloned()
-                .ok_or_else(|| vektor_core::Error::invalid("missing argument: query"))?;
+                .ok_or_else(|| Error::invalid("missing argument: query"))?;
             let parsed = vektor_core::series::query::parse_series_query(&query)?;
-            to_value(
-                series()
-                    .query(args.str("name")?, &parsed, args.bool("prune"))
-                    .await?,
-            )?
+            let prune = args.get("prune").and_then(Value::as_bool).unwrap_or(true);
+            to_value(series().query(args.str("name")?, &parsed, prune).await?)?
         }
         _ => return Ok(None),
     };

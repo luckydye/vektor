@@ -5,12 +5,12 @@ import {
   dropCanvasWorkingSet,
   onCanvasFlushed,
   openCanvasWorkingSetKeys,
-} from "#db/space/canvasStore.ts";
+} from "#realtime/canvasStore.ts";
 import {
   createRevision,
   getLatestRevisionCreatedAt,
   type Revision,
-} from "#db/space/revisions.ts";
+} from "#core/revisions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";

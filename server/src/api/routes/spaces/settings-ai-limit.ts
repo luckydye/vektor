@@ -11,7 +11,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
-import { maxWeeklyAITokens } from "#db/space/aiConfig.ts";
+import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

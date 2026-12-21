@@ -19,7 +19,7 @@ import {
   deleteExtension,
   getExtension,
   setExtensionEnabled,
-} from "#db/space/extensions.ts";
+} from "#core/extensions.ts";
 import { serializeExtension } from "#extensions/serialize.ts";
 import type { Platform } from "#platform/platform.ts";
 

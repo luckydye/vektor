@@ -12,12 +12,12 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getDocument, updateDocument } from "#db/space/documents.ts";
+import { getDocument, updateDocument } from "#core/documents.ts";
 import {
   getCanvasRevisionBaseKey,
   listRevisionMetadata,
   restoreRevision,
-} from "#db/space/revisions.ts";
+} from "#core/revisions.ts";
 import type { Platform } from "#platform/platform.ts";
 import { restoreCanvasRevision } from "#realtime/canvasRooms.ts";
 import { sendSyncEvent } from "#realtime/events.ts";

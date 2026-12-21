@@ -11,11 +11,11 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getDocument } from "#db/space/documents.ts";
+import { getDocument } from "#core/documents.ts";
 import {
   PropertyRenameConflictError,
   renameDatabaseColumn,
-} from "#db/space/properties.ts";
+} from "#core/properties.ts";
 import {
   canonicalPropertyKey,
   InvalidDocumentPropertyPatchError,

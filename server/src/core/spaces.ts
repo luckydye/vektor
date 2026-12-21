@@ -22,7 +22,7 @@ import {
 import { initializeDatabases } from "#db/client/db.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { createId } from "#db/ids.ts";
-import { getUserPreferences } from "#db/space/userPreferences.ts";
+import { getUserPreferences } from "#core/userPreferences.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";

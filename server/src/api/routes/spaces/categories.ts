@@ -16,7 +16,7 @@ import {
   createCategory,
   listCategories,
   reorderCategories,
-} from "#db/space/categories.ts";
+} from "#core/categories.ts";
 import type { Platform } from "#platform/platform.ts";
 import { parseCategoryDocumentListing } from "#documents/categorySort.ts";
 import { isCategoryColor } from "#utils/color.ts";

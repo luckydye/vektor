@@ -115,20 +115,6 @@ function getLibsqlNativeAddonPath(): string {
 await generateClientAssetsModule();
 await generateOpenApiModule();
 
-export async function generateSerializationWorkerBundle() {
-  const result = await Bun.build({
-    entrypoints: [join(appDir, "src/documents/serializationWorker.ts")],
-    target: "bun",
-    outdir: join(appDir, "generated"),
-    naming: "serialization-worker.js",
-  });
-  if (!result.success) {
-    throw new AggregateError(result.logs, "Failed to bundle serialization worker");
-  }
-}
-
-await generateSerializationWorkerBundle();
-
 import { existsSync } from "node:fs";
 
 const addonFilename = `image-${process.platform}-${process.arch}.node`;

@@ -34,20 +34,20 @@ import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 
-import type { ValidateTokenResult } from "#db/space/accessTokens.ts";
-import { hasCredentialGrant, validateAccessToken } from "#db/space/accessTokens.ts";
+import type { ValidateTokenResult } from "#core/accessTokens.ts";
+import { hasCredentialGrant, validateAccessToken } from "#core/accessTokens.ts";
 import {
   type ChatSessionSource,
   getChatSession,
   type StoredChatSession,
-} from "#db/space/chatSessions.ts";
-import { getDocument, getDocumentAuthState } from "#db/space/documents.ts";
+} from "#core/chatSessions.ts";
+import { getDocument, getDocumentAuthState } from "#core/documents.ts";
 import {
   findShareLink,
   shareLinkProof,
   validateShareLink,
   verifyShareLinkProof,
-} from "#db/space/shareLinks.ts";
+} from "#core/shareLinks.ts";
 import { createJobToken, parseJobToken } from "#jobs/jobToken.ts";
 import type { Platform } from "#platform/platform.ts";
 

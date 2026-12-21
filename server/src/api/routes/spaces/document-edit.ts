@@ -11,8 +11,8 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getDocument, updateDocument } from "#db/space/documents.ts";
-import { createRevision } from "#db/space/revisions.ts";
+import { getDocument, updateDocument } from "#core/documents.ts";
+import { createRevision } from "#core/revisions.ts";
 import { applyEditOperations, parseEditOperations } from "#documents/edit.ts";
 import { documentIsReadonly } from "#documents/types.ts";
 import type { Platform } from "#platform/platform.ts";

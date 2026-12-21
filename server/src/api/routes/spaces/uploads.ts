@@ -17,7 +17,7 @@ import {
   filterAccessibleFiles,
   getFileIndexEntries,
   upsertFileIndexEntry,
-} from "#db/space/files.ts";
+} from "#core/files.ts";
 import { extractFileText } from "#files/extractText.ts";
 import {
   readImageDimensions,

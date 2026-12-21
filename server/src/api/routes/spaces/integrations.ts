@@ -8,7 +8,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { listOAuthIntegrationsForUser } from "#db/space/oauthIntegrations.ts";
+import { listOAuthIntegrationsForUser } from "#core/oauthIntegrations.ts";
 
 import {
   buildIntegrationView,

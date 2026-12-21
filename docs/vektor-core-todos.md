@@ -1,0 +1,93 @@
+# vektor-core Post-Cutover Architecture TODOs
+
+Follow-up architecture work now that `server/src/db/space/*` no longer issues SQL directly and calls `core/` through `server/native/core` (`server/src/core/client.ts`).
+
+The goal is a clean separation of concerns:
+- **`core/` (Rust):** durable per-space storage, data indexing/codecs, query execution, and query-level filtering.
+- **Sync engine (real-time editing):** live collaborative rooms (Yjs + Canvas), WebSocket fan-out, presence, and catch-up logs — consuming storage through a narrow contract.
+- **Consuming app (`server/`):** HTTP/API routing, authentication, global `auth.db`, authorization policy definitions, and host wiring.
+- **Standalone workspace packages (`packages/`):** self-contained feature runtimes (`agent`, `jobs` & `runners`, alongside existing `canvas`) consumed by `server/` through explicit host interfaces.
+
+---
+
+## 1. Replace Old TS Subsystems with Rust Core Equivalents
+
+Retire the remaining parallel TS implementations that duplicate `core/` and sit between API routes and Rust core.
+
+- [x] **Time-series engine (`server/src/series/` → `core/src/series/`):**
+  - Replaced TS blob storage, object codec, predicate/filter evaluation, query execution, and in-memory LRU cache with Rust core dispatch calls (`series.readPoints`, `series.query`, `series.ingest`).
+  - Kept only HTTP/route glue and shared types in TS.
+- [x] **Canvas storage (`server/src/core/canvasSnapshot.ts` → `core/src/canvas/`):**
+  - Routed cold `readCanvasSnapshot` directly to Rust (`canvas.readSnapshot`) when no live working set is open; durable canvas operations (`storeContent`, `migrate`, `baseKey`, `commitBaseKey`, `garbage`, `readSnapshot`) now live in `core/src/canvas/`.
+  - Moved live canvas working sets (`canvasStore.ts`) out of `db/space/` into `server/src/realtime/canvasStore.ts` (further sync-engine boundary work tracked in §3).
+- [x] **Document codec & serialization (`server/src/documents/` → `core/src/documents/`):**
+  - Replaced the JS Web Worker serialization pool (`serializationPool.ts`, `serializationWorker.ts`, `serializationWorkerEmbed.ts`, and `build.ts` worker bundling) with Rust `yrs` N-API functions (`serializeDoc`, `deserializeDoc`) running on tokio's blocking thread pool.
+  - Remaining files in `server/src/documents/` (`schema/*`, `properties.ts`, `types.ts`, `address.ts`, `icons.ts`, `templates.ts`, `title.ts`, `categorySort.ts`, `blockMerge.ts`) are shared with the frontend/editor/realtime Yjs rooms.
+- [x] **Search (`server/src/search/` → `core/src/search/`):**
+  - Routed `updateDocumentEmbedding` and `rebuildSearchIndex` directly to Rust core (`search.updateDocumentEmbedding`, `search.rebuild`) and removed unused TS index-source/serialization helpers; kept `crossSpace.ts`, frontend `query.ts`, and host embedder wiring in TS. (`server/src/search/ranking.ts` is unused in `server/src/` and only referenced by `server/test/search-ranking.spec.ts`.)
+- [x] **Retire ad-hoc `server/src/db/space/*` wrappers:**
+  - Added compile-time `CoreMethodMap` ([methods.ts](file:///Users/tihav/source/vektor/server/src/core/methods.ts)), shared timestamp/error codecs ([codec.ts](file:///Users/tihav/source/vektor/server/src/core/codec.ts), [errors.ts](file:///Users/tihav/source/vektor/server/src/core/errors.ts)), and typed `invoke`/`coreTx` in [client.ts](file:///Users/tihav/source/vektor/server/src/core/client.ts).
+  - Moved all 26 space core modules into `server/src/core/*`, moved `canvasStore.ts` → `server/src/realtime/canvasStore.ts` and `aiConfig.ts` → `server/src/integrations/aiConfig.ts`, rewrote all 115 importing files, and removed `server/src/db/space/`.
+
+---
+
+## 2. Clean Up the Core vs. Application ACL / Policy Boundary
+
+**Principle:** `core/` is responsible for storing grants and filtering queries (e.g. document/search/category reads scoped by caller-provided visibility/filter inputs). The **consuming application (`server/`)** is responsible for defining authorization policies (what roles/features exist, default feature mappings, delegation rules, credential/guard rules).
+
+- [ ] **Audit `core/src/acl/` for hardcoded application policy:**
+  - `core/src/acl/permissions.rs`: currently hardcodes Vektor's `Feature` enum (`Comment`, `ViewHistory`, `ViewAudit`, `ManageExtensions`), `default_features(role)` policy matrix, `AclKind` (`Token`, `Link`, `Bot`), and `bot:` / `event:` principal naming conventions.
+  - `core/src/acl/role_writes.rs`: currently hardcodes delegation and withdrawal policy (`EDITOR_DELEGABLE_SCOPES`, `EDITOR_WITHDRAWABLE_SCOPES`, `required_role_given_displaced`, `removes_last_owner`).
+  - Review `access_tokens.rs`, `share_links.rs`, `apps.rs`, `credentials.rs`, and `directory.rs` for any other policy assumptions that belong in the consumer.
+- [ ] **Separate mechanism from policy:**
+  - Keep generic grant storage and query-filtering primitives in `core/`.
+  - Keep policy evaluation, role/feature definitions, delegation rules, and request guards in `server/src/acl/`.
+
+---
+
+## 3. Clear Boundary Between Persisted Storage and Sync Engine (Real-Time Editing)
+
+Right now durable storage (`core/` + `server/src/db/space/*`) and live real-time editing (`server/src/realtime/`, `db/space/canvasStore.ts`, `documents/serialization.ts`) are tightly coupled: `realtime/` imports `db/space/*`, `documents/schema/*`, and `acl/` directly, while `db/space/canvasStore.ts` owns live in-memory working sets.
+
+- [ ] **Define the storage ↔ sync-engine contract:**
+  - **Persisted storage (`core/`):** owns durable SQLite + blob state, revisions, snapshots, and emits post-commit `SpaceChange` events.
+  - **Sync engine (`realtime` / live editing):** owns WebSocket connections, topic subscriptions, presence, catch-up `changeLog`, and live editing rooms (Yjs document rooms + Canvas rooms).
+- [ ] **Pull live working sets out of `db/space/`:**
+  - Separate `canvasStore.ts`'s live working-set registry, append/flush timers, and client fan-out from durable canvas storage so `db/space/` (and `core/`) only exposes persistence operations.
+  - Give `yjsRooms.ts` and `canvasRooms.ts` a narrow persistence interface (load state, persist update/snapshot, create revision, check write access) instead of importing `db/space/*` internals directly.
+- [ ] **Formalize change propagation:**
+  - Make `ChangeSink` (`setCoreChangeHandler` in `platform/bun/index.ts`) → `realtime/events.ts` + `changeLog.ts` a one-way boundary so storage never depends on realtime and realtime only consumes typed change events + explicit storage ports.
+- [ ] **Keep aligned with per-space isolation (`docs/vektor-core-durable-objects.md`):**
+  - Ensure the boundary maps cleanly to per-space rooms running alongside `vektor-core` in a Durable Object or standalone process.
+
+---
+
+## 4. Extract "Agent" into Its Own Library Consumed by Vektor
+
+Move `server/src/agent/` (~32 files, ~9.3k lines) into a workspace package (e.g. `packages/agent`, matching `packages/canvas` in root `package.json`).
+
+- [ ] **Inventory and invert `server/` dependencies:**
+  - `server/src/agent/` currently reaches directly into `#db/` (20), `#api/` (13), `#platform/` (10), `#runners/` (9), `#acl/` (8), `#utils/` (7), `#realtime/` (6), `#jobs/` (6), `#observability/` (5), `#files/` (4), `#core/` (3), `#integrations/` (2), `#extensions/` (2), `#canvas/` (2).
+  - Define an explicit host/context interface injected by `server/` (chat-session & document/canvas ports, LLM provider client, realtime event emitter, runner/job execution port, file/blob access, logger/tracer).
+- [ ] **Break the `agent` ↔ `jobs`/`runners` circular dependency:**
+  - `agent/` imports `jobs/` & `runners/`, while `jobs/` & `runners/` import `agent/` (`agentCapability.ts`, `runners/agents.ts`, `runners/chat.ts`).
+  - Extract shared contracts or inject capabilities so neither package depends on `server/` internals or forms a cycle.
+- [ ] **Package setup & wiring:**
+  - Create the package under `packages/` and register it in root `package.json` `workspaces`.
+  - Move the agent loop, chat turn orchestration, tools, subagents/ACP, comment replies, event triggers, and shell snapshot logic into the package; keep thin route adapters and host wiring in `server/`.
+
+---
+
+## 5. Extract "Jobs & Runners" into Its Own Library Consumed by Vektor
+
+Move `server/src/jobs/` (~17 files, ~2.7k lines) and `server/src/runners/` (~6 files, ~0.7k lines) into a workspace package (e.g. `packages/jobs` or `packages/runners`) consumed by `server/`.
+
+- [ ] **Inventory and invert `server/` dependencies:**
+  - `server/src/jobs/` and `server/src/runners/` currently import `#platform/` (15), `#db/` (12), `#acl/` (9), `#utils/` (5), `#config` (5), `#agent/` (5), `#realtime/` (3), `#observability/` (3), `#files/` (2), `#notifications/` (1), `#documents/` (1), `#core/` (1).
+  - Define explicit host ports for run/schedule/step-cache persistence (backed by `core/`), blob/artifact storage, JS VM execution (`JobVm`), capability providers (including optional agent capability), realtime run-status events, and job-token/auth verification.
+- [ ] **Isolate live run registry, scheduler & runner protocol:**
+  - Keep `activeRuns` (`runStore.ts`), workflow execution (`workflowRuns.ts`, `jobs/runtime/*`), cron scheduling (`cronScheduler.ts`), and runner routing/protocol (`runners/*`) self-contained inside the package.
+  - Keep `server/src/platform/spaceWork.ts` and API routes (`jobs-run.ts`, `workflow-*.ts`, `runner*.ts`, `runs/call.ts`) as thin adapters into the package.
+- [ ] **Package setup & wiring:**
+  - Create the package under `packages/` and register it in root `package.json` `workspaces`.
+  - Wire platform adapters (`BoaJobVm`, `diskJobCacheStore`, `core/` persistence, `agent` capability) from `server/`.

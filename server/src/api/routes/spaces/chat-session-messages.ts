@@ -16,7 +16,7 @@ import {
   isChatSessionArchived,
   listVisibleChatMessages,
   MAX_CONSECUTIVE_BOT_MESSAGES,
-} from "#db/space/chatSessions.ts";
+} from "#core/chatSessions.ts";
 import { appLogger } from "#observability/logger.ts";
 
 const DEFAULT_LIMIT = 50;

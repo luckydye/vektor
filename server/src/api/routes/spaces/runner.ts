@@ -9,7 +9,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { deleteSpaceRunner } from "#db/space/runners.ts";
+import { deleteSpaceRunner } from "#core/runners.ts";
 
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {

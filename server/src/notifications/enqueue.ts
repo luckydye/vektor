@@ -2,14 +2,14 @@ import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
 import { config } from "#config";
 import { getUserIdsByEmail } from "#db/auth/users.ts";
 
-import { listDocumentContributorIds } from "#db/space/auditLogs.ts";
-import { listThreadParticipantIds } from "#db/space/comments.ts";
-import { getEmailMutedUserIds } from "#db/space/emailNotificationPreferences.ts";
+import { listDocumentContributorIds } from "#core/auditLogs.ts";
+import { listThreadParticipantIds } from "#core/comments.ts";
+import { getEmailMutedUserIds } from "#core/emailNotificationPreferences.ts";
 import {
   type EmailNotificationInit,
   insertEmailNotifications,
-} from "#db/space/emailOutbox.ts";
-import { getRevisionContent } from "#db/space/revisions.ts";
+} from "#core/emailOutbox.ts";
+import { getRevisionContent } from "#core/revisions.ts";
 import { getUniqueMentionedEmails } from "#documents/mentions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import type { Platform } from "#platform/platform.ts";

@@ -1,6 +1,6 @@
 import { invoke } from "#core/client.ts";
 
-import { reserveAITokens } from "#db/space/aiUsage.ts";
+import { reserveAITokens } from "#core/aiUsage.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";

@@ -14,7 +14,7 @@ import {
   appendChatMessages,
   listChatMessagesForToolCall,
   updateChannel,
-} from "#db/space/chatSessions.ts";
+} from "#core/chatSessions.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 

@@ -12,7 +12,7 @@ import {
 } from "#agent/tools.ts";
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
 import type { ToolCallDelta } from "#api/provider/utils.ts";
-import { getAIProvider } from "#db/space/aiConfig.ts";
+import { getAIProvider } from "#integrations/aiConfig.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import { CodeVm } from "./code.ts";
 import { htmlTableToCsvCommand, htmlToCsvCommand } from "./commands/htmlToCsv.ts";

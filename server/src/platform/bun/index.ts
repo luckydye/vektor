@@ -149,18 +149,21 @@ export function createBunPlatform(): Platform {
             id: change.documentId,
           }).catch(() => undefined);
           break;
-        case "series":
-          sendSyncEvent(spaceId, {
-            topic: realtimeTopics.series(change.name),
-            data: {
-              kind: "series_appended",
-              name: change.name,
-              documentId: change.documentId,
-              latestTs: change.latestTs,
-              count: change.count,
-            },
-          });
+        case "series": {
+          const data = {
+            kind: "series",
+            name: change.name,
+            documentId: change.documentId,
+            latestTs: change.latestTs,
+            count: change.count,
+          };
+          sendSyncEvent(
+            spaceId,
+            { topic: realtimeTopics.series(change.name), data },
+            { topic: realtimeTopics.spaceEvents, data },
+          );
           break;
+        }
         case "reloaded":
           break;
         default:

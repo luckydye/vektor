@@ -15,7 +15,7 @@ import {
   getAccessToken,
   listTokenResources,
   revokeAccessToken,
-} from "#db/space/accessTokens.ts";
+} from "#core/accessTokens.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

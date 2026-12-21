@@ -14,12 +14,12 @@ import {
 } from "#api/provider/openaiCompatible.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getAIProvider } from "#db/space/aiConfig.ts";
+import { getAIProvider } from "#integrations/aiConfig.ts";
 import {
   AIWeeklyLimitError,
   estimateProxyInput,
   reserveAITokens,
-} from "#db/space/aiUsage.ts";
+} from "#core/aiUsage.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { SsrfError } from "#utils/ssrf.ts";

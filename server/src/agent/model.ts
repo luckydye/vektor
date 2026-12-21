@@ -6,7 +6,7 @@ import {
 } from "#api/provider/openaiCompatible.ts";
 import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
 import { ProviderHttpError, type ToolCallDelta } from "#api/provider/utils.ts";
-import { estimateModelInput, estimateTokens } from "#db/space/aiUsage.ts";
+import { estimateModelInput, estimateTokens } from "#core/aiUsage.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
 export type SettleAITokens = (actualTokens?: number) => Promise<void>;

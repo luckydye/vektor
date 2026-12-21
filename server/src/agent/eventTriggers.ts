@@ -1,5 +1,5 @@
-import { type EventTrigger, listEventTriggers } from "#db/space/agentSchedules.ts";
-import { getChatSession } from "#db/space/chatSessions.ts";
+import { type EventTrigger, listEventTriggers } from "#core/agentSchedules.ts";
+import { getChatSession } from "#core/chatSessions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { type RealtimeEventEnvelope, subscribeToSyncEvents } from "#realtime/events.ts";

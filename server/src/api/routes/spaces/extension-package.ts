@@ -8,7 +8,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getExtensionPackage } from "#db/space/extensions.ts";
+import { getExtensionPackage } from "#core/extensions.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

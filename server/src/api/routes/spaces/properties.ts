@@ -3,7 +3,7 @@ import { Permission } from "#acl/permissions.ts";
 import { jsonResponse, requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { listSpaceProperties } from "#db/space/properties.ts";
+import { listSpaceProperties } from "#core/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

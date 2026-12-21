@@ -8,7 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getChatSession } from "#db/space/chatSessions.ts";
+import { getChatSession } from "#core/chatSessions.ts";
 import type { Platform } from "#platform/platform.ts";
 import { agentRunners, jobRunners, runnerTarget } from "#runners/runners.ts";
 

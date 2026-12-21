@@ -13,8 +13,8 @@ import {
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { getChatSession } from "#db/space/chatSessions.ts";
-import { getDocument } from "#db/space/documents.ts";
+import { getChatSession } from "#core/chatSessions.ts";
+import { getDocument } from "#core/documents.ts";
 import { optionalPropertyValueToText } from "#documents/properties.ts";
 import { documentIsReadonly, repositoryDocumentType } from "#documents/types.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";

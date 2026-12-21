@@ -6,7 +6,7 @@ import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
 
 import { user } from "#db/schema/auth.ts";
-import { type ValidateTokenResult, validateAccessToken } from "#db/space/accessTokens.ts";
+import { type ValidateTokenResult, validateAccessToken } from "#core/accessTokens.ts";
 import { parseJobToken } from "#jobs/jobToken.ts";
 import type { Platform } from "#platform/platform.ts";
 

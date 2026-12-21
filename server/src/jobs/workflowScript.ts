@@ -1,4 +1,4 @@
-import { getExtension, getExtensionPackage } from "#db/space/extensions.ts";
+import { getExtension, getExtensionPackage } from "#core/extensions.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
   appendRunLog,

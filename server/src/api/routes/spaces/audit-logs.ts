@@ -9,14 +9,14 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { listAccessTokens } from "#db/space/accessTokens.ts";
+import { listAccessTokens } from "#core/accessTokens.ts";
 import {
   getAuditLogsForDocument,
   getRecentAuditLogs,
   parseAuditAttribution,
   parseAuditDetails,
-} from "#db/space/auditLogs.ts";
-import { getDocument } from "#db/space/documents.ts";
+} from "#core/auditLogs.ts";
+import { getDocument } from "#core/documents.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

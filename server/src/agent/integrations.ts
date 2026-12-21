@@ -1,4 +1,4 @@
-import { listExtensions } from "#db/space/extensions.ts";
+import { listExtensions } from "#core/extensions.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export interface IntegrationAgentCommand {

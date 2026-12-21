@@ -1,5 +1,5 @@
 import type { SpaceStore } from "#db/client/store.ts";
-import { getDocument, getDocumentContent } from "#db/space/documents.ts";
+import { getDocument, getDocumentContent } from "#core/documents.ts";
 import { getLiveDocumentContent } from "#realtime/yjsRooms.ts";
 import { createRun } from "./runStore.ts";
 import { executeWorkflowScript } from "./workflowScript.ts";

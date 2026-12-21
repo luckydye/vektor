@@ -7,17 +7,17 @@ import { getAuthDb } from "#db/client/db.ts";
 import { one } from "#db/client/query.ts";
 
 import { user } from "#db/schema/auth.ts";
-import { getComment } from "#db/space/comments.ts";
-import { getDocument } from "#db/space/documents.ts";
-import { isEmailMuted } from "#db/space/emailNotificationPreferences.ts";
-import type { EmailNotificationOutbox } from "#db/space/emailOutbox.ts";
+import { getComment } from "#core/comments.ts";
+import { getDocument } from "#core/documents.ts";
+import { isEmailMuted } from "#core/emailNotificationPreferences.ts";
+import type { EmailNotificationOutbox } from "#core/emailOutbox.ts";
 import {
   claimDueEmailNotifications,
   nextEmailNotificationAt,
   retryEmailNotification,
-} from "#db/space/emailOutbox.ts";
-import { getRevisionContent } from "#db/space/revisions.ts";
-import { getSpace } from "#db/space/spaces.ts";
+} from "#core/emailOutbox.ts";
+import { getRevisionContent } from "#core/revisions.ts";
+import { getSpace } from "#core/spaces.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";

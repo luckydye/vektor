@@ -14,8 +14,8 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceQuery } from "#api/tokenSpace.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 
-import { validateAccessToken } from "#db/space/accessTokens.ts";
-import { maxWeeklyAITokens } from "#db/space/aiConfig.ts";
+import { validateAccessToken } from "#core/accessTokens.ts";
+import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   createSpace,
   getSpace,
@@ -24,8 +24,8 @@ import {
   listPublicSpaces,
   listUserSpaces,
   SpaceSlugTakenError,
-} from "#db/space/spaces.ts";
-import { setUserPreferences } from "#db/space/userPreferences.ts";
+} from "#core/spaces.ts";
+import { setUserPreferences } from "#core/userPreferences.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
   splitPreferencesByScope,

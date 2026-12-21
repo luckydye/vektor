@@ -7,7 +7,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { markChatRead } from "#db/space/chatSessions.ts";
+import { markChatRead } from "#core/chatSessions.ts";
 
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {

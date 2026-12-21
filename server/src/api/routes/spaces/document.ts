@@ -43,10 +43,10 @@ import {
   restoreDocument,
   setDocumentParent,
   updateDocument,
-} from "#db/space/documents.ts";
-import { parseCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
-import { getUploadImageAspectRatio } from "#db/space/files.ts";
-import { patchDocumentProperties } from "#db/space/properties.ts";
+} from "#core/documents.ts";
+import { parseCanvasSnapshot } from "#core/canvasSnapshot.ts";
+import { getUploadImageAspectRatio } from "#core/files.ts";
+import { patchDocumentProperties } from "#core/properties.ts";
 import {
   createRevision,
   getCanvasRevisionBaseKey,
@@ -54,7 +54,7 @@ import {
   getRevisionMetadata,
   type Revision,
   resolvePublishedDocumentContent,
-} from "#db/space/revisions.ts";
+} from "#core/revisions.ts";
 import { getMimeType, prepareDocumentContent } from "#documents/content.ts";
 import {
   type DocumentPropertyPatch,

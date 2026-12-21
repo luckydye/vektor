@@ -6,7 +6,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { openPersonalTokenStore } from "#api/tokenSpace.ts";
-import { deleteAccessToken, revokeAccessToken } from "#db/space/accessTokens.ts";
+import { deleteAccessToken, revokeAccessToken } from "#core/accessTokens.ts";
 
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {

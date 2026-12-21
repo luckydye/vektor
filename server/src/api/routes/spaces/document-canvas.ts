@@ -12,13 +12,13 @@ import {
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 
-import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
+import { readCanvasSnapshot } from "#core/canvasSnapshot.ts";
 import {
   CanvasCatchUpError,
   type CanvasLoadQuery,
   canvasWorkingSet,
-} from "#db/space/canvasStore.ts";
-import { getDocument } from "#db/space/documents.ts";
+} from "#realtime/canvasStore.ts";
+import { getDocument } from "#core/documents.ts";
 
 export async function canvasRequest(context: ApiContext, permission: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");

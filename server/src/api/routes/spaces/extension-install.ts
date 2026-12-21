@@ -15,7 +15,7 @@ import {
   getExtension,
   getExtensionSourcePolicy,
   updateExtension,
-} from "#db/space/extensions.ts";
+} from "#core/extensions.ts";
 import { downloadRegistryPackage } from "#extensions/registry.ts";
 import { serializeExtension } from "#extensions/serialize.ts";
 import { appLogger } from "#observability/logger.ts";

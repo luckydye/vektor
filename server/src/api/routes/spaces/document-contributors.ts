@@ -12,7 +12,7 @@ import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 
 import { user } from "#db/schema/auth.ts";
-import { listDocumentContributorIds } from "#db/space/auditLogs.ts";
+import { listDocumentContributorIds } from "#core/auditLogs.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

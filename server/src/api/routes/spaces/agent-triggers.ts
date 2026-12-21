@@ -18,8 +18,8 @@ import {
   eventMatchOf,
   InvalidEventTriggerError,
   listAgentTriggers,
-} from "#db/space/agentSchedules.ts";
-import { validateCronExpression } from "#db/space/workflowSchedules.ts";
+} from "#core/agentSchedules.ts";
+import { validateCronExpression } from "#core/workflowSchedules.ts";
 
 export async function requireTriggerOwner(
   context: ApiContext,

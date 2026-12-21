@@ -9,7 +9,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { listPropertyValues } from "#db/space/properties.ts";
+import { listPropertyValues } from "#core/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

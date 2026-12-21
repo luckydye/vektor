@@ -1,4 +1,4 @@
-import { canvasWorkingSet } from "#db/space/canvasStore.ts";
+import { canvasWorkingSet } from "#realtime/canvasStore.ts";
 import type { Platform } from "#platform/platform.ts";
 import { canvasRoom, submitCanvasOps, waitForCanvasFlush } from "./canvasRooms.ts";
 

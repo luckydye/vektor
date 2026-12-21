@@ -1,21 +1,4 @@
-import type { DocumentProperties } from "#documents/properties.ts";
-import { propertyValueToText } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
-import { normalizeText, stripMarkup } from "#search/text.ts";
-
-export function buildDocumentSearchText(
-  content: string,
-  properties: DocumentProperties,
-  fileText?: string,
-): string {
-  const titleValue = properties.title;
-  const title = titleValue ? propertyValueToText(titleValue).trim() : "";
-  const propertyText = Object.entries(properties)
-    .map(([key, value]) => `${key}: ${propertyValueToText(value)}`)
-    .join("\n");
-
-  return [title, title, propertyText, content, fileText].filter(Boolean).join("\n\n");
-}
 
 export async function embedText(platform: Platform, text: string): Promise<number[]> {
   const [embedding] = await platform.embedder.embed([text]);
@@ -47,8 +30,4 @@ export function parseEmbedding(value: string | null | undefined): number[] | nul
   } catch {
     return null;
   }
-}
-
-export function serializeEmbedding(embedding: number[]): string {
-  return JSON.stringify(embedding);
 }

@@ -1,21 +1,5 @@
 import { config, positiveIntSetting } from "#config";
 
-export const SERIES_WRITE_DEADLINE_MS = 30_000;
-const SERIES_SETTLE_MS = 60_000;
-export const SERIES_READ_DEADLINE_MS = 60_000;
-const SERIES_SUPERSEDED_GRACE_MS = 300_000;
-const SERIES_CLAIM_TTL_MS = 90_000;
-
-if (SERIES_CLAIM_TTL_MS <= SERIES_WRITE_DEADLINE_MS) {
-  throw new Error("SERIES_CLAIM_TTL_MS must exceed SERIES_WRITE_DEADLINE_MS");
-}
-if (SERIES_SETTLE_MS <= SERIES_WRITE_DEADLINE_MS) {
-  throw new Error("SERIES_SETTLE_MS must exceed SERIES_WRITE_DEADLINE_MS");
-}
-if (SERIES_SUPERSEDED_GRACE_MS <= SERIES_WRITE_DEADLINE_MS + SERIES_READ_DEADLINE_MS) {
-  throw new Error("SERIES_SUPERSEDED_GRACE_MS must exceed the write and read deadlines");
-}
-
 export function seriesLimits() {
   const env = config();
   return {
@@ -74,18 +58,26 @@ export class SeriesInputError extends Error {
   }
 }
 
-export async function withDeadline<T>(
-  work: Promise<T>,
-  ms: number,
-  what: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${what} exceeded ${ms} ms`)), ms);
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
+const UNPROCESSABLE_PATTERNS = [
+  /^The range spans \d+ windows;/,
+  /^The query spans \d+ buckets;/,
+  /^The query would scan \d+ points;/,
+  /^The query has more than \d+ groups$/,
+];
+
+export function toSeriesInputError(error: unknown): never {
+  if (error instanceof SeriesInputError) throw error;
+  const raw = error instanceof Error ? error.message : String(error);
+  if (raw.startsWith("not found: ")) {
+    throw new SeriesInputError(raw.slice("not found: ".length), 404);
   }
+  if (raw.startsWith("conflict: ")) {
+    throw new SeriesInputError(raw.slice("conflict: ".length), 409);
+  }
+  if (raw.startsWith("invalid: ")) {
+    const message = raw.slice("invalid: ".length);
+    const status = UNPROCESSABLE_PATTERNS.some((p) => p.test(message)) ? 422 : 400;
+    throw new SeriesInputError(message, status);
+  }
+  throw error;
 }

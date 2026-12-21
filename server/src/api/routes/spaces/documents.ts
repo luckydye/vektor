@@ -18,7 +18,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx, invoke } from "#core/client.ts";
 
 import { createId } from "#db/ids.ts";
-import { storeCanvasContent } from "#db/space/canvasSnapshot.ts";
+import { storeCanvasContent } from "#core/canvasSnapshot.ts";
 import {
   findDocumentByProperty,
   getDocument,
@@ -30,9 +30,9 @@ import {
   listDocuments,
   listPinnedDocuments,
   type PropertyInit,
-} from "#db/space/documents.ts";
-import { authorizeTriggerWrites } from "#db/space/propertyTriggers.ts";
-import { getSpace } from "#db/space/spaces.ts";
+} from "#core/documents.ts";
+import { authorizeTriggerWrites } from "#core/propertyTriggers.ts";
+import { getSpace } from "#core/spaces.ts";
 import {
   getDocumentTypeForContentType,
   getMimeType,

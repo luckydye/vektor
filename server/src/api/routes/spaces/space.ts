@@ -12,7 +12,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { maxWeeklyAITokens } from "#db/space/aiConfig.ts";
+import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   deleteSpace,
   getSpace,
@@ -21,8 +21,8 @@ import {
   SpacePurgeFailedError,
   SpaceSlugTakenError,
   updateSpace,
-} from "#db/space/spaces.ts";
-import { getUserPreferences, setUserPreferences } from "#db/space/userPreferences.ts";
+} from "#core/spaces.ts";
+import { getUserPreferences, setUserPreferences } from "#core/userPreferences.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
   requiredPreferenceWriteRole,

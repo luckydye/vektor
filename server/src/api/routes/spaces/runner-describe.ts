@@ -13,7 +13,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import {
   listSpaceRunnersWithSecrets,
   setSpaceRunnerDescription,
-} from "#db/space/runners.ts";
+} from "#core/runners.ts";
 import { describeRunner } from "#runners/runners.ts";
 
 export const POST: ApiRouteHandler = (context) =>

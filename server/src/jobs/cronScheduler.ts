@@ -1,16 +1,16 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { WorkflowSchedule } from "#db/space/workflowSchedules.ts";
+import type { WorkflowSchedule } from "#core/workflowSchedules.ts";
 import { getLocalOrigin } from "#config";
 import { createJobToken } from "#jobs/jobToken.ts";
 import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
-import { assertTriggersEnabled } from "#db/space/propertyTriggers.ts";
+import { assertTriggersEnabled } from "#core/propertyTriggers.ts";
 import {
   claimDueWorkflowSchedules,
   nextWorkflowScheduleAt,
   parseWorkflowScheduleInputs,
-} from "#db/space/workflowSchedules.ts";
+} from "#core/workflowSchedules.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { SpaceWork } from "#platform/spaceWork.ts";
 import { getLatestRunIdForDoc, getRunForRead } from "./runStore.ts";

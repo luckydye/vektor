@@ -3,12 +3,12 @@ import { resolveProviderUrl } from "#api/provider/ollama.ts";
 import { config, integrationOAuthEnv } from "#config";
 import { invoke } from "#core/client.ts";
 
-import { listExtensions } from "#db/space/extensions.ts";
+import { listExtensions } from "#core/extensions.ts";
 import {
   getOAuthIntegrationCredentialForUser,
   type OAuthIntegrationConnection,
   type OAuthIntegrationCredential,
-} from "#db/space/oauthIntegrations.ts";
+} from "#core/oauthIntegrations.ts";
 import type { ExtensionIntegration } from "#extensions/manifest.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";

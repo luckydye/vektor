@@ -1,6 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { SeriesRow } from "#db/space/rows.ts";
+import type { SeriesRow } from "#core/rows.ts";
 import { SeriesInputError, seriesLimits } from "./limits.ts";
 
 export type { SeriesRow };
@@ -24,10 +24,6 @@ interface SeriesPatch {
 }
 
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/;
-
-export function seriesPrefix(id: string): string {
-  return `series/${id}/`;
-}
 
 type CoreSeriesRow = Omit<SeriesRow, "createdAt" | "updatedAt"> & {
   createdAt: number;
@@ -137,14 +133,4 @@ export async function patchSeries(
 
 export async function deleteSeries(store: SpaceStore, name: string): Promise<boolean> {
   return invoke<boolean>(store, "series.delete", { name });
-}
-
-export async function recordAppend(
-  store: SpaceStore,
-  seriesId: string,
-  windows: number[],
-  points: number,
-  bytes: number,
-): Promise<void> {
-  await invoke(store, "series.recordAppend", { seriesId, windows, points, bytes });
 }

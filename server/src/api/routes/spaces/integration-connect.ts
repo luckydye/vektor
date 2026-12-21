@@ -14,7 +14,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import {
   createOAuthIntegrationState,
   getOAuthIntegrationForUser,
-} from "#db/space/oauthIntegrations.ts";
+} from "#core/oauthIntegrations.ts";
 import {
   buildOAuthAuthorizationUrl,
   getOAuthClientId,

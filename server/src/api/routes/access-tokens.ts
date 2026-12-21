@@ -16,8 +16,8 @@ import {
   listPersonalAccessTokens,
   listTokenResources,
   MAX_ACCESS_TOKEN_EXPIRY_DAYS,
-} from "#db/space/accessTokens.ts";
-import { getSpace, getUserSpaceRole } from "#db/space/spaces.ts";
+} from "#core/accessTokens.ts";
+import { getSpace, getUserSpaceRole } from "#core/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 

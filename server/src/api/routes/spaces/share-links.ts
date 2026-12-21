@@ -11,8 +11,8 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getDocumentsByIds } from "#db/space/documents.ts";
-import { createShareLink, listShareLinks } from "#db/space/shareLinks.ts";
+import { getDocumentsByIds } from "#core/documents.ts";
+import { createShareLink, listShareLinks } from "#core/shareLinks.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";

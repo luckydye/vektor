@@ -17,7 +17,7 @@ import {
   toWorkflowScheduleDto,
   updateWorkflowSchedule,
   validateCronExpression,
-} from "#db/space/workflowSchedules.ts";
+} from "#core/workflowSchedules.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

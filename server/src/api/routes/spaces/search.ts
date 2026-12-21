@@ -12,7 +12,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { searchDocuments } from "#db/space/search.ts";
+import { searchDocuments } from "#core/search.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { scheduleStaleIndexRefresh } from "#search/indexing.ts";

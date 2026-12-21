@@ -18,7 +18,7 @@ import {
 import { getLocalOrigin } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { reserveAITokens } from "#db/space/aiUsage.ts";
+import { reserveAITokens } from "#core/aiUsage.ts";
 import {
   appendChatMessages,
   type ChatSessionSummary,
@@ -32,9 +32,9 @@ import {
   type StoredChatMessage,
   type StoredChatSession,
   updateChatSessionState,
-} from "#db/space/chatSessions.ts";
-import { listExtensions } from "#db/space/extensions.ts";
-import { listOAuthIntegrationsForUser } from "#db/space/oauthIntegrations.ts";
+} from "#core/chatSessions.ts";
+import { listExtensions } from "#core/extensions.ts";
+import { listOAuthIntegrationsForUser } from "#core/oauthIntegrations.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { createJobToken } from "#jobs/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";

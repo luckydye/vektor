@@ -11,7 +11,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
-import { isEmailMuted } from "#db/space/emailNotificationPreferences.ts";
+import { isEmailMuted } from "#core/emailNotificationPreferences.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

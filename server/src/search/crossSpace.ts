@@ -4,8 +4,8 @@ import {
   type PropertyFilter,
   type SearchResult,
   searchDocuments,
-} from "#db/space/search.ts";
-import { listUserSpaces, type Space } from "#db/space/spaces.ts";
+} from "#core/search.ts";
+import { listUserSpaces, type Space } from "#core/spaces.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { embedSearchQuery } from "#search/embedding.ts";

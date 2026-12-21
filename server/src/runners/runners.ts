@@ -4,7 +4,7 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type NodeScreens, nodeRegistry } from "#agent/nodes/registry.ts";
 import { config, getLocalOrigin } from "#config";
 
-import { listSpaceRunnersWithSecrets } from "#db/space/runners.ts";
+import { listSpaceRunnersWithSecrets } from "#core/runners.ts";
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
 import type { Platform } from "#platform/platform.ts";
 import {

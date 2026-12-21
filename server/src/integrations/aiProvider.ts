@@ -1,11 +1,11 @@
 import type { AIProvider } from "#api/provider/types.ts";
 import { buildIntegrationApiUrl } from "#api/routes/spaces/integration-proxy.ts";
 
-import { getAIProvider } from "#db/space/aiConfig.ts";
+import { getAIProvider } from "#integrations/aiConfig.ts";
 import {
   getOAuthIntegrationCredentialForUser,
   listOAuthIntegrationsForUser,
-} from "#db/space/oauthIntegrations.ts";
+} from "#core/oauthIntegrations.ts";
 import {
   getOAuthProviderConfiguration,
   resolveIntegrationAccessToken,

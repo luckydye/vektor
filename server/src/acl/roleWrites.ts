@@ -14,10 +14,10 @@ import {
   type CoreAclEntry,
   listUserPermissions,
 } from "#acl/store.ts";
-import { coreTx } from "#core/client.ts";
+import { type CoreTxInvoke, coreTx } from "#core/client.ts";
 import type { Platform } from "#platform/platform.ts";
 
-type AclTx = <R = unknown>(method: string, args?: Record<string, unknown>) => Promise<R>;
+type AclTx = CoreTxInvoke;
 
 interface RoleGrantee {
   userId?: string;

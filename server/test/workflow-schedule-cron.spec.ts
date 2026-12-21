@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeNextRunAt, validateCronExpression } from "#db/space/workflowSchedules.ts";
+import { computeNextRunAt, validateCronExpression } from "#core/workflowSchedules.ts";
 
 function wallClock(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("sv-SE", {

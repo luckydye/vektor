@@ -10,7 +10,7 @@ import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
-import { getFileIndexEntry } from "#db/space/files.ts";
+import { getFileIndexEntry } from "#core/files.ts";
 import { isMediaExtension, mimeTypeForExtension } from "#files/fileTypes.ts";
 import {
   isModelPreviewRequest,

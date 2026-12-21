@@ -9,9 +9,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { ingestPoints } from "#events/events.ts";
-import { parseSeriesFilter } from "#series/filter.ts";
 import { SeriesInputError } from "#series/limits.ts";
-import { parsePredicates } from "#series/predicates.ts";
 import { readSeriesPoints } from "#series/store.ts";
 import { requireSeriesAccess, seriesErrorResponse } from "./seriesAccess.ts";
 
@@ -47,10 +45,8 @@ export const GET: ApiRouteHandler = (context) =>
       const page = await readSeriesPoints(store, series.name, {
         from,
         to,
-        where: [
-          ...parsePredicates(where),
-          ...parseSeriesFilter(params.get("filter") ?? ""),
-        ],
+        where,
+        filter: params.get("filter") ?? undefined,
         limit,
         cursor,
         order: (params.get("order") ?? undefined) as "asc" | "desc" | undefined,

@@ -12,7 +12,7 @@ import {
 import { resolveProviderUrl } from "#api/provider/ollama.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 
-import { getOAuthIntegrationCredentialForUser } from "#db/space/oauthIntegrations.ts";
+import { getOAuthIntegrationCredentialForUser } from "#core/oauthIntegrations.ts";
 import {
   getOAuthProviderConfiguration,
   type OAuthProviderConfiguration,

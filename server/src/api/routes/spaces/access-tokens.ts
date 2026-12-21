@@ -25,7 +25,7 @@ import {
   listAccessTokens,
   listTokenResources,
   MAX_ACCESS_TOKEN_EXPIRY_DAYS,
-} from "#db/space/accessTokens.ts";
+} from "#core/accessTokens.ts";
 import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 

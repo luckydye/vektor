@@ -10,9 +10,9 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getExtension } from "#db/space/extensions.ts";
-import { getOAuthIntegrationForUser } from "#db/space/oauthIntegrations.ts";
-import { getSpaceSecretValue } from "#db/space/spaceSecrets.ts";
+import { getExtension } from "#core/extensions.ts";
+import { getOAuthIntegrationForUser } from "#core/oauthIntegrations.ts";
+import { getSpaceSecretValue } from "#core/spaceSecrets.ts";
 import {
   DISCORD_BOT_TOKEN_SECRET,
   DISCORD_EXTENSION_ID,

@@ -1,4 +1,5 @@
 import { config } from "#config";
+import type { CoreMethodMap, CoreMethodName } from "#core/methods.ts";
 import { CorePlatform } from "#core/native/addon.ts";
 import type {
   CorePlatform as CorePlatformHandle,
@@ -148,31 +149,45 @@ function encode(args: Record<string, unknown>): string {
   return JSON.stringify(encodeValue(args));
 }
 
-export async function invoke<T = unknown>(
+export async function invoke<
+  R = unknown,
+  M extends CoreMethodName = CoreMethodName,
+>(
   target: CoreSpaceTarget,
-  method: string,
-  args: Record<string, unknown> = {},
+  method: M,
+  args: CoreMethodMap[M]["args"] = {} as CoreMethodMap[M]["args"],
   actor?: CoreActor,
-): Promise<T> {
+): Promise<R> {
   const space = await coreSpace(target, actor);
   const raw = await space.invoke(method, encode(args));
-  return JSON.parse(raw) as T;
+  return JSON.parse(raw) as R;
 }
+
+export type CoreTxInvoke = <
+  R = unknown,
+  M extends CoreMethodName = CoreMethodName,
+>(
+  method: M,
+  args?: CoreMethodMap[M]["args"],
+) => Promise<R>;
 
 export async function coreTx<T>(
   target: CoreSpaceTarget,
   actor: CoreActor | undefined,
-  run: (
-    invoke: <R = unknown>(method: string, args?: Record<string, unknown>) => Promise<R>,
-  ) => Promise<T>,
+  run: (invoke: CoreTxInvoke) => Promise<T>,
 ): Promise<T> {
   const space = await coreSpace(target, actor);
   let result: T | undefined;
   await space.tx(async (id: number) => {
-    result = await run(async <R>(method: string, args: Record<string, unknown> = {}) => {
-      const raw = await space.txInvoke(id, method, encode(args));
-      return JSON.parse(raw) as R;
-    });
+    result = await run(
+      async <R, M extends CoreMethodName>(
+        method: M,
+        args: CoreMethodMap[M]["args"] = {} as CoreMethodMap[M]["args"],
+      ) => {
+        const raw = await space.txInvoke(id, method, encode(args));
+        return JSON.parse(raw) as R;
+      },
+    );
   });
   return result as T;
 }

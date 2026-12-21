@@ -15,7 +15,7 @@ import { invoke } from "#core/client.ts";
 import {
   deleteOAuthIntegrationForUser,
   getOAuthIntegrationForUser,
-} from "#db/space/oauthIntegrations.ts";
+} from "#core/oauthIntegrations.ts";
 
 import {
   buildIntegrationView,

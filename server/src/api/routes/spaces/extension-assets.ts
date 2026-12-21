@@ -8,7 +8,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { extractFile, getExtension, getExtensionPackage } from "#db/space/extensions.ts";
+import { extractFile, getExtension, getExtensionPackage } from "#core/extensions.ts";
 import {
   cacheExtensionArchive,
   getCachedExtensionArchive,

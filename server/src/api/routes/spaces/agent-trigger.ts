@@ -7,7 +7,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
 
-import { deleteAgentTrigger } from "#db/space/agentSchedules.ts";
+import { deleteAgentTrigger } from "#core/agentSchedules.ts";
 import { requireTriggerOwner } from "./agent-triggers.ts";
 
 export const DELETE: ApiRouteHandler = (context) =>

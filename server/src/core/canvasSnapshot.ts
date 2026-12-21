@@ -1,7 +1,7 @@
 import type { CanvasSnapshot } from "@vektorapp/canvas/server";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { canvasWorkingSet } from "#db/space/canvasStore.ts";
+import { canvasWorkingSet, canvasWorkingSetIsOpen } from "#realtime/canvasStore.ts";
 import type { StoredDocumentContent } from "./documents.ts";
 
 export type { CanvasSnapshot };
@@ -10,7 +10,10 @@ export async function readCanvasSnapshot(
   s: SpaceStore,
   documentId: string,
 ): Promise<CanvasSnapshot> {
-  return (await canvasWorkingSet(s, documentId)).snapshot();
+  if (canvasWorkingSetIsOpen(s.spaceId, documentId)) {
+    return (await canvasWorkingSet(s, documentId)).snapshot();
+  }
+  return invoke<CanvasSnapshot>(s, "canvas.readSnapshot", { documentId });
 }
 
 export function parseCanvasSnapshot(content: string): {

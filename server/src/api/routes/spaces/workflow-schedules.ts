@@ -10,13 +10,13 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getDocument } from "#db/space/documents.ts";
+import { getDocument } from "#core/documents.ts";
 import {
   createWorkflowSchedule,
   listWorkflowSchedules,
   toWorkflowScheduleDto,
   validateCronExpression,
-} from "#db/space/workflowSchedules.ts";
+} from "#core/workflowSchedules.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

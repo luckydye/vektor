@@ -1,5 +1,5 @@
 import type { SpaceStore } from "#db/client/store.ts";
-import { getDocumentBySlug } from "#db/space/documents.ts";
+import { getDocumentBySlug } from "#core/documents.ts";
 import { repositoryDocumentType } from "#documents/types.ts";
 import { type BlobStore, deletePrefix } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";

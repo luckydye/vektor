@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getUploadImageAspectRatio, getUploadImageDimensions } from "#db/space/files.ts";
+import { getUploadImageAspectRatio, getUploadImageDimensions } from "#core/files.ts";
 import { readImageDimensions } from "#files/imageDimensions.ts";
 import { getNativeImage } from "#platform/bun/native.ts";
 import { uploadKeyFromUrl } from "#files/uploads.ts";

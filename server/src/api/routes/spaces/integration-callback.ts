@@ -13,8 +13,8 @@ import {
   consumeOAuthIntegrationState,
   getOAuthIntegrationForUser,
   upsertOAuthIntegrationForUser,
-} from "#db/space/oauthIntegrations.ts";
-import { getSpace } from "#db/space/spaces.ts";
+} from "#core/oauthIntegrations.ts";
+import { getSpace } from "#core/spaces.ts";
 import {
   exchangeOAuthCode,
   fetchOAuthExternalUser,

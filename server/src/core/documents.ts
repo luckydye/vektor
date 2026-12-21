@@ -7,8 +7,8 @@ import {
 import { filterReadableResources, listAccessibleResources } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
-import { canvasWorkingSetIsOpen } from "#db/space/canvasStore.ts";
+import { readCanvasSnapshot } from "#core/canvasSnapshot.ts";
+import { canvasWorkingSetIsOpen } from "#realtime/canvasStore.ts";
 import {
   assertWritableDocumentPropertyKey,
   type DocumentProperties,

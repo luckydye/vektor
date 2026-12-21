@@ -25,13 +25,13 @@ import {
   getDocumentBySlug,
   getDocumentChildren,
   getDocumentContent,
-} from "#db/space/documents.ts";
-import { getUploadImageAspectRatio } from "#db/space/files.ts";
+} from "#core/documents.ts";
+import { getUploadImageAspectRatio } from "#core/files.ts";
 import {
   getRevisionContent,
   resolvePublishedDocumentContent,
-} from "#db/space/revisions.ts";
-import { getSpaceBySlug, getUserSpaceRole } from "#db/space/spaces.ts";
+} from "#core/revisions.ts";
+import { getSpaceBySlug, getUserSpaceRole } from "#core/spaces.ts";
 import apiMd from "#docs/api.md" with { type: "text" };
 import extensionsMd from "#docs/extensions.md" with { type: "text" };
 import permissionsMd from "#docs/permissions.md" with { type: "text" };

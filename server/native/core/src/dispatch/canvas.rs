@@ -18,6 +18,9 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             )
             .await?,
         )?,
+        "canvas.readSnapshot" => {
+            canvas_snapshot::read_canvas_snapshot(space.store(), args.str("documentId")?).await?
+        }
         "canvas.migrate" => {
             migrate::migrate_canvases(space.store()).await?;
             Value::Null

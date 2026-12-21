@@ -10,7 +10,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
-import { getShareLink } from "#db/space/shareLinks.ts";
+import { getShareLink } from "#core/shareLinks.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const DELETE: ApiRouteHandler = (context) =>

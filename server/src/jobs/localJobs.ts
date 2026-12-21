@@ -3,7 +3,7 @@ import type {
   Extension,
   ExtensionManifest,
   JobDefinition,
-} from "#db/space/extensions.ts";
+} from "#core/extensions.ts";
 import type { Platform } from "#platform/platform.ts";
 import { kebabToTitle } from "#utils/utils.ts";
 import { createZipBuffer, type ZipEntry } from "#utils/zip.ts";

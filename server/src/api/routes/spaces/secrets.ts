@@ -15,7 +15,7 @@ import {
   listSpaceSecrets,
   sanitizeSecretName,
   upsertSpaceSecret,
-} from "#db/space/spaceSecrets.ts";
+} from "#core/spaceSecrets.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

@@ -32,8 +32,8 @@ import {
   getChatSession,
   isChatSessionArchived,
   listThreads,
-} from "#db/space/chatSessions.ts";
-import { getUserPreferences } from "#db/space/userPreferences.ts";
+} from "#core/chatSessions.ts";
+import { getUserPreferences } from "#core/userPreferences.ts";
 import { isSafeUploadPath } from "#files/uploads.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";

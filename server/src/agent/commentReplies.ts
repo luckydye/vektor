@@ -14,14 +14,14 @@ import {
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
-import { readCanvasSnapshot } from "#db/space/canvasSnapshot.ts";
-import { createChatSession } from "#db/space/chatSessions.ts";
+import { readCanvasSnapshot } from "#core/canvasSnapshot.ts";
+import { createChatSession } from "#core/chatSessions.ts";
 import {
   type Comment,
   createComment,
   getComment,
   listComments,
-} from "#db/space/comments.ts";
+} from "#core/comments.ts";
 import { isSafeUploadPath } from "#files/uploads.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";

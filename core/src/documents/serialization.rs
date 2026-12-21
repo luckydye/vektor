@@ -1,3 +1,4 @@
+use super::content::sanitize_document_html;
 use super::schema::parse::{code_to_doc, html_to_doc};
 use super::schema::render::doc_to_html;
 use super::schema::specs::{text_of, DocNode};
@@ -5,7 +6,7 @@ use super::schema::y_decode::y_doc_to_doc;
 use super::schema::y_encode::doc_to_y_doc;
 use crate::error::{Error, Result};
 use yrs::updates::decoder::Decode;
-use yrs::{Doc, Transact, Update};
+use yrs::{Doc, ReadTxn, StateVector, Transact, Update};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CollaborationContentFormat {
@@ -53,6 +54,28 @@ pub fn doc_from_update(update: &[u8]) -> Result<Doc> {
             .map_err(|e| Error::invalid(format!("bad yjs update: {e}")))?;
     }
     Ok(doc)
+}
+
+pub fn serialize_update(
+    format: CollaborationContentFormat,
+    update: &[u8],
+    sanitize: bool,
+) -> Result<String> {
+    let doc = doc_from_update(update)?;
+    let content = content_from_doc(format, &doc);
+    Ok(if sanitize {
+        sanitize_document_html(&content)
+    } else {
+        content
+    })
+}
+
+pub fn deserialize_to_update(format: CollaborationContentFormat, content: &str) -> Vec<u8> {
+    let doc = doc_from_content(format, content);
+    let update = doc
+        .transact()
+        .encode_state_as_update_v1(&StateVector::default());
+    update
 }
 
 #[cfg(test)]

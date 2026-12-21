@@ -5,10 +5,10 @@ import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
 import { getLocalOrigin } from "#config";
 import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
 
-import { getExtension } from "#db/space/extensions.ts";
-import { getOAuthIntegrationByExternalAccount } from "#db/space/oauthIntegrations.ts";
-import { getSpaceSecretMetadata, getSpaceSecretValue } from "#db/space/spaceSecrets.ts";
-import { getSpace } from "#db/space/spaces.ts";
+import { getExtension } from "#core/extensions.ts";
+import { getOAuthIntegrationByExternalAccount } from "#core/oauthIntegrations.ts";
+import { getSpaceSecretMetadata, getSpaceSecretValue } from "#core/spaceSecrets.ts";
+import { getSpace } from "#core/spaces.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import {
   attachmentInputs,

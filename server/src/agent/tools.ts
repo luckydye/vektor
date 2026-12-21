@@ -15,7 +15,7 @@ import {
   scoreCandidates,
 } from "#agent/decision.ts";
 import type { ChatImage } from "#api/provider/types.ts";
-import type { ChatSessionSummary, StoredChatMessage } from "#db/space/chatSessions.ts";
+import type { ChatSessionSummary, StoredChatMessage } from "#core/chatSessions.ts";
 import type { JobDefinition } from "#extensions/manifest.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import { inspectPdf, renderPdfPage } from "#files/pdf.ts";

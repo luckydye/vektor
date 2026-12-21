@@ -13,7 +13,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getChatMessage, listChatMessagesAfter } from "#db/space/chatSessions.ts";
+import { getChatMessage, listChatMessagesAfter } from "#core/chatSessions.ts";
 
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {

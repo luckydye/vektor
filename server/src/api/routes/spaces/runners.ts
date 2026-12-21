@@ -12,7 +12,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { createSpaceRunner, listSpaceRunners } from "#db/space/runners.ts";
+import { createSpaceRunner, listSpaceRunners } from "#core/runners.ts";
 
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {

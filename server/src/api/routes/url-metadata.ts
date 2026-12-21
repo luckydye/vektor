@@ -9,8 +9,8 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import { getDocumentBySlug, getDocumentContent } from "#db/space/documents.ts";
-import { getSpaceBySlug } from "#db/space/spaces.ts";
+import { getDocumentBySlug, getDocumentContent } from "#core/documents.ts";
+import { getSpaceBySlug } from "#core/spaces.ts";
 import { createVektorDocumentAddress } from "#documents/address.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { appLogger } from "#observability/logger.ts";

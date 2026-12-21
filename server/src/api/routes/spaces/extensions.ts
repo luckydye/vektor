@@ -20,7 +20,7 @@ import {
   getExtensionSourcePolicy,
   listExtensionsWithErrors,
   updateExtension,
-} from "#db/space/extensions.ts";
+} from "#core/extensions.ts";
 import { MAX_PACKAGE_ARCHIVE_BYTES } from "#extensions/packageCache.ts";
 import { serializeExtension } from "#extensions/serialize.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -99,7 +99,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       let manifest: ExtensionManifest;
       try {
-        const { extractFile } = await import("#db/space/extensions.ts");
+        const { extractFile } = await import("#core/extensions.ts");
         const manifestData = extractFile(buffer, "manifest.json");
         if (!manifestData) {
           return badRequestResponse("Extension package missing manifest.json");

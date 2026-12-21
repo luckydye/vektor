@@ -26,7 +26,7 @@ import {
   listThreads,
   type StoredChatSession,
   toChatSessionSummary,
-} from "#db/space/chatSessions.ts";
+} from "#core/chatSessions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
