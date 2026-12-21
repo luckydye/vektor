@@ -108,10 +108,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             Some(restored) => restored_value(&restored)?,
             None => Value::Null,
         },
-        "revisions.deleteSnapshots" => {
-            revisions::delete_revision_snapshots(space.store(), args.str("documentId")?).await?;
-            Value::Null
-        }
         _ => return Ok(None),
     };
     Ok(Some(value))

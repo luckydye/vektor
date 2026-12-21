@@ -2,44 +2,12 @@ use serde_json::Value;
 
 use vektor_core::jobs::agent_schedules::{self, CreateAgentSchedule, CreateEventTrigger};
 use vektor_core::jobs::workflow_schedules::{
-    self, CreateWorkflowSchedule, PropertyWorkflowSchedule, UpdateWorkflowSchedule,
+    self, CreateWorkflowSchedule, UpdateWorkflowSchedule,
 };
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
 use super::{to_value, Args};
-
-fn property_schedules(args: &Args) -> Vec<PropertyWorkflowSchedule> {
-    args.get("desired")
-        .and_then(Value::as_array)
-        .map(|entries| {
-            entries
-                .iter()
-                .map(|entry| PropertyWorkflowSchedule {
-                    property_key: entry
-                        .get("propertyKey")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                    workflow_id: entry
-                        .get("workflowId")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned(),
-                    run_at: entry.get("runAt").and_then(Value::as_i64),
-                    trigger_written: entry
-                        .get("triggerWritten")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                    changed: entry
-                        .get("changed")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
 
 fn map_inputs(args: &Args) -> Option<serde_json::Map<String, Value>> {
     match args.get("inputs") {
@@ -92,25 +60,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         }
         "schedules.claimDue" => {
             to_value(workflow_schedules::claim_due_workflow_schedules(space.store()).await?)?
-        }
-        "schedules.syncProperty" => {
-            workflow_schedules::sync_property_workflow_schedules(
-                space.store(),
-                args.str("sourceDocumentId")?,
-                &property_schedules(args),
-            )
-            .await?;
-            Value::Null
-        }
-        "schedules.renameProperty" => {
-            workflow_schedules::rename_property_workflow_schedule(
-                space.store(),
-                args.str("sourceDocumentId")?,
-                args.str("from")?,
-                args.str("to")?,
-            )
-            .await?;
-            Value::Null
         }
         "schedules.createAgent" => to_value(
             agent_schedules::create_agent_schedule(

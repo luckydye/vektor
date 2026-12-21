@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { gitRoutes } from "#api/gitRoutes.ts";
-import { config } from "#config";
+import { createCoreBlobStore, createCoreJobCacheStore } from "#core/blobStore.ts";
 import { invoke, setCoreChangeHandler } from "#core/client.ts";
 import { createPlatformState } from "#db/client/db.ts";
 import type { BlobStore } from "#files/storage.ts";
@@ -15,36 +15,14 @@ import { EMBEDDING_MODEL } from "#search/model.ts";
 import { warmSpeechVoices } from "#speech/piper.ts";
 import { createTranscriber } from "#transcribe/engine.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
-import { createDatabase, dataDirectory, getAuthDatabaseUrl } from "./database.ts";
+import { createDatabase, getAuthDatabaseUrl } from "./database.ts";
 import { createBunFetch } from "./fetch.ts";
-import { diskJobCacheStore } from "./jobCacheStore.ts";
 import { createBoaJobVm, JOB_EXEC_ALLOWLIST } from "./jobVm.ts";
-import { createLocalBlobStore } from "./localBlobStore.ts";
 import { smtpMailer } from "./mailer.ts";
 import { getNativeEmbedding, getNativeImage } from "./native.ts";
-import { createS3BlobStore } from "./s3BlobStore.ts";
 import { poolDocSerializer } from "./serializationPool.ts";
 import { createLibsqlSpaceDatabase } from "./spaceDatabase.ts";
 import { createTimerSpaceHost } from "./spaceHost.ts";
-
-function configuredBlobStore(): BlobStore {
-  const env = config();
-  const bucket = env.S3_BUCKET?.trim();
-  if (!bucket) return createLocalBlobStore(join(dataDirectory(), "uploads"));
-
-  return createS3BlobStore({
-    bucket,
-    endpoint: env.S3_ENDPOINT?.trim() || undefined,
-    region: env.S3_REGION?.trim() || undefined,
-    accessKeyId: env.S3_ACCESS_KEY_ID?.trim() || undefined,
-    secretAccessKey: env.S3_SECRET_ACCESS_KEY?.trim() || undefined,
-    sessionToken: env.S3_SESSION_TOKEN?.trim() || undefined,
-    virtualHostedStyle:
-      env.S3_VIRTUAL_HOSTED_STYLE === "1" || env.S3_VIRTUAL_HOSTED_STYLE === "true",
-    prefix: env.S3_PREFIX?.trim() || undefined,
-    stagingDir: join(dataDirectory(), "s3-staging"),
-  });
-}
 
 function localJobFiles(): LocalJobFile[] {
   const directory = join(process.cwd(), "jobs");
@@ -58,23 +36,15 @@ function localJobFiles(): LocalJobFile[] {
 }
 
 export function createBunPlatform(): Platform {
-  let blobStore: BlobStore | undefined;
-  let transformCache: BlobStore | undefined;
+  const blobStore: BlobStore = createCoreBlobStore("blobs");
+  const transformCache: BlobStore = createCoreBlobStore("transforms");
 
   const platform: Platform = {
     globalDatabase: { open: () => createDatabase(getAuthDatabaseUrl()) },
     spaceDatabase: createLibsqlSpaceDatabase(() => platform),
-    get blobStore() {
-      blobStore ??= configuredBlobStore();
-      return blobStore;
-    },
-    get transformCache() {
-      transformCache ??= createLocalBlobStore(
-        resolve(process.cwd(), "data", "transforms"),
-      );
-      return transformCache;
-    },
-    jobCache: diskJobCacheStore,
+    blobStore,
+    transformCache,
+    jobCache: createCoreJobCacheStore(),
 
     imageTransformer: {
       async transform(input, options) {

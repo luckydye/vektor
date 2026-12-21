@@ -51,7 +51,6 @@ fn encode_base64(bytes: &[u8]) -> String {
 pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<Option<Value>> {
     let extensions = || space.extensions();
     let value = match method {
-        "extensions.list" => to_value(extensions().list(args.bool("includeDisabled")).await?)?,
         "extensions.listWithErrors" => {
             let (extensions, errors) = extensions::list_extensions_with_errors(
                 space.store(),

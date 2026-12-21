@@ -4,9 +4,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::space::audit_logs::{create_audit_log_raw, AuditEvent, CreateAuditLogParams};
-use super::permissions::{
-    is_valid_group_name, strongest_grant, Feature, Permission, ResourceType, DENIED, PUBLIC_GROUP,
-};
+use super::permissions::{is_valid_group_name, Permission, ResourceType, DENIED, PUBLIC_GROUP};
 use crate::db::{placeholders, IntoValue, Params, Row, SpaceStore};
 use crate::{Error, Result};
 
@@ -402,34 +400,27 @@ pub async fn revoke_permission(
 
 pub async fn grant_feature(
     s: &SpaceStore,
-    feature: Feature,
+    feature: &str,
     grantee: &AclGrantee,
 ) -> Result<AclEntry> {
-    grant_permission(
-        s,
-        ResourceType::Feature,
-        feature.as_str(),
-        grantee,
-        Permission::Viewer.as_str(),
-    )
-    .await
+    grant_permission(s, ResourceType::Feature, feature, grantee, Permission::Viewer.as_str()).await
 }
 
 pub async fn deny_feature(
     s: &SpaceStore,
-    feature: Feature,
+    feature: &str,
     grantee: &AclGrantee,
 ) -> Result<AclEntry> {
-    grant_permission(s, ResourceType::Feature, feature.as_str(), grantee, DENIED)
+    grant_permission(s, ResourceType::Feature, feature, grantee, DENIED)
         .await
 }
 
 pub async fn revoke_feature(
     s: &SpaceStore,
-    feature: Feature,
+    feature: &str,
     grantee: &AclGrantee,
 ) -> Result<bool> {
-    revoke_permission(s, ResourceType::Feature, feature.as_str(), grantee).await
+    revoke_permission(s, ResourceType::Feature, feature, grantee).await
 }
 
 pub async fn list_live_grants(
@@ -473,10 +464,6 @@ pub async fn list_live_grants_on(
     groups: &[String],
 ) -> Result<Vec<AclRow>> {
     list_live_grants(s, resource_type, &[resource_id.to_owned()], user_id, groups).await
-}
-
-pub fn best_acl_entry(rows: &[AclRow]) -> Option<AclEntry> {
-    strongest_grant(rows.iter(), |row| row.permission.as_str()).map(AclRow::to_entry)
 }
 
 pub async fn token_issuer_id(s: &SpaceStore, principal_id: &str) -> Result<Option<String>> {
@@ -787,7 +774,7 @@ pub struct FeatureGrants {
 
 pub async fn list_live_feature_grants(
     s: &SpaceStore,
-    feature: Feature,
+    feature: &str,
     user_id: &str,
     groups: &[String],
 ) -> Result<FeatureGrants> {
@@ -800,13 +787,13 @@ pub async fn list_live_feature_grants(
                 AclRow::COLUMNS,
                 LIVE_SQL
             ),
-            crate::params![feature.as_str(), user_id, now],
+            crate::params![feature, user_id, now],
             AclRow::from_row,
         )
         .await?;
 
     let groups = effective_groups(groups);
-    let mut p: Params = crate::params![feature.as_str()];
+    let mut p: Params = crate::params![feature];
     push_all(&mut p, &groups);
     p.push(now.into_value());
     let group = s
@@ -868,8 +855,6 @@ pub struct DocumentAccessEntry {
     pub user_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_id: Option<String>,
-    pub permission: String,
-    pub via: DocumentAccessGrant,
     pub grants: Vec<DocumentAccessGrant>,
 }
 
@@ -912,7 +897,7 @@ pub(crate) async fn list_document_access(
     let mut grantees: HashMap<String, (Option<String>, Option<String>, Vec<DocumentAccessGrant>)> =
         HashMap::new();
     for row in &rows {
-        if row.kind.is_some() || Permission::parse(&row.permission).is_none() {
+        if row.kind.is_some() {
             continue;
         }
         let (key, user_id, group_id) = match (
@@ -940,17 +925,10 @@ pub(crate) async fn list_document_access(
     let mut out = Vec::new();
     for key in order {
         if let Some((user_id, group_id, grants)) = grantees.remove(&key) {
-            let via = match strongest_grant(grants.iter().cloned(), |g| g.permission.as_str()) {
-                Some(v) => v,
-                None => continue,
-            };
-            out.push(DocumentAccessEntry {
-                user_id,
-                group_id,
-                permission: via.permission.clone(),
-                via,
-                grants,
-            });
+            if grants.is_empty() {
+                continue;
+            }
+            out.push(DocumentAccessEntry { user_id, group_id, grants });
         }
     }
     Ok(out)
@@ -1095,28 +1073,5 @@ mod tests {
         let mut l = log(AclEvent::Grant);
         l.resource_type = "category".into();
         assert!(!l.is_document_scoped());
-    }
-
-    #[test]
-    fn best_entry_picks_strongest() {
-        let mk = |perm: &str, id: &str| AclRow {
-            resource_type: "space".into(),
-            resource_id: id.into(),
-            user_id: None,
-            group_id: Some("public".into()),
-            permission: perm.into(),
-            created_at: 1,
-            updated_at: 1,
-            name: None,
-            secret: None,
-            kind: None,
-            expires_at: None,
-            last_used_at: None,
-            created_by: None,
-            revoked_at: None,
-        };
-        let rows = vec![mk("viewer", "a"), mk("editor", "b"), mk("editor", "c")];
-        assert_eq!(best_acl_entry(&rows).unwrap().resource_id, "b");
-        assert!(best_acl_entry(&[]).is_none());
     }
 }

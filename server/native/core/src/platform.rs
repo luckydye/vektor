@@ -7,6 +7,9 @@ use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 
 use vektor_core::acl::actor::Actor;
+use vektor_core::blob::{
+    bytes_stream, collect_stream, BlobStore, ByteRange, ConditionalPut, ListOptions, PutCondition,
+};
 use vektor_core::db::{ChangeSink, SpaceChange};
 use vektor_core::platform::config::{Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
@@ -400,6 +403,237 @@ impl CorePlatform {
             candidates: stats.candidates as f64,
             embedding_bytes: stats.embedding_bytes as f64,
         }
+    }
+
+    fn select_blob_store(&self, store: &str) -> Result<Arc<dyn BlobStore>> {
+        match store {
+            "blobs" => Ok(self.inner.blobs.clone()),
+            "transforms" => Ok(self.inner.transform_cache.clone()),
+            other => Err(Error::from_reason(format!("unknown blob store: {other}"))),
+        }
+    }
+
+    #[napi]
+    pub async fn blob_put(
+        &self,
+        store: String,
+        space_id: String,
+        key: String,
+        data: Buffer,
+    ) -> Result<String> {
+        let blobs = self.select_blob_store(&store)?;
+        blobs
+            .put(&space_id, &key, data.to_vec().into())
+            .await
+            .map_err(napi_err)
+    }
+
+    #[napi]
+    pub async fn blob_put_conditional(
+        &self,
+        store: String,
+        space_id: String,
+        key: String,
+        data: Buffer,
+        if_match: Option<String>,
+    ) -> Result<Option<String>> {
+        let blobs = self.select_blob_store(&store)?;
+        let condition = match if_match {
+            Some(etag) => PutCondition::IfMatch(etag),
+            None => PutCondition::IfNoneMatch,
+        };
+        match blobs
+            .put_conditional(&space_id, &key, data.to_vec().into(), condition)
+            .await
+            .map_err(napi_err)?
+        {
+            ConditionalPut::Stored { etag } => Ok(Some(etag)),
+            ConditionalPut::Conflict => Ok(None),
+        }
+    }
+
+    #[napi]
+    pub async fn blob_put_hashed(
+        &self,
+        store: String,
+        space_id: String,
+        extension: String,
+        data: Buffer,
+    ) -> Result<String> {
+        let blobs = self.select_blob_store(&store)?;
+        let upload = blobs
+            .put_hashed(&space_id, &extension, bytes_stream(data.to_vec()))
+            .await
+            .map_err(napi_err)?;
+        serde_json::to_string(&serde_json::json!({
+            "key": upload.key,
+            "url": upload.url,
+            "size": upload.size,
+        }))
+        .map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    #[napi]
+    pub async fn blob_read(
+        &self,
+        store: String,
+        space_id: String,
+        key: String,
+    ) -> Result<Option<Buffer>> {
+        let blobs = self.select_blob_store(&store)?;
+        let data = blobs.read(&space_id, &key).await.map_err(napi_err)?;
+        Ok(data.map(|b| Buffer::from(b.to_vec())))
+    }
+
+    #[napi]
+    pub async fn blob_read_range(
+        &self,
+        store: String,
+        space_id: String,
+        key: String,
+        start: f64,
+        end: f64,
+    ) -> Result<Option<Buffer>> {
+        let blobs = self.select_blob_store(&store)?;
+        let range = ByteRange {
+            start: start.max(0.0) as u64,
+            end: end.max(0.0) as u64,
+        };
+        let Some(stream) = blobs
+            .read_stream(&space_id, &key, Some(range))
+            .await
+            .map_err(napi_err)?
+        else {
+            return Ok(None);
+        };
+        let bytes = collect_stream(stream).await.map_err(napi_err)?;
+        Ok(Some(Buffer::from(bytes)))
+    }
+
+    #[napi]
+    pub async fn blob_stat(
+        &self,
+        store: String,
+        space_id: String,
+        key: String,
+    ) -> Result<Option<String>> {
+        let blobs = self.select_blob_store(&store)?;
+        let Some(stat) = blobs.stat(&space_id, &key).await.map_err(napi_err)? else {
+            return Ok(None);
+        };
+        let updated_ms = stat
+            .updated_at
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        serde_json::to_string(&serde_json::json!({
+            "size": stat.size,
+            "updatedAt": updated_ms,
+            "etag": stat.etag,
+        }))
+        .map(Some)
+        .map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    #[napi]
+    pub async fn blob_delete(&self, store: String, space_id: String, key: String) -> Result<()> {
+        let blobs = self.select_blob_store(&store)?;
+        blobs.delete(&space_id, &key).await.map_err(napi_err)
+    }
+
+    #[napi]
+    pub async fn blob_delete_all(&self, store: String, space_id: String) -> Result<()> {
+        let blobs = self.select_blob_store(&store)?;
+        blobs.delete_all(&space_id).await.map_err(napi_err)
+    }
+
+    #[napi]
+    pub async fn blob_list(
+        &self,
+        store: String,
+        space_id: String,
+        prefix: Option<String>,
+        cursor: Option<String>,
+        limit: Option<u32>,
+    ) -> Result<String> {
+        let blobs = self.select_blob_store(&store)?;
+        let listing = blobs
+            .list(
+                &space_id,
+                ListOptions {
+                    prefix,
+                    cursor,
+                    limit: limit.map(|n| n as usize),
+                },
+            )
+            .await
+            .map_err(napi_err)?;
+        let files: Vec<serde_json::Value> = listing
+            .files
+            .into_iter()
+            .map(|f| {
+                let updated_ms = f
+                    .updated_at
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                serde_json::json!({
+                    "key": f.key,
+                    "size": f.size,
+                    "updatedAt": updated_ms,
+                })
+            })
+            .collect();
+        serde_json::to_string(&serde_json::json!({
+            "files": files,
+            "cursor": listing.cursor,
+        }))
+        .map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    #[napi]
+    pub async fn blob_redirect_url(
+        &self,
+        store: String,
+        space_id: String,
+        key: String,
+    ) -> Result<Option<String>> {
+        let blobs = self.select_blob_store(&store)?;
+        blobs.redirect_url(&space_id, &key).await.map_err(napi_err)
+    }
+
+    #[napi]
+    pub async fn job_cache_read(&self, scope: String, key: String) -> Result<Option<Buffer>> {
+        let data = self
+            .inner
+            .job_cache
+            .read(&scope, &key)
+            .await
+            .map_err(napi_err)?;
+        Ok(data.map(|b| Buffer::from(b.to_vec())))
+    }
+
+    #[napi]
+    pub async fn job_cache_write(
+        &self,
+        scope: String,
+        key: String,
+        entry: Buffer,
+    ) -> Result<()> {
+        self.inner
+            .job_cache
+            .write(&scope, &key, &entry)
+            .await
+            .map_err(napi_err)
+    }
+
+    #[napi]
+    pub async fn job_cache_delete(&self, scope: String, key: String) -> Result<()> {
+        self.inner
+            .job_cache
+            .delete(&scope, &key)
+            .await
+            .map_err(napi_err)
     }
 }
 

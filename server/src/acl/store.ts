@@ -395,19 +395,31 @@ export async function listDocumentAccess(
     documentId,
   });
 
-  return results.map((entry) => ({
-    ...entry,
-    via: fromCoreGrant(entry.via),
-    grants: entry.grants.map(fromCoreGrant),
-  }));
+  const entries: DocumentAccessEntry[] = [];
+  for (const entry of results) {
+    const grants = entry.grants
+      .filter((grant) => isPermission(grant.permission))
+      .map(fromCoreGrant);
+    const via = strongestGrant(grants, (grant) => grant.permission);
+    if (!via) continue;
+    entries.push({
+      userId: entry.userId,
+      groupId: entry.groupId,
+      permission: via.permission,
+      via,
+      grants,
+    });
+  }
+  return entries;
 }
 
 type CoreDocumentAccessGrant = Omit<DocumentAccessGrant, "createdAt"> & {
   createdAt: number;
 };
 
-type CoreDocumentAccessEntry = Omit<DocumentAccessEntry, "via" | "grants"> & {
-  via: CoreDocumentAccessGrant;
+type CoreDocumentAccessEntry = {
+  userId?: string;
+  groupId?: string;
   grants: CoreDocumentAccessGrant[];
 };
 

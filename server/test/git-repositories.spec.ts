@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isGitPath } from "#api/server/router.ts";
 import type { BlobStore } from "#files/storage.ts";
-import { createLocalBlobStore } from "#platform/bun/localBlobStore.ts";
+import { createCoreBlobStore } from "#core/blobStore.ts";
 import { cachePath, ensureCache, withRepoLock } from "#git/cache.ts";
 import { runHttpBackend } from "#git/httpBackend.ts";
 import { publishPush, readRefs, sweepOrphanedPacks } from "#git/publish.ts";
@@ -107,7 +107,7 @@ async function commit(dir: string, file: string, body: string): Promise<void> {
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "vektor-git-storage-"));
   work = mkdtempSync(join(tmpdir(), "vektor-git-work-"));
-  storage = createLocalBlobStore(root);
+  storage = createCoreBlobStore("blobs");
 
   await ensureState(storage, SPACE, DOC, BRANCH);
 

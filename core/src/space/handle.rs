@@ -8,13 +8,12 @@ use crate::acl::{access_tokens, permissions::ResourceType, share_links, store as
 use crate::ai::{chat_sessions as chat, usage};
 use crate::canvas::snapshot as canvas_snapshot;
 use crate::db::SpaceStore;
-use crate::platform::space_work::SpaceWork;
 use crate::documents::{
     categories, comments, properties::DocumentPropertyPatch, properties::SpaceProperty, property_store,
     revisions, store as documents, stored_content::StoredDocumentContent,
 };
 use crate::files::store as files;
-use crate::jobs::{run_store as runs, runners, workflow_runs, workflow_schedules as schedules};
+use crate::jobs::{run_store as runs, runners, workflow_schedules as schedules};
 use crate::search::{documents as search, indexing};
 use crate::series::{catalog, events, query as series_query, store as series_store};
 use crate::space::change_seq::{DocumentWriteOutcome, DocumentWriteResult};
@@ -74,10 +73,6 @@ impl SpaceHandle {
         preferences: Option<&[(String, String)]>,
     ) -> Result<Option<spaces::Space>> {
         crate::platform::spaces::update_space(&self.store, name, slug, preferences).await
-    }
-
-    pub async fn run_work(&self, work: &[&dyn SpaceWork]) -> Result<Option<i64>> {
-        crate::platform::space_work::run_space_work(&self.store, work).await
     }
 
     pub fn documents(&self) -> Documents<'_> {
@@ -377,22 +372,11 @@ impl Runs<'_> {
         runs::create_run(self.s, document_id, owner, source_extension_id, runtime_inputs)
             .await
     }
-    pub async fn start(
-        &self,
-        document_id: &str,
-        live_content: Option<String>,
-        options: workflow_runs::StartWorkflowRunOptions,
-    ) -> Result<workflow_runs::StartedWorkflowRun> {
-        workflow_runs::start_workflow_run(self.s, document_id, live_content, options).await
-    }
     pub async fn cancel(&self, run_id: &str) -> Result<()> {
         runs::cancel_run(self.s, run_id).await
     }
     pub fn active(&self, run_id: &str) -> Option<runs::RunState> {
         runs::get_run(self.s, run_id)
-    }
-    pub fn set_abort(&self, run_id: &str, abort: runs::RunAbort) {
-        runs::set_run_abort(self.s, run_id, abort)
     }
 }
 

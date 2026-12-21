@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use vektor_core::acl::directory;
-use vektor_core::acl::permissions::{Feature, ResourceType};
+use vektor_core::acl::permissions::ResourceType;
 use vektor_core::acl::store::{self, AclGrantee};
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
@@ -12,12 +12,6 @@ fn resource_type(value: Option<&str>) -> Result<ResourceType> {
     value
         .and_then(ResourceType::parse)
         .ok_or_else(|| Error::invalid("unknown resource type"))
-}
-
-fn feature(value: Option<&str>) -> Result<Feature> {
-    value
-        .and_then(Feature::parse)
-        .ok_or_else(|| Error::invalid("unknown feature"))
 }
 
 fn grantee(args: &Args) -> Result<AclGrantee> {
@@ -163,7 +157,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "acl.listLiveFeatureGrants" => {
             let grants = store::list_live_feature_grants(
                 space.store(),
-                feature(args.opt_str("feature"))?,
+                args.str("feature")?,
                 args.str("userId")?,
                 &groups(),
             )
@@ -184,7 +178,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "acl.grantFeature" => to_value(
             store::grant_feature(
                 space.store(),
-                feature(args.opt_str("feature"))?,
+                args.str("feature")?,
                 &grantee(args)?,
             )
             .await?,
@@ -192,7 +186,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "acl.denyFeature" => to_value(
             store::deny_feature(
                 space.store(),
-                feature(args.opt_str("feature"))?,
+                args.str("feature")?,
                 &grantee(args)?,
             )
             .await?,
@@ -200,7 +194,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "acl.revokeFeature" => to_value(
             store::revoke_feature(
                 space.store(),
-                feature(args.opt_str("feature"))?,
+                args.str("feature")?,
                 &grantee(args)?,
             )
             .await?,

@@ -1,8 +1,6 @@
 use serde_json::{json, Value};
 
-use vektor_core::series::catalog::{
-    record_append, require_series, SeriesDeclaration, SeriesPatch,
-};
+use vektor_core::series::catalog::{require_series, SeriesDeclaration, SeriesPatch};
 use vektor_core::series::filter::parse_series_filter;
 use vektor_core::series::maintenance::{maintain_space_series, next_series_maintenance_at};
 use vektor_core::series::predicates::parse_predicates;
@@ -45,20 +43,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             }
         }
         "series.delete" => to_value(series().delete(args.str("name")?).await?)?,
-        "series.append" => {
-            let points = args
-                .get("points")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            let appended = series().append(args.str("name")?, &points).await?;
-            json!({
-                "series": to_value(appended.series)?,
-                "points": to_value(appended.points)?,
-                "latestTs": appended.latest_ts,
-                "count": appended.count,
-            })
-        }
         "series.ingest" => {
             let points = args
                 .get("points")
@@ -109,17 +93,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             })
         }
         "series.require" => to_value(require_series(space.store(), args.str("name")?).await?)?,
-        "series.recordAppend" => {
-            record_append(
-                space.store(),
-                args.str("seriesId")?,
-                &args.json::<Vec<i64>>("windows")?,
-                args.i64("points")?,
-                args.i64("bytes")?,
-            )
-            .await?;
-            Value::Null
-        }
         "series.maintain" => {
             maintain_space_series(space.store()).await?;
             Value::Null

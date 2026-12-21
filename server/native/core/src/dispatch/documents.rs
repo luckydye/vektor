@@ -12,8 +12,7 @@ use vektor_core::documents::store::{
 };
 use vektor_core::documents::stored_content::StoredDocumentContent;
 use vektor_core::space::change_seq::{
-    delete_document_row, next_change_seq, touch_document, touch_documents, DocumentWriteOutcome,
-    DocumentWriteResult, DocumentWriteValues, RevWrite,
+    touch_document, DocumentWriteOutcome, DocumentWriteResult, DocumentWriteValues, RevWrite,
 };
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
@@ -361,11 +360,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 .await?,
             )
         }
-        "documents.touchMany" => {
-            touch_documents(space.store(), &args.strings("ids")?, write_values(args)?).await?;
-            Value::Null
-        }
-        "documents.nextChangeSeq" => json!(next_change_seq(space.store()).await?),
         "documents.deleteSpilledContent" => {
             vektor_core::documents::stored_content::delete_spilled_content(
                 space.store(),
@@ -373,19 +367,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             )
             .await?;
             Value::Null
-        }
-        "documents.deleteRow" => json!(
-            delete_document_row(space.store(), args.str("id")?, expected(args)?.as_deref()).await?
-        ),
-        "documents.generateUniqueSlug" => {
-            json!(
-                documents::generate_unique_slug(
-                    space.store(),
-                    args.str("title")?,
-                    args.opt_str("excludeId")
-                )
-                .await?
-            )
         }
         _ => return Ok(None),
     };

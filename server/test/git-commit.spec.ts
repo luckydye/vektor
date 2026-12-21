@@ -12,7 +12,7 @@ import { raw } from "#git/plumbing.ts";
 import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
 import type { RepositoryDocument } from "#git/repos.ts";
 import { readState } from "#git/state.ts";
-import { createLocalBlobStore } from "#platform/bun/localBlobStore.ts";
+import { createCoreBlobStore } from "#core/blobStore.ts";
 
 const SPACE = "space_commit";
 const REPOSITORY: RepositoryDocument = {
@@ -98,7 +98,7 @@ beforeAll(async () => {
   process.env.AUTH_SECRET ||= "test-secret-for-preview-tokens";
   root = mkdtempSync(join(tmpdir(), "vektor-commit-storage-"));
   work = mkdtempSync(join(tmpdir(), "vektor-commit-work-"));
-  storage = createLocalBlobStore(root);
+  storage = createCoreBlobStore("blobs");
   await git(work, ["lfs", "install", "--skip-repo"]);
   server = Bun.serve({ port: 0, fetch: serve });
   cloneUrl = `http://127.0.0.1:${server.port}/${SPACE}/git/${REPOSITORY.slug}.git`;

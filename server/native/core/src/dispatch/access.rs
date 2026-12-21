@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use vektor_core::acl::access_tokens::{self, CreateAccessTokenOptions};
 use vektor_core::acl::permissions::ResourceType;
 use vektor_core::acl::share_links::{self, CreateShareLinkOptions};
-use vektor_core::acl::store::{AclGrantee, AclRow};
+use vektor_core::acl::store::AclRow;
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
 
@@ -23,14 +23,6 @@ fn acl_row_value(row: &AclRow) -> Result<Value> {
     Ok(value)
 }
 
-fn grantee(args: &Args) -> Result<AclGrantee> {
-    Ok(AclGrantee {
-        user_id: args.opt_string("userId"),
-        group_id: args.opt_string("groupId"),
-        target_name: args.opt_string("targetName"),
-    })
-}
-
 pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<Option<Value>> {
     let access = || space.access();
     let value = match method {
@@ -43,25 +35,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 .await?,
         )?,
         "access.document" => to_value(access().document(args.str("documentId")?).await?)?,
-        "access.grant" => to_value(
-            access()
-                .grant(
-                    resource_type(args.opt_str("resourceType"))?,
-                    args.str("resourceId")?,
-                    &grantee(args)?,
-                    args.str("permission")?,
-                )
-                .await?,
-        )?,
-        "access.revoke" => to_value(
-            access()
-                .revoke(
-                    resource_type(args.opt_str("resourceType"))?,
-                    args.str("resourceId")?,
-                    &grantee(args)?,
-                )
-                .await?,
-        )?,
         "access.shareLinks" => {
             let resource = match (
                 args.opt_str("resourceId"),
@@ -117,16 +90,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 None => Value::Null,
             }
         }
-        "access.grantTokenAccess" => to_value(
-            access_tokens::grant_token_access(
-                space.store(),
-                args.str("tokenId")?,
-                resource_type(args.opt_str("resourceType"))?,
-                args.str("resourceId")?,
-                args.str("permission")?,
-            )
-            .await?,
-        )?,
         "access.listTokenResources" => to_value(
             access_tokens::list_token_resources(
                 space.store(),

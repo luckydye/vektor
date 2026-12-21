@@ -787,7 +787,12 @@ pub(crate) async fn delete_document(
         if let Err(error) = s.blobs.delete(&s.space_id, &path).await {
             eprintln!("warn: failed to delete document file {path} of {id}: {error}");
         }
-        crate::files::transforms::queue_transform_purge(s.blobs.clone(), &s.space_id, &path);
+        let _ = crate::files::transforms::delete_transform_variants(
+            s.blobs.as_ref(),
+            &s.space_id,
+            &path,
+        )
+        .await;
     }
 
     Ok(true)

@@ -77,24 +77,6 @@ async fn index_document(s: &SpaceStore, embedder: &dyn Embedder, document_id: &s
     .await
 }
 
-pub fn schedule_document_search_refresh(s: &SpaceStore, document_id: &str) {
-    if s.deps().embedder.is_none() {
-        return;
-    }
-    let document_id = document_id.to_string();
-    s.after_commit(move |committed: &SpaceStore| {
-        let committed = committed.clone();
-        tokio::spawn(async move {
-            if let Err(error) = update_document_embedding(&committed, &document_id).await {
-                eprintln!(
-                    "Failed to refresh document search (space {}, document {}): {}",
-                    committed.space_id, document_id, error
-                );
-            }
-        });
-    });
-}
-
 pub(crate) async fn rebuild_search_index(s: &SpaceStore) -> Result<()> {
     let Some(embedder) = s.deps().embedder.clone() else {
         return Err(Error::other("No embedding runtime is configured"));

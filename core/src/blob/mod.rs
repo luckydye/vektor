@@ -13,6 +13,19 @@ use crate::Result;
 
 pub type ByteStream = Pin<Box<dyn Stream<Item = std::io::Result<Bytes>> + Send>>;
 
+pub fn bytes_stream(data: Vec<u8>) -> ByteStream {
+    Box::pin(futures::stream::once(async move { Ok(Bytes::from(data)) }))
+}
+
+pub async fn collect_stream(mut stream: ByteStream) -> Result<Vec<u8>> {
+    use futures::StreamExt;
+    let mut out = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        out.extend_from_slice(&chunk?);
+    }
+    Ok(out)
+}
+
 pub(crate) async fn write_stream(path: &std::path::Path, body: ByteStream) -> std::io::Result<()> {
     write_hashed_stream(path, body, None).await.map(|_| ())
 }

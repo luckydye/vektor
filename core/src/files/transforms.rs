@@ -143,29 +143,6 @@ pub async fn delete_transform_variants(
     Ok(())
 }
 
-fn purging() -> &'static Mutex<HashSet<String>> {
-    static PURGING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    PURGING.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-pub fn queue_transform_purge(cache: Arc<dyn BlobStore>, space_id: &str, original_path: &str) {
-    let key = format!("{space_id}/{original_path}");
-    {
-        let mut running = purging().lock().expect("purging poisoned");
-        if !running.insert(key.clone()) {
-            return;
-        }
-    }
-
-    let space_id = space_id.to_owned();
-    let original_path = original_path.to_owned();
-    tokio::spawn(async move {
-        tokio::task::yield_now().await;
-        let _ = delete_transform_variants(cache.as_ref(), &space_id, &original_path).await;
-        purging().lock().expect("purging poisoned").remove(&key);
-    });
-}
-
 #[derive(Debug, Clone)]
 pub struct TransformedFile {
     pub bytes: Vec<u8>,

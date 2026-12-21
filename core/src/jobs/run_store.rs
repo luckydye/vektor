@@ -68,15 +68,6 @@ impl RunStatus {
     }
 }
 
-#[derive(Clone)]
-pub struct RunAbort(pub Arc<dyn Fn() + Send + Sync>);
-
-impl std::fmt::Debug for RunAbort {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("RunAbort")
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunState {
@@ -91,8 +82,6 @@ pub struct RunState {
     pub started_at: Option<i64>,
     pub completed_at: Option<i64>,
     pub created_at: i64,
-    #[serde(skip)]
-    pub abort: Option<RunAbort>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -333,7 +322,6 @@ fn deserialize_run(doc: &RunDocument) -> Option<RunState> {
         started_at: parse_date(get(PROP_STARTED_AT)),
         completed_at: parse_date(get(PROP_COMPLETED_AT)),
         created_at: doc.created_at * 1000,
-        abort: None,
     })
 }
 
@@ -585,7 +573,6 @@ pub(crate) async fn create_run(
         started_at: None,
         completed_at: None,
         created_at: now,
-        abort: None,
     };
 
     s.tx(|tx| {
@@ -649,12 +636,6 @@ pub async fn set_run_status(s: &SpaceStore, run_id: &str, status: RunStatus) -> 
     })
     .await?;
     Ok(())
-}
-
-pub(crate) fn set_run_abort(s: &SpaceStore, run_id: &str, abort: RunAbort) {
-    if let Some(run) = runs(s).active.lock().expect("runs poisoned").get_mut(run_id) {
-        run.abort = Some(abort);
-    }
 }
 
 pub async fn set_run_error(s: &SpaceStore, run_id: &str, error: &str) -> Result<()> {
@@ -761,15 +742,6 @@ pub(crate) async fn cancel_run(s: &SpaceStore, run_id: &str) -> Result<()> {
     })
     .await;
 
-    let abort = match &snapshot {
-        Ok(run) => run.as_ref().and_then(|run| run.abort.clone()),
-        Err(_) => get_run(s, run_id).and_then(|run| run.abort),
-    };
-    if let Some(abort) = abort {
-        (abort.0)();
-        return snapshot.map(|_| ());
-    }
-
     let flushed = flush_run_logs(s, run_id).await;
     runs(s).active.lock().expect("runs poisoned").remove(run_id);
     snapshot?;
@@ -855,7 +827,6 @@ mod tests {
             started_at: Some(0),
             completed_at: None,
             created_at: 0,
-            abort: None,
         };
         let props = run_properties(&run);
         assert_eq!(props.len(), 8);

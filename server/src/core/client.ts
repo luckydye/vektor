@@ -21,11 +21,27 @@ let platformLoading: Promise<CorePlatformHandle> | undefined;
 
 function platformOptions(): string {
   const env = config();
+  const bucket = env.S3_BUCKET?.trim();
+  const s3 = bucket
+    ? {
+        bucket,
+        endpoint: env.S3_ENDPOINT?.trim() || undefined,
+        region: env.S3_REGION?.trim() || undefined,
+        accessKeyId: env.S3_ACCESS_KEY_ID?.trim() || undefined,
+        secretAccessKey: env.S3_SECRET_ACCESS_KEY?.trim() || undefined,
+        sessionToken: env.S3_SESSION_TOKEN?.trim() || undefined,
+        virtualHostedStyle:
+          env.S3_VIRTUAL_HOSTED_STYLE === "1" || env.S3_VIRTUAL_HOSTED_STYLE === "true",
+        prefix: env.S3_PREFIX?.trim() || undefined,
+      }
+    : undefined;
   return JSON.stringify({
     dataDir: env.DATA_DIR,
     inMemoryDb: env.IN_MEMORY_DB === "1" || env.IN_MEMORY_DB === "true",
     authSecret: env.AUTH_SECRET,
     maxOpenSpaceDbs: env.MAX_OPEN_SPACE_DBS,
+    jobCacheMaxBytes: env.JOB_CACHE_MAX_BYTES,
+    s3,
     embeddingModel: EMBEDDING_MODEL,
   });
 }

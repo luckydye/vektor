@@ -17,13 +17,10 @@ export interface CoreMethodMap {
   "access.document": MethodSpec;
   "access.getShareLink": MethodSpec;
   "access.getToken": MethodSpec;
-  "access.grant": MethodSpec;
-  "access.grantTokenAccess": MethodSpec;
   "access.hasCredentialGrant": MethodSpec;
   "access.list": MethodSpec;
   "access.listTokenResources": MethodSpec;
   "access.markShareLinkUsed": MethodSpec;
-  "access.revoke": MethodSpec;
   "access.revokeShareLink": MethodSpec;
   "access.revokeToken": MethodSpec;
   "access.shareLinks": MethodSpec;
@@ -127,10 +124,8 @@ export interface CoreMethodMap {
   "documents.content": MethodSpec;
   "documents.create": MethodSpec;
   "documents.delete": MethodSpec;
-  "documents.deleteRow": MethodSpec;
   "documents.deleteSpilledContent": MethodSpec;
   "documents.findByProperty": MethodSpec;
-  "documents.generateUniqueSlug": MethodSpec;
   "documents.get": MethodSpec;
   "documents.getByIds": MethodSpec;
   "documents.getBySlug": MethodSpec;
@@ -138,26 +133,22 @@ export interface CoreMethodMap {
   "documents.list": MethodSpec;
   "documents.listArchived": MethodSpec;
   "documents.listPinned": MethodSpec;
-  "documents.nextChangeSeq": MethodSpec;
   "documents.patchProperties": MethodSpec;
   "documents.properties": MethodSpec;
   "documents.restore": MethodSpec;
   "documents.setParent": MethodSpec;
   "documents.storeContent": MethodSpec;
   "documents.touch": MethodSpec;
-  "documents.touchMany": MethodSpec;
   "documents.update": MethodSpec;
 
   // email
   "email.claimDue": MethodSpec;
-  "email.deleteDocumentPreferences": MethodSpec;
   "email.insertNotifications": MethodSpec;
   "email.isMuted": MethodSpec;
   "email.markSent": MethodSpec;
   "email.markSkipped": MethodSpec;
   "email.mutedUserIds": MethodSpec;
   "email.nextAt": MethodSpec;
-  "email.outboxForDocument": MethodSpec;
   "email.retry": MethodSpec;
   "email.setMuted": MethodSpec;
 
@@ -166,7 +157,6 @@ export interface CoreMethodMap {
   "extensions.delete": MethodSpec;
   "extensions.findForRoute": MethodSpec;
   "extensions.get": MethodSpec;
-  "extensions.list": MethodSpec;
   "extensions.listWithErrors": MethodSpec;
   "extensions.package": MethodSpec;
   "extensions.setEnabled": MethodSpec;
@@ -208,7 +198,6 @@ export interface CoreMethodMap {
   // revisions
   "revisions.canvasBaseKey": MethodSpec;
   "revisions.create": MethodSpec;
-  "revisions.deleteSnapshots": MethodSpec;
   "revisions.get": MethodSpec;
   "revisions.getContent": MethodSpec;
   "revisions.getMetadata": MethodSpec;
@@ -230,12 +219,10 @@ export interface CoreMethodMap {
   "runs.ensureRecovered": MethodSpec;
   "runs.error": MethodSpec;
   "runs.finalize": MethodSpec;
-  "runs.flushLogs": MethodSpec;
   "runs.get": MethodSpec;
   "runs.latestForDoc": MethodSpec;
   "runs.list": MethodSpec;
   "runs.log": MethodSpec;
-  "runs.start": MethodSpec;
   "runs.status": MethodSpec;
   "runs.writeResult": MethodSpec;
 
@@ -251,20 +238,13 @@ export interface CoreMethodMap {
   "schedules.listAgent": MethodSpec;
   "schedules.listEventTriggers": MethodSpec;
   "schedules.nextAt": MethodSpec;
-  "schedules.renameProperty": MethodSpec;
-  "schedules.syncProperty": MethodSpec;
   "schedules.update": MethodSpec;
 
   // search
   "search.query": MethodSpec;
-  "search.readDocumentIndexSource": MethodSpec;
-  "search.readDocumentType": MethodSpec;
-  "search.readIndexableDocumentIds": MethodSpec;
-  "search.readStaleIndexDocumentIds": MethodSpec;
   "search.rebuild": MethodSpec<Record<string, never>, null>;
   "search.refreshStaleDocumentIndexes": MethodSpec<Record<string, never>, null>;
   "search.updateDocumentEmbedding": MethodSpec<{ id: string }, null>;
-  "search.writeDocumentIndex": MethodSpec;
 
   // secrets
   "secrets.delete": MethodSpec;
@@ -275,7 +255,6 @@ export interface CoreMethodMap {
   "secrets.value": MethodSpec;
 
   // series
-  "series.append": MethodSpec;
   "series.declare": MethodSpec;
   "series.delete": MethodSpec<{ name: string }, boolean>;
   "series.get": MethodSpec;
@@ -286,7 +265,6 @@ export interface CoreMethodMap {
   "series.patch": MethodSpec;
   "series.query": MethodSpec;
   "series.readPoints": MethodSpec;
-  "series.recordAppend": MethodSpec;
   "series.require": MethodSpec;
 
   // spaces

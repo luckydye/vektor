@@ -1,6 +1,5 @@
 use serde_json::Value;
 
-use vektor_core::search::documents as search_documents;
 use vektor_core::search::documents::{
     parse_filter_date, PropertyFilter, PropertyRangeFilter, PropertyValueFilter,
     SearchDocumentsOptions,
@@ -77,37 +76,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             space.search().rebuild().await?;
             Value::Null
         }
-        "search.readDocumentType" => {
-            match search_documents::read_document_type(space.store(), args.str("id")?).await? {
-                Some(document_type) => serde_json::json!({ "type": document_type }),
-                None => Value::Null,
-            }
-        }
-        "search.readDocumentIndexSource" => match search_documents::read_document_index_source(
-            space.store(),
-            args.str("id")?,
-            args.bool("includeContent"),
-        )
-        .await?
-        {
-            Some(source) => to_value(source)?,
-            None => Value::Null,
-        },
-        "search.writeDocumentIndex" => {
-            let index = args.json("index")?;
-            search_documents::write_document_index(space.store(), args.str("id")?, &index).await?;
-            Value::Null
-        }
-        "search.readIndexableDocumentIds" => {
-            to_value(search_documents::read_indexable_document_ids(space.store()).await?)?
-        }
-        "search.readStaleIndexDocumentIds" => to_value(
-            search_documents::read_stale_index_document_ids(
-                space.store(),
-                args.str("embeddingModel")?,
-            )
-            .await?,
-        )?,
         "search.updateDocumentEmbedding" => {
             indexing::update_document_embedding(space.store(), args.str("id")?).await?;
             Value::Null

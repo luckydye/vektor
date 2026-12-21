@@ -12,7 +12,6 @@ use vektor_core::documents::revisions::get_revision_content;
 use vektor_core::documents::store::{CreateDocumentOptions, ListDocumentsOptions};
 use vektor_core::jobs::run_store::{workflow_run_series_name, ListRunsOptions};
 use vektor_core::jobs::workflow_schedules::CreateWorkflowSchedule;
-use vektor_core::jobs::workflow_step_cache::read_run_resume_state;
 use vektor_core::platform::config::Config;
 use vektor_core::platform::deps::SpaceDeps;
 use std::sync::Arc;
@@ -98,7 +97,6 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
         let artifact: Option<String> =
             state.as_ref().ok().and_then(|r| r.as_ref()).and_then(|r| r.result_artifact_path.clone());
         record(&mut one, "state", state);
-        record(&mut one, "resume", read_run_resume_state(s, run_id).await.map(|r| format!("{r:?}")));
         if let Some(path) = artifact {
             let bytes = platform.blobs.read(&space_id, &path).await;
             record(&mut one, "result", bytes.map(|b| b.map(|b| String::from_utf8_lossy(&b).into_owned())));

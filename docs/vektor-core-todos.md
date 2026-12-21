@@ -1,12 +1,15 @@
 # vektor-core Post-Cutover Architecture TODOs
 
-Follow-up architecture work now that `server/src/db/space/*` no longer issues SQL directly and calls `core/` through `server/native/core` (`server/src/core/client.ts`).
+Follow-up architecture work now that `server/src/db/space/*` has moved into `server/src/core/*` and calls `core/` through `server/native/core`.
 
-The goal is a clean separation of concerns:
-- **`core/` (Rust):** durable per-space storage, data indexing/codecs, query execution, and query-level filtering.
-- **Sync engine (real-time editing):** live collaborative rooms (Yjs + Canvas), WebSocket fan-out, presence, and catch-up logs — consuming storage through a narrow contract.
-- **Consuming app (`server/`):** HTTP/API routing, authentication, global `auth.db`, authorization policy definitions, and host wiring.
-- **Standalone workspace packages (`packages/`):** self-contained feature runtimes (`agent`, `jobs` & `runners`, alongside existing `canvas`) consumed by `server/` through explicit host interfaces.
+## Success Criteria
+
+We are done when all five are true:
+- **No persisted IO in TS (space data):** TS code does not touch persisted space storage IO directly (space SQLite, uploads/blobs, transforms, job cache). Global `auth.db` belongs to auth and stays in TS.
+- **API access exclusively in TS routing:** All HTTP/API access control and routing is handled exclusively by `server/src/api/routes/`.
+- **Rust core owns all persisted data:** `core/` hands all data from any persisted storage (DB + blobs) to the TS server.
+- **Policy & role enforcement exclusively in TS:** `core/` has no concept of permissions, roles, features, or auth policy — it only stores/queries/filters data requested by the TS server.
+- **Scheduling exclusively in TS — core is stateless (apart from data caching):** `core/` runs no background schedulers, timers, or live execution registries (`space_work.rs`, live `active_runs` / abort handles in `run_store.rs`, background `tokio::spawn` tasks); it only stores/queries schedule data and caches data.
 
 ---
 
@@ -35,13 +38,15 @@ Retire the remaining parallel TS implementations that duplicate `core/` and sit 
 
 **Principle:** `core/` is responsible for storing grants and filtering queries (e.g. document/search/category reads scoped by caller-provided visibility/filter inputs). The **consuming application (`server/`)** is responsible for defining authorization policies (what roles/features exist, default feature mappings, delegation rules, credential/guard rules).
 
-- [ ] **Audit `core/src/acl/` for hardcoded application policy:**
-  - `core/src/acl/permissions.rs`: currently hardcodes Vektor's `Feature` enum (`Comment`, `ViewHistory`, `ViewAudit`, `ManageExtensions`), `default_features(role)` policy matrix, `AclKind` (`Token`, `Link`, `Bot`), and `bot:` / `event:` principal naming conventions.
-  - `core/src/acl/role_writes.rs`: currently hardcodes delegation and withdrawal policy (`EDITOR_DELEGABLE_SCOPES`, `EDITOR_WITHDRAWABLE_SCOPES`, `required_role_given_displaced`, `removes_last_owner`).
-  - Review `access_tokens.rs`, `share_links.rs`, `apps.rs`, `credentials.rs`, and `directory.rs` for any other policy assumptions that belong in the consumer.
-- [ ] **Separate mechanism from policy:**
-  - Keep generic grant storage and query-filtering primitives in `core/`.
-  - Keep policy evaluation, role/feature definitions, delegation rules, and request guards in `server/src/acl/`.
+- [x] **Audit & prune `core/src/acl/` and dead ported modules:**
+  - Removed hardcoded delegation policy (`core/src/acl/role_writes.rs`), app error types (`core/src/acl/errors.rs`), and hardcoded role→feature defaults (`default_features`, `resolve_feature`, `can_*` helpers) from `core/src/acl/permissions.rs`.
+  - Removed 12 additional dead ported modules from `core/src/` (`documents/{edit,workflow_inputs,address,title,icons,templates}.rs`, `jobs/{output_blobs,job_token,cron_scheduler,workflow_runs}.rs`, `search/cross_space.rs`, `ai/system_prompt.rs`) and all 22 unused dispatch methods from `server/native/core/src/dispatch/*.rs` + `server/src/core/methods.ts`.
+- [x] **Separate remaining mechanism from policy:**
+  - Removed `Permission` enum, role levels, `strongest_grant`, `meets_permission_level`, and `best_acl_entry` from `core/src/acl/permissions.rs` and `core/src/acl/store.rs`.
+  - Moved `listDocumentAccess` strongest-grant resolution into TS (`server/src/acl/store.ts`); `core/` now only stores/queries raw `acl` rows and filters by caller-provided IDs.
+- [x] **Make `core/` stateless & route persisted blob/cache IO through `core/`:**
+  - Removed `core/src/platform/space_work.rs`, `RunAbort` / `set_run_abort` in `core/src/jobs/run_store.rs`, `schedule_document_search_refresh` in `core/src/search/indexing.rs`, and `queue_transform_purge` background spawn in `core/src/files/transforms.rs`.
+  - Exposed `blob*` and `jobCache*` N-API methods on `CorePlatform` (`server/native/core/src/platform.rs`), added `server/src/core/blobStore.ts`, switched `platform/bun/index.ts` to route all `blobStore`, `transformCache`, and `jobCache` IO through Rust `core/`, and deleted `server/src/platform/bun/jobCacheStore.ts`.
 
 ---
 

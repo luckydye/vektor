@@ -25,7 +25,6 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     why: "OAuth token and userinfo endpoints from the provider config",
   },
   "src/api/provider/anthropic.ts": { calls: 2, why: "the Anthropic API" },
-  "src/platform/bun/s3BlobStore.ts": { calls: 1, why: "the configured S3 endpoint" },
   "src/agent/webSearch.ts": { calls: 1, why: "the fixed Exa MCP endpoint" },
   "src/integrations/discordBot.ts": {
     calls: 1,

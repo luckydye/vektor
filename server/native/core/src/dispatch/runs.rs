@@ -2,10 +2,9 @@ use serde_json::{json, Map, Value};
 
 use vektor_core::jobs::run_store::{
     append_run_log, drain_run_logs, ensure_space_recovered, finalize_run,
-    flush_run_logs, get_latest_run_id_for_doc, set_run_error, set_run_status,
-    write_run_result, ListRunsOptions, RunLogLevel, RunStatus,
+    get_latest_run_id_for_doc, set_run_error, set_run_status, write_run_result,
+    ListRunsOptions, RunLogLevel, RunStatus,
 };
-use vektor_core::jobs::workflow_runs::StartWorkflowRunOptions;
 use vektor_core::space::SpaceHandle;
 use vektor_core::Result;
 
@@ -48,31 +47,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                     .await?
             )
         }
-        "runs.start" => {
-            let inputs = match args.get("runtimeInputs") {
-                Some(Value::Object(map)) => Some(map.clone()),
-                _ => None,
-            };
-            let started = runs()
-                .start(
-                    args.str("documentId")?,
-                    args.opt_string("liveContent"),
-                    StartWorkflowRunOptions {
-                        source_extension_id: args.opt_string("sourceExtensionId"),
-                        runtime_inputs: inputs,
-                        seed_cache: None,
-                        runner: args.opt_string("runner"),
-                    },
-                )
-                .await?;
-            json!({
-                "runId": started.run_id,
-                "code": started.code,
-                "sourceExtensionId": started.options.source_extension_id,
-                "runtimeInputs": started.options.runtime_inputs,
-                "runner": started.options.runner,
-            })
-        }
         "runs.cancel" => {
             runs().cancel(args.str("runId")?).await?;
             Value::Null
@@ -103,10 +77,6 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         }
         "runs.drainLogs" => {
             drain_run_logs(space.store(), args.str("runId")?).await?;
-            Value::Null
-        }
-        "runs.flushLogs" => {
-            flush_run_logs(space.store(), args.str("runId")?).await?;
             Value::Null
         }
         "runs.finalize" => {

@@ -18,16 +18,3 @@ export async function embedSearchQuery(
     return null;
   }
 }
-
-export function parseEmbedding(value: string | null | undefined): number[] | null {
-  if (!value) {
-    return null;
-  }
-
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.map((item) => Number(item) || 0) : null;
-  } catch {
-    return null;
-  }
-}
