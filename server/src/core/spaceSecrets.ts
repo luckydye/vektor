@@ -1,5 +1,3 @@
-import { canAccess } from "#acl/guards.ts";
-import { Permission, ResourceType } from "#acl/permissions.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 
@@ -91,37 +89,6 @@ export async function deleteSpaceSecret(s: SpaceStore, name: string): Promise<bo
   }
 
   return invoke<boolean>(s, "secrets.delete", { name });
-}
-
-async function userCanReadSpaceSecret(
-  s: SpaceStore,
-  name: string,
-  userId: string,
-): Promise<boolean> {
-  if (!isUserManagedSecretName(name)) {
-    return false;
-  }
-
-  return canAccess(
-    s.platform,
-    s.spaceId,
-    { type: ResourceType.SPACE, id: s.spaceId },
-    userId,
-    Permission.OWNER,
-  );
-}
-
-export async function getSpaceSecretValueForUser(
-  s: SpaceStore,
-  name: string,
-  userId: string,
-): Promise<string | null> {
-  const allowed = await userCanReadSpaceSecret(s, name, userId);
-  if (!allowed) {
-    return null;
-  }
-
-  return getSpaceSecretValue(s, name);
 }
 
 export async function hasSpaceSecret(s: SpaceStore, name: string): Promise<boolean> {

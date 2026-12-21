@@ -1,5 +1,5 @@
 import { html, render } from "lit-html";
-import type { BlockInstance, BlockType } from "#editor/blocks.ts";
+import type { BlockInstance, BlockType } from "#extensions/blocks.ts";
 import { extensions } from "#extensions/manager.ts";
 import { browserLang, createTranslator } from "#utils/lang.ts";
 import { CustomBlock } from "./CustomBlock.ts";

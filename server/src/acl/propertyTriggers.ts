@@ -2,17 +2,18 @@ import { PermissionDeniedError } from "#acl/errors.ts";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { invoke } from "#core/client.ts";
+import { getSpace } from "#core/spaces.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import {
   canonicalPropertyKey,
-  type DocumentPropertyPatchOperation,
+  type DocumentPropertyPatch,
   InvalidDocumentPropertyPatchError,
+  normalizeDocumentPropertyPatch,
   parseTriggerSpec,
   TRIGGER_PROPERTY_TYPE,
 } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
-import { getSpace } from "./spaces.ts";
 
 function writerOf(key: string, userId: string | undefined): string {
   if (!userId) {
@@ -35,9 +36,10 @@ export async function assertTriggersEnabled(
 export async function authorizeTriggerWrites(
   s: SpaceStore,
   documentId: string | null,
-  operations: DocumentPropertyPatchOperation[],
+  patch: DocumentPropertyPatch,
   userId: string | undefined,
 ): Promise<void> {
+  const operations = normalizeDocumentPropertyPatch(patch);
   const existingTriggerKeys = new Set(
     documentId ? await invoke<string[]>(s, "properties.triggerKeys", { documentId }) : [],
   );

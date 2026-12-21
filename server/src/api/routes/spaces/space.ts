@@ -1,5 +1,6 @@
 import { authenticateJobTokenOrSpaceRole, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import { getUserSpaceRole } from "#acl/spaceAccess.ts";
 import {
   badRequestResponse,
   errorResponse,
@@ -16,7 +17,6 @@ import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   deleteSpace,
   getSpace,
-  getUserSpaceRole,
   InvalidSpaceSlugError,
   SpacePurgeFailedError,
   SpaceSlugTakenError,

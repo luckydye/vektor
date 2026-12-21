@@ -5,7 +5,7 @@ import type { WorkflowSchedule } from "#core/workflowSchedules.ts";
 import { getLocalOrigin } from "#config";
 import { createJobToken } from "#acl/jobToken.ts";
 import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
-import { assertTriggersEnabled } from "#core/propertyTriggers.ts";
+import { assertTriggersEnabled } from "#acl/propertyTriggers.ts";
 import {
   claimDueWorkflowSchedules,
   nextWorkflowScheduleAt,

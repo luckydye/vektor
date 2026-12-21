@@ -1,4 +1,4 @@
-import type { BlockInstance, BlockTypes } from "#editor/blocks.ts";
+import type { BlockInstance, BlockTypes } from "#extensions/blocks.ts";
 import "./html-block.ts";
 
 function blockTypes(): BlockTypes | undefined {

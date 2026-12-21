@@ -1461,10 +1461,9 @@ curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
 ### `GET /spaces/:spaceId/secrets/:name`
 
 - **Auth**: session, access token or job token; `owner` on the space. A job token
-  carrying no user is refused (`403`) — the value is resolved per user.
-- **Behavior**: `getSpaceSecretValueForUser` applies per-user secret-access filtering;
-  a secret that exists but is unreadable for this user is `403`, one that does not
-  exist at all is `404`.
+  carrying no user is refused (`403`).
+- **Behavior**: a secret that does not exist, or whose name is reserved for internal
+  use, is `404`.
 - **Returns**: `200 { name, value }`.
 
 ```bash

@@ -1,11 +1,16 @@
 use std::collections::HashSet;
 
 use crate::documents::sql::{non_archived_column_condition, DOCUMENT_TYPE_SQL, STORED_ARRAY_SQL};
-use crate::search::documents::PropertyValueFilter;
 use crate::db::{IntoValue, Params};
 use crate::documents::properties::canonical_property_key;
 use crate::time::{iso_day, parse_iso_ms, DAY_MS};
 use crate::params;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PropertyValueFilter {
+    pub key: String,
+    pub value: Option<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DateWindow {

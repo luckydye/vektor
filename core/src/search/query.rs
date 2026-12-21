@@ -3,7 +3,8 @@ use std::collections::HashSet;
 use regex::Regex;
 
 use crate::wire;
-use crate::search::documents::{canonical_property_key, PropertyValueFilter};
+use crate::documents::filters::PropertyValueFilter;
+use crate::documents::properties::canonical_property_key;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueryValue {

@@ -6,6 +6,7 @@ import {
   verifyRevisionAccess,
 } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import { authorizeTriggerWrites } from "#acl/propertyTriggers.ts";
 import {
   documentEtag,
   expectedSeqs,
@@ -725,6 +726,7 @@ export const PATCH: ApiRouteHandler = (context) =>
           throw badRequestResponse("Properties must be an object");
         }
 
+        await authorizeTriggerWrites(store, id, properties, userId);
         const payload = await patchDocumentProperties(
           store,
           id,

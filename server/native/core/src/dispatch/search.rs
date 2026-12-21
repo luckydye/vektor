@@ -1,8 +1,8 @@
 use serde_json::Value;
 
+use vektor_core::documents::filters::PropertyValueFilter;
 use vektor_core::search::documents::{
-    parse_filter_date, PropertyFilter, PropertyRangeFilter, PropertyValueFilter,
-    SearchDocumentsOptions,
+    parse_filter_date, PropertyFilter, PropertyRangeFilter, SearchDocumentsOptions,
 };
 use vektor_core::search::indexing;
 use vektor_core::space::SpaceHandle;

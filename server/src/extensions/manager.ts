@@ -10,20 +10,16 @@ import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { extensionPresenceRoom, type PresenceMessage } from "#realtime/protocol.ts";
 import { getAvatarColor } from "#utils/avatarColor.ts";
-
-export type { ExtensionInfo };
-
-import { getActiveEditor } from "#editor/activeEditor.ts";
-import { type BlockType, createBlockTypes } from "#editor/blocks.ts";
+import { type ActionOptions, Actions } from "#utils/actions.ts";
+import { type BlockType, createBlockTypes } from "./blocks.ts";
 import {
   registerSuggestionProvider,
   type SuggestionItem,
   type SuggestionProvider,
   unregisterSuggestionProvider,
-} from "#editor/extensions/ExtensionSuggestions.ts";
-import { type ActionOptions, Actions } from "#utils/actions.ts";
+} from "./suggestions.ts";
 
-export type { SuggestionItem, SuggestionProvider };
+export type { ExtensionInfo, SuggestionItem, SuggestionProvider };
 
 export function hasExtensionRoutePlacement(
   route: ExtensionRoute,
@@ -139,6 +135,7 @@ export class Extensions {
   currentRoute: string | null = null;
   activeYdoc: Y.Doc | null = null;
   activeDocumentId: string | null = null;
+  activeEditor: Editor | null = null;
   readonly canvasPlugins = createCanvasPlugins();
   readonly blockTypes = createBlockTypes();
 
@@ -162,6 +159,14 @@ export class Extensions {
 
   setActiveDocumentId(documentId: string | null) {
     this.activeDocumentId = documentId;
+  }
+
+  setActiveEditor(editor: Editor | null) {
+    this.activeEditor = editor;
+  }
+
+  getActiveEditor(): Editor | null {
+    return this.activeEditor && !this.activeEditor.isDestroyed ? this.activeEditor : null;
   }
 
   private initPromise: Promise<void> | null = null;
@@ -540,7 +545,7 @@ export class Extensions {
           blockTypes.unregister(id);
         },
       },
-      getActiveEditor,
+      getActiveEditor: () => instance.getActiveEditor(),
       get collaboration() {
         const ydoc = instance.activeYdoc;
         return ydoc ? { ydoc, clientId: ydoc.clientID } : null;

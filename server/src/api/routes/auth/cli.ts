@@ -7,7 +7,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { listUserSpaces, type Space } from "#core/spaces.ts";
+import { listUserSpaces } from "#acl/spaceAccess.ts";
+import type { Space } from "#core/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
 import { escapeHtml } from "#utils/html.ts";
 

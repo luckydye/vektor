@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::jobs::run_store::RunStoreConfig;
 use crate::platform::config::Config;
 use crate::search::embedding::Embedder;
 use crate::secrets::SecretsKey;
@@ -59,6 +58,18 @@ pub fn extract_manifest(package: &[u8]) -> std::result::Result<Value, String> {
         return Ok(Value::Object(manifest.clone()));
     }
     Err("Extension package missing manifest.json".to_owned())
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct RunStoreConfig {
+    pub log_flush_lines: usize,
+    pub log_retention_days: i64,
+}
+
+impl Default for RunStoreConfig {
+    fn default() -> Self {
+        Self { log_flush_lines: 500, log_retention_days: 30 }
+    }
 }
 
 #[derive(Clone)]

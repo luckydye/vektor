@@ -1,4 +1,4 @@
-import { getActiveEditor } from "./activeEditor.ts";
+import { extensions } from "#extensions/manager.ts";
 
 function parseBody(html: string): HTMLElement {
   return new DOMParser().parseFromString(html, "text/html").body;
@@ -26,7 +26,7 @@ function nextFrame(): Promise<void> {
 
 async function waitForActiveEditor() {
   for (let frame = 0; frame < EDITOR_WAIT_FRAMES; frame++) {
-    const editor = getActiveEditor();
+    const editor = extensions.getActiveEditor();
     if (editor) return editor;
     await nextFrame();
   }

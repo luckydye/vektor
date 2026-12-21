@@ -1,4 +1,4 @@
-import { findUserSpaceBySlug, listUserSpaces } from "#core/spaces.ts";
+import { findUserSpaceBySlug, listUserSpaces } from "#acl/spaceAccess.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const LAST_VISITED_SPACE_KEY = "lastVisitedSpace";

@@ -1,20 +1,6 @@
-import type { Editor } from "@tiptap/core";
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-
-export type SuggestionItem = {
-  id: string;
-  label: string;
-  description?: string;
-  icon?: string;
-  [key: string]: unknown;
-};
-
-export type SuggestionProvider = {
-  char: string;
-  items: (query: string) => Promise<SuggestionItem[]> | SuggestionItem[];
-  onSelect: (item: SuggestionItem, editor: Editor) => void;
-};
+import { type SuggestionItem, suggestionProviders } from "#extensions/suggestions.ts";
 
 type SuggestionState = {
   active: boolean;
@@ -26,19 +12,6 @@ type SuggestionState = {
 };
 
 const extensionSuggestionsPluginKey = new PluginKey("extensionSuggestions");
-
-const providers = new Map<string, SuggestionProvider>();
-
-export function registerSuggestionProvider(
-  id: string,
-  provider: SuggestionProvider,
-): void {
-  providers.set(id, provider);
-}
-
-export function unregisterSuggestionProvider(id: string): void {
-  providers.delete(id);
-}
 
 function createSuggestionPopup(): HTMLDivElement {
   const popup = document.createElement("div");
@@ -178,7 +151,7 @@ export const ExtensionSuggestions = Extension.create({
       const state = storage.state;
       if (!state.active || !state.providerId || !state.range) return;
 
-      const provider = providers.get(state.providerId);
+      const provider = suggestionProviders.get(state.providerId);
       if (!provider) return;
 
       const item = state.items[index];
@@ -196,7 +169,7 @@ export const ExtensionSuggestions = Extension.create({
     };
 
     const updateItems = async (providerId: string, query: string) => {
-      const provider = providers.get(providerId);
+      const provider = suggestionProviders.get(providerId);
       if (!provider) return;
 
       const items = await provider.items(query);
@@ -265,7 +238,7 @@ export const ExtensionSuggestions = Extension.create({
           },
 
           handleTextInput(view, from, _to, text) {
-            for (const [providerId, provider] of providers) {
+            for (const [providerId, provider] of suggestionProviders) {
               if (text === provider.char) {
                 const $from = view.state.doc.resolve(from);
                 const textBefore = $from.parent.textContent.slice(0, $from.parentOffset);

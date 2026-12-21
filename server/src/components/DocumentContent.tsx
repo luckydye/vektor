@@ -29,7 +29,6 @@ import { useSync } from "#composeables/useSync.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import { supportsComments, supportsDocumentEditor } from "#documents/types.ts";
-import { setActiveEditor } from "#editor/activeEditor.ts";
 import {
   currentEditorPresenceState,
   currentSpreadsheetPresenceState,
@@ -217,7 +216,7 @@ export function DocumentContent(props: Props) {
     setEditor(() => nextEditor);
     const toolbar = documentToolbar();
     if (toolbar) toolbar.editor = nextEditor;
-    setActiveEditor(nextEditor ?? null);
+    extensions.setActiveEditor(nextEditor ?? null);
 
     if (!nextEditor) {
       collaboration.updatePresence(currentPresenceState());
@@ -459,7 +458,7 @@ export function DocumentContent(props: Props) {
     collaboration.clearPresence();
     unregisterEditorActions();
     unregisterToolbarActions();
-    setActiveEditor(null);
+    extensions.setActiveEditor(null);
     window.removeEventListener("visibilitychange", handleVisibilityChange);
   });
 

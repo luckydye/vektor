@@ -16,7 +16,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getSpace, getUserSpaceRole, listUserSpaces } from "#core/spaces.ts";
+import { getUserSpaceRole, listUserSpaces } from "#acl/spaceAccess.ts";
+import { getSpace } from "#core/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 

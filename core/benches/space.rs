@@ -11,7 +11,8 @@ use vektor_core::platform::config::Config;
 use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::Platform;
-use vektor_core::search::documents::{PropertyFilter, PropertyValueFilter, SearchDocumentsOptions};
+use vektor_core::documents::filters::PropertyValueFilter;
+use vektor_core::search::documents::{PropertyFilter, SearchDocumentsOptions};
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::space::SpaceHandle;
 

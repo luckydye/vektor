@@ -5,7 +5,6 @@ import {
   normalizeDocumentPropertyPatch,
   type SpaceProperty,
 } from "#documents/properties.ts";
-import { authorizeTriggerWrites } from "./propertyTriggers.ts";
 
 interface PatchDocumentPropertiesResult {
   slug?: string;
@@ -27,6 +26,7 @@ function toPatchResult(result: CorePatchResult): PatchDocumentPropertiesResult {
   };
 }
 
+/** Unchecked write: callers authorize it with `authorizeTriggerWrites` first. */
 export async function patchDocumentProperties(
   s: SpaceStore,
   documentId: string,
@@ -34,9 +34,7 @@ export async function patchDocumentProperties(
   userId?: string,
   expected?: number[],
 ): Promise<PatchDocumentPropertiesResult> {
-  const operations = normalizeDocumentPropertyPatch(patch);
-  if (operations.length === 0) return {};
-  await authorizeTriggerWrites(s, documentId, operations, userId);
+  if (normalizeDocumentPropertyPatch(patch).length === 0) return {};
 
   const result = await invoke<CorePatchResult>(
     s,

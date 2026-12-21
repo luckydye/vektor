@@ -31,7 +31,8 @@ import {
   getRevisionContent,
   resolvePublishedDocumentContent,
 } from "#core/revisions.ts";
-import { getSpaceBySlug, getUserSpaceRole } from "#core/spaces.ts";
+import { getUserSpaceRole } from "#acl/spaceAccess.ts";
+import { getSpaceBySlug } from "#core/spaces.ts";
 import apiMd from "#docs/api.md" with { type: "text" };
 import extensionsMd from "#docs/extensions.md" with { type: "text" };
 import permissionsMd from "#docs/permissions.md" with { type: "text" };

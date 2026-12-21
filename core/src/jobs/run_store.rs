@@ -106,18 +106,6 @@ pub enum RunLogLevel {
     Error,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct RunStoreConfig {
-    pub log_flush_lines: usize,
-    pub log_retention_days: i64,
-}
-
-impl Default for RunStoreConfig {
-    fn default() -> Self {
-        Self { log_flush_lines: 500, log_retention_days: 30 }
-    }
-}
-
 async fn declare_log_series(s: &SpaceStore, name: &str, document_id: &str, owner: &str) -> Result<()> {
     crate::series::catalog::declare_series(
         &s.with_actor(Actor::user(owner)),

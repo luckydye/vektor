@@ -8,7 +8,8 @@ import {
 } from "#api/http.ts";
 import { pendingCliCodes } from "#api/routes/auth/cli.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getSpace, getUserSpaceRole } from "#core/spaces.ts";
+import { getUserSpaceRole } from "#acl/spaceAccess.ts";
+import { getSpace } from "#core/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
 
 const CLI_TOKEN_TTL_DAYS = 30;

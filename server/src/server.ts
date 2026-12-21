@@ -25,6 +25,7 @@ import { migrateCanvases } from "#core/canvasMigration.ts";
 import { restoreInterruptedChatTurns } from "#core/chatSessions.ts";
 import { purgeExpiredSpaces } from "#core/spaces.ts";
 import { startDiscordBots, stopDiscordBots } from "./integrations/discordBot.ts";
+import { renderPrometheusMetrics } from "./metrics.ts";
 import { isEmailDeliveryAvailable } from "./notifications/email.ts";
 import { startErrorReporting } from "./observability/errorReport.ts";
 import { appLogger } from "./observability/logger.ts";
@@ -34,7 +35,6 @@ import {
   finishHttpRequest,
   type HttpRequestMetric,
   METRICS_CONTENT_TYPE,
-  renderPrometheusMetrics,
   setHttpRoute,
   startHttpRequest,
   startMetricsMonitor,

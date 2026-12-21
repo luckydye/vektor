@@ -31,7 +31,7 @@ import {
   listPinnedDocuments,
   type PropertyInit,
 } from "#core/documents.ts";
-import { authorizeTriggerWrites } from "#core/propertyTriggers.ts";
+import { authorizeTriggerWrites } from "#acl/propertyTriggers.ts";
 import { getSpace } from "#core/spaces.ts";
 import {
   getDocumentTypeForContentType,
@@ -40,7 +40,6 @@ import {
 } from "#documents/content.ts";
 import {
   InvalidDocumentPropertyPatchError,
-  normalizeDocumentPropertyPatch,
   propertyValueToText,
   ReservedDocumentPropertyKeyError,
   serializePropertyValue,
@@ -323,12 +322,7 @@ export const POST: ApiRouteHandler = (context) =>
         init.type === TRIGGER_PROPERTY_TYPE,
     );
     try {
-      await authorizeTriggerWrites(
-        store,
-        null,
-        normalizeDocumentPropertyPatch(Object.fromEntries(triggers)),
-        userId,
-      );
+      await authorizeTriggerWrites(store, null, Object.fromEntries(triggers), userId);
     } catch (error) {
       if (
         error instanceof InvalidDocumentPropertyPatchError ||

@@ -26,12 +26,6 @@ use crate::{Error, Result};
 use crate::time;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct PropertyValueFilter {
-    pub key: String,
-    pub value: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct PropertyRangeFilter {
     pub key: String,
     pub from: Option<String>,
@@ -79,7 +73,8 @@ fn parse_filter_bound(value: &Option<String>, unbounded: f64) -> Result<f64> {
 
 pub use crate::documents::filters::{date_filter_window, in_date_windows, is_sql_comparable, DateWindow};
 use crate::documents::filters::{
-    document_filter_conditions, document_from_sql, DocumentFilters, PropertyRange, PROPERTY_KEY_SQL,
+    document_filter_conditions, document_from_sql, DocumentFilters, PropertyRange, PropertyValueFilter,
+    PROPERTY_KEY_SQL,
 };
 use crate::documents::properties::to_document_properties_by_document;
 use crate::db::IntoValue;

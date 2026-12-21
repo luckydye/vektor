@@ -1,6 +1,11 @@
 import { extractAccessToken } from "#acl/guards.ts";
 import { spaceCreationRejection } from "#acl/identity.ts";
 import {
+  getUserSpaceRole,
+  listPublicSpaces,
+  listUserSpaces,
+} from "#acl/spaceAccess.ts";
+import {
   badRequestResponse,
   createdResponse,
   errorResponse,
@@ -19,10 +24,7 @@ import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   createSpace,
   getSpace,
-  getUserSpaceRole,
   InvalidSpaceSlugError,
-  listPublicSpaces,
-  listUserSpaces,
   SpaceSlugTakenError,
 } from "#core/spaces.ts";
 import { setUserPreferences } from "#core/userPreferences.ts";

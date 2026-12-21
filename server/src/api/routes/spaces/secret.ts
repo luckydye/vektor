@@ -16,7 +16,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import {
   deleteSpaceSecret,
   getSpaceSecretMetadata,
-  getSpaceSecretValueForUser,
+  getSpaceSecretValue,
   hasSpaceSecret,
   sanitizeSecretName,
   upsertSpaceSecret,
@@ -40,13 +40,9 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    const value = await getSpaceSecretValueForUser(store, name, userId);
-    if (value === null) {
-      if (await hasSpaceSecret(store, name)) {
-        throw forbiddenResponse("Secret access denied");
-      }
-      throw notFoundResponse("Secret");
-    }
+    if (!(await hasSpaceSecret(store, name))) throw notFoundResponse("Secret");
+    const value = await getSpaceSecretValue(store, name);
+    if (value === null) throw notFoundResponse("Secret");
 
     return jsonResponse({ name, value });
   }, "Failed to get secret");

@@ -1,14 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { eq, sql } from "drizzle-orm";
-import { corePlatform } from "#core/client.ts";
-import { getAuthDb } from "#db/client/connection.ts";
-import { one } from "#db/client/query.ts";
-import { spaceIndex, user } from "#db/schema/auth.ts";
-import { activeRuns } from "#jobs/runStore.ts";
-import { getJobQueueStats } from "#jobs/scheduler.ts";
 import pkg from "#package.json" with { type: "json" };
-import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";
 import { getOpStats } from "./trace.ts";
 
@@ -139,23 +131,6 @@ export function startMetricsMonitor(): () => void {
   return every(MONITOR_INTERVAL_MS, sampleMonitor);
 }
 
-async function activeSpaceCount(platform: Platform): Promise<number> {
-  const row = await one(
-    getAuthDb(platform)
-      .select({ total: sql<number>`count(*)` })
-      .from(spaceIndex)
-      .where(eq(spaceIndex.status, "active")),
-  );
-  return row?.total ?? 0;
-}
-
-async function userCount(platform: Platform): Promise<number> {
-  const row = await one(
-    getAuthDb(platform).select({ total: sql<number>`count(*)` }).from(user),
-  );
-  return row?.total ?? 0;
-}
-
 interface CgroupMemory {
   anonBytes: number;
   limitBytes: number | null;
@@ -189,7 +164,7 @@ function buildInfoLabels(): Record<string, string> {
   return { version: pkg.version, commit };
 }
 
-interface MetricLine {
+export interface MetricLine {
   name: string;
   /** The metric family a sample belongs to, when it differs from its name (histogram series). */
   family?: string;
@@ -278,15 +253,9 @@ function memoryMetrics(memory: CgroupMemory | null): MetricLine[] {
   ];
 }
 
-async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
-  const [spaces, users, memory, core] = await Promise.all([
-    activeSpaceCount(platform),
-    userCount(platform),
-    readCgroupMemory(),
-    corePlatform(),
-  ]);
-  const jobQueue = getJobQueueStats();
-  const search = core.searchStats();
+/** What this module recorded, plus the process and its cgroup. */
+export async function collectProcessMetrics(): Promise<MetricLine[]> {
+  const memory = await readCgroupMemory();
 
   return [
     {
@@ -344,18 +313,6 @@ async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
       searchDurations,
     ),
     {
-      name: "vektor_search_candidates_total",
-      help: "Document rows scored by query searches.",
-      type: "counter",
-      value: search.candidates,
-    },
-    {
-      name: "vektor_search_embeddings_loaded_bytes_total",
-      help: "Stored embedding text read by query searches, in bytes.",
-      type: "counter",
-      value: search.embeddingBytes,
-    },
-    {
       name: "vektor_embedding_queue_depth",
       help: "Texts waiting for or being embedded by the embedding model.",
       type: "gauge",
@@ -373,60 +330,6 @@ async function collectMetrics(platform: Platform): Promise<MetricLine[]> {
       type: "gauge",
       value: Math.max(...eventLoopDelaysMs) / 1000,
     },
-    {
-      name: "vektor_spaces_total",
-      help: "Number of active spaces.",
-      type: "gauge",
-      value: spaces,
-    },
-    {
-      name: "vektor_users_total",
-      help: "Number of registered users.",
-      type: "gauge",
-      value: users,
-    },
-    {
-      name: "vektor_space_databases_open",
-      help: "Space database connections held open. Each local one owns worker threads.",
-      type: "gauge",
-      value: core.openSpaceCount(),
-    },
-    {
-      name: "vektor_job_queue_active",
-      help: "Job executions currently holding a worker slot.",
-      type: "gauge",
-      value: jobQueue.active,
-    },
-    {
-      name: "vektor_job_queue_waiting",
-      help: "Job executions waiting for a free worker slot.",
-      type: "gauge",
-      value: jobQueue.waiting,
-    },
-    {
-      name: "vektor_jobs_queued_total",
-      help: "Total number of job executions queued since start.",
-      type: "counter",
-      value: jobQueue.queuedTotal,
-    },
-    {
-      name: "vektor_jobs_succeeded_total",
-      help: "Total number of job executions that completed successfully since start.",
-      type: "counter",
-      value: jobQueue.succeededTotal,
-    },
-    {
-      name: "vektor_jobs_failed_total",
-      help: "Total number of job executions that failed, were cancelled, or timed out since start.",
-      type: "counter",
-      value: jobQueue.failedTotal,
-    },
-    {
-      name: "vektor_workflow_runs_active",
-      help: "Workflow runs currently executing in-process.",
-      type: "gauge",
-      value: activeRuns.size,
-    },
     ...opStatsMetrics(),
   ];
 }
@@ -440,10 +343,10 @@ function formatLabels(labels: Record<string, string>): string {
 
 export const METRICS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8";
 
-export async function renderPrometheusMetrics(platform: Platform): Promise<string> {
+export function formatPrometheusMetrics(metrics: MetricLine[]): string {
   const lines: string[] = [];
   const seenFamilies = new Set<string>();
-  for (const metric of await collectMetrics(platform)) {
+  for (const metric of metrics) {
     const family = metric.family ?? metric.name;
     if (!seenFamilies.has(family)) {
       seenFamilies.add(family);
