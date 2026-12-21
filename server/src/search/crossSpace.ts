@@ -1,11 +1,11 @@
 import { canView } from "#acl/permissions.ts";
-
+import { listUserSpaces } from "#acl/spaceAccess.ts";
 import {
   type PropertyFilter,
   type SearchResult,
   searchDocuments,
 } from "#core/search.ts";
-import { listUserSpaces, type Space } from "#core/spaces.ts";
+import type { Space } from "#core/spaces.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { embedSearchQuery } from "#search/embedding.ts";
