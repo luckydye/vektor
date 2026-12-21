@@ -2,6 +2,7 @@ import "./canvas/platform-node.ts";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { shutdownCore } from "#core/client.ts";
@@ -88,7 +89,8 @@ function createHonoRequest(req: IncomingMessage): Request {
   };
 
   if (method !== "GET" && method !== "HEAD") {
-    init.body = req as unknown as BodyInit;
+    // Bun reads a bare IncomingMessage without backpressure, holding whole uploads in memory.
+    init.body = Readable.toWeb(req) as unknown as BodyInit;
     init.duplex = "half";
   }
 
