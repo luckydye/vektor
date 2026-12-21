@@ -50,7 +50,9 @@ canvas and edit ordinary documents.
 
 - `add` — create a shape, text, frame/slide, image, arrow/line, or ink
   (`type: "ink"` with `points`). `in` names a frame/slide and makes coordinates
-  relative to its top-left.
+  relative to its top-left. `type: "page"` shows live HTML, either from a
+  repository (`documentId`, `path`, and a `commit` to pin or `null` to follow the
+  latest) or from an uploaded `.html` file (`src`).
 - `patch` / `update` — change flat fields on `id` / `ids`. Stored
   `frame`/`style`/`data` props are still accepted as `props` (or top-level) for
   advanced edits. Line fields (`from`, `to`, `via`, `label`, ...), frame titles,

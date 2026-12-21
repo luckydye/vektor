@@ -320,6 +320,9 @@ export type CanvasEditSession = {
 
 export interface CanvasExtensionHost {
   spaceId: string;
+  canEdit: () => boolean;
+  insertShape: (shape: CanvasShape) => void;
+  reportError: (error: unknown) => void;
   wasDragged: () => boolean;
   createCollaboration?: CanvasCollaborationFactory;
   beginEdit: (session: CanvasEditSession) => void;
@@ -487,7 +490,12 @@ export interface CanvasElementExtension {
       host: CanvasExtensionHost,
       hit: { region: CanvasHitRegion; local: CanvasPoint; event: PointerEvent },
     ) => void;
-    doubleClick?: (shape: CanvasShape, host: CanvasExtensionHost) => void;
+    doubleClick?: (
+      shape: CanvasShape,
+      host: CanvasExtensionHost,
+      /** The mounted element, for shapes that render in the DOM. */
+      article: Element | null,
+    ) => void;
     grab?: (
       shape: CanvasShape,
       host: CanvasExtensionHost,

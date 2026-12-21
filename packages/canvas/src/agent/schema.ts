@@ -10,6 +10,7 @@ const ELEMENT_TYPES = [
   "slide",
   "image",
   "model",
+  "page",
   "ink",
 ];
 const point = { type: "array", items: { type: "number" }, minItems: 2, maxItems: 2 };
@@ -80,7 +81,7 @@ export const CANVAS_OPERATION_SCHEMA = {
     title: {
       type: "string",
       description:
-        'frame/slide: a slide shows it as its title text box, id "<slide>-title"; update the slide\'s title to change it.',
+        'frame/slide: a slide shows it as its title text box, id "<slide>-title"; update the slide\'s title to change it. page: its header.',
     },
     fill: {
       type: "string",
@@ -140,7 +141,21 @@ export const CANVAS_OPERATION_SCHEMA = {
     },
     src: {
       type: "string",
-      description: "URL for image or 3D model (.glb, .gltf, .obj).",
+      description:
+        "URL for image, 3D model (.glb, .gltf, .obj) or, on a page, an uploaded .html file.",
+    },
+    documentId: {
+      type: "string",
+      description: "page: the repository document whose HTML it shows, instead of src.",
+    },
+    commit: {
+      type: ["string", "null"],
+      description:
+        "page: the commit it is pinned to; null (default) follows the latest one live.",
+    },
+    path: {
+      type: "string",
+      description: "page: the HTML file in the repository (index.html).",
     },
     alt: { type: "string" },
     clip: { type: "boolean", description: "frame: crop what overhangs it." },

@@ -138,6 +138,10 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
   for (const key of ["src", "url", "title", "documentId", "filename"]) {
     if (typeof data[key] === "string") element[key] = data[key];
   }
+  if (shape.type === "page" && typeof data.documentId === "string") {
+    element.commit = data.commit ?? null;
+    element.path = data.path ?? "index.html";
+  }
   if (shape.type === "model") {
     if (typeof data.yaw === "number") element.yaw = round(data.yaw);
     if (typeof data.pitch === "number") element.pitch = round(data.pitch);
@@ -297,6 +301,7 @@ const FIELDS: Record<string, readonly string[]> = {
   arrow: ARROW_FIELDS,
   image: [...COMMON, "src", "alt"],
   model: [...COMMON, "src", "filename", "yaw", "pitch"],
+  page: [...COMMON, "documentId", "commit", "path", "src", "title"],
 };
 const OPTIONS: Record<string, readonly (string | number)[]> = {
   dash: ["solid", "dashed", "dotted"],
@@ -808,6 +813,26 @@ function addElement(state: EditState, spec: Record<string, unknown>, at: string)
       },
       { width: 360, height: 300 },
     );
+  } else if (type === "page") {
+    if ((typeof spec.documentId === "string") === (typeof spec.src === "string")) {
+      fail(
+        `${at}: a page needs either documentId, a repository, or src, an uploaded .html file.`,
+      );
+    }
+    const title = typeof spec.title === "string" ? { title: spec.title } : {};
+    shape = base(
+      "page",
+      "transparent",
+      typeof spec.src === "string"
+        ? { src: spec.src, ...title }
+        : {
+            documentId: spec.documentId,
+            path: spec.path ?? "index.html",
+            commit: spec.commit ?? null,
+            ...title,
+          },
+      { width: 1280, height: 840 },
+    );
   } else {
     const kind = (type === "circle" ? "ellipse" : type) as GeoKind;
     const data = geoData(spec, { kind, text: "" });
@@ -1077,6 +1102,11 @@ function updateElement(state: EditState, rawSpec: Record<string, unknown>, at: s
     if (shape.type === "image") {
       if (typeof entry.src === "string") shape.data.src = entry.src;
       if (typeof entry.alt === "string") shape.data.alt = entry.alt;
+    }
+    if (shape.type === "page") {
+      for (const key of ["documentId", "commit", "path", "src", "title"]) {
+        if (key in entry) shape.data[key] = entry[key];
+      }
     }
     if (shape.type === "model") {
       if (typeof entry.src === "string") shape.data.src = entry.src;

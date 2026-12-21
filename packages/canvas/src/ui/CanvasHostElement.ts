@@ -303,6 +303,7 @@ function shapeArticle(view: CanvasView, shape: CanvasShape) {
     body = staticHtml`<${element}
       .shape=${shape}
       .context=${view.hostContext()}
+      .data=${view.elementData(shape)}
       @request-drag=${(event: Event) =>
         view.startElementDrag(shape, (event as CustomEvent).detail)}
     ></${element}>`;
@@ -531,6 +532,7 @@ function chromeMenu(view: CanvasView) {
     <div
       class="canvas-menu"
       role="menu"
+      data-canvas-wheel-scroll
       style=${styleMap({ transform: `translate(${menu.pos.x}px, ${menu.pos.y}px)` })}
       @pointerdown=${stopPointer}
     >

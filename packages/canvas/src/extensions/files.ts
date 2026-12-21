@@ -20,6 +20,7 @@ import {
   uploadMediaFile,
 } from "./media.ts";
 import { createModelShape } from "./model.ts";
+import { createPageShape, isHtmlFile } from "./page.ts";
 import { shapePlacement, shapeQuad } from "./shapePaint.ts";
 
 const PDF_PREVIEW_SIZE = { width: 420, height: 560 };
@@ -381,5 +382,7 @@ export async function createUploadedFileShape(
   const filename = file.name || "file";
   if (canvasPlatform().files.isModelFile(file))
     return createModelShape({ at, src, filename });
+  if (isHtmlFile(filename))
+    return createPageShape({ at, title: filename, source: { src } });
   return createFileShape({ at, src, filename });
 }

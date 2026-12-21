@@ -1,6 +1,6 @@
 ---
 title: Build diagrams, charts, visual boards and slide presentations on a canvas
-keywords: canvas, whiteboard, board, diagram, flowchart, chart, graph, slides, presentation, deck, shape, arrow, connector, note, sticky, frame
+keywords: canvas, html, page, website, versions, commits, whiteboard, board, diagram, flowchart, chart, graph, slides, presentation, deck, shape, arrow, connector, note, sticky, frame
 ---
 
 Use read_canvas, edit_canvas and view_canvas; never edit canvas JSON with
@@ -19,7 +19,7 @@ edit_document. A new canvas: write_document {"type":"canvas","title":"…","cont
    - Create: {"op":"add","type":"rect","id":"a","in":"s2","x":120,"y":200,
      "w":300,"text":"Hi",…}. Types: rect, ellipse/circle, diamond, triangle,
      hexagon, parallelogram, star, cylinder, path, text, arrow, line, frame,
-     slide, image, ink. Ink: {"op":"add","type":"ink","id":"i1",
+     slide, image, page, ink. Ink: {"op":"add","type":"ink","id":"i1",
      "points":[[x,y],…],"stroke":"#111","strokeWidth":4}.
    - Delete {"op":"delete","ids":["a"]}; front/back {"op":"front","ids":[…]}.
    - Align {"op":"align","ids":[…],"edge":"left|center|right|top|middle|bottom"};
@@ -70,3 +70,12 @@ Boards: frames 80–120 apart in a row or grid, a heading text in each
 3D bounds, volume, surface area, cross-sections (slice), raycast thickness
 (ray), or point distances, and to view a 2x2 multi-angle sheet (iso, front,
 right, top) when iterating on a model.
+
+HTML pages: commit the files to a repository document with commit_files, then
+show it with {"op":"add","type":"page","id":"p1","x":0,"y":0,"documentId":"…",
+"title":"Landing page"}. It follows the latest commit, so further commits appear
+by themselves. To compare versions, add one page per commit with "commit":"<sha>"
+(commit_files returns it, read_repository view "log" lists them) and place them
+side by side: pages are 1280x840, leave 40 between. Patch "commit" to change the
+version, null to follow the latest again. An uploaded .html file is shown with
+"src" instead of "documentId". view_canvas draws a page only as a titled card.

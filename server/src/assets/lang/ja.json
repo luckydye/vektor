@@ -797,5 +797,9 @@
   "Not saved": "未保存",
   "Changes are kept on this device and sync when you are back online.": "変更はこのデバイスに保存され、オンラインに戻ると同期されます。",
   "Changes are kept on this device and sync after you sign in again.": "変更はこのデバイスに保存され、再度サインインすると同期されます。",
-  "Changes are kept on this device.": "変更はこのデバイスに保存されています。"
+  "Changes are kept on this device.": "変更はこのデバイスに保存されています。",
+  "Compare": "比較",
+  "Interact": "操作",
+  "Latest": "最新",
+  "Open page": "ページを開く"
 }

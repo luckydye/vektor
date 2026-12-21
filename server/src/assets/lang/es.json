@@ -797,5 +797,9 @@
   "Not saved": "No guardado",
   "Changes are kept on this device and sync when you are back online.": "Los cambios se guardan en este dispositivo y se sincronizan cuando vuelvas a estar en línea.",
   "Changes are kept on this device and sync after you sign in again.": "Los cambios se guardan en este dispositivo y se sincronizan cuando vuelvas a iniciar sesión.",
-  "Changes are kept on this device.": "Los cambios se guardan en este dispositivo."
+  "Changes are kept on this device.": "Los cambios se guardan en este dispositivo.",
+  "Compare": "Comparar",
+  "Interact": "Interactuar",
+  "Latest": "Última",
+  "Open page": "Abrir página"
 }

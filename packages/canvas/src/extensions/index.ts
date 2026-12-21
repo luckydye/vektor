@@ -14,6 +14,7 @@ import { CanvasLine, LineTool } from "./line.ts";
 import { CanvasLink } from "./link.ts";
 import { CanvasAudio, CanvasImage, CanvasVideo } from "./media.ts";
 import { CanvasModel } from "./model.ts";
+import { CanvasPage } from "./page.ts";
 import { CanvasSection } from "./section.ts";
 import { CanvasText } from "./text.ts";
 
@@ -23,6 +24,7 @@ export const builtInElements = [
   CanvasVideo,
   CanvasAudio,
   CanvasFile,
+  CanvasPage,
   CanvasModel,
   CanvasDocumentLink,
   CanvasLink,

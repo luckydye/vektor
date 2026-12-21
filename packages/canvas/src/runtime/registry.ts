@@ -6,8 +6,10 @@ import {
   type DocumentLinkReference,
   type DocumentPreviewSource,
   documentAddressForShape,
+  documentLabel,
   documentUrlPartsFromUrl,
   fetchRemoteDocumentByAddress,
+  insertDocumentReference,
   insertDocumentUrl,
   isRemoteDocumentAddress,
   isRemoteDocumentShape,
@@ -31,8 +33,12 @@ import {
   imageFileFromUrl,
   uploadMediaFile,
 } from "#canvas-lib/extensions/media.ts";
+import { createPageShape } from "#canvas-lib/extensions/page.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
-import { canvasPlatform } from "#canvas-lib/platform.ts";
+import {
+  type CanvasParsedDocumentAddress,
+  canvasPlatform,
+} from "#canvas-lib/platform.ts";
 import type {
   CanvasEditSession,
   CanvasElementExtension,
@@ -333,14 +339,16 @@ function createCanvasExtensionRuntime(options: CanvasExtensionRuntimeOptions) {
   const placeholders = createUploadPlaceholderStore({ sizeFor: options.sizeFor });
   const currentOrigin = options.currentOrigin;
 
+  const fetchDocument = (ref: CanvasParsedDocumentAddress) =>
+    isRemoteDocumentAddress(ref.address, currentOrigin)
+      ? fetchRemoteDocumentByAddress(ref)
+      : canvasPlatform().documents.fetchDocument(ref.spaceId, ref.documentId);
+
   const documentController = createDocumentLinkController({
     documents: options.documents,
     currentOrigin,
     currentSpaceId: options.spaceId,
-    fetchDocument: (ref) =>
-      isRemoteDocumentAddress(ref.address, currentOrigin)
-        ? fetchRemoteDocumentByAddress(ref)
-        : canvasPlatform().documents.fetchDocument(ref.spaceId, ref.documentId),
+    fetchDocument,
     insertShape: options.persistShape,
     selectShape: options.selectShape,
     afterInsert: () => {
@@ -359,6 +367,9 @@ function createCanvasExtensionRuntime(options: CanvasExtensionRuntimeOptions) {
 
   const host: CanvasExtensionHost = {
     spaceId: options.spaceId,
+    canEdit: options.canEdit,
+    insertShape: options.insertNewShape,
+    reportError: options.reportError,
     wasDragged: options.wasDragged,
     beginEdit: options.beginEdit,
     createCollaboration: options.createCollaboration,
@@ -412,6 +423,32 @@ function createCanvasExtensionRuntime(options: CanvasExtensionRuntimeOptions) {
     reportError: options.reportError,
   });
 
+  /** A repository holding a page is shown as that page; other documents are cards. */
+  async function insertDocument(
+    ref: DocumentLinkReference,
+    at: CanvasPoint,
+    source: Pick<DocumentPreviewSource, "properties" | "type">,
+  ) {
+    const parsed = canvasPlatform().documents.parseAddress(ref.address);
+    if (!parsed) throw new Error("Invalid document address");
+    const path =
+      source.type === "repository" && !isRemoteDocumentAddress(ref.address, currentOrigin)
+        ? await canvasPlatform().repositories.entry(parsed.spaceId, parsed.documentId)
+        : null;
+    if (path === null) {
+      documentController.insertDocumentLink(ref, at, source);
+      return;
+    }
+    const { spaceId, documentId } = parsed;
+    options.insertNewShape(
+      createPageShape({
+        at,
+        title: documentLabel(source),
+        source: { spaceId, documentId, path, commit: null },
+      }),
+    );
+  }
+
   const input = {
     splitFiles: splitCanvasFiles,
     addDroppedFiles: fileInsertion.addDropped,
@@ -421,23 +458,25 @@ function createCanvasExtensionRuntime(options: CanvasExtensionRuntimeOptions) {
         defaultSpaceId: options.spaceId,
       }) !== null,
     insertDocumentRef: (ref: DocumentLinkReference, at: CanvasPoint) =>
-      documentController.insertDocumentLink(ref, at),
+      insertDocumentReference(ref, at, {
+        fetchDocument: async (parsed) =>
+          options.documents().find((entry) => entry.id === parsed.documentId) ??
+          (await fetchDocument(parsed)),
+        insertDocument,
+        reportError: options.reportError,
+      }),
     insertDocumentUrl: (url: string, at: CanvasPoint) =>
       insertDocumentUrl(url, at, {
         currentOrigin,
         defaultSpaceId: options.spaceId,
         spaces: options.spaces(),
         loadSpaces: () => canvasPlatform().documents.loadSpaces(),
-        fetchDocument: (ref) =>
-          isRemoteDocumentAddress(ref.address, currentOrigin)
-            ? fetchRemoteDocumentByAddress(ref)
-            : canvasPlatform().documents.fetchDocument(ref.spaceId, ref.documentId),
+        fetchDocument,
         fetchMetadata: (value) =>
           canvasPlatform()
             .links.fetchMetadata(value)
             .catch(() => null),
-        insertDocument: (reference, point, document) =>
-          documentController.insertDocumentLink(reference, point, document),
+        insertDocument,
         insertLink: (value, point) =>
           options.insertNewShape(createLinkShape(value, point)),
         reportError: options.reportError,

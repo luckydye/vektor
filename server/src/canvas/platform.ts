@@ -32,6 +32,8 @@ import {
   toAbsoluteUploadUrl,
 } from "#files/fileTypes.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
+import { gitRefsUpdatedKind } from "#realtime/changes.ts";
+import { realtimeTopics } from "#realtime/protocol.ts";
 import { Actions } from "#utils/actions.ts";
 import { getAvatarColor } from "#utils/avatarColor.ts";
 import {
@@ -135,6 +137,36 @@ const platform: CanvasHostPlatform = {
     currentEditorPresenceState: (editor) =>
       currentEditorPresenceState(editor as Editor | null | undefined),
     isCollaborationJoinAbandoned: (error) => error instanceof CollaborationJoinAbandoned,
+  },
+  repositories: {
+    entry: async (spaceId, documentId) => {
+      const { empty } = await api.git.overview(spaceId, documentId);
+      if (empty) return null;
+      const { entries } = await api.git.tree(spaceId, documentId, "main", "");
+      const pages = entries.filter(
+        (entry) => entry.type === "blob" && /\.html?$/i.test(entry.name),
+      );
+      const entry = pages.find((page) => page.name === "index.html") ?? pages[0];
+      return entry?.path ?? null;
+    },
+    revision: async ({ spaceId, documentId, path, commit }) => {
+      const { commits } = await api.git.log(spaceId, documentId, commit ?? "main", 1);
+      const version = commits[0];
+      if (!version) throw new Error("This repository has no such version");
+      const preview = await api.git.preview(spaceId, documentId, version.oid);
+      const file = path.split("/").map(encodeURIComponent).join("/");
+      return { ...version, url: `${preview.url}${file}` };
+    },
+    versions: async (spaceId, documentId) =>
+      (await api.git.log(spaceId, documentId, "main")).commits,
+    subscribe: (spaceId, documentId, callback) =>
+      api.subscribeToDocument(spaceId, documentId, (event) => {
+        const topic = realtimeTopics.document(documentId);
+        const moved = event.events.some(
+          (entry) => entry.topic === topic && entry.data?.kind === gitRefsUpdatedKind,
+        );
+        if (moved || event.resync) callback();
+      }),
   },
 };
 

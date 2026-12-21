@@ -1123,6 +1123,10 @@ export function createCanvasController(
     return tag;
   }
 
+  function elementData(shape: CanvasShape): unknown {
+    return extensionManager.get(shape.type).events?.data?.(shape, extHost) ?? null;
+  }
+
   function articleStyle(shape: CanvasShape): Record<string, string> {
     const style = shapeArticleStyle(shape, extensionManager);
     const bounds = shapeBounds(shape);
@@ -3578,6 +3582,22 @@ export function createCanvasController(
     return null;
   }
 
+  /** Elements rendered in the DOM sit above everything {@link hitTestShape} covers. */
+  function hitTestDomShape(
+    event: MouseEvent,
+  ): { shape: CanvasShape; region: string; article: HTMLElement } | null {
+    const root = dom.viewport?.getRootNode();
+    if (!(root instanceof Document || root instanceof ShadowRoot)) {
+      throw new Error("Hit testing needs the mounted viewport");
+    }
+    const article = root
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>(".canvas-shape[data-shape-id]");
+    const shape = article && shapesById().get(article.dataset.shapeId ?? "");
+    if (!shape || !extensionManager.rendersInDom(shape)) return null;
+    return { shape, region: "body", article };
+  }
+
   let pendingClick: { shape: CanvasShape; region: string; local: CanvasPoint } | null =
     null;
 
@@ -4034,7 +4054,7 @@ export function createCanvasController(
         return;
       }
 
-      const hit = hitTestShape(worldPoint);
+      const hit = hitTestDomShape(event) ?? hitTestShape(worldPoint);
       if (hit) {
         pressShape(hit, event);
         return;
@@ -4080,7 +4100,8 @@ export function createCanvasController(
       }
       return;
     }
-    const hit = hitTestShape(worldPoint);
+    const domHit = hitTestDomShape(event);
+    const hit = domHit ?? hitTestShape(worldPoint);
     const events = hit && extensionManager.get(hit.shape.type).events;
     if (hit?.region === "title" && events?.editChrome) {
       event.preventDefault();
@@ -4091,7 +4112,7 @@ export function createCanvasController(
       event.preventDefault();
       if (hasElementEditing(hit.shape)) enterElementEdit(hit.shape);
       if (events?.doubleClick) {
-        events.doubleClick(hit.shape, extHost);
+        events.doubleClick(hit.shape, extHost, domHit?.article ?? null);
       } else if (
         state.propertyEdit?.kind === "shape" &&
         state.propertyEdit.shapeId === hit.shape.id
@@ -4714,6 +4735,7 @@ export function createCanvasController(
       pos: { x: at.clientX - rect.left, y: at.clientY - rect.top },
       entries,
     };
+    invalidate();
   }
 
   function contextMenuEntries() {
@@ -5204,6 +5226,7 @@ export function createCanvasController(
     accessibilityTree,
     accessibleTabStop,
     elementTagForShape,
+    elementData,
     elementChromePosition,
     boxHandlePositions,
     selectionHandlePositions,

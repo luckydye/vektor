@@ -119,6 +119,9 @@ export function canvasClipboardToPlainText(payload: CanvasClipboard): string {
       lines.push(text || src);
     } else if (shape.type === "document" && text.trim()) {
       lines.push(text.trim());
+    } else if (shape.type === "page") {
+      const title = shapeDataString(shape, "title");
+      lines.push(title || src || shapeDataString(shape, "path"));
     }
   }
   return lines.join("\n\n");
@@ -184,6 +187,16 @@ export function canvasClipboardToDocumentHtml(
     if (shape.type === "link" && src) {
       const label = text || src;
       html.push(`<p><a href="${escapeHtml(src)}">${escapeHtml(label)}</a></p>`);
+      continue;
+    }
+
+    if (shape.type === "page") {
+      const title = shapeDataString(shape, "title") || shapeDataString(shape, "path");
+      html.push(
+        src
+          ? `<file-attachment src="${escapeHtml(src)}" filename="${escapeHtml(title)}"></file-attachment>`
+          : `<p>${escapeHtml(title)}</p>`,
+      );
       continue;
     }
 

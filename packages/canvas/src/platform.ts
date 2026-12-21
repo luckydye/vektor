@@ -135,6 +135,17 @@ export type CanvasDocumentBodyHtmlParams = {
   workflow: CanvasWorkflowPreviewState | null;
 };
 
+export type CanvasRepositoryVersion = {
+  oid: string;
+  shortOid: string;
+  subject: string;
+};
+
+export type CanvasRepositoryRevision = CanvasRepositoryVersion & {
+  /** Where the page is served from at exactly this commit. */
+  url: string;
+};
+
 export type CanvasEditorPresenceState = {
   kind: "editor";
   focused?: boolean;
@@ -297,6 +308,20 @@ export type CanvasHostPlatform = {
     currentEditorPresenceState(editor: unknown): CanvasEditorPresenceState;
     isCollaborationJoinAbandoned(error: unknown): boolean;
   };
+  repositories: {
+    /** The page a repository opens with, or `null` when it holds none. */
+    entry(spaceId: string, documentId: string): Promise<string | null>;
+    /** A `null` commit resolves to the newest one. */
+    revision(page: {
+      spaceId: string;
+      documentId: string;
+      path: string;
+      commit: string | null;
+    }): Promise<CanvasRepositoryRevision>;
+    versions(spaceId: string, documentId: string): Promise<CanvasRepositoryVersion[]>;
+    /** Calls back whenever the repository may have new commits. */
+    subscribe(spaceId: string, documentId: string, callback: () => void): () => void;
+  };
 };
 
 export type CanvasPlatformOptions = {
@@ -312,6 +337,7 @@ export type CanvasPlatformOptions = {
   figma?: Partial<CanvasHostPlatform["figma"]>;
   links?: Partial<CanvasHostPlatform["links"]>;
   documents?: Partial<CanvasHostPlatform["documents"]>;
+  repositories?: CanvasHostPlatform["repositories"];
 };
 
 const AVATAR_PALETTE = [
@@ -590,6 +616,14 @@ const DEFAULT_PLATFORM: CanvasHostPlatform = {
     }),
     isCollaborationJoinAbandoned: () => false,
   },
+  repositories: {
+    entry: async () => null,
+    revision: async () => {
+      throw new Error("No repositories configured for this canvas");
+    },
+    versions: async () => [],
+    subscribe: () => () => {},
+  },
 };
 
 let activePlatform: CanvasHostPlatform = DEFAULT_PLATFORM;
@@ -608,6 +642,7 @@ export function configureCanvasPlatform(options: CanvasPlatformOptions): void {
     figma: { ...DEFAULT_PLATFORM.figma, ...options.figma },
     links: { ...DEFAULT_PLATFORM.links, ...options.links },
     documents: { ...DEFAULT_PLATFORM.documents, ...options.documents },
+    repositories: options.repositories ?? DEFAULT_PLATFORM.repositories,
   };
 }
 

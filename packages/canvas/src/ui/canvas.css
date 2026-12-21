@@ -673,7 +673,11 @@ vektor-canvas {
   z-index: 10;
   display: flex;
   min-width: 96px;
+  max-width: 360px;
+  max-height: min(360px, 60vh);
   flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--canvas-toolbar-border);
   border-radius: 12px;
   background: var(--canvas-toolbar-bg);
@@ -683,6 +687,10 @@ vektor-canvas {
 }
 
 .canvas-menu-item {
+  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: 6px;
   padding: 5px 10px;
   color: var(--canvas-text);
@@ -997,6 +1005,117 @@ svg.canvas-selection-icon {
 
 .canvas-shape.document {
   background: var(--canvas-doc-bg) !important;
+}
+
+.canvas-shape.page {
+  border-color: var(--canvas-doc-divider);
+  box-shadow: var(--canvas-shadow-e1);
+}
+
+.canvas-page {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+}
+
+.canvas-page-header {
+  display: flex;
+  height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--canvas-doc-divider);
+  background: var(--canvas-surface-sunken);
+  color: var(--canvas-text);
+  cursor: move;
+  font-size: 13px;
+  line-height: 18px;
+  user-select: none;
+}
+
+.canvas-page-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-page-button {
+  flex: 0 0 auto;
+  border-radius: 6px;
+  padding: 5px 9px;
+  color: var(--canvas-ink-muted);
+  cursor: pointer;
+}
+
+.canvas-page-button[hidden] {
+  display: none;
+}
+
+.canvas-page-button:disabled {
+  cursor: default;
+}
+
+.canvas-page-button:not(:disabled):hover {
+  background: var(--canvas-surface-hover);
+  color: var(--canvas-text);
+}
+
+.canvas-page-version {
+  max-width: 45%;
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-page-body {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  background: #ffffff;
+}
+
+.canvas-page-stage,
+.canvas-page-shield {
+  position: absolute;
+  inset: 0;
+}
+
+.canvas-page-shield {
+  cursor: move;
+}
+
+.canvas-page.active .canvas-page-shield {
+  display: none;
+}
+
+.canvas-page.active .canvas-page-header {
+  box-shadow: inset 0 -2px 0 var(--canvas-accent);
+}
+
+.canvas-page-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.canvas-page-error {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  background: var(--canvas-surface-sunken);
+  padding: 24px;
+  color: var(--canvas-ink-subtle);
+  font-size: 14px;
+  text-align: center;
 }
 
 .canvas-pdf-preview {

@@ -797,5 +797,9 @@
   "Not saved": "저장되지 않음",
   "Changes are kept on this device and sync when you are back online.": "변경 사항은 이 기기에 보관되며 다시 온라인이 되면 동기화됩니다.",
   "Changes are kept on this device and sync after you sign in again.": "변경 사항은 이 기기에 보관되며 다시 로그인하면 동기화됩니다.",
-  "Changes are kept on this device.": "변경 사항이 이 기기에 보관되어 있습니다."
+  "Changes are kept on this device.": "변경 사항이 이 기기에 보관되어 있습니다.",
+  "Compare": "비교",
+  "Interact": "조작",
+  "Latest": "최신",
+  "Open page": "페이지 열기"
 }

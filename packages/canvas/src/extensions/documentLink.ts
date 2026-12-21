@@ -110,7 +110,7 @@ async function resolveDocumentReferenceFromUrl(
   };
 }
 
-async function insertDocumentReference(
+export async function insertDocumentReference(
   ref: DocumentLinkReference,
   at: { x: number; y: number },
   options: {
@@ -120,8 +120,8 @@ async function insertDocumentReference(
     insertDocument: (
       ref: DocumentLinkReference,
       at: { x: number; y: number },
-      source: Pick<LoadedDocumentPreviewSource, "properties">,
-    ) => void;
+      source: Pick<LoadedDocumentPreviewSource, "properties" | "type">,
+    ) => Promise<void>;
     fallbackToLink?: (url: string, at: { x: number; y: number }) => void;
     reportError: (error: unknown) => void;
   },
@@ -130,7 +130,7 @@ async function insertDocumentReference(
     const parsed = parseVektorDocumentAddress(ref.address);
     if (!parsed) throw new Error("Invalid document address");
     const document = await options.fetchDocument(parsed);
-    options.insertDocument(
+    await options.insertDocument(
       {
         address: createVektorDocumentAddress({
           origin: parsed.origin,
@@ -164,8 +164,8 @@ export async function insertDocumentUrl(
     insertDocument: (
       ref: DocumentLinkReference,
       at: { x: number; y: number },
-      source: Pick<LoadedDocumentPreviewSource, "properties">,
-    ) => void;
+      source: Pick<LoadedDocumentPreviewSource, "properties" | "type">,
+    ) => Promise<void>;
     insertLink: (url: string, at: { x: number; y: number }) => void;
     reportError: (error: unknown) => void;
   },
@@ -187,7 +187,7 @@ export async function insertDocumentUrl(
     options.insertLink(url, at);
     return;
   }
-  options.insertDocument(
+  await options.insertDocument(
     {
       address:
         remote.address ??
@@ -657,7 +657,7 @@ export const CanvasDocumentLink = CanvasElement.create({
   },
 });
 
-function documentLabel(doc: {
+export function documentLabel(doc: {
   properties?: { title?: DocumentPropertyValue | null } | null;
 }): string {
   const title = doc.properties?.title;
