@@ -52,29 +52,25 @@ export function attachRealtimeWebSocketServer(
       incrementWebSocketConnections();
       websocket.once("close", decrementWebSocketConnections);
       lastSeenAt.set(websocket, Date.now());
-      websocket.on("message", () => lastSeenAt.set(websocket, Date.now()));
       let connection: RealtimeConnection | null = null;
       let closed = false;
       websocket.on("close", () => {
         closed = true;
         connection?.close();
       });
-      acceptRealtimeConnection(
+      const accepting = acceptRealtimeConnection(
         platform,
         websocket,
         request.headers as unknown as Headers,
         match[1],
       )
         .then((accepted) => {
-          if (!accepted) return;
           if (closed) {
-            accepted.close();
-            return;
+            accepted?.close();
+            return null;
           }
           connection = accepted;
-          websocket.on("message", (rawMessage: Buffer | ArrayBuffer | Buffer[]) => {
-            void accepted.message(toBuffer(rawMessage));
-          });
+          return accepted;
         })
         .catch((error: unknown) => {
           appLogger.warn("Could not accept a realtime connection", {
@@ -82,7 +78,13 @@ export function attachRealtimeWebSocketServer(
             spaceId: match[1],
           });
           websocket.close();
+          return null;
         });
+      // Clients send as soon as the socket opens, so frames wait for authentication instead of being lost.
+      websocket.on("message", (rawMessage: Buffer | ArrayBuffer | Buffer[]) => {
+        lastSeenAt.set(websocket, Date.now());
+        void accepting.then((accepted) => accepted?.message(toBuffer(rawMessage)));
+      });
     });
   });
 
