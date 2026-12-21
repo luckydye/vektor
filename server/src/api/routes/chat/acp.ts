@@ -588,6 +588,12 @@ async function newSession(
   return channel.id;
 }
 
+/**
+ * Agent sessions over the Agent Client Protocol
+ *
+ * @tag AI
+ * @jobToken
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

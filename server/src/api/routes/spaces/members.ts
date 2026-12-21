@@ -17,6 +17,11 @@ import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
+/**
+ * List the members of a space with their roles
+ *
+ * @tag Spaces
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

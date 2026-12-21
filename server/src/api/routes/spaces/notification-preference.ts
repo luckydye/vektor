@@ -14,6 +14,11 @@ import { invoke } from "#core/client.ts";
 import { isEmailMuted } from "#core/emailNotificationPreferences.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * Read the caller's notification preference for this space
+ *
+ * @tag Spaces
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -45,6 +50,12 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to get notification preference");
 
+/**
+ * Update the caller's notification preference for this space
+ *
+ * @tag Spaces
+ * @body
+ */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

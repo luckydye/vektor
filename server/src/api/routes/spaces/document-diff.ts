@@ -31,6 +31,17 @@ async function getRevision(platform: Platform, rev: number, spaceId: string, id:
   return content;
 }
 
+/**
+ * Diff a revision against its parent
+ *
+ * Returns a patch between two revisions: `rev` against `base`, defaulting to
+ * the published revision. The resolved base comes back in
+ * `X-Diff-Base-Rev` so a caller that took the default can name both sides of
+ * the comparison — the viewer puts them in its URL.
+ *
+ * @tag Documents
+ * @query rev! Revision number to diff.
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

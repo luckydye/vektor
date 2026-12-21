@@ -14,6 +14,9 @@ import { invoke } from "#core/client.ts";
 import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/** Read this space's current UTC-week estimated token usage and limits.
+ * @tag AI
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -30,6 +33,9 @@ export const GET: ApiRouteHandler = (context) =>
     );
   }, "Failed to read AI usage");
 
+/** Set a space budget up to the operator's maximum.
+ * @tag AI
+ */
 export const PUT: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

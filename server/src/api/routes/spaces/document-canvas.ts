@@ -44,6 +44,15 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
   };
 }
 
+/**
+ * Read a canvas as elements
+ *
+ * The live canvas as flat elements addressed by id, positioned relative to the
+ * frame each sits in: the representation the agent tools edit.
+ *
+ * @tag Documents
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { snapshot } = await canvasRequest(context, Permission.VIEWER);
@@ -79,6 +88,17 @@ function parseLoadQuery(body: Record<string, unknown>): CanvasLoadQuery {
   return query;
 }
 
+/**
+ * Load canvas objects
+ *
+ * Streams `application/vnd.vektor.canvas` records: the objects in `view`, the
+ * named `ids`, every record after `since` in `epoch` (409 when that cannot be
+ * answered), or everything for an empty query.
+ *
+ * @tag Documents
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { store, id } = await canvasRequest(context, Permission.VIEWER);

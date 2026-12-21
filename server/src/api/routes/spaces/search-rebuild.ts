@@ -11,6 +11,11 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import type { Platform } from "#platform/platform.ts";
 import { rebuildSearchIndex } from "#search/indexing.ts";
 
+/**
+ * Rebuild the space's search index
+ *
+ * @tag Search
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

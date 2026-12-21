@@ -36,6 +36,12 @@ import { one } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * List the space's roles and feature overrides
+ *
+ * @tag Permissions
+ * @query type Which entries to list.
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -107,6 +113,12 @@ async function isSpaceOwner(
   }
 }
 
+/**
+ * Grant, deny or revoke a permission
+ *
+ * @tag Permissions
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

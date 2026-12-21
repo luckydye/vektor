@@ -55,6 +55,12 @@ function toAgentTriggerDto(trigger: AgentSchedule) {
   };
 }
 
+/**
+ * List the caller's agent triggers
+ *
+ * @tag AI
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -64,6 +70,13 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ triggers: triggers.map(toAgentTriggerDto) });
   }, "Failed to list agent triggers");
 
+/**
+ * Create an agent trigger
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

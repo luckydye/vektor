@@ -11,6 +11,11 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import { deleteSpaceRunner } from "#core/runners.ts";
 
+/**
+ * Remove a job runner
+ *
+ * @tag Jobs
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

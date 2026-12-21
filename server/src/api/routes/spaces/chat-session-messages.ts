@@ -33,6 +33,12 @@ function intParam(url: URL, name: string): number | undefined {
   return value;
 }
 
+/**
+ * Page through a chat session's messages, newest page first: `?before=<seq>&limit=<n>`
+ *
+ * @tag AI
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -57,6 +63,14 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list chat messages");
 
+/**
+ * Post a message to a chat session without streaming its round. A bot uses
+ * this to message another bot; a person's tool could too.
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

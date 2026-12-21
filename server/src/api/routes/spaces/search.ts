@@ -17,6 +17,16 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { scheduleStaleIndexRefresh } from "#search/indexing.ts";
 
+/**
+ * Search the documents of one space
+ *
+ * @tag Search
+ * @paginated
+ * @query q Search query.
+ * @query filters JSON-encoded document property filters: `{ key, value }` matches a value, `{ key, from?, before? }` a date range.
+ * @query parentId Only direct children of this document.
+ * @response #/components/schemas/SearchResponse
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

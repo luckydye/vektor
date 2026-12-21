@@ -101,6 +101,16 @@ function repositoryErrorResponse(error: unknown): Response | undefined {
   return undefined;
 }
 
+/**
+ * Commit files to a repository document
+ *
+ * Writes one commit from the files in the body and publishes it exactly as a
+ * push would, for callers with no git of their own.
+ *
+ * @tag Git
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -155,6 +165,12 @@ export const POST: ApiRouteHandler = (context) =>
     },
   );
 
+/**
+ * Repository state for a repository document
+ *
+ * @tag Git
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

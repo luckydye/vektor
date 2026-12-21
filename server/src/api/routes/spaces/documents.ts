@@ -81,6 +81,24 @@ function parseDocumentTimestamp(value: unknown, field: string): Date | undefined
   }
 }
 
+/**
+ * List the documents of a space
+ *
+ * @tag Documents
+ * @jobToken
+ * @paginated
+ * @query type Only documents of this document type.
+ * @query excludeType Leave out documents of this document type.
+ * @query categorySlugs Comma-separated category slugs to list documents from.
+ * @query grouped:boolean With `categorySlugs`, group the result by category.
+ * @query parentId List the children of this document instead of the space.
+ * @query sort With `parentId`, order the children by this property key; empty values come last.
+ * @query order With `sort`, `asc` (default) or `desc`.
+ * @query includeFiles:boolean Append the space's uploaded files as `file` entries.
+ * @query archived:boolean List the archived (soft-deleted) documents instead. Takes `editor`.
+ * @query pinned:boolean List only the pinned documents instead.
+ * @response #/components/schemas/DocumentPage
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -208,6 +226,18 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ documents, total, limit, nextCursor });
   }, "Failed to list documents");
 
+/**
+ * Create a document
+ *
+ * `If-None-Match: *` with `identityKey` naming one of the supplied properties
+ * creates only while no document in the space carries that key and value; a
+ * collision answers 412 with the document that does.
+ *
+ * @tag Documents
+ * @jobToken
+ * @body
+ * @status 201
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

@@ -50,6 +50,37 @@ function storedGroups(raw: string | null): string[] {
   }
 }
 
+/**
+ * List user profiles the caller may see
+ *
+ * How much of the user table a caller may see, which is a different answer for
+ * an ordinary member than for whoever administers the instance:
+ *   - `?id=<userId>`     → single minimal profile (id, name, image)
+ *   - `?spaceId=<id>`    → members of a space the caller belongs to, the same
+ *                          minimal profiles
+ *   - unscoped           → the register: accounts with their email, group claim
+ *                          and join date, for an instance admin — and an empty
+ *                          one for anyone else. `{ users, limit, nextCursor }`,
+ *                          newest first, cursor-paged like every other listing.
+ *
+ * The scoped forms are deliberately narrow, and stay so: they are what any
+ * signed-in account may ask, and an unscoped listing there would dump the table
+ * and every address in it. Unscoped is the register, and what makes it
+ * answerable is that an instance admin is owner on every space that exists — it
+ * shows them nothing they could not read a space at a time. Anyone else gets an
+ * empty array, not a refusal: this is a listing of what the caller may see, and
+ * for them that is nothing. Inviting people is still done by email through the
+ * permissions endpoint; nobody needs the register for that.
+ *
+ * A parameter this route does not know is a `400`, whichever form it would
+ * otherwise have selected: the scopes are how a caller says what it wants, and a
+ * misspelled one must not silently become a different question.
+ *
+ * @tag Users
+ * @paginated
+ * @query id Read a single profile by user id.
+ * @query spaceId Members of a space the caller belongs to.
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const caller = requireUser(context);

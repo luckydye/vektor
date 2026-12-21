@@ -14,6 +14,11 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import { createSpaceRunner, listSpaceRunners } from "#core/runners.ts";
 
+/**
+ * List the space's runners and the caller's nodes
+ *
+ * @tag Jobs
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -32,6 +37,15 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list runners");
 
+/**
+ * Register a job runner
+ *
+ * The answer carries the secret the server sends the runner as a bearer
+ * token; it is not shown again.
+ *
+ * @tag Jobs
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

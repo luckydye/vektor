@@ -16,6 +16,18 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import { getChatMessage, listChatMessagesAfter } from "#core/chatSessions.ts";
 
+/**
+ * Rewind a session to one of your messages, to edit it
+ *
+ * Your message `seq` and everything after it leave the transcript and the
+ * bot's context; a round still answering is stopped first. The rows are kept,
+ * hidden. Returns the message's text and attachments, to post again. Rewinding
+ * past someone else's message needs editor access to the space. Changes the
+ * bot made to documents or files stay.
+ *
+ * @tag AI
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

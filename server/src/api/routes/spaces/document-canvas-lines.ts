@@ -28,10 +28,17 @@ function normalizeSpaceUploadSrc(operation: unknown, spaceId: string): unknown {
   return operation;
 }
 
-// Stream canvas operations as newline-delimited JSON. Each line is
-// `{ "seq": number, "operation": { ... } }`; the response streams one
-// `{ "seq", "ok", ... }` result line per operation. Operations are applied and
-// broadcast in order as they arrive, and flushed once at the end of the stream.
+/**
+ * Stream operations onto a canvas
+ *
+ * Each line of the body is `{ "seq": number, "operation": { ... } }`, applied and broadcast as it arrives.
+ * The response streams one `{ "seq", "ok", ... }` line per operation.
+ *
+ * @tag Documents
+ * @jobToken
+ * @body binary
+ * @media application/x-ndjson
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { spaceId, id, document, snapshot, auth } = await canvasRequest(

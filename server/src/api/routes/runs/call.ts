@@ -9,6 +9,16 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { answerRunnerCall } from "#runners/runners.ts";
 
+/**
+ * Make a call for a run on a runner
+ *
+ * Answers `{ value }`, or `{ error }` when the call failed or the run was not
+ * granted it.
+ *
+ * @tag Jobs
+ * @note Authenticated by the run's own token, which the runner got with the run and which dies with it.
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const runId = requireParam(context.var.params, "runId");

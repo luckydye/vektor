@@ -26,6 +26,20 @@ import { readRunResumeState, type WorkflowStepCache } from "#jobs/workflowStepCa
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * List workflow runs
+ *
+ * With `documentId`: returns `{ runId, status }` for the latest run of that
+ * document, or 404. Without it: returns `{ runs: [...], nextCursor }` for runs
+ * in the space, cursor-paginated (pass the previous response's `nextCursor`
+ * back as `?cursor=` for the next page).
+ *
+ * @tag Workflows
+ * @jobToken
+ * @paginated
+ * @query documentId Return only the latest run of this document.
+ * @query sourceExtensionId Filter to runs created directly by that extension.
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -112,6 +126,17 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ runs: allRuns, limit, nextCursor });
   }, "Failed to get runs");
 
+/**
+ * Start a workflow run
+ *
+ * Returns `202 { runId }` immediately; execution proceeds in the background.
+ * `node` runs the script and its jobs on that node (`vektor agent serve`).
+ *
+ * @tag Workflows
+ * @jobToken
+ * @status 202
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

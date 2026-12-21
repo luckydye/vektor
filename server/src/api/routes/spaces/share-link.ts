@@ -12,6 +12,11 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * Revoke a share link
+ *
+ * @tag Sharing
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

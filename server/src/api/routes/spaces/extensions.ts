@@ -26,6 +26,16 @@ import { serializeExtension } from "#extensions/serialize.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * List the extensions installed in a space
+ *
+ * GET /api/v1/spaces/:spaceId/extensions
+ * List extension metadata in a space. Any space viewer may list; the list is filtered by per-extension access.
+ * Jobs may list all extensions in the space; user sessions only see extensions they can access.
+ *
+ * @tag Extensions
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -64,6 +74,17 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to list extensions");
 
+/**
+ * Upload an extension package
+ *
+ * POST /api/v1/spaces/:spaceId/extensions
+ * Upload a new extension (zip file)
+ *
+ * @tag Extensions
+ * @jobToken
+ * @body binary
+ * @status 201
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

@@ -10,6 +10,11 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { readBlob } from "#jobs/outputBlobs.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
+/**
+ * Get a job output blob
+ *
+ * @tag Jobs
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

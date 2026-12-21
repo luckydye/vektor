@@ -6,6 +6,11 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getDocumentBreadcrumbs } from "#core/documents.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * The document's ancestors, root first
+ *
+ * @tag Documents
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

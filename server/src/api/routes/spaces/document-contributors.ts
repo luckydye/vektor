@@ -15,6 +15,11 @@ import { user } from "#db/schema/auth.ts";
 import { listDocumentContributorIds } from "#core/auditLogs.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * The accounts that have revised this document
+ *
+ * @tag Documents
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const currentUser = requireUser(context);

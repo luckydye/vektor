@@ -341,6 +341,16 @@ async function handleReadonlyPatch(
   }
 }
 
+/**
+ * Read one document
+ *
+ * @tag Documents
+ * @jobToken
+ * @param documentId Document id or slug.
+ * @query draft:boolean Read the current draft instead of the published revision. Requires editor permission.
+ * @query canvasContent:boolean `false` leaves a canvas's content out: it is the whole canvas, which the canvas itself loads by region.
+ * @response #/components/schemas/DocumentResponse
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const rawSpaceId = requireParam(context.var.params, "spaceId");
@@ -508,6 +518,14 @@ export const GET: ApiRouteHandler = (context) =>
     );
   }, "Failed to get document");
 
+/**
+ * Replace a document
+ *
+ * @tag Documents
+ * @jobToken
+ * @param documentId Document id or slug.
+ * @body
+ */
 export const PUT: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -683,6 +701,14 @@ export const PUT: ApiRouteHandler = (context) =>
     });
   }, "Failed to update document");
 
+/**
+ * Update parts of a document
+ *
+ * @tag Documents
+ * @jobToken
+ * @param documentId Document id or slug.
+ * @body
+ */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -841,6 +867,13 @@ export const PATCH: ApiRouteHandler = (context) =>
     },
   );
 
+/**
+ * Archive or delete a document
+ *
+ * @tag Documents
+ * @jobToken
+ * @param documentId Document id or slug.
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -893,6 +926,14 @@ export const DELETE: ApiRouteHandler = (context) =>
     return successResponse();
   }, "Failed to delete document");
 
+/**
+ * Publish the document's current draft
+ *
+ * @tag Documents
+ * @jobToken
+ * @param documentId Document id or slug.
+ * @body?
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

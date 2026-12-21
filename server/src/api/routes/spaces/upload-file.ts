@@ -57,6 +57,14 @@ async function serveTransformed(
   });
 }
 
+/**
+ * Download an uploaded file
+ *
+ * @tag Files
+ * @jobToken
+ * @param path Storage path of the file.
+ * @media any
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -213,6 +221,13 @@ export const GET: ApiRouteHandler = (context) =>
     },
   ).then(withMediaCors);
 
+/**
+ * Delete an uploaded file
+ *
+ * @tag Files
+ * @jobToken
+ * @param path Storage path of the file.
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

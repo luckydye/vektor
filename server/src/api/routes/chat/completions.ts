@@ -24,6 +24,15 @@ import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { SsrfError } from "#utils/ssrf.ts";
 
+/**
+ * Proxy a chat completion to the instance's AI provider
+ *
+ * Takes an OpenAI-shaped completion request and forwards it with instance credentials. The space is named by the `X-Space-Id` header for access control and weekly usage accounting.
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

@@ -33,6 +33,12 @@ const MAX_MANAGED_BOTS = 12;
 const MAX_NAME_CHARS = 60;
 const MAX_TEXT_CHARS = 20_000;
 
+/**
+ * List the space's bot channels with their thread counts, or with `?parent=` a channel's threads
+ *
+ * @tag AI
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -148,6 +154,13 @@ function optionalText(body: Record<string, unknown>, name: string): string | und
   return text;
 }
 
+/**
+ * Spawn a bot managed by the calling bot, or by the calling server app
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

@@ -18,6 +18,12 @@ import {
 import { getDocument } from "#core/documents.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * List the space's audit log
+ *
+ * @tag Spaces
+ * @paginated
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

@@ -17,6 +17,14 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * Read one space access token
+ *
+ * GET /api/v1/spaces/:spaceId/access-tokens/:tokenId
+ * Get token details and its resources in this space
+ *
+ * @tag Access tokens
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -47,6 +55,15 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ token: { ...token, resources } });
   }, "Failed to get access token");
 
+/**
+ * Update a space access token
+ *
+ * PATCH /api/v1/spaces/:spaceId/access-tokens/:tokenId
+ * Revoke an access token (soft delete)
+ *
+ * @tag Access tokens
+ * @body
+ */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -73,6 +90,14 @@ export const PATCH: ApiRouteHandler = (context) =>
     return successResponse({ message: "Token revoked successfully" });
   }, "Failed to revoke access token");
 
+/**
+ * Revoke a space access token
+ *
+ * DELETE /api/v1/spaces/:spaceId/access-tokens/:tokenId
+ * Permanently delete an access token
+ *
+ * @tag Access tokens
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

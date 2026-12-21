@@ -65,6 +65,21 @@ async function headlessAuth(ctx: ApiContext): Promise<Response> {
   throw notFoundResponse("Auth endpoint");
 }
 
+/**
+ * Auth endpoint.
+ *
+ * @method GET
+ * @tag Auth
+ * @public
+ * @param all Auth sub-path.
+ * @note The better-auth handler, or with `VEKTOR_AUTH_ISSUER` the headless sign-in through that issuer. Its own endpoints (sign-in, callbacks, session, sign-out) live under this prefix.
+ */
+/**
+ * Auth endpoint.
+ *
+ * @method POST
+ * @tag Auth
+ */
 export const ALL: ApiRouteHandler = async (ctx) => {
   if (isHeadlessAuth()) return withApiErrorHandling(() => headlessAuth(ctx));
 

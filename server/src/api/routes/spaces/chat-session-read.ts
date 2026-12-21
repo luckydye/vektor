@@ -9,6 +9,12 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { markChatRead } from "#core/chatSessions.ts";
 
+/**
+ * Mark a chat session read, up to `seq` or to its latest message
+ *
+ * @tag AI
+ * @body?
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

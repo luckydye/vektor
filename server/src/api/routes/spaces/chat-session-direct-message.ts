@@ -21,6 +21,13 @@ import {
 
 const MAX_TEXT_CHARS = 20_000;
 
+/**
+ * Send the bot's owner a Discord direct message
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

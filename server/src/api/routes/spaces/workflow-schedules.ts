@@ -19,6 +19,11 @@ import {
 } from "#core/workflowSchedules.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * List workflow schedules
+ *
+ * @tag Workflows
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -38,6 +43,12 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ schedules: schedules.map(toWorkflowScheduleDto) });
   }, "Failed to list workflow schedules");
 
+/**
+ * Create a workflow schedule
+ *
+ * @tag Workflows
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

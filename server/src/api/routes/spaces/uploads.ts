@@ -22,6 +22,12 @@ import {
 import { appLogger } from "#observability/logger.ts";
 import { updateDocumentEmbedding } from "#search/indexing.ts";
 
+/**
+ * List the files uploaded to a space
+ *
+ * @tag Files
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
@@ -89,6 +95,14 @@ export const GET: ApiRouteHandler = (context) =>
     },
   );
 
+/**
+ * Upload a file
+ *
+ * @tag Files
+ * @jobToken
+ * @body binary
+ * @status 201
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

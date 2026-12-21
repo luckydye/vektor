@@ -26,6 +26,12 @@ import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
 
+/**
+ * Read one chat session
+ *
+ * @tag AI
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -59,6 +65,13 @@ function assertMayManage(callerId: string, session: StoredChatSession): void {
   }
 }
 
+/**
+ * Edit a bot: its name, avatar, role prompt and access
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
@@ -118,6 +131,12 @@ export const PATCH: ApiRouteHandler = (context) =>
     return jsonResponse({ success: true });
   }, "Failed to update chat session");
 
+/**
+ * Delete a chat session; a bot's channel goes with its threads
+ *
+ * @tag AI
+ * @jobToken
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

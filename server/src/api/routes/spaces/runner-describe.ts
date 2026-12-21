@@ -16,6 +16,13 @@ import {
 } from "#core/runners.ts";
 import { describeRunner } from "#runners/runners.ts";
 
+/**
+ * Describe a runner
+ *
+ * A runner that refuses `describe` offers no agents.
+ *
+ * @tag Jobs
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

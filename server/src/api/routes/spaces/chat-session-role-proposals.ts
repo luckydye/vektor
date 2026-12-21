@@ -21,6 +21,18 @@ import { realtimeTopics } from "#realtime/protocol.ts";
 const sameRole = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? "").trim() === (b ?? "").trim();
 
+/**
+ * Apply a role change the bot proposed in this channel or thread
+ *
+ * The proposal is the bot's `propose_role_update` call, named by `callId`. It is
+ * applied only while the role still reads as it did when proposed, and the
+ * application is logged in the session as a quiet message by the editor: that is
+ * what marks the proposal applied, and how the bot learns of it.
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

@@ -15,6 +15,17 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
 };
 
+/**
+ * This OpenAPI document.
+ *
+ * Generated from the route registry and the doc comment above each handler.
+ * Public, like `/.well-known/vektor`: a client reads it to learn what this
+ * server speaks before it has credentials to speak with, and it describes
+ * routes rather than data.
+ *
+ * @tag Discovery
+ * @public
+ */
 export const GET: ApiRouteHandler = async () => {
   const body = await openApiJson();
   return new Response(body, {
@@ -27,6 +38,11 @@ export const GET: ApiRouteHandler = async () => {
   });
 };
 
+/**
+ * CORS preflight for the OpenAPI document.
+ *
+ * @tag Discovery
+ */
 export const OPTIONS: ApiRouteHandler = () =>
   new Response(null, {
     status: 204,

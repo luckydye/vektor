@@ -15,6 +15,13 @@ import { isChatSessionArchived } from "#core/chatSessions.ts";
 const MAX_TEXT_CHARS = 20_000;
 const MAX_DATA_CHARS = 20_000;
 
+/**
+ * Post an event from an outside service to a chat session: the bot answers it in its next round
+ *
+ * @tag AI
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;

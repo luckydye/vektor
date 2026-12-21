@@ -11,6 +11,16 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getExtensionPackage } from "#core/extensions.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * Download the installed extension package
+ *
+ * GET /api/v1/spaces/:spaceId/extensions/:extensionId/package
+ * Download the raw extension ZIP. Useful for debugging broken packages.
+ * Owners only (same restriction as delete).
+ *
+ * @tag Extensions
+ * @media application/zip
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

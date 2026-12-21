@@ -30,6 +30,16 @@ async function loadImageBytes(
   }
 }
 
+/**
+ * Render a canvas region as PNG
+ *
+ * Draws a frame (`frame=<id>`), a world region (`x, y, w, h`), or everything,
+ * at `scale` (fitted to 1600×1200 when omitted). `ids=true` tags each element
+ * with its id.
+ *
+ * @tag Documents
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const req = await canvasRequest(context, Permission.VIEWER);

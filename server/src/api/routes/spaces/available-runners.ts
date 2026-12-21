@@ -25,6 +25,12 @@ async function scopeUser(
   return channel?.createdBy ?? null;
 }
 
+/**
+ * List where the caller can run jobs or agents
+ *
+ * @tag Jobs
+ * @jobToken
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

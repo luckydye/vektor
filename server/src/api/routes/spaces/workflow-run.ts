@@ -21,6 +21,19 @@ import {
 import { workflowArtifactUrl } from "#jobs/workflowArtifacts.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * Read one workflow run
+ *
+ * GET /api/v1/spaces/:spaceId/workflows/runs/:runId
+ * Returns the current state of a script workflow run. The result itself is a
+ * JSON artifact; a hidden child document holds only its storage key and run
+ * metadata in private properties. Log lines are the `workflow-run:{runId}`
+ * series.
+ *
+ * @tag Workflows
+ * @jobToken
+ * @query wait Seconds (at most 50) to hold the response until the run has settled.
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
@@ -105,8 +118,21 @@ function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandl
   );
 }
 
+/**
+ * Act on a running workflow, e.g. answer a pending step
+ *
+ * @tag Workflows
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   cancelWorkflowRun(context.var.platform, context);
 
+/**
+ * Cancel or delete a workflow run
+ *
+ * @tag Workflows
+ * @jobToken
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   cancelWorkflowRun(context.var.platform, context);

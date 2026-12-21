@@ -8,6 +8,14 @@ import { EXTENSION_ASSET_CSP } from "#utils/csp.ts";
 
 const DOCUMENT_TYPES = new Set(["text/html", "image/svg+xml"]);
 
+/**
+ * A file of a previewed repository commit
+ *
+ * @tag Git
+ * @param token Signed preview token naming the repository and commit.
+ * @param path File path inside the commit; a directory serves its `index.html`.
+ * @media any
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

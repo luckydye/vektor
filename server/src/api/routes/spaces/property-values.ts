@@ -12,6 +12,11 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { listPropertyValues } from "#core/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * List the distinct values documents hold for one property key
+ *
+ * @tag Documents
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

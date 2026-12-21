@@ -17,6 +17,15 @@ import { runJob } from "#jobs/scheduler.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * Run a job
+ *
+ * `node` runs it on that node (`vektor agent serve`).
+ *
+ * @tag Jobs
+ * @jobToken
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {

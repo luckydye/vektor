@@ -10,6 +10,12 @@ import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
 import { deleteAgentTrigger } from "#core/agentSchedules.ts";
 import { requireTriggerOwner } from "./agent-triggers.ts";
 
+/**
+ * Delete an agent trigger
+ *
+ * @tag AI
+ * @jobToken
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");

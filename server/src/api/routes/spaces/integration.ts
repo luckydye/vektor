@@ -23,6 +23,12 @@ import {
 } from "#integrations/oauthProviders.ts";
 import type { Platform } from "#platform/platform.ts";
 
+/**
+ * Read one integration's connection state
+ *
+ * @tag Integrations
+ * @param provider Integration provider id, e.g. `github`.
+ */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -52,6 +58,16 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({ connection: buildIntegrationView(definition, connection) });
   }, "Failed to get integration status");
 
+/**
+ * Pick the model the user's agent chats run on
+ *
+ * A model runs every agent chat on this integration; null returns them to the
+ * instance's provider.
+ *
+ * @tag Integrations
+ * @param provider Integration provider id, e.g. `chatgpt`.
+ * @body
+ */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
@@ -96,6 +112,12 @@ export const PATCH: ApiRouteHandler = (context) =>
     return jsonResponse({ connection: buildIntegrationView(definition, updated) });
   }, "Failed to update integration");
 
+/**
+ * Disconnect an integration
+ *
+ * @tag Integrations
+ * @param provider Integration provider id, e.g. `github`.
+ */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);

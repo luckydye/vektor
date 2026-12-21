@@ -11,6 +11,12 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { stopCanvasCommentReply } from "#agent/commentReplies.ts";
 
+/**
+ * Stop the agent's reply to a canvas comment
+ *
+ * @tag Comments
+ * @body
+ */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
