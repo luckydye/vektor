@@ -3,11 +3,10 @@ import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
 import { isNoAuthMode } from "#config";
-
-import { getExtension } from "#core/extensions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
+import { syncStorage } from "./storage.ts";
 import { CanvasConnection } from "./canvasConnection.ts";
 import { PresenceConnection, type PresenceRoomAccess } from "./presence.ts";
 import {
@@ -41,7 +40,7 @@ async function authorizePresenceRoom(
     if (!extensionId) return "denied";
     try {
       const store = { platform, spaceId };
-      if (!(await getExtension(store, extensionId))) return "denied";
+      if (!(await syncStorage.getExtension(store, extensionId))) return "denied";
       if (isNoAuthMode()) return "allowed";
       await verifyAccess(
         platform,

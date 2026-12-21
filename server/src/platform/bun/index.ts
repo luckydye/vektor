@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#core/blobStore.ts";
 import { invoke, setCoreChangeHandler } from "#core/client.ts";
@@ -9,7 +10,7 @@ import { invalidateCache } from "#git/cache.ts";
 import { trackEmbedding } from "#observability/metrics.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
 import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
-import { sendSyncEvent } from "#realtime/events.ts";
+import { sendSyncEvent, setAuthorizationChangeHandler } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { EMBEDDING_MODEL } from "#search/model.ts";
 import { warmSpeechVoices } from "#speech/piper.ts";
@@ -94,6 +95,8 @@ export function createBunPlatform(): Platform {
   };
 
   void warmSpeechVoices();
+
+  setAuthorizationChangeHandler(publishAuthorizationChange);
 
   setCoreChangeHandler(({ spaceId, changes }) => {
     for (const raw of changes) {

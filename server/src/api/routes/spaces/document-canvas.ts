@@ -12,11 +12,11 @@ import {
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 
-import { readCanvasSnapshot } from "#core/canvasSnapshot.ts";
 import {
   CanvasCatchUpError,
   type CanvasLoadQuery,
   canvasWorkingSet,
+  readLiveCanvasSnapshot,
 } from "#realtime/canvasStore.ts";
 import { getDocument } from "#core/documents.ts";
 
@@ -49,7 +49,7 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
     store,
     document,
     auth,
-    snapshot: () => readCanvasSnapshot(store, id),
+    snapshot: () => readLiveCanvasSnapshot(store, id),
   };
 }
 

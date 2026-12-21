@@ -1,9 +1,5 @@
 import { randomUUID } from "node:crypto";
 import * as Y from "yjs";
-
-import { parseCanvasSnapshot, readCanvasSnapshot } from "#core/canvasSnapshot.ts";
-import { getDocument, getDocumentContent, updateDocument } from "#core/documents.ts";
-import { createRevision, getLatestRevisionCreatedAt } from "#core/revisions.ts";
 import type { EditOperation } from "#documents/edit.ts";
 import { htmlToDoc } from "#documents/schema/parse.ts";
 import { docToHtml, nodeToHtml } from "#documents/schema/render.ts";
@@ -23,6 +19,7 @@ import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";
 import { sanitizeDocumentHtml } from "#utils/html.ts";
 import { writeCanvasSnapshot } from "./canvasEdits.ts";
+import { readLiveCanvasSnapshot as readCanvasSnapshot } from "./canvasStore.ts";
 import {
   encodeBase64,
   type PresenceEnvelope,
@@ -33,6 +30,17 @@ import {
   wsEncodeYjsUpdate,
   type YjsPersistedPayload,
 } from "./protocol.ts";
+import { allSpaceSyncs, findSpaceSync, spaceSync } from "./spaceSync.ts";
+import { syncStorage } from "./storage.ts";
+
+const {
+  createRevision,
+  getDocument,
+  getDocumentContent,
+  getLatestRevisionCreatedAt,
+  parseCanvasSnapshot,
+  updateDocument,
+} = syncStorage;
 
 export interface YRoom {
   generation: string;
@@ -48,7 +56,51 @@ export interface YRoom {
   idleSince?: number;
 }
 
-export const yRooms = new Map<string, YRoom>();
+function parseRoomKey(key: string): { spaceId: string; documentId: string } {
+  const separator = key.indexOf(":");
+  if (separator < 0) return { spaceId: "", documentId: key };
+  return {
+    spaceId: key.slice(0, separator),
+    documentId: key.slice(separator + 1),
+  };
+}
+
+/**
+ * Compatibility view over per-space `SpaceSync.yRooms` maps keyed by
+ * `"${spaceId}:${documentId}"`.
+ */
+export const yRooms = {
+  get(key: string): YRoom | undefined {
+    const { spaceId, documentId } = parseRoomKey(key);
+    return findSpaceSync(spaceId)?.yRooms.get(documentId) as YRoom | undefined;
+  },
+  set(key: string, room: YRoom): void {
+    const { spaceId, documentId } = parseRoomKey(key);
+    spaceSync(spaceId).yRooms.set(documentId, room);
+  },
+  has(key: string): boolean {
+    const { spaceId, documentId } = parseRoomKey(key);
+    return findSpaceSync(spaceId)?.yRooms.has(documentId) ?? false;
+  },
+  delete(key: string): boolean {
+    const { spaceId, documentId } = parseRoomKey(key);
+    return findSpaceSync(spaceId)?.yRooms.delete(documentId) ?? false;
+  },
+  *keys(): IterableIterator<string> {
+    for (const state of allSpaceSyncs()) {
+      for (const documentId of state.yRooms.keys()) {
+        yield `${state.spaceId}:${documentId}`;
+      }
+    }
+  },
+  *[Symbol.iterator](): IterableIterator<[string, YRoom]> {
+    for (const state of allSpaceSyncs()) {
+      for (const [documentId, room] of state.yRooms) {
+        yield [`${state.spaceId}:${documentId}`, room as YRoom];
+      }
+    }
+  },
+};
 
 const knownCollaborationContentFormats: Readonly<
   Record<string, CollaborationContentFormat>

@@ -1,12 +1,19 @@
 import {
   type CanvasDocumentHandle,
+  type CanvasSnapshot,
   type CanvasStorage,
   type OpenCanvasOptions,
   openCanvas,
 } from "@vektorapp/canvas/server";
-import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
+import {
+  allSpaceSyncs,
+  type CanvasFlushListener,
+  findSpaceSync,
+  spaceSync,
+} from "./spaceSync.ts";
+import { syncStorage } from "./storage.ts";
 
 export {
   CanvasCatchUpError,
@@ -14,31 +21,21 @@ export {
   type CanvasLoadQuery,
 } from "@vektorapp/canvas/server";
 
-const workingSets = new Map<string, Promise<CanvasDocumentHandle>>();
-const flushListeners = new Map<
-  string,
-  Set<(payload: { seq: number; bounds: [number, number, number, number] }) => void>
->();
-
-function workingSetKey(spaceId: string, documentId: string): string {
-  return `${spaceId}:${documentId}`;
-}
-
 export function onCanvasFlushed(
   spaceId: string,
   documentId: string,
-  listener: (payload: { seq: number; bounds: [number, number, number, number] }) => void,
+  listener: CanvasFlushListener,
 ): () => void {
-  const key = workingSetKey(spaceId, documentId);
-  let set = flushListeners.get(key);
+  const listeners = spaceSync(spaceId).canvasFlushListeners;
+  let set = listeners.get(documentId);
   if (!set) {
     set = new Set();
-    flushListeners.set(key, set);
+    listeners.set(documentId, set);
   }
   set.add(listener);
   return () => {
     set?.delete(listener);
-    if (set?.size === 0) flushListeners.delete(key);
+    if (set?.size === 0) listeners.delete(documentId);
   };
 }
 
@@ -51,7 +48,7 @@ function spaceCanvasStorage(s: SpaceStore): CanvasStorage {
     list: (options) => s.platform.blobStore.list(s.spaceId, options),
     baseKey: (documentId) => canvasBaseKey(s, documentId),
     commitBaseKey: (documentId, from, to) =>
-      invoke<boolean>(s, "canvas.commitBaseKey", { documentId, from, to }),
+      syncStorage.commitCanvasBaseKey(s, documentId, from, to),
     warn: (message, details) =>
       appLogger.warn(message, { spaceId: s.spaceId, ...details }),
   };
@@ -62,31 +59,42 @@ export function canvasWorkingSet(
   documentId: string,
   options?: OpenCanvasOptions,
 ): Promise<CanvasDocumentHandle> {
-  const key = workingSetKey(s.spaceId, documentId);
-  let opening = workingSets.get(key);
+  const state = spaceSync(s.spaceId);
+  let opening = state.canvasWorkingSets.get(documentId);
   if (!opening) {
     opening = openCanvas(spaceCanvasStorage(s), documentId, {
       onFlushed: (payload) => {
         options?.onFlushed?.(payload);
-        for (const listener of flushListeners.get(key) ?? []) listener(payload);
+        for (const listener of state.canvasFlushListeners.get(documentId) ?? []) {
+          listener(payload);
+        }
       },
     });
-    workingSets.set(key, opening);
+    state.canvasWorkingSets.set(documentId, opening);
     opening.catch(() => {
-      if (workingSets.get(key) === opening) workingSets.delete(key);
+      if (state.canvasWorkingSets.get(documentId) === opening) {
+        state.canvasWorkingSets.delete(documentId);
+      }
     });
   }
   return opening;
 }
 
 export function dropCanvasWorkingSet(spaceId: string, documentId: string): void {
-  const key = workingSetKey(spaceId, documentId);
-  workingSets.delete(key);
-  flushListeners.delete(key);
+  const state = findSpaceSync(spaceId);
+  if (!state) return;
+  state.canvasWorkingSets.delete(documentId);
+  state.canvasFlushListeners.delete(documentId);
 }
 
 export function openCanvasWorkingSetKeys(): string[] {
-  return [...workingSets.keys()];
+  const keys: string[] = [];
+  for (const state of allSpaceSyncs()) {
+    for (const documentId of state.canvasWorkingSets.keys()) {
+      keys.push(`${state.spaceId}:${documentId}`);
+    }
+  }
+  return keys;
 }
 
 /**
@@ -94,16 +102,30 @@ export function openCanvasWorkingSetKeys(): string[] {
  * storage holds the whole canvas; with one, unflushed edits live only here.
  */
 export function canvasWorkingSetIsOpen(spaceId: string, documentId: string): boolean {
-  return workingSets.has(workingSetKey(spaceId, documentId));
+  return findSpaceSync(spaceId)?.canvasWorkingSets.has(documentId) ?? false;
 }
 
 export async function canvasBaseKey(s: SpaceStore, documentId: string): Promise<string> {
-  return invoke<string>(s, "canvas.baseKey", { documentId });
+  return syncStorage.canvasBaseKey(s, documentId);
 }
 
 export async function collectCanvasGarbage(
   s: SpaceStore,
   documentId: string,
 ): Promise<number> {
-  return invoke<number>(s, "canvas.garbage", { documentId });
+  return syncStorage.collectCanvasGarbage(s, documentId);
+}
+
+/**
+ * Reads the live canvas snapshot if a working set is open, otherwise reads the
+ * committed snapshot from durable storage.
+ */
+export async function readLiveCanvasSnapshot(
+  s: SpaceStore,
+  documentId: string,
+): Promise<CanvasSnapshot> {
+  if (canvasWorkingSetIsOpen(s.spaceId, documentId)) {
+    return (await canvasWorkingSet(s, documentId)).snapshot();
+  }
+  return syncStorage.readCanvasSnapshot(s, documentId);
 }

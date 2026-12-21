@@ -1,4 +1,3 @@
-import { publishAuthorizationChange } from "#acl/events.ts";
 import { appendSyncEnvelope } from "./changeLog.ts";
 import { documentLockChangedKind } from "./changes.ts";
 import {
@@ -8,6 +7,7 @@ import {
   realtimeTopics,
   toRealtimeTopicEvent,
 } from "./protocol.ts";
+import { findSpaceSync, spaceSync } from "./spaceSync.ts";
 
 export interface RealtimeEventEnvelope {
   spaceId: string;
@@ -19,15 +19,22 @@ export interface RealtimeEventEnvelope {
 }
 
 const listeners = new Set<(event: RealtimeEventEnvelope) => void>();
-const pendingEvents = new Map<string, Map<RealtimeTopic, RealtimeTopicEvent>>();
-const debounceTimers = new Map<string, NodeJS.Timeout>();
+let authorizationChangeHandler: ((event: { spaceId: string }) => void) | undefined;
 const DEBOUNCE_DELAY = 100;
 
+export function setAuthorizationChangeHandler(
+  handler: (event: { spaceId: string }) => void,
+): void {
+  authorizationChangeHandler = handler;
+}
+
 function flushSyncEvents(spaceId: string) {
-  debounceTimers.delete(spaceId);
-  const topicEvents = pendingEvents.get(spaceId);
+  const state = findSpaceSync(spaceId);
+  if (!state) return;
+  state.debounceTimer = null;
+  const topicEvents = state.pendingEvents;
   if (!topicEvents) return;
-  pendingEvents.delete(spaceId);
+  state.pendingEvents = null;
 
   const events = [...topicEvents.values()];
   const envelope: RealtimeEventEnvelope = {
@@ -56,8 +63,9 @@ export function sendSyncEvent(spaceId: string, ...events: RealtimeEventInput[]) 
     return;
   }
 
+  const state = spaceSync(spaceId);
   const pendingTopicEvents =
-    pendingEvents.get(spaceId) ?? new Map<RealtimeTopic, RealtimeTopicEvent>();
+    state.pendingEvents ?? new Map<RealtimeTopic, RealtimeTopicEvent>();
   let authorizationChanged = false;
   for (const event of events) {
     const normalizedEvent = toRealtimeTopicEvent(event);
@@ -66,12 +74,9 @@ export function sendSyncEvent(spaceId: string, ...events: RealtimeEventInput[]) 
       normalizedEvent.data?.kind === documentLockChangedKind;
     pendingTopicEvents.set(normalizedEvent.topic, normalizedEvent);
   }
-  if (authorizationChanged) publishAuthorizationChange({ spaceId });
-  pendingEvents.set(spaceId, pendingTopicEvents);
+  if (authorizationChanged) authorizationChangeHandler?.({ spaceId });
+  state.pendingEvents = pendingTopicEvents;
 
-  clearTimeout(debounceTimers.get(spaceId));
-  debounceTimers.set(
-    spaceId,
-    setTimeout(() => flushSyncEvents(spaceId), DEBOUNCE_DELAY),
-  );
+  if (state.debounceTimer) clearTimeout(state.debounceTimer);
+  state.debounceTimer = setTimeout(() => flushSyncEvents(spaceId), DEBOUNCE_DELAY);
 }

@@ -25,7 +25,7 @@ pub struct CreateAccessTokenOptions {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenResource {
-    pub resource_type: ResourceType,
+    pub resource_type: String,
     pub resource_id: String,
     pub user_id: Option<String>,
     pub permission: String,

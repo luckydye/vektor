@@ -3,7 +3,7 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
-import { getSeries } from "#series/catalog.ts";
+import { syncStorage } from "./storage.ts";
 import { catchUpSince, headSyncCursor, type SyncCatchUp } from "./changeLog.ts";
 import { type RealtimeEventEnvelope, subscribeToSyncEvents } from "./events.ts";
 import {
@@ -161,7 +161,7 @@ export class TopicSubscriptions {
 
     if (isSeriesRealtimeTopic(topic)) {
       const store = { platform: this.platform, spaceId: this.spaceId };
-      const series = await getSeries(store, topic.slice("series:".length));
+      const series = await syncStorage.getSeries(store, topic.slice("series:".length));
       return series?.documentId
         ? this.documentAccess(series.documentId)
         : await hasSpaceRole();

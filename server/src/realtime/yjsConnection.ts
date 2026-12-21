@@ -1,11 +1,10 @@
 import * as Y from "yjs";
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-
-import { documentIsReadonlyById } from "#core/documents.ts";
 import { appLogger } from "#observability/logger.ts";
 import { tracedSync } from "#observability/trace.ts";
 import type { Platform } from "#platform/platform.ts";
+import { syncStorage } from "./storage.ts";
 import {
   encodeBase64,
   type RealtimeErrorPayload,
@@ -82,7 +81,7 @@ async function documentRoomAccess(
   if (asEditor === "unknown") return "unknown";
   if (asEditor === "held") {
     try {
-      return (await documentIsReadonlyById({ platform, spaceId }, documentId))
+      return (await syncStorage.documentIsReadonly({ platform, spaceId }, documentId))
         ? "view"
         : "edit";
     } catch {

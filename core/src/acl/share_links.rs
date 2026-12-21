@@ -33,7 +33,7 @@ pub struct CreateShareLinkOptions {
 pub struct ShareLinkSummary {
     pub id: String,
     pub name: Option<String>,
-    pub resource_type: ResourceType,
+    pub resource_type: String,
     pub resource_id: String,
     pub has_password: bool,
     pub expires_at: Option<i64>,

@@ -52,18 +52,15 @@ Retire the remaining parallel TS implementations that duplicate `core/` and sit 
 
 ## 3. Clear Boundary Between Persisted Storage and Sync Engine (Real-Time Editing)
 
-Right now durable storage (`core/` + `server/src/db/space/*`) and live real-time editing (`server/src/realtime/`, `db/space/canvasStore.ts`, `documents/serialization.ts`) are tightly coupled: `realtime/` imports `db/space/*`, `documents/schema/*`, and `acl/` directly, while `db/space/canvasStore.ts` owns live in-memory working sets.
-
-- [ ] **Define the storage ↔ sync-engine contract:**
-  - **Persisted storage (`core/`):** owns durable SQLite + blob state, revisions, snapshots, and emits post-commit `SpaceChange` events.
-  - **Sync engine (`realtime` / live editing):** owns WebSocket connections, topic subscriptions, presence, catch-up `changeLog`, and live editing rooms (Yjs document rooms + Canvas rooms).
-- [ ] **Pull live working sets out of `db/space/`:**
-  - Separate `canvasStore.ts`'s live working-set registry, append/flush timers, and client fan-out from durable canvas storage so `db/space/` (and `core/`) only exposes persistence operations.
-  - Give `yjsRooms.ts` and `canvasRooms.ts` a narrow persistence interface (load state, persist update/snapshot, create revision, check write access) instead of importing `db/space/*` internals directly.
-- [ ] **Formalize change propagation:**
-  - Make `ChangeSink` (`setCoreChangeHandler` in `platform/bun/index.ts`) → `realtime/events.ts` + `changeLog.ts` a one-way boundary so storage never depends on realtime and realtime only consumes typed change events + explicit storage ports.
-- [ ] **Keep aligned with per-space isolation (`docs/vektor-core-durable-objects.md`):**
-  - Ensure the boundary maps cleanly to per-space rooms running alongside `vektor-core` in a Durable Object or standalone process.
+- [x] **Define the storage ↔ sync-engine contract:**
+  - Added [server/src/realtime/storage.ts](file:///Users/tihav/source/vektor/server/src/realtime/storage.ts) (`SyncStorage` port + `syncStorage` adapter) as the single boundary between `server/src/realtime/` and `#core/*` / `#series/*`.
+  - Routed `yjsRooms.ts`, `canvasRooms.ts`, `canvasStore.ts`, `yjsConnection.ts`, `websocket.ts`, and `subscriptions.ts` exclusively through `syncStorage`.
+- [x] **Remove `core/` → `realtime/` reverse dependencies:**
+  - Removed `#realtime/canvasStore.ts` imports from `server/src/core/canvasSnapshot.ts` and `server/src/core/documents.ts` so storage never depends on live editing.
+  - Added `readLiveCanvasSnapshot` in `server/src/realtime/canvasStore.ts` for live-overlay reads in routes, agent, and Yjs rooms.
+- [x] **Per-space isolation & change propagation:**
+  - Added [server/src/realtime/spaceSync.ts](file:///Users/tihav/source/vektor/server/src/realtime/spaceSync.ts) (`SpaceSync` per-space container + `evictSpaceSync`) owning all live `yRooms`, `canvasRooms`, `canvasWorkingSets`, `canvasFlushListeners`, catch-up `history`, and debounced `pendingEvents`/`debounceTimer`, wired into `yjsRooms.ts`, `canvasRooms.ts`, `canvasStore.ts`, `changeLog.ts`, and `events.ts`.
+  - Decoupled `realtime/events.ts` from `#acl/events.ts` via `setAuthorizationChangeHandler` (wired in `platform/bun/index.ts` alongside `setCoreChangeHandler`).
 
 ---
 

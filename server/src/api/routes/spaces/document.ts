@@ -77,6 +77,7 @@ import {
   setCanvasRoomWriteBlocked,
   settleCanvasRoom,
 } from "#realtime/canvasRooms.ts";
+import { canvasWorkingSetIsOpen, readLiveCanvasSnapshot } from "#realtime/canvasStore.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import {
@@ -431,6 +432,11 @@ export const GET: ApiRouteHandler = (context) =>
       return withCors(notModified(etag, "Accept"));
     }
 
+    const readContent = async () =>
+      meta.type === "canvas" && canvasWorkingSetIsOpen(spaceId, id)
+        ? JSON.stringify(await readLiveCanvasSnapshot(store, id))
+        : ((await getDocumentContent(store, id)) ?? "");
+
     let document: DocumentMeta & { content: string };
     if (meta.type === "canvas" && !canvasContent) {
       document = { ...meta, content: "" };
@@ -441,18 +447,18 @@ export const GET: ApiRouteHandler = (context) =>
           spaceId,
           id,
           meta.type,
-          (await getDocumentContent(store, id)) ?? "",
+          await readContent(),
         ),
       };
     } else if (!draft && meta.publishedRev !== null) {
       document = await resolvePublishedDocumentContent(store, {
         ...meta,
-        content: (await getDocumentContent(store, id)) ?? "",
+        content: await readContent(),
       });
     } else {
       document = {
         ...meta,
-        content: (await getDocumentContent(store, id)) ?? "",
+        content: await readContent(),
       };
     }
 

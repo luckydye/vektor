@@ -6,11 +6,6 @@ import {
   onCanvasFlushed,
   openCanvasWorkingSetKeys,
 } from "#realtime/canvasStore.ts";
-import {
-  createRevision,
-  getLatestRevisionCreatedAt,
-  type Revision,
-} from "#core/revisions.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { every } from "#utils/every.ts";
@@ -22,6 +17,10 @@ import {
   WsMsgType,
   wsEncodeDocumentFrame,
 } from "./protocol.ts";
+import { findSpaceSync, spaceSync } from "./spaceSync.ts";
+import { type Revision, syncStorage } from "./storage.ts";
+
+const { createRevision, getLatestRevisionCreatedAt } = syncStorage;
 
 interface CanvasRoom {
   spaceId: string;
@@ -35,15 +34,9 @@ interface CanvasRoom {
   unsubscribeFlush: (() => void) | null;
 }
 
-const canvasRooms = new Map<string, CanvasRoom>();
-
-function roomKey(spaceId: string, documentId: string): string {
-  return `${spaceId}:${documentId}`;
-}
-
 export function canvasRoom(spaceId: string, documentId: string): CanvasRoom {
-  const key = roomKey(spaceId, documentId);
-  let room = canvasRooms.get(key);
+  const rooms = spaceSync(spaceId).canvasRooms as Map<string, CanvasRoom>;
+  let room = rooms.get(documentId);
   if (!room) {
     room = {
       spaceId,
@@ -56,7 +49,7 @@ export function canvasRoom(spaceId: string, documentId: string): CanvasRoom {
       checkpointCheckedAt: 0,
       unsubscribeFlush: null,
     };
-    canvasRooms.set(key, room);
+    rooms.set(documentId, room);
   }
   return room;
 }
@@ -116,7 +109,9 @@ export function setCanvasRoomWriteBlocked(
   documentId: string,
   blocked: boolean,
 ): boolean {
-  const room = canvasRooms.get(roomKey(spaceId, documentId));
+  const room = findSpaceSync(spaceId)?.canvasRooms.get(documentId) as
+    | CanvasRoom
+    | undefined;
   if (!room) return false;
   const previous = room.writeBlocked;
   room.writeBlocked = blocked;
@@ -218,7 +213,7 @@ export async function settleCanvasRoom(
   spaceId: string,
   documentId: string,
 ): Promise<void> {
-  if (!openCanvasWorkingSetKeys().includes(roomKey(spaceId, documentId))) return;
+  if (!openCanvasWorkingSetKeys().includes(`${spaceId}:${documentId}`)) return;
   const room = canvasRoom(spaceId, documentId);
   await room.ordering;
   await flushCanvasRoom(platform, room);
@@ -284,7 +279,7 @@ async function sweepCanvasRooms(platform: Platform, now = Date.now()): Promise<v
       room.unsubscribeFlush?.();
       room.unsubscribeFlush = null;
       dropCanvasWorkingSet(spaceId, documentId);
-      canvasRooms.delete(key);
+      findSpaceSync(spaceId)?.canvasRooms.delete(documentId);
       await collectCanvasGarbage({ platform, spaceId }, documentId);
     } catch (error) {
       appLogger.warn("Failed to evict a canvas working set", {

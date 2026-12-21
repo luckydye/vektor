@@ -1,35 +1,32 @@
 import { randomUUID } from "node:crypto";
 import type { RealtimeTopic, RealtimeTopicEvent, SyncCursor } from "./protocol.ts";
+import { findSpaceSync, type SpaceSyncHistory, spaceSync } from "./spaceSync.ts";
 
 export const SYNC_HISTORY_LIMIT = 256;
 
 const SYNC_HISTORY_SPACES = 512;
 
-interface SpaceHistory {
-  epoch: string;
-  entries: Array<{ seq: number; events: RealtimeTopicEvent[] }>;
-  nextSeq: number;
-}
-
-const histories = new Map<string, SpaceHistory>();
+const historyOrder = new Set<string>();
 
 export type SyncCatchUp =
   | { kind: "resync" }
   | { kind: "events"; cursor: SyncCursor; events: RealtimeTopicEvent[] };
 
-function historyFor(spaceId: string): SpaceHistory {
-  const existing = histories.get(spaceId);
-  if (existing) histories.delete(spaceId);
-  const history = existing ?? { epoch: randomUUID(), entries: [], nextSeq: 1 };
-  histories.set(spaceId, history);
+function historyFor(spaceId: string): SpaceSyncHistory {
+  const state = spaceSync(spaceId);
+  state.history ??= { epoch: randomUUID(), entries: [], nextSeq: 1 };
+  historyOrder.delete(spaceId);
+  historyOrder.add(spaceId);
 
-  while (histories.size > SYNC_HISTORY_SPACES) {
-    const oldest = histories.keys().next();
+  while (historyOrder.size > SYNC_HISTORY_SPACES) {
+    const oldest = historyOrder.values().next();
     if (oldest.done || oldest.value === spaceId) break;
-    histories.delete(oldest.value);
+    historyOrder.delete(oldest.value);
+    const evicted = findSpaceSync(oldest.value);
+    if (evicted) evicted.history = null;
   }
 
-  return history;
+  return state.history;
 }
 
 export function appendSyncEnvelope(
@@ -55,7 +52,7 @@ export function catchUpSince(
   cursor: SyncCursor,
   isSubscribed: (topic: RealtimeTopic) => boolean,
 ): SyncCatchUp {
-  const history = histories.get(spaceId);
+  const history = findSpaceSync(spaceId)?.history;
   if (!history || cursor.epoch !== history.epoch) return { kind: "resync" };
 
   const oldest = history.entries[0];

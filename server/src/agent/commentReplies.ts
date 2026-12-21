@@ -14,7 +14,7 @@ import {
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";
 import { user as userTable } from "#db/schema/auth.ts";
-import { readCanvasSnapshot } from "#core/canvasSnapshot.ts";
+import { readLiveCanvasSnapshot } from "#realtime/canvasStore.ts";
 import { createChatSession } from "#core/chatSessions.ts";
 import {
   type Comment,
@@ -137,7 +137,7 @@ async function enrichSelection(
     return anchor;
   }
   try {
-    const snapshot = await readCanvasSnapshot(store, documentId);
+    const snapshot = await readLiveCanvasSnapshot(store, documentId);
     const described = (await describeCanvas(snapshot)).elements;
     const byId = new Map(
       described.map((element) => [String(element.id), element] as const),
