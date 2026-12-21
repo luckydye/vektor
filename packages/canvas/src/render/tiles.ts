@@ -1,4 +1,4 @@
-import type { CanvasPoint, Rect } from "#canvas-lib/runtime/geometry.ts";
+import type { CanvasPoint, Rect } from "#canvas-lib/geometry.ts";
 import { drawImage, rectQuad } from "./primitives.ts";
 import { type CanvasGpu, releaseTexture, withScissor } from "./webgl.ts";
 

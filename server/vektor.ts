@@ -317,7 +317,8 @@ async function main(): Promise<void> {
   }
 
   if (command === "mcp") {
-    await commandMcp();
+    const { nativePdfReader } = await import("./src/platform/bun/pdf.ts");
+    await commandMcp(nativePdfReader);
     return;
   }
 

@@ -1,4 +1,4 @@
-import type { SnapGuide } from "#canvas-lib/runtime/geometry.ts";
+import type { SnapGuide } from "#canvas-lib/geometry.ts";
 import { drawLine } from "./primitives.ts";
 import { type CanvasGpu, parseColor } from "./webgl.ts";
 

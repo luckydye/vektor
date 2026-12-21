@@ -1,4 +1,4 @@
-import type { ChatMessage } from "#api/provider/types.ts";
+import type { ChatMessage } from "#ai/types.ts";
 
 export class AgentTurnError extends Error {
   constructor(

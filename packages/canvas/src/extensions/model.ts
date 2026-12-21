@@ -26,7 +26,7 @@ import type {
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
-import { pointInRotatedShape } from "#canvas-lib/runtime/geometry.ts";
+import { pointInRotatedShape } from "#canvas-lib/geometry.ts";
 
 const FOV_Y = (45 * Math.PI) / 180;
 const INITIAL_PITCH = 0.35;

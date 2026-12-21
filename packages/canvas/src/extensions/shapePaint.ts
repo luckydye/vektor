@@ -9,7 +9,7 @@ import type {
   CanvasPaintHelpers,
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
-import { pointOnRotatedShape } from "#canvas-lib/runtime/geometry.ts";
+import { pointOnRotatedShape } from "#canvas-lib/geometry.ts";
 
 export function editorTheme(size: number, color: string): RichTextTheme {
   return {

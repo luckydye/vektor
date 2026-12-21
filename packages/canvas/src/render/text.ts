@@ -1,4 +1,4 @@
-import type { CanvasPoint } from "#canvas-lib/runtime/geometry.ts";
+import type { CanvasPoint } from "#canvas-lib/geometry.ts";
 import type { FontFace } from "./fonts.ts";
 import { fontFaces } from "./fonts.ts";
 import { remembered } from "./lru.ts";

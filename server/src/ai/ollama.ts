@@ -9,8 +9,8 @@ import {
 import type { ChatMessage } from "./types.ts";
 import {
   type PartialToolCall,
-  parseNDJSON,
   ProviderHttpError,
+  parseNDJSON,
   type ToolCallDelta,
 } from "./utils.ts";
 

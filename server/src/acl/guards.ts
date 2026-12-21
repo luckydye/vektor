@@ -34,21 +34,15 @@ import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 
-import type { ValidateTokenResult } from "#core/accessTokens.ts";
-import { hasCredentialGrant, validateAccessToken } from "#core/accessTokens.ts";
-import {
-  type ChatSessionSource,
-  getChatSession,
-  type StoredChatSession,
-} from "#core/chatSessions.ts";
-import { getDocument, getDocumentAuthState } from "#core/documents.ts";
+import type { ValidateTokenResult } from "#acl/accessTokens.ts";
+import { hasCredentialGrant, validateAccessToken } from "#acl/accessTokens.ts";
 import {
   findShareLink,
   shareLinkProof,
   validateShareLink,
   verifyShareLinkProof,
-} from "#core/shareLinks.ts";
-import { createJobToken, parseJobToken } from "#jobs/jobToken.ts";
+} from "#acl/shareLinks.ts";
+import { parseJobToken } from "#acl/jobToken.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export { isAccessDenied } from "#acl/errors.ts";
@@ -226,74 +220,6 @@ export async function authenticateJobTokenOrSpaceRole(
   if (!user) throw new AuthenticationRequiredError();
   await verifyAccess(platform, spaceId, target, user.id, requiredRole);
   return { type: "user", user };
-}
-
-export async function authenticateChatCaller(
-  platform: Platform,
-  credentials: CallerCredentials,
-  spaceId: string,
-): Promise<{ userId: string; jobToken: string; source: ChatSessionSource }> {
-  const auth = await authenticateJobTokenOrSpaceRole(
-    platform,
-    credentials,
-    spaceId,
-    Permission.VIEWER,
-  );
-  const userId = auth.type === "user" ? auth.user.id : auth.userId;
-  if (!userId) throw new PermissionDeniedError("Chat sessions need a user");
-  if (credentials.jobToken) {
-    return { userId, jobToken: credentials.jobToken, source: "job" };
-  }
-  return {
-    userId,
-    jobToken: createJobToken(spaceId, userId, { app: "agent" }),
-    source: "chat",
-  };
-}
-
-export function chatRoleNeeded(
-  channel: StoredChatSession,
-  need: "read" | "post" | "edit",
-): Permission {
-  if (need === "read") return Permission.VIEWER;
-  if (need === "edit") return Permission.EDITOR;
-  return channel.access === "viewer" ? Permission.VIEWER : Permission.EDITOR;
-}
-
-export async function requireChatSession(
-  platform: Platform,
-  credentials: CallerCredentials,
-  spaceId: string,
-  sessionId: string,
-  need: "read" | "post" | "edit",
-): Promise<{
-  session: StoredChatSession;
-  channel: StoredChatSession;
-  userId: string;
-  jobToken: string;
-}> {
-  const caller = await authenticateChatCaller(platform, credentials, spaceId);
-  const store = { platform, spaceId };
-  const session = await getChatSession(store, sessionId);
-  if (!session) throw new ResourceUnavailableError("Chat session");
-  if (session.visibility === "private") {
-    if (session.createdBy !== caller.userId) {
-      throw new ResourceUnavailableError("Chat session");
-    }
-    return { session, channel: session, ...caller };
-  }
-  const channel = session.parentSessionId
-    ? await getChatSession(store, session.parentSessionId)
-    : session;
-  if (!channel) throw new ResourceUnavailableError("Chat session");
-  await verifyAccess(
-    platform,
-    spaceId,
-    { type: ResourceType.SPACE, id: spaceId },
-    caller.userId,
-    chatRoleNeeded(channel, need),
-  );
-  return { session, channel, ...caller };
 }
 
 export async function authenticateDocumentAccess(
@@ -530,9 +456,13 @@ async function requiredRoleForDocument(
   documentId: string,
   requiredRole: Permission,
 ): Promise<{ exists: boolean; requiredRole: Permission }> {
-  const state = await getDocumentAuthState({ platform, spaceId }, documentId);
-  if (!state?.archived) {
-    return { exists: state != null, requiredRole };
+  const archived = await invoke<boolean | null>(
+    { platform, spaceId },
+    "documents.authState",
+    { id: documentId },
+  );
+  if (!archived) {
+    return { exists: archived !== null, requiredRole };
   }
   return {
     exists: true,
@@ -580,7 +510,11 @@ export async function verifyRevisionAccess(
 
   let publishedRev: number | null = null;
   if (requested.length > 0) {
-    const document = await getDocument({ platform, spaceId }, documentId);
+    const document = await invoke<{ publishedRev: number | null } | null>(
+      { platform, spaceId },
+      "documents.get",
+      { id: documentId },
+    );
     if (!document) {
       throw new ResourceUnavailableError("Document");
     }

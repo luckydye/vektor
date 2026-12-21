@@ -18,7 +18,7 @@ import {
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
 import { type FillPath, flattenPath, strokePath } from "#canvas-lib/render/vector.ts";
 import { parseColor, type Rgba } from "#canvas-lib/render/webgl.ts";
-import { pointOnRotatedShape } from "#canvas-lib/runtime/geometry.ts";
+import { pointOnRotatedShape } from "#canvas-lib/geometry.ts";
 import {
   blitRaster,
   createRaster,

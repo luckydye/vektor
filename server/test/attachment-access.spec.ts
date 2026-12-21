@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createJobToken } from "#jobs/jobToken.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import {
   createApiRequest,
   createSessionApiRequest,

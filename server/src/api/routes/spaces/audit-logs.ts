@@ -1,3 +1,4 @@
+import { listAccessTokens } from "#acl/accessTokens.ts";
 import { requireSpace, verifyAccess, verifyFeatureAccess } from "#acl/guards.ts";
 import { Feature, Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -8,8 +9,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { listAccessTokens } from "#core/accessTokens.ts";
 import {
   getAuditLogsForDocument,
   getRecentAuditLogs,

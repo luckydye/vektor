@@ -1,7 +1,7 @@
 import { describeCanvas } from "@vektorapp/canvas/server";
 import { inArray } from "drizzle-orm";
-import { authenticateChatCaller } from "#acl/guards.ts";
 import { ResourceType } from "#acl/permissions.ts";
+import { authenticateChatCaller } from "#agent/chatAccess.ts";
 import { cancelChatRound, postChatMessage } from "#agent/chatTurns.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,

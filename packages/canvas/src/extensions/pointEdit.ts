@@ -10,7 +10,7 @@ import type {
   CanvasPoint,
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
-import { pointOnRotatedShape } from "#canvas-lib/runtime/geometry.ts";
+import { pointOnRotatedShape } from "#canvas-lib/geometry.ts";
 import type {
   CanvasEditMode,
   CanvasEditModeSession,

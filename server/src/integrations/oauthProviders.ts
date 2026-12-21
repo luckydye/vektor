@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { resolveProviderUrl } from "#api/provider/ollama.ts";
+import { resolveProviderUrl } from "#ai/ollama.ts";
 import { config, integrationOAuthEnv } from "#config";
 import { invoke } from "#core/client.ts";
 

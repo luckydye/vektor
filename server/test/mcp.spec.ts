@@ -1,8 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { handleMcpRequest } from "#cli/mcp.ts";
 import type { VektorMcpConfig } from "#agent/tools.ts";
+import { nativePdfReader } from "#platform/bun/pdf.ts";
 
 const config: VektorMcpConfig = {
+  pdf: nativePdfReader,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",
 };

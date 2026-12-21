@@ -1,11 +1,8 @@
-import { callAnthropic } from "#api/provider/anthropic.ts";
-import { callOllama } from "#api/provider/ollama.ts";
-import {
-  callOpenAICompatible,
-  callOpenAIResponses,
-} from "#api/provider/openaiCompatible.ts";
-import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
-import { ProviderHttpError, type ToolCallDelta } from "#api/provider/utils.ts";
+import { callAnthropic } from "#ai/anthropic.ts";
+import { callOllama } from "#ai/ollama.ts";
+import { callOpenAICompatible, callOpenAIResponses } from "#ai/openaiCompatible.ts";
+import type { AIProvider, ChatMessage } from "#ai/types.ts";
+import { ProviderHttpError, type ToolCallDelta } from "#ai/utils.ts";
 import { estimateModelInput, estimateTokens } from "#core/aiUsage.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 

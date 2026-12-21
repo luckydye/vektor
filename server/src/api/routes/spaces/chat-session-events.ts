@@ -1,5 +1,5 @@
-import { requireChatSession } from "#acl/guards.ts";
 import { EVENT_SOURCE_PATTERN } from "#acl/permissions.ts";
+import { requireChatSession } from "#agent/chatAccess.ts";
 import { postChatEvent } from "#agent/chatTurns.ts";
 import {
   badRequestResponse,

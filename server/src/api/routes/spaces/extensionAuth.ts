@@ -4,11 +4,11 @@ import {
   verifyTokenFeature,
 } from "#acl/guards.ts";
 import { resolveIdentity } from "#acl/identity.ts";
+import { parseJobToken } from "#acl/jobToken.ts";
 import { Feature } from "#acl/permissions.ts";
 import { hasFeature } from "#acl/store.ts";
 import { forbiddenResponse } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
-import { parseJobToken } from "#jobs/jobToken.ts";
 
 export async function authorizeExtensionInstall(
   context: ApiContext,

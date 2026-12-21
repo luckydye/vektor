@@ -1,5 +1,6 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { isResourceType, Permission, ResourceType } from "#acl/permissions.ts";
+import { getShareLink } from "#acl/shareLinks.ts";
 import {
   notFoundResponse,
   requireParam,
@@ -9,8 +10,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-
-import { getShareLink } from "#core/shareLinks.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const DELETE: ApiRouteHandler = (context) =>

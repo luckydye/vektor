@@ -1,4 +1,4 @@
-import { requireChatSession } from "#acl/guards.ts";
+import { requireChatSession } from "#agent/chatAccess.ts";
 import {
   badRequestResponse,
   errorResponse,

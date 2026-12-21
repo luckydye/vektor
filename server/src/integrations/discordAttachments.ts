@@ -1,5 +1,5 @@
 import { uploadFile, type AgentSpace } from "#agent/tools.ts";
-import type { ChatImage } from "#api/provider/types.ts";
+import type { ChatImage } from "#ai/types.ts";
 import { getLocalOrigin } from "#config";
 import type { SafeFetch } from "#utils/ssrf.ts";
 

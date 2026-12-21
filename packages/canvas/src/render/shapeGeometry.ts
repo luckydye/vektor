@@ -2,7 +2,7 @@ import type { CanvasFrame, CanvasPoint } from "#canvas-lib/runtime/extensionApi.
 import {
   pointOnRotatedShape,
   rotatedShapeCorners,
-} from "#canvas-lib/runtime/geometry.ts";
+} from "#canvas-lib/geometry.ts";
 import { distanceToSegment, flattenPath, type VectorNode } from "./vector.ts";
 
 export interface ShapeLike {

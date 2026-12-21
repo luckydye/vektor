@@ -17,14 +17,14 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     why: "the platform fetch's connection on Bun: the plain and the pinned call, after validation",
   },
 
-  "src/api/provider/ollama.ts": { calls: 1, why: "the injected SafeFetch" },
+  "src/ai/ollama.ts": { calls: 1, why: "the injected SafeFetch" },
   "src/agent/commands/sandboxFetch.ts": { calls: 1, why: "the injected SafeFetch" },
 
   "src/integrations/oauthProviders.ts": {
     calls: 3,
     why: "OAuth token and userinfo endpoints from the provider config",
   },
-  "src/api/provider/anthropic.ts": { calls: 2, why: "the Anthropic API" },
+  "src/ai/anthropic.ts": { calls: 2, why: "the Anthropic API" },
   "src/agent/webSearch.ts": { calls: 1, why: "the fixed Exa MCP endpoint" },
   "src/integrations/discordBot.ts": {
     calls: 1,
@@ -54,7 +54,7 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
 
   "src/api/ApiClient.ts": { calls: 7, why: "browser-side client for our own API" },
 
-  "src/api/provider/openaiCompatible.ts": {
+  "src/ai/openaiCompatible.ts": {
     calls: 2,
     why: "fixed CHAT_COMPLETIONS_URLS table, no user input in the URL; the Responses URL is Zen's or an integration's, built by buildIntegrationApiUrl against the provider origin, with redirect: manual",
   },
@@ -67,7 +67,7 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
 const MUST_USE_PLATFORM_FETCH = [
   "src/api/routes/proxy-media.ts",
   "src/agent/commands/sandboxFetch.ts",
-  "src/api/provider/ollama.ts",
+  "src/ai/ollama.ts",
   "src/api/routes/url-metadata.ts",
 ];
 

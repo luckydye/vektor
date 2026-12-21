@@ -2,6 +2,8 @@ import {
   FREEHAND_STYLE,
   type FreehandPoint,
   type FreehandStrokeStyle,
+  maxStrokeWidth,
+  strokePointBounds,
 } from "#canvas-lib/render/freehand.ts";
 import type {
   CanvasStroke,
@@ -75,4 +77,58 @@ export function toCanvasStroke(
         ? Number(read("updatedAt"))
         : Date.now(),
   };
+}
+
+function distanceToSegment(
+  point: { x: number; y: number },
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lengthSq = dx * dx + dy * dy;
+  if (lengthSq === 0) return Math.hypot(point.x - a.x, point.y - a.y);
+  let t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+}
+
+export function hitTestCanvasStroke(
+  strokes: readonly CanvasStroke[],
+  world: { x: number; y: number },
+  worldToScreenScale: number,
+): string | null {
+  const scale = worldToScreenScale || 1;
+  for (let i = strokes.length - 1; i >= 0; i -= 1) {
+    const stroke = strokes[i];
+    const points = stroke.points;
+    const slop = 8 / scale;
+    const reach = maxStrokeWidth(stroke.style) / 2 + slop;
+    const bounds = strokePointBounds(stroke);
+    if (
+      !bounds ||
+      world.x < bounds.minX - reach ||
+      world.x > bounds.maxX + reach ||
+      world.y < bounds.minY - reach ||
+      world.y > bounds.maxY + reach
+    ) {
+      continue;
+    }
+    if (points.length === 1) {
+      if (
+        Math.hypot(world.x - points[0].x, world.y - points[0].y) <=
+        points[0].width / 2 + slop
+      ) {
+        return stroke.id;
+      }
+      continue;
+    }
+    for (let j = 1; j < points.length; j += 1) {
+      const threshold = Math.max(points[j - 1].width, points[j].width) / 2 + slop;
+      if (distanceToSegment(world, points[j - 1], points[j]) <= threshold) {
+        return stroke.id;
+      }
+    }
+  }
+  return null;
 }

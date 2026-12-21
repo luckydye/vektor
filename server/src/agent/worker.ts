@@ -7,8 +7,9 @@ import type {
   ChatMessage,
   InstanceAIProvider,
   IntegrationAIProvider,
-} from "#api/provider/types.ts";
+} from "#ai/types.ts";
 import { createBunFetch } from "#platform/bun/fetch.ts";
+import { nativePdfReader } from "#platform/bun/pdf.ts";
 import { CodeVm } from "./code.ts";
 import {
   type AgentEvent,
@@ -270,6 +271,7 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
   const existing = sessionStore.get(key);
   if (existing) {
     existing.mcpConfigRef.current = {
+      pdf: nativePdfReader,
       apiUrl: options.apiUrl,
       spaceId: options.spaceId,
       jobToken: options.jobToken,
@@ -287,6 +289,7 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
     : null;
   const mcpConfigRef = {
     current: {
+      pdf: nativePdfReader,
       apiUrl: options.apiUrl,
       spaceId: options.spaceId,
       jobToken: options.jobToken,
@@ -374,6 +377,7 @@ async function runTurn(turnId: number, request: AgentTurnRequest): Promise<void>
       integrationSurface: session.integrationSurface,
       host: workerHost,
       fetch: workerFetch,
+      pdf: nativePdfReader,
       bash: session.bash,
       codeVm: session.codeVm,
       signal: controller.signal,

@@ -7,7 +7,7 @@ import type { Font } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
 import { lineStyle, resolveLine } from "#canvas-lib/render/shapeGeometry.ts";
 import { polygonBounds } from "#canvas-lib/render/vector.ts";
-import { rotatedShapeBounds } from "#canvas-lib/runtime/geometry.ts";
+import { rotatedShapeBounds } from "#canvas-lib/geometry.ts";
 
 export interface Rect {
   x: number;

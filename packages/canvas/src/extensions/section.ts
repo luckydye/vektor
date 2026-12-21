@@ -19,7 +19,7 @@ import {
   localPointInShape,
   pointOnRotatedShape,
   rotateVector,
-} from "#canvas-lib/runtime/geometry.ts";
+} from "#canvas-lib/geometry.ts";
 
 const SECTION_BORDER = 6;
 

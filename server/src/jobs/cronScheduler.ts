@@ -3,7 +3,7 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { WorkflowSchedule } from "#core/workflowSchedules.ts";
 import { getLocalOrigin } from "#config";
-import { createJobToken } from "#jobs/jobToken.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
 import { assertTriggersEnabled } from "#core/propertyTriggers.ts";
 import {

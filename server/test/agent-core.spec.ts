@@ -11,9 +11,9 @@ import {
   toAnthropicMessages,
   toAnthropicRequestBody,
   toOpenAIFinishReason,
-} from "#api/provider/anthropic.ts";
-import { toOpenAIResponsesInput } from "#api/provider/openaiCompatible.ts";
-import type { ChatMessage } from "#api/provider/types.ts";
+} from "#ai/anthropic.ts";
+import { toOpenAIResponsesInput } from "#ai/openaiCompatible.ts";
+import type { ChatMessage } from "#ai/types.ts";
 import { platform } from "./helpers/platform.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
 
@@ -192,6 +192,7 @@ describe("agent model loop", () => {
 
     const result = await runAgentPrompt({
       fetch: platform.fetch,
+      pdf: platform.pdf,
       messages: [{ role: "user", content: "Add two and two" }],
       apiUrl: "http://unused.invalid",
       spaceId: "space",
@@ -222,6 +223,7 @@ describe("agent model loop", () => {
     await expect(
       runAgentPrompt({
         fetch: platform.fetch,
+        pdf: platform.pdf,
         messages: [{ role: "user", content: "Add two and two" }],
         apiUrl: "http://unused.invalid",
         spaceId: "space",
@@ -271,6 +273,7 @@ describe("agent model loop", () => {
 
     await runAgentPrompt({
       fetch: platform.fetch,
+      pdf: platform.pdf,
       messages: [{ role: "user", content: "Write the file" }],
       apiUrl: "http://unused.invalid",
       spaceId: "space",
@@ -308,6 +311,7 @@ describe("agent model loop", () => {
     ]) {
       await runAgentPrompt({
         fetch: platform.fetch,
+        pdf: platform.pdf,
         messages: [{ role: "user", content: "Edit this document" }],
         apiUrl: "http://unused.invalid",
         spaceId: "space",
@@ -418,6 +422,7 @@ describe("agent model loop", () => {
     try {
       await runAgentPrompt({
         fetch: platform.fetch,
+        pdf: platform.pdf,
         messages: [{ role: "user", content: "List documents" }],
         apiUrl: "http://vektor.test",
         spaceId: "space",
@@ -509,6 +514,7 @@ describe("agent model loop", () => {
 
     await runAgentPrompt({
       fetch: platform.fetch,
+      pdf: platform.pdf,
       messages: [{ role: "user", content: "Run the legacy tool" }],
       apiUrl: "http://unused.invalid",
       spaceId: "space",
@@ -570,6 +576,7 @@ describe("agent model loop", () => {
 
     await runAgentPrompt({
       fetch: platform.fetch,
+      pdf: platform.pdf,
       messages: [{ role: "user", content: "Read the large file" }],
       apiUrl: "http://unused.invalid",
       spaceId: "space",
@@ -692,6 +699,7 @@ describe("agent model loop", () => {
     try {
       await runAgentPrompt({
         fetch: platform.fetch,
+        pdf: platform.pdf,
         messages: [{ role: "user", content: "Review the uploaded resume" }],
         apiUrl: "http://vektor.test",
         spaceId: "space",
@@ -837,6 +845,7 @@ describe("agent model loop", () => {
     try {
       await runAgentPrompt({
         fetch: platform.fetch,
+        pdf: platform.pdf,
         messages: [{ role: "user", content: "Review the CV" }],
         apiUrl: "http://vektor.test",
         spaceId: "space",

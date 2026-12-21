@@ -5,8 +5,8 @@ import { invoke } from "#core/client.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { AclEntry } from "./rows.ts";
 import type { Platform } from "#platform/platform.ts";
+import type { AclEntry } from "./rows.ts";
 
 interface CreateShareLinkOptions {
   name: string;

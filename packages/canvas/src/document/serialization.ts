@@ -2,7 +2,7 @@ import type {
   CanvasSerializedShape,
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
-import { normalizeRotation, toNumber } from "#canvas-lib/runtime/geometry.ts";
+import { normalizeRotation, toNumber } from "#canvas-lib/geometry.ts";
 import type { CanvasExtensionManager } from "#canvas-lib/runtime/registry.ts";
 
 function readNested(value: unknown, key: string): unknown {

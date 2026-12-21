@@ -66,7 +66,7 @@ import {
   isSerializedDocumentType,
   workflowRunDocumentType,
 } from "#documents/types.ts";
-import { parseJobToken } from "#jobs/jobToken.ts";
+import { parseJobToken } from "#acl/jobToken.ts";
 import { enqueueDocumentPublishedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";

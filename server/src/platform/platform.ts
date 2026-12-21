@@ -4,6 +4,7 @@ import type { SpaceIndexRecord } from "#db/auth/spaceIndex.ts";
 import type { Database } from "#db/client/connection.ts";
 import type { PlatformState } from "#db/client/db.ts";
 import type { CollaborationContentFormat } from "#documents/serialization.ts";
+import type { PdfReader } from "#files/pdf.ts";
 import type { BlobStore } from "#files/storage.ts";
 import type { Capabilities } from "#jobs/runtime/capabilities.ts";
 import type { CapabilityTable } from "#jobs/runtime/types.ts";
@@ -111,6 +112,7 @@ export interface Platform {
   transformCache: BlobStore;
   jobCache: JobCacheStore;
   imageTransformer: ImageTransformer;
+  pdf: PdfReader;
   embedder: Embedder;
   transcriber: Transcriber;
   jobVm: JobVm;

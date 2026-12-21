@@ -247,16 +247,6 @@ export async function getDocumentContent(
   return invoke<string | null>(s, "documents.content", { id });
 }
 
-export async function getDocumentAuthState(
-  s: SpaceStore,
-  id: string,
-): Promise<{ archived: boolean } | null> {
-  const archived = await invoke<boolean | null>(s, "documents.authState", {
-    id,
-  });
-  return archived === null ? null : { archived };
-}
-
 export async function documentIsReadonlyById(
   s: SpaceStore,
   id: string,

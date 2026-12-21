@@ -2,7 +2,7 @@ import { badRequestResponse, notFoundResponse } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { isPersonalToken } from "#core/accessTokens.ts";
+import { isPersonalToken } from "#acl/accessTokens.ts";
 
 export function requireSpaceQuery(context: ApiContext): string {
   const spaceId = new URL(context.req.url).searchParams.get("space");

@@ -10,8 +10,9 @@ import {
   uploadFile,
   type VektorMcpConfig,
 } from "#agent/tools.ts";
-import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
-import type { ToolCallDelta } from "#api/provider/utils.ts";
+import type { AIProvider, ChatMessage } from "#ai/types.ts";
+import type { ToolCallDelta } from "#ai/utils.ts";
+import type { PdfReader } from "#files/pdf.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import { CodeVm } from "./code.ts";
@@ -250,6 +251,7 @@ async function prepareAgentTurn(options: {
   timeZone?: string;
   jobToken: string;
   spaces?: AgentSpace[];
+  pdf: PdfReader;
   integrationSurface: IntegrationAgentSurface;
   subagentTools?: object[];
   allowedTools?: readonly string[];
@@ -290,6 +292,7 @@ async function prepareAgentTurn(options: {
   }
 
   const mcpConfig: VektorMcpConfig = {
+    pdf: options.pdf,
     apiUrl,
     spaceId,
     jobToken,
@@ -497,6 +500,7 @@ export async function runAgentPrompt(options: {
   voiceContext?: string;
   host?: AgentHost;
   fetch: SafeFetch;
+  pdf: PdfReader;
   bash?: Bash;
   codeVm?: CodeVm;
   signal?: AbortSignal;

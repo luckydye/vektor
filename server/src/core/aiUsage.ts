@@ -1,4 +1,4 @@
-import type { ChatMessage } from "#api/provider/types.ts";
+import type { ChatMessage } from "#ai/types.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 

@@ -1,7 +1,7 @@
 import { type Attribution, appPrincipal } from "#acl/apps.ts";
 import { runAgentInWorker } from "#agent/agent.ts";
 import { type AgentSpace } from "#agent/tools.ts";
-import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
+import type { AIProvider, ChatMessage } from "#ai/types.ts";
 import { getLocalOrigin } from "#config";
 import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
 
@@ -14,7 +14,7 @@ import {
   attachmentInputs,
   type DiscordAttachment,
 } from "#integrations/discordAttachments.ts";
-import { createJobToken } from "#jobs/jobToken.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 

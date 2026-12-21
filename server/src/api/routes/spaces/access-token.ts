@@ -1,3 +1,9 @@
+import {
+  deleteAccessToken,
+  getAccessToken,
+  listTokenResources,
+  revokeAccessToken,
+} from "#acl/accessTokens.ts";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -9,13 +15,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import {
-  deleteAccessToken,
-  getAccessToken,
-  listTokenResources,
-  revokeAccessToken,
-} from "#core/accessTokens.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const GET: ApiRouteHandler = (context) =>

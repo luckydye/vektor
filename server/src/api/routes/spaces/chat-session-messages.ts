@@ -1,6 +1,6 @@
 import { appOfPrincipal } from "#acl/apps.ts";
-import { requireChatSession } from "#acl/guards.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
+import { requireChatSession } from "#agent/chatAccess.ts";
 import { postChatMessage } from "#agent/chatTurns.ts";
 import {
   badRequestResponse,

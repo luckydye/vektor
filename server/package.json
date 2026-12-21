@@ -51,6 +51,7 @@
     "#platform/*": "./src/platform/*",
     "#acl/*": "./src/acl/*",
     "#agent/*": "./src/agent/*",
+    "#ai/*": "./src/ai/*",
     "#api/*": "./src/api/*",
     "#assets/*": "./src/assets/*",
     "#canvas/*": "./src/canvas/*",

@@ -23,6 +23,7 @@ import { createBunFetch } from "./fetch.ts";
 import { createBoaJobVm, JOB_EXEC_ALLOWLIST } from "./jobVm.ts";
 import { smtpMailer } from "./mailer.ts";
 import { getNativeEmbedding, getNativeImage } from "./native.ts";
+import { nativePdfReader } from "./pdf.ts";
 import { poolDocSerializer } from "./serializationPool.ts";
 import { createLibsqlSpaceDatabase } from "./spaceDatabase.ts";
 import { createTimerSpaceHost } from "./spaceHost.ts";
@@ -62,6 +63,8 @@ export function createBunPlatform(): Platform {
         return native.metadata(input);
       },
     },
+
+    pdf: nativePdfReader,
 
     embedder: {
       model: EMBEDDING_MODEL,

@@ -1,4 +1,4 @@
-import type { ScreenSize, WorldTransform } from "#canvas-lib/runtime/geometry.ts";
+import type { ScreenSize, WorldTransform } from "#canvas-lib/geometry.ts";
 
 export type Rgba = readonly [number, number, number, number];
 

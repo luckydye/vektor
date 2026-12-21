@@ -14,7 +14,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceQuery } from "#api/tokenSpace.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 
-import { validateAccessToken } from "#core/accessTokens.ts";
+import { validateAccessToken } from "#acl/accessTokens.ts";
 import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   createSpace,

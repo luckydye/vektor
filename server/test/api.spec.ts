@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LOCAL_USER_ID } from "#config";
-import { createJobToken } from "#jobs/jobToken.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import { createZipBuffer } from "#utils/zip.ts";
 import {
   createApiRequest,

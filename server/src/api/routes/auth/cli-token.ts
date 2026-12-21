@@ -1,3 +1,4 @@
+import { createAccessToken } from "#acl/accessTokens.ts";
 import { isPermission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
@@ -7,8 +8,6 @@ import {
 } from "#api/http.ts";
 import { pendingCliCodes } from "#api/routes/auth/cli.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
-import { createAccessToken } from "#core/accessTokens.ts";
 import { getSpace, getUserSpaceRole } from "#core/spaces.ts";
 import type { Platform } from "#platform/platform.ts";
 

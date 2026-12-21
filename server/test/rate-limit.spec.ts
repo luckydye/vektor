@@ -10,7 +10,7 @@ import {
   rateLimitKey,
   ruleForRoute,
 } from "#api/rateLimit.ts";
-import { createJobToken } from "#jobs/jobToken.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 
 function fixedClock(start = 1_000_000) {
   let now = start;

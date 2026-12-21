@@ -1,5 +1,5 @@
+import { jobTokenJwks } from "#acl/jobToken.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { jobTokenJwks } from "#jobs/jobToken.ts";
 
 export const GET: ApiRouteHandler = () => {
   const body = JSON.stringify(jobTokenJwks());

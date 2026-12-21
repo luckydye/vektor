@@ -1,4 +1,5 @@
 import { authenticateJobTokenOrSpaceRole, type CallerCredentials } from "#acl/guards.ts";
+import { createJobToken, parseJobToken } from "#acl/jobToken.ts";
 import { Permission } from "#acl/permissions.ts";
 import type { VektorMcpConfig } from "#agent/tools.ts";
 import {
@@ -10,7 +11,6 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { handleMcpRequest, type JsonRpcRequest, type JsonRpcResponse } from "#cli/mcp.ts";
 import { getLocalOrigin } from "#config";
-import { createJobToken, parseJobToken } from "#jobs/jobToken.ts";
 import type { Platform } from "#platform/platform.ts";
 
 function jsonRpcResponse(body: JsonRpcResponse): Response {
@@ -71,6 +71,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const mcpConfig: VektorMcpConfig = {
+      pdf: context.var.platform.pdf,
       apiUrl: getLocalOrigin(),
       spaceId,
       jobToken,

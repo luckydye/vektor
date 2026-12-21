@@ -19,7 +19,7 @@ import { containQuad } from "#canvas-lib/render/video.ts";
 import { type CanvasGpu, parseColor } from "#canvas-lib/render/webgl.ts";
 import type { CanvasPaintHelpers } from "#canvas-lib/runtime/extensionApi.ts";
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
-import { localPointInShape } from "#canvas-lib/runtime/geometry.ts";
+import { localPointInShape } from "#canvas-lib/geometry.ts";
 import { shared } from "#canvas-lib/runtime/state.ts";
 import { shapePlacement, shapeQuad } from "./shapePaint.ts";
 import "./documentEditor.ts";

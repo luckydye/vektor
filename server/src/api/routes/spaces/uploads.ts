@@ -150,7 +150,12 @@ export const POST: ApiRouteHandler = (context) =>
       const stored =
         size > MAX_TEXT_EXTRACTION_SIZE ? null : await storage.read(spaceId, key);
       const extractedText = stored
-        ? await extractFileText(stored, originalName, contentType)
+        ? await extractFileText(
+            context.var.platform.pdf,
+            stored,
+            originalName,
+            contentType,
+          )
         : null;
 
       const dimensions = stored

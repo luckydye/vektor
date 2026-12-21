@@ -1,10 +1,10 @@
+import { verifyAccess } from "#acl/guards.ts";
+import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   authenticateChatCaller,
   chatRoleNeeded,
   requireChatSession,
-  verifyAccess,
-} from "#acl/guards.ts";
-import { Permission, ResourceType } from "#acl/permissions.ts";
+} from "#agent/chatAccess.ts";
 import type { AgentEvent } from "#agent/agent.ts";
 import type { ScreenContext } from "#agent/tools.ts";
 import {
@@ -20,7 +20,7 @@ import {
   parseJsonBody,
   withApiErrorHandling,
 } from "#api/http.ts";
-import type { ChatImageAttachment } from "#api/provider/types.ts";
+import type { ChatImageAttachment } from "#ai/types.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import {

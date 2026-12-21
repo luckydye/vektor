@@ -1,4 +1,4 @@
-import type { ChatImage, ChatImageAttachment } from "#api/provider/types.ts";
+import type { ChatImage, ChatImageAttachment } from "#ai/types.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import type { ChatMessageRow, ChatSessionRow } from "./rows.ts";

@@ -1,6 +1,6 @@
 import type { CanvasElementTransform } from "./extensionApi.ts";
-import type { Rect } from "./geometry.ts";
-import { unionBounds } from "./geometry.ts";
+import type { Rect } from "#canvas-lib/geometry.ts";
+import { unionBounds } from "#canvas-lib/geometry.ts";
 
 type CanvasElementKind = "shape" | "stroke";
 

@@ -8,19 +8,19 @@ import {
   renderModelSheetPng,
 } from "@vektorapp/canvas/server";
 import { appOfPrincipal } from "#acl/apps.ts";
+import { readJobTokenClaims } from "#acl/jobToken.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
 import {
   readDecisionCandidates,
   readDecisionModel,
   scoreCandidates,
 } from "#agent/decision.ts";
-import type { ChatImage } from "#api/provider/types.ts";
+import type { ChatImage } from "#ai/types.ts";
 import type { ChatSessionSummary, StoredChatMessage } from "#core/chatSessions.ts";
 import type { JobDefinition } from "#extensions/manifest.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
-import { inspectPdf, renderPdfPage } from "#files/pdf.ts";
+import type { PdfReader } from "#files/pdf.ts";
 import { isSafeUploadPath, uploadKeyFromUrl } from "#files/uploads.ts";
-import { readJobTokenClaims } from "#jobs/jobToken.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 
@@ -86,11 +86,15 @@ export type ScreenContext = {
   image?: { mediaType: ChatImage["mediaType"]; data: string };
 };
 
-export type VektorMcpConfig = {
+type VektorApiConfig = {
   apiUrl: string;
   spaceId: string;
   jobToken?: string;
   accessToken?: string;
+};
+
+export type VektorMcpConfig = VektorApiConfig & {
+  pdf: PdfReader;
   documentId?: string;
   connectedProviders?: string[];
   spaces?: AgentSpace[];
@@ -194,7 +198,7 @@ function buildQuery(params: Record<string, string | number | undefined>): string
 }
 
 async function apiRequest(
-  config: VektorMcpConfig,
+  config: VektorApiConfig,
   path: string,
   init: RequestInit = {},
 ): Promise<unknown> {
@@ -212,7 +216,7 @@ async function apiRequest(
   return text;
 }
 
-function apiHeaders(config: VektorMcpConfig, init: RequestInit = {}): Headers {
+function apiHeaders(config: VektorApiConfig, init: RequestInit = {}): Headers {
   const headers = new Headers(init.headers);
   if (config.jobToken) {
     headers.set("X-Job-Token", config.jobToken);
@@ -231,7 +235,7 @@ function apiHeaders(config: VektorMcpConfig, init: RequestInit = {}): Headers {
 }
 
 async function apiResponse(
-  config: VektorMcpConfig,
+  config: VektorApiConfig,
   path: string,
   init: RequestInit = {},
 ): Promise<Response> {
@@ -1587,7 +1591,7 @@ function spaceConfig(config: VektorMcpConfig, spaceId: unknown): VektorMcpConfig
 }
 
 export async function uploadFile(
-  config: VektorMcpConfig,
+  config: VektorApiConfig,
   options: {
     filename: string;
     contentBase64: string;
@@ -2204,7 +2208,7 @@ export async function callTool(
       }
 
       if (extension === "pdf") {
-        const inspection = await inspectPdf(bytes);
+        const inspection = await config.pdf.inspect(bytes);
         if (!inspection) {
           throw new Error(
             "PDF reading is unavailable — the native pdf addon is not built",
@@ -2228,7 +2232,7 @@ export async function callTool(
             )
           : undefined;
         const page = expectNumber(args, "page", { optional: true }) ?? 1;
-        const rendered = await renderPdfPage(bytes, page, 1600);
+        const rendered = await config.pdf.renderPage(bytes, page, 1600);
         if (!rendered) {
           throw new Error(
             "PDF reading is unavailable — the native pdf addon is not built",

@@ -38,13 +38,10 @@ import permissionsMd from "#docs/permissions.md" with { type: "text" };
 import { documentTitle } from "#documents/title.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
-import {
-  LAST_VISITED_SPACE_KEY,
-  resolveActiveSpaceSlug,
-} from "#utils/activeSpace.server.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
 import { isReservedSpaceSlug } from "#utils/slug.ts";
+import { LAST_VISITED_SPACE_KEY, resolveActiveSpaceSlug } from "./activeSpace.ts";
 import { renderMarkdown } from "./docs/markdown.ts";
 import { DOCS_SECTIONS, type DocsSection, isDocsSection } from "./docs/navigation.ts";
 import { preferredLang } from "./locale.ts";

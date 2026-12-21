@@ -6,12 +6,12 @@ import {
   parseJsonBody,
   withApiErrorHandling,
 } from "#api/http.ts";
-import { proxyToAnthropic } from "#api/provider/anthropic.ts";
-import { proxyToOllama } from "#api/provider/ollama.ts";
+import { proxyToAnthropic } from "#ai/anthropic.ts";
+import { proxyToOllama } from "#ai/ollama.ts";
 import {
   getOpenAICompatibleChatCompletionsUrl,
   getOpenAICompatibleHeaders,
-} from "#api/provider/openaiCompatible.ts";
+} from "#ai/openaiCompatible.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import { getAIProvider } from "#integrations/aiConfig.ts";

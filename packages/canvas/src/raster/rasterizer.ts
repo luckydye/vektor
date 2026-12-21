@@ -4,7 +4,7 @@ import type { FontFace } from "#canvas-lib/render/fonts.ts";
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
 import type { FillPath } from "#canvas-lib/render/vector.ts";
 import type { Rgba } from "#canvas-lib/render/webgl.ts";
-import type { CanvasPoint } from "#canvas-lib/runtime/geometry.ts";
+import type { CanvasPoint } from "#canvas-lib/geometry.ts";
 
 export interface Raster {
   width: number;

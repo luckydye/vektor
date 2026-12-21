@@ -1,10 +1,10 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { Attribution } from "#acl/apps.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import { config, getLocalOrigin } from "#config";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import { applyTransform } from "#files/transforms.ts";
-import { createJobToken } from "#jobs/jobToken.ts";
 import { enqueueJobNotificationEmail } from "#notifications/enqueue.ts";
 import type { Platform } from "#platform/platform.ts";
 import {

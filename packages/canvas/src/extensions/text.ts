@@ -10,7 +10,7 @@ import type {
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
-import { clampFontScale } from "#canvas-lib/runtime/geometry.ts";
+import { clampFontScale } from "#canvas-lib/geometry.ts";
 import { editorTheme, shapePlacement, shapeTextLayout } from "./shapePaint.ts";
 
 function textEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEditSession {

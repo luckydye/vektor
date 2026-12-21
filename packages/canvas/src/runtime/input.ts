@@ -1,10 +1,10 @@
-import type { CanvasPoint, FitReference, ViewportCamera } from "./geometry.ts";
+import type { CanvasPoint, FitReference, ViewportCamera } from "#canvas-lib/geometry.ts";
 import {
   buildTransform,
   computeFitScale,
   type ScreenSize,
   screenToWorld,
-} from "./geometry.ts";
+} from "#canvas-lib/geometry.ts";
 
 interface PointerSample<TEvent = PointerEvent> {
   event: TEvent;

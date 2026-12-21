@@ -1,4 +1,4 @@
-import { parseSSE } from "#api/provider/utils.ts";
+import { parseSSE } from "#ai/utils.ts";
 
 export const generateImageTool = {
   type: "function",

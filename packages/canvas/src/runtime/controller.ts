@@ -4,7 +4,11 @@ import type { CanvasCollaborationFactory } from "#canvas-lib/document/collaborat
 import { dataRefs } from "#canvas-lib/document/format/object.ts";
 import type { BBox } from "#canvas-lib/document/format/records.ts";
 import { shapeFromSource } from "#canvas-lib/document/serialization.ts";
-import { cloneFreehandPoint, toCanvasStroke } from "#canvas-lib/document/strokes.ts";
+import {
+  cloneFreehandPoint,
+  hitTestCanvasStroke,
+  toCanvasStroke,
+} from "#canvas-lib/document/strokes.ts";
 import type { DocumentPreviewSource } from "#canvas-lib/extensions/documentLink.ts";
 import { PEN_COLORS } from "#canvas-lib/extensions/drawTool.ts";
 import { type CanvasUploader, paintedImageUrl } from "#canvas-lib/extensions/media.ts";
@@ -99,7 +103,6 @@ import {
   CORNER_HANDLES,
   clampFontScale,
   type FitReference,
-  hitTestCanvasStroke,
   isPointInRect,
   localPointInShape,
   MIN_FONT_SCALE,
@@ -128,7 +131,7 @@ import {
   worldToScreen as viewportWorldToScreen,
   type WorldRect,
   worldViewportBounds,
-} from "./geometry.ts";
+} from "#canvas-lib/geometry.ts";
 import { createImageProcessing } from "./imageProcessing.ts";
 import {
   createViewportControls,
@@ -154,7 +157,6 @@ import type {
 } from "./selection.ts";
 import * as selection from "./selection.ts";
 import { createWatchers, indexById, registerCanvas } from "./state.ts";
-import "#canvas-lib/ui/PresenceCursorElement.ts";
 
 interface CanvasToolDef {
   id: CanvasToolId;

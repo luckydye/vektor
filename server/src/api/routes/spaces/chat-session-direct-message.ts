@@ -1,5 +1,5 @@
-import { requireChatSession } from "#acl/guards.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
+import { requireChatSession } from "#agent/chatAccess.ts";
 import {
   badRequestResponse,
   forbiddenResponse,

@@ -1,5 +1,5 @@
 import type { AgentSpace, ScreenContext } from "#agent/tools.ts";
-import type { AIProvider, ChatMessage } from "#api/provider/types.ts";
+import type { AIProvider, ChatMessage } from "#ai/types.ts";
 import { invoke } from "#core/client.ts";
 
 import { appLogger } from "#observability/logger.ts";

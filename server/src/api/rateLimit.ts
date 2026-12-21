@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
+import { verifyJobToken } from "#acl/jobToken.ts";
 import { config } from "#config";
-import { verifyJobToken } from "#jobs/jobToken.ts";
 
 interface RateLimitRule {
   max: number;

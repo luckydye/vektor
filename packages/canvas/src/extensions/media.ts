@@ -12,8 +12,8 @@ import type {
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
-import type { CanvasPoint } from "#canvas-lib/runtime/geometry.ts";
-import { localPointInShape, pointInRotatedShape } from "#canvas-lib/runtime/geometry.ts";
+import type { CanvasPoint } from "#canvas-lib/geometry.ts";
+import { localPointInShape, pointInRotatedShape } from "#canvas-lib/geometry.ts";
 import { shapePlacement, shapeQuad } from "./shapePaint.ts";
 
 const mediaMinSize = { width: 80, height: 60 };

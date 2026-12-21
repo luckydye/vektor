@@ -1,6 +1,9 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { callOllama, ollamaChatUrl, proxyToOllama } from "#api/provider/ollama.ts";
-import { buildIntegrationApiUrl } from "#api/routes/spaces/integration-proxy.ts";
+import { callOllama, ollamaChatUrl, proxyToOllama } from "#ai/ollama.ts";
+import {
+  buildIntegrationApiUrl,
+  InvalidIntegrationUrlError,
+} from "#integrations/apiUrl.ts";
 import type { OAuthProviderConfiguration } from "#integrations/oauthProviders.ts";
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
 import {
@@ -618,9 +621,8 @@ describe("buildIntegrationApiUrl", () => {
         thrown = error;
       }
       expect(thrown, `${provider} accepted ${JSON.stringify(path)}`).toBeInstanceOf(
-        Response,
+        InvalidIntegrationUrlError,
       );
-      expect((thrown as Response).status).toBe(400);
     }
   });
 
@@ -642,8 +644,9 @@ describe("buildIntegrationApiUrl", () => {
     } catch (error) {
       thrown = error;
     }
-    expect(thrown, `gitlab accepted ${JSON.stringify(path)}`).toBeInstanceOf(Response);
-    expect((thrown as Response).status).toBe(400);
+    expect(thrown, `gitlab accepted ${JSON.stringify(path)}`).toBeInstanceOf(
+      InvalidIntegrationUrlError,
+    );
   });
 
   it("resolves relative segments that stay inside apiBasePath", () => {

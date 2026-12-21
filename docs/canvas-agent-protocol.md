@@ -37,7 +37,7 @@ fast and inspectable.
    for intermediate bulk edits.
 
 Providers stream `token` deltas today; the model layer also forwards
-`onToolCallDelta` (`server/src/api/provider/*`) so tool arguments are available
+`onToolCallDelta` (`server/src/ai/*`) so tool arguments are available
 as they are generated. Providers that do not stream tool arguments deliver the
 full arguments at the end of the turn; they are parsed and sent through the
 same line stream. `edit_canvas` has one transport and one result path.

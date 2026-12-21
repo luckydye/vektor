@@ -1,5 +1,6 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import { createShareLink, listShareLinks } from "#acl/shareLinks.ts";
 import {
   badRequestResponse,
   createdResponse,
@@ -10,9 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
 import { getDocumentsByIds } from "#core/documents.ts";
-import { createShareLink, listShareLinks } from "#core/shareLinks.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";

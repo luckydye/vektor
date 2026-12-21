@@ -10,7 +10,7 @@ import {
   sourceOfEventAuthor,
 } from "#acl/permissions.ts";
 import type { ScreenContext } from "#agent/tools.ts";
-import type { ChatImage, ChatMessage } from "#api/provider/types.ts";
+import type { ChatImage, ChatMessage } from "#ai/types.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
@@ -36,7 +36,7 @@ import {
 import { listExtensions } from "#core/extensions.ts";
 import { listOAuthIntegrationsForUser } from "#core/oauthIntegrations.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
-import { createJobToken } from "#jobs/jobToken.ts";
+import { createJobToken } from "#acl/jobToken.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";

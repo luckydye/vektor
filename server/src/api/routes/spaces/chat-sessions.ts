@@ -1,11 +1,7 @@
-import {
-  authenticateChatCaller,
-  authenticateJobTokenOrSpaceRole,
-  type CallerCredentials,
-  requireChatSession,
-} from "#acl/guards.ts";
+import { authenticateJobTokenOrSpaceRole, type CallerCredentials } from "#acl/guards.ts";
 import { appOfPrincipal } from "#acl/apps.ts";
 import { Permission, channelOfBotPrincipal } from "#acl/permissions.ts";
+import { authenticateChatCaller, requireChatSession } from "#agent/chatAccess.ts";
 import { postChatMessage, withRunning } from "#agent/chatTurns.ts";
 import {
   badRequestResponse,

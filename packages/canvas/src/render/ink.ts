@@ -1,4 +1,4 @@
-import type { CanvasPoint } from "#canvas-lib/runtime/geometry.ts";
+import type { CanvasPoint } from "#canvas-lib/geometry.ts";
 import {
   FREEHAND_STYLE,
   type FreehandPoint,

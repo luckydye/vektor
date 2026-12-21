@@ -3,8 +3,8 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { hasPermission } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import type { AccessToken } from "./rows.ts";
 import type { Platform } from "#platform/platform.ts";
+import type { AccessToken } from "./rows.ts";
 
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
 
