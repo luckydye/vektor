@@ -225,7 +225,7 @@ mod tests {
     use serde_json::json;
 
     fn j(doc: &DocNode) -> Value {
-        doc.to_value()
+        serde_json::to_value(doc).unwrap()
     }
 
     #[test]

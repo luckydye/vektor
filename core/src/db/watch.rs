@@ -18,7 +18,7 @@ mod tests {
 
     use crate::blob::LocalBlobStore;
     use crate::db::migrate::ensure_space_schema;
-    use crate::db::{ChangeSink, Source, SpaceChange, SpaceStore};
+    use crate::db::{ChangeSink, Db, Source, SpaceChange, SpaceStore};
     use crate::params;
 
     #[derive(Default)]
@@ -60,7 +60,7 @@ mod tests {
         assert_eq!(sink.reloads(), 0);
 
         let generation = s.state().generation();
-        let foreign = Source::open_local(&path).await.unwrap().connect().await.unwrap();
+        let foreign = Db::pool(Source::open_local(&path).await.unwrap());
         foreign.execute(insert, params!["p3", "k3"]).await.unwrap();
         assert!(s.check_foreign_writes().await.unwrap());
         assert_eq!(sink.reloads(), 1);

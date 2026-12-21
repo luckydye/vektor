@@ -17,15 +17,11 @@ pub struct HtmlAttribute {
 
 #[derive(Debug, Clone)]
 pub struct HtmlText {
-    pub start: usize,
-    pub end: usize,
     pub value: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct HtmlTag {
-    pub start: usize,
-    pub end: usize,
     pub name: String,
     pub attributes: Vec<HtmlAttribute>,
     pub body: Option<Vec<HtmlNode>>,
@@ -43,19 +39,8 @@ pub const VOID_TAGS: &[&str] = &[
     "track", "wbr",
 ];
 
-pub const BLOCK_TAGS: &[&str] = &[
-    "article", "aside", "blockquote", "body", "caption", "div", "dl", "dt", "dd", "figcaption",
-    "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "html", "li",
-    "main", "nav", "ol", "p", "pre", "section", "table", "tbody", "td", "tfoot", "th", "thead",
-    "tr", "ul", "",
-];
-
 pub fn is_void_tag(name: &str) -> bool {
     VOID_TAGS.contains(&name)
-}
-
-pub fn is_block_tag(name: &str) -> bool {
-    !name.is_empty() && BLOCK_TAGS.contains(&name)
 }
 
 pub fn escape_html(value: &str) -> String {
@@ -90,7 +75,7 @@ fn push_node(root: &mut Vec<HtmlNode>, stack: &mut Vec<HtmlTag>, node: HtmlNode)
     }
 }
 
-fn parse_open_tag(input: &str, i: usize) -> (HtmlTag, bool) {
+fn parse_open_tag(input: &str, i: usize) -> (HtmlTag, usize, bool) {
     let b = input.as_bytes();
     let len = b.len();
     let mut p = i + 1;
@@ -163,7 +148,8 @@ fn parse_open_tag(input: &str, i: usize) -> (HtmlTag, bool) {
         attributes.push(HtmlAttribute { name: attr_name, value });
     }
     (
-        HtmlTag { start: i, end, name, attributes, body: Some(Vec::new()), raw: None },
+        HtmlTag { name, attributes, body: Some(Vec::new()), raw: None },
+        end,
         self_closing,
     )
 }
@@ -191,13 +177,9 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
                 None => (len, len),
             };
             let tag = HtmlTag {
-                start: i,
-                end,
                 name: "!--".to_string(),
                 attributes: Vec::new(),
                 body: Some(vec![HtmlNode::Text(HtmlText {
-                    start: content_start,
-                    end: content_end,
                     value: input[content_start..content_end].to_string(),
                 })]),
                 raw: Some(input[i..end].to_string()),
@@ -218,8 +200,6 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
                 name_end += 1;
             }
             let tag = HtmlTag {
-                start: i,
-                end,
                 name: format!("!{}", &input[i + 2..name_end]),
                 attributes: Vec::new(),
                 body: None,
@@ -246,13 +226,11 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
                 let found = stack.iter().rposition(|t| t.name.to_lowercase() == name);
                 if let Some(idx) = found {
                     while stack.len() > idx + 1 {
-                        if let Some(mut t) = stack.pop() {
-                            t.end = i;
+                        if let Some(t) = stack.pop() {
                             push_node(&mut root, &mut stack, HtmlNode::Tag(t));
                         }
                     }
-                    if let Some(mut t) = stack.pop() {
-                        t.end = end;
+                    if let Some(t) = stack.pop() {
                         push_node(&mut root, &mut stack, HtmlNode::Tag(t));
                     }
                 }
@@ -265,9 +243,8 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
         }
         if i + 1 < len && b[i + 1].is_ascii_alphabetic() {
             flush_text(&mut root, &mut stack, input, text_start, i);
-            let (mut tag, self_closing) = parse_open_tag(input, i);
+            let (mut tag, mut next, self_closing) = parse_open_tag(input, i);
             let lname = tag.name.to_lowercase();
-            let mut next = tag.end;
             if self_closing || is_parser_void(&lname) {
                 tag.body = None;
                 push_node(&mut root, &mut stack, HtmlNode::Tag(tag));
@@ -288,13 +265,10 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
                 let mut body: Vec<HtmlNode> = Vec::new();
                 if raw_end > next {
                     body.push(HtmlNode::Text(HtmlText {
-                        start: next,
-                        end: raw_end,
                         value: input[next..raw_end].to_string(),
                     }));
                 }
                 tag.body = Some(body);
-                tag.end = tag_end;
                 next = tag_end;
                 push_node(&mut root, &mut stack, HtmlNode::Tag(tag));
             } else {
@@ -307,8 +281,7 @@ pub fn parse_html(input: &str) -> Vec<HtmlNode> {
         i += 1;
     }
     flush_text(&mut root, &mut stack, input, text_start, len);
-    while let Some(mut t) = stack.pop() {
-        t.end = len;
+    while let Some(t) = stack.pop() {
         push_node(&mut root, &mut stack, HtmlNode::Tag(t));
     }
     root
@@ -322,7 +295,7 @@ fn flush_text(
     to: usize,
 ) {
     if to > from {
-        let node = HtmlNode::Text(HtmlText { start: from, end: to, value: input[from..to].to_string() });
+        let node = HtmlNode::Text(HtmlText { value: input[from..to].to_string() });
         push_node(root, stack, node);
     }
 }
@@ -406,74 +379,6 @@ pub fn reconstruct_node(node: &HtmlNode) -> String {
             format!("<{}{}>{}</{}>", tag.name, attrs, body, tag.name)
         }
     }
-}
-
-fn plain_text_nodes(nodes: &[HtmlNode], out: &mut String) {
-    for node in nodes {
-        match node {
-            HtmlNode::Text(t) => out.push_str(&decode_html_entities(&t.value)),
-            HtmlNode::Tag(tag) => {
-                let name = tag.name.to_lowercase();
-                if name.starts_with('!')
-                    || matches!(name.as_str(), "script" | "style" | "svg" | "math" | "head" | "template")
-                {
-                    continue;
-                }
-                if name == "br" {
-                    out.push('\n');
-                    continue;
-                }
-                let block = is_block_tag(&name);
-                if block {
-                    out.push('\n');
-                }
-                if name == "li" {
-                    out.push_str("\u{2022} ");
-                }
-                if let Some(body) = &tag.body {
-                    plain_text_nodes(body, out);
-                }
-                if block {
-                    out.push('\n');
-                }
-            }
-        }
-    }
-}
-
-pub fn html_to_plain_text(html: &str) -> String {
-    let mut raw = String::new();
-    plain_text_nodes(&parse_html(html), &mut raw);
-    let mut step1 = String::with_capacity(raw.len());
-    let mut in_run = false;
-    for c in raw.chars() {
-        if c != '\n' && wire::is_whitespace(c) {
-            if !in_run {
-                step1.push(' ');
-                in_run = true;
-            }
-        } else {
-            in_run = false;
-            step1.push(c);
-        }
-    }
-    let chars: Vec<char> = step1.chars().collect();
-    let mut step2 = String::with_capacity(chars.len());
-    let mut i = 0;
-    while i < chars.len() {
-        let starts = chars[i] == '\n' || (chars[i] == ' ' && i + 1 < chars.len() && chars[i + 1] == '\n');
-        if starts {
-            i += if chars[i] == ' ' { 2 } else { 1 };
-            while i < chars.len() && (chars[i] == '\n' || wire::is_whitespace(chars[i])) {
-                i += 1;
-            }
-            step2.push('\n');
-        } else {
-            step2.push(chars[i]);
-            i += 1;
-        }
-    }
-    wire::trim(&step2).to_string()
 }
 
 pub fn parse_style(value: &str) -> Vec<(String, String)> {
@@ -626,10 +531,5 @@ mod tests {
     fn style_parsing() {
         let s = parse_style("Color: red; font-weight : bold;");
         assert_eq!(s, vec![("color".to_string(), "red".to_string()), ("font-weight".to_string(), "bold".to_string())]);
-    }
-
-    #[test]
-    fn plain_text() {
-        assert_eq!(html_to_plain_text("<p>a</p><ul><li>b</li></ul>"), "a\n\u{2022} b");
     }
 }

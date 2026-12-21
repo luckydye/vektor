@@ -65,23 +65,6 @@ impl LocalSpaces {
     pub fn location(&self, space_id: &str) -> Option<SpaceLocation> {
         is_plain_id(space_id).then(|| SpaceLocation::File(self.dir.join(format!("{space_id}.db"))))
     }
-
-    pub fn list_space_ids(&self) -> Result<Vec<String>> {
-        let entries = match std::fs::read_dir(&self.dir) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(e.into()),
-        };
-        let mut ids = Vec::new();
-        for entry in entries {
-            let name = entry?.file_name().to_string_lossy().into_owned();
-            if let Some(id) = name.strip_suffix(".db").filter(|id| is_plain_id(id)) {
-                ids.push(id.to_owned());
-            }
-        }
-        ids.sort();
-        Ok(ids)
-    }
 }
 
 #[async_trait]

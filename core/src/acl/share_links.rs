@@ -1,8 +1,6 @@
-use argon2::password_hash::{PasswordHash, PasswordVerifier};
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use base64::Engine;
-use crate::digest::{constant_time_eq, hmac_sha256};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::Serialize;
@@ -87,21 +85,6 @@ pub async fn hash_password(password: &str) -> Result<String> {
     .map_err(|e| Error::other(format!("argon2 task: {e}")))?
 }
 
-pub async fn verify_password(password: &str, verifier: &str) -> bool {
-    let password = password.to_owned();
-    let verifier = verifier.to_owned();
-    tokio::task::spawn_blocking(move || verify_password_blocking(&password, &verifier))
-        .await
-        .unwrap_or(false)
-}
-
-pub fn verify_password_blocking(password: &str, verifier: &str) -> bool {
-    match PasswordHash::new(verifier) {
-        Ok(parsed) => Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok(),
-        Err(_) => false,
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedShareLink {
@@ -153,33 +136,6 @@ pub async fn validate_share_link(s: &SpaceStore, link_id: &str) -> Result<Option
         return Ok(None);
     }
     Ok(Some(row))
-}
-
-pub fn share_link_proof(link: &AclRow, auth_secret: Option<&str>) -> Option<String> {
-    let secret = link.secret.as_deref().filter(|s| !s.is_empty())?;
-    let user_id = link.user_id.as_deref().filter(|u| !u.is_empty())?;
-    let key = auth_secret.map(str::trim).filter(|k| !k.is_empty())?;
-
-    Some(hex::encode(hmac_sha256(key.as_bytes(), format!("share-link:{user_id}:{secret}"))))
-}
-
-pub fn verify_share_link_proof(
-    link: &AclRow,
-    proof: Option<&str>,
-    auth_secret: Option<&str>,
-) -> bool {
-    if link.secret.as_deref().map(|s| s.is_empty()).unwrap_or(true) {
-        return true;
-    }
-    let expected = match share_link_proof(link, auth_secret) {
-        Some(e) => e,
-        None => return false,
-    };
-    let proof = match proof {
-        Some(p) if !p.is_empty() && p.len() == expected.len() => p,
-        _ => return false,
-    };
-    constant_time_eq(proof.as_bytes(), expected.as_bytes())
 }
 
 pub async fn mark_share_link_used(s: &SpaceStore, link_id: &str) -> Result<()> {
@@ -243,60 +199,9 @@ pub(crate) async fn revoke_share_link(s: &SpaceStore, link_id: &str) -> Result<b
 mod tests {
     use super::*;
 
-    fn link(secret: Option<&str>) -> AclRow {
-        AclRow {
-            resource_type: "document".into(),
-            resource_id: "doc_1".into(),
-            user_id: Some("share_1".into()),
-            group_id: None,
-            permission: "viewer".into(),
-            created_at: 1,
-            updated_at: 1,
-            name: None,
-            secret: secret.map(str::to_owned),
-            kind: Some("link".into()),
-            expires_at: None,
-            last_used_at: None,
-            created_by: Some("u".into()),
-            revoked_at: None,
-        }
-    }
-
     #[test]
-    fn unprotected_link_needs_no_proof() {
-        assert!(verify_share_link_proof(&link(None), None, None));
-        assert!(share_link_proof(&link(None), Some("k")).is_none());
-    }
-
-    #[test]
-    fn proof_round_trip_and_binding() {
-        let l = link(Some("$argon2id$verifier"));
-        let proof = share_link_proof(&l, Some(" key ")).unwrap();
-        assert_eq!(proof.len(), 64);
-        assert!(verify_share_link_proof(&l, Some(&proof), Some("key")));
-        assert!(!verify_share_link_proof(&l, Some(&proof), Some("other")));
-        assert!(!verify_share_link_proof(&l, Some("x"), Some("key")));
-        assert!(!verify_share_link_proof(&l, None, Some("key")));
-        assert!(!verify_share_link_proof(&l, Some(&proof), None));
-        let changed = link(Some("$argon2id$other"));
-        assert!(!verify_share_link_proof(&changed, Some(&proof), Some("key")));
-    }
-
-    #[test]
-    fn password_round_trip_and_bun_format() {
+    fn password_hash_has_the_bun_format() {
         let hash = phc_string(bun_params().unwrap(), b"hunter2", &[7u8; 16]).unwrap();
         assert!(hash.starts_with("$argon2id$v=19$m=65536,t=2,p=1$"));
-        assert!(verify_password_blocking("hunter2", &hash));
-        assert!(!verify_password_blocking("hunter3", &hash));
-        assert!(!verify_password_blocking("hunter2", "not a phc string"));
-    }
-
-    #[test]
-    fn verifies_a_foreign_phc_string() {
-        let params = Params::new(8, 1, 1, None).unwrap();
-        let hash = phc_string(params, b"pw", &[9u8; 16]).unwrap();
-        assert!(hash.starts_with("$argon2id$v=19$m=8,t=1,p=1$"));
-        assert!(verify_password_blocking("pw", &hash));
-        assert!(!verify_password_blocking("nope", &hash));
     }
 }

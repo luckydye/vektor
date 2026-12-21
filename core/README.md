@@ -3,8 +3,7 @@
 Headless Rust data layer of vektor: everything between a space's database /
 object storage and the API routes. It reads and writes the same space SQLite
 files and blob layout as the TypeScript server (`server/`), and is meant to
-replace that layer later (as a napi addon). For now it is a standalone crate
-plus a CLI harness.
+replace that layer later (as a napi addon).
 
 **Status:** compiles warning-free (rustc 1.92, `yrs` 0.26, `libsql` 0.9); `cargo test`
 runs the unit tests and an in-memory end-to-end test (`tests/platform_wiring.rs`).
@@ -63,14 +62,14 @@ let created = platform.create_space(Actor::user("user_…"), &location, new_spac
 ```
 
 `SpaceHandle` groups the common operations by domain (`documents`,
-`revisions`, `comments`, `categories`, `canvas`, `files`, `search`, `runs`,
+`revisions`, `comments`, `categories`, `files`, `search`, `runs`,
 `schedules`, `runners`, `series`, `access`, `chat`, `secrets`, `extensions`,
 `audit`, `ai`, `preferences`), plus the space's own `read`, `update`,
 `run_work` and `tx`. Each facade method calls the module function of the same
 operation, and that function is crate-private: one public path per operation.
 What the facades do not cover stays a public module function taking
 `handle.store()`. Operations over a whole space that need no open store sit on
-`Platform` (`create_space`, `get_space`, `purge_space`, `invalidate`).
+`Platform` (`create_space`, `get_space`, `wipe_space_at`).
 
 **Services are bound once.** The consumer's services (secrets key, embedder,
 run-log settings, manifest reader) are a `platform::deps::SpaceDeps` handed to
@@ -97,15 +96,13 @@ the same one for as long as any store of the space is alive.
 `Platform::close_space` also clears the live state.
 
 **Foreign writes are detected.** The core is meant to be a space's only
-writer, but a CLI or migration run, a restored backup or a manual edit can
+writer, but a migration run, a restored backup or a manual edit can
 still commit to a local file. Each space writes through one connection (reads
 use a small pool), so `PRAGMA data_version` on that connection moves only for
 such foreign commits; the space's caches are then dropped and
 `SpaceChange::Reloaded` goes to the sink. Writes, transactions and the cached
-reads (document tree, property keys) check first; the consumer runs
-`Platform::check_foreign_writes()` on an idle timer. Remote databases are not
-watched;
-`Platform::invalidate(space_id)` does the same by hand, `Reloaded` included.
+reads (document tree, property keys) check first. Remote databases are not
+watched.
 On `Reloaded` the consumer tells realtime clients to refetch and runs
 `search::indexing::refresh_stale_document_indexes`.
 What spans spaces (the series object cache and its byte budget) is in the
@@ -114,9 +111,6 @@ platform's `db::SharedState`.
 `Platform::open` uses `<data>/spaces/<id>.db` files (or memory with
 `VEKTOR_IN_MEMORY_DB=1`); a consumer with its own index passes its locator to
 `Platform::open_with`.
-
-Harness: `cargo run -- spaces | docs <space> | doc <space> <id|slug> --content |
-roundtrip <file.html> | blob put|get|stat|ls|rm …`
 
 ## Layout
 

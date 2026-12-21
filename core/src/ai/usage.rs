@@ -1,5 +1,4 @@
 use serde::Serialize;
-use serde_json::{json, Value};
 
 use crate::ai::config::max_weekly_ai_tokens;
 use crate::db::SpaceStore;
@@ -8,49 +7,7 @@ use crate::wire;
 use crate::time;
 
 const LIMIT_KEY: &str = "aiWeeklyTokenLimit";
-const IMAGE_TOKENS: i64 = 1024;
 const RESERVE_HEADROOM: i64 = 4096;
-
-fn ceil_div4(n: i64) -> i64 {
-    (n + 3) / 4
-}
-
-pub fn estimate_tokens(value: &Value) -> i64 {
-    let text = match value {
-        Value::Null => "\"\"".to_owned(),
-        other => wire::stringify(other),
-    };
-    ceil_div4(wire::utf16_len(&text) as i64)
-}
-
-pub fn estimate_proxy_input(body: &Value) -> i64 {
-    let json = match body {
-        Value::Null => "{}".to_owned(),
-        other => wire::stringify(other),
-    };
-    let re = crate::static_regex!(r"data:image/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/=]+");
-    let images = re.find_iter(&json).count() as i64;
-    let without = re.replace_all(&json, "[image]");
-    ceil_div4(wire::utf16_len(&without) as i64) + images * IMAGE_TOKENS
-}
-
-pub fn estimate_model_input(messages: &[Value], tools: &[Value]) -> i64 {
-    let mut image_count: i64 = 0;
-    let without_images: Vec<Value> = messages
-        .iter()
-        .map(|message| {
-            let mut message = message.clone();
-            if let Value::Object(map) = &mut message {
-                if let Some(Value::Array(images)) = map.get("images") {
-                    image_count += images.len() as i64;
-                }
-                map.remove("images");
-            }
-            message
-        })
-        .collect();
-    estimate_tokens(&json!({ "messages": without_images, "tools": tools })) + image_count * IMAGE_TOKENS
-}
 
 pub fn week_start(now_secs: i64) -> String {
     let days = now_secs.div_euclid(86_400);
@@ -137,7 +94,6 @@ impl std::fmt::Display for AiWeeklyLimitError {
     }
 }
 
-impl std::error::Error for AiWeeklyLimitError {}
 
 #[derive(Debug)]
 pub struct AiTokenReservation {
@@ -209,11 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn estimates() {
-        assert_eq!(estimate_tokens(&Value::Null), 1);
-        assert_eq!(estimate_tokens(&json!("abcdefgh")), 3);
-        let body = json!({ "u": "data:image/png;base64,AAAA" });
-        assert!(estimate_proxy_input(&body) >= 1024);
+    fn thousands_are_grouped() {
         assert_eq!(group_thousands(1234567), "1,234,567");
     }
 }

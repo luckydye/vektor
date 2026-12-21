@@ -6,7 +6,6 @@ use serde_json::{Map, Value};
 use crate::acl::actor::Actor;
 use crate::acl::{access_tokens, permissions::ResourceType, share_links, store as acl};
 use crate::ai::{chat_sessions as chat, usage};
-use crate::canvas::snapshot as canvas_snapshot;
 use crate::db::SpaceStore;
 use crate::documents::{
     categories, comments, properties::DocumentPropertyPatch, properties::SpaceProperty, property_store,
@@ -16,7 +15,7 @@ use crate::blob::{ByteStream, StoredUpload};
 use crate::files::{ingest, store as files};
 use crate::jobs::{run_store as runs, runners, workflow_schedules as schedules};
 use crate::search::{documents as search, indexing};
-use crate::series::{catalog, events, query as series_query, store as series_store};
+use crate::series::{catalog, events, query as series_query};
 use crate::space::change_seq::{DocumentWriteOutcome, DocumentWriteResult};
 use crate::space::{
     audit_logs, extensions, preferences, space_secrets as secrets, spaces, user_preferences, user_profiles,
@@ -43,10 +42,6 @@ impl SpaceHandle {
         &self.store
     }
 
-    pub fn actor(&self) -> &Actor {
-        self.store.actor()
-    }
-
     pub fn with_actor(&self, actor: Actor) -> SpaceHandle {
         SpaceHandle { store: self.store.with_actor(actor) }
     }
@@ -57,10 +52,6 @@ impl SpaceHandle {
         Fut: Future<Output = Result<T>>,
     {
         self.store.tx(|store| f(SpaceHandle { store })).await
-    }
-
-    pub fn invalidate(&self) {
-        self.store.invalidate();
     }
 
     pub async fn read(&self) -> Result<Option<spaces::Space>> {
@@ -87,9 +78,6 @@ impl SpaceHandle {
     }
     pub fn categories(&self) -> Categories<'_> {
         Categories { s: &self.store }
-    }
-    pub fn canvas(&self) -> Canvas<'_> {
-        Canvas { s: &self.store }
     }
     pub fn files(&self) -> Files<'_> {
         Files { s: &self.store }
@@ -303,18 +291,6 @@ impl Categories<'_> {
     }
 }
 
-pub struct Canvas<'a> {
-    s: &'a SpaceStore,
-}
-
-/// Read-only access to committed canvases. Live canvases are owned and written
-/// by the server process through their rooms.
-impl Canvas<'_> {
-    pub async fn snapshot(&self, document_id: &str) -> Result<Value> {
-        canvas_snapshot::read_canvas_snapshot(self.s, document_id).await
-    }
-}
-
 pub struct Files<'a> {
     s: &'a SpaceStore,
 }
@@ -375,9 +351,6 @@ impl Runs<'_> {
     }
     pub async fn cancel(&self, run_id: &str) -> Result<()> {
         runs::cancel_run(self.s, run_id).await
-    }
-    pub fn active(&self, run_id: &str) -> Option<runs::RunState> {
-        runs::get_run(self.s, run_id)
     }
 }
 
@@ -446,9 +419,6 @@ impl Series<'_> {
     pub async fn delete(&self, name: &str) -> Result<bool> {
         catalog::delete_series(self.s, name).await
     }
-    pub async fn append(&self, name: &str, points: &[Value]) -> Result<series_store::AppendResult> {
-        series_store::append_points(self.s, name, points).await
-    }
     pub async fn ingest(&self, name: &str, points: &[Value]) -> Result<events::IngestResult> {
         events::ingest_points(self.s, name, points).await
     }
@@ -472,23 +442,6 @@ impl Access<'_> {
     }
     pub async fn document(&self, document_id: &str) -> Result<Vec<acl::DocumentAccessEntry>> {
         acl::list_document_access(self.s, document_id).await
-    }
-    pub async fn grant(
-        &self,
-        resource_type: ResourceType,
-        resource_id: &str,
-        grantee: &acl::AclGrantee,
-        permission: &str,
-    ) -> Result<acl::AclEntry> {
-        acl::grant_permission(self.s, resource_type, resource_id, grantee, permission).await
-    }
-    pub async fn revoke(
-        &self,
-        resource_type: ResourceType,
-        resource_id: &str,
-        grantee: &acl::AclGrantee,
-    ) -> Result<bool> {
-        acl::revoke_permission(self.s, resource_type, resource_id, grantee).await
     }
     pub async fn share_links(
         &self,
@@ -596,12 +549,6 @@ pub struct Extensions<'a> {
 }
 
 impl Extensions<'_> {
-    pub async fn list(
-        &self,
-        include_disabled: bool,
-    ) -> Result<Vec<extensions::Extension>> {
-        extensions::list_extensions(self.s, include_disabled).await
-    }
     pub async fn get(
         &self,
         id: &str,

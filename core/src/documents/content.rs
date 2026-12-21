@@ -5,49 +5,6 @@ use super::schema::element::{
 use crate::wire::{decode_uri_component, encode_uri_component};
 use regex::Regex;
 use serde_json::Value;
-use std::collections::HashSet;
-
-const MARKDOWN_TYPES: &[&str] = &["text/markdown", "text/x-markdown", "application/markdown", "application/x-markdown"];
-
-pub fn get_document_type_for_content_type(content_type: Option<&str>) -> Option<&'static str> {
-    let mime = get_mime_type(content_type)?;
-    if mime == "text/html" || MARKDOWN_TYPES.contains(&mime.as_str()) {
-        return Some("document");
-    }
-    None
-}
-
-pub fn get_mime_type(content_type: Option<&str>) -> Option<String> {
-    let content_type = content_type?;
-    if content_type.is_empty() {
-        return None;
-    }
-    let first = content_type.split(';').next().unwrap_or("");
-    let mime = wire::trim(first).to_lowercase();
-    if mime.is_empty() { None } else { Some(mime) }
-}
-
-fn markdown_to_html(content: &str) -> String {
-    use pulldown_cmark::{html, Event, Options, Parser};
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
-    let parser = Parser::new_ext(content, options).map(|event| match event {
-        Event::SoftBreak => Event::HardBreak,
-        other => other,
-    });
-    let mut out = String::new();
-    html::push_html(&mut out, parser);
-    out
-}
-
-pub fn prepare_document_content(content: &str, content_type: Option<&str>) -> String {
-    let mime = get_mime_type(content_type).unwrap_or_default();
-    let prepared = if MARKDOWN_TYPES.contains(&mime.as_str()) {
-        markdown_to_html(content)
-    } else {
-        content.to_string()
-    };
-    sanitize_document_html(&prepared)
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Policy {
@@ -454,20 +411,9 @@ pub fn sanitize_document_html(html: &str) -> String {
     sanitize_nodes(&parse_html(html), Policy::Document, 0, 0)
 }
 
-#[allow(dead_code)]
-fn _unused(_: &HashSet<String>) {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn content_types() {
-        assert_eq!(get_mime_type(Some("Text/HTML; charset=utf-8")).as_deref(), Some("text/html"));
-        assert_eq!(get_document_type_for_content_type(Some("text/markdown")), Some("document"));
-        assert_eq!(get_document_type_for_content_type(Some("image/png")), None);
-        assert_eq!(get_document_type_for_content_type(None), None);
-    }
 
     #[test]
     fn sanitizer_removes_executable_markup() {

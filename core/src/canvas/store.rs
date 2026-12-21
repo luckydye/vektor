@@ -29,14 +29,6 @@ impl<V> OrderedMap<V> {
         Self::default()
     }
 
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     pub fn get(&self, key: &str) -> Option<&V> {
         self.index.get(key).map(|i| &self.entries[*i].1)
     }
@@ -62,31 +54,8 @@ impl<V> OrderedMap<V> {
         }
     }
 
-    pub fn remove_all(&mut self, keys: &HashSet<String>) {
-        if keys.is_empty() {
-            return;
-        }
-        self.entries.retain(|(k, _)| !keys.contains(k));
-        self.index.clear();
-        for (i, (k, _)) in self.entries.iter().enumerate() {
-            self.index.insert(k.clone(), i);
-        }
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (&String, &V)> {
-        self.entries.iter().map(|(k, v)| (k, v))
-    }
-
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&String, &mut V)> {
-        self.entries.iter_mut().map(|(k, v)| (&*k, v))
-    }
-
     pub fn keys(&self) -> impl Iterator<Item = &String> {
         self.entries.iter().map(|(k, _)| k)
-    }
-
-    pub fn values(&self) -> impl Iterator<Item = &V> {
-        self.entries.iter().map(|(_, v)| v)
     }
 }
 
@@ -442,10 +411,5 @@ mod tests {
         let keys: Vec<&String> = map.keys().collect();
         assert_eq!(keys, vec!["b", "a"]);
         assert_eq!(map.get("b"), Some(&3));
-        let mut gone = HashSet::new();
-        gone.insert("b".to_owned());
-        map.remove_all(&gone);
-        assert_eq!(map.get("a"), Some(&2));
-        assert_eq!(map.len(), 1);
     }
 }

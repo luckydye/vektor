@@ -512,8 +512,3 @@ fn mark_attrs_of(mark: &DocMark) -> Attrs {
     }
     attrs
 }
-
-#[allow(dead_code)]
-fn _unused(c: char) -> bool {
-    wire::is_whitespace(c)
-}

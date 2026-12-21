@@ -38,10 +38,6 @@ pub enum PropertyFilter {
     Range(PropertyRangeFilter),
 }
 
-pub fn is_property_range_filter(filter: &PropertyFilter) -> bool {
-    matches!(filter, PropertyFilter::Range(_))
-}
-
 pub use crate::documents::properties::canonical_property_key;
 use crate::documents::properties::{
     read_document_property_json as read_document_property,

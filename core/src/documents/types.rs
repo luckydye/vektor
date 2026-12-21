@@ -11,10 +11,6 @@ pub fn is_serialized_document_type(document_type: Option<&str>) -> bool {
     matches!(document_type, Some(t) if SERIALIZED_DOCUMENT_TYPES.contains(&t))
 }
 
-pub fn document_is_readonly(readonly: bool) -> bool {
-    readonly
-}
-
 pub fn allowed_child_document_types(parent_type: &str) -> Option<&'static [&'static str]> {
     match parent_type {
         "workflow" => Some(&[WORKFLOW_RUN_DOCUMENT_TYPE]),
@@ -32,17 +28,6 @@ pub fn allows_child_document_type(parent_type: Option<&str>, child_type: Option<
     }
 }
 
-pub const COMMENTABLE_DOCUMENT_TYPES: [&str; 1] = ["document"];
-pub const DOCUMENT_EDITOR_TYPES: [&str; 3] = ["document", "workflow", "record"];
-
-pub fn supports_comments(document_type: Option<&str>) -> bool {
-    COMMENTABLE_DOCUMENT_TYPES.contains(&document_type.unwrap_or("document"))
-}
-
-pub fn supports_document_editor(document_type: Option<&str>) -> bool {
-    DOCUMENT_EDITOR_TYPES.contains(&document_type.unwrap_or("document"))
-}
-
 const PLACEHOLDER_DOCUMENT_TITLES: [(&str, &str); 6] = [
     ("document", "Untitled Document"),
     ("canvas", "Untitled Canvas"),
@@ -51,15 +36,6 @@ const PLACEHOLDER_DOCUMENT_TITLES: [(&str, &str); 6] = [
     ("repository", "Untitled Repository"),
     ("record", "Untitled Record"),
 ];
-
-pub fn placeholder_document_title(document_type: Option<&str>) -> &'static str {
-    let wanted = document_type.unwrap_or("document");
-    PLACEHOLDER_DOCUMENT_TITLES
-        .iter()
-        .find(|(kind, _)| *kind == wanted)
-        .map(|(_, title)| *title)
-        .unwrap_or("Untitled")
-}
 
 fn placeholder_slugs() -> Vec<String> {
     let mut slugs: Vec<String> =

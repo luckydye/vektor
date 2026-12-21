@@ -5,7 +5,7 @@ use vektor_core::acl::actor::Actor;
 use vektor_core::ai::chat_sessions::{
     ChatAccess, ChatRole, ChatSessionSource, ChatVisibility, NewChatMessage, NewChatSession,
 };
-use vektor_core::canvas::snapshot::store_canvas_content;
+use vektor_core::canvas::snapshot::{read_canvas_snapshot, store_canvas_content};
 use vektor_core::db::{create_id, IdType};
 use vektor_core::documents::categories::CategoryInput;
 use vektor_core::documents::revisions::get_revision_content;
@@ -19,7 +19,7 @@ use vektor_core::platform::state::Platform;
 use vektor_core::series::catalog::SeriesDeclaration;
 use vektor_core::series::query::{AggregateFn, SeriesAggregate, SeriesQuery};
 use vektor_core::series::store::{read_series_points, ReadOptions};
-use vektor_core::space::extensions::get_extension_package;
+use vektor_core::space::extensions::{get_extension_package, list_extensions_with_errors};
 use vektor_core::space::spaces::list_space_preferences;
 
 fn record<T: serde::Serialize, E: std::fmt::Debug>(out: &mut Map<String, Value>, key: &str, value: Result<T, E>) {
@@ -64,7 +64,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     };
 
     let canvas_id = by_title("Golden canvas").expect("canvas doc");
-    record(&mut read, "canvasSnapshot", h.canvas().snapshot(&canvas_id).await);
+    record(&mut read, "canvasSnapshot", read_canvas_snapshot(s, &canvas_id).await);
     record(&mut read, "canvasContent", h.documents().content(&canvas_id).await);
 
     let big_id = by_title("Big").expect("big doc");
@@ -151,7 +151,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     );
 
     record(&mut read, "categories", h.categories().list().await);
-    let extensions = h.extensions().list(true).await;
+    let extensions = list_extensions_with_errors(s, true).await.map(|(extensions, _)| extensions);
     let extension_id = extensions.as_ref().ok().and_then(|list| list.first().map(|e| e.id.clone()));
     record(&mut read, "extensions", extensions);
     if let Some(id) = extension_id {
@@ -198,7 +198,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     .await
     .expect("create canvas");
     wrote.insert("canvasId".into(), json!(created.meta.id));
-    record(&mut wrote, "canvasReadBack", h.canvas().snapshot(&created.meta.id).await);
+    record(&mut wrote, "canvasReadBack", read_canvas_snapshot(s, &created.meta.id).await);
     record(&mut wrote, "canvasMeta", h.documents().get(&created.meta.id).await);
 
     record(&mut wrote, "secret", h.secrets().set("CORE_SECRET", "from core ✓", Some("core")).await);
@@ -257,7 +257,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
     let points: Vec<Value> = (0..10)
         .map(|i| json!({ "ts": base + 30 * 60_000 + i * 60_000, "type": "m", "fields": { "v": i * 10, "host": "core" } }))
         .collect();
-    record(&mut wrote, "seriesAppend", h.series().append("core-metric", &points).await.map(|r| format!("{r:?}")));
+    record(&mut wrote, "seriesAppend", h.series().ingest("core-metric", &points).await.map(|r| format!("{r:?}")));
     let session = h.chat().create(
         NewChatSession {
             title: "Core chat".into(),

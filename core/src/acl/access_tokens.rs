@@ -11,8 +11,6 @@ use crate::digest::sha256_hex;
 use crate::db::{create_id, IdType, SpaceStore};
 use crate::Result;
 
-pub const MAX_ACCESS_TOKEN_EXPIRY_DAYS: i64 = 3650;
-
 #[derive(Debug, Clone)]
 pub struct CreateAccessTokenOptions {
     pub name: String,
@@ -43,16 +41,6 @@ pub struct AccessTokenSummary {
     pub created_at: i64,
     pub created_by: Option<String>,
     pub revoked_at: Option<i64>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PersonalAccessToken {
-    #[serde(flatten)]
-    pub token: AccessTokenSummary,
-    pub space_id: String,
-    pub space_name: String,
-    pub resources: Vec<TokenResource>,
 }
 
 #[derive(Debug, Clone)]
@@ -109,66 +97,6 @@ pub(crate) async fn create_access_token(
     )
     .await?;
     Ok(CreatedAccessToken { id, token })
-}
-
-pub async fn grant_token_access(
-    s: &SpaceStore,
-    token_id: &str,
-    resource_type: ResourceType,
-    resource_id: &str,
-    permission: &str,
-) -> Result<bool> {
-    let previous = match find_credential(s, AclKind::Token, token_id).await? {
-        Some(p) => p,
-        None => return Ok(false),
-    };
-
-    s.db
-        .execute(
-            &format!(
-                "UPDATE acl SET resource_type = ?, resource_id = ?, permission = ?, updated_at = ? WHERE {}", credential_row(AclKind::Token)
-            ),
-            crate::params![resource_type.as_str(), resource_id, permission, s.now_secs(), token_id],
-        )
-        .await?;
-
-    let rescoped =
-        previous.resource_type != resource_type.as_str() || previous.resource_id != resource_id;
-
-    if rescoped {
-        log_acl_change(
-            s,
-            &AclChangeLog {
-                event: AclEvent::Revoke,
-                resource_type: previous.resource_type.clone(),
-                resource_id: previous.resource_id.clone(),
-                user_id: Some(token_id.to_owned()),
-                previous_permission: Some(previous.permission.clone()),
-                kind: Some(AclKind::Token.as_str().to_owned()),
-                ..Default::default()
-            },
-        )
-        .await?;
-    }
-
-    if rescoped || previous.permission != permission {
-        log_acl_change(
-            s,
-            &AclChangeLog {
-                event: AclEvent::Grant,
-                resource_type: resource_type.as_str().to_owned(),
-                resource_id: resource_id.to_owned(),
-                user_id: Some(token_id.to_owned()),
-                permission: Some(permission.to_owned()),
-                previous_permission: if rescoped { None } else { Some(previous.permission.clone()) },
-                kind: Some(AclKind::Token.as_str().to_owned()),
-                ..Default::default()
-            },
-        )
-        .await?;
-    }
-
-    Ok(true)
 }
 
 pub async fn list_token_resources(
@@ -299,36 +227,6 @@ pub async fn list_access_tokens_created_by(
     Ok(rows.iter().map(to_summary).collect())
 }
 
-pub async fn personal_access_tokens_in_space(
-    s: &SpaceStore,
-    space_name: &str,
-    user_id: &str,
-) -> Result<Vec<PersonalAccessToken>> {
-    let mut tokens = Vec::new();
-    for token in list_access_tokens_created_by(s, user_id).await? {
-        let resources = list_token_resources(s, &token.id, None).await?;
-        tokens.push(PersonalAccessToken {
-            token,
-            space_id: s.space_id.clone(),
-            space_name: space_name.to_owned(),
-            resources,
-        });
-    }
-    Ok(tokens)
-}
-
-pub fn sort_personal_access_tokens(tokens: &mut [PersonalAccessToken]) {
-    tokens.sort_by(|a, b| b.token.created_at.cmp(&a.token.created_at));
-}
-
-pub async fn is_token_issued_by(s: &SpaceStore, user_id: &str, token_id: &str) -> Result<bool> {
-    Ok(get_access_token(s, token_id)
-        .await?
-        .and_then(|t| t.created_by)
-        .map(|c| c == user_id)
-        .unwrap_or(false))
-}
-
 pub async fn delete_access_token(
     s: &SpaceStore,
     token_id: &str,
@@ -384,27 +282,5 @@ mod tests {
         assert!(is_expired(Some(5), 10_000));
         assert!(!is_expired(Some(10), 10_000));
         assert!(!is_expired(Some(11), 10_000));
-    }
-
-    #[test]
-    fn personal_tokens_sort_newest_first() {
-        let mk = |id: &str, created_at: i64| PersonalAccessToken {
-            token: AccessTokenSummary {
-                id: id.into(),
-                name: None,
-                expires_at: None,
-                last_used_at: None,
-                created_at,
-                created_by: None,
-                revoked_at: None,
-            },
-            space_id: "s".into(),
-            space_name: "S".into(),
-            resources: vec![],
-        };
-        let mut v = vec![mk("a", 1), mk("b", 3), mk("c", 2)];
-        sort_personal_access_tokens(&mut v);
-        let ids: Vec<&str> = v.iter().map(|t| t.token.id.as_str()).collect();
-        assert_eq!(ids, vec!["b", "c", "a"]);
     }
 }

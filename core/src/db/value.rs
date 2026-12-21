@@ -99,10 +99,6 @@ impl Row {
         Ok(self.0.get_value(i as i32)?)
     }
 
-    pub fn is_null(&self, i: usize) -> Result<bool> {
-        Ok(matches!(self.value(i)?, Value::Null))
-    }
-
     pub fn opt_i64(&self, i: usize) -> Result<Option<i64>> {
         Ok(match self.value(i)? {
             Value::Null => None,
@@ -120,20 +116,6 @@ impl Row {
 
     pub fn i64(&self, i: usize) -> Result<i64> {
         self.opt_i64(i)?.ok_or_else(|| Error::invalid(format!("column {i} is NULL")))
-    }
-
-    pub fn opt_f64(&self, i: usize) -> Result<Option<f64>> {
-        Ok(match self.value(i)? {
-            Value::Null => None,
-            Value::Integer(n) => Some(n as f64),
-            Value::Real(f) => Some(f),
-            Value::Text(s) => s.trim().parse::<f64>().ok(),
-            Value::Blob(_) => None,
-        })
-    }
-
-    pub fn f64(&self, i: usize) -> Result<f64> {
-        self.opt_f64(i)?.ok_or_else(|| Error::invalid(format!("column {i} is NULL")))
     }
 
     pub fn opt_string(&self, i: usize) -> Result<Option<String>> {
@@ -160,14 +142,6 @@ impl Row {
         })
     }
 
-    pub fn opt_bool(&self, i: usize) -> Result<Option<bool>> {
-        if self.is_null(i)? {
-            Ok(None)
-        } else {
-            self.bool(i).map(Some)
-        }
-    }
-
     pub fn opt_blob(&self, i: usize) -> Result<Option<Vec<u8>>> {
         Ok(match self.value(i)? {
             Value::Null => None,
@@ -175,10 +149,6 @@ impl Row {
             Value::Text(s) => Some(s.into_bytes()),
             other => return Err(Error::invalid(format!("column {i} is not a blob: {other:?}"))),
         })
-    }
-
-    pub fn blob(&self, i: usize) -> Result<Vec<u8>> {
-        self.opt_blob(i)?.ok_or_else(|| Error::invalid(format!("column {i} is NULL")))
     }
 
     pub fn ts(&self, i: usize) -> Result<i64> {

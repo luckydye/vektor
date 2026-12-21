@@ -4,27 +4,10 @@ use crate::jobs::workflow_schedules::{sync_property_workflow_schedules, Property
 use crate::db::SpaceStore;
 use crate::time;
 use crate::documents::properties::{
-    canonical_property_key, parse_stored_property_value, parse_trigger_spec,
-    DocumentPropertyPatchOperation, DocumentPropertyValue, TriggerSpec, TriggerWhen,
+    canonical_property_key, parse_stored_property_value, parse_trigger_spec, DocumentPropertyValue, TriggerSpec, TriggerWhen,
     TRIGGER_PROPERTY_TYPE,
 };
-use crate::{params, Error, Result};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TriggerWrite {
-    pub key: String,
-    pub workflow: String,
-    pub writer: String,
-}
-
-fn writer_of(key: &str, user_id: Option<&str>) -> Result<String> {
-    match user_id {
-        Some(user) if !user.is_empty() => Ok(user.to_owned()),
-        _ => Err(Error::invalid(format!(
-            "Trigger \"{key}\" needs a user to run its workflow as"
-        ))),
-    }
-}
+use crate::{params, Result};
 
 pub async fn trigger_keys(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {
     s.db
@@ -34,92 +17,6 @@ pub async fn trigger_keys(s: &SpaceStore, document_id: &str) -> Result<Vec<Strin
             |r| r.string(0),
         )
         .await
-}
-
-pub async fn validate_trigger_writes(
-    s: &SpaceStore,
-    document_id: Option<&str>,
-    operations: &[DocumentPropertyPatchOperation],
-) -> Result<Vec<TriggerWrite>> {
-    let existing_trigger_keys: HashSet<String> = match document_id {
-        Some(id) => s
-            .db
-            .query_all(
-                "SELECT key FROM property WHERE document_id = ? AND type = ?",
-                params![id, TRIGGER_PROPERTY_TYPE],
-                |r| r.string(0),
-            )
-            .await?
-            .iter()
-            .map(|key| canonical_property_key(key))
-            .collect(),
-        None => HashSet::new(),
-    };
-
-    let mut writes: Vec<TriggerWrite> = Vec::new();
-    for operation in operations {
-        let DocumentPropertyPatchOperation::Update { key, value, property_type } = operation else {
-            continue;
-        };
-        let writes_trigger = match property_type {
-            Some(Some(kind)) => kind == TRIGGER_PROPERTY_TYPE,
-            None => existing_trigger_keys.contains(&canonical_property_key(key)),
-            Some(None) => false,
-        };
-        if !writes_trigger {
-            continue;
-        }
-        if matches!(value, DocumentPropertyValue::Text(text) if text.is_empty()) {
-            continue;
-        }
-
-        let writer = writer_of(key, s.actor().user_id())?;
-        let spec = parse_trigger_spec(key, value)?;
-        let target_type: Option<Option<String>> = s
-            .db
-            .query_opt(
-                "SELECT type FROM document WHERE id = ?",
-                params![&spec.workflow],
-                |r| r.opt_string(0),
-            )
-            .await?;
-        if target_type.flatten().as_deref() != Some("workflow") {
-            return Err(Error::invalid(format!(
-                "Trigger \"{key}\" must name a workflow document"
-            )));
-        }
-        writes.push(TriggerWrite { key: key.clone(), workflow: spec.workflow, writer });
-    }
-    Ok(writes)
-}
-
-pub async fn patch_writes_trigger(
-    s: &SpaceStore,
-    document_id: Option<&str>,
-    operations: &[DocumentPropertyPatchOperation],
-) -> Result<bool> {
-    let existing: HashSet<String> = match document_id {
-        Some(id) => s
-            .db
-            .query_all(
-                "SELECT key FROM property WHERE document_id = ? AND type = ?",
-                params![id, TRIGGER_PROPERTY_TYPE],
-                |r| r.string(0),
-            )
-            .await?
-            .iter()
-            .map(|key| canonical_property_key(key))
-            .collect(),
-        None => HashSet::new(),
-    };
-    Ok(operations.iter().any(|operation| match operation {
-        DocumentPropertyPatchOperation::Update { key, property_type, .. } => match property_type {
-            Some(Some(kind)) => kind == TRIGGER_PROPERTY_TYPE,
-            None => existing.contains(&canonical_property_key(key)),
-            Some(None) => false,
-        },
-        DocumentPropertyPatchOperation::Delete { .. } => false,
-    }))
 }
 
 fn resolve_schedule(spec: &TriggerSpec, values: &HashMap<String, String>) -> Option<i64> {

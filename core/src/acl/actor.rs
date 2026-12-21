@@ -21,15 +21,6 @@ impl Actor {
         Self { user_id: Some(user_id.into()), attribution: None }
     }
 
-    pub fn app(attribution: Attribution) -> Self {
-        Self { user_id: None, attribution: Some(attribution) }
-    }
-
-    pub fn attributed(mut self, attribution: Attribution) -> Self {
-        self.attribution = Some(attribution);
-        self
-    }
-
     pub fn user_id(&self) -> Option<&str> {
         self.user_id.as_deref().filter(|id| !id.is_empty())
     }
@@ -59,7 +50,7 @@ mod tests {
 
     #[test]
     fn json_shape() {
-        let actor = Actor::user("u1").attributed(Attribution { app: "mcp".into(), on_behalf_of: None });
+        let actor = Actor { attribution: Some(Attribution { app: "mcp".into(), on_behalf_of: None }), ..Actor::user("u1") };
         assert_eq!(serde_json::to_string(&actor).unwrap(), r#"{"userId":"u1","attribution":{"app":"mcp"}}"#);
         assert_eq!(serde_json::to_string(&Actor::system()).unwrap(), "{}");
     }

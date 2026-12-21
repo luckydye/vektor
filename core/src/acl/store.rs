@@ -93,10 +93,6 @@ impl AclGrantee {
         AclGrantee { user_id: Some(user_id.into()), ..Default::default() }
     }
 
-    pub fn group(group_id: impl Into<String>) -> Self {
-        AclGrantee { group_id: Some(group_id.into()), ..Default::default() }
-    }
-
     fn user_str(&self) -> Option<&str> {
         self.user_id.as_deref().filter(|s| !s.is_empty())
     }
@@ -127,14 +123,6 @@ pub enum AclEvent {
     Revoke,
 }
 
-impl AclEvent {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AclEvent::Grant => "acl_grant",
-            AclEvent::Revoke => "acl_revoke",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Default)]
 pub struct AclChangeLog {
@@ -479,36 +467,6 @@ pub async fn token_issuer_id(s: &SpaceStore, principal_id: &str) -> Result<Optio
         )
         .await?;
     Ok(created_by.flatten().filter(|s| !s.is_empty()))
-}
-
-#[derive(Debug, Clone)]
-pub struct DocumentGrantChain {
-    pub tree_resource_ids: Vec<String>,
-    pub direct: Vec<AclRow>,
-    pub tree: Vec<AclRow>,
-    pub category: Vec<AclRow>,
-    pub space: Vec<AclRow>,
-}
-
-pub async fn list_document_grant_chain(
-    s: &SpaceStore,
-    document_id: &str,
-    user_id: &str,
-    groups: &[String],
-) -> Result<DocumentGrantChain> {
-    let mut tree_resource_ids = vec![document_id.to_owned()];
-    tree_resource_ids.extend(get_document_ancestor_ids(s, document_id).await?);
-
-    let direct = list_live_grants_on(s, ResourceType::Document, document_id, user_id, groups).await?;
-    let tree =
-        list_live_grants(s, ResourceType::DocumentTree, &tree_resource_ids, user_id, groups).await?;
-    let category_ids = get_category_ids_for_document_ids(s, &tree_resource_ids).await?;
-    let category =
-        list_live_grants(s, ResourceType::Category, &category_ids, user_id, groups).await?;
-    let space =
-        list_live_grants_on(s, ResourceType::Space, &s.space_id, user_id, groups).await?;
-
-    Ok(DocumentGrantChain { tree_resource_ids, direct, tree, category, space })
 }
 
 pub async fn get_document_ancestor_ids(s: &SpaceStore, document_id: &str) -> Result<Vec<String>> {

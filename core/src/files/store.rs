@@ -134,19 +134,6 @@ pub(crate) async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Resul
     Ok(s.db.execute("DELETE FROM file WHERE path = ?", params![path]).await? > 0)
 }
 
-pub fn file_parent_ids(files: &[FileRow]) -> Vec<String> {
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut ids: Vec<String> = Vec::new();
-    for file in files {
-        if let Some(document_id) = &file.document_id {
-            if seen.insert(document_id.as_str()) {
-                ids.push(document_id.clone());
-            }
-        }
-    }
-    ids
-}
-
 pub fn filter_accessible_files(
     files: Vec<FileRow>,
     readable_parents: Option<&HashSet<String>>,
@@ -189,18 +176,6 @@ pub async fn get_upload_image_dimensions(
     })
 }
 
-pub async fn get_upload_image_aspect_ratio(
-    s: &SpaceStore,
-    url: Option<&str>,
-) -> Result<Option<f64>> {
-    Ok(match get_upload_image_dimensions(s, url).await? {
-        Some(dimensions) if dimensions.height > 0 => {
-            Some(dimensions.width as f64 / dimensions.height as f64)
-        }
-        _ => None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,7 +198,6 @@ mod tests {
     #[test]
     fn filters_by_readable_parent() {
         let files = vec![file("a", Some("d1")), file("b", Some("d2")), file("c", None)];
-        assert_eq!(file_parent_ids(&files), vec!["d1".to_owned(), "d2".to_owned()]);
         let readable: HashSet<String> = ["d1".to_owned()].into_iter().collect();
         let kept = filter_accessible_files(files.clone(), Some(&readable), true);
         assert_eq!(kept.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), vec!["a", "c"]);

@@ -480,17 +480,6 @@ pub async fn get_revision_content(
     }
 }
 
-pub async fn resolve_published_document_content(
-    s: &SpaceStore,
-    document_id: &str,
-    published_rev: Option<i64>,
-) -> Result<Option<String>> {
-    match published_rev {
-        None => Ok(None),
-        Some(rev) => get_revision_content(s, document_id, rev).await,
-    }
-}
-
 pub async fn get_canvas_revision_base_key(
     s: &SpaceStore,
     document_id: &str,

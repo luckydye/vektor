@@ -274,18 +274,6 @@ pub(crate) async fn get_recent_audit_logs(
     audit_page(s, None, limit.unwrap_or(DEFAULT_PAGE_LIMIT), cursor).await
 }
 
-pub fn parse_audit_details(log: &AuditLog) -> Option<Value> {
-    let raw = log.details.as_deref().filter(|d| !d.is_empty())?;
-    serde_json::from_str(raw).ok()
-}
-
-pub fn parse_audit_attribution(log: &AuditLog) -> Result<Option<Value>> {
-    match log.attribution.as_deref().filter(|a| !a.is_empty()) {
-        Some(raw) => Ok(Some(serde_json::from_str(raw)?)),
-        None => Ok(None),
-    }
-}
-
 pub async fn list_document_contributor_ids(
     s: &SpaceStore,
     document_id: &str,

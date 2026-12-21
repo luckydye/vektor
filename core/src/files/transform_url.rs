@@ -1,14 +1,8 @@
-const UPLOAD_PATH_PREFIX: &str = "/api/v1/spaces/";
 
 pub const TRANSFORMABLE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif"];
 
 pub fn is_transformable_extension(ext: &str) -> bool {
     TRANSFORMABLE_EXTENSIONS.contains(&ext.to_lowercase().as_str())
-}
-
-pub fn is_transformable_image_url(url: Option<&str>) -> bool {
-    let path = super::file_types::without_query(url.unwrap_or(""));
-    is_transformable_extension(&super::file_types::extension_of(path))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,13 +29,6 @@ impl TransformFormat {
             _ => None,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-pub struct TransformUrlParams {
-    pub w: Option<u32>,
-    pub format: Option<TransformFormat>,
-    pub q: Option<u32>,
 }
 
 pub(crate) fn url_pathname(url: &str) -> Option<String> {
@@ -90,79 +77,5 @@ pub(crate) fn url_pathname(url: &str) -> Option<String> {
         Some(without_query.to_owned())
     } else {
         Some(format!("/{without_query}"))
-    }
-}
-
-pub fn with_transform_params(url: &str, params: &TransformUrlParams) -> String {
-    let pathname = match url_pathname(url) {
-        Some(p) => p,
-        None => return url.to_owned(),
-    };
-
-    if !pathname.starts_with(UPLOAD_PATH_PREFIX) {
-        return url.to_owned();
-    }
-
-    let ext = pathname.rsplit('.').next().unwrap_or("");
-    if !is_transformable_extension(ext) {
-        return url.to_owned();
-    }
-
-    if url.contains('?') {
-        return url.to_owned();
-    }
-
-    let mut pairs: Vec<String> = Vec::new();
-    if let Some(w) = params.w.filter(|w| *w != 0) {
-        pairs.push(format!("w={w}"));
-    }
-    if let Some(format) = params.format {
-        pairs.push(format!("format={}", format.as_str()));
-    }
-    if let Some(q) = params.q.filter(|q| *q != 0) {
-        pairs.push(format!("q={q}"));
-    }
-
-    if pairs.is_empty() {
-        url.to_owned()
-    } else {
-        format!("{url}?{}", pairs.join("&"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn transformable_urls() {
-        assert!(is_transformable_image_url(Some("/api/v1/spaces/s/uploads/ab/x.PNG?w=1")));
-        assert!(!is_transformable_image_url(Some("/x/a.svg")));
-        assert!(!is_transformable_image_url(None));
-    }
-
-    #[test]
-    fn appends_params_only_to_internal_images_without_query() {
-        let p = TransformUrlParams { w: Some(320), format: Some(TransformFormat::Webp), q: None };
-        let url = "/api/v1/spaces/s1/uploads/ab/x.png";
-        assert_eq!(with_transform_params(url, &p), format!("{url}?w=320&format=webp"));
-        assert_eq!(with_transform_params(&format!("{url}?w=1"), &p), format!("{url}?w=1"));
-        assert_eq!(
-            with_transform_params("/api/v1/spaces/s1/uploads/ab/x.svg", &p),
-            "/api/v1/spaces/s1/uploads/ab/x.svg"
-        );
-        assert_eq!(
-            with_transform_params("https://other.example/img.png", &p),
-            "https://other.example/img.png"
-        );
-        assert_eq!(
-            with_transform_params(url, &TransformUrlParams::default()),
-            url
-        );
-        let abs = "https://h.example/api/v1/spaces/s1/uploads/ab/x.jpg";
-        assert_eq!(
-            with_transform_params(abs, &TransformUrlParams { w: None, format: None, q: Some(50) }),
-            format!("{abs}?q=50")
-        );
     }
 }

@@ -19,8 +19,6 @@ pub struct SpaceSecretMetadata {
 
 const SPACE_SECRET_NAMESPACE_SEPARATOR: &str = ":";
 
-pub const SPACE_SECRET_NAMESPACE_SECRETS: &str = "secrets";
-
 const METADATA_COLUMNS: &str = "name, description, created_by, created_at, updated_at, last_used_at";
 
 fn metadata_from_row(r: &crate::db::Row) -> Result<SpaceSecretMetadata> {
@@ -34,31 +32,8 @@ fn metadata_from_row(r: &crate::db::Row) -> Result<SpaceSecretMetadata> {
     })
 }
 
-pub fn space_secret_key(namespace: &str, name: &str) -> String {
-    format!("{namespace}{SPACE_SECRET_NAMESPACE_SEPARATOR}{name}")
-}
-
 pub fn is_user_managed_secret_name(name: &str) -> bool {
     !name.contains(SPACE_SECRET_NAMESPACE_SEPARATOR) && !name.starts_with("__")
-}
-
-pub fn sanitize_secret_name(value: &str) -> Result<String> {
-    let name = value.trim();
-    if name.is_empty() {
-        return Err(Error::invalid("Secret name is required"));
-    }
-    if name.encode_utf16().count() > 128 {
-        return Err(Error::invalid("Secret name must be <= 128 characters"));
-    }
-    if !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')) {
-        return Err(Error::invalid(
-            "Secret name may only contain letters, numbers, '.', '_' and '-'",
-        ));
-    }
-    if !is_user_managed_secret_name(name) {
-        return Err(Error::invalid("Secret name is reserved for internal use"));
-    }
-    Ok(name.to_owned())
 }
 
 pub(crate) async fn list_space_secrets(s: &SpaceStore) -> Result<Vec<SpaceSecretMetadata>> {
@@ -205,17 +180,6 @@ pub(crate) async fn get_space_secret_metadata(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn names() {
-        assert_eq!(sanitize_secret_name("  API_KEY ").unwrap(), "API_KEY");
-        assert!(sanitize_secret_name("").is_err());
-        assert!(sanitize_secret_name("a b").is_err());
-        assert!(sanitize_secret_name("__x").is_err());
-        assert!(sanitize_secret_name("ns:x").is_err());
-        assert!(sanitize_secret_name(&"a".repeat(129)).is_err());
-        assert_eq!(space_secret_key("secrets", "k"), "secrets:k");
-    }
 
     #[test]
     fn ordering() {

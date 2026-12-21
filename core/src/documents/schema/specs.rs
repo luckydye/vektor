@@ -44,10 +44,6 @@ impl DocNode {
             marks: None,
         }
     }
-
-    pub fn to_value(&self) -> Value {
-        serde_json::to_value(self).unwrap_or(Value::Null)
-    }
 }
 
 pub trait SpecElement {
@@ -188,7 +184,6 @@ pub enum AttrKind {
     Data(&'static str),
     TicketConnectionLabel,
     TicketConnectionUrl,
-    JsonData(&'static str),
     PixelData(&'static str),
     SpreadsheetCellStyle,
     Hidden,
@@ -276,13 +271,10 @@ pub struct Spec {
     pub attrs: Vec<AttrSpec>,
     pub matchers: Vec<Matcher>,
     pub styles: Vec<StyleMatcher>,
-    pub needs_node: bool,
     pub group: Option<&'static str>,
     pub content: Option<&'static str>,
     pub marks: Option<&'static str>,
     pub inline: bool,
-    pub atom: bool,
-    pub top_node: bool,
     pub verbatim: bool,
     pub excludes: Option<&'static str>,
 }
@@ -295,13 +287,10 @@ impl Spec {
             attrs: Vec::new(),
             matchers: Vec::new(),
             styles: Vec::new(),
-            needs_node: false,
             group: None,
             content: None,
             marks: None,
             inline: false,
-            atom: false,
-            top_node: false,
             verbatim: false,
             excludes: None,
         }
@@ -412,7 +401,6 @@ pub fn parse_attr(spec: &AttrSpec, el: &dyn SpecElement) -> Option<Value> {
         AttrKind::TicketConnectionLabel | AttrKind::TicketConnectionUrl => {
             el.attr("data-connection-id").map(Value::String)
         }
-        AttrKind::JsonData(attribute) => json_data_parse(el, attribute),
         AttrKind::PixelData(attribute) => {
             let value = wire::parse_float_prefix(&el.attr(attribute).unwrap_or_default());
             if value.is_finite() && value > 0.0 { Some(wire::number_value(value)) } else { None }
@@ -578,12 +566,6 @@ pub fn render_attr(spec: &AttrSpec, value: &Value) -> HtmlAttrs {
         AttrKind::Data(attribute) => one(attribute, html_val(value)),
         AttrKind::TicketConnectionLabel => one("data-connection-label", html_val(value)),
         AttrKind::TicketConnectionUrl => one("data-connection-url", html_val(value)),
-        AttrKind::JsonData(attribute) => match value {
-            Value::Object(_) | Value::Array(_) => {
-                one(attribute, HtmlVal::Str(serde_json::to_string(value).unwrap_or_default()))
-            }
-            _ => Vec::new(),
-        },
         AttrKind::PixelData(attribute) => {
             if let Value::Number(n) = value {
                 if let Some(f) = n.as_f64() {
@@ -1037,7 +1019,7 @@ fn build_nodes() -> Vec<Spec> {
     };
 
     vec![
-        Spec { top_node: true, content: Some("block+"), ..node("doc") },
+        Spec { content: Some("block+"), ..node("doc") },
         Spec { group: Some("inline"), ..node("text") },
         Spec {
             group: Some("block"),
@@ -1123,7 +1105,6 @@ fn build_nodes() -> Vec<Spec> {
             content: Some("tableRow+"),
             attrs: vec![a("tableKind", AttrDefault::Null, AttrKind::TableKind)],
             matchers: vec![m("table")],
-            needs_node: true,
             ..node("table")
         },
         Spec {
@@ -1164,7 +1145,6 @@ fn build_nodes() -> Vec<Spec> {
         },
         Spec {
             group: Some("block"),
-            atom: true,
             attrs: {
                 let mut attrs = vec![a("src", AttrDefault::Null, AttrKind::Plain)];
                 attrs.extend(resizable_attrs());
@@ -1175,7 +1155,6 @@ fn build_nodes() -> Vec<Spec> {
         },
         Spec {
             group: Some("block"),
-            atom: true,
             attrs: vec![
                 a("src", AttrDefault::Null, AttrKind::Plain),
                 a("filename", AttrDefault::Str("file"), AttrKind::Plain),
@@ -1185,7 +1164,6 @@ fn build_nodes() -> Vec<Spec> {
         },
         Spec {
             group: Some("block"),
-            atom: true,
             attrs: {
                 let mut attrs = vec![data_attr("url", "data-figma-url", AttrDefault::Null)];
                 attrs.extend(resizable_attrs());
@@ -1196,7 +1174,6 @@ fn build_nodes() -> Vec<Spec> {
         },
         Spec {
             group: Some("block"),
-            atom: true,
             attrs: vec![
                 data_attr("extensionId", "data-extension-id", AttrDefault::Null),
                 data_attr("routePath", "data-route-path", AttrDefault::Null),
@@ -1218,7 +1195,6 @@ fn build_nodes() -> Vec<Spec> {
         },
         Spec {
             group: Some("block"),
-            atom: true,
             attrs: vec![
                 data_attr("blockType", "data-block", AttrDefault::Str("html")),
                 a("props", AttrDefault::Null, AttrKind::BlockProps),
@@ -1229,7 +1205,6 @@ fn build_nodes() -> Vec<Spec> {
         Spec {
             group: Some("inline"),
             inline: true,
-            atom: true,
             attrs: vec![a("data-date", AttrDefault::Today, AttrKind::DatePicker)],
             matchers: vec![m("date-picker")],
             ..node("datePicker")
@@ -1237,7 +1212,6 @@ fn build_nodes() -> Vec<Spec> {
         Spec {
             group: Some("inline"),
             inline: true,
-            atom: true,
             attrs: vec![
                 data_attr("documentId", "data-document-id", AttrDefault::Str("")),
                 a("label", AttrDefault::Str(""), AttrKind::MentionLabel),
@@ -1249,7 +1223,6 @@ fn build_nodes() -> Vec<Spec> {
         Spec {
             group: Some("inline"),
             inline: true,
-            atom: true,
             attrs: vec![hidden("id", AttrDefault::Null), hidden("label", AttrDefault::Null)],
             matchers: vec![{
                 let mut matcher = m("user-mention");
@@ -1313,14 +1286,6 @@ fn groups() -> &'static HashMap<String, Vec<&'static str>> {
 
 pub fn group_members(name: &str) -> Vec<&'static str> {
     groups().get(name).cloned().unwrap_or_default()
-}
-
-pub fn nodes_with_attr(attr: &str) -> Vec<&'static str> {
-    specs()
-        .iter()
-        .filter(|spec| spec.kind == SpecKind::Node && spec.attrs.iter().any(|a| a.name == attr))
-        .map(|spec| spec.name)
-        .collect()
 }
 
 pub fn mark_rank(name: &str) -> usize {

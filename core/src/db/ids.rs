@@ -13,11 +13,9 @@ pub enum IdType {
     Preference,
     Property,
     Revision,
-    Run,
     Runner,
     Secret,
     ShareLink,
-    Space,
     WorkflowSchedule,
 }
 
@@ -35,11 +33,9 @@ impl IdType {
             IdType::Preference => "pref",
             IdType::Property => "prop",
             IdType::Revision => "rev",
-            IdType::Run => "run",
             IdType::Runner => "runner",
             IdType::Secret => "secret",
             IdType::ShareLink => "share",
-            IdType::Space => "space",
             IdType::WorkflowSchedule => "sched",
         }
     }

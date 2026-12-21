@@ -85,17 +85,8 @@ impl SpaceStore {
         self.now_ms().div_euclid(1000)
     }
 
-    pub fn invalidate(&self) {
-        self.state.invalidate_caches();
-        self.sink.publish(&self.space_id, &[SpaceChange::Reloaded]);
-    }
-
     pub async fn check_foreign_writes(&self) -> Result<bool> {
         self.source.check_foreign().await
-    }
-
-    pub fn in_transaction(&self) -> bool {
-        self.pending.is_some()
     }
 
     pub fn wake_after_commit(&self) {

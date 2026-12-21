@@ -32,7 +32,6 @@ pub const RECORD_INDEX: u8 = 0x02;
 pub const RECORD_IDS: u8 = 0x03;
 pub const RECORD_REFS: u8 = 0x04;
 pub const RECORD_OBJECT: u8 = 0x10;
-pub const RECORD_CURSOR: u8 = 0x20;
 
 const FLAG_DELETED: u8 = 1;
 const FLAG_FULL: u8 = 2;
@@ -53,7 +52,6 @@ pub const RANGE_GAP_BYTES: u64 = 16 * 1024;
 pub const NODE_SIZE: usize = 16;
 
 pub const STROKE_TYPE: &str = "stroke";
-pub const EXTENSION_STATE_ID: &str = "extension-state";
 pub const EXTENSION_STATE_TYPE: &str = "extension-state";
 pub const BODY_FIELD: &str = "text";
 pub const MIGRATION_WRITER: &str = "0000000000000000";
@@ -75,10 +73,6 @@ impl ByteWriter {
 
     pub fn len(&self) -> u64 {
         self.bytes.len() as u64
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.bytes.is_empty()
     }
 
     pub fn u8(&mut self, value: u8) {
@@ -145,10 +139,6 @@ pub struct ByteReader<'a> {
 impl<'a> ByteReader<'a> {
     pub fn new(bytes: &'a [u8]) -> Self {
         Self { bytes, offset: 0 }
-    }
-
-    pub fn done(&self) -> bool {
-        self.offset >= self.bytes.len()
     }
 
     fn need(&self, count: usize) -> Result<()> {
@@ -327,13 +317,6 @@ impl PropertyValue {
             _ => None,
         }
     }
-
-    pub fn as_str(&self) -> Option<&str> {
-        match self {
-            PropertyValue::String(s) => Some(s),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -377,14 +360,6 @@ impl PropertyState {
 
     pub fn iter(&self) -> impl Iterator<Item = (&String, &PropertyEntry)> {
         self.order.iter().map(move |key| (key, &self.map[key]))
-    }
-
-    pub fn len(&self) -> usize {
-        self.order.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.order.is_empty()
     }
 }
 
@@ -482,18 +457,6 @@ pub struct ObjectSummary {
     pub full: bool,
 }
 
-impl ObjectRecord {
-    pub fn summary(&self) -> ObjectSummary {
-        ObjectSummary {
-            id: self.id.clone(),
-            seq: self.seq,
-            bbox: self.bbox,
-            refs: self.refs.clone(),
-            deleted: self.deleted,
-            full: self.full,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Span {
@@ -541,16 +504,6 @@ fn f32_up(value: f64) -> f32 {
 
 pub fn outward_bbox(bbox: &BBox) -> [f32; 4] {
     [f32_down(bbox[0]), f32_down(bbox[1]), f32_up(bbox[2]), f32_up(bbox[3])]
-}
-
-pub fn assert_bbox(bbox: &BBox) -> Result<()> {
-    if !bbox.iter().all(|v| v.is_finite()) || bbox[0] > bbox[2] || bbox[1] > bbox[3] {
-        return invalid(format!(
-            "Invalid canvas bbox {},{},{},{}",
-            bbox[0], bbox[1], bbox[2], bbox[3]
-        ));
-    }
-    Ok(())
 }
 
 fn write_value(writer: &mut ByteWriter, value: &PropertyValue) {
@@ -697,18 +650,6 @@ pub fn decode_object_payload(payload: &[u8]) -> Result<ObjectRecord> {
     })
 }
 
-pub fn with_seq(payload: &[u8], seq: u64) -> Result<Vec<u8>> {
-    let mut reader = ByteReader::new(payload);
-    reader.string()?;
-    let seq_start = reader.offset;
-    reader.varint()?;
-    let mut writer = ByteWriter::new();
-    writer.raw(&payload[..seq_start]);
-    writer.varint(seq);
-    writer.raw(&payload[reader.offset..]);
-    Ok(writer.finish())
-}
-
 pub fn encode_header_payload(header: &BaseHeader) -> Vec<u8> {
     let mut writer = ByteWriter::new();
     writer.u32(header.count);
@@ -740,16 +681,6 @@ pub fn decode_header_payload(payload: &[u8]) -> Result<BaseHeader> {
     let ids = span(&mut reader)?;
     let refs = span(&mut reader)?;
     Ok(BaseHeader { count, covered_seq, bounds, index, ids, refs })
-}
-
-pub fn encode_cursor_record(epoch: &str) -> Vec<u8> {
-    let mut writer = ByteWriter::new();
-    writer.string(epoch);
-    encode_record(RECORD_CURSOR, &writer.finish())
-}
-
-pub fn decode_cursor_payload(payload: &[u8]) -> Result<String> {
-    ByteReader::new(payload).string()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -933,40 +864,6 @@ pub fn decode_rtree(payload: &[u8]) -> Result<PackedRTree> {
     Ok(PackedRTree { node_size, levels, children, offsets, keys })
 }
 
-fn rtree_intersects(boxes: &[f32], i: usize, rect: &BBox) -> bool {
-    (boxes[i * 4] as f64) <= rect[2]
-        && (boxes[i * 4 + 2] as f64) >= rect[0]
-        && (boxes[i * 4 + 1] as f64) <= rect[3]
-        && (boxes[i * 4 + 3] as f64) >= rect[1]
-}
-
-pub fn query_rtree(tree: &PackedRTree, rect: &BBox) -> Vec<usize> {
-    if tree.offsets.is_empty() {
-        return Vec::new();
-    }
-    let top = tree.levels.len() - 1;
-    let mut found = Vec::new();
-    let mut stack: Vec<(usize, usize)> = vec![(top, 0)];
-    while let Some((level, index)) = stack.pop() {
-        if !rtree_intersects(&tree.levels[level], index, rect) {
-            continue;
-        }
-        if level == 0 {
-            found.push(index);
-            continue;
-        }
-        let first = tree.children[level][index] as usize;
-        let last = (first + tree.node_size).min(tree.levels[level - 1].len() / 4);
-        let mut child = last;
-        while child > first {
-            child -= 1;
-            stack.push((level - 1, child));
-        }
-    }
-    found.sort_unstable();
-    found
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct LookupTable {
     pub hashes: Vec<u64>,
@@ -1072,14 +969,6 @@ pub fn union_bbox(a: Option<BBox>, b: Option<BBox>) -> Option<BBox> {
     }
 }
 
-pub fn bbox_contains(outer: &BBox, inner: &BBox) -> bool {
-    outer[0] <= inner[0] && outer[1] <= inner[1] && outer[2] >= inner[2] && outer[3] >= inner[3]
-}
-
-pub fn bbox_intersects(a: &BBox, b: &BBox) -> bool {
-    a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
-}
-
 #[derive(Debug, Clone)]
 pub struct CanvasObject {
     pub id: String,
@@ -1154,17 +1043,6 @@ pub fn object_to_record(object: &CanvasObject, bbox: BBox, seq: u64) -> ObjectRe
         groups: state_to_groups(&object.properties),
         body: object.body.clone().unwrap_or_default(),
     }
-}
-
-pub fn compact_body(state: &[u8]) -> Result<Vec<u8>> {
-    let doc = Doc::new();
-    {
-        let mut txn = doc.transact_mut();
-        let update = Update::decode_v1(state).map_err(yrs_error)?;
-        txn.apply_update(update).map_err(yrs_error)?;
-    }
-    let txn = doc.transact();
-    Ok(txn.encode_state_as_update_v1(&StateVector::default()))
 }
 
 pub fn data_refs(item_type: &str, data: Option<&Map<String, Value>>) -> Vec<(String, Option<String>)> {
@@ -1567,14 +1445,6 @@ pub fn new_base_key(document_id: &str) -> String {
     format!("{}base-{}.vcanvas", canvas_prefix(document_id), uuid::Uuid::new_v4())
 }
 
-pub fn segment_key(document_id: &str, first_seq: u64, last_seq: u64) -> String {
-    format!("{}seg-{first_seq}-{last_seq}.vcanvas", canvas_prefix(document_id))
-}
-
-pub fn new_fold_key(document_id: &str) -> String {
-    format!("{}fold-{}.vcanvas", canvas_prefix(document_id), uuid::Uuid::new_v4())
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanvasBlobName {
     Base,
@@ -1763,16 +1633,6 @@ pub struct CanvasBase {
     pub header: BaseHeader,
     pub tree: PackedRTree,
     pub ids: LookupTable,
-    pub refs: LookupTable,
-    pub hash_by_offset: HashMap<u64, u64>,
-}
-
-fn invert_ids(ids: &LookupTable) -> HashMap<u64, u64> {
-    let mut by_offset = HashMap::new();
-    for i in 0..ids.offsets.len() {
-        by_offset.insert(ids.offsets[i], ids.hashes[i]);
-    }
-    by_offset
 }
 
 pub async fn read_canvas_base(s: &SpaceStore, key: &str) -> Result<CanvasBase> {
@@ -1799,9 +1659,7 @@ pub async fn read_canvas_base(s: &SpaceStore, key: &str) -> Result<CanvasBase> {
     };
     let ids = decode_lookup(&payload_at(&header.ids)?)?;
     let tree = decode_rtree(&payload_at(&header.index)?)?;
-    let refs = decode_lookup(&payload_at(&header.refs)?)?;
-    let hash_by_offset = invert_ids(&ids);
-    Ok(CanvasBase { key: key.to_owned(), size: info.size, header, tree, ids, refs, hash_by_offset })
+    Ok(CanvasBase { key: key.to_owned(), size: info.size, header, tree, ids })
 }
 
 pub fn base_record_length(base: &CanvasBase, offset: u64) -> Result<u64> {
@@ -1994,8 +1852,7 @@ where
         produce(sink).await
     })
     .await?;
-    let hash_by_offset = invert_ids(&ids);
-    Ok(CanvasBase { key: key.to_owned(), size, header, tree, ids, refs, hash_by_offset })
+    Ok(CanvasBase { key: key.to_owned(), size, header, tree, ids })
 }
 
 pub async fn write_canvas_base(
@@ -2132,7 +1989,6 @@ mod tests {
         for value in [0i64, 1, -1, 63, -64, 1000, -1000] {
             assert_eq!(reader.zigzag().unwrap(), value);
         }
-        assert!(reader.done());
     }
 
     #[test]
@@ -2177,9 +2033,6 @@ mod tests {
         };
         let payload = encode_object_payload(&record).unwrap();
         assert_eq!(decode_object_payload(&payload).unwrap(), record);
-        assert_eq!(decode_object_summary(&payload).unwrap(), record.summary());
-        let moved = with_seq(&payload, 1000).unwrap();
-        assert_eq!(decode_object_payload(&moved).unwrap().seq, 1000);
     }
 
     #[test]
@@ -2194,7 +2047,6 @@ mod tests {
         let tree = build_rtree(&leaves);
         let decoded = decode_rtree(&encode_rtree(&tree)).unwrap();
         assert_eq!(decoded.offsets, tree.offsets);
-        assert_eq!(query_rtree(&decoded, &[10.2, 0.0, 12.1, 1.0]), vec![10, 11, 12]);
 
         let table = build_lookup(vec![(5, 100), (3, 50), (5, 20)]);
         let table = decode_lookup(&encode_lookup(&table)).unwrap();
@@ -2222,7 +2074,6 @@ mod tests {
         );
         assert_eq!(parse_canvas_blob_key("documents/d/fold-ab.vcanvas"), Some(CanvasBlobName::Fold));
         assert_eq!(parse_canvas_blob_key("documents/d/other"), None);
-        assert_eq!(segment_key("d", 1, 2), "documents/d/seg-1-2.vcanvas");
     }
 
     #[test]
@@ -2296,5 +2147,4 @@ mod tests {
         assert_eq!(item["data"], serde_json::json!({"kind": "ellipse", "radius": 2, "strokeWidth": 3}));
         assert_eq!(frame_of(&object_from_shape(&styled)).width, 200.0);
     }
-
 }

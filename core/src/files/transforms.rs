@@ -2,7 +2,6 @@ use async_trait::async_trait;
 use bytes::Bytes;
 
 use super::transform_url::{is_transformable_extension, TransformFormat};
-pub use super::transform_url::{with_transform_params, TRANSFORMABLE_EXTENSIONS};
 use crate::blob::{contained_key, delete_prefix, BlobStore};
 use crate::Result;
 use crate::wire;
@@ -149,7 +148,6 @@ pub struct TransformedFile {
     pub content_type: String,
     pub extension: String,
     pub cache_control: &'static str,
-    pub is_fallback: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -183,7 +181,6 @@ pub async fn serve_transformed(
             content_type: mime_type,
             extension: output_ext,
             cache_control: "private, max-age=3600",
-            is_fallback: false,
         }));
     }
 
@@ -208,7 +205,6 @@ pub async fn serve_transformed(
                     .to_owned(),
                 extension: orig_ext,
                 cache_control: "private, no-store",
-                is_fallback: true,
             }));
         }
     };
@@ -222,7 +218,6 @@ pub async fn serve_transformed(
         content_type: mime_type,
         extension: output_ext,
         cache_control: "private, max-age=3600",
-        is_fallback: false,
     }))
 }
 

@@ -94,21 +94,6 @@ pub fn stored_property_key(key: &str) -> String {
 pub const DOCUMENT_TYPE_FILTER_KEY: &str = "_type";
 pub const DATE_FILTER_KEY: &str = "_date";
 
-pub const HIDDEN_DOCUMENT_PROPERTY_KEYS: [&str; 8] = [
-    "title",
-    "category",
-    "layout",
-    "gridtype",
-    "parentid",
-    "headerimage",
-    "pinned",
-    "pinnedorder",
-];
-
-pub fn is_hidden_document_property_key(key: &str) -> bool {
-    HIDDEN_DOCUMENT_PROPERTY_KEYS.contains(&key.to_lowercase().as_str()) || key.starts_with('_')
-}
-
 pub const RESERVED_DOCUMENT_PROPERTY_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
 
 pub fn is_reserved_document_property_key(key: &str) -> bool {
@@ -319,13 +304,6 @@ pub fn serialize_trigger_value(key: &str, value: &Value) -> Result<String> {
     Ok(stored)
 }
 
-pub fn read_document_property(
-    properties: &DocumentProperties,
-    key: &str,
-) -> Option<DocumentPropertyValue> {
-    read_document_property_json(properties, key).and_then(DocumentPropertyValue::from_json)
-}
-
 pub fn read_document_property_json<'a>(
     properties: &'a DocumentProperties,
     key: &str,
@@ -388,44 +366,6 @@ pub fn property_value_to_scalar(value: Option<&DocumentPropertyValue>) -> Option
         Some(DocumentPropertyValue::List(items)) => items.first().cloned(),
         Some(DocumentPropertyValue::Text(text)) => Some(text.clone()),
     }
-}
-
-pub fn optional_property_value_to_text(value: Option<&DocumentPropertyValue>) -> Option<String> {
-    match value {
-        None => None,
-        Some(DocumentPropertyValue::Text(text)) if text.is_empty() => None,
-        Some(other) => Some(property_value_to_text(other)),
-    }
-}
-
-pub fn property_value_includes(value: Option<&DocumentPropertyValue>, expected: &str) -> bool {
-    match value {
-        None => false,
-        Some(DocumentPropertyValue::Text(text)) => !text.is_empty() && text == expected,
-        Some(DocumentPropertyValue::List(items)) => items.iter().any(|item| item == expected),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum PropertyType {
-    Text,
-    Select,
-    MultiSelect,
-    Date,
-    User,
-    Document,
-    Trigger,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Property {
-    pub id: String,
-    pub name: String,
-    #[serde(rename = "type")]
-    pub property_type: PropertyType,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<DocumentPropertyValue>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

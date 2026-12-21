@@ -185,27 +185,6 @@ fn instant_in(wall: i64, tz: Tz) -> Result<i64> {
     Ok(wall - zone_offset(candidate, tz)?)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CronValidation {
-    Valid,
-    Invalid { message: String },
-}
-
-pub fn validate_cron_expression(expression: &str, timezone: Option<&str>) -> CronValidation {
-    let check = || -> Result<()> {
-        parse_cron_expression(expression)?;
-        if let Some(tz) = timezone.filter(|t| !t.is_empty()) {
-            parse_timezone(tz)?;
-        }
-        Ok(())
-    };
-    match check() {
-        Ok(()) => CronValidation::Valid,
-        Err(Error::Invalid(message)) => CronValidation::Invalid { message },
-        Err(other) => CronValidation::Invalid { message: other.to_string() },
-    }
-}
-
 pub fn compute_next_run_at(expression: &str, timezone: Option<&str>, from: i64) -> Result<i64> {
     let cron = parse_cron_expression(expression)?;
     match timezone.filter(|t| !t.is_empty()) {
@@ -667,42 +646,6 @@ pub async fn claim_due_workflow_schedules(s: &SpaceStore) -> Result<Vec<Workflow
     Ok(claimed)
 }
 
-pub fn parse_workflow_schedule_inputs(schedule: &WorkflowSchedule) -> Map<String, Value> {
-    crate::wire::parse_object(schedule.inputs.as_deref())
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkflowScheduleDto {
-    pub id: String,
-    pub document_id: Option<String>,
-    pub cron_expression: Option<String>,
-    pub timezone: Option<String>,
-    pub inputs: Map<String, Value>,
-    pub enabled: bool,
-    pub next_run_at: Option<i64>,
-    pub last_run_at: Option<i64>,
-    pub created_at: i64,
-    pub updated_at: i64,
-    pub created_by: String,
-}
-
-pub fn to_workflow_schedule_dto(schedule: &WorkflowDocumentSchedule) -> WorkflowScheduleDto {
-    WorkflowScheduleDto {
-        id: schedule.id.clone(),
-        document_id: schedule.document_id.clone(),
-        cron_expression: schedule.cron_expression.clone(),
-        timezone: schedule.timezone.clone(),
-        inputs: parse_workflow_schedule_inputs(schedule),
-        enabled: schedule.enabled,
-        next_run_at: schedule.next_run_at,
-        last_run_at: schedule.last_run_at,
-        created_at: schedule.created_at,
-        updated_at: schedule.updated_at,
-        created_by: schedule.created_by.clone(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -736,9 +679,6 @@ mod tests {
     fn timezone_bridging() {
         let next = compute_next_run_at("0 9 * * *", Some("America/New_York"), T).unwrap();
         assert_eq!(next, 1_796_428_800 + 14 * 3600);
-        assert!(matches!(
-            validate_cron_expression("* * * * *", Some("Not/AZone")),
-            CronValidation::Invalid { .. }
-        ));
+        assert!(compute_next_run_at("* * * * *", Some("Not/AZone"), T).is_err());
     }
 }

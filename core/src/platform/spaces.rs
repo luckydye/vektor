@@ -129,13 +129,6 @@ impl Platform {
             Err(error) => Err(error),
         }
     }
-
-    pub async fn purge_space(&self, space_id: &str) -> Result<()> {
-        self.close_space(space_id);
-        self.blobs.delete_all(space_id).await?;
-        self.transform_cache.delete_all(space_id).await?;
-        Ok(())
-    }
 }
 
 pub(crate) async fn update_space(

@@ -231,10 +231,6 @@ impl Source {
         self.local
     }
 
-    pub async fn connect(&self) -> Result<Db> {
-        Ok(Db(Target::Own(Conn::open(&self.database, self.local).await?)))
-    }
-
     pub(crate) fn on_foreign(&self, on_foreign: OnForeign) {
         let _ = self.on_foreign.set(on_foreign);
     }

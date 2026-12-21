@@ -40,36 +40,6 @@ impl CoreSpace {
 #[napi]
 impl CoreSpace {
     #[napi]
-    pub fn with_actor(&self, actor: String) -> Result<CoreSpace> {
-        let actor: vektor_core::acl::actor::Actor = serde_json::from_str(&actor)
-            .map_err(|error| Error::from_reason(format!("invalid actor: {error}")))?;
-        Ok(CoreSpace::new(
-            self.inner.clone().with_actor(actor),
-            self.reservations.clone(),
-            self.transactions.clone(),
-        ))
-    }
-
-    #[napi]
-    pub fn id(&self) -> String {
-        self.inner.id().to_owned()
-    }
-
-    #[napi]
-    pub fn invalidate(&self) {
-        self.inner.invalidate();
-    }
-
-    #[napi]
-    pub async fn check_foreign_writes(&self) -> Result<bool> {
-        self.inner
-            .store()
-            .check_foreign_writes()
-            .await
-            .map_err(napi_err)
-    }
-
-    #[napi]
     pub async fn read(&self) -> Result<Option<String>> {
         self.inner
             .read()

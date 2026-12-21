@@ -1,6 +1,6 @@
 use super::element::{escape_html, escape_html_text, is_void_tag, parse_style, style_set, AttrsElement};
 use super::specs::{
-    attr_default, html_get, html_set, html_val, mark_spec, matches, node_spec, render_attr,
+    attr_default, html_get, html_set, mark_spec, matches, node_spec, render_attr,
     render_spec, Attrs, DocMark, DocNode, HtmlAttrs, HtmlVal, RenderChild, RenderTree, Spec,
 };
 use serde_json::Value;
@@ -246,9 +246,4 @@ fn render_attribute_string(attrs: &HtmlAttrs) -> String {
         out.push_str(&format!(" {}=\"{}\"", name, escape_html(&value.to_js_string())));
     }
     out
-}
-
-#[allow(dead_code)]
-fn _link(v: &Value) -> HtmlVal {
-    html_val(v)
 }

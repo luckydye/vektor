@@ -1,4 +1,3 @@
-use regex::Captures;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
@@ -99,50 +98,6 @@ impl StoredChatSession {
             archived: r.bool(18)?,
             space_id: space_id.to_owned(),
         })
-    }
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatSessionSummary {
-    pub id: String,
-    pub title: String,
-    pub space_id: String,
-    pub source: ChatSessionSource,
-    pub visibility: ChatVisibility,
-    pub access: ChatAccess,
-    pub role_prompt: Option<String>,
-    pub avatar: Option<String>,
-    pub node: Option<String>,
-    pub node_agent: Option<String>,
-    pub managed_by: Option<String>,
-    pub archived: bool,
-    pub created_by: String,
-    pub parent_session_id: Option<String>,
-    pub thread_root_seq: Option<i64>,
-    pub created_at: i64,
-    pub updated_at: i64,
-}
-
-pub fn to_chat_session_summary(session: &StoredChatSession) -> ChatSessionSummary {
-    ChatSessionSummary {
-        id: session.id.clone(),
-        title: mentions_to_text(&session.title),
-        space_id: session.space_id.clone(),
-        source: session.source,
-        visibility: session.visibility,
-        access: session.access,
-        role_prompt: session.role_prompt.clone(),
-        avatar: session.avatar.clone(),
-        node: session.node.clone(),
-        node_agent: session.node_agent.clone(),
-        managed_by: session.managed_by.clone(),
-        archived: session.archived,
-        created_by: session.created_by.clone(),
-        parent_session_id: session.parent_session_id.clone(),
-        thread_root_seq: session.thread_root_seq,
-        created_at: session.created_at,
-        updated_at: session.updated_at,
     }
 }
 
@@ -352,25 +307,10 @@ const LIVE_ROW: &str = "chat_message.reverted = 0 AND chat_message.pending = 0";
 
 const ANSWERABLE_ROW: &str = "chat_message.reverted = 0 AND chat_message.pending = 0 AND chat_message.role = 'user' AND chat_message.author_id IS NOT NULL AND coalesce(json_extract(chat_message.metadata, '$.quiet'), 0) = 0";
 
-pub fn is_answered_row(row: &StoredChatMessage) -> bool {
-    row.role == ChatRole::User
-        && row.author_id.as_deref().is_some_and(|a| !a.is_empty())
-        && !row.metadata.quiet.unwrap_or(false)
-}
-
 fn root_not_reverted(alias: &str) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM chat_message root WHERE root.seq = {alias}.thread_root_seq AND root.reverted = 1)"
     )
-}
-
-pub fn mentions_to_text(markdown: &str) -> String {
-    let re = crate::static_regex!(r"(?:@\[([^\]]+)\]|\[@([^\]]+)\])\((?:mention|doc):(?:\\.|[^)\\])*(?:\)|$)");
-    re.replace_all(markdown, |caps: &Captures| {
-        let label = caps.get(1).or_else(|| caps.get(2)).map(|m| m.as_str()).unwrap_or("");
-        format!("@{label}")
-    })
-    .into_owned()
 }
 
 fn push_all(p: &mut Params, values: &[String]) {
@@ -1042,33 +982,6 @@ pub async fn restore_interrupted_chat_turns(s: &SpaceStore, note: &str) -> Resul
 mod tests {
     use super::*;
     use serde_json::json;
-
-    fn message(role: ChatRole, author: Option<&str>, metadata: Value) -> StoredChatMessage {
-        StoredChatMessage {
-            seq: 1,
-            session_id: "chat_1".into(),
-            role,
-            author_id: author.map(str::to_owned),
-            content: "hi".into(),
-            visible: true,
-            metadata: serde_json::from_value(metadata).unwrap(),
-            created_at: 0,
-        }
-    }
-
-    #[test]
-    fn mentions() {
-        assert_eq!(mentions_to_text("hi @[Doc A](mention:doc_1) and [@B](doc:x)"), "hi @Doc A and @B");
-        assert_eq!(mentions_to_text("plain"), "plain");
-    }
-
-    #[test]
-    fn answered_rows() {
-        assert!(is_answered_row(&message(ChatRole::User, Some("u1"), json!({}))));
-        assert!(!is_answered_row(&message(ChatRole::User, None, json!({}))));
-        assert!(!is_answered_row(&message(ChatRole::User, Some("u1"), json!({ "quiet": true }))));
-        assert!(!is_answered_row(&message(ChatRole::Assistant, Some("u1"), json!({}))));
-    }
 
     #[test]
     fn metadata_round_trips_known_and_unknown_keys() {

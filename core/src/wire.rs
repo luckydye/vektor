@@ -255,12 +255,6 @@ pub fn stringify(value: &Value) -> String {
     out
 }
 
-pub fn stringify_sorted(value: &Value) -> String {
-    let mut out = String::new();
-    write_json(value, true, &mut out);
-    out
-}
-
 fn write_json(value: &Value, sorted: bool, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
@@ -447,11 +441,10 @@ mod tests {
     }
 
     #[test]
-    fn stringify_is_compact_and_canonical() {
+    fn stringify_is_compact() {
         let value: Value =
             serde_json::from_str(r#"{"b":1.0,"a":[{"z":null,"y":"x\"y"}],"é":2,"c":0.5}"#).unwrap();
         assert_eq!(stringify(&value), r#"{"b":1,"a":[{"z":null,"y":"x\"y"}],"é":2,"c":0.5}"#);
-        assert_eq!(stringify_sorted(&value), r#"{"a":[{"y":"x\"y","z":null}],"b":1,"c":0.5,"é":2}"#);
     }
 
     #[test]

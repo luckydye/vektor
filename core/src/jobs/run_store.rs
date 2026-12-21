@@ -1,12 +1,11 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-use super::workflow_artifacts::{write_workflow_artifact, WorkflowArtifactKind};
+use super::workflow_artifacts::write_workflow_artifact;
 use crate::db::cursor::{
     decode_seek_cursor, encode_seek_cursor, seek_before, split_page, CursorId, SeekCursor,
     DEFAULT_PAGE_LIMIT,
@@ -141,21 +140,6 @@ struct RunRegistry {
 
 fn runs(s: &SpaceStore) -> Arc<RunRegistry> {
     s.state().live::<RunRegistry>()
-}
-
-pub async fn wait_for_run_settled(s: &SpaceStore, run_id: &str, timeout_ms: u64) -> bool {
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    loop {
-        let registry = runs(s);
-        let active = registry.active.lock().expect("runs poisoned").contains_key(run_id);
-        if !active {
-            return true;
-        }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 }
 
 fn is_secret_key(key: &str) -> bool {
@@ -495,10 +479,6 @@ pub(crate) async fn get_run_for_read(s: &SpaceStore, run_id: &str) -> Result<Opt
     }))
 }
 
-pub(crate) fn get_run(s: &SpaceStore, run_id: &str) -> Option<RunState> {
-    runs(s).active.lock().expect("runs poisoned").get(run_id).cloned()
-}
-
 async fn recover_space(s: &SpaceStore) -> Result<()> {
     let recovered_at = s.now_ms();
     let mut cursor: Option<String> = None;
@@ -681,7 +661,7 @@ pub async fn write_run_result(
         return Ok(());
     }
     let artifact =
-        write_workflow_artifact(s, run_id, WorkflowArtifactKind::Result, &Value::Object(output.clone()))
+        write_workflow_artifact(s, run_id, &Value::Object(output.clone()))
             .await?;
     update_active(s, run_id, |run| run.result_artifact_path = Some(artifact.key)).await?;
     Ok(())

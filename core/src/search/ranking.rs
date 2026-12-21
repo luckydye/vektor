@@ -119,10 +119,6 @@ pub fn semantic_match_threshold(similarities: &[f64], margin: f64) -> f64 {
     f64::max(MIN_SEMANTIC_SIMILARITY, median + margin)
 }
 
-pub fn default_semantic_margin() -> f64 {
-    MIN_SEMANTIC_MARGIN
-}
-
 pub fn semantic_relevance(similarity: Option<f64>, threshold: f64) -> f64 {
     match similarity {
         None => 0.0,

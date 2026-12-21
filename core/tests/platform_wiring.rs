@@ -6,13 +6,13 @@ use vektor_core::jobs::run_store::{workflow_run_series_name, RunLogFields, RunLo
 use vektor_core::acl::actor::Actor;
 use vektor_core::platform::config::Config;
 use vektor_core::platform::deps::SpaceDeps;
-use vektor_core::platform::space_work::{SeriesMaintenanceWork, SpaceWork};
 use vektor_core::platform::locator::{MemorySpaces, SpaceLocation};
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::Platform;
 use vektor_core::documents::stored_content::store_document_content;
 use vektor_core::documents::store::CreateDocumentOptions;
 use vektor_core::series::catalog::SeriesDeclaration;
+use vektor_core::series::maintenance::next_series_maintenance_at;
 use vektor_core::Error;
 
 #[derive(Default)]
@@ -51,7 +51,7 @@ async fn space_lifecycle_hooks_and_run_logs() {
         Arc::new(LocalBlobStore::new(cache_dir.path())),
     );
 
-    let id = vektor_core::db::create_id(vektor_core::db::IdType::Space);
+    let id = "space_wiring".to_owned();
     let new = |slug| NewSpace { id: &id, name: "Team", slug, ..Default::default() };
     assert!(matches!(
         platform.create_space(Actor::user("user_1"), &SpaceLocation::Memory, new("api")).await,
@@ -112,8 +112,7 @@ async fn space_lifecycle_hooks_and_run_logs() {
     )));
     assert!(changes.iter().any(|change| matches!(change, SpaceChange::Wake)));
 
-    let work: [&dyn SpaceWork; 1] = [&SeriesMaintenanceWork];
-    let next = team.run_work(&work).await.unwrap();
+    let next = next_series_maintenance_at(store).await.unwrap();
     assert!(next.is_some(), "a dirty window is pending maintenance");
 
     let handle = platform.space(&space.id).await.unwrap().with_actor(Actor::user("user_1"));
@@ -126,13 +125,8 @@ async fn space_lifecycle_hooks_and_run_logs() {
     let reopened = platform.open_space_store(&space.id).await.unwrap();
     assert!(Arc::ptr_eq(reopened.state(), handle.store().state()));
 
-    sink.take();
-    platform.invalidate(&space.id);
-    assert_eq!(sink.take(), vec![SpaceChange::Reloaded]);
-
     drop((team, handle, reopened));
 
-    platform.purge_space(&space.id).await.unwrap();
+    platform.close_space(&space.id);
     assert_eq!(platform.open_space_count(), 0);
-    assert!(!blobs_dir.path().join(&space.id).exists());
 }

@@ -33,9 +33,6 @@ impl ExtensionSource {
     }
 }
 
-pub const ALL_EXTENSION_SOURCES: [ExtensionSource; 3] =
-    [ExtensionSource::Upload, ExtensionSource::Marketplace, ExtensionSource::System];
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Extension {
@@ -413,32 +410,4 @@ pub async fn find_extension_for_route(
         }
     }
     Ok(None)
-}
-
-pub fn get_extension_source_policy(configured: Option<&str>) -> Vec<ExtensionSource> {
-    let Some(raw) = configured.filter(|r| !r.is_empty()) else {
-        return ALL_EXTENSION_SOURCES.to_vec();
-    };
-    let parts: Vec<ExtensionSource> =
-        raw.split(',').filter_map(|p| ExtensionSource::parse(p.trim())).collect();
-    if parts.is_empty() {
-        ALL_EXTENSION_SOURCES.to_vec()
-    } else {
-        parts
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn source_policy() {
-        assert_eq!(get_extension_source_policy(None).len(), 3);
-        assert_eq!(
-            get_extension_source_policy(Some("upload, system, bogus")),
-            vec![ExtensionSource::Upload, ExtensionSource::System]
-        );
-        assert_eq!(get_extension_source_policy(Some("bogus")).len(), 3);
-    }
 }

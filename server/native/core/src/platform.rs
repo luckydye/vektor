@@ -382,28 +382,8 @@ impl CorePlatform {
     }
 
     #[napi]
-    pub async fn purge_space(&self, space_id: String) -> Result<()> {
-        self.inner.purge_space(&space_id).await.map_err(napi_err)
-    }
-
-    #[napi]
     pub fn close_space(&self, space_id: String) -> bool {
         self.inner.close_space(&space_id)
-    }
-
-    #[napi]
-    pub fn invalidate(&self, space_id: String) {
-        self.inner.invalidate(&space_id);
-    }
-
-    #[napi]
-    pub async fn check_foreign_writes(&self) -> Result<Vec<String>> {
-        self.inner.check_foreign_writes().await.map_err(napi_err)
-    }
-
-    #[napi]
-    pub fn evict_idle_spaces(&self) {
-        self.inner.evict_idle_spaces();
     }
 
     #[napi]

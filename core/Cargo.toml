@@ -9,15 +9,10 @@ description = "Headless data layer for vektor: the database client and object st
 name = "vektor_core"
 path = "src/lib.rs"
 
-[[bin]]
-name = "vektor-core"
-path = "src/main.rs"
-
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
 bytes = "1"
-clap = { version = "4", features = ["derive"] }
 futures = "0.3"
 hex = "0.4"
 libsql = "0.9"
@@ -49,9 +44,8 @@ unicode-normalization = "0.1"
 # port: workflow_schedules cron evaluation in IANA time zones
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
-# port files+jobs: DOCX/PPTX/XLSX text extraction (zip), job cache gzip entries (flate2)
+# port files+jobs: DOCX/PPTX/XLSX text extraction (zip)
 zip = { version = "2", default-features = false, features = ["deflate"] }
-flate2 = "1"
 # port jobs: Ed25519 (EdDSA) signed JWT job tokens; already in the tree via rustls
 ring = "0.17"
 

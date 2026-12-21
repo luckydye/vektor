@@ -91,10 +91,6 @@ impl DiskJobCacheStore {
             inner.pruning.store(false, Ordering::SeqCst);
         });
     }
-
-    pub async fn prune_now(&self) -> Result<()> {
-        prune(&self.inner).await
-    }
 }
 
 async fn list_entries(root: &Path) -> Vec<PathBuf> {

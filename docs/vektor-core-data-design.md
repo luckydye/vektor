@@ -231,11 +231,9 @@ does not know about.
   instead of overwriting a foreign change.
 - **In place.** Each local space has one write connection, and every commit of
   the process goes through it. The writer reads `data_version` on it before
-  every write and transaction; cached reads and `Platform::check_foreign_writes`
-  (the consumer's idle timer) ask it too, unless a write is running. On a
+  every write and transaction; cached reads ask it too, unless a write is running. On a
   foreign commit the space's caches are dropped and `SpaceChange::Reloaded` goes
-  to the sink. A manual `invalidate` (platform, store or handle) sends
-  `Reloaded` too. Remote databases are not watched.
+  to the sink. Remote databases are not watched.
 - **No exclusive lock.** Holding the file with `locking_mode = EXCLUSIVE` would
   block maintenance tools outright; detection plus reload is preferred. Revisit
   if foreign writes turn out to be accidents worth refusing.

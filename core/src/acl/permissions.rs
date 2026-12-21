@@ -49,18 +49,12 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 3] = [Permission::Viewer, Permission::Editor, Permission::Owner];
-
     pub fn as_str(self) -> &'static str {
         match self {
             Permission::Viewer => "viewer",
             Permission::Editor => "editor",
             Permission::Owner => "owner",
         }
-    }
-
-    pub fn parse(value: &str) -> Option<Permission> {
-        Permission::ALL.iter().copied().find(|p| p.as_str() == value)
     }
 }
 
@@ -84,10 +78,6 @@ impl AclKind {
 
 pub fn bot_principal(channel_id: &str) -> String {
     format!("bot:{channel_id}")
-}
-
-pub fn channel_of_bot_principal(principal: &str) -> Option<&str> {
-    principal.strip_prefix("bot:")
 }
 
 pub fn is_valid_group_name(name: &str) -> bool {
@@ -118,9 +108,6 @@ mod tests {
         assert_eq!(AclKind::Bot.as_str(), "bot");
         assert_eq!(serde_json::to_string(&AclKind::Bot).unwrap(), r#""bot""#);
         assert_eq!(bot_principal("ch_1"), "bot:ch_1");
-        assert_eq!(channel_of_bot_principal("bot:ch_1"), Some("ch_1"));
-        assert_eq!(channel_of_bot_principal("bot:"), Some(""));
-        assert_eq!(channel_of_bot_principal("user_1"), None);
     }
 
     #[test]

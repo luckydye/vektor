@@ -357,26 +357,6 @@ impl Platform {
         self.shared.clock().now_ms()
     }
 
-    pub fn invalidate(&self, space_id: &str) {
-        let state = self.state.lock().states.get(space_id).and_then(Weak::upgrade);
-        if let Some(state) = state {
-            state.invalidate_caches();
-        }
-        self.sink.publish(space_id, &[crate::db::SpaceChange::Reloaded]);
-    }
-
-    pub async fn check_foreign_writes(&self) -> Result<Vec<String>> {
-        let stores: Vec<SpaceStore> =
-            self.state.lock().spaces.values().map(|entry| entry.store.clone()).collect();
-        let mut reloaded = Vec::new();
-        for store in stores {
-            if store.check_foreign_writes().await? {
-                reloaded.push(store.space_id.clone());
-            }
-        }
-        Ok(reloaded)
-    }
-
     pub fn close_space(&self, space_id: &str) -> bool {
         let (cached, state) = {
             let mut inner = self.state.lock();
@@ -389,10 +369,6 @@ impl Platform {
             state.clear();
         }
         cached
-    }
-
-    pub fn evict_idle_spaces(&self) {
-        self.state.evict_idle(self.config.max_open_file_space_dbs());
     }
 
     pub fn open_space_count(&self) -> usize {

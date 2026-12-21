@@ -4,7 +4,6 @@ use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
 use serde_json::{json, Map, Value};
 use tokio::runtime::Runtime;
 
-use vektor_core::acl::store::list_document_grant_chain;
 use vektor_core::ai::chat_sessions::{ChatRole, NewChatMessage};
 use vektor_core::acl::actor::Actor;
 use vektor_core::platform::config::Config;
@@ -144,9 +143,6 @@ fn reads(c: &mut Criterion) {
     });
     g.bench_function("property_keys", |b| {
         b.to_async(&rt).iter(|| async { space.documents().properties(None).await.unwrap() })
-    });
-    g.bench_function("grant_chain_depth_64", |b| {
-        b.to_async(&rt).iter(|| async { list_document_grant_chain(space.store(), DEEP_DOC, USER, &[]).await.unwrap() })
     });
     g.finish();
 }

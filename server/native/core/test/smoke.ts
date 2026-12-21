@@ -28,17 +28,16 @@ try {
   assert(platform.openSpaceCount() === 1, "the created space is open");
 
   const space = await platform.space("space_smoke", actor);
-  const txSpace = space.withActor(actor);
 
-  await txSpace.tx(async (id: number) => {
+  await space.tx(async (id: number) => {
     const stored = JSON.parse(
-      await txSpace.txInvoke(
+      await space.txInvoke(
         id,
         "documents.storeContent",
         JSON.stringify({ id: "doc_1", content: "<p>hello</p>" }),
       ),
     );
-    await txSpace.txInvoke(
+    await space.txInvoke(
       id,
       "documents.create",
       JSON.stringify({ slug: "hello", stored, properties: { title: "Hello" } }),
@@ -47,8 +46,8 @@ try {
 
   let rolledBack = false;
   try {
-    await txSpace.tx(async (id: number) => {
-      await txSpace.txInvoke(
+    await space.tx(async (id: number) => {
+      await space.txInvoke(
         id,
         "documents.patchProperties",
         JSON.stringify({ id: "doc_1", patch: { title: "rolled back" } }),
@@ -106,7 +105,6 @@ try {
   const overview = JSON.parse(await platform.gitOverview("space_smoke", "doc_repo"));
   assert(overview.head.oid === commit.commit, "a commit becomes the head of its branch");
 
-  await platform.purgeSpace("space_smoke");
   console.log("native/core smoke: ok");
 } finally {
   rmSync(dataDir, { recursive: true, force: true });
