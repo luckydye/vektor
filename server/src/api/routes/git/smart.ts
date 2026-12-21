@@ -4,9 +4,15 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type BasicAuthUser, verifyBasicAuthUser } from "#api/basicAuth.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 
+import {
+  type RepositoryDocument,
+  receiveGit,
+  resolveRepository,
+  serveGit,
+} from "#core/git.ts";
 import { getSpaceBySlug } from "#core/spaces.ts";
-import { ensureCache, invalidateCache, withRepoLock } from "#git/cache.ts";
-import { runHttpBackend } from "#git/httpBackend.ts";
+import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
 import {
   answerLfsBatch,
   getLfsObject,
@@ -14,11 +20,7 @@ import {
   lfsResponse,
   parseLfsBatch,
   putLfsObject,
-} from "#git/lfs.ts";
-import { publishPush, readRefs } from "#git/publish.ts";
-import { type RepositoryDocument, resolveRepository } from "#git/repos.ts";
-import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+} from "./lfs.ts";
 
 const GIT_SUFFIX = ".git";
 
@@ -102,7 +104,6 @@ async function handleLfs(
   path: string,
 ): Promise<Response> {
   const method = context.req.method;
-  const storage = context.var.platform.blobStore;
 
   if (path === "objects/batch" && method === "POST") {
     const request = parseLfsBatch(await context.req.raw.json().catch(() => null));
@@ -117,7 +118,6 @@ async function handleLfs(
     if (refused) return refused;
     const batchUrl = new URL(context.req.raw.url);
     return answerLfsBatch(
-      storage,
       spaceId,
       repository.id,
       request,
@@ -137,7 +137,7 @@ async function handleLfs(
       true,
     );
     if (refused) return refused;
-    return putLfsObject(storage, spaceId, repository.id, oid, body);
+    return putLfsObject(spaceId, repository.id, oid, body);
   }
   if (isLfsOid(oid) && method === "GET") {
     const refused = await authorize(
@@ -148,7 +148,7 @@ async function handleLfs(
       false,
     );
     if (refused) return refused;
-    return getLfsObject(storage, spaceId, repository.id, oid);
+    return getLfsObject(spaceId, repository.id, oid);
   }
 
   return notFound();
@@ -191,84 +191,27 @@ export const ALL: ApiRouteHandler = async (context) => {
   );
   if (refused) return refused;
 
-  const storage = context.var.platform.blobStore;
-
-  if (!write) {
-    const cache = await ensureCache(
-      storage,
-      space.id,
-      repository.id,
-      repository.defaultBranch,
-    );
-    if (!cache) return notFound();
-    const response = await runHttpBackend({
-      dir: cache.dir,
-      path,
-      method: context.req.method,
-      query,
-      headers: context.req.raw.headers,
-      body: context.req.raw.body,
-      remoteUser: caller.email,
-    });
-    return new Response(response.body, {
-      status: response.status,
-      headers: response.headers,
-    });
+  const request = context.req.raw;
+  if (path !== "git-receive-pack") {
+    return serveGit(space.id, repository.id, request, path, query, caller.email);
   }
 
-  return withRepoLock(space.id, repository.id, async () => {
-    const cache = await ensureCache(
-      storage,
-      space.id,
-      repository.id,
-      repository.defaultBranch,
-    );
-    if (!cache) return notFound();
+  const received = await receiveGit(
+    space.id,
+    repository.id,
+    request,
+    path,
+    query,
+    caller.email,
+  );
+  if (received) return received;
 
-    const before = await readRefs(cache.dir);
-    const response = await runHttpBackend({
-      dir: cache.dir,
-      path,
-      method: context.req.method,
-      query,
-      headers: context.req.raw.headers,
-      body: context.req.raw.body,
-      remoteUser: caller.email,
-    });
-
-    if (path !== "git-receive-pack") {
-      return new Response(response.body, {
-        status: response.status,
-        headers: response.headers,
-      });
-    }
-
-    const reported = await new Response(response.body).arrayBuffer();
-    const result = await publishPush(
-      storage,
-      space.id,
-      repository.id,
-      cache.dir,
-      cache.loaded,
-      before,
-    );
-
-    if (!result.published) {
-      await invalidateCache(space.id, repository.id);
-      appLogger.warn("Push rejected: refs moved underneath it", {
-        spaceId: space.id,
-        documentId: repository.id,
-        refs: result.refUpdates.map((update) => update.name),
-      });
-      return new Response(
-        "Rejected: another push moved these refs first. Fetch, rebase and try again.\n",
-        { status: 409, headers: { "Content-Type": "text/plain" } },
-      );
-    }
-
-    return new Response(reported, {
-      status: response.status,
-      headers: response.headers,
-    });
+  appLogger.warn("Push rejected: refs moved underneath it", {
+    spaceId: space.id,
+    documentId: repository.id,
   });
+  return new Response(
+    "Rejected: another push moved these refs first. Fetch, rebase and try again.\n",
+    { status: 409, headers: { "Content-Type": "text/plain" } },
+  );
 };

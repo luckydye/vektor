@@ -1,4 +1,5 @@
 import { corePlatform } from "#core/client.ts";
+import { bodyToStream, withBodySource } from "#core/streams.ts";
 import type {
   BlobStore,
   ByteRange,
@@ -10,30 +11,6 @@ import type {
   StoredUpload,
 } from "#files/storage.ts";
 import type { JobCacheStore } from "#platform/platform.ts";
-
-async function streamToBuffer(body: ReadableStream<Uint8Array>): Promise<Buffer> {
-  const chunks: Uint8Array[] = [];
-  const reader = body.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks);
-}
-
-function bufferToStream(data: Buffer): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      if (data.byteLength > 0) controller.enqueue(new Uint8Array(data));
-      controller.close();
-    },
-  });
-}
 
 function uploadUrl(spaceId: string, key: string): string {
   const encodedKey = key
@@ -74,8 +51,9 @@ export function createCoreBlobStore(store: "blobs" | "transforms"): BlobStore {
       body: ReadableStream<Uint8Array>,
     ): Promise<StoredUpload> {
       const platform = await corePlatform();
-      const buffer = await streamToBuffer(body);
-      const raw = await platform.blobPutHashed(store, spaceId, extension, buffer);
+      const raw = await withBodySource(body, (source) =>
+        platform.blobPutHashed(store, spaceId, extension, source),
+      );
       return JSON.parse(raw) as StoredUpload;
     },
 
@@ -85,8 +63,9 @@ export function createCoreBlobStore(store: "blobs" | "transforms"): BlobStore {
       body: ReadableStream<Uint8Array>,
     ): Promise<void> {
       const platform = await corePlatform();
-      const buffer = await streamToBuffer(body);
-      await platform.blobPut(store, spaceId, key, buffer);
+      await withBodySource(body, (source) =>
+        platform.blobPutStream(store, spaceId, key, source),
+      );
     },
 
     async read(spaceId: string, key: string): Promise<Buffer | null> {
@@ -116,10 +95,14 @@ export function createCoreBlobStore(store: "blobs" | "transforms"): BlobStore {
       range?: ByteRange,
     ): Promise<ReadableStream<Uint8Array> | null> {
       const platform = await corePlatform();
-      const data = range
-        ? await platform.blobReadRange(store, spaceId, key, range.start, range.end)
-        : await platform.blobRead(store, spaceId, key);
-      return data === null ? null : bufferToStream(data);
+      const body = await platform.blobReadStream(
+        store,
+        spaceId,
+        key,
+        range?.start,
+        range?.end,
+      );
+      return body === null ? null : bodyToStream(body);
     },
 
     async delete(spaceId: string, key: string): Promise<void> {

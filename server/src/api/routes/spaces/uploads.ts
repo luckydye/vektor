@@ -13,27 +13,14 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
+import { parseCoreError } from "#core/errors.ts";
 import {
   filterAccessibleFiles,
   getFileIndexEntries,
-  upsertFileIndexEntry,
+  storeUpload,
 } from "#core/files.ts";
-import { extractFileText } from "#files/extractText.ts";
-import {
-  readImageDimensions,
-  readStoredImageDimensions,
-} from "#files/imageDimensions.ts";
-import { isSafeUploadIdPart } from "#files/uploads.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { updateDocumentEmbedding } from "#search/indexing.ts";
-
-const MAX_TEXT_EXTRACTION_SIZE = 25 * 1024 * 1024;
-
-function safeExtension(originalName: string): string {
-  const candidate = originalName.split(".").pop()?.toLowerCase() ?? "";
-  return /^[a-z0-9]{1,16}$/.test(candidate) ? candidate : "bin";
-}
 
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
@@ -126,10 +113,6 @@ export const POST: ApiRouteHandler = (context) =>
         return badRequestResponse("No file provided");
       }
 
-      if (documentId !== null && !isSafeUploadIdPart(documentId)) {
-        return badRequestResponse("Invalid documentId");
-      }
-
       await authenticateJobTokenOrSpaceRole(
         context.var.platform,
         context.var.credentials,
@@ -138,42 +121,16 @@ export const POST: ApiRouteHandler = (context) =>
         documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
       );
 
-      const contentType = context.req.raw.headers.get("content-type") ?? undefined;
-      const storage = context.var.platform.blobStore;
-      const { key, url, size } = await storage.putHashed(
-        spaceId,
-        safeExtension(originalName),
-        body,
-        contentType,
-      );
-
-      const stored =
-        size > MAX_TEXT_EXTRACTION_SIZE ? null : await storage.read(spaceId, key);
-      const extractedText = stored
-        ? await extractFileText(
-            context.var.platform.pdf,
-            stored,
-            originalName,
-            contentType,
-          )
-        : null;
-
-      const dimensions = stored
-        ? readImageDimensions(stored)
-        : await readStoredImageDimensions(storage, spaceId, key);
-
       const store = { platform: context.var.platform, spaceId };
-      await upsertFileIndexEntry(store, {
-        path: key,
-        documentId: documentId ?? null,
-        originalName,
-        mimeType: contentType ?? null,
-        size,
-        width: dimensions?.width ?? null,
-        height: dimensions?.height ?? null,
-        url,
-        extractedText,
-      });
+      const { key, url } = await storeUpload(
+        store,
+        {
+          originalName,
+          documentId: documentId ?? undefined,
+          mimeType: context.req.raw.headers.get("content-type") ?? undefined,
+        },
+        body,
+      );
 
       if (documentId) {
         updateDocumentEmbedding(store, documentId).catch((err) => {
@@ -186,6 +143,8 @@ export const POST: ApiRouteHandler = (context) =>
     {
       fallbackMessage: "Failed to upload file",
       onError: (error) => {
+        const { kind, message } = parseCoreError(error);
+        if (kind === "invalid") return badRequestResponse(message);
         appLogger.error("Upload file error", { error });
         return errorResponse("Failed to upload file", 500);
       },

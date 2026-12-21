@@ -12,7 +12,8 @@ use crate::documents::{
     categories, comments, properties::DocumentPropertyPatch, properties::SpaceProperty, property_store,
     revisions, store as documents, stored_content::StoredDocumentContent,
 };
-use crate::files::store as files;
+use crate::blob::{ByteStream, StoredUpload};
+use crate::files::{ingest, store as files};
 use crate::jobs::{run_store as runs, runners, workflow_schedules as schedules};
 use crate::search::{documents as search, indexing};
 use crate::series::{catalog, events, query as series_query, store as series_store};
@@ -325,11 +326,11 @@ impl Files<'_> {
     pub async fn get_many(&self, paths: &[String]) -> Result<HashMap<String, files::FileIndexEntry>> {
         files::get_file_index_entries(self.s, paths).await
     }
-    pub async fn set(&self, entry: files::FileIndexWrite) -> Result<()> {
-        files::upsert_file_index_entry(self.s, entry).await
-    }
     pub async fn delete(&self, path: &str) -> Result<bool> {
-        files::delete_file_index_entry(self.s, path).await
+        ingest::delete_upload(self.s, path).await
+    }
+    pub async fn store_upload(&self, upload: ingest::NewUpload, body: ByteStream) -> Result<StoredUpload> {
+        ingest::store_upload(self.s, upload, body).await
     }
 }
 

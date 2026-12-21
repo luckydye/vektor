@@ -68,6 +68,8 @@ tasks:
       - package.json
       - build.ts
       - src/**/*.rs
+      - ../../../core/Cargo.toml
+      - ../../../core/src/**/*.rs
       - ../../src/core/native/index.d.ts
     generates:
       - ../../src/core/native/core-*.node

@@ -15,27 +15,21 @@ import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { getChatSession } from "#core/chatSessions.ts";
 import { getDocument } from "#core/documents.ts";
+import { parseCoreError } from "#core/errors.ts";
+import {
+  type CommitFile,
+  commitFiles,
+  repositoryBlob,
+  repositoryFile,
+  repositoryLog,
+  repositoryOverview,
+  repositoryTree,
+  resolveCommit,
+} from "#core/git.ts";
 import { optionalPropertyValueToText } from "#documents/properties.ts";
 import { documentIsReadonly, repositoryDocumentType } from "#documents/types.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
-import {
-  CommitConflictError,
-  type CommitFile,
-  CommitRequestError,
-  commitFiles,
-} from "#git/commit.ts";
-import {
-  blob,
-  isSafePath,
-  isSafeRev,
-  log,
-  overview,
-  raw,
-  resolveCommit,
-  tree,
-} from "#git/plumbing.ts";
 import { createPreviewToken } from "#git/preview.ts";
-import type { Platform } from "#platform/platform.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
 const MAX_LOG = 100;
@@ -89,7 +83,7 @@ function parseCommitFiles(value: unknown): CommitFile[] {
     };
     if (typeof file.path !== "string")
       throw badRequestResponse("Every file needs a path");
-    if (file.delete === true) return { path: file.path, delete: true };
+    if (file.delete === true) return { path: file.path };
     if (typeof file.content === "string") {
       return { path: file.path, content: Buffer.from(file.content, "utf8") };
     }
@@ -98,6 +92,13 @@ function parseCommitFiles(value: unknown): CommitFile[] {
     }
     throw badRequestResponse(`${file.path} needs content, base64 or delete`);
   });
+}
+
+function repositoryErrorResponse(error: unknown): Response | undefined {
+  const { kind, message } = parseCoreError(error);
+  if (kind === "conflict") return errorResponse(message, 409);
+  if (kind === "invalid") return badRequestResponse(message);
+  return undefined;
 }
 
 export const POST: ApiRouteHandler = (context) =>
@@ -128,17 +129,16 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const result = await commitFiles(
-        store.platform.blobStore,
         spaceId,
-        { id: document.id, slug: document.slug, writable: true, defaultBranch: "main" },
+        document.id,
         {
           branch: body.branch ?? "main",
           parent: body.parent,
           message: body.message,
           author: await commitAuthor(store, auth),
           replace: body.replace === true,
-          files: parseCommitFiles(body.files),
         },
+        parseCommitFiles(body.files),
       );
       return jsonResponse({
         ...result,
@@ -151,86 +151,72 @@ export const POST: ApiRouteHandler = (context) =>
     },
     {
       fallbackMessage: "Failed to commit",
-      onError: (error) => {
-        if (error instanceof CommitConflictError)
-          return errorResponse(error.message, 409);
-        if (error instanceof CommitRequestError) return badRequestResponse(error.message);
-        return undefined;
-      },
+      onError: repositoryErrorResponse,
     },
   );
 
 export const GET: ApiRouteHandler = (context) =>
-  withApiErrorHandling(async () => {
-    const { store, spaceId, documentId } = await authorizeRepository(
-      context,
-      Permission.VIEWER,
-    );
+  withApiErrorHandling(
+    async () => {
+      const { spaceId, documentId } = await authorizeRepository(
+        context,
+        Permission.VIEWER,
+      );
 
-    const query = new URL(context.req.url).searchParams;
-    const rev = query.get("rev") ?? "main";
-    const path = query.get("path") ?? "";
-    if (!isSafeRev(rev)) throw badRequestResponse("Invalid rev");
-    if (!isSafePath(path)) throw badRequestResponse("Invalid path");
+      const query = new URL(context.req.url).searchParams;
+      const rev = query.get("rev") ?? "main";
+      const path = query.get("path") ?? "";
 
-    const storage = store.platform.blobStore;
-    const branch = "main";
+      switch (query.get("view") ?? "overview") {
+        case "overview":
+          return jsonResponse(await repositoryOverview(spaceId, documentId));
+        case "tree": {
+          const entries = await repositoryTree(spaceId, documentId, rev, path);
+          if (!entries) throw notFoundResponse("Tree");
+          return jsonResponse({ entries });
+        }
+        case "blob": {
+          if (path === "") throw badRequestResponse("A blob needs a path");
+          const file = await repositoryBlob(spaceId, documentId, rev, path);
+          if (!file) throw notFoundResponse("File");
+          return jsonResponse(file);
+        }
+        case "raw": {
+          if (path === "") throw badRequestResponse("A file needs a path");
+          const content = await repositoryFile(spaceId, documentId, rev, path);
+          if (!content) throw notFoundResponse("File");
 
-    switch (query.get("view") ?? "overview") {
-      case "overview": {
-        const summary = await overview(storage, spaceId, documentId, branch);
-        return jsonResponse(summary ?? { empty: true, branch, branches: [], head: null });
-      }
-      case "tree": {
-        const entries = await tree(storage, spaceId, documentId, branch, rev, path);
-        if (!entries) throw notFoundResponse("Tree");
-        return jsonResponse({ entries });
-      }
-      case "blob": {
-        if (path === "") throw badRequestResponse("A blob needs a path");
-        const file = await blob(storage, spaceId, documentId, branch, rev, path);
-        if (!file) throw notFoundResponse("File");
-        return jsonResponse(file);
-      }
-      case "raw": {
-        if (path === "") throw badRequestResponse("A file needs a path");
-        const content = await raw(storage, spaceId, documentId, branch, rev, path);
-        if (!content) throw notFoundResponse("File");
-
-        const name = path.split("/").pop() ?? "";
-        const extension = name.includes(".") ? name.split(".").pop() : undefined;
-        return new Response(
-          content.body instanceof ReadableStream
-            ? content.body
-            : new Uint8Array(content.body),
-          {
+          const name = path.split("/").pop() ?? "";
+          const extension = name.includes(".") ? name.split(".").pop() : undefined;
+          return new Response(content.body, {
             headers: {
               "Content-Type": mimeTypeForExtension(extension),
               "Content-Length": String(content.size),
               "Cache-Control": "private, max-age=300",
               ...servedFileSecurityHeaders(extension, name),
             },
-          },
-        );
+          });
+        }
+        case "preview": {
+          const commit = await resolveCommit(spaceId, documentId, rev);
+          if (!commit) throw notFoundResponse("Revision");
+          return jsonResponse({
+            commit,
+            url: `/api/v1/repository/${createPreviewToken({ spaceId, documentId, commit })}/`,
+          });
+        }
+        case "log": {
+          const requested = Number(query.get("limit") ?? "30");
+          const limit = Number.isInteger(requested)
+            ? Math.min(Math.max(requested, 1), MAX_LOG)
+            : 30;
+          return jsonResponse({
+            commits: await repositoryLog(spaceId, documentId, rev, limit),
+          });
+        }
+        default:
+          throw badRequestResponse("Unknown view");
       }
-      case "preview": {
-        const commit = await resolveCommit(storage, spaceId, documentId, branch, rev);
-        if (!commit) throw notFoundResponse("Revision");
-        return jsonResponse({
-          commit,
-          url: `/api/v1/repository/${createPreviewToken({ spaceId, documentId, commit })}/`,
-        });
-      }
-      case "log": {
-        const requested = Number(query.get("limit") ?? "30");
-        const limit = Number.isInteger(requested)
-          ? Math.min(Math.max(requested, 1), MAX_LOG)
-          : 30;
-        return jsonResponse({
-          commits: await log(storage, spaceId, documentId, branch, rev, limit),
-        });
-      }
-      default:
-        throw badRequestResponse("Unknown view");
-    }
-  });
+    },
+    { onError: repositoryErrorResponse },
+  );

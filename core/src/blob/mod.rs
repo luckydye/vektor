@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use futures::Stream;
 
+pub(crate) use local::file_stream;
 pub use local::LocalBlobStore;
 
 use crate::Result;
@@ -108,7 +109,7 @@ pub enum ConditionalPut {
     Conflict,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct StoredUpload {
     pub key: String,
     pub url: String,

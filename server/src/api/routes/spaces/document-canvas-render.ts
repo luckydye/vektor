@@ -3,7 +3,7 @@ import { Permission } from "#acl/permissions.ts";
 import { badRequestResponse, notFoundResponse, withApiErrorHandling } from "#api/http.ts";
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { uploadKeyFromUrl } from "#files/uploads.ts";
+import { uploadKeyFromUrl } from "#core/native/addon.ts";
 import type { Platform } from "#platform/platform.ts";
 
 const MAX_FETCHED_IMAGE_BYTES = 20 * 1024 * 1024;

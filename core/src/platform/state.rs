@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 
 use crate::blob::{BlobStore, LocalBlobStore};
 use crate::db::migrate::ensure_space_schema;
+use crate::files::transforms::{parse_transform_query, serve_transformed, ServeTransformed};
+use crate::git::GitRepos;
 use crate::space::spaces::Space;
 use crate::db::{ChangeSink, Db, NoopSink, SharedState, SpaceState, SpaceStore};
 use crate::params;
@@ -119,6 +121,7 @@ pub struct Platform {
     pub blobs: Arc<dyn BlobStore>,
     pub transform_cache: Arc<dyn BlobStore>,
     pub job_cache: Arc<dyn JobCacheStore>,
+    pub git: Arc<GitRepos>,
     pub sink: Arc<dyn ChangeSink>,
     pub locator: Arc<dyn SpaceLocator>,
     state: PlatformState,
@@ -135,7 +138,7 @@ impl Platform {
     }
 
     pub fn open_with(
-        deps: SpaceDeps,
+        mut deps: SpaceDeps,
         config: Config,
         locator: Arc<dyn SpaceLocator>,
         sink: Arc<dyn ChangeSink>,
@@ -144,11 +147,16 @@ impl Platform {
     ) -> Self {
         let config = Arc::new(config);
         let job_cache: Arc<dyn JobCacheStore> = Arc::new(DiskJobCacheStore::new(&config));
+        let git =
+            Arc::new(GitRepos::new(blobs.clone(), sink.clone(), config.git_cache_directory()));
+        deps.transform_cache = Some(transform_cache.clone());
+        deps.git = Some(git.clone());
         Self {
             config,
             blobs,
             transform_cache,
             job_cache,
+            git,
             sink,
             locator,
             state: PlatformState::default(),
@@ -310,6 +318,31 @@ impl Platform {
         let state = Arc::new(SpaceState::new(self.shared.clone()));
         inner.states.insert(space_id.to_owned(), Arc::downgrade(&state));
         state
+    }
+
+    /// Serves a resized or converted image; `None` when the query asks for no transform.
+    pub async fn serve_transformed(
+        &self,
+        space_id: &str,
+        path: &str,
+        query: &str,
+    ) -> Result<Option<ServeTransformed>> {
+        let Some(params) = parse_transform_query(query, path) else { return Ok(None) };
+        let images = self
+            .deps()
+            .images
+            .as_ref()
+            .ok_or_else(|| Error::other("no image transformer is configured"))?;
+        serve_transformed(
+            images.as_ref(),
+            self.transform_cache.as_ref(),
+            self.blobs.as_ref(),
+            space_id,
+            path,
+            &params,
+        )
+        .await
+        .map(Some)
     }
 
     pub fn deps(&self) -> &SpaceDeps {

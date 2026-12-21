@@ -786,33 +786,3 @@ export function readXlsxRows(bytes: Uint8Array, options: ReadXlsxOptions = {}): 
     rows: xml ? readSheetRows(xml, workbook, options) : [],
   };
 }
-
-export function xlsxToText(bytes: Uint8Array): string {
-  const workbook = parseWorkbook(bytes);
-  const sheets: string[] = [];
-
-  for (const sheet of workbook.sheets) {
-    const xml = partText(workbook.files, sheet.path);
-    if (!xml) continue;
-    const rows = readSheetRows(xml, workbook, { cellDates: true });
-    if (rows.length === 0) continue;
-    sheets.push(
-      rows
-        .map((row) =>
-          row
-            .map((value) =>
-              value == null
-                ? ""
-                : value instanceof Date
-                  ? value.toISOString()
-                  : String(value),
-            )
-            .join("\t")
-            .trimEnd(),
-        )
-        .join("\n"),
-    );
-  }
-
-  return sheets.join("\n\n");
-}

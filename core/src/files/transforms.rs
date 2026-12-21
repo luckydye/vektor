@@ -15,13 +15,6 @@ pub struct ImageTransformOptions {
     pub quality: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImageMetadata {
-    pub width: u32,
-    pub height: u32,
-    pub format: String,
-}
-
 #[async_trait]
 pub trait ImageTransformer: Send + Sync {
     async fn transform(
@@ -29,8 +22,6 @@ pub trait ImageTransformer: Send + Sync {
         input: &[u8],
         options: &ImageTransformOptions,
     ) -> Result<Option<Vec<u8>>>;
-
-    async fn metadata(&self, input: &[u8]) -> Result<ImageMetadata>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +94,12 @@ pub fn parse_transform_params(
     Some(TransformParams { w, h, format, quality })
 }
 
+pub fn parse_transform_query(query: &str, original_path: &str) -> Option<TransformParams> {
+    let search: Vec<(String, String)> =
+        url::form_urlencoded::parse(query.trim_start_matches('?').as_bytes()).into_owned().collect();
+    parse_transform_params(&search, &super::file_types::extension_of(original_path))
+}
+
 pub fn transform_cache_key(original_path: &str, params: &TransformParams) -> String {
     let output_ext = match params.format {
         Some(TransformFormat::Jpeg) => "jpg".to_owned(),
@@ -128,7 +125,13 @@ pub async fn apply_transform(
         format: params.format.map_or(String::new(), |f| f.as_str().to_owned()),
         quality: params.quality,
     };
-    transformer.transform(input, &options).await.unwrap_or(None)
+    match transformer.transform(input, &options).await {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("warn: image transform failed, serving the original: {error}");
+            None
+        }
+    }
 }
 
 pub async fn delete_transform_variants(
@@ -210,7 +213,9 @@ pub async fn serve_transformed(
         }
     };
 
-    let _ = cache.put(space_id, &cache_key, Bytes::from(buffer.clone())).await;
+    if let Err(error) = cache.put(space_id, &cache_key, Bytes::from(buffer.clone())).await {
+        eprintln!("warn: failed to cache transform {cache_key}: {error}");
+    }
 
     Ok(ServeTransformed::File(TransformedFile {
         bytes: buffer,

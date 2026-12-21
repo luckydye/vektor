@@ -1,5 +1,3 @@
-import { posix } from "node:path";
-
 export interface StoredFileInfo {
   key: string;
   size: number;
@@ -36,19 +34,6 @@ export interface StoredUpload {
   key: string;
   url: string;
   size: number;
-}
-
-export function isSafeSpaceId(spaceId: string): boolean {
-  return (
-    spaceId.length > 0 && !spaceId.includes("/") && spaceId !== "." && spaceId !== ".."
-  );
-}
-
-export function containedKey(spaceId: string, key: string): string | null {
-  if (!isSafeSpaceId(spaceId)) return null;
-  const root = `/${spaceId}`;
-  const target = posix.resolve(root, key);
-  return target.startsWith(`${root}/`) ? target.slice(1) : null;
 }
 
 export interface BlobStore {
@@ -89,35 +74,4 @@ export interface BlobStore {
   list(spaceId: string, options?: ListOptions): Promise<StoredFileListing>;
   url(spaceId: string, key: string): string;
   redirectUrl?(spaceId: string, key: string): Promise<string | null>;
-}
-
-export async function listAllFiles(
-  storage: BlobStore,
-  spaceId: string,
-  options: Omit<ListOptions, "cursor"> = {},
-): Promise<StoredFileInfo[]> {
-  const files: StoredFileInfo[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await storage.list(spaceId, { ...options, cursor });
-    files.push(...page.files);
-    cursor = page.cursor;
-  } while (cursor);
-  return files;
-}
-
-export async function deletePrefix(
-  storage: BlobStore,
-  spaceId: string,
-  prefix: string,
-): Promise<number> {
-  let removed = 0;
-  let cursor: string | undefined;
-  do {
-    const page = await storage.list(spaceId, { prefix, cursor });
-    for (const file of page.files) await storage.delete(spaceId, file.key);
-    removed += page.files.length;
-    cursor = page.cursor;
-  } while (cursor);
-  return removed;
 }

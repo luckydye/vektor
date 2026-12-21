@@ -1,4 +1,7 @@
+mod body;
 mod dispatch;
+mod files;
+mod git;
 mod platform;
 mod reservations;
 mod space;
@@ -9,6 +12,7 @@ use vektor_core::documents::serialization::{
     deserialize_to_update, serialize_update, CollaborationContentFormat,
 };
 
+pub use body::CoreBody;
 pub use platform::CorePlatform;
 pub use space::CoreSpace;
 

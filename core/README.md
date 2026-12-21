@@ -129,7 +129,8 @@ roundtrip <file.html> | blob put|get|stat|ls|rm …`
 | `documents` | document rows, content, revisions, properties and triggers, filters, categories, comments; the editor schema and HTML <-> Y.Doc codec (`yrs`) |
 | `canvas` | canvas base format, working set, snapshot JSON |
 | `search` | query language, ranking, embeddings, search index, document search |
-| `files` | file rows, uploads, image transforms, text extraction |
+| `files` | file rows, storing and deleting uploads, image transforms, text extraction |
+| `git` | repositories stored as blobs with a local bare cache: smart HTTP, server-side commits, browsing, LFS (runs the system `git`) |
 | `jobs` | runs and logs, workflow/agent schedules, runners, job tokens, step caches, artifacts |
 | `series` | time series storage, queries, maintenance |
 | `acl` | grants, roles, access tokens, share links, apps, actor |

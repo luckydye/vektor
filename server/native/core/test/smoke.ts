@@ -66,6 +66,46 @@ try {
   assert(document?.properties?.title === "Hello", "the committed title survived");
   assert(changes.length > 0, "commits publish a change set");
 
+  const chunks = ["hello ", "streams", null];
+  const pull = async () => {
+    const chunk = chunks.shift() ?? null;
+    return chunk === null ? null : Buffer.from(chunk);
+  };
+  const upload = JSON.parse(await space.storeUpload("notes.txt", null, "text/plain", pull));
+  assert(upload.size === 13, "a streamed upload is stored whole");
+  const body = await platform.blobReadStream("blobs", "space_smoke", upload.key, 6, 12);
+  assert(String(await body?.next()) === "streams", "a range streams back");
+  assert((await body?.next()) === null, "a drained body ends");
+
+  let failed = false;
+  try {
+    await platform.blobPutStream("blobs", "space_smoke", "ab/broken.txt", async () => {
+      throw new Error("client went away");
+    });
+  } catch {
+    failed = true;
+  }
+  assert(failed, "a failing source rejects the write");
+  assert(
+    (await platform.blobRead("blobs", "space_smoke", "ab/broken.txt")) === null,
+    "a failed write leaves no blob",
+  );
+
+  const commit = JSON.parse(
+    await platform.gitCommit(
+      "space_smoke",
+      "doc_repo",
+      JSON.stringify({
+        branch: "main",
+        message: "First",
+        author: { name: "Smoke", email: "smoke@vektor" },
+      }),
+      [{ path: "index.html", content: Buffer.from("<h1>Hi</h1>") }],
+    ),
+  );
+  const overview = JSON.parse(await platform.gitOverview("space_smoke", "doc_repo"));
+  assert(overview.head.oid === commit.commit, "a commit becomes the head of its branch");
+
   await platform.purgeSpace("space_smoke");
   console.log("native/core smoke: ok");
 } finally {

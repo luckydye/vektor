@@ -1,26 +1,23 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { BlobStore } from "#files/storage.ts";
-import { cachePath, ensureCache } from "#git/cache.ts";
-import { CommitConflictError, CommitRequestError, commitFiles } from "#git/commit.ts";
-import { runHttpBackend } from "#git/httpBackend.ts";
-import { answerLfsBatch, getLfsObject, isLfsOid, parseLfsBatch } from "#git/lfs.ts";
-import { raw } from "#git/plumbing.ts";
-import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
-import type { RepositoryDocument } from "#git/repos.ts";
-import { readState } from "#git/state.ts";
+import {
+  answerLfsBatch,
+  getLfsObject,
+  isLfsOid,
+  parseLfsBatch,
+} from "#api/routes/git/lfs.ts";
+import { config } from "#config";
 import { createCoreBlobStore } from "#core/blobStore.ts";
+import { parseCoreError } from "#core/errors.ts";
+import { commitFiles, repositoryFile, serveGit } from "#core/git.ts";
+import type { BlobStore } from "#files/storage.ts";
+import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
 
 const SPACE = "space_commit";
-const REPOSITORY: RepositoryDocument = {
-  id: "doc_site",
-  slug: "site",
-  writable: true,
-  defaultBranch: "main",
-};
+const REPOSITORY = "doc_site";
 const AUTHOR = { name: "Site Bot", email: "noreply@vektor" };
 
 const IMAGE = new Uint8Array([
@@ -41,9 +38,8 @@ async function serve(request: Request): Promise<Response> {
     const batch = parseLfsBatch(await request.json());
     if (!batch) return new Response("Bad batch", { status: 422 });
     return answerLfsBatch(
-      storage,
       SPACE,
-      REPOSITORY.id,
+      REPOSITORY,
       batch,
       `${url.origin}${url.pathname.slice(0, -"/batch".length)}`,
       null,
@@ -52,23 +48,28 @@ async function serve(request: Request): Promise<Response> {
   const oid = path.startsWith("info/lfs/objects/")
     ? path.slice("info/lfs/objects/".length)
     : "";
-  if (isLfsOid(oid)) return getLfsObject(storage, SPACE, REPOSITORY.id, oid);
+  if (isLfsOid(oid)) return getLfsObject(SPACE, REPOSITORY, oid);
 
-  const cache = await ensureCache(storage, SPACE, REPOSITORY.id, "main");
-  if (!cache) return new Response("Not found", { status: 404 });
-  const response = await runHttpBackend({
-    dir: cache.dir,
+  return serveGit(
+    SPACE,
+    REPOSITORY,
+    request,
     path,
-    method: request.method,
-    query: url.search.slice(1),
-    headers: request.headers,
-    body: request.body,
-    remoteUser: "tester@example.com",
-  });
-  return new Response(response.body, {
-    status: response.status,
-    headers: response.headers,
-  });
+    url.search.slice(1),
+    "tester@example.com",
+  );
+}
+
+function cachePath(): string {
+  const data = resolve(config().DATA_DIR?.trim() || "data");
+  return join(data, "git-cache", SPACE, `${REPOSITORY}.git`);
+}
+
+async function commitErrorKind(commit: Promise<unknown>): Promise<string> {
+  return commit.then(
+    () => "none",
+    (error: unknown) => parseCoreError(error).kind,
+  );
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -101,12 +102,12 @@ beforeAll(async () => {
   storage = createCoreBlobStore("blobs");
   await git(work, ["lfs", "install", "--skip-repo"]);
   server = Bun.serve({ port: 0, fetch: serve });
-  cloneUrl = `http://127.0.0.1:${server.port}/${SPACE}/git/${REPOSITORY.slug}.git`;
+  cloneUrl = `http://127.0.0.1:${server.port}/${SPACE}/git/site.git`;
 });
 
 afterAll(async () => {
   server?.stop(true);
-  await rm(cachePath(SPACE, REPOSITORY.id), { recursive: true, force: true });
+  await rm(cachePath(), { recursive: true, force: true });
   rmSync(root, { recursive: true, force: true });
   rmSync(work, { recursive: true, force: true });
 });
@@ -115,25 +116,31 @@ describe("a server-side commit", () => {
   let first: string;
 
   it("publishes text and binary files as one commit", async () => {
-    const result = await commitFiles(storage, SPACE, REPOSITORY, {
-      branch: "main",
-      message: "Add the site",
-      author: AUTHOR,
-      files: [
+    const result = await commitFiles(
+      SPACE,
+      REPOSITORY,
+      {
+        branch: "main",
+        message: "Add the site",
+        author: AUTHOR,
+      },
+      [
         { path: "index.html", content: text("<h1>Hello</h1>\n") },
-        { path: "assets/logo.png", content: IMAGE },
+        { path: "assets/logo.png", content: Buffer.from(IMAGE) },
       ],
-    });
+    );
     expect(result.commit).toMatch(/^[0-9a-f]{40}$/);
     expect(result.parent).toBeNull();
     first = result.commit;
 
-    const state = (await readState(storage, SPACE, REPOSITORY.id))?.state;
-    expect(state?.refs["refs/heads/main"]).toBe(first);
+    const state = JSON.parse(
+      String(await storage.read(SPACE, `git/${REPOSITORY}/state.json`)),
+    );
+    expect(state.refs["refs/heads/main"]).toBe(first);
   });
 
   it("clones from object storage alone, with the cache deleted", async () => {
-    await rm(cachePath(SPACE, REPOSITORY.id), { recursive: true, force: true });
+    await rm(cachePath(), { recursive: true, force: true });
     const dir = await clone("cold");
 
     expect(await Bun.file(join(dir, "index.html")).text()).toBe("<h1>Hello</h1>\n");
@@ -157,28 +164,28 @@ describe("a server-side commit", () => {
   });
 
   it("serves the real bytes of an LFS file to the preview", async () => {
-    const content = await raw(storage, SPACE, REPOSITORY.id, "main", first, "assets/logo.png");
+    const content = await repositoryFile(SPACE, REPOSITORY, first, "assets/logo.png");
     expect(content).not.toBeNull();
-    const body = content?.body;
-    const bytes =
-      body instanceof ReadableStream
-        ? new Uint8Array(await new Response(body).arrayBuffer())
-        : new Uint8Array(body ?? []);
+    const bytes = new Uint8Array(await new Response(content?.body).arrayBuffer());
     expect(bytes).toEqual(IMAGE);
   });
 
   it("builds on its parent, keeping and extending .gitattributes", async () => {
-    const result = await commitFiles(storage, SPACE, REPOSITORY, {
-      branch: "main",
-      parent: first,
-      message: "Second page, new photo",
-      author: AUTHOR,
-      files: [
+    const result = await commitFiles(
+      SPACE,
+      REPOSITORY,
+      {
+        branch: "main",
+        parent: first,
+        message: "Second page, new photo",
+        author: AUTHOR,
+      },
+      [
         { path: "about.html", content: text("<p>About</p>\n") },
-        { path: "photo.jpg", content: IMAGE },
-        { path: "index.html", delete: true },
+        { path: "photo.jpg", content: Buffer.from(IMAGE) },
+        { path: "index.html" },
       ],
-    });
+    );
     expect(result.parent).toBe(first);
 
     const dir = await clone("second");
@@ -191,44 +198,54 @@ describe("a server-side commit", () => {
   }, 30_000);
 
   it("refuses a commit built on a parent the branch has moved past", async () => {
-    await expect(
-      commitFiles(storage, SPACE, REPOSITORY, {
+    const refused = commitFiles(
+      SPACE,
+      REPOSITORY,
+      {
         branch: "main",
         parent: first,
         message: "Stale",
         author: AUTHOR,
-        files: [{ path: "stale.txt", content: text("stale") }],
-      }),
-    ).rejects.toBeInstanceOf(CommitConflictError);
+      },
+      [{ path: "stale.txt", content: text("stale") }],
+    );
+    expect(await commitErrorKind(refused)).toBe("conflict");
   });
 
   it("replaces the whole tree when asked", async () => {
-    await commitFiles(storage, SPACE, REPOSITORY, {
-      branch: "main",
-      message: "Start over",
-      author: AUTHOR,
-      replace: true,
-      files: [{ path: "index.html", content: text("<h1>New</h1>\n") }],
-    });
+    await commitFiles(
+      SPACE,
+      REPOSITORY,
+      {
+        branch: "main",
+        message: "Start over",
+        author: AUTHOR,
+        replace: true,
+      },
+      [{ path: "index.html", content: text("<h1>New</h1>\n") }],
+    );
     const dir = await clone("replaced");
     expect((await git(dir, ["ls-files"])).trim()).toBe("index.html");
   }, 30_000);
 
   it("rejects paths that leave the tree", async () => {
-    await expect(
-      commitFiles(storage, SPACE, REPOSITORY, {
+    const refused = commitFiles(
+      SPACE,
+      REPOSITORY,
+      {
         branch: "main",
         message: "Escape",
         author: AUTHOR,
-        files: [{ path: "../outside", content: text("x") }],
-      }),
-    ).rejects.toBeInstanceOf(CommitRequestError);
+      },
+      [{ path: "../outside", content: text("x") }],
+    );
+    expect(await commitErrorKind(refused)).toBe("invalid");
   });
 });
 
 describe("a preview token", () => {
   it("grants the commit it names, and nothing once tampered with", () => {
-    const grant = { spaceId: SPACE, documentId: REPOSITORY.id, commit: "a".repeat(40) };
+    const grant = { spaceId: SPACE, documentId: REPOSITORY, commit: "a".repeat(40) };
     const token = createPreviewToken(grant);
     expect(verifyPreviewToken(token)).toEqual(grant);
 

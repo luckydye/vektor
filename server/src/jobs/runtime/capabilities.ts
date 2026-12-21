@@ -4,7 +4,6 @@ import type { Attribution } from "#acl/apps.ts";
 import { createJobToken } from "#acl/jobToken.ts";
 import { config, getLocalOrigin } from "#config";
 import { isSerializedDocumentType } from "#documents/types.ts";
-import { applyTransform } from "#files/transforms.ts";
 import { enqueueJobNotificationEmail } from "#notifications/enqueue.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
@@ -180,13 +179,13 @@ export function createCapabilities(
         throw new Error(`image.transform: "${format}" is not an output format`);
       }
       const quality = Math.min(100, Math.max(1, Number(options.quality) || 80));
-      const out = await applyTransform(platform, input, {
+      const out = await platform.imageTransformer.transform(input, {
         w: Math.max(0, Math.floor(Number(options.width) || 0)),
         h: Math.max(0, Math.floor(Number(options.height) || 0)),
-        format: format as "webp" | "jpeg" | "png" | null,
+        format: format ?? "",
         quality,
       });
-      if (!out) throw new Error("image.transform: the input could not be transformed");
+      if (!out) throw new Error("image.transform: the image addon is unavailable");
       return toBytes(out);
     }) as never,
 

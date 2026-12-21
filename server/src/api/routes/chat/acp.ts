@@ -34,7 +34,7 @@ import {
   listThreads,
 } from "#core/chatSessions.ts";
 import { getUserPreferences } from "#core/userPreferences.ts";
-import { isSafeUploadPath } from "#files/uploads.ts";
+import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";

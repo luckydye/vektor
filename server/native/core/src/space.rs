@@ -7,8 +7,10 @@ use std::sync::Arc;
 
 use serde_json::json;
 
+use vektor_core::files::ingest::NewUpload;
 use vektor_core::space::SpaceHandle;
 
+use crate::body::{body_from, BodySource};
 use crate::reservations::{Reservations, Transactions};
 
 use crate::dispatch::{self, Args};
@@ -148,6 +150,21 @@ impl CoreSpace {
             .await
             .map_err(napi_err)?;
         serde_json::to_string(&value).map_err(|error| Error::from_reason(error.to_string()))
+    }
+
+    /// Stores a file under its content hash and indexes it.
+    #[napi]
+    pub async fn store_upload(
+        &self,
+        original_name: String,
+        document_id: Option<String>,
+        mime_type: Option<String>,
+        #[napi(ts_arg_type = "() => Promise<Buffer | null>")] body: BodySource,
+    ) -> Result<String> {
+        let upload = NewUpload { original_name, document_id, mime_type };
+        let stored =
+            self.inner.files().store_upload(upload, body_from(body)).await.map_err(napi_err)?;
+        serde_json::to_string(&stored).map_err(|error| Error::from_reason(error.to_string()))
     }
 
     #[napi]

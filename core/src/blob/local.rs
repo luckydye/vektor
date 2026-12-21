@@ -82,6 +82,25 @@ fn base36(mut n: u64) -> String {
     String::from_utf8(digits).expect("ascii")
 }
 
+pub(crate) fn file_stream(file: File, remaining: u64) -> ByteStream {
+    Box::pin(futures::stream::unfold(Some((file, remaining)), |state| async move {
+        let (mut file, remaining) = state?;
+        if remaining == 0 {
+            return None;
+        }
+        let want = remaining.min(CHUNK as u64) as usize;
+        let mut buf = vec![0u8; want];
+        match file.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok(Bytes::from(buf)), Some((file, remaining - n as u64))))
+            }
+            Err(e) => Some((Err(e), None)),
+        }
+    }))
+}
+
 async fn ensure_parent(path: &Path) -> io::Result<()> {
     match path.parent() {
         Some(parent) => fs::create_dir_all(parent).await,
@@ -240,23 +259,7 @@ impl BlobStore for LocalBlobStore {
             None => u64::MAX,
         };
 
-        let stream = futures::stream::unfold(Some((file, remaining)), |state| async move {
-            let (mut file, remaining) = state?;
-            if remaining == 0 {
-                return None;
-            }
-            let want = remaining.min(CHUNK as u64) as usize;
-            let mut buf = vec![0u8; want];
-            match file.read(&mut buf).await {
-                Ok(0) => None,
-                Ok(n) => {
-                    buf.truncate(n);
-                    Some((Ok(Bytes::from(buf)), Some((file, remaining - n as u64))))
-                }
-                Err(e) => Some((Err(e), None)),
-            }
-        });
-        Ok(Some(Box::pin(stream)))
+        Ok(Some(file_stream(file, remaining)))
     }
 
     async fn delete(&self, space_id: &str, key: &str) -> Result<()> {

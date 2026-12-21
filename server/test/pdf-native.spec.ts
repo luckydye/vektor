@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { extractFileText } from "#files/extractText.ts";
 import { nativePdfReader } from "#platform/bun/pdf.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
 
@@ -39,17 +38,5 @@ describe("native pdf addon", () => {
   it("rejects out-of-range pages", async () => {
     const bytes = Buffer.from(minimalPdf(["BT /F1 12 Tf 72 700 Td (x) Tj ET"]));
     await expect(nativePdfReader.renderPage(bytes, 5, 800)).rejects.toThrow(/out of range/);
-  });
-
-  it("routes PDF uploads to the native extractor and other files to the built-ins", async () => {
-    const pdfBytes = Buffer.from(
-      minimalPdf(["BT /F1 20 Tf 72 710 Td (Indexed CV text) Tj ET"]),
-    );
-    expect(await extractFileText(nativePdfReader, pdfBytes, "cv.pdf", "application/pdf")).toContain(
-      "Indexed CV text",
-    );
-    expect(await extractFileText(nativePdfReader, Buffer.from("plain body"), "notes.txt", "text/plain")).toBe(
-      "plain body",
-    );
   });
 });

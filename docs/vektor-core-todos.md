@@ -47,6 +47,10 @@ Retire the remaining parallel TS implementations that duplicate `core/` and sit 
 - [x] **Make `core/` stateless & route persisted blob/cache IO through `core/`:**
   - Removed `core/src/platform/space_work.rs`, `RunAbort` / `set_run_abort` in `core/src/jobs/run_store.rs`, `schedule_document_search_refresh` in `core/src/search/indexing.rs`, and `queue_transform_purge` background spawn in `core/src/files/transforms.rs`.
   - Exposed `blob*` and `jobCache*` N-API methods on `CorePlatform` (`server/native/core/src/platform.rs`), added `server/src/core/blobStore.ts`, switched `platform/bun/index.ts` to route all `blobStore`, `transformCache`, and `jobCache` IO through Rust `core/`, and deleted `server/src/platform/bun/jobCacheStore.ts`.
+- [x] **Files and git repositories (`server/src/files/`, `server/src/git/` → `core/src/files/`, `core/src/git/`):**
+  - Blob bodies stream both ways across N-API (`server/native/core/src/body.rs`, `server/src/core/streams.ts`).
+  - Storing an upload (hash, text, dimensions, index), deleting one and serving image transforms are single core calls; 3D model previews stay in TS because the canvas renderer does.
+  - Repository state, packs, LFS objects, commits, browsing and smart HTTP live in `core/src/git/`; TS keeps access control, the LFS batch protocol and preview tokens.
 
 ---
 

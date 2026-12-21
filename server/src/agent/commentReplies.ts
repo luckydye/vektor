@@ -22,7 +22,7 @@ import {
   getComment,
   listComments,
 } from "#core/comments.ts";
-import { isSafeUploadPath } from "#files/uploads.ts";
+import { isSafeUploadPath } from "#core/native/addon.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";

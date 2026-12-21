@@ -24,7 +24,7 @@ use crate::files::store::{filter_accessible_files, FileRow};
 use crate::documents::property_store::PropertyRow;
 use crate::documents::property_triggers::sync_property_triggers;
 use crate::documents::revisions::{delete_revision_snapshots, get_revision_content};
-use crate::blob::{delete_prefix, list_all_files};
+use crate::blob::list_all_files;
 use crate::db::cursor::{
     decode_seek_cursor, encode_seek_cursor, seek_before, split_page, CursorId, DEFAULT_PAGE_LIMIT,
 };
@@ -779,20 +779,16 @@ pub(crate) async fn delete_document(
         eprintln!("warn: failed to delete document content of {id}: {error}");
     }
     if was_repository {
-        if let Err(error) = delete_prefix(s.blobs.as_ref(), &s.space_id, &format!("git/{id}/")).await {
-            eprintln!("warn: failed to delete repository objects of {id}: {error}");
+        if let Some(git) = &s.deps().git {
+            if let Err(error) = git.delete(&s.space_id, id).await {
+                eprintln!("warn: failed to delete repository objects of {id}: {error}");
+            }
         }
     }
     for path in stored_files {
-        if let Err(error) = s.blobs.delete(&s.space_id, &path).await {
+        if let Err(error) = crate::files::ingest::delete_upload(s, &path).await {
             eprintln!("warn: failed to delete document file {path} of {id}: {error}");
         }
-        let _ = crate::files::transforms::delete_transform_variants(
-            s.blobs.as_ref(),
-            &s.space_id,
-            &path,
-        )
-        .await;
     }
 
     Ok(true)

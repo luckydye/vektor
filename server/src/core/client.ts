@@ -25,6 +25,20 @@ export function setCoreEmbedder(embedder: CoreEmbedder): void {
   coreEmbedder = embedder;
 }
 
+export interface CoreFileProcessor {
+  pdfText(pdf: Buffer): Promise<string | null>;
+  transformImage(
+    input: Buffer,
+    options: { w: number; h: number; format: string; quality: number },
+  ): Promise<Buffer | null>;
+}
+
+let coreFiles: CoreFileProcessor | undefined;
+
+export function setCoreFileProcessor(processor: CoreFileProcessor): void {
+  coreFiles = processor;
+}
+
 let platformLoading: Promise<CorePlatformHandle> | undefined;
 
 function platformOptions(): string {
@@ -83,7 +97,13 @@ export function corePlatform(): Promise<CorePlatformHandle> {
       const onEmbed = embedder
         ? (texts: string[]) => embedder.embed(texts)
         : undefined;
-      return CorePlatform.open(onChanges, platformOptions(), onEmbed);
+      const files = coreFiles;
+      const onPdf = files ? async (pdf: Buffer) => files.pdfText(pdf) : undefined;
+      const onImage = files
+        ? async (input: Buffer, options: string) =>
+            files.transformImage(input, JSON.parse(options))
+        : undefined;
+      return CorePlatform.open(onChanges, platformOptions(), onEmbed, onPdf, onImage);
     })().catch((error: unknown) => {
       platformLoading = undefined;
       throw error;
@@ -148,7 +168,7 @@ export async function createCoreSpace(input: {
 
 type CoreSpaceTarget = string | SpaceStore;
 
-async function coreSpace(
+export async function coreSpace(
   target: CoreSpaceTarget,
   actor?: CoreActor,
 ): Promise<CoreSpaceHandle> {

@@ -8,25 +8,53 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { matchesWeak } from "#api/conditional.ts";
 import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { invoke } from "#core/client.ts";
-
-import { getFileIndexEntry } from "#core/files.ts";
-import { isMediaExtension, mimeTypeForExtension } from "#files/fileTypes.ts";
+import { corePlatform } from "#core/client.ts";
+import { deleteUpload, getFileIndexEntry } from "#core/files.ts";
+import { isSafeUploadPath } from "#core/native/addon.ts";
 import {
-  isModelPreviewRequest,
-  parseTransformParams,
-  queueTransformPurge,
-  serveModelPreview,
-  serveTransformed,
-} from "#files/transforms.ts";
-import { isSafeUploadPath } from "#files/uploads.ts";
+  isMediaExtension,
+  mimeTypeForExtension,
+  webMimeTypeForPath,
+} from "#files/fileTypes.ts";
+import { isModelPreviewRequest, serveModelPreview } from "#files/modelPreview.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
-import { servedFileSecurityHeaders } from "#utils/csp.ts";
+import { EXTENSION_ASSET_CSP, servedFileSecurityHeaders } from "#utils/csp.ts";
 
 function withMediaCors(response: Response): Response {
   response.headers.set("Access-Control-Allow-Origin", "*");
   return response;
+}
+
+async function serveTransformed(
+  spaceId: string,
+  path: string,
+  searchParams: URLSearchParams,
+): Promise<Response | null> {
+  if (searchParams.size === 0) return null;
+  const platform = await corePlatform();
+  const served = await platform.serveTransformed(spaceId, path, searchParams.toString());
+  if (!served) return null;
+  switch (served.outcome) {
+    case "invalidPath":
+      return new Response("Invalid path", { status: 400 });
+    case "notFound":
+      return new Response("File not found", { status: 404 });
+    case "failed":
+      return new Response("Image could not be transformed", { status: 502 });
+  }
+  const { body, contentType, extension, cacheControl } = served;
+  if (!body || !contentType || !extension || !cacheControl) {
+    throw new Error("The core served a transform without its file");
+  }
+  return new Response(new Uint8Array(body), {
+    status: 200,
+    headers: {
+      "Content-Type": contentType,
+      "Content-Length": String(body.byteLength),
+      "Cache-Control": cacheControl,
+      ...servedFileSecurityHeaders(extension),
+    },
+  });
 }
 
 export const GET: ApiRouteHandler = (context) =>
@@ -75,18 +103,14 @@ export const GET: ApiRouteHandler = (context) =>
         return serveModelPreview(context.var.platform, spaceId, path, extension, storage);
       }
 
-      const transformParams = parseTransformParams(searchParams, extension);
-      if (transformParams) {
-        return serveTransformed(
-          context.var.platform,
-          spaceId,
-          path,
-          transformParams,
-          storage,
-        );
-      }
+      const transformed = await serveTransformed(spaceId, path, searchParams);
+      if (transformed) return transformed;
 
-      const redirect = await storage.redirectUrl?.(spaceId, path);
+      // Served from here rather than redirected, so the sandbox policy always applies.
+      const asPage =
+        searchParams.get("preview") === "1" && webMimeTypeForPath(path) === "text/html";
+
+      const redirect = asPage ? null : await storage.redirectUrl?.(spaceId, path);
       if (redirect) {
         return new Response(null, {
           status: 302,
@@ -117,11 +141,17 @@ export const GET: ApiRouteHandler = (context) =>
       }
 
       const baseHeaders: Record<string, string> = {
-        "Content-Type": mimeType,
+        "Content-Type": asPage ? "text/html" : mimeType,
         "Cache-Control": "private, max-age=3600",
         "Accept-Ranges": "bytes",
         ETag: info.etag,
         ...servedFileSecurityHeaders(extension, indexed?.originalName),
+        ...(asPage
+          ? {
+              "Content-Disposition": "inline",
+              "Content-Security-Policy": EXTENSION_ASSET_CSP,
+            }
+          : {}),
       };
 
       const rangeHeader = context.req.raw.headers.get("range");
@@ -204,11 +234,7 @@ export const DELETE: ApiRouteHandler = (context) =>
         documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
       );
 
-      await context.var.platform.blobStore.delete(spaceId, path);
-      await invoke({ platform: context.var.platform, spaceId }, "files.delete", {
-        path,
-      });
-      queueTransformPurge(context.var.platform, spaceId, path);
+      await deleteUpload({ platform: context.var.platform, spaceId }, path);
 
       return new Response(null, { status: 204 });
     },

@@ -1,9 +1,11 @@
 import { type AclViewer, ResourceType } from "#acl/permissions.ts";
 import { filterReadableResources } from "#acl/store.ts";
-import { invoke } from "#core/client.ts";
+import { coreSpace, invoke } from "#core/client.ts";
+import { uploadKeyFromUrl } from "#core/native/addon.ts";
+import { withBodySource } from "#core/streams.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { uploadKeyFromUrl } from "#files/uploads.ts";
+import type { StoredUpload } from "#files/storage.ts";
 import type { Platform } from "#platform/platform.ts";
 
 interface FileIndexEntry {
@@ -44,23 +46,22 @@ export async function getFileIndexEntries(
   );
 }
 
-interface FileIndexWrite {
-  path: string;
-  documentId: string | null;
-  originalName: string;
-  mimeType: string | null;
-  size: number;
-  width: number | null;
-  height: number | null;
-  url: string;
-  extractedText: string | null;
+/** Stores a file under its content hash and indexes its text and dimensions. */
+export async function storeUpload(
+  store: SpaceStore,
+  upload: { originalName: string; documentId?: string; mimeType?: string },
+  body: ReadableStream<Uint8Array>,
+): Promise<StoredUpload> {
+  const space = await coreSpace(store);
+  const raw = await withBodySource(body, (source) =>
+    space.storeUpload(upload.originalName, upload.documentId, upload.mimeType, source),
+  );
+  return JSON.parse(raw) as StoredUpload;
 }
 
-export async function upsertFileIndexEntry(
-  store: SpaceStore,
-  entry: FileIndexWrite,
-): Promise<void> {
-  await invoke(store.spaceId, "files.set", { ...entry });
+/** Removes a file with its index entry and cached transforms. */
+export async function deleteUpload(store: SpaceStore, path: string): Promise<void> {
+  await invoke(store, "files.delete", { path });
 }
 
 export async function filterAccessibleFiles<T extends { documentId: string | null }>(

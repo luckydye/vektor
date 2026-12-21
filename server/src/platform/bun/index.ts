@@ -3,11 +3,15 @@ import { join } from "node:path";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#core/blobStore.ts";
-import { invoke, setCoreChangeHandler, setCoreEmbedder } from "#core/client.ts";
+import {
+  invoke,
+  setCoreChangeHandler,
+  setCoreEmbedder,
+  setCoreFileProcessor,
+} from "#core/client.ts";
 import { setLocalExtensionProvider } from "#core/extensions.ts";
 import { createPlatformState } from "#db/client/db.ts";
 import type { BlobStore } from "#files/storage.ts";
-import { invalidateCache } from "#git/cache.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
 import { trackEmbedding } from "#observability/metrics.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
@@ -93,7 +97,7 @@ export function createBunPlatform(): Platform {
 
     fetch: createBunFetch(),
 
-    git: { routes: gitRoutes, forget: invalidateCache },
+    git: { routes: gitRoutes },
 
     localJobFiles,
     state: createPlatformState(),
@@ -102,6 +106,10 @@ export function createBunPlatform(): Platform {
   void warmSpeechVoices();
 
   setCoreEmbedder(platform.embedder);
+  setCoreFileProcessor({
+    pdfText: async (pdf) => (await platform.pdf.inspect(pdf))?.markdown ?? null,
+    transformImage: (input, options) => platform.imageTransformer.transform(input, options),
+  });
   setLocalExtensionProvider({
     getExtension: getLocalExtension,
     getPackage: getLocalExtensionPackage,

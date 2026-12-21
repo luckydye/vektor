@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::git::RefUpdate;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SpaceChange {
@@ -28,6 +30,8 @@ pub enum SpaceChange {
         count: usize,
         points: Vec<Value>,
     },
+    #[serde(rename_all = "camelCase")]
+    GitRefs { document_id: String, refs: Vec<RefUpdate> },
     Reloaded,
 }
 

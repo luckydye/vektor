@@ -1,10 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getNativeImage } from "#platform/bun/native.ts";
-import {
-  parseTransformParams,
-  transformCacheKey,
-  withTransformParams,
-} from "#files/transforms.ts";
+import { withTransformParams } from "#files/transformUrl.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -62,118 +58,6 @@ describe("withTransformParams", () => {
   it("only includes params that are set", () => {
     const result = withTransformParams(uploadUrl, { format: "webp" });
     expect(result).toBe(`${uploadUrl}?format=webp`);
-  });
-});
-
-
-describe("parseTransformParams", () => {
-  it("returns null for non-image extensions", () => {
-    expect(parseTransformParams(new URLSearchParams("w=100"), "pdf")).toBeNull();
-    expect(parseTransformParams(new URLSearchParams("w=100"), "mp4")).toBeNull();
-    expect(parseTransformParams(new URLSearchParams("w=100"), "txt")).toBeNull();
-  });
-
-  it("returns null when no recognised params are present", () => {
-    expect(parseTransformParams(new URLSearchParams(""), "png")).toBeNull();
-    expect(parseTransformParams(new URLSearchParams("foo=bar"), "jpg")).toBeNull();
-  });
-
-  it("parses w by snapping to the nearest preset dimension", () => {
-    const p = parseTransformParams(new URLSearchParams("w=800"), "jpg");
-    expect(p).not.toBeNull();
-    expect(p?.w).toBe(640);
-    expect(p?.h).toBe(0);
-  });
-
-  it("parses h by snapping to the nearest preset dimension", () => {
-    const p = parseTransformParams(new URLSearchParams("h=600"), "png");
-    expect(p?.h).toBe(640);
-    expect(p?.w).toBe(0);
-  });
-
-  it("parses format", () => {
-    const p = parseTransformParams(new URLSearchParams("format=webp"), "jpg");
-    expect(p?.format).toBe("webp");
-  });
-
-  it("rejects unknown format values and returns null (no other params)", () => {
-    expect(parseTransformParams(new URLSearchParams("format=avif"), "jpg")).toBeNull();
-    expect(parseTransformParams(new URLSearchParams("format=bmp"), "jpg")).toBeNull();
-  });
-
-  it("uses fixed quality of 80 even when q is present", () => {
-    const withQ = parseTransformParams(new URLSearchParams("w=100&q=60"), "jpg");
-    expect(withQ?.quality).toBe(80);
-
-    const noQ = parseTransformParams(new URLSearchParams("w=100"), "jpg");
-    expect(noQ?.quality).toBe(80);
-  });
-
-  it("ignores out-of-range quality values", () => {
-    const lo = parseTransformParams(new URLSearchParams("w=1&q=0"), "jpg");
-    expect(lo?.quality).toBe(80);
-
-    const hi = parseTransformParams(new URLSearchParams("w=1&q=200"), "jpg");
-    expect(hi?.quality).toBe(80);
-  });
-
-  it("does not treat q alone as sufficient to trigger a transform", () => {
-    const p = parseTransformParams(new URLSearchParams("q=50"), "jpg");
-    expect(p).toBeNull();
-  });
-
-  it("returns null for NaN w or h", () => {
-    expect(parseTransformParams(new URLSearchParams("w=abc"), "jpg")).toBeNull();
-    expect(parseTransformParams(new URLSearchParams("h=abc"), "jpg")).toBeNull();
-  });
-
-  it("is case-insensitive on extension", () => {
-    expect(parseTransformParams(new URLSearchParams("w=100"), "PNG")).not.toBeNull();
-    expect(parseTransformParams(new URLSearchParams("w=100"), "JPG")).not.toBeNull();
-  });
-});
-
-
-describe("transformCacheKey", () => {
-  it("produces the expected key format", () => {
-    const p = transformCacheKey("ab/abc123.png", {
-      w: 800,
-      h: 0,
-      format: "webp",
-      quality: 80,
-    });
-    expect(p.startsWith("ab/abc123.png")).toBe(true);
-    expect(p).toContain("_800x0_webp_q80.webp");
-  });
-
-  it("uses 'orig' when format is null", () => {
-    const p = transformCacheKey("ab/abc123.png", {
-      w: 0,
-      h: 0,
-      format: null,
-      quality: 80,
-    });
-    expect(p).toContain("_orig_");
-  });
-
-  it("uses jpg extension (not jpeg) in the cache filename for jpeg format", () => {
-    const p = transformCacheKey("ab/abc123.png", {
-      w: 0,
-      h: 0,
-      format: "jpeg",
-      quality: 80,
-    });
-    expect(p.endsWith(".jpg")).toBe(true);
-  });
-
-  it("preserves the original extension when format is null", () => {
-    const p = transformCacheKey("ab/abc123.png", {
-      w: 0,
-      h: 0,
-      format: null,
-      quality: 80,
-    });
-    expect(p.endsWith(".png")).toBe(true);
   });
 });
 

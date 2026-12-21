@@ -7,9 +7,7 @@ use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 
 use vektor_core::acl::actor::Actor;
-use vektor_core::blob::{
-    bytes_stream, collect_stream, BlobStore, ByteRange, ConditionalPut, ListOptions, PutCondition,
-};
+use vektor_core::blob::{BlobStore, ByteRange, ConditionalPut, ListOptions, PutCondition};
 use vektor_core::db::{ChangeSink, SpaceChange};
 use vektor_core::platform::config::{Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
@@ -21,6 +19,8 @@ use vektor_core::platform::state::{
 use vektor_core::search::embedding::Embedder;
 use vektor_core::search::stats::search_stats;
 
+use crate::body::{body_from, BodySource, CoreBody};
+use crate::files::{ImageCallback, JsFiles, PdfCallback};
 use crate::napi_err;
 use crate::reservations::{Reservations, Transactions};
 use crate::space::CoreSpace;
@@ -208,9 +208,10 @@ fn actor_from(raw: Option<String>) -> Result<Actor> {
 
 #[napi]
 pub struct CorePlatform {
-    inner: Platform,
+    pub(crate) inner: Platform,
     sink: Arc<JsSink>,
     embedder: Option<Arc<JsEmbedder>>,
+    files: Option<Arc<JsFiles>>,
     reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
 }
@@ -222,6 +223,12 @@ impl CorePlatform {
         on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
         options: Option<String>,
         on_embed: Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>,
+        #[napi(ts_arg_type = "((pdf: Buffer) => Promise<string | null>) | undefined | null")]
+        on_pdf: Option<PdfCallback>,
+        #[napi(
+            ts_arg_type = "((input: Buffer, options: string) => Promise<Buffer | null>) | undefined | null"
+        )]
+        on_image: Option<ImageCallback>,
     ) -> Result<Self> {
         let model = embedding_model(&options);
         let config = config_from(options)?;
@@ -235,6 +242,10 @@ impl CorePlatform {
             deps = deps.with_embedder(js_embedder.clone());
             embedder = Some(js_embedder);
         }
+        let files = on_pdf.zip(on_image).map(|(pdf, image)| Arc::new(JsFiles::new(pdf, image)));
+        if let Some(files) = &files {
+            deps = deps.with_pdf(files.clone()).with_images(files.clone());
+        }
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config).map_err(napi_err)?;
         let transform_cache: Arc<dyn vektor_core::blob::BlobStore> = Arc::new(
@@ -245,6 +256,7 @@ impl CorePlatform {
             inner: Platform::open_with(deps, config, locator, sink.clone(), blobs, transform_cache),
             sink,
             embedder,
+            files,
             reservations: Arc::new(Reservations::default()),
             transactions: Arc::new(Transactions::default()),
         })
@@ -255,6 +267,9 @@ impl CorePlatform {
         self.sink.abort();
         if let Some(embedder) = &self.embedder {
             embedder.abort();
+        }
+        if let Some(files) = &self.files {
+            files.abort();
         }
     }
 
@@ -458,19 +473,26 @@ impl CorePlatform {
         store: String,
         space_id: String,
         extension: String,
-        data: Buffer,
+        #[napi(ts_arg_type = "() => Promise<Buffer | null>")] body: BodySource,
     ) -> Result<String> {
         let blobs = self.select_blob_store(&store)?;
         let upload = blobs
-            .put_hashed(&space_id, &extension, bytes_stream(data.to_vec()))
+            .put_hashed(&space_id, &extension, body_from(body))
             .await
             .map_err(napi_err)?;
-        serde_json::to_string(&serde_json::json!({
-            "key": upload.key,
-            "url": upload.url,
-            "size": upload.size,
-        }))
-        .map_err(|e| Error::from_reason(e.to_string()))
+        serde_json::to_string(&upload).map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    #[napi]
+    pub async fn blob_put_stream(
+        &self,
+        store: String,
+        space_id: String,
+        key: String,
+        #[napi(ts_arg_type = "() => Promise<Buffer | null>")] body: BodySource,
+    ) -> Result<()> {
+        let blobs = self.select_blob_store(&store)?;
+        blobs.put_stream(&space_id, &key, body_from(body)).await.map_err(napi_err)
     }
 
     #[napi]
@@ -485,29 +507,23 @@ impl CorePlatform {
         Ok(data.map(|b| Buffer::from(b.to_vec())))
     }
 
+    /// `start` and `end` are inclusive and given together, or omitted for the whole blob.
     #[napi]
-    pub async fn blob_read_range(
+    pub async fn blob_read_stream(
         &self,
         store: String,
         space_id: String,
         key: String,
-        start: f64,
-        end: f64,
-    ) -> Result<Option<Buffer>> {
+        start: Option<f64>,
+        end: Option<f64>,
+    ) -> Result<Option<CoreBody>> {
         let blobs = self.select_blob_store(&store)?;
-        let range = ByteRange {
+        let range = start.zip(end).map(|(start, end)| ByteRange {
             start: start.max(0.0) as u64,
             end: end.max(0.0) as u64,
-        };
-        let Some(stream) = blobs
-            .read_stream(&space_id, &key, Some(range))
-            .await
-            .map_err(napi_err)?
-        else {
-            return Ok(None);
-        };
-        let bytes = collect_stream(stream).await.map_err(napi_err)?;
-        Ok(Some(Buffer::from(bytes)))
+        });
+        let stream = blobs.read_stream(&space_id, &key, range).await.map_err(napi_err)?;
+        Ok(stream.map(|stream| CoreBody::new(stream, None)))
     }
 
     #[napi]

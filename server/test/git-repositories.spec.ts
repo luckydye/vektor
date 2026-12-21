@@ -1,33 +1,22 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isGitPath } from "#api/server/router.ts";
-import type { BlobStore } from "#files/storage.ts";
+import { config } from "#config";
 import { createCoreBlobStore } from "#core/blobStore.ts";
-import { cachePath, ensureCache, withRepoLock } from "#git/cache.ts";
-import { runHttpBackend } from "#git/httpBackend.ts";
-import { publishPush, readRefs, sweepOrphanedPacks } from "#git/publish.ts";
-import { deleteRepositoryObjects } from "#git/repos.ts";
-import {
-  applyEntry,
-  conflictsWith,
-  ensureState,
-  type RepoState,
-  readState,
-} from "#git/state.ts";
+import { receiveGit, serveGit } from "#core/git.ts";
+import type { BlobStore } from "#files/storage.ts";
 import {
   startTestServer,
   type TestServerProcess,
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
-import { platform } from "./helpers/platform.ts";
 
 const SPACE = "space_git";
 const DOC = "doc_piano";
-const BRANCH = "main";
 
 let root: string;
 let work: string;
@@ -35,51 +24,30 @@ let storage: BlobStore;
 let server: ReturnType<typeof Bun.serve>;
 let origin: string;
 
-async function serveRepo(slug: string, request: Request): Promise<Response> {
+function cachePath(documentId: string): string {
+  const data = resolve(config().DATA_DIR?.trim() || "data");
+  return join(data, "git-cache", SPACE, `${documentId}.git`);
+}
+
+async function readState(documentId: string): Promise<{
+  refs: Record<string, string>;
+  packs: string[];
+  log: { refUpdates: unknown[] }[];
+} | null> {
+  const body = await storage.read(SPACE, `git/${documentId}/state.json`);
+  return body && JSON.parse(body.toString());
+}
+
+async function serveRepo(documentId: string, request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.split("/").slice(4).join("/");
   const query = url.search.slice(1);
-  const write = path === "git-receive-pack" || query.includes("service=git-receive-pack");
-
-  const run = async () => {
-    const cache = await ensureCache(storage, SPACE, slug, BRANCH);
-    if (!cache) return new Response("Not found", { status: 404 });
-
-    const before = write ? await readRefs(cache.dir) : {};
-    const response = await runHttpBackend({
-      dir: cache.dir,
-      path,
-      method: request.method,
-      query,
-      headers: request.headers,
-      body: request.body,
-      remoteUser: "tester@example.com",
-    });
-
-    if (path !== "git-receive-pack") {
-      return new Response(response.body, {
-        status: response.status,
-        headers: response.headers,
-      });
-    }
-
-    const reported = await new Response(response.body).arrayBuffer();
-    const result = await publishPush(
-      storage,
-      SPACE,
-      DOC,
-      cache.dir,
-      cache.loaded,
-      before,
-    );
-    if (!result.published) return new Response("Conflict", { status: 409 });
-    return new Response(reported, {
-      status: response.status,
-      headers: response.headers,
-    });
-  };
-
-  return write ? withRepoLock(SPACE, slug, run) : run();
+  const user = "tester@example.com";
+  if (path !== "git-receive-pack") {
+    return serveGit(SPACE, documentId, request, path, query, user);
+  }
+  const received = await receiveGit(SPACE, documentId, request, path, query, user);
+  return received ?? new Response("Conflict", { status: 409 });
 }
 
 async function git(cwd: string, args: string[]): Promise<string> {
@@ -108,8 +76,6 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "vektor-git-storage-"));
   work = mkdtempSync(join(tmpdir(), "vektor-git-work-"));
   storage = createCoreBlobStore("blobs");
-
-  await ensureState(storage, SPACE, DOC, BRANCH);
 
   server = Bun.serve({ port: 0, fetch: (request) => serveRepo(DOC, request) });
   origin = `http://127.0.0.1:${server.port}`;
@@ -153,7 +119,7 @@ describe("push and clone", () => {
     await git(dir, ["remote", "add", "origin", `${origin}/${SPACE}/git/${DOC}.git`]);
     await git(dir, ["push", "-q", "origin", "main"]);
 
-    const state = (await readState(storage, SPACE, DOC))?.state;
+    const state = await readState(DOC);
     expect(state?.refs["refs/heads/main"]).toMatch(/^[0-9a-f]{40}$/);
     expect(state?.packs).toHaveLength(1);
     expect(state?.log.at(-1)?.refUpdates).toEqual([
@@ -167,7 +133,7 @@ describe("push and clone", () => {
   });
 
   it("clones from object storage alone, with the cache deleted", async () => {
-    await rm(cachePath(SPACE, DOC), { recursive: true, force: true });
+    await rm(cachePath(DOC), { recursive: true, force: true });
 
     await git(work, ["clone", "-q", `${origin}/${SPACE}/git/${DOC}.git`, "cold"]);
     expect(await Bun.file(join(work, "cold", "README.md")).text()).toBe("# piano\n");
@@ -182,13 +148,13 @@ describe("push and clone", () => {
     await commit(dir, "SONG.md", "chorus\n");
     await git(dir, ["push", "-q", "origin", "main"]);
 
-    await rm(cachePath(SPACE, DOC), { recursive: true, force: true });
+    await rm(cachePath(DOC), { recursive: true, force: true });
     await git(work, ["clone", "-q", `${origin}/${SPACE}/git/${DOC}.git`, "cold2"]);
     expect(await Bun.file(join(work, "cold2", "SONG.md")).text()).toBe("chorus\n");
   });
 
   it("keeps every pushed pack in storage", async () => {
-    const state = (await readState(storage, SPACE, DOC))?.state;
+    const state = await readState(DOC);
     const { files } = await storage.list(SPACE, { prefix: `git/${DOC}/pack/` });
     for (const name of state?.packs ?? []) {
       expect(files.some((file) => file.key.endsWith(`${name}.pack`))).toBe(true);
@@ -197,58 +163,13 @@ describe("push and clone", () => {
   });
 
   it("writes no loose objects, only packs", async () => {
-    const objects = join(cachePath(SPACE, DOC), "objects");
+    const objects = join(cachePath(DOC), "objects");
     const entries = await readdir(objects);
     expect(entries.filter((entry) => /^[0-9a-f]{2}$/.test(entry))).toEqual([]);
   });
 });
 
-describe("a lost compare-and-swap", () => {
-  const base = (refs: Record<string, string>): RepoState => ({
-    version: 1,
-    slug: DOC,
-    defaultBranch: "main",
-    createdAt: "",
-    createdBy: "",
-    refs,
-    packs: [],
-    seq: 0,
-    log: [],
-  });
-
-  it("does not conflict when the winner touched another branch", () => {
-    const winner = applyEntry(
-      base({ "refs/heads/main": "aaa" }),
-      [],
-      [{ name: "refs/heads/feature", from: null, to: "ccc" }],
-    );
-    expect(
-      conflictsWith(winner, [{ name: "refs/heads/main", from: "aaa", to: "bbb" }]),
-    ).toBe(false);
-  });
-
-  it("conflicts when the winner moved the same ref", () => {
-    const winner = applyEntry(
-      base({ "refs/heads/main": "aaa" }),
-      [],
-      [{ name: "refs/heads/main", from: "aaa", to: "ccc" }],
-    );
-    expect(
-      conflictsWith(winner, [{ name: "refs/heads/main", from: "aaa", to: "bbb" }]),
-    ).toBe(true);
-  });
-
-  it("conflicts when someone else created the branch first", () => {
-    const winner = applyEntry(
-      base({}),
-      [],
-      [{ name: "refs/heads/new", from: null, to: "ccc" }],
-    );
-    expect(
-      conflictsWith(winner, [{ name: "refs/heads/new", from: null, to: "bbb" }]),
-    ).toBe(true);
-  });
-
+describe("a stale push", () => {
   it("rejects a second push built on a ref that has moved", async () => {
     const dir = join(work, "author");
     await git(work, ["clone", "-q", `${origin}/${SPACE}/git/${DOC}.git`, "stale"]);
@@ -274,10 +195,10 @@ describe("repack", () => {
       await git(dir, ["push", "-q", "origin", "main"]);
     }
 
-    const state = (await readState(storage, SPACE, DOC))?.state;
+    const state = await readState(DOC);
     expect(state?.packs.length).toBeLessThanOrEqual(12);
 
-    await rm(cachePath(SPACE, DOC), { recursive: true, force: true });
+    await rm(cachePath(DOC), { recursive: true, force: true });
     await git(work, ["clone", "-q", `${origin}/${SPACE}/git/${DOC}.git`, "packed"]);
     expect(await Bun.file(join(work, "packed", "track-13.md")).text()).toBe("track 13\n");
   }, 60_000);
@@ -333,21 +254,5 @@ describe("the clone URL", () => {
       `${appUrl}/no-such-space/git/piano/info/refs?service=git-upload-pack`,
     );
     expect(await response.text()).toBe("Not found\n");
-  });
-});
-
-describe("housekeeping", () => {
-  it("leaves live packs alone when sweeping orphans", async () => {
-    expect(await sweepOrphanedPacks(storage, SPACE, DOC)).toBe(0);
-  });
-
-  it("deletes a repository's objects, not just its cache", async () => {
-    await ensureState(storage, SPACE, "doc_doomed", BRANCH);
-    const removed = await deleteRepositoryObjects(platform, storage, SPACE, "doc_doomed");
-    expect(removed).toBeGreaterThan(0);
-
-    const { files } = await storage.list(SPACE, { prefix: "git/doc_doomed/" });
-    expect(files).toEqual([]);
-    expect(await readState(storage, SPACE, "doc_doomed")).toBeNull();
   });
 });

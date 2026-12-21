@@ -20,7 +20,7 @@ import type { ChatSessionSummary, StoredChatMessage } from "#core/chatSessions.t
 import type { JobDefinition } from "#extensions/manifest.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import type { PdfReader } from "#files/pdf.ts";
-import { isSafeUploadPath, uploadKeyFromUrl } from "#files/uploads.ts";
+import { isSafeUploadPath, uploadKeyFromUrl } from "#core/native/addon.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 
@@ -697,7 +697,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
       description:
         "Read a canvas document as {elements, bounds}. Every element has an id, a kind (shape or stroke), a type and flat fields: " +
         "x, y, w, h, rotation, text, fill, stroke, strokeWidth, dash, radius, fontSize, textColor, align, valign, padding; " +
-        "arrows use from, to, via, route, label; frames/slides use title, background, clip; ink uses stroke, strokeWidth, opacity, pointCount. " +
+        "arrows use from, to, via, route, label; frames/slides use title, background, clip; ink uses stroke, strokeWidth, opacity, pointCount; pages use documentId, commit, path or src. " +
         "Elements inside a frame name it as `in`. Use these ids and fields with edit_canvas.",
       inputSchema: {
         type: "object",
@@ -711,6 +711,8 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
         "Edit canvas elements with operations applied in order as each operation streams in from your response. " +
         "Each operation is independent: a failing one returns its line error and does not undo earlier operations. " +
         'add creates a shape/text/frame/slide/image/arrow/line or ink (type "ink" with points); patch/update change fields on id/ids using the same flat fields read_canvas returns; ' +
+        'type "page" shows live HTML: documentId (a repository) with commit null to follow the latest version, or a commit to pin one; ' +
+        "add one page per commit, side by side, to compare versions. " +
         "delete removes ids; front/back reorder; align/distribute arrange elements; diagram/chart lay out generated content. " +
         "Returns {applied, failed, created, warnings, frames, placed, bounds, changed, errors} and by default a rendered preview image of the changed area so you can check your work. " +
         "Fix every error and warning, then look with view_canvas if you need another view.",
@@ -732,7 +734,7 @@ async function listSpaceTools(config: VektorMcpConfig): Promise<McpTool[]> {
       name: "view_canvas",
       description:
         "Look at a canvas: renders one element (`element`) or several elements side-by-side (`elements`, unoccluded and labeled with their ids), one frame or slide (`frame`), a world region (`x, y, w, h`), or the whole canvas as an image you can see. " +
-        "`ids: true` tags every element with its id. Use it to inspect details or check after editing.",
+        "`ids: true` tags every element with its id. A page is drawn as a card with its title, not as its rendered HTML. Use it to inspect details or check after editing.",
       inputSchema: {
         type: "object",
         properties: {

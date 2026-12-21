@@ -106,15 +106,6 @@ impl Args {
         }
     }
 
-    pub fn json<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<T> {
-        serde_json::from_value(
-            self.get(key)
-                .cloned()
-                .ok_or_else(|| Error::invalid(format!("missing argument: {key}")))?,
-        )
-        .map_err(|error| Error::invalid(format!("{key}: {error}")))
-    }
-
     pub fn opt_json<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
         match self.get(key) {
             Some(value) => serde_json::from_value(value.clone())

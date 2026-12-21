@@ -1,59 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getUploadImageAspectRatio, getUploadImageDimensions } from "#core/files.ts";
-import { readImageDimensions } from "#files/imageDimensions.ts";
-import { getNativeImage } from "#platform/bun/native.ts";
-import { uploadKeyFromUrl } from "#files/uploads.ts";
+import { uploadKeyFromUrl } from "#core/native/addon.ts";
 import { platform } from "./helpers/platform.ts";
-
-const native = await getNativeImage();
-if (!native) {
-  throw new Error(
-    "native image addon unavailable — run: cd native/image && bun run build",
-  );
-}
-
-
-describe("readImageDimensions", () => {
-  for (const format of ["png", "jpeg", "webp", "gif"]) {
-    it(`matches the native decode for ${format}`, () => {
-      const buf = Buffer.from(native.encodeSolid(100, 200, 200, 50, 50, format, 80));
-      const expected = native.metadata(buf);
-      expect(readImageDimensions(buf)).toEqual({
-        width: expected.width,
-        height: expected.height,
-      });
-    });
-  }
-
-  it("reads lossless WebP (VP8L) dimensions", () => {
-    const buf = Buffer.alloc(30);
-    buf.write("RIFF", 0, "ascii");
-    buf.write("WEBP", 8, "ascii");
-    buf.write("VP8L", 12, "ascii");
-    buf[20] = 0x2f;
-    buf.writeUInt32LE((99 & 0x3fff) | ((199 & 0x3fff) << 14), 21);
-    expect(readImageDimensions(buf)).toEqual({ width: 100, height: 200 });
-  });
-
-  it("reads extended WebP (VP8X) canvas dimensions", () => {
-    const buf = Buffer.alloc(30);
-    buf.write("RIFF", 0, "ascii");
-    buf.write("WEBP", 8, "ascii");
-    buf.write("VP8X", 12, "ascii");
-    buf.writeUIntLE(99, 24, 3);
-    buf.writeUIntLE(199, 27, 3);
-    expect(readImageDimensions(buf)).toEqual({ width: 100, height: 200 });
-  });
-
-  it("returns null for unrecognised and truncated buffers", () => {
-    expect(readImageDimensions(Buffer.from("not an image at all, really"))).toBeNull();
-    expect(readImageDimensions(Buffer.alloc(0))).toBeNull();
-
-    const png = Buffer.from(native.encodeSolid(10, 10, 0, 0, 0, "png", 80));
-    expect(readImageDimensions(png.subarray(0, 12))).toBeNull();
-  });
-});
-
 
 describe("uploadKeyFromUrl", () => {
   it("extracts the key from a relative upload URL", () => {

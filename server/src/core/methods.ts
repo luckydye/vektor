@@ -167,7 +167,6 @@ export interface CoreMethodMap {
   "files.get": MethodSpec;
   "files.getMany": MethodSpec;
   "files.imageDimensions": MethodSpec;
-  "files.set": MethodSpec;
 
   // oauth
   "oauth.consumeState": MethodSpec;

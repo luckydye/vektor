@@ -97,7 +97,6 @@ export interface SpaceHost {
 
 interface GitHost {
   routes: ApiRoute[];
-  forget(spaceId: string, documentId: string): Promise<void>;
 }
 
 export interface LocalJobFile {

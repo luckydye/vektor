@@ -13,7 +13,12 @@ export type SpaceChange =
       data: Record<string, unknown>;
     }
   | { kind: "extensions" }
-  | { kind: "audit"; event: string; documentId: string };
+  | { kind: "audit"; event: string; documentId: string }
+  | {
+      kind: "gitRefs";
+      documentId: string;
+      refs: { name: string; from: string | null; to: string | null }[];
+    };
 
 function categoryTopics(
   action: "created" | "updated" | "deleted" | "reordered",
@@ -101,6 +106,13 @@ export function changeToEvents(change: SpaceChange): RealtimeEventInput[] {
       return [{ topic: realtimeTopics.extensions, data: { kind: "extensions_changed" } }];
     case "audit":
       return auditTopics(change.event, change.documentId);
+    case "gitRefs":
+      return [
+        {
+          topic: realtimeTopics.document(change.documentId),
+          data: { kind: gitRefsUpdatedKind, refs: change.refs },
+        },
+      ];
     case "documentProperties":
       return [
         { topic: realtimeTopics.properties, data: change.data },

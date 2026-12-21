@@ -97,6 +97,10 @@ impl Config {
         self.data_directory().join("job-cache")
     }
 
+    pub fn git_cache_directory(&self) -> PathBuf {
+        self.data_directory().join("git-cache")
+    }
+
     pub fn job_cache_budget(&self) -> u64 {
         trimmed(&self.job_cache_max_bytes)
             .and_then(|v| v.parse::<f64>().ok())
