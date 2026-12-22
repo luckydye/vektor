@@ -10,10 +10,11 @@ use crate::acl::credentials::{
     find_credential, insert_credential, revoke_credential, touch_credential, NewCredential,
 };
 use crate::acl::store::AclRow;
-use crate::db::{create_id, placeholders, IdType, IntoValue, Params as SqlParams, SpaceStore};
+use crate::db::{create_id, json_list, IdType, SpaceStore, LISTED};
 use crate::{Error, Result};
 
-const ARGON2_MEMORY_KIB: u32 = 65536;
+/// OWASP's minimum for two passes; a Durable Object has 128 MB for everything.
+const ARGON2_MEMORY_KIB: u32 = 19456;
 const ARGON2_TIME_COST: u32 = 2;
 const ARGON2_LANES: u32 = 1;
 
@@ -139,18 +140,13 @@ pub(crate) async fn list_share_links(
             if types.is_empty() {
                 return Ok(Vec::new());
             }
-            let mut p: SqlParams = crate::params![resource_id];
-            for t in types {
-                p.push(t.as_str().into_value());
-            }
             s.db
                 .query_all(
                     &format!(
-                        "SELECT {} FROM acl WHERE kind = 'link' AND resource_id = ? AND resource_type IN ({}) ORDER BY created_at DESC",
-                        AclRow::COLUMNS,
-                        placeholders(types.len())
+                        "SELECT {} FROM acl WHERE kind = 'link' AND resource_id = ? AND resource_type IN ({LISTED}) ORDER BY created_at DESC",
+                        AclRow::COLUMNS
                     ),
-                    p,
+                    crate::params![resource_id, json_list(types)],
                     AclRow::from_row,
                 )
                 .await?
@@ -190,6 +186,6 @@ mod tests {
     #[test]
     fn password_hash_has_the_bun_format() {
         let hash = phc_string(bun_params().unwrap(), b"hunter2", &[7u8; 16]).unwrap();
-        assert!(hash.starts_with("$argon2id$v=19$m=65536,t=2,p=1$"));
+        assert!(hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"));
     }
 }

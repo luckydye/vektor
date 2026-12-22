@@ -73,7 +73,7 @@ use crate::documents::filters::{
     PROPERTY_KEY_SQL,
 };
 use crate::documents::properties::to_document_properties;
-use crate::db::IntoValue;
+use crate::db::{json_list, LISTED};
 
 pub use crate::files::store::FileRow;
 
@@ -467,13 +467,7 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
                 needed_keys.push(key);
             }
         }
-        let key_filter = if needed_keys.is_empty() {
-            "1 = 0".to_owned()
-        } else {
-            format!("{PROPERTY_KEY_SQL} IN ({})", crate::db::placeholders(needed_keys.len()))
-        };
-        let mut candidate_params: crate::db::Params =
-            needed_keys.iter().map(|key| key.clone().into_value()).collect();
+        let mut candidate_params = params![json_list(&needed_keys)];
         candidate_params.extend(where_params);
 
         let candidates = s
@@ -482,7 +476,7 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
                 &format!(
                     "SELECT d.id, p.key, p.value FROM {from} \
                      LEFT JOIN property p INDEXED BY property_document_id_key_unique \
-                       ON p.document_id = d.id AND {key_filter} \
+                       ON p.document_id = d.id AND {PROPERTY_KEY_SQL} IN ({LISTED}) \
                      WHERE {where_sql} ORDER BY d.updated_at DESC, d.id"
                 ),
                 candidate_params,

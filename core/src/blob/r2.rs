@@ -82,6 +82,9 @@ impl Drop for Reader {
 /// Parts of a multipart upload have one size, at least 5 MiB; only the last may be smaller.
 const PART_BYTES: usize = 5 * 1024 * 1024;
 
+const STAGING: &str = ".staging/";
+const STAGING_KEPT: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// Fills `part` up to `PART_BYTES`; `rest` keeps what the last chunk had beyond it.
 /// `body` is fused, since a part may end exactly where it does.
 async fn fill_part(body: &mut ByteStream, rest: &mut Bytes, part: &mut Vec<u8>) -> Result<()> {
@@ -132,6 +135,18 @@ impl R2BlobStore {
         let data = Uint8Array::from(data);
         let etag = AssertSend(async { self.0.put(&key, data, if_match, if_none).await }).await.map_err(js_error)?;
         Ok(etag.as_string())
+    }
+
+    /// Deletes staged uploads whose isolate died before removing them; a live one is copied at once.
+    async fn sweep_staging(&self, space_id: &str) -> Result<()> {
+        let options = ListOptions { prefix: Some(STAGING.to_owned()), cursor: None, limit: None };
+        let abandoned = crate::time::now_ms() as u128 - STAGING_KEPT.as_millis();
+        for file in self.list(space_id, options).await?.files {
+            if file.updated_at.duration_since(UNIX_EPOCH).expect("after 1970").as_millis() < abandoned {
+                self.delete(space_id, &file.key).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Uploads `part` and the rest of `body` in parts; nothing appears at `key` unless all of it does.
@@ -194,7 +209,8 @@ impl BlobStore for R2BlobStore {
             return Ok(StoredUpload { key, size: part.len() as u64 });
         }
 
-        let staged = Self::key(space_id, &format!(".staging/{}", uuid::Uuid::new_v4()))?;
+        self.sweep_staging(space_id).await?;
+        let staged = Self::key(space_id, &format!("{STAGING}{}", uuid::Uuid::new_v4()))?;
         AssertSend(async {
             let size = self.write_parts(&staged, part, rest, body, &mut hasher).await?;
             let key = hashed_key(hasher);

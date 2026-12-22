@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::db::{placeholders, SpaceStore, Value};
+use crate::db::{json_list, SpaceStore, LISTED};
 use crate::space::preferences::{get_preference, set_preference};
 use crate::{params, Result};
 
@@ -42,14 +42,9 @@ pub(crate) async fn get_email_muted_user_ids(
         key: String,
         user_ids: &[String],
     ) -> Result<Vec<(Option<String>, String)>> {
-        let mut p: Vec<Value> = vec![Value::Text(key)];
-        p.extend(user_ids.iter().map(|u| Value::Text(u.clone())));
         s.db.query_all(
-            &format!(
-                "SELECT user_id, value FROM preference WHERE key = ? AND user_id IN ({})",
-                placeholders(user_ids.len())
-            ),
-            p,
+            &format!("SELECT user_id, value FROM preference WHERE key = ? AND user_id IN ({LISTED})"),
+            params![key, json_list(user_ids)],
             |r| Ok((r.opt_string(0)?, r.string(1)?)),
         )
         .await

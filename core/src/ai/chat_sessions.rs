@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 
 use crate::acl::permissions::{bot_principal, resource_type};
 use crate::acl::store::{log_acl_change, AclChangeLog, AclEvent, AclRow};
-use crate::db::{create_id, placeholders, IdType, IntoValue, Params, Row, SpaceStore};
+use crate::db::{create_id, json_list, IdType, IntoValue, Params, Row, SpaceStore, LISTED};
 use crate::{params, wire, Error, Result};
 
 macro_rules! text_enum {
@@ -311,12 +311,6 @@ fn root_not_reverted(alias: &str) -> String {
     format!(
         "NOT EXISTS (SELECT 1 FROM chat_message root WHERE root.seq = {alias}.thread_root_seq AND root.reverted = 1)"
     )
-}
-
-fn push_all(p: &mut Params, values: &[String]) {
-    for v in values {
-        p.push(v.clone().into_value());
-    }
 }
 
 pub(crate) async fn get_chat_session(s: &SpaceStore, session_id: &str) -> Result<Option<StoredChatSession>> {
@@ -699,35 +693,28 @@ async fn delete_session_rows(s: &SpaceStore, session_id: &str) -> Result<Vec<Str
         }
 
         let principals: Vec<String> = all.iter().map(|id| bot_principal(id)).collect();
-        let ids_in = placeholders(all.len());
-        let mut p: Params = Vec::new();
-        push_all(&mut p, &all);
-        tx.db.execute(&format!("DELETE FROM chat_read_state WHERE session_id IN ({ids_in})"), p.clone()).await?;
-        tx.db.execute(&format!("DELETE FROM chat_message WHERE session_id IN ({ids_in})"), p.clone()).await?;
-        tx.db.execute(&format!("DELETE FROM chat_session WHERE id IN ({ids_in})"), p.clone()).await?;
+        let p = params![json_list(&all)];
+        tx.db.execute(&format!("DELETE FROM chat_read_state WHERE session_id IN ({LISTED})"), p.clone()).await?;
+        tx.db.execute(&format!("DELETE FROM chat_message WHERE session_id IN ({LISTED})"), p.clone()).await?;
+        tx.db.execute(&format!("DELETE FROM chat_session WHERE id IN ({LISTED})"), p).await?;
 
-        let mut sp = p;
-        push_all(&mut sp, &principals);
         tx.db
             .execute(
                 &format!(
-                    "DELETE FROM workflow_schedule WHERE session_id IN ({ids_in}) OR created_by IN ({ids_in})"
+                    "DELETE FROM workflow_schedule WHERE session_id IN ({LISTED}) OR created_by IN ({LISTED})"
                 ),
-                sp,
+                params![json_list(&all), json_list(&principals)],
             )
             .await?;
 
-        let mut ap: Params = Vec::new();
-        push_all(&mut ap, &principals);
-        ap.push(BOT_ACL_KIND.into_value());
         let removed = tx
             .db
             .query_all(
                 &format!(
-                    "DELETE FROM acl WHERE user_id IN ({ids_in}) AND kind = ? RETURNING {}",
+                    "DELETE FROM acl WHERE user_id IN ({LISTED}) AND kind = ? RETURNING {}",
                     AclRow::COLUMNS
                 ),
-                ap,
+                params![json_list(&principals), BOT_ACL_KIND],
                 AclRow::from_row,
             )
             .await?;

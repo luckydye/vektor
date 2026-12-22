@@ -5,7 +5,7 @@ use crate::db::state::ChangeCounters;
 use crate::documents::stored_content::{
     content_columns, delete_spilled_content, StoredDocumentContent,
 };
-use crate::db::{placeholders, DocumentAction, IntoValue, Params, SpaceStore};
+use crate::db::{json_list, DocumentAction, IntoValue, Params, SpaceStore, LISTED};
 use crate::{params, Error, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,10 +163,8 @@ fn document_condition(
     let mut parts: Vec<String> = vec!["document.id = ?".to_owned()];
     let mut values: Params = params![id];
     if let Some(list) = expected {
-        parts.push(format!("document.change_seq IN ({})", placeholders(list.len())));
-        for seq in list {
-            values.push((*seq).into_value());
-        }
+        parts.push(format!("document.change_seq IN ({LISTED})"));
+        values.push(json_list(list));
     }
     if let Some((sql, guard_params)) = guard {
         parts.push(format!("({sql})"));
@@ -273,14 +271,8 @@ pub(crate) async fn touch_documents(
         let (mut sets, mut set_params) = values.assignments();
         sets.push("change_seq = ?".to_owned());
         set_params.push(change_seq.into_value());
-        for id in &ids {
-            set_params.push(id.into_value());
-        }
-        let sql = format!(
-            "UPDATE document SET {} WHERE document.id IN ({})",
-            sets.join(", "),
-            placeholders(ids.len())
-        );
+        set_params.push(json_list(&ids));
+        let sql = format!("UPDATE document SET {} WHERE document.id IN ({LISTED})", sets.join(", "));
         tx.db.execute(&sql, set_params).await?;
         for id in &ids {
             tx.document_changed(id, DocumentAction::Updated, false);
@@ -341,8 +333,8 @@ mod tests {
         assert_eq!(sql, "1 = 0");
         assert!(params.is_empty());
         let (sql, params) = document_condition("d", Some(&[1, 2]), None);
-        assert_eq!(sql, "document.id = ? AND document.change_seq IN (?, ?)");
-        assert_eq!(params.len(), 3);
+        assert_eq!(sql, "document.id = ? AND document.change_seq IN (SELECT value FROM json_each(?))");
+        assert_eq!(params.len(), 2);
     }
 
     #[tokio::test]

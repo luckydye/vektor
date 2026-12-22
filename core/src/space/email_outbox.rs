@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::db::{create_id, IdType, SpaceStore, Value};
+use crate::db::{create_id, json_list, IdType, SpaceStore};
 use crate::{params, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -81,8 +81,6 @@ impl EmailNotificationOutbox {
 
 const SENDING_STALE_SECS: i64 = 5 * 60;
 
-const INSERT_CHUNK: usize = 500;
-
 pub(crate) async fn insert_email_notifications(
     s: &SpaceStore,
     notification: &EmailNotificationInit,
@@ -92,32 +90,29 @@ pub(crate) async fn insert_email_notifications(
         return Ok(0);
     }
     let now = s.now_secs();
-    let mut inserted: u64 = 0;
-    for chunk in recipient_user_ids.chunks(INSERT_CHUNK) {
-        let mut values: Vec<Value> = Vec::with_capacity(chunk.len() * 11);
-        let mut tuples: Vec<&str> = Vec::with_capacity(chunk.len());
-        for recipient in chunk {
-            tuples.push("(?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)");
-            values.extend(params![
-                create_id(IdType::EmailNotification),
+    let rows: Vec<(String, &String)> =
+        recipient_user_ids.iter().map(|user| (create_id(IdType::EmailNotification), user)).collect();
+    // `WHERE true` keeps SQLite from reading ON CONFLICT as a join condition.
+    let inserted = s
+        .db
+        .execute(
+            "INSERT INTO email_notification_outbox (id, kind, source_id, document_id, published_revision, previous_published_revision, actor_id, recipient_user_id, status, attempts, available_at, created_at, updated_at) \
+             SELECT value ->> 0, ?, ?, ?, ?, ?, ?, value ->> 1, 'pending', 0, ?, ?, ? FROM json_each(?) WHERE true \
+             ON CONFLICT DO NOTHING",
+            params![
                 notification.kind.as_str(),
                 notification.source_id.clone(),
                 notification.document_id.clone(),
                 notification.published_revision,
                 notification.previous_published_revision,
                 notification.actor_id.clone(),
-                recipient.clone(),
                 now,
                 now,
-                now
-            ]);
-        }
-        let sql = format!(
-            "INSERT INTO email_notification_outbox (id, kind, source_id, document_id, published_revision, previous_published_revision, actor_id, recipient_user_id, status, attempts, available_at, created_at, updated_at) VALUES {} ON CONFLICT DO NOTHING",
-            tuples.join(", ")
-        );
-        inserted += s.db.execute(&sql, values).await?;
-    }
+                now,
+                json_list(&rows),
+            ],
+        )
+        .await?;
     if inserted > 0 {
         s.wake_after_commit();
     }

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use libsql::{Builder, Connection, Statement};
 
-use super::value::{Params, Row, Value};
+use super::value::{json_list, Params, Row, LISTED};
 use super::watch::is_write;
 use crate::{Error, Result};
 
@@ -180,9 +180,7 @@ impl Db {
     }
 
     pub async fn query_all_in<T>(&self, sql: &str, ids: &[String], f: impl FnMut(&Row) -> Result<T>) -> Result<Vec<T>> {
-        let statement = sql.replace("{ids}", "SELECT value FROM json_each(?)");
-        let json = serde_json::to_string(ids)?;
-        self.query_all(&statement, vec![Value::Text(json)], f).await
+        self.query_all(&sql.replace("{ids}", LISTED), vec![json_list(ids)], f).await
     }
 
     pub async fn query_opt<T>(&self, sql: &str, params: Params, f: impl FnMut(&Row) -> Result<T>) -> Result<Option<T>> {

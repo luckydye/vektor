@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::db::{create_id, placeholders, IdType, IntoValue, Params, Row, SpaceStore};
+use crate::db::{create_id, json_list, IdType, Row, SpaceStore, LISTED};
 use crate::{params, Result};
 
 #[derive(Debug, Clone, Serialize)]
@@ -118,15 +118,8 @@ pub(crate) async fn update_comment_references(
     if comment_ids.is_empty() {
         return Ok(());
     }
-    let mut values: Params = params![reference, s.now_secs()];
-    for id in comment_ids {
-        values.push(id.into_value());
-    }
-    let sql = format!(
-        "UPDATE comment SET reference = ?, updated_at = ? WHERE id IN ({})",
-        placeholders(comment_ids.len())
-    );
-    s.db.execute(&sql, values).await?;
+    let sql = format!("UPDATE comment SET reference = ?, updated_at = ? WHERE id IN ({LISTED})");
+    s.db.execute(&sql, params![reference, s.now_secs(), json_list(comment_ids)]).await?;
     Ok(())
 }
 
@@ -145,15 +138,8 @@ pub(crate) async fn archive_comments(s: &SpaceStore, comment_ids: &[String]) -> 
     if comment_ids.is_empty() {
         return Ok(());
     }
-    let mut values: Params = params![s.now_secs()];
-    for id in comment_ids {
-        values.push(id.into_value());
-    }
-    let sql = format!(
-        "UPDATE comment SET archived = 1, updated_at = ? WHERE id IN ({})",
-        placeholders(comment_ids.len())
-    );
-    s.db.execute(&sql, values).await?;
+    let sql = format!("UPDATE comment SET archived = 1, updated_at = ? WHERE id IN ({LISTED})");
+    s.db.execute(&sql, params![s.now_secs(), json_list(comment_ids)]).await?;
     Ok(())
 }
 

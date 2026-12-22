@@ -7,6 +7,7 @@ use vektor_core::acl::share_links::CreateShareLinkOptions;
 use vektor_core::acl::store::AclGrantee;
 use vektor_core::documents::categories::CategoryInput;
 use vektor_core::documents::store::CreateDocumentOptions;
+use vektor_core::space::email_outbox::{EmailNotificationInit, EmailNotificationKind};
 use vektor_core::Error;
 
 use crate::{object, strings, TestSpace, HOUR, START};
@@ -219,4 +220,41 @@ async fn share_links_end_by_time_or_by_hand() {
     space.advance(HOUR + 1);
     assert!(access.validate_share_link(&protected).await.unwrap().is_none());
     assert!(!access.revoke_share_link("share_missing").await.unwrap());
+}
+
+#[tokio::test]
+async fn lists_may_be_longer_than_a_statement_has_parameters() {
+    let space = TestSpace::new().await;
+    let many = |prefix: &str| (0..150).map(|i| format!("{prefix}_{i}")).collect::<Vec<_>>();
+    let (groups, users, id) = (many("group"), many("user"), space.document("page").await);
+    let access = space.access();
+    access.grant(DOCUMENT, &id, &group("group_149"), "viewer").await.unwrap();
+    access.grant(FEATURE, "ai", &group("group_149"), "use").await.unwrap();
+    let mut ids = many("doc");
+    ids.push(id.clone());
+    assert_eq!(access.live_grants(DOCUMENT, &ids, "bob", &groups).await.unwrap().len(), 1);
+    assert_eq!(access.levels(DOCUMENT, "bob", &groups).await.unwrap(), [(id.clone(), "viewer".to_owned())]);
+    assert_eq!(access.of_user("bob", &groups, Some(DOCUMENT)).await.unwrap().len(), 1);
+    assert!(access.resource_scoped_grant("bob", &groups).await.unwrap().is_some());
+    assert!(access.feature_grants("ai", "bob", &groups).await.unwrap().group.is_some());
+    assert!(space.documents().descendant_ids(&ids).await.unwrap().contains(&id));
+
+    let properties: serde_json::Map<_, _> = many("key").into_iter().map(|key| (key, json!("x"))).collect();
+    let options = CreateDocumentOptions { properties: Some(object(properties.into())), ..Default::default() };
+    space.document_with("wide", options).await;
+    assert!(space.properties().list(None).await.unwrap().len() >= 150);
+
+    let revisions: Vec<i64> = (0..150).collect();
+    space.documents().set_readonly(&id, true, Some(&revisions)).await.unwrap();
+    space.comments().archive_many(&ids).await.unwrap();
+    let event = EmailNotificationInit {
+        kind: EmailNotificationKind::CommentMention,
+        source_id: "comment_1".into(),
+        document_id: id.clone(),
+        published_revision: None,
+        previous_published_revision: None,
+        actor_id: "user_1".into(),
+    };
+    assert_eq!(space.emails().enqueue(&event, &users).await.unwrap(), 150);
+    assert!(space.emails().muted_users(&users, Some(&id)).await.unwrap().is_empty());
 }

@@ -13,7 +13,7 @@ use crate::documents::sql::{NON_ARCHIVED_DOCUMENT_CONDITION, STORED_ARRAY_SQL};
 use crate::documents::store::generate_unique_slug;
 use crate::documents::property_triggers::sync_property_triggers;
 use crate::jobs::workflow_schedules::rename_property_workflow_schedule;
-use crate::db::{create_id, placeholders, IdType, IntoValue, Params, Row, SpaceChange, SpaceStore};
+use crate::db::{create_id, json_list, IdType, Row, SpaceChange, SpaceStore, LISTED};
 use crate::documents::properties::{
     aggregate_stored_properties, canonical_property_key, normalize_document_property_patch,
     parse_stored_property_value, parse_trigger_spec, property_value_to_text,
@@ -586,18 +586,13 @@ async fn archived_only_keys(
         }
     }
 
-    let mut values: Params = Vec::new();
-    for key in &unchecked {
-        values.push(key.into_value());
-    }
     let sql = format!(
-        "SELECT k.key AS key FROM (SELECT DISTINCT key FROM property WHERE key IN ({})) k \
+        "SELECT k.key AS key FROM (SELECT DISTINCT key FROM property WHERE key IN ({LISTED})) k \
          WHERE EXISTS (SELECT 1 FROM property p JOIN document ON document.id = p.document_id \
-         WHERE p.key = k.key AND {NON_ARCHIVED_DOCUMENT_CONDITION})",
-        placeholders(unchecked.len())
+         WHERE p.key = k.key AND {NON_ARCHIVED_DOCUMENT_CONDITION})"
     );
     let live: HashSet<String> =
-        s.db.query_all(&sql, values, |r| r.string(0)).await?.into_iter().collect();
+        s.db.query_all(&sql, params![json_list(&unchecked)], |r| r.string(0)).await?.into_iter().collect();
 
     let mut entry = if fresh {
         ArchivedOnlyEntry {
@@ -741,16 +736,15 @@ pub(crate) async fn list_property_values(
         return Ok((Vec::new(), false));
     }
 
-    let keys = placeholders(spellings.len());
     let sql = format!(
         "SELECT value FROM (\
            SELECT p.value AS value, p.document_id AS document_id FROM property p \
            JOIN document ON document.id = p.document_id \
-           WHERE p.key IN ({keys}) AND {NON_ARCHIVED_DOCUMENT_CONDITION} AND NOT {STORED_ARRAY_SQL} \
+           WHERE p.key IN ({LISTED}) AND {NON_ARCHIVED_DOCUMENT_CONDITION} AND NOT {STORED_ARRAY_SQL} \
            UNION ALL \
            SELECT CAST(j.value AS TEXT), p.document_id FROM property p \
            JOIN document ON document.id = p.document_id, json_each(p.value) j \
-           WHERE p.key IN ({keys}) AND {NON_ARCHIVED_DOCUMENT_CONDITION} AND {STORED_ARRAY_SQL}\
+           WHERE p.key IN ({LISTED}) AND {NON_ARCHIVED_DOCUMENT_CONDITION} AND {STORED_ARRAY_SQL}\
          ) \
          WHERE trim(value) <> '' AND substr(lower(value), 1, ?) = ? \
          GROUP BY value \
@@ -758,16 +752,14 @@ pub(crate) async fn list_property_values(
          ORDER BY count(DISTINCT document_id) DESC, value \
          LIMIT ?"
     );
-    let mut values: Params = Vec::new();
-    for _ in 0..2 {
-        for spelling in &spellings {
-            values.push(spelling.into_value());
-        }
-    }
-    values.push((prefix.chars().count() as i64).into_value());
-    values.push(prefix.clone().into_value());
-    values.push(options.min_documents.into_value());
-    values.push((options.limit as i64 + 1).into_value());
+    let values = params![
+        json_list(&spellings),
+        json_list(&spellings),
+        prefix.chars().count() as i64,
+        prefix.clone(),
+        options.min_documents,
+        options.limit as i64 + 1,
+    ];
     let rows: Vec<String> = s.db.query_all(&sql, values, |r| r.string(0)).await?;
     Ok(page(rows))
 }

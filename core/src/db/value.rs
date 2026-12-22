@@ -84,8 +84,12 @@ macro_rules! params {
     };
 }
 
-pub fn placeholders(n: usize) -> String {
-    vec!["?"; n].join(", ")
+/// The right side of `IN (...)` for a `json_list`. A Durable Object binds at most 100 parameters.
+pub const LISTED: &str = "SELECT value FROM json_each(?)";
+
+/// Any number of strings or integers as the one parameter of `LISTED`.
+pub fn json_list(items: &(impl serde::Serialize + ?Sized)) -> Value {
+    Value::Text(serde_json::to_string(items).expect("strings and integers serialize"))
 }
 
 pub type Condition = (String, Params);

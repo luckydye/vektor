@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::db::cursor::{
     decode_seek_cursor, encode_seek_cursor, seek_before, split_page, CursorId, DEFAULT_PAGE_LIMIT,
 };
-use crate::db::{and_conditions, placeholders, Condition, IntoValue, Params, Row, SpaceChange, SpaceStore};
+use crate::db::{and_conditions, json_list, Condition, Params, Row, SpaceChange, SpaceStore, LISTED};
 use crate::{params, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -288,17 +288,12 @@ pub(crate) async fn list_document_contributor_ids(
         .await?;
     let events: Vec<&str> =
         DOCUMENT_CONTRIBUTION_AUDIT_EVENTS.iter().map(|event| event.as_str()).collect();
-    let mut values: Params = params![document_id];
-    for event in &events {
-        values.push((*event).into_value());
-    }
     let sql = format!(
-        "SELECT DISTINCT user_id, attribution FROM audit_log WHERE doc_id = ? AND event IN ({})",
-        placeholders(events.len())
+        "SELECT DISTINCT user_id, attribution FROM audit_log WHERE doc_id = ? AND event IN ({LISTED})"
     );
     let rows: Vec<(Option<String>, Option<String>)> = s
         .db
-        .query_all(&sql, values, |r| Ok((r.opt_string(0)?, r.opt_string(1)?)))
+        .query_all(&sql, params![document_id, json_list(&events)], |r| Ok((r.opt_string(0)?, r.opt_string(1)?)))
         .await?;
 
     let mut ids: Vec<String> = Vec::new();

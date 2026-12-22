@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::space::audit_logs::{create_audit_log_raw, AuditEvent, CreateAuditLogParams};
 use super::permissions::{is_valid_group_name, resource_type as resource};
-use crate::db::{placeholders, IntoValue, Params, Row, SpaceStore};
+use crate::db::{json_list, IntoValue, Params, Row, SpaceStore, LISTED};
 use crate::{Error, Result};
 
 pub const LIVE_SQL: &str = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)";
@@ -99,12 +99,6 @@ impl AclGrantee {
 
     fn group_str(&self) -> Option<&str> {
         self.group_id.as_deref().filter(|s| !s.is_empty())
-    }
-}
-
-fn push_all(params: &mut Params, values: &[String]) {
-    for v in values {
-        params.push(v.clone().into_value());
     }
 }
 
@@ -392,22 +386,14 @@ pub(crate) async fn list_live_grants(
         return Ok(Vec::new());
     }
 
-    let mut params: Params = crate::params![resource_type];
-    push_all(&mut params, resource_ids);
-    params.push(user_id.into_value());
-    push_all(&mut params, groups);
-    params.push(s.now_secs().into_value());
     s.db
         .query_all(
             &format!(
-                "SELECT {} FROM acl WHERE resource_type = ? AND resource_id IN ({}) \
-                 AND ((user_id = ? AND group_id IS NULL) OR (user_id IS NULL AND group_id IN ({}))) AND {}",
-                AclRow::COLUMNS,
-                placeholders(resource_ids.len()),
-                placeholders(groups.len()),
-                LIVE_SQL
+                "SELECT {} FROM acl WHERE resource_type = ? AND resource_id IN ({LISTED}) \
+                 AND ((user_id = ? AND group_id IS NULL) OR (user_id IS NULL AND group_id IN ({LISTED}))) AND {LIVE_SQL}",
+                AclRow::COLUMNS
             ),
-            params,
+            crate::params![resource_type, json_list(resource_ids), user_id, json_list(groups), s.now_secs()],
             AclRow::from_row,
         )
         .await
@@ -460,20 +446,15 @@ pub(crate) async fn get_document_descendant_ids(
     if root_ids.is_empty() {
         return Ok(descendants);
     }
-    let mut p: Params = Vec::new();
-    push_all(&mut p, root_ids);
     let rows = s
         .db
-        .query_all(
-            &format!(
+        .query_all_in(
                 "WITH RECURSIVE descendant(id) AS (\
-                   SELECT id FROM document WHERE id IN ({}) \
+                   SELECT id FROM document WHERE id IN ({ids}) \
                    UNION \
                    SELECT d.id FROM document d JOIN descendant ON d.parent_id = descendant.id\
                  ) SELECT id FROM descendant",
-                placeholders(root_ids.len())
-            ),
-            p,
+            root_ids,
             |r| r.string(0),
         )
         .await?;
@@ -488,15 +469,10 @@ pub(crate) async fn get_category_ids_for_document_ids(
     if document_ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut p: Params = Vec::new();
-    push_all(&mut p, document_ids);
     s.db
-        .query_all(
-            &format!(
-                "SELECT id FROM category WHERE slug IN (SELECT value FROM property WHERE document_id IN ({}) AND key IN ('category', 'collection'))",
-                placeholders(document_ids.len())
-            ),
-            p,
+        .query_all_in(
+            "SELECT id FROM category WHERE slug IN (SELECT value FROM property WHERE document_id IN ({ids}) AND key IN ('category', 'collection'))",
+            document_ids,
             |r| r.string(0),
         )
         .await
@@ -518,30 +494,19 @@ pub(crate) async fn get_document_ids_for_category_roots(
     if category_ids.is_empty() {
         return Ok(HashSet::new());
     }
-    let mut p: Params = Vec::new();
-    push_all(&mut p, category_ids);
     let slugs = s
         .db
-        .query_all(
-            &format!("SELECT slug FROM category WHERE id IN ({})", placeholders(category_ids.len())),
-            p,
-            |r| r.string(0),
-        )
+        .query_all_in("SELECT slug FROM category WHERE id IN ({ids})", category_ids, |r| r.string(0))
         .await?;
     if slugs.is_empty() {
         return Ok(HashSet::new());
     }
 
-    let mut p: Params = Vec::new();
-    push_all(&mut p, &slugs);
     let root_ids = s
         .db
-        .query_all(
-            &format!(
-                "SELECT document_id FROM property WHERE key IN ('category', 'collection') AND value IN ({})",
-                placeholders(slugs.len())
-            ),
-            p,
+        .query_all_in(
+            "SELECT document_id FROM property WHERE key IN ('category', 'collection') AND value IN ({ids})",
+            &slugs,
             |r| r.string(0),
         )
         .await?;
@@ -627,9 +592,8 @@ pub(crate) async fn list_user_permissions(
         .await?;
 
     if !groups.is_empty() {
-        let mut cond = format!("user_id IS NULL AND group_id IN ({})", placeholders(groups.len()));
-        let mut p: Params = Vec::new();
-        push_all(&mut p, groups);
+        let mut cond = format!("user_id IS NULL AND group_id IN ({LISTED})");
+        let mut p: Params = crate::params![json_list(groups)];
         if let Some(t) = resource_type {
             cond.push_str(" AND resource_type = ?");
             p.push(t.into_value());
@@ -653,18 +617,13 @@ pub(crate) async fn find_resource_scoped_grant(
     user_id: &str,
     groups: &[String],
 ) -> Result<Option<(String, String)>> {
-    let mut p: Params = crate::params![s.now_secs(), user_id];
-    let mut grantee = String::from("user_id = ?");
-    if !groups.is_empty() {
-        grantee = format!("(user_id = ? OR (user_id IS NULL AND group_id IN ({})))", placeholders(groups.len()));
-        push_all(&mut p, groups);
-    }
     s.db
         .query_opt(
             &format!(
-                "SELECT resource_type, resource_id FROM acl WHERE resource_type IN ('document', 'document_tree', 'category') AND {LIVE_SQL} AND {grantee} LIMIT 1"
+                "SELECT resource_type, resource_id FROM acl WHERE resource_type IN ('document', 'document_tree', 'category') AND {LIVE_SQL} \
+                 AND (user_id = ? OR (user_id IS NULL AND group_id IN ({LISTED}))) LIMIT 1"
             ),
-            p,
+            crate::params![s.now_secs(), user_id, json_list(groups)],
             |r| Ok((r.string(0)?, r.string(1)?)),
         )
         .await
@@ -676,17 +635,12 @@ pub(crate) async fn list_grant_levels(
     user_id: &str,
     groups: &[String],
 ) -> Result<Vec<(String, String)>> {
-    let mut p: Params = crate::params![resource_type, user_id];
-    push_all(&mut p, groups);
-    p.push(s.now_secs().into_value());
     s.db
         .query_all(
             &format!(
-                "SELECT resource_id, permission FROM acl WHERE resource_type = ? AND ((user_id = ? AND group_id IS NULL) OR (user_id IS NULL AND group_id IN ({}))) AND {}",
-                placeholders(groups.len()),
-                LIVE_SQL
+                "SELECT resource_id, permission FROM acl WHERE resource_type = ? AND ((user_id = ? AND group_id IS NULL) OR (user_id IS NULL AND group_id IN ({LISTED}))) AND {LIVE_SQL}"
             ),
-            p,
+            crate::params![resource_type, user_id, json_list(groups), s.now_secs()],
             |r| Ok((r.string(0)?, r.string(1)?)),
         )
         .await
@@ -717,19 +671,14 @@ pub(crate) async fn list_live_feature_grants(
             AclRow::from_row,
         )
         .await?;
-    let mut p: Params = crate::params![feature];
-    push_all(&mut p, groups);
-    p.push(now.into_value());
     let group = s
         .db
         .query_opt(
             &format!(
-                "SELECT {} FROM acl WHERE resource_type = 'feature' AND resource_id = ? AND user_id IS NULL AND group_id IN ({}) AND {}",
-                AclRow::COLUMNS,
-                placeholders(groups.len()),
-                LIVE_SQL
+                "SELECT {} FROM acl WHERE resource_type = 'feature' AND resource_id = ? AND user_id IS NULL AND group_id IN ({LISTED}) AND {LIVE_SQL}",
+                AclRow::COLUMNS
             ),
-            p,
+            crate::params![feature, json_list(groups), now],
             AclRow::from_row,
         )
         .await?;
@@ -790,27 +739,17 @@ pub(crate) async fn list_document_access(
     tree_ids.extend(get_document_ancestor_ids(s, document_id).await?);
     let category_ids = get_document_category_resource_ids(s, document_id).await?;
 
-    let mut p: Params = crate::params![document_id];
-    let mut scopes = vec![
-        "(resource_type = 'document' AND resource_id = ?)".to_owned(),
-        format!("(resource_type = 'document_tree' AND resource_id IN ({}))", placeholders(tree_ids.len())),
-        "(resource_type = 'space' AND resource_id = ?)".to_owned(),
-    ];
-    push_all(&mut p, &tree_ids);
-    p.push(s.space_id.as_str().into_value());
-    if !category_ids.is_empty() {
-        scopes.push(format!(
-            "(resource_type = 'category' AND resource_id IN ({}))",
-            placeholders(category_ids.len())
-        ));
-        push_all(&mut p, &category_ids);
-    }
-
     let rows = s
         .db
         .query_all(
-            &format!("SELECT {} FROM acl WHERE {}", AclRow::COLUMNS, scopes.join(" OR ")),
-            p,
+            &format!(
+                "SELECT {} FROM acl WHERE (resource_type = 'document' AND resource_id = ?) \
+                 OR (resource_type = 'document_tree' AND resource_id IN ({LISTED})) \
+                 OR (resource_type = 'space' AND resource_id = ?) \
+                 OR (resource_type = 'category' AND resource_id IN ({LISTED}))",
+                AclRow::COLUMNS
+            ),
+            crate::params![document_id, json_list(&tree_ids), s.space_id.as_str(), json_list(&category_ids)],
             AclRow::from_row,
         )
         .await?;
@@ -880,29 +819,19 @@ async fn get_acl_resource_labels(
         .collect();
 
     if !document_ids.is_empty() {
-        let mut p: Params = Vec::new();
-        push_all(&mut p, &document_ids);
         let titles = s
             .db
-            .query_all(
-                &format!(
-                    "SELECT document_id, value FROM property WHERE document_id IN ({}) AND key = 'title'",
-                    placeholders(document_ids.len())
-                ),
-                p.clone(),
+            .query_all_in(
+                "SELECT document_id, value FROM property WHERE document_id IN ({ids}) AND key = 'title'",
+                &document_ids,
                 |r| Ok((r.string(0)?, r.string(1)?)),
             )
             .await?;
         let slugs = s
             .db
-            .query_all(
-                &format!(
-                    "SELECT id, slug FROM document WHERE id IN ({})",
-                    placeholders(document_ids.len())
-                ),
-                p,
-                |r| Ok((r.string(0)?, r.string(1)?)),
-            )
+            .query_all_in("SELECT id, slug FROM document WHERE id IN ({ids})", &document_ids, |r| {
+                Ok((r.string(0)?, r.string(1)?))
+            })
             .await?;
 
         let title_by_id: HashMap<String, String> =
@@ -918,18 +847,11 @@ async fn get_acl_resource_labels(
     }
 
     if !category_ids.is_empty() {
-        let mut p: Params = Vec::new();
-        push_all(&mut p, &category_ids);
         let categories = s
             .db
-            .query_all(
-                &format!(
-                    "SELECT id, name FROM category WHERE id IN ({})",
-                    placeholders(category_ids.len())
-                ),
-                p,
-                |r| Ok((r.string(0)?, r.string(1)?)),
-            )
+            .query_all_in("SELECT id, name FROM category WHERE id IN ({ids})", &category_ids, |r| {
+                Ok((r.string(0)?, r.string(1)?))
+            })
             .await?;
         for (id, name) in categories {
             labels.insert(format!("category:{id}"), name);

@@ -140,9 +140,10 @@ where
     F: Future<Output = Result<T>>,
 {
     #[cfg(target_arch = "wasm32")]
-    return { let _ = (ms, what); work.await };
+    use crate::wasm::timeout;
     #[cfg(not(target_arch = "wasm32"))]
-    match tokio::time::timeout(Duration::from_millis(ms.max(0) as u64), work).await {
+    use tokio::time::timeout;
+    match timeout(Duration::from_millis(ms.max(0) as u64), work).await {
         Ok(outcome) => outcome,
         Err(_) => Err(Error::other(format!("{} exceeded {} ms", what, ms))),
     }

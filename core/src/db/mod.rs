@@ -14,4 +14,4 @@ pub use conn::{Db, Source};
 pub use ids::{create_id, IdType};
 pub use state::{SharedState, SpaceState};
 pub use store::{ChangeSink, NoopSink, SpaceStore};
-pub use value::{and_conditions, placeholders, Condition, IntoValue, Params, Row, Value};
+pub use value::{and_conditions, json_list, Condition, IntoValue, Params, Row, Value, LISTED};
