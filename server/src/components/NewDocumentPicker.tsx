@@ -6,52 +6,8 @@ import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import type { DocumentTemplate } from "#documents/templates.ts";
 import { insertTemplateContent } from "#editor/templates.ts";
-import type { TranslationKey } from "#utils/lang.ts";
-import {
-  isRepositoryCreationEnabled,
-  isWorkflowCreationEnabled,
-} from "#utils/spacePreferences.ts";
-import { Icon, type IconName } from "./Icon.tsx";
-
-type DocumentType = "document" | "canvas" | "workflow" | "database" | "repository";
-
-const documentOptions: Array<{
-  type: DocumentType;
-  title: TranslationKey;
-  description: string;
-  icon: IconName;
-}> = [
-  {
-    type: "document",
-    title: "Document",
-    description: "Write rich text with headings, lists and collaborative editing.",
-    icon: "document",
-  },
-  {
-    type: "canvas",
-    title: "Canvas",
-    description: "Visualize ideas and connect things on a flexible canvas.",
-    icon: "canvas",
-  },
-  {
-    type: "workflow",
-    title: "Workflow",
-    description: "Map steps and automate processes with ease.",
-    icon: "bolt",
-  },
-  {
-    type: "database",
-    title: "Database",
-    description: "Organize and manage data in structured tables.",
-    icon: "database",
-  },
-  {
-    type: "repository",
-    title: "Repository",
-    description: "Host code with git, and browse it here.",
-    icon: "repository",
-  },
-];
+import { Icon } from "./Icon.tsx";
+import { availableDocumentTypes, type DocumentType } from "./documentTypes.ts";
 
 interface Props {
   onDismiss?: () => void;
@@ -68,15 +24,7 @@ export function NewDocumentPicker(props: Props) {
   const [visible, setVisible] = createSignal(true);
 
   const availableDocumentOptions = createMemo(() =>
-    documentOptions.filter((option) => {
-      if (option.type === "workflow") {
-        return isWorkflowCreationEnabled(currentSpace()?.preferences);
-      }
-      if (option.type === "repository") {
-        return isRepositoryCreationEnabled(currentSpace()?.preferences);
-      }
-      return true;
-    }),
+    availableDocumentTypes(currentSpace()?.preferences),
   );
 
   function focusEditor() {
