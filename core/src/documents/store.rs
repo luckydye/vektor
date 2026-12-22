@@ -22,6 +22,7 @@ use crate::documents::stored_content::{
 use crate::documents::sql::{ARCHIVED_DOCUMENT_CONDITION, DOCUMENT_TYPE_UNALIASED_SQL, NON_ARCHIVED_DOCUMENT_CONDITION};
 use crate::space::email_notification_preferences::delete_document_email_preferences;
 use crate::files::store::{filter_accessible_files, FileRow};
+use crate::documents::filters::PROPERTY_KEY_SQL;
 use crate::documents::property_store::PropertyRow;
 use crate::documents::property_triggers::sync_property_triggers;
 use crate::documents::revisions::{delete_revision_snapshots, get_revision_content};
@@ -213,8 +214,17 @@ async fn fetch_property_rows(s: &SpaceStore, document_ids: &[String]) -> Result<
 pub(crate) async fn fetch_properties_by_document(
     s: &SpaceStore,
     document_ids: &[String],
+    keys: &[String],
 ) -> Result<HashMap<String, DocumentProperties>> {
-    Ok(properties_by_document(&fetch_property_rows(s, document_ids).await?))
+    let sql = format!(
+        "SELECT p.document_id, p.key, p.value FROM property p WHERE p.document_id IN (SELECT value FROM json_each(?)) \
+         AND {PROPERTY_KEY_SQL} IN (SELECT value FROM json_each(?))"
+    );
+    let values = params![serde_json::to_string(document_ids)?, serde_json::to_string(keys)?];
+    let rows = s.db.query_all(&sql, values, |r| Ok((r.string(0)?, r.string(1)?, r.string(2)?))).await?;
+    Ok(to_document_properties_by_document(
+        rows.iter().map(|(id, key, value)| (id.as_str(), key.as_str(), value.as_str())),
+    ))
 }
 
 fn properties_by_document(rows: &[PropertyRow]) -> HashMap<String, DocumentProperties> {
@@ -1246,8 +1256,9 @@ pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions
         || (options.include_files && options.document_type.is_none());
     if wants_files {
         let _ = sync_file_index(s).await;
-        let sql = format!("SELECT {} FROM file ORDER BY updated_at DESC", FileRow::COLUMNS);
-        let files = s.db.query_all(&sql, params![], FileRow::from_row).await?;
+        let sql = "SELECT path, document_id, original_name, mime_type, size, width, height, url, updated_at, NULL \
+                   FROM file ORDER BY updated_at DESC";
+        let files = s.db.query_all(sql, params![], FileRow::from_row).await?;
         let visible = filter_accessible_files(files, options.readable.as_ref(), true);
         let file_results: Vec<DocumentMeta> = visible.iter().map(file_row_to_document).collect();
 

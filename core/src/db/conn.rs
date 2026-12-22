@@ -13,6 +13,8 @@ use crate::{Error, Result};
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const IDLE_READERS: usize = 4;
 const CACHED_STATEMENTS: usize = 256;
+/// 128 MiB for all connections of the process together; past it SQLite gives up its oldest cached pages.
+const SOFT_HEAP_LIMIT: &str = "PRAGMA soft_heap_limit = 134217728";
 
 type OnForeign = Box<dyn Fn() + Send + Sync>;
 
@@ -27,6 +29,7 @@ impl Conn {
         if local {
             conn.query_opt("PRAGMA journal_mode = WAL", crate::params![], |_| Ok(())).await?;
             conn.query_opt("PRAGMA busy_timeout = 5000", crate::params![], |_| Ok(())).await?;
+            conn.query_opt(SOFT_HEAP_LIMIT, crate::params![], |_| Ok(())).await?;
             conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = 1000;").await?;
         }
         conn.execute_batch("PRAGMA foreign_keys = ON;").await?;

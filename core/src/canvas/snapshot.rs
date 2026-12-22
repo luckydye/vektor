@@ -9,18 +9,18 @@ use crate::canvas::store::{open_committed_canvas, read_all_canvas_objects, read_
 use crate::documents::stored_content::StoredDocumentContent;
 use crate::{Error, Result};
 
-pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
+pub fn objects_to_snapshot(objects: Vec<CanvasObject>) -> Result<Value> {
     let mut shapes: Vec<Value> = Vec::new();
     let mut strokes: Vec<Value> = Vec::new();
     for object in objects {
-        if object_type(object).as_deref() == Some(EXTENSION_STATE_TYPE) {
+        if object_type(&object).as_deref() == Some(EXTENSION_STATE_TYPE) {
             continue;
         }
         let text = match &object.body {
             Some(body) => Some(body_markdown(Some(body))?),
             None => None,
         };
-        let (is_stroke, item) = object_to_item(object, text)?;
+        let (is_stroke, item) = object_to_item(&object, text)?;
         if is_stroke {
             strokes.push(Value::Object(item));
         } else {
@@ -36,12 +36,12 @@ pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
 pub(crate) async fn read_canvas_snapshot(s: &SpaceStore, document_id: &str) -> Result<Value> {
     let canvas = open_committed_canvas(s, document_id).await?;
     let objects = read_all_canvas_objects(&canvas).await?;
-    objects_to_snapshot(&objects)
+    objects_to_snapshot(objects)
 }
 
 pub(crate) async fn read_base_snapshot(s: &SpaceStore, base_key: &str) -> Result<Value> {
     let objects = read_base_objects(s, base_key).await?;
-    objects_to_snapshot(&objects)
+    objects_to_snapshot(objects)
 }
 
 pub fn parse_canvas_snapshot(content: &str) -> Result<Value> {
@@ -87,7 +87,7 @@ mod tests {
     #[test]
     fn empty_objects_make_an_empty_snapshot() {
         assert_eq!(
-            objects_to_snapshot(&[]).unwrap(),
+            objects_to_snapshot(Vec::new()).unwrap(),
             json!({"version": 1, "shapes": [], "strokes": []})
         );
     }

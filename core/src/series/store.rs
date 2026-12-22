@@ -212,7 +212,7 @@ pub(crate) async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<Dec
         None => return Err(Error::other(format!("Series object vanished mid-read: {}", key))),
     };
     let object = Arc::new(decode_object(&buffer, &object_name(key))?);
-    cache_put(store, cache_key, Cached::Object(object.clone()), buffer.len() * 10);
+    cache_put(store, cache_key, Cached::Object(object.clone()), object.heap_bytes());
     Ok(object)
 }
 

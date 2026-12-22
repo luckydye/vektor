@@ -112,6 +112,23 @@ pub struct DecodedObject {
     pub points: Vec<StoredPoint>,
 }
 
+impl DecodedObject {
+    /// Roughly the heap the decoded points hold, for the cache budget.
+    pub fn heap_bytes(&self) -> usize {
+        const FIELD: usize = std::mem::size_of::<(u64, String, Value)>();
+        const MAP_INDEX: usize = 64;
+        let held = |point: &StoredPoint| {
+            let fields: usize = point
+                .fields
+                .iter()
+                .map(|(name, value)| FIELD + name.len() + value.as_str().map_or(0, str::len))
+                .sum();
+            std::mem::size_of::<StoredPoint>() + MAP_INDEX + point.src.len() + point.point_type.len() + fields
+        };
+        self.points.iter().map(held).sum()
+    }
+}
+
 pub const TYPE_COLUMN: &str = "type";
 pub const HEADER_LENGTH_DIGITS: usize = 8;
 pub const HEADER_PROBE_BYTES: usize = 16 * 1024;
@@ -383,15 +400,16 @@ pub fn decode_object(buffer: &[u8], source: &str) -> Result<DecodedObject> {
     let body_start = HEADER_LENGTH_DIGITS + header_length(buffer)?;
     let mut body_json: Vec<u8> = Vec::new();
     brotli::Decompressor::new(&buffer[body_start..], 4096).read_to_end(&mut body_json)?;
-    let body: ObjectBody = serde_json::from_slice(&body_json)?;
+    let mut body: ObjectBody = serde_json::from_slice(&body_json)?;
+    drop(body_json);
 
     let mut decoded: Vec<(String, Vec<Value>)> = Vec::new();
-    for (name, column) in &body.columns {
+    for (name, column) in std::mem::take(&mut body.columns) {
         let items: Vec<Value> = match column {
-            Value::Array(items) => items.clone(),
+            Value::Array(items) => items,
             _ => Vec::new(),
         };
-        let dictionary = match header.column(name) {
+        let dictionary = match header.column(&name) {
             Some(ColumnStats::String { values: Some(values), .. }) => Some(values),
             _ => None,
         };
@@ -405,7 +423,7 @@ pub fn decode_object(buffer: &[u8], source: &str) -> Result<DecodedObject> {
                 .collect(),
             None => items,
         };
-        decoded.push((name.clone(), values));
+        decoded.push((name, values));
     }
 
     let mut points: Vec<StoredPoint> = Vec::with_capacity(header.count);
@@ -431,10 +449,10 @@ pub fn decode_object(buffer: &[u8], source: &str) -> Result<DecodedObject> {
                 None => index as i64,
             },
         };
-        for (name, values) in &decoded {
-            let value = match values.get(index) {
+        for (name, values) in &mut decoded {
+            let value = match values.get_mut(index).map(Value::take) {
                 None | Some(Value::Null) => continue,
-                Some(v) => v.clone(),
+                Some(value) => value,
             };
             if name == TYPE_COLUMN {
                 point.point_type = value.as_str().unwrap_or("").to_string();

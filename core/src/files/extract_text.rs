@@ -36,7 +36,7 @@ fn decode_utf8(bytes: &[u8]) -> String {
 use crate::search::text::strip_tags as strip_xml_tags;
 use crate::static_regex as re;
 
-fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+fn unzip(bytes: &[u8], wanted: impl Fn(&str) -> bool) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
     let mut total: u64 = 0;
     let mut files = Vec::new();
@@ -51,6 +51,9 @@ fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
             return Err("archive inflates past the limit".to_owned());
         }
         let name = entry.name().to_owned();
+        if !wanted(&name) {
+            continue;
+        }
         let mut data: Vec<u8> = Vec::new();
         (&mut entry).take(size).read_to_end(&mut data).map_err(|e| e.to_string())?;
         files.push((name, data));
@@ -63,18 +66,10 @@ fn find_file<'a>(files: &'a [(String, Vec<u8>)], path: &str) -> Option<&'a Vec<u
 }
 
 fn extract_docx_text(buffer: &[u8]) -> String {
-    let files = match unzip(buffer) {
-        Ok(files) => files,
-        Err(_) => return String::new(),
-    };
-    let xml_bytes = match find_file(&files, "word/document.xml") {
-        Some(bytes) => bytes,
-        None => return String::new(),
-    };
-    let xml = decode_utf8(xml_bytes);
-    let with_breaks = re!(r"<w:p[ >]").replace_all(&xml, "\n<w:p ").into_owned();
-    let with_breaks = re!(r"<w:p/>").replace_all(&with_breaks, "\n").into_owned();
-    strip_xml_tags(&with_breaks)
+    let Ok(mut files) = unzip(buffer, |name| name == "word/document.xml") else { return String::new() };
+    let Some((_, xml)) = files.pop() else { return String::new() };
+    let xml = decode_utf8(&xml);
+    strip_xml_tags(&xml)
 }
 
 fn extract_xlsx_text(buffer: &[u8]) -> String {
@@ -82,11 +77,8 @@ fn extract_xlsx_text(buffer: &[u8]) -> String {
 }
 
 fn extract_pptx_text(buffer: &[u8]) -> String {
-    let files = match unzip(buffer) {
-        Ok(files) => files,
-        Err(_) => return String::new(),
-    };
     let slide = re!(r"^ppt/slides/slide\d+\.xml$");
+    let Ok(files) = unzip(buffer, |name| slide.is_match(name)) else { return String::new() };
     let mut slide_texts: Vec<String> = Vec::new();
     for (path, bytes) in &files {
         if slide.is_match(path) {
@@ -281,7 +273,7 @@ fn parse_date_styles(xml: Option<&str>) -> Vec<bool> {
 }
 
 fn parse_workbook(bytes: &[u8]) -> Result<Workbook, String> {
-    let files = unzip(bytes)?;
+    let files = unzip(bytes, |name| name.starts_with("xl/") && !name.starts_with("xl/media/"))?;
     let workbook_xml = part_text(&files, "xl/workbook.xml")
         .ok_or_else(|| "not an xlsx file: xl/workbook.xml is missing".to_owned())?;
 
