@@ -15,13 +15,12 @@ base64 = "0.22"
 bytes = "1"
 futures = "0.3"
 hex = "0.4"
-libsql = "0.9"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "sync"] }
 uuid = { version = "1", features = ["v4"] }
 # Crypto used by secrets, share links and token hashing.
 aes-gcm = "0.10"
@@ -30,8 +29,7 @@ rand = "0.8"
 # Collaborative documents.
 yrs = "0.26"
 # --- Ports append their own dependencies below this line, one comment per port. ---
-# port: platform (S3 adapter with SigV4, remote libSQL URL handling)
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+# port: platform (remote libSQL URL handling)
 url = "2"
 # port: acl/share links (HMAC proof bound to the stored verifier)
 hmac = "0.12"
@@ -46,11 +44,26 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
 # port files+jobs: DOCX/PPTX/XLSX text extraction (zip)
 zip = { version = "2", default-features = false, features = ["deflate"] }
-# port jobs: Ed25519 (EdDSA) signed JWT job tokens; already in the tree via rustls
-ring = "0.17"
 # local-embeddings: the search model compiled in, run by ONNX Runtime
 fastembed = { version = "5.17.2", default-features = false, optional = true }
 ort = { version = "2.0.0-rc.12", default-features = false, features = ["download-binaries", "tls-rustls"], optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libsql = "0.9"
+tokio = { version = "1", features = ["fs", "process", "rt-multi-thread", "time"] }
+# S3 adapter with SigV4
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+# port jobs: Ed25519 (EdDSA) signed JWT job tokens; already in the tree via rustls
+ring = "0.17"
+
+# Durable Objects: the database is `ctx.storage.sql`, blobs are R2.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-time = "1"
+getrandom = { version = "0.2", features = ["js"] }
+uuid = { version = "1", features = ["v4", "js"] }
 
 [features]
 # `search::local::LocalEmbedder`. Run `scripts/fetch-model.sh` before the first build.

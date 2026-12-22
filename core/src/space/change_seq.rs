@@ -233,7 +233,11 @@ pub(crate) async fn touch_document(
         if let Some(key) = unreferenced {
             tx.after_commit(move |store| {
                 let store = store.clone();
-                tokio::spawn(async move {
+                #[cfg(not(target_arch = "wasm32"))]
+                use tokio::spawn;
+                #[cfg(target_arch = "wasm32")]
+                use wasm_bindgen_futures::spawn_local as spawn;
+                spawn(async move {
                     if let Err(error) = delete_spilled_content(&store, &key).await {
                         eprintln!(
                             "warn: failed to delete spilled document content {key} in space {}: {error}",

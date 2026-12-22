@@ -362,7 +362,7 @@ pub(crate) async fn collect_canvas_garbage(s: &SpaceStore, document_id: &str) ->
         .collect();
     let mut deleted = 0usize;
     for file in &listed {
-        let age_ms = SystemTime::now()
+        let age_ms = (SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(crate::time::now_ms() as u64))
             .duration_since(file.updated_at)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);

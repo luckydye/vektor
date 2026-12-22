@@ -75,15 +75,10 @@ fn phc_string(params: Params, password: &[u8], salt: &[u8]) -> Result<String> {
     ))
 }
 
-pub async fn hash_password(password: &str) -> Result<String> {
-    let password = password.to_owned();
-    tokio::task::spawn_blocking(move || -> Result<String> {
-        let mut salt = [0u8; 16];
-        OsRng.fill_bytes(&mut salt);
-        phc_string(bun_params()?, password.as_bytes(), &salt)
-    })
-    .await
-    .map_err(|e| Error::other(format!("argon2 task: {e}")))?
+pub fn hash_password(password: &str) -> Result<String> {
+    let mut salt = [0u8; 16];
+    OsRng.fill_bytes(&mut salt);
+    phc_string(bun_params()?, password.as_bytes(), &salt)
 }
 
 /// Creates a link credential and returns its id; the URL it lives under is the caller's.
@@ -95,7 +90,7 @@ pub(crate) async fn create_share_link(
     let now = s.now_secs();
 
     let secret: Option<String> = match options.password.as_deref() {
-        Some(p) if !p.is_empty() => Some(hash_password(p).await?),
+        Some(p) if !p.is_empty() => Some(hash_password(p)?),
         _ => None,
     };
 

@@ -1,9 +1,16 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
 
-use crate::blob::{BlobStore, LocalBlobStore};
+use crate::blob::BlobStore;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::blob::LocalBlobStore;
 use crate::db::migrate::ensure_space_schema;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::git::GitRepos;
 use crate::space::spaces::Space;
 use crate::db::{ChangeSink, Db, NoopSink, SharedState, SpaceState, SpaceStore};
@@ -11,8 +18,10 @@ use crate::params;
 use crate::platform::config::Config;
 use crate::platform::deps::SpaceDeps;
 use crate::search::embedding::embed_search_query;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::platform::job_cache_store::{DiskJobCacheStore, JobCacheStore};
 use crate::platform::locator::{ConnectionKind, LocalSpaces, MemorySpaces, SpaceLocation, SpaceLocator};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::platform::s3_blob_store::{create_s3_blob_store, S3StorageOptions};
 use crate::space::SpaceHandle;
 use crate::{Error, Result};
@@ -95,6 +104,7 @@ impl PlatformState {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn configured_blob_store(config: &Config) -> Result<Arc<dyn BlobStore>> {
     match S3StorageOptions::from_config(config) {
         Some(options) => create_s3_blob_store(options),
@@ -102,6 +112,7 @@ pub fn configured_blob_store(config: &Config) -> Result<Arc<dyn BlobStore>> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn configured_locator(config: &Config) -> Arc<dyn SpaceLocator> {
     if config.in_memory_db {
         Arc::new(MemorySpaces)
@@ -119,7 +130,9 @@ pub enum SpaceInspection {
 pub struct Platform {
     pub config: Arc<Config>,
     pub blobs: Arc<dyn BlobStore>,
+    #[cfg(not(target_arch = "wasm32"))]
     pub job_cache: Arc<dyn JobCacheStore>,
+    #[cfg(not(target_arch = "wasm32"))]
     pub git: Arc<GitRepos>,
     pub sink: Arc<dyn ChangeSink>,
     pub locator: Arc<dyn SpaceLocator>,
@@ -128,6 +141,7 @@ pub struct Platform {
 }
 
 impl Platform {
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn open(deps: SpaceDeps, config: Config) -> Result<Self> {
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config)?;
@@ -135,21 +149,28 @@ impl Platform {
     }
 
     pub fn open_with(
-        mut deps: SpaceDeps,
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))] mut deps: SpaceDeps,
         config: Config,
         locator: Arc<dyn SpaceLocator>,
         sink: Arc<dyn ChangeSink>,
         blobs: Arc<dyn BlobStore>,
     ) -> Self {
         let config = Arc::new(config);
+        #[cfg(not(target_arch = "wasm32"))]
         let job_cache: Arc<dyn JobCacheStore> = Arc::new(DiskJobCacheStore::new(&config));
+        #[cfg(not(target_arch = "wasm32"))]
         let git =
             Arc::new(GitRepos::new(blobs.clone(), sink.clone(), config.git_cache_directory()));
-        deps.git = Some(git.clone());
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            deps.git = Some(git.clone());
+        }
         Self {
             config,
             blobs,
+            #[cfg(not(target_arch = "wasm32"))]
             job_cache,
+            #[cfg(not(target_arch = "wasm32"))]
             git,
             sink,
             locator,

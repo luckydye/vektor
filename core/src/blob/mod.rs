@@ -1,4 +1,7 @@
+#[cfg(not(target_arch = "wasm32"))]
 mod local;
+#[cfg(target_arch = "wasm32")]
+pub mod r2;
 
 use std::pin::Pin;
 use std::time::SystemTime;
@@ -7,7 +10,9 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use futures::Stream;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use local::file_stream;
+#[cfg(not(target_arch = "wasm32"))]
 pub use local::LocalBlobStore;
 
 use crate::Result;
@@ -27,10 +32,12 @@ pub async fn collect_stream(mut stream: ByteStream) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) async fn write_stream(path: &std::path::Path, body: ByteStream) -> std::io::Result<()> {
     write_hashed_stream(path, body, None).await.map(|_| ())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) async fn stage_upload(
     path: &std::path::Path,
     body: ByteStream,
@@ -42,6 +49,7 @@ pub(crate) async fn stage_upload(
     Ok((format!("{}/{digest}.{extension}", &digest[..2]), size))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn write_hashed_stream(
     path: &std::path::Path,
     mut body: ByteStream,
@@ -181,6 +189,11 @@ pub trait BlobStore: Send + Sync {
     async fn redirect_url(&self, _space_id: &str, _key: &str) -> Result<Option<String>> {
         Ok(None)
     }
+}
+
+/// The keys of `put_hashed`, which are all a listing without a prefix returns.
+pub(crate) fn content_addressed_key() -> &'static regex::Regex {
+    crate::static_regex!(r"^[0-9a-f]{2}/[^/]+$")
 }
 
 pub async fn list_all_files(

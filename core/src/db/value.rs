@@ -1,5 +1,16 @@
 use crate::{Error, Result};
+#[cfg(not(target_arch = "wasm32"))]
 pub use libsql::Value;
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Null,
+    Integer(i64),
+    Real(f64),
+    Text(String),
+    Blob(Vec<u8>),
+}
 
 pub type Params = Vec<Value>;
 
@@ -92,11 +103,17 @@ pub fn and_conditions(parts: impl IntoIterator<Item = Condition>) -> Condition {
     (sql.join(" AND "), values)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub struct Row(pub(crate) libsql::Row);
+#[cfg(target_arch = "wasm32")]
+pub struct Row(pub(crate) Vec<Value>);
 
 impl Row {
     pub fn value(&self, i: usize) -> Result<Value> {
-        Ok(self.0.get_value(i as i32)?)
+        #[cfg(not(target_arch = "wasm32"))]
+        return Ok(self.0.get_value(i as i32)?);
+        #[cfg(target_arch = "wasm32")]
+        self.0.get(i).cloned().ok_or_else(|| Error::invalid(format!("no column {i}")))
     }
 
     pub fn opt_i64(&self, i: usize) -> Result<Option<i64>> {

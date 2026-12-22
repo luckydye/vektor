@@ -34,6 +34,9 @@ fn safe_extension(original_name: &str) -> String {
 
 async fn extract_text(data: Bytes, upload: &NewUpload) -> Result<Option<String>> {
     let (name, mime_type) = (upload.original_name.clone(), upload.mime_type.clone());
+    #[cfg(target_arch = "wasm32")]
+    return Ok(extract_file_text_from_buffer(&data, &name, mime_type.as_deref()));
+    #[cfg(not(target_arch = "wasm32"))]
     tokio::task::spawn_blocking(move || {
         extract_file_text_from_buffer(&data, &name, mime_type.as_deref())
     })

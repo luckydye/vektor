@@ -115,6 +115,9 @@ fn compress_blocking(content: Vec<u8>) -> Result<Vec<u8>> {
 
 async fn compress_revision_content(content: &str) -> Result<Vec<u8>> {
     let bytes = content.as_bytes().to_vec();
+    #[cfg(target_arch = "wasm32")]
+    return compress_blocking(bytes);
+    #[cfg(not(target_arch = "wasm32"))]
     tokio::task::spawn_blocking(move || compress_blocking(bytes))
         .await
         .map_err(|error| Error::Other(format!("compression task failed: {error}")))?

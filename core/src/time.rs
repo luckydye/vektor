@@ -1,6 +1,9 @@
 pub const DAY_MS: i64 = 86_400_000;
 
 fn since_epoch() -> std::time::Duration {
+    #[cfg(target_arch = "wasm32")]
+    return std::time::Duration::from_millis(js_sys::Date::now() as u64);
+    #[cfg(not(target_arch = "wasm32"))]
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default()
 }
 

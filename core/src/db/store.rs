@@ -130,7 +130,10 @@ impl SpaceStore {
 
         let writer = self.source.writer().await?;
         let conn = writer.db();
+        #[cfg(not(target_arch = "wasm32"))]
         conn.execute("BEGIN IMMEDIATE", crate::params![]).await?;
+        #[cfg(target_arch = "wasm32")]
+        conn.begin().await?;
 
         let pending = Arc::new(Mutex::new(Pending::default()));
         let scoped = SpaceStore {
@@ -140,11 +143,17 @@ impl SpaceStore {
         };
 
         let result = match f(scoped).await {
+            #[cfg(not(target_arch = "wasm32"))]
             Ok(value) => conn.execute("COMMIT", crate::params![]).await.map(|_| value),
+            #[cfg(target_arch = "wasm32")]
+            Ok(value) => conn.finish(true).await.map(|_| value),
             Err(error) => Err(error),
         };
         if result.is_err() {
+            #[cfg(not(target_arch = "wasm32"))]
             let _ = conn.execute("ROLLBACK", crate::params![]).await;
+            #[cfg(target_arch = "wasm32")]
+            conn.finish(false).await?;
         }
         drop(writer);
 

@@ -6,8 +6,12 @@ pub enum Error {
     OutsideSpace(String),
     #[error(transparent)]
     Io(#[from] io::Error),
+    #[cfg(not(target_arch = "wasm32"))]
     #[error("database: {0}")]
     Db(#[from] libsql::Error),
+    #[cfg(target_arch = "wasm32")]
+    #[error("database: {0}")]
+    Db(String),
     #[error("json: {0}")]
     Json(#[from] serde_json::Error),
     #[error("not found: {0}")]

@@ -1,4 +1,5 @@
 pub mod changes;
+#[cfg_attr(target_arch = "wasm32", path = "conn_do.rs")]
 pub mod conn;
 pub mod cursor;
 pub mod ids;

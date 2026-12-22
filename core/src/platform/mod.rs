@@ -1,7 +1,9 @@
 pub mod config;
 pub mod deps;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod job_cache_store;
 pub mod locator;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod s3_blob_store;
 pub mod spaces;
 pub mod state;

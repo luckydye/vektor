@@ -6,11 +6,11 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use futures::{StreamExt, TryStreamExt};
 use crate::digest::{hmac_sha256, sha256_hex};
-use regex::Regex;
 use reqwest::{Method, StatusCode};
 use tokio::io::AsyncReadExt;
 
 use crate::blob::{
+    content_addressed_key,
     contained_key, is_safe_space_id, BlobStore, ByteRange, ByteStream, ConditionalPut, ListOptions,
     PutCondition, StoredFileInfo, StoredFileListing, StoredFileStat, StoredUpload,
 };
@@ -68,10 +68,6 @@ pub struct S3BlobStore {
     credentials: Option<Credentials>,
     prefix: String,
     staging_dir: PathBuf,
-}
-
-fn content_addressed_key() -> &'static Regex {
-    crate::static_regex!(r"^[0-9a-f]{2}/[^/]+$")
 }
 
 fn net(error: reqwest::Error) -> Error {

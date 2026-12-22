@@ -885,6 +885,7 @@ pub(crate) async fn delete_document(
         eprintln!("warn: failed to delete document content of {id}: {error}");
     }
     if was_repository {
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(git) = &s.deps().git {
             if let Err(error) = git.delete(&s.space_id, id).await {
                 eprintln!("warn: failed to delete repository objects of {id}: {error}");

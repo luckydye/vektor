@@ -17,7 +17,19 @@ pub mod ai;
 pub mod canvas;
 pub mod documents;
 pub mod files;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod git;
+#[cfg(target_arch = "wasm32")]
+pub mod git {
+    #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+    pub struct RefUpdate {
+        pub name: String,
+        pub from: Option<String>,
+        pub to: Option<String>,
+    }
+}
+#[cfg(target_arch = "wasm32")]
+pub mod wasm;
 pub mod jobs;
 pub mod platform;
 pub mod search;

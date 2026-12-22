@@ -10,6 +10,8 @@ use crate::{Error, Result};
 pub enum SpaceLocation {
     File(PathBuf),
     Memory,
+    #[cfg(target_arch = "wasm32")]
+    Durable(crate::db::conn::DurableSql),
     Remote { url: String, auth_token: String },
 }
 
@@ -17,6 +19,7 @@ pub enum SpaceLocation {
 pub enum ConnectionKind {
     File,
     Memory,
+    Durable,
     Remote,
 }
 
@@ -25,6 +28,8 @@ impl SpaceLocation {
         match self {
             SpaceLocation::File(_) => ConnectionKind::File,
             SpaceLocation::Memory => ConnectionKind::Memory,
+            #[cfg(target_arch = "wasm32")]
+            SpaceLocation::Durable(_) => ConnectionKind::Durable,
             SpaceLocation::Remote { .. } => ConnectionKind::Remote,
         }
     }
@@ -33,10 +38,21 @@ impl SpaceLocation {
         match self {
             SpaceLocation::File(path) => Some(path.to_string_lossy().into_owned()),
             SpaceLocation::Memory => None,
+            #[cfg(target_arch = "wasm32")]
+            SpaceLocation::Durable(_) => Some("durable".to_owned()),
             SpaceLocation::Remote { url, .. } => Some(url.clone()),
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub async fn open(&self) -> Result<Arc<Source>> {
+        match self {
+            SpaceLocation::Durable(sql) => Ok(Source::open_durable(sql.clone())),
+            _ => Err(Error::other("a Durable Object only opens its own storage")),
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn open(&self) -> Result<Arc<Source>> {
         match self {
             SpaceLocation::File(path) => Source::open_local(path).await,
@@ -90,6 +106,7 @@ fn is_plain_id(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn open_memory_source() -> Result<Arc<Source>> {
     let path = std::env::temp_dir()
         .join("vektor-core-memory")
