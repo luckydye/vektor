@@ -4,6 +4,7 @@ import { badRequestResponse, notFoundResponse, withApiErrorHandling } from "#api
 import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { uploadKeyFromUrl } from "#core/native/addon.ts";
+import { blobs } from "#files/blobs.ts";
 import type { Platform } from "#platform/platform.ts";
 
 const MAX_FETCHED_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -15,7 +16,7 @@ async function loadImageBytes(
 ): Promise<Buffer | null> {
   const key = uploadKeyFromUrl(spaceId, src);
   if (key) {
-    const bytes = await platform.blobStore.read(spaceId, key);
+    const bytes = await blobs.read(spaceId, key);
     if (bytes) return bytes;
   }
   if (!/^https?:\/\//i.test(src)) return null;

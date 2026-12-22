@@ -6,7 +6,6 @@ import type { PlatformState } from "#db/client/db.ts";
 import type { SpaceIndexRecord } from "#db/spaceIndex.ts";
 import type { CollaborationContentFormat } from "#documents/serialization.ts";
 import type { PdfReader } from "#files/pdf.ts";
-import type { BlobStore } from "#files/storage.ts";
 import type { EmailMessage } from "#notifications/email.ts";
 import type { Transcriber } from "#transcribe/types.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
@@ -22,12 +21,6 @@ export interface SpaceDatabase {
   allocate(spaceId: string): Promise<SpaceIndexRecord>;
   archive(spaceId: string): Promise<boolean>;
   purge(spaceId: string): Promise<void>;
-}
-
-export interface JobCacheStore {
-  read(scope: string, key: string): Promise<Buffer | null>;
-  write(scope: string, key: string, entry: Buffer): Promise<void>;
-  delete(scope: string, key: string): Promise<void>;
 }
 
 interface ImageTransformOptions {
@@ -157,9 +150,6 @@ export interface Platform {
   globalDatabase: GlobalDatabase;
   spaceDatabase: SpaceDatabase;
   identity: Identity;
-  blobStore: BlobStore;
-  transformCache: BlobStore;
-  jobCache: JobCacheStore;
   imageTransformer: ImageTransformer;
   pdf: PdfReader;
   transcriber: Transcriber;

@@ -391,17 +391,15 @@ describe("Vektor's agent", () => {
   });
 
   it("drops image attachments whose bytes are not the claimed media type", async () => {
+    const { blobs } = await import("#files/blobs.ts");
     const { hydrateMessageImages } = await import("#chat/history.ts");
     const pdfBytes = Buffer.from(minimalPdf(["BT /F1 12 Tf 72 700 Td (x) Tj ET"]));
     const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    const platform = {
-      blobStore: {
-        read: async (_spaceId: string, key: string) =>
-          key.endsWith(".pdf") ? pdfBytes : pngSignature,
-      },
-    } as unknown as import("#platform/platform.ts").Platform;
+    const spaceId = `space_hydrate_${Date.now()}`;
+    await blobs.put(spaceId, "d0/old.pdf", pdfBytes);
+    await blobs.put(spaceId, "d0/good.png", pngSignature);
 
-    const hydrated = await hydrateMessageImages(platform, "space", [
+    const hydrated = await hydrateMessageImages(spaceId, [
       {
         role: "user",
         content: "stale render keyed at the pdf itself",

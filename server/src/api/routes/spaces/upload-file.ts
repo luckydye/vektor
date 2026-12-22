@@ -12,6 +12,7 @@ import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { FileIndexEntry } from "#core/types.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
+import { blobs } from "#files/blobs.ts";
 import {
   isMediaExtension,
   mimeTypeForExtension,
@@ -61,7 +62,6 @@ export const GET: ApiRouteHandler = (context) =>
         return new Response("Missing file extension", { status: 400 });
       }
       const mimeType = mimeTypeForExtension(extension);
-      const storage = context.var.platform.blobStore;
 
       const indexed = await getFileIndexEntry(context.var.platform, spaceId, path);
       if (isMediaExtension(extension)) {
@@ -89,7 +89,7 @@ export const GET: ApiRouteHandler = (context) =>
 
       const searchParams = new URL(context.req.url).searchParams;
       if (isModelPreviewRequest(searchParams, extension)) {
-        return serveModelPreview(context.var.platform, spaceId, path, extension, storage);
+        return serveModelPreview(spaceId, path, extension);
       }
 
       const transformed = await serveTransformed(
@@ -105,7 +105,7 @@ export const GET: ApiRouteHandler = (context) =>
       const asPage =
         searchParams.get("preview") === "1" && webMimeTypeForPath(path) === "text/html";
 
-      const redirect = asPage ? null : await storage.redirectUrl?.(spaceId, path);
+      const redirect = asPage ? null : await blobs.redirectUrl(spaceId, path);
       if (redirect) {
         return new Response(null, {
           status: 302,
@@ -117,7 +117,7 @@ export const GET: ApiRouteHandler = (context) =>
         });
       }
 
-      const info = await storage.stat(spaceId, path);
+      const info = await blobs.stat(spaceId, path);
       if (!info) {
         return new Response("File not found", { status: 404 });
       }
@@ -173,7 +173,7 @@ export const GET: ApiRouteHandler = (context) =>
           });
         }
 
-        const stream = await storage.readStream(spaceId, path, { start, end });
+        const stream = await blobs.readStream(spaceId, path, { start, end });
         if (!stream) {
           return new Response("File not found", { status: 404 });
         }
@@ -187,7 +187,7 @@ export const GET: ApiRouteHandler = (context) =>
         });
       }
 
-      const stream = await storage.readStream(spaceId, path);
+      const stream = await blobs.readStream(spaceId, path);
       if (!stream) {
         return new Response("File not found", { status: 404 });
       }

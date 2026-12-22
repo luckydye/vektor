@@ -1,7 +1,6 @@
 import { corePlatform } from "#core/client.ts";
 import { bodyToStream, withBodySource } from "#core/streams.ts";
 import type {
-  BlobStore,
   ByteRange,
   ConditionalPutResult,
   ListOptions,
@@ -10,7 +9,6 @@ import type {
   StoredFileStat,
   StoredUpload,
 } from "#files/storage.ts";
-import type { JobCacheStore } from "#platform/platform.ts";
 
 function uploadUrl(spaceId: string, key: string): string {
   const encodedKey = key
@@ -20,7 +18,7 @@ function uploadUrl(spaceId: string, key: string): string {
   return `/api/v1/spaces/${encodeURIComponent(spaceId)}/uploads/${encodedKey}`;
 }
 
-export function createCoreBlobStore(store: "blobs" | "transforms"): BlobStore {
+function coreBlobs(store: "blobs" | "transforms") {
   return {
     async put(spaceId: string, key: string, buffer: Buffer): Promise<string> {
       const platform = await corePlatform();
@@ -151,19 +149,8 @@ export function createCoreBlobStore(store: "blobs" | "transforms"): BlobStore {
   };
 }
 
-export function createCoreJobCacheStore(): JobCacheStore {
-  return {
-    async read(scope: string, key: string): Promise<Buffer | null> {
-      const platform = await corePlatform();
-      return platform.jobCacheRead(scope, key);
-    },
-    async write(scope: string, key: string, entry: Buffer): Promise<void> {
-      const platform = await corePlatform();
-      await platform.jobCacheWrite(scope, key, entry);
-    },
-    async delete(scope: string, key: string): Promise<void> {
-      const platform = await corePlatform();
-      await platform.jobCacheDelete(scope, key);
-    },
-  };
-}
+/** Uploads, and everything else a space keeps as a file. */
+export const blobs = coreBlobs("blobs");
+
+/** Images derived from uploads; safe to lose. */
+export const transformCache = coreBlobs("transforms");

@@ -7,9 +7,7 @@ import { config, isNoAuthMode, LOCAL_SESSION, LOCAL_USER, trustedOrigins } from 
 import { type CoreHost, connectCore, invoke } from "#core/client.ts";
 import { createPlatformState, getAuthDb } from "#db/client/db.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
-import { createCoreBlobStore, createCoreJobCacheStore } from "#files/coreBlobStore.ts";
 import { deleteCachedTransforms } from "#files/imageTransform.ts";
-import type { BlobStore } from "#files/storage.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
@@ -41,9 +39,6 @@ function localJobFiles(): LocalJobFile[] {
 }
 
 export function createBunPlatform(): Platform {
-  const blobStore: BlobStore = createCoreBlobStore("blobs");
-  const transformCache: BlobStore = createCoreBlobStore("transforms");
-
   const platform: Platform = {
     globalDatabase: { open: () => createDatabase(getAuthDatabaseUrl()) },
     spaceDatabase: createLibsqlSpaceDatabase(() => platform),
@@ -60,9 +55,6 @@ export function createBunPlatform(): Platform {
       logger: appLogger,
       onGroupsChanged: (userId) => publishAuthorizationChange({ userId }),
     }),
-    blobStore,
-    transformCache,
-    jobCache: createCoreJobCacheStore(),
 
     imageTransformer: {
       async transform(input, options) {
@@ -148,15 +140,13 @@ export function createBunPlatform(): Platform {
           });
           break;
         case "fileDeleted":
-          void deleteCachedTransforms(transformCache, spaceId, change.path).catch(
-            (error: unknown) => {
-              appLogger.error("Failed to delete cached transforms", {
-                spaceId,
-                path: change.path,
-                error,
-              });
-            },
-          );
+          void deleteCachedTransforms(spaceId, change.path).catch((error: unknown) => {
+            appLogger.error("Failed to delete cached transforms", {
+              spaceId,
+              path: change.path,
+              error,
+            });
+          });
           break;
         case "series": {
           const data = {

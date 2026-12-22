@@ -81,7 +81,7 @@ export function createCapabilities(
   context: CapabilityContext,
 ): CapabilityTable {
   const { spaceId, jobId, initiatedByUserId, attribution, onLog, signal } = context;
-  const cache = new JobCache(platform.jobCache, { kind: "job", spaceId, jobId });
+  const cache = new JobCache({ kind: "job", spaceId, jobId });
 
   const origin = getLocalOrigin();
   const token = createJobToken(spaceId, initiatedByUserId ?? null, attribution);

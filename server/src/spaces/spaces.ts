@@ -19,6 +19,7 @@ import {
   updateIndexedSpaceMetadata,
   upsertSpaceIndex,
 } from "#db/spaceIndex.ts";
+import { blobs, transformCache } from "#files/blobs.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";
@@ -298,9 +299,9 @@ export async function purgeSpace(platform: Platform, spaceId: string): Promise<v
     throw new Error(`Space ${spaceId} is ${record.status}, not deleted; delete it first`);
   }
 
-  await platform.blobStore.deleteAll(spaceId);
+  await blobs.deleteAll(spaceId);
 
-  await platform.transformCache.deleteAll(spaceId);
+  await transformCache.deleteAll(spaceId);
 
   await platform.spaceDatabase.purge(spaceId);
   if (!record) return;

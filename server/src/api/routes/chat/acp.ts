@@ -26,6 +26,7 @@ import {
 import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { ChatAccess, ChatAttachment, ChatVisibility } from "#core/types.ts";
+import { blobs } from "#files/blobs.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
@@ -77,15 +78,10 @@ function parseImageAttachments(value: unknown): ChatImageAttachment[] | null {
   return attachments;
 }
 
-function parseChatAttachments(
-  platform: Platform,
-  value: unknown,
-  spaceId: string,
-): ChatAttachment[] | null {
+function parseChatAttachments(value: unknown, spaceId: string): ChatAttachment[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return null;
 
-  const storage = platform.blobStore;
   const attachments: ChatAttachment[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object") return null;
@@ -109,7 +105,7 @@ function parseChatAttachments(
     );
     attachments.push({
       key,
-      url: storage.url(spaceId, key),
+      url: blobs.url(spaceId, key),
       name,
       type,
       size,
@@ -491,7 +487,7 @@ export const POST: ApiRouteHandler = (context) =>
             "params.imageAttachments must contain valid image uploads",
           );
         }
-        const attachments = parseChatAttachments(platform, params.attachments, spaceId);
+        const attachments = parseChatAttachments(params.attachments, spaceId);
         if (attachments === null) {
           return badRequestResponse(
             "params.attachments must contain valid uploaded files",

@@ -11,8 +11,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
 import { invoke } from "#core/client.ts";
+import { blobs } from "#files/blobs.ts";
 import { cancelRun, waitForRunSettled } from "#jobs/workflowRuns.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -80,7 +80,7 @@ export const GET: ApiRouteHandler = (context) =>
       resultArtifact: run.resultArtifactPath
         ? {
             key: run.resultArtifactPath,
-            url: store.platform.blobStore.url(spaceId, run.resultArtifactPath),
+            url: blobs.url(spaceId, run.resultArtifactPath),
           }
         : null,
     });

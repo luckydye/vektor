@@ -16,6 +16,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { coreSpace, invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import { withBodySource } from "#core/streams.ts";
+import { blobs } from "#files/blobs.ts";
 import type { StoredUpload } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -70,14 +71,13 @@ export const GET: ApiRouteHandler = (context) =>
         },
       );
 
-      const storage = context.var.platform.blobStore;
       const query = new URL(context.req.raw.url).searchParams;
       const limitParam = query.get("limit");
       const limit = limitParam === null ? undefined : Number(limitParam);
       if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
         return badRequestResponse("Invalid limit");
       }
-      const listing = await storage.list(spaceId, {
+      const listing = await blobs.list(spaceId, {
         limit,
         cursor: query.get("cursor") ?? undefined,
       });
@@ -105,7 +105,7 @@ export const GET: ApiRouteHandler = (context) =>
         {
           files: visible.map((f) => ({
             ...f,
-            url: storage.url(spaceId, f.key),
+            url: blobs.url(spaceId, f.key),
           })),
           ...(listing.cursor ? { cursor: listing.cursor } : {}),
         },

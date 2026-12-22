@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
-import type { JobCacheStore } from "#platform/platform.ts";
+import { corePlatform } from "#core/client.ts";
 
 const BYTES_KEY = "__bytes";
 
@@ -64,10 +64,7 @@ type JobCacheScope =
 export class JobCache {
   readonly scope: string;
 
-  constructor(
-    readonly store: JobCacheStore,
-    scope: JobCacheScope,
-  ) {
+  constructor(scope: JobCacheScope) {
     const parts =
       scope.kind === "job"
         ? [scope.kind, scope.spaceId, scope.jobId]
@@ -85,7 +82,7 @@ export class JobCache {
   async read(
     key: string,
   ): Promise<{ payload: Buffer; kind: EntryHeader["kind"] } | null> {
-    const file = await this.store.read(this.scope, this.name(key));
+    const file = await (await corePlatform()).jobCacheRead(this.scope, this.name(key));
     if (!file) return null;
 
     const parsed = parseHeader(file);
@@ -137,7 +134,7 @@ export class JobCache {
       payload,
     ]);
 
-    await this.store.write(this.scope, this.name(key), file);
+    await (await corePlatform()).jobCacheWrite(this.scope, this.name(key), file);
   }
 
   async readBytes(key: string): Promise<Buffer | null> {
@@ -190,6 +187,6 @@ export class JobCache {
   }
 
   async delete(key: string): Promise<void> {
-    await this.store.delete(this.scope, this.name(key));
+    await (await corePlatform()).jobCacheDelete(this.scope, this.name(key));
   }
 }

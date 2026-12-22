@@ -1,5 +1,5 @@
+import { blobs, transformCache } from "#files/blobs.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
-import type { BlobStore } from "#files/storage.ts";
 import { TRANSFORMABLE_EXTENSIONS } from "#files/transformUrl.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -68,23 +68,22 @@ export async function serveTransformed(
   const params = parseTransformParams(searchParams, extension);
   if (!params) return null;
 
-  const { blobStore, transformCache, imageTransformer } = platform;
   const { w, h, format } = params;
   const outputExtension = format === "jpeg" ? "jpg" : format || extension;
   const cacheKey = `${path}_${w}x${h}_${format || "orig"}_q${QUALITY}.${outputExtension}`;
 
   // The cache is purged after a delete, so only the original says whether the file still exists.
-  if (!(await blobStore.stat(spaceId, path))) {
+  if (!(await blobs.stat(spaceId, path))) {
     return new Response("File not found", { status: 404 });
   }
 
   const cached = await transformCache.read(spaceId, cacheKey);
   if (cached) return imageResponse(cached, outputExtension);
 
-  const original = await blobStore.read(spaceId, path);
+  const original = await blobs.read(spaceId, path);
   if (!original) return new Response("File not found", { status: 404 });
 
-  const transformed = await imageTransformer
+  const transformed = await platform.imageTransformer
     .transform(original, { w, h, format, quality: QUALITY })
     .catch((error: unknown) => {
       appLogger.warn("Image transform failed", { spaceId, path, error });
@@ -104,14 +103,13 @@ export async function serveTransformed(
 
 /** Removes everything derived from an upload, including its 3D model preview. */
 export async function deleteCachedTransforms(
-  cache: BlobStore,
   spaceId: string,
   path: string,
 ): Promise<void> {
   let cursor: string | undefined;
   do {
-    const page = await cache.list(spaceId, { prefix: path, cursor });
-    for (const file of page.files) await cache.delete(spaceId, file.key);
+    const page = await transformCache.list(spaceId, { prefix: path, cursor });
+    for (const file of page.files) await transformCache.delete(spaceId, file.key);
     cursor = page.cursor;
   } while (cursor);
 }

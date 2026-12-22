@@ -5,9 +5,8 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isGitPath } from "#api/server/router.ts";
 import { config } from "#config";
-import { createCoreBlobStore } from "#files/coreBlobStore.ts";
+import { blobs } from "#files/blobs.ts";
 import { receiveGit, serveGit } from "#git/http.ts";
-import type { BlobStore } from "#files/storage.ts";
 import "#test/helpers/platform.ts";
 import {
   startTestServer,
@@ -21,7 +20,6 @@ const DOC = "doc_piano";
 
 let root: string;
 let work: string;
-let storage: BlobStore;
 let server: ReturnType<typeof Bun.serve>;
 let origin: string;
 
@@ -35,7 +33,7 @@ async function readState(documentId: string): Promise<{
   packs: string[];
   log: { refUpdates: unknown[] }[];
 } | null> {
-  const body = await storage.read(SPACE, `git/${documentId}/state.json`);
+  const body = await blobs.read(SPACE, `git/${documentId}/state.json`);
   return body && JSON.parse(body.toString());
 }
 
@@ -76,7 +74,6 @@ async function commit(dir: string, file: string, body: string): Promise<void> {
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "vektor-git-storage-"));
   work = mkdtempSync(join(tmpdir(), "vektor-git-work-"));
-  storage = createCoreBlobStore("blobs");
 
   server = Bun.serve({ port: 0, fetch: (request) => serveRepo(DOC, request) });
   origin = `http://127.0.0.1:${server.port}`;
@@ -156,7 +153,7 @@ describe("push and clone", () => {
 
   it("keeps every pushed pack in storage", async () => {
     const state = await readState(DOC);
-    const { files } = await storage.list(SPACE, { prefix: `git/${DOC}/pack/` });
+    const { files } = await blobs.list(SPACE, { prefix: `git/${DOC}/pack/` });
     for (const name of state?.packs ?? []) {
       expect(files.some((file) => file.key.endsWith(`${name}.pack`))).toBe(true);
       expect(files.some((file) => file.key.endsWith(`${name}.idx`))).toBe(true);

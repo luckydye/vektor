@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { BlobStore } from "#files/storage.ts";
+import type { blobs } from "#files/blobs.ts";
 
 export async function collectStream(
   stream: ReadableStream<Uint8Array> | null,
@@ -16,7 +16,7 @@ export async function collectStream(
 }
 
 export interface FileStorageContext {
-  storage: BlobStore;
+  storage: typeof blobs;
   space: string;
   neighbour: string;
 }

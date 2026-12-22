@@ -7,6 +7,7 @@ import {
 } from "@vektorapp/canvas/server";
 import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
+import { blobs } from "#files/blobs.ts";
 import { appLogger } from "#observability/logger.ts";
 import {
   allSpaceSyncs,
@@ -41,11 +42,11 @@ export function onCanvasFlushed(
 
 function spaceCanvasStorage(s: SpaceStore): CanvasStorage {
   return {
-    stat: (key) => s.platform.blobStore.stat(s.spaceId, key),
-    readStream: (key, range) => s.platform.blobStore.readStream(s.spaceId, key, range),
-    put: (key, data) => s.platform.blobStore.put(s.spaceId, key, Buffer.from(data)),
-    putStream: (key, stream) => s.platform.blobStore.putStream(s.spaceId, key, stream),
-    list: (options) => s.platform.blobStore.list(s.spaceId, options),
+    stat: (key) => blobs.stat(s.spaceId, key),
+    readStream: (key, range) => blobs.readStream(s.spaceId, key, range),
+    put: (key, data) => blobs.put(s.spaceId, key, Buffer.from(data)),
+    putStream: (key, stream) => blobs.putStream(s.spaceId, key, stream),
+    list: (options) => blobs.list(s.spaceId, options),
     baseKey: (documentId) => invoke(s, "canvas.baseKey", { documentId }),
     commitBaseKey: (documentId, from, to) =>
       invoke(s, "canvas.commitBaseKey", { documentId, from, to }),

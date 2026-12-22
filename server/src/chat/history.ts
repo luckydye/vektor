@@ -20,6 +20,7 @@ import type {
 } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { listExtensions } from "#extensions/store.ts";
+import { blobs } from "#files/blobs.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -306,7 +307,6 @@ const IMAGE_SIGNATURES: Array<{ mediaType: string; test: (bytes: Buffer) => bool
 ];
 
 export async function hydrateMessageImages(
-  platform: Platform,
   spaceId: string,
   messages: ChatMessage[],
 ): Promise<ChatMessage[]> {
@@ -315,7 +315,7 @@ export async function hydrateMessageImages(
       if (message.images?.length || !message.imageAttachments?.length) return message;
       const images = await Promise.all(
         message.imageAttachments.map(async (attachment): Promise<ChatImage | null> => {
-          const file = await platform.blobStore.read(spaceId, attachment.key);
+          const file = await blobs.read(spaceId, attachment.key);
           if (!file || file.byteLength > MAX_CHAT_IMAGE_BYTES) return null;
           // The attachment must actually be the image its metadata claims — a
           // mismatched key would feed arbitrary bytes to the model as an image.

@@ -689,7 +689,6 @@ async function runRound(
         ? [sections, CANVAS_COMMENT_SYSTEM_INSTRUCTIONS].filter(Boolean).join("\n\n")
         : sections;
       const messages = await hydrateMessageImages(
-        platform,
         spaceId,
         history.map((row) =>
           toModelMessage(row, names, row.seq > session.repliedThroughSeq),

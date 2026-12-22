@@ -29,7 +29,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const blob = await readBlob(context.var.platform, spaceId, blobId);
+    const blob = await readBlob(spaceId, blobId);
     if (!blob) return notFoundResponse("Blob");
 
     return new Response(new Uint8Array(blob.bytes), {

@@ -10,12 +10,11 @@ import {
   parseLfsBatch,
 } from "#api/routes/git/lfs.ts";
 import { config } from "#config";
-import { createCoreBlobStore } from "#files/coreBlobStore.ts";
+import { blobs } from "#files/blobs.ts";
 import { corePlatform } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import { serveGit } from "#git/http.ts";
 import { bodyToStream } from "#core/streams.ts";
-import type { BlobStore } from "#files/storage.ts";
 import "#test/helpers/platform.ts";
 import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
 
@@ -29,7 +28,6 @@ const IMAGE = new Uint8Array([
 
 let root: string;
 let work: string;
-let storage: BlobStore;
 let server: ReturnType<typeof Bun.serve>;
 let cloneUrl: string;
 
@@ -102,7 +100,6 @@ beforeAll(async () => {
   process.env.AUTH_SECRET ||= "test-secret-for-preview-tokens";
   root = mkdtempSync(join(tmpdir(), "vektor-commit-storage-"));
   work = mkdtempSync(join(tmpdir(), "vektor-commit-work-"));
-  storage = createCoreBlobStore("blobs");
   await git(work, ["lfs", "install", "--skip-repo"]);
   server = Bun.serve({ port: 0, fetch: serve });
   cloneUrl = `http://127.0.0.1:${server.port}/${SPACE}/git/site.git`;
@@ -137,7 +134,7 @@ describe("a server-side commit", () => {
     first = result.commit;
 
     const state = JSON.parse(
-      String(await storage.read(SPACE, `git/${REPOSITORY}/state.json`)),
+      String(await blobs.read(SPACE, `git/${REPOSITORY}/state.json`)),
     );
     expect(state.refs["refs/heads/main"]).toBe(first);
   });

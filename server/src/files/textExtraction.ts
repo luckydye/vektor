@@ -1,6 +1,7 @@
 import { invoke } from "#core/client.ts";
 import type { PendingFileText } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
+import { blobs } from "#files/blobs.ts";
 import { IMAGE_EXTENSIONS } from "#files/fileTypes.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -34,7 +35,7 @@ async function extractText(
 ): Promise<string | null> {
   const read = readerFor(file);
   if (!read) return null;
-  const bytes = await store.platform.blobStore.read(store.spaceId, file.path);
+  const bytes = await blobs.read(store.spaceId, file.path);
   if (!bytes) return null;
   return read(store.platform, bytes).catch((error: unknown) => {
     appLogger.warn("Failed to extract text from an upload", {

@@ -1,8 +1,7 @@
 import { type ModelFormat, renderModelPng } from "@vektorapp/canvas/server";
+import { blobs, transformCache } from "#files/blobs.ts";
 import { MODEL_EXTENSIONS } from "#files/fileTypes.ts";
-import type { BlobStore } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
 const MAX_MODEL_PREVIEW_BYTES = 10 * 1024 * 1024;
@@ -16,13 +15,10 @@ export function isModelPreviewRequest(
 }
 
 export async function serveModelPreview(
-  platform: Platform,
   spaceId: string,
   originalPath: string,
   ext: string,
-  storage: BlobStore,
 ): Promise<Response> {
-  const cache = platform.transformCache;
   const cacheKey = `${originalPath}_model_preview.png`;
 
   const headers = (contentLength: number): Record<string, string> => ({
@@ -32,7 +28,7 @@ export async function serveModelPreview(
     ...servedFileSecurityHeaders("png"),
   });
 
-  const cached = await cache.read(spaceId, cacheKey);
+  const cached = await transformCache.read(spaceId, cacheKey);
   if (cached) {
     return new Response(new Uint8Array(cached), {
       status: 200,
@@ -40,7 +36,7 @@ export async function serveModelPreview(
     });
   }
 
-  const info = await storage.stat(spaceId, originalPath);
+  const info = await blobs.stat(spaceId, originalPath);
   if (!info) {
     return new Response("File not found", { status: 404 });
   }
@@ -52,7 +48,7 @@ export async function serveModelPreview(
   let pending = inFlightModelPreviews.get(flightKey);
   if (!pending) {
     pending = (async () => {
-      const original = await storage.read(spaceId, originalPath);
+      const original = await blobs.read(spaceId, originalPath);
       if (!original) return null;
       try {
         const png = await renderModelPng(new Uint8Array(original), {
@@ -61,7 +57,7 @@ export async function serveModelPreview(
           height: 220,
         });
         try {
-          await cache.put(spaceId, cacheKey, Buffer.from(png), "image/png");
+          await transformCache.put(spaceId, cacheKey, Buffer.from(png));
         } catch (err) {
           appLogger.error("Failed to write model preview cache", {
             spaceId,

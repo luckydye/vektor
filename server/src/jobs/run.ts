@@ -39,7 +39,7 @@ export function vektorJob(
         return capabilities[name](...(args as never[]));
       },
       log: onLog,
-      publish: (outputs) => persistOutputBlobs(platform, spaceId, outputs),
+      publish: (outputs) => persistOutputBlobs(spaceId, outputs),
     },
   };
 }
