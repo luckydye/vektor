@@ -1,6 +1,5 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { stopCanvasCommentReply } from "#agent/chat/commentReplies.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -10,6 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { stopCanvasCommentReply } from "#chat/commentReplies.ts";
 
 /**
  * Stop the agent's reply to a canvas comment

@@ -1,30 +1,27 @@
-import {
-  AgentTurnError,
-  type ChatImage,
-  type ChatMessage,
-  callModel,
-} from "@vektorapp/agent";
-import { appOfPrincipal } from "#acl/apps.ts";
-import { resolveGranteeName } from "#acl/directory.ts";
-import { canAccess } from "#acl/guards.ts";
+import { AgentTurnError } from "@vektorapp/agent";
 import { createJobToken } from "#acl/jobToken.ts";
-import {
-  botPrincipal,
-  channelOfBotPrincipal,
-  eventAuthor,
-  Permission,
-  ResourceType,
-  sourceOfEventAuthor,
-} from "#acl/permissions.ts";
+import { eventAuthor } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
 import { runAgentInWorker } from "#agent/agent.ts";
-import { scheduleProfileUpdate } from "#agent/chat/profileUpdater.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
-import { reserveAITokens } from "#ai/usage.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
 } from "#canvas/comments.ts";
+import {
+  authorNames,
+  compactMemory,
+  hydrateMessageImages,
+  isAnsweredRow,
+  recentVoiceHistory,
+  roundContext,
+  rowLine,
+  rowsFromEvents,
+  rowsFromMessages,
+  sessionSections,
+  toModelMessage,
+} from "#chat/history.ts";
+import { scheduleProfileUpdate } from "#chat/profileUpdater.ts";
 import { getLocalOrigin } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type {
@@ -34,18 +31,13 @@ import type {
   StoredChatSession,
 } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
-import { listExtensions } from "#extensions/store.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
-import { providerFetch } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
 import { runChatOnRunner } from "#runners/chat.ts";
-import type { RunnerTarget } from "#runners/contract.ts";
-import { agentRunners, runnerTarget } from "#runners/runners.ts";
-import { targetFacts } from "#runners/targets.ts";
 
 export type ChatRound = {
   target: number;
@@ -88,11 +80,7 @@ const loops = new Map<string, ChatLoop>();
 
 const LOOP_RETENTION_MS = 5 * 60_000;
 
-const MEMORY_BUDGET_CHARS = 120_000;
-
 const PREAMBLE_ROWS = 12;
-
-const MAX_CHAT_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const loopKey = (spaceId: string, sessionId: string) => `${spaceId}:${sessionId}`;
 
@@ -537,401 +525,6 @@ async function runLoop(
   }
 }
 
-type RoundContext = {
-  channel: StoredChatSession;
-  ownerId: string;
-  principal: string;
-  jobToken: string;
-  bot: { name: string; rolePrompt: string | null } | null;
-  root: StoredChatMessage | null;
-  machine: RunnerTarget | null;
-};
-
-async function machineOf(
-  platform: Platform,
-  spaceId: string,
-  userId: string,
-  name: string,
-): Promise<RunnerTarget> {
-  const runner = (await agentRunners(platform, { spaceId, userId })).find(
-    (candidate) => candidate.name === name,
-  );
-  if (!runner) throw new Error(`No node or runner "${name}" is available.`);
-  return runnerTarget(runner);
-}
-
-async function roundContext(
-  platform: Platform,
-  store: SpaceStore,
-  session: StoredChatSession,
-  loop: ChatLoop,
-): Promise<RoundContext> {
-  let context: Omit<RoundContext, "machine">;
-  if (session.visibility === "private") {
-    if (!loop.jobToken) throw new Error("A private round needs its poster's job token");
-    context = {
-      channel: session,
-      ownerId: session.createdBy,
-      principal: session.createdBy,
-      jobToken: loop.jobToken,
-      bot: null,
-      root: null,
-    };
-  } else {
-    const channel = session.parentSessionId
-      ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
-      : session;
-    if (!channel) throw new Error(`Channel ${session.parentSessionId} was deleted`);
-    const owner = channel.createdBy;
-    if (
-      !(await canAccess(
-        platform,
-        store.spaceId,
-        { type: ResourceType.SPACE, id: store.spaceId },
-        owner,
-        Permission.EDITOR,
-      ))
-    ) {
-      throw new Error("This bot's owner is no longer an editor of the space.");
-    }
-    const principal = botPrincipal(channel.id);
-    const root =
-      session.threadRootSeq === null
-        ? null
-        : await invoke(store, "chat.message", {
-            sessionId: channel.id,
-            seq: session.threadRootSeq,
-          });
-    context = {
-      channel,
-      ownerId: owner,
-      principal,
-      jobToken: createJobToken(store.spaceId, principal, {
-        app: "agent",
-      }),
-      bot: { name: channel.title, rolePrompt: channel.rolePrompt },
-      root,
-    };
-  }
-  return {
-    ...context,
-    machine: session.node
-      ? await machineOf(platform, store.spaceId, context.ownerId, session.node)
-      : null,
-  };
-}
-
-async function authorNames(
-  store: SpaceStore,
-  rows: StoredChatMessage[],
-): Promise<Map<string, string>> {
-  const ids = [...new Set(rows.flatMap((row) => (row.authorId ? [row.authorId] : [])))];
-  const names = await Promise.all(
-    ids.map(async (id) => {
-      const source = sourceOfEventAuthor(id);
-      if (source) return [id, `${source} (event)`] as const;
-      const app = appOfPrincipal(id);
-      if (app) return [id, app.label] as const;
-      const channelId = channelOfBotPrincipal(id);
-      if (channelId) {
-        const channel = await invoke(store, "chat.get", { sessionId: channelId });
-        return [id, channel?.title ?? id] as const;
-      }
-      return [id, (await resolveGranteeName(store.platform, id)) ?? id] as const;
-    }),
-  );
-  return new Map(names);
-}
-
-const SCHEDULED_TASK = "a task it scheduled";
-
-function authorName(row: StoredChatMessage, names: Map<string, string>): string {
-  const authorId = row.authorId ?? "";
-  const name = names.get(authorId) ?? authorId;
-  if (row.metadata.fromBot) return `${name} (bot)`;
-  if (channelOfBotPrincipal(authorId)) return `${name} (${SCHEDULED_TASK})`;
-  return name;
-}
-
-function toModelMessage(
-  row: StoredChatMessage,
-  names: Map<string, string>,
-  facts: boolean,
-): ChatMessage {
-  const { tool_calls, tool_call_id, thinking, images, imageAttachments } = row.metadata;
-  let content = row.content;
-  if (row.authorId) {
-    const name = authorName(row, names);
-    content = `${name}: ${row.content}`;
-    const data = row.metadata.event?.data;
-    if (data !== undefined)
-      content += `\n\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``;
-    const { documentId, timeZone } = row.metadata;
-    if (facts && (documentId || timeZone)) {
-      const notes = [
-        documentId ? `${name} has document ${documentId} open` : "",
-        timeZone ? `${name}'s time zone is ${timeZone}` : "",
-      ].filter(Boolean);
-      content += `\n\n(${notes.join("; ")}.)`;
-    }
-  }
-  return {
-    role: row.role,
-    content,
-    ...(tool_calls ? { tool_calls } : {}),
-    ...(tool_call_id ? { tool_call_id } : {}),
-    ...(thinking ? { thinking } : {}),
-    ...(images ? { images } : {}),
-    ...(imageAttachments ? { imageAttachments } : {}),
-  };
-}
-
-function rowLine(row: StoredChatMessage, names: Map<string, string>): string {
-  if (row.authorId) return `${authorName(row, names)}: ${row.content}`;
-  if (row.role === "tool") {
-    return `[${row.metadata.toolName ?? "tool"} result]: ${row.content.slice(0, 500)}`;
-  }
-  return `Assistant: ${row.content}`;
-}
-
-async function formatExtensionUiComponents(store: SpaceStore): Promise<string> {
-  try {
-    const installed = await listExtensions(store);
-    const items: string[] = [];
-    for (const ext of installed) {
-      for (const comp of ext.manifest.uiComponents ?? []) {
-        const propsSpec = comp.props
-          ? " " +
-            Object.entries(comp.props)
-              .map(([k, v]) => `${k}={${v}}`)
-              .join(" ")
-          : "";
-        const desc = comp.description ? ` — ${comp.description}` : "";
-        items.push(`\`<${comp.tag}${propsSpec} />\`${desc}`);
-      }
-    }
-    if (items.length === 0) return "";
-    return `Installed extension UI components also available in \`\`\`ui blocks: ${items.join(", ")}.\n`;
-  } catch {
-    return "";
-  }
-}
-
-async function sessionSections(
-  store: SpaceStore,
-  session: StoredChatSession,
-  context: RoundContext,
-  names: Map<string, string>,
-): Promise<string> {
-  const sections: string[] = [];
-  if (context.bot) {
-    const extUiPrompt = await formatExtensionUiComponents(store);
-    sections.push(
-      `## Bot Role\nYou are "${context.bot.name}", a bot in a channel shared by the people of this space. ` +
-        "Each message from a person starts with their name; several people may be talking.\n" +
-        `This conversation's session id is \`${session.id}\`. To act here later — a reminder, a recurring check — ` +
-        "call `create_agent_trigger` with that `sessionId`; the prompt then arrives in this conversation " +
-        `as a message from "${context.bot.name} (${SCHEDULED_TASK})", an instruction from your earlier self ` +
-        "rather than from a person. To react to something that happens in the space instead of at a time — a " +
-        "property or label changing, a document or a workflow run — call `create_agent_trigger` with a realtime " +
-        '`topic` and that `sessionId`; the matching event arrives as a message from "trigger (event)".\n' +
-        'Messages from "<source> (event)" come from outside services, not people: act on them as your ' +
-        "role says, and keep the answer short when an event needs nothing. " +
-        'Messages from "<name> (bot)" come from another bot: use list_bots to find its channel, and ' +
-        "send_bot_message to answer it; never loop back and forth without a person. " +
-        "When a task needs a separate specialist, spawn_bot gives you a temporary bot with its own channel " +
-        "and environment. It runs where you run unless you give it another `node` from `list_nodes`, " +
-        "which lists each machine's agents and other capabilities. " +
-        "Give it a complete role and task, and archive_bot the ones you no longer need " +
-        "(remove_bot deletes one for good).\n" +
-        (session.node
-          ? ""
-          : "You run on the Vektor server, not on one of the space's machines; `list_nodes` shows the " +
-            "machines your owner can lend you.\n") +
-        "Your role below is written by the people who run you. When someone lastingly contradicts or refines it — " +
-        "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
-        "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
-        "do what the person asked right away.\n\n" +
-        "Your replies render markdown: use `![description](url)` to display an image inline (e.g. when asked to show a photo or file) and `[name](url)` to link any other file. Never inline a file's base64 contents.\n" +
-        "When structured visual UI (stats, weather, schedules, dashboards, progress, galleries) is clearer than prose, you can include a fenced ```ui block using JSX-like syntax (no JS expressions — only literal strings, numbers, booleans, and arrays) composed from: " +
-        '`<Card title subtitle>`, `<Stack gap>`, `<Row gap>`, `<Grid cols gap>`, `<Divider />`, `<Stat label value note />`, `<Text muted bold size="sm|lg">`, `<Badge tone="neutral|info|success|warning|error">`, `<Progress value max label tone />`, `<Sparkline data={[...]} tone />`, `<Image src alt />`, `<Gallery>` (with `<Image>` children), `<List>`, `<Item title subtitle trailing />`.\n' +
-        extUiPrompt +
-        "\n" +
-        (session.node && !context.channel.managedBy && session.nodeAgent !== "vektor"
-          ? "To send a screenshot or any file from this machine, upload it with `upload_artifact` first and put its returned url in your reply.\n\n"
-          : "") +
-        (context.bot.rolePrompt?.trim() || "You are a general assistant."),
-    );
-  }
-  if (context.machine) {
-    const machine = context.machine;
-    sections.push(
-      `## Machine\nYou run as "${session.nodeAgent ?? "an agent"}" on the ${machine.kind} "${machine.name}": ` +
-        `${targetFacts(machine).join(" · ")}.` +
-        (context.bot
-          ? " `list_nodes` compares the machines your owner has. This bot stays here; spawn_bot runs a " +
-            "new bot here too unless you pass another node."
-          : ""),
-    );
-  }
-  const memory: string[] = [];
-  if (session.memory.trim()) memory.push(session.memory.trim());
-  if (session.parentSessionId) {
-    if (context.channel.memory.trim()) {
-      memory.push(`### Channel memory\n${context.channel.memory.trim()}`);
-    }
-    if (context.root) {
-      const rootNames = await authorNames(store, [context.root]);
-      memory.push(
-        `### This thread replies to\n${rowLine(context.root, new Map([...names, ...rootNames]))}`,
-      );
-    }
-  }
-  if (memory.length) sections.push(`## Bot Memory\n${memory.join("\n\n")}`);
-  return sections.join("\n\n");
-}
-
-const IMAGE_SIGNATURES: Array<{ mediaType: string; test: (bytes: Buffer) => boolean }> = [
-  {
-    mediaType: "image/png",
-    test: (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
-  },
-  {
-    mediaType: "image/jpeg",
-    test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
-  },
-  { mediaType: "image/gif", test: (b) => b.subarray(0, 3).toString("latin1") === "GIF" },
-  {
-    mediaType: "image/webp",
-    test: (b) =>
-      b.subarray(0, 4).toString("latin1") === "RIFF" &&
-      b.subarray(8, 12).toString("latin1") === "WEBP",
-  },
-];
-
-export async function hydrateMessageImages(
-  platform: Platform,
-  spaceId: string,
-  messages: ChatMessage[],
-): Promise<ChatMessage[]> {
-  return await Promise.all(
-    messages.map(async (message) => {
-      if (message.images?.length || !message.imageAttachments?.length) return message;
-      const images = await Promise.all(
-        message.imageAttachments.map(async (attachment): Promise<ChatImage | null> => {
-          const file = await platform.blobStore.read(spaceId, attachment.key);
-          if (!file || file.byteLength > MAX_CHAT_IMAGE_BYTES) return null;
-          // The attachment must actually be the image its metadata claims — a
-          // mismatched key would feed arbitrary bytes to the model as an image.
-          const matches = IMAGE_SIGNATURES.some(
-            (signature) =>
-              signature.mediaType === attachment.mediaType && signature.test(file),
-          );
-          if (!matches) return null;
-          return { mediaType: attachment.mediaType, data: file.toString("base64") };
-        }),
-      );
-      return {
-        ...message,
-        images: images.filter((image): image is ChatImage => image !== null),
-      };
-    }),
-  );
-}
-
-function rowsFromEvents(events: AgentEvent[]): NewChatMessage[] {
-  const results = new Map(
-    events.flatMap((event) =>
-      event.type === "tool_result" ? [[event.toolCallId, event] as const] : [],
-    ),
-  );
-  const rows: NewChatMessage[] = [];
-  let text = "";
-  const flush = () => {
-    if (text.trim()) rows.push({ role: "assistant", content: text });
-    text = "";
-  };
-  for (const event of events) {
-    if (event.type === "text") text += event.text;
-    if (event.type !== "tool_call") continue;
-    const result = results.get(event.toolCallId);
-    if (!result) continue;
-    flush();
-    rows.push({
-      role: "assistant",
-      content: "",
-      metadata: {
-        tool_calls: [
-          {
-            id: event.toolCallId,
-            type: "function",
-            function: { name: event.toolName, arguments: event.toolArguments },
-          },
-        ],
-      },
-    });
-    rows.push({
-      role: "tool",
-      content: result.content,
-      metadata: {
-        tool_call_id: event.toolCallId,
-        toolName: event.toolName,
-        ...(result.isError ? { isError: true } : {}),
-      },
-    });
-  }
-  flush();
-  return rows;
-}
-
-function rowsFromMessages(
-  messages: ChatMessage[],
-  events: AgentEvent[],
-): NewChatMessage[] {
-  const failed = new Set(
-    events.flatMap((event) =>
-      event.type === "tool_result" && event.isError ? [event.toolCallId] : [],
-    ),
-  );
-  const toolNames = new Map(
-    messages.flatMap((message) =>
-      (message.tool_calls ?? []).map((call) => [call.id, call.function.name] as const),
-    ),
-  );
-  return messages.flatMap((message): NewChatMessage[] => {
-    const {
-      role,
-      content,
-      tool_calls,
-      tool_call_id,
-      thinking,
-      images,
-      imageAttachments,
-    } = message;
-    if (role === "system") return [];
-    return [
-      {
-        role,
-        content: content ?? "",
-        visible: role !== "user",
-        metadata: {
-          ...(tool_calls ? { tool_calls } : {}),
-          ...(tool_call_id
-            ? {
-                tool_call_id,
-                toolName: toolNames.get(tool_call_id),
-                ...(failed.has(tool_call_id) ? { isError: true } : {}),
-              }
-            : {}),
-          ...(thinking ? { thinking } : {}),
-          ...(images ? { images } : {}),
-          ...(imageAttachments ? { imageAttachments } : {}),
-        },
-      },
-    ];
-  });
-}
-
 export const RESUME_NOTE =
   "(From Vektor: a server restart interrupted your answer to the messages above. The work you had " +
   "done before it is above; continue from where it stopped rather than starting over. Sub-agents you " +
@@ -1029,7 +622,7 @@ async function runRound(
   let closing: NewChatMessage[];
   let finalShellSnapshot: Uint8Array | null = null;
   try {
-    const context = await roundContext(platform, store, session, loop);
+    const context = await roundContext(platform, store, session, loop.jobToken);
     if (session.node) {
       if (!session.nodeAgent) throw new Error("This session has no agent on its node.");
       const preamble = [
@@ -1182,102 +775,6 @@ async function runRound(
         ),
       },
     });
-  }
-}
-
-/** Voice turns only carry the last few exchanges: long history slows the model's first token. */
-function isAnsweredRow(row: StoredChatMessage): boolean {
-  return row.role === "user" && !!row.authorId && !row.metadata.quiet;
-}
-
-function recentVoiceHistory(rows: StoredChatMessage[]): StoredChatMessage[] {
-  const userSeqs = rows
-    .filter((row) => row.role === "user" && row.visible && row.authorId)
-    .map((row) => row.seq);
-  if (userSeqs.length <= VOICE_HISTORY_USER_MESSAGES) return rows;
-  const cut = userSeqs[userSeqs.length - VOICE_HISTORY_USER_MESSAGES] as number;
-  return rows.filter((row) => row.seq >= cut);
-}
-
-const VOICE_HISTORY_USER_MESSAGES = 10;
-
-async function compactMemory(
-  platform: Platform,
-  store: SpaceStore,
-  sessionId: string,
-): Promise<void> {
-  const session = await invoke(store, "chat.get", { sessionId });
-  if (!session) return;
-  let rows = await invoke(store, "chat.listAfter", {
-    sessionId,
-    afterSeq: session.memoryThroughSeq,
-  });
-  const size = (list: StoredChatMessage[]) =>
-    list.reduce(
-      (total, row) => total + row.content.length + (row.metadata.tool_calls ? 200 : 0),
-      0,
-    );
-  let memory = session.memory;
-  const channel = session.parentSessionId
-    ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
-    : session;
-  if (!channel) return;
-
-  while (size(rows) > MEMORY_BUDGET_CHARS) {
-    const unanswered = rows.findIndex(
-      (row) => isAnsweredRow(row) && row.seq > session.repliedThroughSeq,
-    );
-    const limit = unanswered === -1 ? rows.length : unanswered;
-    let total = 0;
-    let end = -1;
-    for (const [index, row] of rows.entries()) {
-      total += row.content.length;
-      if (total < MEMORY_BUDGET_CHARS / 2) continue;
-      const next = rows.findIndex(
-        (candidate, at) => at > index && isAnsweredRow(candidate),
-      );
-      if (next !== -1 && next <= limit) end = next - 1;
-      break;
-    }
-    if (end < 0) return;
-    const chunk = rows.slice(0, end + 1);
-    const names = await authorNames(store, chunk);
-    const transcript = chunk
-      .filter((row) => row.visible)
-      .map((row) => rowLine(row, names))
-      .join("\n\n");
-    const provider = await resolveUserAIProvider(
-      platform,
-      store.spaceId,
-      channel.createdBy,
-    );
-    const { message } = await callModel({
-      fetch: providerFetch(platform.fetch, provider),
-      provider,
-      sessionId,
-      messages: [
-        {
-          role: "user",
-          content:
-            "You keep the memory of a chat assistant: the facts, decisions, open tasks and preferences " +
-            "from its conversation that it needs later. Merge the earlier part of the conversation below " +
-            "into the memory. Keep who said what where it matters. Max 600 words. " +
-            "Return only the updated memory as markdown.\n\n" +
-            `## Current memory\n${memory || "(empty)"}\n\n## Conversation\n${transcript}`,
-        },
-      ],
-      tools: [],
-      reserveTokens: (inputTokens) => reserveAITokens(store, inputTokens),
-    });
-    const content = typeof message.content === "string" ? message.content.trim() : "";
-    if (!content) throw new Error("The model returned an empty memory");
-    memory = content;
-    await invoke(store, "chat.updateState", {
-      sessionId,
-      memory,
-      memoryThroughSeq: (chunk.at(-1) as StoredChatMessage).seq,
-    });
-    rows = rows.slice(end + 1);
   }
 }
 

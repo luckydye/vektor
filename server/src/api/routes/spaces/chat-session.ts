@@ -1,8 +1,5 @@
 import { appOfPrincipal } from "#acl/apps.ts";
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
-import { requireChatSession, toChatSessionSummary } from "#agent/chat/access.ts";
-import { invalidateEventTriggers } from "#agent/chat/eventTriggers.ts";
-import { cancelChatRound, withRunning } from "#agent/chat/turns.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -12,6 +9,9 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireChatSession, toChatSessionSummary } from "#chat/access.ts";
+import { invalidateEventTriggers } from "#chat/eventTriggers.ts";
+import { cancelChatRound, withRunning } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import type { ChatAccess, StoredChatSession } from "#core/types.ts";
 import { sendSyncEvent } from "#realtime/events.ts";

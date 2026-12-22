@@ -8,14 +8,6 @@ import {
 } from "#acl/guards.ts";
 import { Feature, Permission, ResourceType } from "#acl/permissions.ts";
 import {
-  canvasCommentReplyPending,
-  logCanvasCommentReplyFailure,
-  prepareCanvasCommentReply,
-  queueCanvasCommentReply,
-  replyToCanvasComment,
-  stopCanvasCommentReply,
-} from "#agent/chat/commentReplies.ts";
-import {
   badRequestResponse,
   forbiddenResponse,
   jsonResponse,
@@ -30,6 +22,14 @@ import {
   CANVAS_COMMENT_ASSISTANT,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
+import {
+  canvasCommentReplyPending,
+  logCanvasCommentReplyFailure,
+  prepareCanvasCommentReply,
+  queueCanvasCommentReply,
+  replyToCanvasComment,
+  stopCanvasCommentReply,
+} from "#chat/commentReplies.ts";
 import { invoke } from "#core/client.ts";
 import { getAuthDb } from "#db/client/db.ts";
 import { many } from "#db/client/query.ts";

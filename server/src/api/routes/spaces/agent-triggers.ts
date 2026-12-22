@@ -1,7 +1,5 @@
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chat/access.ts";
-import { invalidateEventTriggers } from "#agent/chat/eventTriggers.ts";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -11,6 +9,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
+import { requireChatSession } from "#chat/access.ts";
+import { invalidateEventTriggers } from "#chat/eventTriggers.ts";
 import { invoke } from "#core/client.ts";
 import type { AgentSchedule } from "#core/types.ts";
 

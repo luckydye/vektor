@@ -391,7 +391,7 @@ describe("Vektor's agent", () => {
   });
 
   it("drops image attachments whose bytes are not the claimed media type", async () => {
-    const { hydrateMessageImages } = await import("#agent/chat/turns.ts");
+    const { hydrateMessageImages } = await import("#chat/history.ts");
     const pdfBytes = Buffer.from(minimalPdf(["BT /F1 12 Tf 72 700 Td (x) Tj ET"]));
     const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const platform = {

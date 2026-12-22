@@ -1,4 +1,4 @@
-import { postChatEvents, waitForChatIdle } from "#agent/chat/turns.ts";
+import { postChatEvents, waitForChatIdle } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import type { EventTrigger } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";

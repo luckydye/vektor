@@ -1,4 +1,3 @@
-import { requireChatSession } from "#agent/chat/access.ts";
 import {
   badRequestResponse,
   errorResponse,
@@ -9,6 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireChatSession } from "#chat/access.ts";
 import { invoke } from "#core/client.ts";
 
 import { sendSyncEvent } from "#realtime/events.ts";

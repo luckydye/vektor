@@ -1,8 +1,6 @@
 import { describeCanvas } from "@vektorapp/canvas/server";
 import { inArray } from "drizzle-orm";
 import { ResourceType } from "#acl/permissions.ts";
-import { authenticateChatCaller } from "#agent/chat/access.ts";
-import { cancelChatRound, postChatMessage } from "#agent/chat/turns.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
   CANVAS_COMMENT_SESSION_TITLE,
@@ -11,6 +9,8 @@ import {
   canvasCommentReference,
   parseCanvasCommentReference,
 } from "#canvas/comments.ts";
+import { authenticateChatCaller } from "#chat/access.ts";
+import { cancelChatRound, postChatMessage } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { ChatSessionSource, Comment } from "#core/types.ts";

@@ -1,7 +1,5 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { channelOfBotPrincipal, Permission, ResourceType } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chat/access.ts";
-import { revertChat } from "#agent/chat/turns.ts";
 import {
   badRequestResponse,
   errorResponse,
@@ -13,6 +11,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireChatSession } from "#chat/access.ts";
+import { revertChat } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 
 /**

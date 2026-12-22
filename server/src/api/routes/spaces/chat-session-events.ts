@@ -1,6 +1,4 @@
 import { EVENT_SOURCE_PATTERN } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chat/access.ts";
-import { postChatEvent } from "#agent/chat/turns.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -9,6 +7,8 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireChatSession } from "#chat/access.ts";
+import { postChatEvent } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 
 const MAX_TEXT_CHARS = 20_000;

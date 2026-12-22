@@ -1,4 +1,3 @@
-import { invalidateEventTriggers } from "#agent/chat/eventTriggers.ts";
 import {
   jsonResponse,
   notFoundResponse,
@@ -6,6 +5,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { invalidateEventTriggers } from "#chat/eventTriggers.ts";
 import { invoke } from "#core/client.ts";
 
 import { requireTriggerOwner } from "./agent-triggers.ts";

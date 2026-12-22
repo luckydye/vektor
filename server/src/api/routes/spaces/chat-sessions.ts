@@ -2,12 +2,6 @@ import { appOfPrincipal } from "#acl/apps.ts";
 import { authenticateJobTokenOrSpaceRole, type CallerCredentials } from "#acl/guards.ts";
 import { channelOfBotPrincipal, Permission } from "#acl/permissions.ts";
 import {
-  authenticateChatCaller,
-  requireChatSession,
-  toChatSessionSummary,
-} from "#agent/chat/access.ts";
-import { postChatMessage, withRunning } from "#agent/chat/turns.ts";
-import {
   badRequestResponse,
   jsonResponse,
   notFoundResponse,
@@ -16,6 +10,12 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import {
+  authenticateChatCaller,
+  requireChatSession,
+  toChatSessionSummary,
+} from "#chat/access.ts";
+import { postChatMessage, withRunning } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import type { StoredChatSession } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";

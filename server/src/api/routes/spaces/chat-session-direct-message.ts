@@ -1,5 +1,4 @@
 import { channelOfBotPrincipal } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chat/access.ts";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -9,6 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireChatSession } from "#chat/access.ts";
 import { invoke } from "#core/client.ts";
 
 import { getExtension } from "#extensions/store.ts";
