@@ -50,8 +50,8 @@ export interface Identity extends IdentityProvider {
   users: UserDirectory;
 }
 
-/** Settings of all providers, named like the environment variables they come from. */
-export interface IdentityConfig {
+/** Settings of the built-in provider, named like the environment variables they come from. */
+export interface BuiltInConfig {
   SITE_URL?: string;
   AUTH_SECRET?: string;
   NODE_ENV?: string;
@@ -76,9 +76,14 @@ export interface IdentityConfig {
   OAUTH_USERINFO_URL?: string;
   OAUTH_REDIRECT_URI?: string;
   OAUTH_GROUP_SYNC_INTERVAL?: string;
+}
 
-  /** Signs people in at this OIDC issuer instead of keeping accounts here. */
-  AUTH_ISSUER?: string;
+/** Settings of the OIDC provider, named like the environment variables they come from. */
+export interface OidcConfig {
+  SITE_URL?: string;
+  /** Seals the session cookie. */
+  AUTH_SECRET?: string;
+  AUTH_ISSUER: string;
   AUTH_CLIENT_ID?: string;
   AUTH_CLIENT_SECRET?: string;
   AUTH_AUDIENCE?: string;
@@ -91,11 +96,11 @@ export interface IdentityLogger {
   warn(message: string, data?: Record<string, unknown>): void;
 }
 
-export interface IdentityDeps {
+/** What every provider is given to work with. */
+export interface ProviderDeps {
   db: () => Database;
-  config: IdentityConfig;
-  /** Everyone is this person, and nobody signs in. */
-  everyoneIs?: RequestIdentity;
   logger: IdentityLogger;
   onGroupsChanged: (userId: string) => void;
 }
+
+export type CreateProvider = (deps: ProviderDeps) => IdentityProvider;

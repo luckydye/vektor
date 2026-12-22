@@ -1,13 +1,20 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { symmetricDecodeJWT, symmetricEncodeJWT } from "better-auth/crypto";
-import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { eq } from "drizzle-orm";
-import { NO_GROUPS, sanitizeOAuthGroups } from "./groups.ts";
+import {
+  ANONYMOUS,
+  accountFromClaims,
+  identityFromClaims,
+  type StoredAccount,
+  signedIn,
+} from "./accounts.ts";
 import { user } from "./schema.ts";
+import { verifyToken } from "./tokens.ts";
 import type {
-  IdentityConfig,
-  IdentityDeps,
+  CreateProvider,
   IdentityProvider,
+  OidcConfig,
+  ProviderDeps,
   RequestIdentity,
 } from "./types.ts";
 
@@ -19,17 +26,6 @@ const DEFAULT_SCOPES = "openid profile email offline_access";
 const DEFAULT_GROUPS_CLAIM = "groups";
 const SIGN_IN_PATH = "/api/auth/oidc/sign-in";
 const CALLBACK_PATH = "/api/auth/oidc/callback";
-
-const REJECTED_TOKEN_CODES = new Set([
-  "ERR_JWT_EXPIRED",
-  "ERR_JWT_INVALID",
-  "ERR_JWT_CLAIM_VALIDATION_FAILED",
-  "ERR_JWS_INVALID",
-  "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
-  "ERR_JWKS_NO_MATCHING_KEY",
-  "ERR_JOSE_ALG_NOT_ALLOWED",
-  "ERR_JOSE_NOT_SUPPORTED",
-]);
 
 interface IssuerMetadata {
   issuer: string;
@@ -59,9 +55,7 @@ interface SignInFlow {
   callbackURL: string;
 }
 
-type CachedUser = typeof user.$inferSelect;
-
-function readSettings(config: IdentityConfig) {
+function readSettings(config: OidcConfig) {
   const clientId = config.AUTH_CLIENT_ID?.trim();
   const secret = config.AUTH_SECRET?.trim();
   const siteUrl = config.SITE_URL?.trim().replace(/\/$/, "");
@@ -71,7 +65,7 @@ function readSettings(config: IdentityConfig) {
     );
   }
   return {
-    issuer: (config.AUTH_ISSUER as string).trim(),
+    issuer: config.AUTH_ISSUER.trim(),
     clientId,
     clientSecret: config.AUTH_CLIENT_SECRET?.trim() || undefined,
     audience: config.AUTH_AUDIENCE?.trim() || clientId,
@@ -83,11 +77,6 @@ function readSettings(config: IdentityConfig) {
   };
 }
 
-function claimString(claims: Record<string, unknown>, name: string): string | undefined {
-  const value = claims[name];
-  return typeof value === "string" && value ? value : undefined;
-}
-
 function readCookie(header: string | null, name: string): string | undefined {
   return header
     ?.split(";")
@@ -96,23 +85,10 @@ function readCookie(header: string | null, name: string): string | undefined {
     ?.slice(name.length + 1);
 }
 
-function toLocals(sealed: SealedSession, cached: CachedUser): RequestIdentity {
-  return {
-    user: cached,
-    session: {
-      id: sealed.sid,
-      userId: cached.id,
-      token: sealed.sid,
-      expiresAt: new Date(sealed.validUntil * 1000),
-      createdAt: new Date(sealed.createdAt * 1000),
-      updatedAt: new Date(sealed.createdAt * 1000),
-      ipAddress: null,
-      userAgent: null,
-    },
-  };
+function signedInWith(sealed: SealedSession, account: StoredAccount): RequestIdentity {
+  const { sid: id, createdAt, validUntil: expiresAt } = sealed;
+  return signedIn(account, { id, createdAt, expiresAt });
 }
-
-const ANONYMOUS: RequestIdentity = { user: null, session: null };
 
 function base64url(bytes: number): string {
   return randomBytes(bytes).toString("base64url");
@@ -135,13 +111,16 @@ function sameOriginPath(raw: string | null, base: URL): string {
 }
 
 /** Signs people in at an outside OIDC issuer; accounts here are a copy of its claims. */
-export function createOidcProvider({
-  db,
-  config,
-  logger,
-  onGroupsChanged,
-}: IdentityDeps): IdentityProvider {
+export function oidc(config: OidcConfig): CreateProvider {
   const settings = readSettings(config);
+  return (deps) => createOidcProvider(settings, deps);
+}
+
+function createOidcProvider(
+  settings: ReturnType<typeof readSettings>,
+  deps: ProviderDeps,
+): IdentityProvider {
+  const { db } = deps;
 
   function cookie(name: string, value: string, maxAge: number): string {
     return [
@@ -182,78 +161,9 @@ export function createOidcProvider({
     return metadata;
   }
 
-  async function verifyIssuerToken(
-    token: string,
-    audience: string,
-  ): Promise<Record<string, unknown> | null> {
-    const meta = await issuerMetadata();
-    try {
-      return await verifyJwsAccessToken(token, {
-        jwksFetch: meta.jwks_uri,
-        verifyOptions: { issuer: meta.issuer, audience, requiredClaims: ["sub", "exp"] },
-      });
-    } catch (error) {
-      const code = (error as { code?: unknown }).code;
-      if (typeof code === "string" && REJECTED_TOKEN_CODES.has(code)) return null;
-      throw error;
-    }
-  }
-
-  async function cacheUser(claims: Record<string, unknown>): Promise<CachedUser | null> {
-    const sub = claimString(claims, "sub");
-    if (!sub) throw new Error("The issuer's token carries no subject");
-    const [existing] = await db().select().from(user).where(eq(user.id, sub));
-
-    const email = claimString(claims, "email");
-    const groups = sanitizeOAuthGroups(claims[settings.groupsClaim]);
-    const now = new Date();
-
-    if (!existing) {
-      if (!email) {
-        logger.warn(
-          "The issuer's token carries no email claim; sign in through the browser first, or add the email scope",
-          { userId: sub },
-        );
-        return null;
-      }
-      const row: CachedUser = {
-        id: sub,
-        email,
-        name:
-          claimString(claims, "name") ??
-          claimString(claims, "preferred_username") ??
-          email,
-        emailVerified: claims.email_verified === true,
-        image: claimString(claims, "picture") ?? null,
-        groups: groups ?? NO_GROUPS,
-        createdAt: now,
-        updatedAt: now,
-      };
-      await db().insert(user).values(row);
-      return row;
-    }
-
-    const next: CachedUser = {
-      ...existing,
-      ...(email ? { email, emailVerified: claims.email_verified === true } : {}),
-      name:
-        claimString(claims, "name") ??
-        claimString(claims, "preferred_username") ??
-        existing.name,
-      image: claimString(claims, "picture") ?? existing.image,
-      groups: groups ?? existing.groups,
-    };
-    const changed =
-      next.email !== existing.email ||
-      next.emailVerified !== existing.emailVerified ||
-      next.name !== existing.name ||
-      next.image !== existing.image ||
-      next.groups !== existing.groups;
-    if (!changed) return existing;
-    const updated = { ...next, updatedAt: now };
-    await db().update(user).set(updated).where(eq(user.id, sub));
-    if (next.groups !== existing.groups) onGroupsChanged(sub);
-    return updated;
+  async function verifyIssuerToken(token: string, audience: string) {
+    const { issuer, jwks_uri } = await issuerMetadata();
+    return verifyToken(token, { issuer, audience, keysUrl: jwks_uri });
   }
 
   async function tokenRequest(
@@ -288,7 +198,7 @@ export function createOidcProvider({
   async function sessionFromTokens(
     tokens: TokenResponse,
     base: { sid: string; createdAt: number; refreshToken?: string; nonce?: string },
-  ): Promise<{ sealed: SealedSession; user: CachedUser } | null> {
+  ): Promise<{ sealed: SealedSession; user: StoredAccount } | null> {
     if (!tokens.id_token) {
       throw new Error(
         "The issuer returned no id token; VEKTOR_AUTH_SCOPES must include openid",
@@ -297,7 +207,7 @@ export function createOidcProvider({
     const claims = await verifyIssuerToken(tokens.id_token, settings.clientId);
     if (!claims) return null;
     if (base.nonce !== undefined && claims.nonce !== base.nonce) return null;
-    const cached = await cacheUser(claims);
+    const cached = await accountFromClaims(deps, claims, settings.groupsClaim);
     if (!cached) return null;
     return {
       sealed: {
@@ -313,12 +223,15 @@ export function createOidcProvider({
 
   const refreshes = new Map<
     string,
-    { result: Promise<{ sealed: SealedSession; user: CachedUser } | null>; until: number }
+    {
+      result: Promise<{ sealed: SealedSession; user: StoredAccount } | null>;
+      until: number;
+    }
   >();
 
   function refreshSession(
     session: SealedSession & { refreshToken: string },
-  ): Promise<{ sealed: SealedSession; user: CachedUser } | null> {
+  ): Promise<{ sealed: SealedSession; user: StoredAccount } | null> {
     const now = Date.now();
     const known = refreshes.get(session.refreshToken);
     if (known && known.until > now) return known.result;
@@ -365,22 +278,8 @@ export function createOidcProvider({
     if (authorization?.startsWith("Bearer ") && !authorization.startsWith("Bearer at_")) {
       const claims = await verifyIssuerToken(authorization.slice(7), settings.audience);
       if (!claims) return ANONYMOUS;
-      const cached = await cacheUser(claims);
-      if (!cached) return ANONYMOUS;
-      const exp = claims.exp as number;
-      const iat = typeof claims.iat === "number" ? claims.iat : exp;
-      return {
-        ...toLocals(
-          {
-            sid: claimString(claims, "jti") ?? cached.id,
-            sub: cached.id,
-            validUntil: exp,
-            createdAt: iat,
-          },
-          cached,
-        ),
-        bearer: true,
-      };
+      const identity = await identityFromClaims(deps, claims, settings.groupsClaim);
+      return { ...identity, bearer: identity.user !== null };
     }
 
     const value = readCookie(headers.get("cookie"), SESSION_COOKIE);
@@ -395,7 +294,7 @@ export function createOidcProvider({
     if (sealed.validUntil * 1000 > Date.now()) {
       const [cached] = await db().select().from(user).where(eq(user.id, sealed.sub));
       if (!cached) return { ...ANONYMOUS, setCookie: clearedCookie(SESSION_COOKIE) };
-      return toLocals(sealed, cached);
+      return signedInWith(sealed, cached);
     }
 
     if (!sealed.refreshToken) {
@@ -407,7 +306,7 @@ export function createOidcProvider({
     });
     if (!refreshed) return { ...ANONYMOUS, setCookie: clearedCookie(SESSION_COOKIE) };
     return {
-      ...toLocals(refreshed.sealed, refreshed.user),
+      ...signedInWith(refreshed.sealed, refreshed.user),
       setCookie: await sessionCookie(refreshed.sealed),
     };
   }

@@ -6,9 +6,9 @@ import { desktopAuth } from "./desktopAuth.ts";
 import { NO_GROUPS, sanitizeOAuthGroups } from "./groups.ts";
 import { federationOf, federationPlugins, peerOAuthConfigs } from "./peerFederation.ts";
 import * as schema from "./schema.ts";
-import type { Database, IdentityConfig } from "./types.ts";
+import type { BuiltInConfig, Database } from "./types.ts";
 
-function getGoogleConfig(config: IdentityConfig) {
+function getGoogleConfig(config: BuiltInConfig) {
   const clientId = config.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = config.GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) {
@@ -25,7 +25,7 @@ function getGoogleConfig(config: IdentityConfig) {
   };
 }
 
-function getOAuthConfig(config: IdentityConfig): GenericOAuthConfig[] {
+function getOAuthConfig(config: BuiltInConfig): GenericOAuthConfig[] {
   if (
     !config.OAUTH_PROVIDER_ID ||
     !config.OAUTH_CLIENT_ID ||
@@ -57,7 +57,7 @@ function getOAuthConfig(config: IdentityConfig): GenericOAuthConfig[] {
   ];
 }
 
-export function createAuth(config: IdentityConfig, authDb: Database) {
+export function createAuth(config: BuiltInConfig, authDb: Database) {
   const googleConfig = getGoogleConfig(config);
   const federation = federationOf(config);
 

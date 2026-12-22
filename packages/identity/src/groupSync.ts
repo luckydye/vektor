@@ -2,16 +2,16 @@ import { and, eq } from "drizzle-orm";
 import type { Auth } from "./betterAuth.ts";
 import { sanitizeOAuthGroups } from "./groups.ts";
 import { account, user } from "./schema.ts";
-import type { Database, IdentityDeps } from "./types.ts";
+import type { BuiltInConfig, Database, ProviderDeps } from "./types.ts";
 
 const GROUPS_CLAIM = "wiki_groups";
 
 const USERINFO_TIMEOUT_MS = 5_000;
 
-interface IdpSyncDeps
-  extends Pick<IdentityDeps, "config" | "logger" | "onGroupsChanged"> {
+interface IdpSyncDeps extends Pick<ProviderDeps, "logger" | "onGroupsChanged"> {
   auth: Pick<Auth, "api">;
   authDb: Database;
+  config: BuiltInConfig;
 }
 
 type UserSyncState = {

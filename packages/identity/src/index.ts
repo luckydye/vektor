@@ -1,11 +1,12 @@
-import { createBuiltInProvider } from "./builtIn.ts";
-import { createNoAuthProvider } from "./noAuth.ts";
-import { createOidcProvider } from "./oidc.ts";
-import type { Identity, IdentityDeps, IdentityProvider } from "./types.ts";
+import type { CreateProvider, Identity, ProviderDeps } from "./types.ts";
 import { createUserDirectory } from "./users.ts";
 
+export { builtIn } from "./builtIn.ts";
+export { noAuth } from "./noAuth.ts";
+export { oidc } from "./oidc.ts";
 export type { LoginTarget } from "./peerFederation.ts";
 export type {
+  CreateProvider,
   Database,
   Identity,
   RequestIdentity,
@@ -13,12 +14,6 @@ export type {
   UserDirectory,
 } from "./types.ts";
 
-function createProvider(deps: IdentityDeps): IdentityProvider {
-  if (deps.everyoneIs) return createNoAuthProvider(deps.everyoneIs);
-  if (deps.config.AUTH_ISSUER?.trim()) return createOidcProvider(deps);
-  return createBuiltInProvider(deps);
-}
-
-export function createIdentity(deps: IdentityDeps): Identity {
-  return { ...createProvider(deps), users: createUserDirectory(deps.db) };
+export function createIdentity(provider: CreateProvider, deps: ProviderDeps): Identity {
+  return { ...provider(deps), users: createUserDirectory(deps.db) };
 }

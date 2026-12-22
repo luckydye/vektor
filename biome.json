@@ -117,7 +117,10 @@
                 "paths": {
                   "@vektorapp/identity": {
                     "importNames": [
-                      "createIdentity"
+                      "builtIn",
+                      "createIdentity",
+                      "noAuth",
+                      "oidc"
                     ],
                     "message": "Sign-in is reached through services.identity."
                   }

@@ -1,8 +1,8 @@
-import type { IdentityProvider, RequestIdentity } from "./types.ts";
+import type { CreateProvider, RequestIdentity } from "./types.ts";
 
 /** Everyone is the same person, without signing in. */
-export function createNoAuthProvider(everyoneIs: RequestIdentity): IdentityProvider {
-  return {
+export function noAuth(everyoneIs: RequestIdentity): CreateProvider {
+  return () => ({
     prepare: async () => {},
     resolve: async () => everyoneIs,
     async handle(request, { user, session }) {
@@ -15,5 +15,5 @@ export function createNoAuthProvider(everyoneIs: RequestIdentity): IdentityProvi
     },
     signInPath: () => null,
     refreshGroups: async () => {},
-  };
+  });
 }

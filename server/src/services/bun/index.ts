@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { createIdentity } from "@vektorapp/identity";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
-import { config, isNoAuthMode, LOCAL_SESSION, LOCAL_USER, trustedOrigins } from "#config";
 import { type CoreHost, connectCore, invoke } from "#core/client.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { deleteCachedTransforms } from "#files/imageTransform.ts";
@@ -12,6 +11,7 @@ import { appLogger } from "#observability/logger.ts";
 import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
 import { sendSyncEvent, setAuthorizationChangeHandler } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import { identityProvider } from "#services/identityProvider.ts";
 import type { Services } from "#services/services.ts";
 import { warmSpeechVoices } from "#speech/piper.ts";
 import { createTranscriber } from "#transcribe/engine.ts";
@@ -43,16 +43,8 @@ export function createBunServices(): Services {
   const services: Services = {
     authDb,
     spaceDatabase: createLibsqlSpaceDatabase(authDb),
-    identity: createIdentity({
+    identity: createIdentity(identityProvider(), {
       db: () => authDb,
-      config: {
-        ...config(),
-        ...(import.meta.env.DEV ? { EMAIL_AUTH: "1" } : {}),
-        trustedOrigins: trustedOrigins(),
-      },
-      everyoneIs: isNoAuthMode()
-        ? { user: LOCAL_USER, session: LOCAL_SESSION }
-        : undefined,
       logger: appLogger,
       onGroupsChanged: (userId) => publishAuthorizationChange({ userId }),
     }),

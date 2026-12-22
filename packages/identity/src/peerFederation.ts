@@ -6,7 +6,7 @@ import { jwt, signJWT } from "better-auth/plugins";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { and, eq, notInArray } from "drizzle-orm";
 import { oauthClient } from "./schema.ts";
-import type { Database, IdentityConfig } from "./types.ts";
+import type { BuiltInConfig, Database } from "./types.ts";
 
 interface Peer {
   origin: string;
@@ -46,7 +46,7 @@ function peerAt(raw: string, setting: string): Peer {
   };
 }
 
-export function federationOf(config: IdentityConfig): Federation | undefined {
+export function federationOf(config: BuiltInConfig): Federation | undefined {
   const listed = (config.PEERS ?? "")
     .split(",")
     .map((entry) => entry.trim())
