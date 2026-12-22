@@ -1,4 +1,8 @@
-import type { InstanceAIProvider } from "@vektorapp/agent";
+import type {
+  AIProvider,
+  InstanceAIProvider,
+  IntegrationAIProvider,
+} from "@vektorapp/agent";
 
 export function getAIProvider(): InstanceAIProvider {
   const provider = process.env.VEKTOR_AI_PROVIDER?.trim();
@@ -23,6 +27,36 @@ export function getAIProvider(): InstanceAIProvider {
     return { provider, model, apiKey };
   }
   throw new Error(`Unknown VEKTOR_AI_PROVIDER: ${provider}`);
+}
+
+export type ImageProvider =
+  | IntegrationAIProvider
+  | { provider: "openai"; apiKey: string; model: string; baseUrl: string }
+  | { provider: "cloudflare"; apiKey: string; model: string; accountId: string };
+
+/** A user's own ChatGPT account draws its images; everyone else uses the instance's provider, if it has one. */
+export function getImageProvider(chat: AIProvider): ImageProvider | null {
+  if (chat.provider === "integration" && chat.integration === "chatgpt") return chat;
+
+  const provider = process.env.VEKTOR_IMAGE_PROVIDER?.trim();
+  if (!provider) return null;
+  if (provider !== "openai" && provider !== "cloudflare") {
+    throw new Error(`Unknown VEKTOR_IMAGE_PROVIDER: ${provider}`);
+  }
+  const model = process.env.VEKTOR_IMAGE_MODEL?.trim();
+  const apiKey = process.env.VEKTOR_IMAGE_API_KEY?.trim();
+  if (!model || !apiKey) {
+    throw new Error(
+      "VEKTOR_IMAGE_PROVIDER needs VEKTOR_IMAGE_MODEL and VEKTOR_IMAGE_API_KEY.",
+    );
+  }
+  if (provider === "openai") {
+    const baseUrl = process.env.VEKTOR_IMAGE_BASE_URL?.trim().replace(/\/+$/, "");
+    return { provider, model, apiKey, baseUrl: baseUrl || "https://api.openai.com/v1" };
+  }
+  const accountId = process.env.VEKTOR_IMAGE_ACCOUNT_ID?.trim();
+  if (!accountId) throw new Error("VEKTOR_IMAGE_ACCOUNT_ID is required for Cloudflare.");
+  return { provider, model, apiKey, accountId };
 }
 
 export function maxWeeklyAITokens(): number | null {

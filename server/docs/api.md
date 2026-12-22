@@ -1523,6 +1523,18 @@ For a private Ollama host, set `VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1` as well.
 The agent's `web_search` tool uses Exa's keyless, rate-limited endpoint at
 `mcp.exa.ai`.
 
+The agent's `generate_image` tool is configured separately, with
+`VEKTOR_IMAGE_PROVIDER`, `VEKTOR_IMAGE_MODEL` and `VEKTOR_IMAGE_API_KEY`:
+
+- `cloudflare` runs a Workers AI model such as
+  `@cf/black-forest-labs/flux-2-klein-9b`; also set `VEKTOR_IMAGE_ACCOUNT_ID`.
+- `openai` calls the OpenAI Images API, or any endpoint compatible with it that
+  returns `b64_json`, set as `VEKTOR_IMAGE_BASE_URL`.
+
+Users who chat through their own ChatGPT account generate images with that account
+instead. Without either, the agent has no `generate_image` tool. Images do not count
+towards the weekly token budget.
+
 ### `GET /spaces/:spaceId/settings/ai-limit`
 
 - **Auth**: session; `owner` on the space.

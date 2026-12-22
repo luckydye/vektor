@@ -83,7 +83,7 @@ async function runTurn(options: {
   const messages: ChatMessage[] = [{ role: "user", content: options.prompt }];
   const turn = await prepareVektorTurn({
     config: { ...config, documentId: options.documentId },
-    provider,
+    imageProvider: null,
     messages,
   });
   const session = options.session ?? (await openSession());

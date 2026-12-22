@@ -49,7 +49,7 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   "src/integrations/discordAttachments.ts": { calls: 1, why: "the injected SafeFetch" },
   "src/agent/tools/generateImage.ts": {
     calls: 1,
-    why: "the image provider's configured Responses URL, with redirect: manual",
+    why: "the image provider the operator configured or the user connected, with redirect: manual",
   },
   "src/integrations/discordBot.ts": {
     calls: 1,

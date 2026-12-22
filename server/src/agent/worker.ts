@@ -12,7 +12,7 @@ import type { AgentEvent } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
 import type { AgentSpace, ToolConfig } from "#agent/toolkit/config.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
-import { getAIProvider } from "#integrations/aiConfig.ts";
+import { getAIProvider, getImageProvider } from "#integrations/aiConfig.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { createBunFetch } from "#platform/bun/fetch.ts";
 import { nativePdfReader } from "#platform/bun/pdf.ts";
@@ -174,7 +174,7 @@ async function openTurn(turnId: number, request: AgentTurnRequest) {
     ...(await prepareVektorTurn({
       ...request,
       config,
-      provider,
+      imageProvider: getImageProvider(provider),
       integrationInstructions: integrationSurface.instructions,
     })),
     provider,
