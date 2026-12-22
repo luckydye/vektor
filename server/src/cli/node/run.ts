@@ -1,5 +1,7 @@
 import { hostname, platform } from "node:os";
 import { resolve } from "node:path";
+import type { AcpUpdate } from "@vektorapp/agent/acp";
+import type { McpServer, PermissionPolicy } from "@vektorapp/agent/acp/process";
 import { resolveConfig } from "#cli/resolve.ts";
 import { createPortableCapabilities } from "#jobs/runtime/portable.ts";
 import { createJobEngine } from "#platform/bun/jobEngine.ts";
@@ -18,6 +20,7 @@ import {
   type ServerToNodeFrame,
 } from "#runners/nodes/protocol.ts";
 import { commandAdapter, vektorAdapter } from "./adapters.ts";
+import { terminalConfirm } from "./confirm.ts";
 import { environments, forgetEnvironment } from "./environments.ts";
 import {
   environmentInUse,
@@ -25,14 +28,7 @@ import {
   managedAdapter,
   stopEnvironment,
 } from "./managed.ts";
-import { terminalConfirm } from "./policy.ts";
-import type {
-  Adapter,
-  AdapterSession,
-  McpLaunch,
-  Policy,
-  ScreenSession,
-} from "./types.ts";
+import type { Adapter, AdapterSession, ScreenSession } from "./types.ts";
 
 const WS_CLOSE_UNAUTHORIZED = 4401;
 const WS_CLOSE_FORBIDDEN = 4403;
@@ -95,7 +91,7 @@ function buildAdapters(options: NodeOptions, connection: Connection) {
   return new Map(names.map((name) => [name, available.get(name) as Adapter]));
 }
 
-function mcpLaunch(host: string, mcp: AgentRequest["mcp"]): McpLaunch {
+function mcpServer(host: string, mcp: AgentRequest["mcp"]): McpServer {
   const env = {
     VEKTOR_HOST: host,
     VEKTOR_SPACE_ID: mcp.headers["X-Space-Id"] ?? "",
@@ -103,6 +99,7 @@ function mcpLaunch(host: string, mcp: AgentRequest["mcp"]): McpLaunch {
   };
   const compiled = import.meta.url.includes("$bunfs");
   return {
+    name: "vektor",
     command: process.execPath,
     args: compiled ? ["mcp"] : [process.argv[1], "mcp"],
     env,
@@ -168,7 +165,7 @@ export async function commandNode(options: NodeOptions): Promise<void> {
   const adapters = buildAdapters(options, connection);
   const name = options.name ?? hostname();
   const workdir = resolve(options.workdir);
-  const policy: Policy = {
+  const policy: PermissionPolicy = {
     workdir,
     readonly: options.readonly,
     autoApprove: options.autoApprove,
@@ -273,7 +270,7 @@ export async function commandNode(options: NodeOptions): Promise<void> {
       sessionId,
       environmentId,
       cwd: workdir,
-      mcp: mcpLaunch(connection.host, mcp),
+      mcp: mcpServer(connection.host, mcp),
       policy,
       spaceId: mcp.headers["X-Space-Id"] ?? "",
       jobToken: mcp.headers["X-Job-Token"] ?? "",
@@ -288,12 +285,12 @@ export async function commandNode(options: NodeOptions): Promise<void> {
 
   async function runAgentTurn(request: AgentRequest) {
     const call = caller(request.host);
-    const updates = batched<Record<string, unknown>>((items) => call("updates", [items]));
+    const updates = batched<AcpUpdate>((items) => call("updates", [items]));
     let result: PromptResult;
     try {
       const session = await (sessions.get(request.sessionId) ?? openSession(request));
       runs.set(request.runId, () => session.cancel());
-      result = await session.prompt(request.prompt, updates.push);
+      result = { stopReason: await session.prompt(request.prompt, updates.push) };
     } catch (error) {
       result = { stopReason: "error", error: message(error) };
     } finally {

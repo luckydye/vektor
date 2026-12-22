@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { openAcpSession, spawnTransport } from "./acpClient.ts";
+import { openAcpSession, spawnTransport } from "@vektorapp/agent/acp/process";
 import {
   environmentName,
   hasEnvironment,
@@ -186,9 +186,8 @@ export function managedAdapter(options: ManagedOptions): Adapter {
             ...options.inner,
           ]),
           {
-            ...init,
             cwd,
-            mcp: null,
+            mcpServers: [],
             policy: { ...init.policy, workdir: cwd, autoApprove: true, readonly: false },
           },
         );

@@ -66,7 +66,10 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     calls: 2,
     why: "own API for the space and job-token capabilities; the job `fetch` capability uses platform.fetch",
   },
-  "src/jobs/runtime/agentCapability.ts": { calls: 1, why: "own API, /api/v1/chat/acp" },
+  "../packages/agent/src/acp/httpClient.ts": {
+    calls: 1,
+    why: "own API, /api/v1/chat/acp, by the url the caller passes in",
+  },
 
   "src/api/ApiClient.ts": { calls: 7, why: "browser-side client for our own API" },
 };

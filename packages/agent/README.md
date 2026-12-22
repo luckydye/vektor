@@ -28,6 +28,13 @@ const { content, messages } = await session.prompt(history, { signal, onEvent, o
 - **Sub-agents.** With `subagents` set, the model can start agents that work in
   parallel, message each other and report back.
 
+- **ACP.** `@vektorapp/agent/acp` translates between a turn's events and the Agent
+  Client Protocol, and has both ends of it over HTTP: `acpStreamResponse` and
+  `acpHttpClient`. `@vektorapp/agent/acp/process` runs other ACP agents, such as
+  OpenCode, as processes and answers their permission requests from a policy.
+  What the protocol has no update for goes out as a notification with the host's
+  prefix, such as `vektor/screen`.
+
 ## How a turn runs
 
 A turn is a list of steps; the first one that applies runs, until one finishes
@@ -48,4 +55,4 @@ puts the host's own in front.
   Vektor the first is `core/`, the second the server.
 
 `bun run test` talks to a fake model server through the public API
-(`test/agent.spec.ts`).
+(`test/agent.spec.ts`), and to a fake ACP agent (`test/acp.spec.ts`).

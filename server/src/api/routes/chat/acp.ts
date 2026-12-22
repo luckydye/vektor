@@ -1,4 +1,5 @@
 import type { ChatImageAttachment } from "@vektorapp/agent";
+import { acpStreamResponse, toAcpUpdate, toolKind } from "@vektorapp/agent/acp";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -34,11 +35,7 @@ import {
   assistantVoiceSpec,
 } from "#speech/assistantVoices.ts";
 import { speechVoice } from "#speech/piper.ts";
-import {
-  createVoiceSpeaker,
-  type VoiceSpeaker,
-  voiceTurnContext,
-} from "#speech/voiceTurn.ts";
+import { createVoiceSpeaker, voiceTurnContext } from "#speech/voiceTurn.ts";
 import { isTimeZone } from "#utils/dateFormat.ts";
 import { mentionsToText } from "#utils/markdown.ts";
 
@@ -55,8 +52,6 @@ const VISION_IMAGE_MEDIA_TYPES = new Set<ChatImageAttachment["mediaType"]>([
   "image/gif",
   "image/webp",
 ]);
-
-const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
 
 function parseImageAttachments(value: unknown): ChatImageAttachment[] | null {
   if (value === undefined) return [];
@@ -124,237 +119,62 @@ function parseChatAttachments(
   return attachments;
 }
 
-function tryParseJson(s: string): unknown {
-  try {
-    return JSON.parse(s);
-  } catch {
-    return {};
-  }
-}
-
-function getToolKind(toolName: string): string {
-  if (toolName === "bash" || toolName === "javascript") return "execute";
-  if (
-    toolName.startsWith("get_") ||
-    toolName.startsWith("read_") ||
-    toolName.startsWith("list_")
-  )
-    return "read";
-  if (toolName.startsWith("search_") || toolName.startsWith("find_")) return "search";
-  if (
-    toolName.startsWith("create_") ||
-    toolName.startsWith("update_") ||
-    toolName.startsWith("write_") ||
-    toolName.startsWith("edit_")
-  )
-    return "edit";
-  if (toolName.startsWith("delete_") || toolName.startsWith("remove_")) return "delete";
-  if (
-    toolName.startsWith("upload_") ||
-    toolName.startsWith("fetch_") ||
-    toolName.startsWith("download_")
-  )
-    return "fetch";
-  return "other";
-}
-
-function sendUpdate(
-  send: (payload: Record<string, unknown>) => void,
-  sessionId: string,
-  update: Record<string, unknown>,
-) {
-  send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } });
-}
-
 /** A voice turn: the reply is also streamed as speech in `language` by `voice`. */
 type VoiceRequest = { language: string; voice: string };
 
-function createStreamingResponse(
+/** Follows `round`, from its first event on when it is already running. */
+function streamRound(
+  request: { id: string | number | null; sessionId: string },
   roundPromise: Promise<ChatRound>,
-  requestId: string | number | null,
-  sessionId: string,
-  voiceRequest?: VoiceRequest,
+  voice?: VoiceRequest,
 ): Response {
-  const encoder = new TextEncoder();
-  let speaker: VoiceSpeaker | null = null;
-
-  return new Response(
-    new ReadableStream({
-      async start(controller) {
-        let closed = false;
-        let heartbeat: ReturnType<typeof setInterval> | null = null;
-        let round: ChatRound | null = null;
-        const send = (payload: Record<string, unknown> | string) => {
-          if (closed) return;
-          const data =
-            typeof payload === "string"
-              ? `data: ${payload}\n\n`
-              : `data: ${JSON.stringify(payload)}\n\n`;
-          try {
-            controller.enqueue(encoder.encode(data));
-          } catch {
-            closed = true;
-          }
-        };
-        let endedSession = false;
-        const sendEndSession = () => {
-          if (endedSession) return;
-          endedSession = true;
-          send({ jsonrpc: "2.0", method: "vektor/end_session", params: {} });
-        };
-
-        const sendAgentEvent = (event: AgentEvent) => {
-          if (
-            event.type === "tool_result" &&
-            event.toolName === "end_voice_session" &&
-            !event.isError
-          ) {
-            sendEndSession();
-          }
-          if (event.type === "text") speaker?.text(event.text);
-          if (event.type === "tool_call") speaker?.tool(getToolKind(event.toolName));
-          if (event.type === "text") {
-            sendUpdate(send, sessionId, {
-              sessionUpdate: "agent_message_chunk",
-              content: { type: "text", text: event.text },
-            });
-          } else if (event.type === "thinking") {
-            sendUpdate(send, sessionId, {
-              sessionUpdate: "generic",
-              generic: { type: "thinking", text: event.text },
-            });
-          } else if (event.type === "status") {
-            sendUpdate(send, sessionId, {
-              sessionUpdate: "plan",
-              entries: [{ content: event.text, status: "in_progress" }],
-            });
-          } else if (event.type === "screen") {
-            sendUpdate(send, sessionId, {
-              sessionUpdate: "generic",
-              generic: event,
-            });
-          } else if (event.type === "tool_call") {
-            sendUpdate(send, sessionId, {
-              sessionUpdate: "tool_call",
-              toolCallId: event.toolCallId,
-              title: event.toolName,
-              kind: getToolKind(event.toolName),
-              input: tryParseJson(event.toolArguments),
-              status: "pending",
-            });
-            sendUpdate(send, sessionId, {
-              sessionUpdate: "tool_call_update",
-              toolCallId: event.toolCallId,
-              toolName: event.toolName,
-              status: "in_progress",
-            });
-          } else if (event.type === "tool_result") {
-            sendUpdate(send, sessionId, {
-              sessionUpdate: "tool_call_update",
-              toolCallId: event.toolCallId,
-              toolName: event.toolName,
-              status: event.isError ? "failed" : "completed",
-              content: [
-                {
-                  type: "content",
-                  content: { type: "text", text: event.content },
-                },
-              ],
-            });
-          }
-        };
-
-        const listener = (event: AgentEvent) => sendAgentEvent(event);
-
-        try {
-          controller.enqueue(encoder.encode(": connected\n\n"));
-          heartbeat = setInterval(() => {
-            if (closed) return;
-            try {
-              controller.enqueue(encoder.encode(": heartbeat\n\n"));
-            } catch {
-              closed = true;
-              if (heartbeat) clearInterval(heartbeat);
-            }
-          }, SSE_HEARTBEAT_INTERVAL_MS);
-          (heartbeat as { unref?: () => void }).unref?.();
-
-          if (voiceRequest) {
-            speaker = createVoiceSpeaker(
-              voiceRequest.language,
-              voiceRequest.voice,
-              (wav) => {
-                sendUpdate(send, sessionId, {
-                  sessionUpdate: "agent_message_chunk",
-                  content: {
-                    type: "audio",
-                    mimeType: "audio/wav",
-                    data: Buffer.from(wav).toString("base64"),
-                  },
-                });
-              },
-            );
-          }
-
-          round = await roundPromise;
-          for (const event of round.events) {
-            sendAgentEvent(event);
-          }
-          if (!round.done) {
-            round.listeners.add(listener);
-            await round.promise;
-          }
-
-          if (round.error) {
-            send({
-              jsonrpc: "2.0",
-              id: requestId,
-              error: { code: "server_error", message: round.error },
-            });
-            send("[DONE]");
-            return;
-          }
-
-          await speaker?.finish();
-          send({
-            jsonrpc: "2.0",
-            id: requestId,
-            result: { stopReason: "end_turn" },
-          });
-          send("[DONE]");
-        } catch (error) {
-          send({
-            jsonrpc: "2.0",
-            id: requestId,
-            error: {
-              code: "server_error",
-              message: error instanceof Error ? error.message : "Agent request failed",
+  return acpStreamResponse(request, async ({ update, notify, signal }) => {
+    const speaker = voice
+      ? createVoiceSpeaker(voice.language, voice.voice, (wav) =>
+          update({
+            sessionUpdate: "agent_message_chunk",
+            content: {
+              type: "audio",
+              mimeType: "audio/wav",
+              data: Buffer.from(wav).toString("base64"),
             },
-          });
-          send("[DONE]");
+          }),
+        )
+      : null;
+    signal.addEventListener("abort", () => speaker?.cancel());
+
+    const onEvent = (event: AgentEvent) => {
+      if (event.type === "screen") return notify("vektor/screen", event);
+      if (event.type === "text") speaker?.text(event.text);
+      if (event.type === "tool_call") speaker?.tool(toolKind(event.toolName));
+      if (
+        event.type === "tool_result" &&
+        event.toolName === "end_voice_session" &&
+        !event.isError
+      ) {
+        notify("vektor/end_session", {});
+      }
+      update(toAcpUpdate(event));
+    };
+
+    try {
+      const round = await roundPromise;
+      for (const event of round.events) onEvent(event);
+      if (!round.done) {
+        round.listeners.add(onEvent);
+        try {
+          await round.promise;
         } finally {
-          if (heartbeat) clearInterval(heartbeat);
-          speaker?.cancel();
-          round?.listeners.delete(listener);
-          closed = true;
-          try {
-            controller.close();
-          } catch {}
+          round.listeners.delete(onEvent);
         }
-      },
-      cancel() {
-        speaker?.cancel();
-      },
-    }),
-    {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache, no-transform",
-        "X-Accel-Buffering": "no",
-        Connection: "keep-alive",
-      },
-    },
-  );
+      }
+      if (round.error) throw new Error(round.error);
+      await speaker?.finish();
+      return round.stopped ? "cancelled" : "end_turn";
+    } finally {
+      speaker?.cancel();
+    }
+  });
 }
 
 const SCREEN_IMAGE_TYPES = [
@@ -736,14 +556,14 @@ export const POST: ApiRouteHandler = (context) =>
           },
           jobToken,
         );
-        return createStreamingResponse(round, requestId, sessionId, voiceRequest);
+        return streamRound({ id: requestId, sessionId }, round, voiceRequest);
       }
 
       if (body.method === "session/load") {
         await requireChatSession(platform, credentials, spaceId, sessionId, "read");
         const round = chatRound(spaceId, sessionId);
         if (!round) throw notFoundResponse("Running turn");
-        return createStreamingResponse(Promise.resolve(round), requestId, sessionId);
+        return streamRound({ id: requestId, sessionId }, Promise.resolve(round));
       }
 
       if (body.method === "session/cancel") {

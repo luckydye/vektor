@@ -1,13 +1,9 @@
+import { type AcpStream, acpHttpClient, acpUpdateReader } from "@vektorapp/agent/acp";
 import type { Accessor } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
-import type { AgentEvent } from "#agent/events.ts";
+import type { AgentEvent, ScreenEvent } from "#agent/events.ts";
 import { type AIChatMessage, api } from "#api/client.ts";
-import {
-  type AcpStream,
-  openAcpStream,
-  readAcpStream,
-} from "./ai-chat/providers/shared.ts";
 
 type MessageIndex = { value: number | null };
 
@@ -201,7 +197,7 @@ export function useAIChat(options: {
     params: Record<string, unknown> & { sessionId: string; spaceId: string },
     signal: AbortSignal,
   ) {
-    return openAcpStream({ url: "/api/v1/chat/acp", method, params, signal });
+    return acpHttpClient("/api/v1/chat/acp").stream(method, params, signal);
   }
 
   function discardQueued() {
@@ -295,9 +291,16 @@ export function useAIChat(options: {
     };
 
     try {
-      await readAcpStream(await stream, (event) => {
-        if (options.currentSessionId() !== sessionId) return;
+      const onEvent = (event: AgentEvent | null) => {
+        if (!event || options.currentSessionId() !== sessionId) return;
         applyStreamEvent(event, assistantMessageIndex, thinkingMessageIndex);
+      };
+      const readUpdate = acpUpdateReader();
+      await (await stream).read({
+        onUpdate: (update) => onEvent(readUpdate(update)),
+        onNotification: (method, params) => {
+          if (method === "vektor/screen") onEvent(params as ScreenEvent);
+        },
       });
       // The turn is over as far as the reader is concerned. Stop "generating"
       // before reloading messages: a slow reload must not leave the composer

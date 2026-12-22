@@ -1,26 +1,13 @@
-import type { PromptResult } from "#runners/contract.ts";
+import type { AcpTurnEnd, AcpUpdate } from "@vektorapp/agent/acp";
+import type { McpServer, PermissionPolicy } from "@vektorapp/agent/acp/process";
 import type { ScreenInputEvent } from "#runners/nodes/protocol.ts";
-
-export type McpLaunch = {
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-};
-
-export type Policy = {
-  workdir: string;
-  readonly: boolean;
-  autoApprove: boolean;
-  allowShell: boolean;
-  confirm(question: string): Promise<boolean>;
-};
 
 export type SessionInit = {
   sessionId: string;
   environmentId?: string;
   cwd: string;
-  mcp: McpLaunch | null;
-  policy: Policy;
+  mcp: McpServer;
+  policy: PermissionPolicy;
   spaceId: string;
   jobToken: string;
 };
@@ -33,10 +20,7 @@ export interface ScreenSession {
 }
 
 export interface AdapterSession {
-  prompt(
-    text: string,
-    onUpdate: (update: Record<string, unknown>) => void,
-  ): Promise<PromptResult>;
+  prompt(text: string, onUpdate: (update: AcpUpdate) => void): Promise<AcpTurnEnd>;
   cancel(): void;
   screen?(): ScreenSession;
   close(): Promise<void>;

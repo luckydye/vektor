@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { acpHttpClient, acpUpdateReader } from "@vektorapp/agent/acp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 import { createZipBuffer } from "#utils/zip.ts";
@@ -169,7 +170,12 @@ beforeAll(async () => {
 
   const binary = process.env.VEKTOR_TEST_BINARY;
   node = Bun.spawn(
-    [...(binary ? [binary] : ["bun", "./vektor.ts"]), "node", "--name", "test-node"],
+    [
+      ...(binary ? [binary] : ["bun", "./vektor.ts"]),
+      "node",
+      ...["--name", "test-node"],
+      ...["--cmd", "fake=bun ../packages/agent/test/fixtures/acpAgent.ts"],
+    ],
     {
       env: {
         ...process.env,
@@ -274,5 +280,50 @@ describe("runners", () => {
     await expect(runJob("make", "nobody")).rejects.toThrow(
       'No runner or node \\"nobody\\" is available',
     );
+  });
+});
+
+describe("chatting with an ACP agent on a node", () => {
+  const client = acpHttpClient(`${BASE_URL}/api/v1/chat/acp`, { Origin: BASE_URL });
+
+  async function ask(sessionId: string, text: string, onText = (_text: string) => {}) {
+    const stream = await client.stream("session/prompt", {
+      spaceId,
+      sessionId,
+      prompt: [{ type: "text", text }],
+    });
+    const readUpdate = acpUpdateReader();
+    const events: unknown[] = [];
+    const ended = await stream.read({
+      onUpdate(update) {
+        const event = readUpdate(update);
+        events.push(event);
+        if (event?.type === "text") onText(event.text);
+      },
+    });
+    return { ended, events };
+  }
+
+  it("streams its answers and stops it when asked", async () => {
+    const { sessionId } = await client.call<{ sessionId: string }>("session/new", {
+      spaceId,
+      title: "On a node",
+      node: "test-node",
+      nodeAgent: "fake",
+    });
+    expect(await ask(sessionId, "hello")).toEqual({
+      ended: "end_turn",
+      events: expect.arrayContaining([
+        { type: "thinking", text: "hm" },
+        { type: "text", text: "echo hello" },
+      ]),
+    });
+    const stopped = await ask(sessionId, "wait", (text) => {
+      if (text === "waiting") {
+        void client.call("session/cancel", { spaceId, sessionId });
+      }
+    });
+    expect(stopped.ended).toBe("cancelled");
+    await expect(ask(sessionId, "refuse")).rejects.toThrow("refused the task");
   });
 });

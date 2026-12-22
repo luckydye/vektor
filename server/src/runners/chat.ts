@@ -1,7 +1,7 @@
 import type { AgentResult } from "@vektorapp/agent";
+import { acpUpdateReader } from "@vektorapp/agent/acp";
 import type { AgentEvent } from "#agent/events.ts";
 import type { Platform } from "#platform/platform.ts";
-import { parseAcpUpdate } from "#runners/acpUpdates.ts";
 import { cancelChat, promptChat } from "./agents.ts";
 
 export async function runChatOnRunner(
@@ -21,12 +21,12 @@ export async function runChatOnRunner(
   },
 ): Promise<AgentResult> {
   const { runner, signal, onEvent } = options;
-  const toolNames = new Map<string, string>();
+  const readUpdate = acpUpdateReader();
   let content = "";
   const { result } = await promptChat(platform, {
     ...options,
     onUpdate(update) {
-      const event = parseAcpUpdate(update, toolNames);
+      const event = readUpdate(update);
       if (!event) return;
       if (event.type === "text") content += event.text;
       onEvent(event);

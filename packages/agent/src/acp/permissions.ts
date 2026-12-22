@@ -1,6 +1,13 @@
 import { isAbsolute, relative, resolve } from "node:path";
-import { createInterface } from "node:readline";
-import type { Policy } from "./types.ts";
+
+/** What an agent on this machine may do without asking. */
+export type PermissionPolicy = {
+  workdir: string;
+  readonly: boolean;
+  autoApprove: boolean;
+  allowShell: boolean;
+  confirm(question: string): Promise<boolean>;
+};
 
 type PermissionRequest = {
   toolCall?: {
@@ -20,8 +27,8 @@ function within(workdir: string, path: string): boolean {
   return from === "" || (!from.startsWith("..") && !isAbsolute(from));
 }
 
-export function decide(
-  policy: Policy,
+function decide(
+  policy: PermissionPolicy,
   request: PermissionRequest,
 ): "allow" | "reject" | "ask" {
   const call = request.toolCall ?? {};
@@ -35,7 +42,7 @@ export function decide(
 }
 
 export async function answerPermission(
-  policy: Policy,
+  policy: PermissionPolicy,
   params: unknown,
 ): Promise<{
   outcome: { outcome: "selected"; optionId: string } | { outcome: "cancelled" };
@@ -57,23 +64,4 @@ export async function answerPermission(
   return option
     ? { outcome: { outcome: "selected", optionId: option.optionId } }
     : { outcome: { outcome: "cancelled" } };
-}
-
-export function terminalConfirm(): Policy["confirm"] {
-  let queue: Promise<unknown> = Promise.resolve();
-  return (question) => {
-    if (!process.stdin.isTTY) return Promise.resolve(false);
-    const answer = queue.then(
-      () =>
-        new Promise<boolean>((resolveAnswer) => {
-          const rl = createInterface({ input: process.stdin, output: process.stderr });
-          rl.question(`${question} [y/N] `, (text) => {
-            rl.close();
-            resolveAnswer(/^y(es)?$/i.test(text.trim()));
-          });
-        }),
-    );
-    queue = answer;
-    return answer;
-  };
 }

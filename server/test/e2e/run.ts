@@ -1,5 +1,6 @@
 import { generateClientAssetsModule } from "#build";
 import { startTestServer, testBaseUrl, waitForServer } from "#test/helpers/server.ts";
+import { startFakeModel } from "./model.ts";
 import { seed } from "./seed.ts";
 
 async function buildClient(): Promise<void> {
@@ -18,15 +19,21 @@ const baseUrl = testBaseUrl(PORT);
 
 if (process.env.VEKTOR_E2E_SKIP_BUILD !== "1") await buildClient();
 
+const model = startFakeModel();
 const server = startTestServer(PORT, {
   VEKTOR_NO_AUTH: "1",
   VEKTOR_IN_MEMORY_DB: "1",
   VEKTOR_SITE_URL: baseUrl,
   VEKTOR_API_URL: baseUrl,
   AUTH_SECRET: "e2e-test-secret",
+  VEKTOR_AI_PROVIDER: "ollama",
+  VEKTOR_AI_MODEL: "fake",
+  VEKTOR_AI_BASE_URL: model.url,
+  VEKTOR_JOB_FETCH_ALLOW_PRIVATE: "1",
 });
 
 const stop = () => {
+  model.stop();
   try {
     server.kill();
   } catch {}

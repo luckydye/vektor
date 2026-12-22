@@ -1,10 +1,15 @@
-import { acpCall, streamAcpPrompt } from "#cli/acp.ts";
-import { openAcpSession, spawnTransport } from "./acpClient.ts";
-import type { Adapter, AdapterSession } from "./types.ts";
+import { acpHttpClient } from "@vektorapp/agent/acp";
+import { openAcpSession, spawnTransport } from "@vektorapp/agent/acp/process";
+import type { Adapter } from "./types.ts";
 
 export function commandAdapter(command: string[]): Adapter {
   return {
-    open: (init) => openAcpSession(spawnTransport(command, { cwd: init.cwd }), init),
+    open: ({ cwd, mcp, policy }) =>
+      openAcpSession(spawnTransport(command, { cwd }), {
+        cwd,
+        mcpServers: [mcp],
+        policy,
+      }),
   };
 }
 
@@ -13,47 +18,42 @@ export function vektorAdapter(connection: {
   token: string | undefined;
   spaceId: string;
 }): Adapter {
-  const authHeaders: Record<string, string> = connection.token
-    ? { Authorization: `Bearer ${connection.token}` }
-    : {};
+  const { host, token, spaceId } = connection;
+  const client = acpHttpClient(
+    `${host}/api/v1/chat/acp`,
+    token ? { Authorization: `Bearer ${token}` } : {},
+  );
   return {
-    async open(init): Promise<AdapterSession> {
-      const { host, spaceId } = connection;
-      const { sessionId } = await acpCall<{ sessionId: string }>(
-        host,
-        authHeaders,
-        "session/new",
-        { spaceId, title: `Node session ${init.sessionId}`.slice(0, 60) },
-      );
-      let controller: AbortController | undefined;
+    async open(init) {
+      const { sessionId } = await client.call<{ sessionId: string }>("session/new", {
+        spaceId,
+        title: `Node session ${init.sessionId}`.slice(0, 60),
+      });
+      let controller = new AbortController();
       return {
         async prompt(text, onUpdate) {
           controller = new AbortController();
+          const { signal } = controller;
           try {
-            await streamAcpPrompt(
-              host,
-              authHeaders,
+            const stream = await client.stream(
+              "session/prompt",
               {
                 sessionId,
                 spaceId,
                 prompt: [{ type: "text", text }],
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               },
-              onUpdate,
-              controller.signal,
+              signal,
             );
-            return { stopReason: "end_turn" };
+            return await stream.read({ onUpdate });
           } catch (error) {
-            if (controller.signal.aborted) return { stopReason: "cancelled" };
-            return {
-              stopReason: "error",
-              error: error instanceof Error ? error.message : String(error),
-            };
+            if (signal.aborted) return "cancelled";
+            throw error;
           }
         },
         cancel() {
-          controller?.abort();
-          void acpCall(host, authHeaders, "session/cancel", { spaceId, sessionId });
+          controller.abort();
+          void client.call("session/cancel", { spaceId, sessionId }).catch(() => {});
         },
         async close() {},
       };

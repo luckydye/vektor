@@ -1,6 +1,20 @@
-import type { PromptResult } from "#runners/contract.ts";
-import { answerPermission } from "./policy.ts";
-import type { AdapterSession, SessionInit } from "./types.ts";
+import { answerPermission, type PermissionPolicy } from "#agent-lib/acp/permissions.ts";
+import {
+  type AcpTurnEnd,
+  type AcpUpdate,
+  INTERNAL_ERROR,
+  messageOf,
+  turnEnd,
+} from "#agent-lib/acp/protocol.ts";
+
+export type { PermissionPolicy };
+
+export type McpServer = {
+  name: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+};
 
 type StdioTransport = {
   write(line: string): void;
@@ -50,7 +64,7 @@ type Handlers = {
   onRequest(method: string, params: unknown): Promise<unknown>;
 };
 
-class AcpConnection {
+class StdioConnection {
   private nextId = 1;
   private pending = new Map<
     number,
@@ -97,8 +111,8 @@ class AcpConnection {
             jsonrpc: "2.0",
             id,
             error: {
-              code: -32603,
-              message: error instanceof Error ? error.message : String(error),
+              code: INTERNAL_ERROR,
+              message: messageOf(error),
             },
           }),
       );
@@ -129,29 +143,27 @@ class AcpConnection {
   }
 }
 
-const STOP_REASONS: Record<string, PromptResult> = {
-  end_turn: { stopReason: "end_turn" },
-  max_tokens: { stopReason: "end_turn" },
-  max_turn_requests: { stopReason: "end_turn" },
-  cancelled: { stopReason: "cancelled" },
-  refusal: { stopReason: "error", error: "The agent refused the task." },
+export type AcpProcessSession = {
+  prompt(text: string, onUpdate: (update: AcpUpdate) => void): Promise<AcpTurnEnd>;
+  cancel(): void;
+  close(): Promise<void>;
 };
 
+/** Starts a session with the ACP agent behind `transport`, which belongs to it from here on. */
 export async function openAcpSession(
   transport: StdioTransport,
-  init: SessionInit,
-  options: { cwd?: string } = {},
-): Promise<AdapterSession> {
-  let onUpdate: ((update: Record<string, unknown>) => void) | undefined;
-  const connection = new AcpConnection(transport, {
+  options: { cwd: string; mcpServers: McpServer[]; policy: PermissionPolicy },
+): Promise<AcpProcessSession> {
+  let onUpdate: ((update: AcpUpdate) => void) | undefined;
+  const connection = new StdioConnection(transport, {
     onNotification(method, params) {
-      if (method !== "session/update") return;
-      const update = (params as { update?: Record<string, unknown> } | undefined)?.update;
-      if (update) onUpdate?.(update);
+      if (method === "session/update") {
+        onUpdate?.((params as { update: AcpUpdate }).update);
+      }
     },
     async onRequest(method, params) {
       if (method === "session/request_permission") {
-        return answerPermission(init.policy, params);
+        return answerPermission(options.policy, params);
       }
       throw new Error(`Unsupported request: ${method}`);
     },
@@ -163,38 +175,22 @@ export async function openAcpSession(
       clientCapabilities: {},
     });
     const { sessionId } = await connection.request<{ sessionId: string }>("session/new", {
-      cwd: options.cwd ?? init.cwd,
-      mcpServers: init.mcp
-        ? [
-            {
-              name: "vektor",
-              command: init.mcp.command,
-              args: init.mcp.args,
-              env: Object.entries(init.mcp.env).map(([name, value]) => ({ name, value })),
-            },
-          ]
-        : [],
+      cwd: options.cwd,
+      mcpServers: options.mcpServers.map((server) => ({
+        ...server,
+        env: Object.entries(server.env).map(([name, value]) => ({ name, value })),
+      })),
     });
 
     return {
       async prompt(text, handler) {
         onUpdate = handler;
         try {
-          const result = await connection.request<{ stopReason?: string }>(
+          const { stopReason } = await connection.request<{ stopReason: unknown }>(
             "session/prompt",
-            {
-              sessionId,
-              prompt: [{ type: "text", text }],
-            },
+            { sessionId, prompt: [{ type: "text", text }] },
           );
-          return (
-            STOP_REASONS[result.stopReason ?? "end_turn"] ?? { stopReason: "end_turn" }
-          );
-        } catch (error) {
-          return {
-            stopReason: "error",
-            error: error instanceof Error ? error.message : String(error),
-          };
+          return turnEnd(stopReason);
         } finally {
           onUpdate = undefined;
         }

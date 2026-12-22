@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AcpUpdate } from "@vektorapp/agent/acp";
 import type { Platform } from "#platform/platform.ts";
 import type { ScreenInputEvent } from "#runners/nodes/protocol.ts";
 import { nodeRegistry, type ScreenViewer } from "#runners/nodes/registry.ts";
@@ -13,7 +14,7 @@ const TURN_TIMEOUT_MS = 15 * 60_000;
 type AgentSessionStatus = "running" | "idle" | "done" | "failed" | "cancelled";
 
 type Turn = {
-  onUpdate(update: Record<string, unknown>): void;
+  onUpdate(update: AcpUpdate): void;
   onScreen(sessionId: string): void;
 };
 
@@ -117,19 +118,17 @@ async function open(
   return session;
 }
 
-function onUpdate(session: AgentSession, update: Record<string, unknown>) {
+function onUpdate(session: AgentSession, update: AcpUpdate) {
   if (session.turn) {
     session.turn.onUpdate(update);
     return;
   }
-  const content = update.content as { type?: string; text?: unknown } | undefined;
   if (
     update.sessionUpdate === "agent_message_chunk" &&
-    content?.type === "text" &&
-    typeof content.text === "string" &&
+    update.content.type === "text" &&
     session.output.length < MAX_OUTPUT_CHARS
   ) {
-    session.output += content.text;
+    session.output += update.content.text;
   }
 }
 
@@ -168,7 +167,7 @@ async function prompt(
             }
             for (const update of Array.isArray(args[0]) ? args[0] : []) {
               if (typeof update === "object" && update !== null)
-                onUpdate(session, update);
+                onUpdate(session, update as AcpUpdate);
             }
           },
           log: () => {},

@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./acp": "./src/acp/index.ts",
+    "./acp/process": "./src/acp/process.ts"
   },
   "imports": {
     "#agent-lib/*": "./src/*",
