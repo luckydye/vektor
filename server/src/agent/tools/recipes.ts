@@ -20,6 +20,8 @@ export const recipes: AgentTool = {
       },
     },
   },
+  // A recipe that loses its middle makes the model guess what it said.
+  maxResultChars: Number.POSITIVE_INFINITY,
   run({ name, search }) {
     if (name !== undefined && typeof name !== "string") {
       throw new Error('recipes "name" must be a string.');

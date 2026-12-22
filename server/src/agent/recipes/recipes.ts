@@ -1,3 +1,4 @@
+import appRaw from "./app.txt" with { type: "text" };
 import canvasRaw from "./canvas.txt" with { type: "text" };
 import codeRaw from "./code.txt" with { type: "text" };
 import createDocRaw from "./create-doc.txt" with { type: "text" };
@@ -42,6 +43,7 @@ const RECIPES: Record<string, Recipe> = {
   model3d: parseRecipe(model3dRaw),
   workflow: parseRecipe(workflowRaw),
   upload: parseRecipe(uploadRaw),
+  app: parseRecipe(appRaw),
   extension: parseRecipe(extensionRaw),
 };
 

@@ -15,7 +15,7 @@ import { useSpaceLayout } from "./useSpaceLayout.ts";
 const FIRST_MESSAGE_CONTEXT = `This is the first message in a new, empty space; it says what the space is for.
 Set up a first version right away instead of asking questions, in the language of the message:
 - For something to track, plan or manage: create the database it works on, then build an app on it with
-  the \`extension\` recipe. Give its route the "standalone" and "home" placements, and let the app add entries.
+  the \`app\` recipe. Give its route the "standalone" and "home" placements, and let the app add entries.
 - For knowledge, notes or writing: create a few starter documents instead, sorted into categories.
 Invent no data. End with two or three sentences: what you made, what you assumed, and the next step.
 For an app that step is "Add to space" at the top of its panel.`;

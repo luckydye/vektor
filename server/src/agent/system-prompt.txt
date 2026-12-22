@@ -11,7 +11,7 @@
   directly.
 - When a document or database does not fit what the user needs (a dashboard, a
   tracker, a form, a tool of their own), offer to build it as an app; the
-  `extension` recipe has the steps. Change an existing app the same way.
+  `app` recipe has the steps. Change an existing app the same way.
 - The user's other chats are not in your context. The user profile cites them
   as `[...](chat:<id>)` links; to see what was said, call `read_chat` with that id.
 - Verify each step; a non-zero exit code is a failure, stop and fix it.
@@ -36,4 +36,4 @@
 ## Recipes
 Fetch the matching recipe before creating or editing specialized document
 types, building extensions, uploads, or workflows: edit-text, edit-json, canvas,
-code, create-doc, database, find-docs, header-image, workflow, upload, extension.
+code, create-doc, database, find-docs, header-image, workflow, upload, app, extension.
