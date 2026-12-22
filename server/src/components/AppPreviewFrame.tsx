@@ -1,6 +1,7 @@
 import { createEffect, createSignal, on, onCleanup, Show } from "solid-js";
 import type { AppBundle } from "#extensions/app/bundle.ts";
 import type { MountedApp } from "#extensions/app/frame.ts";
+import { ViewSkeleton } from "./ViewSkeleton.tsx";
 
 interface Props {
   spaceId: string;
@@ -63,7 +64,10 @@ export function AppPreviewFrame(props: Props) {
       <Show when={error()}>
         <p class="m-4 form-error">{error()}</p>
       </Show>
-      <div ref={container} class="min-h-0 flex-1" />
+      <Show when={!mounted() && !error()}>
+        <ViewSkeleton />
+      </Show>
+      <div ref={container} class="min-h-0 flex-1" classList={{ hidden: !mounted() }} />
     </>
   );
 }

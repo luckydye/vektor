@@ -1,6 +1,7 @@
 import { useParams } from "@solidjs/router";
 import { createMemo, Show } from "solid-js";
 import { ExtensionView } from "#components/ExtensionView.tsx";
+import { ViewSkeleton } from "#components/ViewSkeleton.tsx";
 import { useExtensions } from "#composeables/useExtensions.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
@@ -8,7 +9,7 @@ import { hasExtensionRoutePlacement } from "#extensions/manager.ts";
 
 export function ExtensionRouteView() {
   const { currentSpace } = useSpace();
-  const { extensions } = useExtensions();
+  const { extensions, isLoaded, error } = useExtensions();
   const params = useParams();
 
   const routePath = createMemo(() => params.extensionPath ?? "");
@@ -54,6 +55,9 @@ export function ExtensionRouteView() {
   return (
     <div class="relative flex h-dvh flex-col overflow-x-hidden max-md:h-(--app-height)">
       <inset-view class="content-pane relative block h-full flex-1 overflow-hidden">
+        <Show when={!target() && !isLoaded() && !error()}>
+          <ViewSkeleton />
+        </Show>
         <Show when={target()}>
           {(resolved) => (
             <ExtensionView

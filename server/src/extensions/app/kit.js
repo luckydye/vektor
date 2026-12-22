@@ -10,6 +10,7 @@ function icon(path) {
 
 const DOWN_ARROW = icon("m4 6 4 4 4-4");
 const CHECK = icon("m3.5 8.5 3 3 6-7");
+const MAGNIFIER = icon("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m3.3-1.2 3.2 3.2");
 
 const SELECT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "Enter", " "];
 
@@ -174,6 +175,9 @@ class Row extends KitElement {
     ::slotted([grow]) { flex: 1 1 12rem; min-width: 0; }
     /* Labels stay in line when a message below one of the fields makes it taller. */
     :host(:not([align])) ::slotted(:is(v-input, v-textarea, v-select)[label]) { align-self: flex-start; }
+    /* As high as the controls beside them, so they line up however the row is aligned. */
+    ::slotted(:is(v-checkbox, v-switch)) { display: grid; align-content: center; min-height: 2rem; }
+    @media (pointer: coarse) { ::slotted(:is(v-checkbox, v-switch)) { min-height: 2.75rem; } }
     ${GAPS}
   `;
 }
@@ -456,10 +460,10 @@ const NOTE_STYLES = `
 
 const FIELD_STYLES = `${NOTE_STYLES}
   label { display: block; margin-bottom: 0.375rem; font-size: 0.75rem; font-weight: 500; line-height: 1.0625rem; }
-  .control { width: 100%; min-height: 2rem; padding: 0.3125rem 0.625rem; border: 1px solid var(--color-line); border-radius: var(--radius-control); background-color: var(--color-surface-sunken); color: var(--color-ink); font: inherit; outline: none; transition: border-color 150ms, box-shadow 150ms; }
+  .control { width: 100%; min-height: 2rem; padding: 0.3125rem 0.625rem; border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); background-color: var(--color-surface); color: var(--color-ink); font: inherit; outline: none; transition: border-color 150ms, box-shadow 150ms; }
   input.control { text-overflow: ellipsis; }
   .control::placeholder { color: var(--color-ink-subtle); opacity: 1; }
-  .control:hover:enabled { border-color: var(--color-line-strong); }
+  .control:hover:enabled { border-color: var(--color-ink-disabled); }
   .control:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
   .control[aria-invalid="true"], .control[aria-invalid="true"]:hover:enabled { border-color: var(--color-danger); }
   .control[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 20%, transparent); }
@@ -568,6 +572,8 @@ class Input extends Field {
   /* A date is taller than text by itself, which would push its row out of line. */
   static styles = `${FIELD_STYLES}
     input { height: 2rem; }
+    input[type="search"] { padding-left: 2rem; appearance: none; background-image: ${MAGNIFIER}; background-position: 0.5rem center; background-repeat: no-repeat; background-size: 1rem; }
+    ::-webkit-search-cancel-button { display: none; }
     @media (pointer: coarse) { input { height: 2.75rem; } }
   `;
   control() {
@@ -619,11 +625,14 @@ class Select extends Field {
   static properties = ["options"];
   static styles = `${FIELD_STYLES}
     :host { min-width: 8rem; }
+    /* It is pressed and not typed into, so it looks like a button and not like a text field. */
     button { display: flex; align-items: center; text-align: left; cursor: pointer; }
+    button.control { border-color: var(--color-line); background-color: var(--color-surface-sunken); box-shadow: var(--shadow-e1); font-weight: 500; }
+    button.control:hover:enabled { border-color: var(--color-line-strong); background-image: linear-gradient(var(--color-surface-hover) 0 0); }
     button::after { flex: none; width: 1rem; height: 1rem; margin-left: 0.5rem; background: ${DOWN_ARROW}; content: ""; }
     .control[aria-expanded="true"] { border-color: var(--color-accent); }
     .value { flex: 1; overflow: hidden; min-height: 1.1875rem; text-overflow: ellipsis; white-space: nowrap; }
-    .none { color: var(--color-ink-subtle); }
+    .none { color: var(--color-ink-muted); }
     ul { position: fixed; inset: auto; width: max-content; overflow-y: auto; margin: 0; padding: 0.25rem; border: 1px solid var(--color-line); border-radius: var(--radius-card); background: var(--color-surface-elevated); box-shadow: var(--shadow-e3); color: var(--color-ink-muted); list-style: none; }
     li { display: flex; align-items: center; min-height: 2rem; padding: 0.25rem 0.5rem; border-radius: var(--radius-control); overflow-wrap: anywhere; cursor: pointer; }
     li.active { background: var(--color-surface-hover); color: var(--color-ink); }
@@ -806,12 +815,23 @@ class Select extends Field {
   }
 }
 
+const TOGGLE_STYLES = `${NOTE_STYLES}
+  label { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+  input { position: relative; flex: none; margin: 0; appearance: none; cursor: inherit; transition: background-color 120ms, border-color 120ms; }
+  input::after { position: absolute; content: ""; }
+  input:checked { background: var(--color-accent); }
+  input:focus-visible { outline-offset: 2px; }
+  :host([disabled]) { pointer-events: none; opacity: 0.5; }
+`;
+
 /** Its state is `checked`; a form gets `value`, or "on", while it is. */
 class Checkbox extends Field {
-  static styles = `${NOTE_STYLES}
-    label { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; }
-    input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--color-accent); cursor: inherit; }
-    :host([disabled]) { pointer-events: none; opacity: 0.5; }
+  static styles = `${TOGGLE_STYLES}
+    input { width: 1.125rem; height: 1.125rem; border: 1px solid var(--color-line-strong); border-radius: 0.3125rem; background: var(--color-surface); }
+    label:hover input:not(:checked) { border-color: var(--color-ink-disabled); }
+    input:checked { border-color: var(--color-accent); }
+    input[aria-invalid="true"] { border-color: var(--color-danger); }
+    input:checked::after { inset: 0; background: var(--color-ink-on-accent); mask: ${CHECK} center / 0.875rem no-repeat; }
   `;
   static role = nothing;
   get checked() {
@@ -853,10 +873,9 @@ class Checkbox extends Field {
 
 class Switch extends Checkbox {
   static role = "switch";
-  static styles = `${Checkbox.styles}
-    input { position: relative; width: 2.25rem; height: 1.25rem; border-radius: 999px; appearance: none; background: var(--color-surface-active); transition: background-color 120ms; }
-    input::after { position: absolute; inset: 0.125rem auto auto 0.125rem; width: 1rem; height: 1rem; border-radius: 50%; background: var(--color-surface); box-shadow: var(--shadow-e1); content: ""; transition: transform 120ms; }
-    input:checked { background: var(--color-accent); }
+  static styles = `${TOGGLE_STYLES}
+    input { width: 2.25rem; height: 1.25rem; border-radius: 999px; background: var(--color-surface-active); }
+    input::after { inset: 0.125rem auto auto 0.125rem; width: 1rem; height: 1rem; border-radius: 50%; background: white; box-shadow: var(--shadow-e1); transition: transform 120ms; }
     input:checked::after { transform: translateX(1rem); }
   `;
 }

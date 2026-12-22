@@ -58,6 +58,7 @@ function showError(error) {
     const box = errorBox("danger", message);
     box.setAttribute("heading", "This app could not load");
     app.hidden = true;
+    document.getElementById("app-loading")?.remove();
     document.body.append(box);
   } else if (sentForm?.checkVisibility()) {
     const box = errorBox(refused ? "info" : "danger", message);
@@ -136,6 +137,7 @@ export function update() {
       const app = document.getElementById("app");
       render(views.get(context.route)(), app);
       shown = true;
+      document.getElementById("app-loading")?.remove();
       app.hidden = false;
       document.querySelector("body > #app-error")?.remove();
     } finally {

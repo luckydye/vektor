@@ -18,6 +18,7 @@ import { appRouteId } from "#utils/spaceLayout.ts";
 import { AppPreviewFrame } from "./AppPreviewFrame.tsx";
 import { Button } from "./Button.tsx";
 import { DockedPanel } from "./DockedPanel.tsx";
+import { ViewSkeleton } from "./ViewSkeleton.tsx";
 
 const COMPACT_WIDTH = 480;
 
@@ -192,6 +193,9 @@ export function ExtensionDraftPanel(props: Props) {
         </>
       }
     >
+      <Show when={draft.isPending()}>
+        <ViewSkeleton />
+      </Show>
       <Show when={draft.error() && !draft.isPending()}>
         <p class="m-4 form-error">{draft.error()?.message}</p>
       </Show>

@@ -119,7 +119,8 @@ await load();
 `view(route, template)` needs the exact `path` of a route. Templates are
 lit-html: `@click=${fn}`, `.value=${x}`, `?disabled=${x}`. Assigning a key of
 `state` renders again; for a nested change assign the key anew or call
-`update()`. Never change state while rendering.
+`update()`. Never change state while rendering. Until the entry has run, the first
+`await load()` included, the app shows a loading placeholder by itself.
 
 - `context`: `route`, `path` (what follows it), `documentId`, `data`, `user`
   (`id`, `name`), `preview`.
@@ -152,7 +153,8 @@ Layout
 - `<v-page heading description wide>`: the outermost element of every view.
   Tabs, search, filters and the main action go into `slot="actions"`, on one
   row with the heading; do not add a second toolbar row below it. The `label`
-  of a field there is only read out, so give it a `placeholder` too. A panel that
+  of a field there is only read out, so give it a `placeholder` too, and a search
+  field `type="search"`, which adds the magnifier. A panel that
   already shows the app's name hides an identical heading. The header stays in
   place while the content scrolls. A `<v-board>` directly inside the page takes
   the remaining height and each of its columns scrolls on its own.

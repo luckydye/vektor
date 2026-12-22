@@ -3,6 +3,7 @@ import { canAccessSettings, canEdit } from "#acl/permissions.ts";
 import { ExtensionView } from "#components/ExtensionView.tsx";
 import { SpaceActivity } from "#components/SpaceActivity.tsx";
 import { SpaceStart } from "#components/SpaceStart.tsx";
+import { ViewSkeleton } from "#components/ViewSkeleton.tsx";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
@@ -60,6 +61,9 @@ export function SpaceHomeView() {
       {(home) => (
         <div class="relative flex h-dvh flex-col overflow-x-hidden max-md:h-(--app-height)">
           <inset-view class="content-pane relative block h-full flex-1 overflow-hidden">
+            <Show when={homeAvailable() === undefined}>
+              <ViewSkeleton />
+            </Show>
             <Show when={homeAvailable() === false}>
               <div class="flex min-h-[60vh] flex-col items-center justify-center gap-3 p-6 text-center text-ink-muted text-ui">
                 <p class="font-semibold text-ink text-title-sm">

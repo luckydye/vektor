@@ -29,16 +29,17 @@ const SPACING_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16];
 /** The page around the UI kit, whose elements bring their own styles. */
 const PAGE_STYLES = `
   :root {
+    ${SPACING_STEPS.map((step) => `--spacing-${step}: ${step / 4}rem;`).join(" ")}
+  }
+  :root.fill { --page-padding: 1rem; --page-height: 100dvh; }
+  /* Not on the root, where the size would scale every rem of the kit. */
+  body {
+    margin: 0;
     font: 400 0.8125rem / 1.1875rem "Inter Variable", system-ui, sans-serif;
     color: var(--color-ink);
     accent-color: var(--color-accent);
     -webkit-font-smoothing: antialiased;
   }
-  :root {
-    ${SPACING_STEPS.map((step) => `--spacing-${step}: ${step / 4}rem;`).join(" ")}
-  }
-  :root.fill { --page-padding: 1rem; --page-height: 100dvh; }
-  body { margin: 0; }
   body > #app-error { margin: var(--page-padding, 0); }
   form > #app-error { margin-top: var(--spacing-4); }
   a { color: var(--color-accent-text); text-underline-offset: 0.2em; }
@@ -132,8 +133,24 @@ addEventListener("message", (event) => {
 parent.postMessage("vektor:app-ready", "*");
 `;
 
+/** What the frame shows before the app does: the bars that stood in its place until then. */
+function loadingStyles(): string {
+  const { colorScheme } = getComputedStyle(document.documentElement);
+  const color = getComputedStyle(document.body).getPropertyValue("--color-skeleton");
+  if (!color) throw new Error("Design token --color-skeleton is missing");
+  return `
+    :root { color-scheme: ${colorScheme}; }
+    body { margin: 0; }
+    #app-loading { display: flex; flex-direction: column; gap: 0.75rem; padding: 1.5rem; }
+    #app-loading i { width: 80%; height: 0.75rem; border-radius: 0.25rem; background: ${color}; animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    #app-loading i:first-child { width: 33.3%; height: 1rem; }
+    #app-loading i:last-child { width: 66.6%; }
+    @keyframes pulse { 50% { opacity: 0.5; } }
+  `;
+}
+
 function frameDocument(): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"></head><body><main id="app"></main><script>${BOOT_SCRIPT}</script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"><style>${loadingStyles()}</style></head><body><div id="app-loading" role="status" aria-label="Loading"><i></i><i></i><i></i></div><main id="app"></main><script>${BOOT_SCRIPT}</script></body></html>`;
 }
 
 function readTheme(): Record<string, string> {
