@@ -37,7 +37,7 @@ document-mention {
   background: var(--color-surface-sunken);
   border: 1px solid var(--color-line);
   color: var(--color-accent-text);
-  cursor: default;
+  cursor: pointer;
 }
 
 document-mention:hover {

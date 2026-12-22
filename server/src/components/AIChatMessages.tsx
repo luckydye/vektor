@@ -1698,6 +1698,12 @@ export function AIChatMessages(props: Props) {
     const noteUserScroll = () => {
       lastUserScrollAt = Date.now();
     };
+    const openMention = (event: Event) => {
+      if (!props.onOpenDocument) return;
+      event.preventDefault();
+      props.onOpenDocument((event as CustomEvent<ChatDocumentRef>).detail);
+    };
+    messagesContainer?.addEventListener("document-mention-open", openMention);
     messagesContainer?.addEventListener("load", follow, true);
     messagesContainer?.addEventListener("loadedmetadata", follow, true);
     messagesContainer?.addEventListener("wheel", noteUserScroll, { passive: true });
@@ -1708,6 +1714,7 @@ export function AIChatMessages(props: Props) {
     lastScrollTop = messagesContainer?.scrollTop ?? 0;
     onCleanup(() => {
       resize.disconnect();
+      messagesContainer?.removeEventListener("document-mention-open", openMention);
       messagesContainer?.removeEventListener("load", follow, true);
       messagesContainer?.removeEventListener("loadedmetadata", follow, true);
       messagesContainer?.removeEventListener("wheel", noteUserScroll);

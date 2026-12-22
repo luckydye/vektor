@@ -37,9 +37,28 @@ if (
         this.openDocument(event);
       };
 
-      private openDocument(event: Event) {
-        const href = this.getAttribute("data-href");
-        if (!href || href.startsWith("doc:")) return;
+      private openDocument(event: MouseEvent | KeyboardEvent) {
+        let href = this.getAttribute("data-href");
+        if (href?.startsWith("doc:")) {
+          if (this.isContentEditable) return;
+          const id = href.slice("doc:".length);
+          const open = new CustomEvent("document-mention-open", {
+            detail: { id, title: this.textContent },
+            bubbles: true,
+            composed: true,
+            cancelable: true,
+          });
+          const newTab =
+            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+          if (!newTab && !this.dispatchEvent(open)) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          const spaceSlug = window.location.pathname.split("/").filter(Boolean)[0];
+          href = `/${spaceSlug}/doc/${encodeURIComponent(id)}`;
+        }
+        if (!href) return;
 
         if (!isSafeUrlValue(href)) return;
         let target: URL;
