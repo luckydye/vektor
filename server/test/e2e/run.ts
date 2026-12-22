@@ -23,13 +23,13 @@ const server = startTestServer(PORT, {
   VEKTOR_IN_MEMORY_DB: "1",
   VEKTOR_SITE_URL: baseUrl,
   VEKTOR_API_URL: baseUrl,
+  AUTH_SECRET: "e2e-test-secret",
 });
 
 const stop = () => {
   try {
     server.kill();
-  } catch {
-  }
+  } catch {}
 };
 process.on("exit", stop);
 process.on("SIGINT", () => {
@@ -55,9 +55,9 @@ const playwright = Bun.spawn(
       VEKTOR_E2E_BASE_URL: baseUrl,
       VEKTOR_E2E_SPACE: seeded.slug,
       VEKTOR_E2E_DOCUMENT: seeded.documentSlugs[0] ?? "untitled",
-      VEKTOR_E2E_CANVAS: seeded.canvasSlug,
+      VEKTOR_E2E_CANVAS: seeded.canvasId,
       VEKTOR_E2E_CANVAS_SECOND: seeded.secondCanvasSlug,
-      VEKTOR_E2E_CANVAS_PLATFORM: seeded.platformCanvasSlug,
+      VEKTOR_E2E_CANVAS_PLATFORM: seeded.platformCanvasId,
     },
     stdout: "inherit",
     stderr: "inherit",

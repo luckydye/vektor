@@ -108,9 +108,9 @@ export interface SeededSpace {
   spaceId: string;
   slug: string;
   documentSlugs: string[];
-  canvasSlug: string;
+  canvasId: string;
   secondCanvasSlug: string;
-  platformCanvasSlug: string;
+  platformCanvasId: string;
 }
 
 export async function seed(baseUrl: string): Promise<SeededSpace> {
@@ -126,8 +126,7 @@ export async function seed(baseUrl: string): Promise<SeededSpace> {
   };
 
   const { space } = await post("/spaces", SEED.space);
-  await post(`/spaces/${space.id}/categories`, SEED.category).catch(() => {
-  });
+  await post(`/spaces/${space.id}/categories`, SEED.category).catch(() => {});
 
   const documentSlugs: string[] = [];
   for (const doc of SEED.documents) {
@@ -208,8 +207,8 @@ export async function seed(baseUrl: string): Promise<SeededSpace> {
     spaceId: space.id,
     slug: space.slug,
     documentSlugs,
-    canvasSlug: canvas.slug,
+    canvasId: canvas.id,
     secondCanvasSlug: secondCanvas.slug,
-    platformCanvasSlug: platformCanvas.slug,
+    platformCanvasId: platformCanvas.id,
   };
 }

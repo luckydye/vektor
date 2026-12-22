@@ -1,18 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { openCanvasCopy } from "./canvasCopy.ts";
 
-
-const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
-const CANVAS = process.env.VEKTOR_E2E_CANVAS_PLATFORM ?? "platform-canvas-fixture";
+const CANVAS = process.env.VEKTOR_E2E_CANVAS_PLATFORM;
 const IMAGE = '[data-shape-id="shape-fixture-image"]';
 const SECTION = '[data-shape-id="shape-fixture-clip-section"]';
 
 async function openCanvas(page: Page) {
-  await page.addInitScript(() =>
-    localStorage.setItem("onboarding-document-organization", "true"),
-  );
-  await page.goto(`/${SPACE}/doc/${CANVAS}`);
-  await page.waitForSelector("vektor-canvas .canvas-viewport", { timeout: 30_000 });
+  await openCanvasCopy(page, CANVAS);
   await page.waitForSelector(IMAGE, { state: "attached", timeout: 30_000 });
 }
 
@@ -52,8 +47,9 @@ test("an extension inspector edits the image through its processor", async ({ pa
   const centre = await imageCentre(page);
   await expect.poll(async () => isRed(await scenePixel(page, centre))).toBe(true);
 
-  await page.mouse.click(centre.x, centre.y);
+  await page.mouse.dblclick(centre.x, centre.y);
   const invert = page.getByLabel("Invert colours");
+  await page.getByRole("button", { name: "Invert", exact: true }).click();
   await expect(invert).toBeVisible();
   await invert.check();
   await expect
@@ -86,14 +82,21 @@ test("a clipping section cuts its contents and their hit area", async ({ page })
     false,
   );
 
-  await page.mouse.click(overhang.x, overhang.y);
-  await expect(page.getByLabel("Invert colours")).toHaveCount(0);
-  await page.mouse.click(inside.x, inside.y);
-  await expect(page.getByLabel("Invert colours")).toBeVisible();
+  const inspector = page.getByRole("button", { name: "Invert", exact: true });
+  await page.mouse.dblclick(overhang.x, overhang.y);
+  await expect(inspector).toHaveCount(0);
+  await page.mouse.dblclick(inside.x, inside.y);
+  await expect(inspector).toBeVisible();
 });
 
 test("a section exports its contents at the chosen scale", async ({ page }) => {
   await openCanvas(page);
+  // A section only shows its export controls when it is wide enough on screen for them.
+  const before = await box(page, SECTION);
+  await page.keyboard.press("f");
+  await expect
+    .poll(async () => (await box(page, SECTION)).width)
+    .toBeGreaterThan(before.width);
   const section = await box(page, SECTION);
   const row = section.y - 26 + 11;
   const right = section.x + section.width;
@@ -110,8 +113,8 @@ test("a section exports its contents at the chosen scale", async ({ page }) => {
   expect(png.readUInt32BE(20), "height").toBe(600);
 
   const pixel = await page.evaluate(async (base64) => {
-    const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
-    const bitmap = await createImageBitmap(blob);
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext("2d")!;
     context.drawImage(bitmap, 0, 0);
@@ -125,7 +128,7 @@ test("the section tool sizes a new frame by dragging", async ({ page }) => {
   const mirrors = page.locator("vektor-canvas .canvas-text-mirror > li");
   const before = await mirrors.count();
   const viewport = await box(page, "vektor-canvas .canvas-viewport");
-  const start = { x: viewport.x + 60, y: viewport.y + viewport.height - 260 };
+  const start = { x: viewport.x + 320, y: viewport.y + viewport.height - 260 };
 
   await page.keyboard.press("t");
   await page.mouse.move(start.x, start.y);

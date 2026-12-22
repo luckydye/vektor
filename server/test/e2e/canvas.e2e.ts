@@ -1,8 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
-
+import { openCanvasCopy } from "./canvasCopy.ts";
 
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
-const CANVAS = process.env.VEKTOR_E2E_CANVAS ?? "untitled-2";
+const CANVAS = process.env.VEKTOR_E2E_CANVAS;
 
 const SECOND_CANVAS = process.env.VEKTOR_E2E_CANVAS_SECOND ?? "other-canvas-fixture";
 const CATEGORY = "Guidelines";
@@ -18,11 +18,7 @@ async function openCanvas(page: Page) {
     if (message.type() === "error") errors.push(message.text());
   });
 
-  await page.addInitScript(() =>
-    localStorage.setItem("onboarding-document-organization", "true"),
-  );
-  await page.goto(`/${SPACE}/doc/${CANVAS}`);
-  await page.waitForSelector("vektor-canvas .canvas-viewport", { timeout: 30_000 });
+  await openCanvasCopy(page, CANVAS);
   await page.waitForSelector(SHAPES, { state: "attached", timeout: 30_000 });
   return errors;
 }
@@ -103,7 +99,7 @@ test("walks the elements with the keyboard, selection following focus", async ({
   await openCanvas(page);
   const hidden = { includeHidden: true };
   const tree = page.getByRole("tree", { name: "Canvas", ...hidden });
-  const note = tree.getByRole("treeitem", { name: "Note: A seeded note.", ...hidden });
+  const note = tree.getByRole("treeitem", { name: "Geo: A seeded note.", ...hidden });
   const text = tree.getByRole("treeitem", { name: "Text: Seeded text", ...hidden });
 
   await note.focus();
@@ -121,9 +117,7 @@ test("walks the elements with the keyboard, selection following focus", async ({
   await expect(tree.getByRole("treeitem", { selected: true, ...hidden })).toHaveCount(2);
 
   await page.keyboard.press("ArrowDown");
-  await expect(
-    tree.getByRole("treeitem", { name: /^Section/, ...hidden }),
-  ).toBeFocused();
+  await expect(tree.getByRole("treeitem", { name: /^Section/, ...hidden })).toBeFocused();
 
   await page.keyboard.press("End");
   await expect(tree.getByRole("treeitem", { name: "Drawing", ...hidden })).toBeFocused();
@@ -200,10 +194,10 @@ test("reflects the active tool in the toolbar, by key and by click", async ({ pa
   await openCanvas(page);
   expect(await activeToolLabel(page)).toBe("Select");
 
-  await page.keyboard.press("e");
+  await page.keyboard.press("s");
   await expect
     .poll(() => activeToolLabel(page), { message: "a shortcut must update the toolbar" })
-    .toBe("Note");
+    .toBe("Shape");
 
   await page.locator('.canvas-toolbar button[aria-label="Select"]').first().click();
   await expect
@@ -300,15 +294,13 @@ test("edits an element in place without a properties panel", async ({ page }) =>
   await expect(editor).toHaveCount(0);
 
   const viewportBox = await viewport(page);
-  await page.mouse.click(viewportBox.x + 40, viewportBox.y + 40);
+  await page.mouse.click(viewportBox.x + 320, viewportBox.y + 80);
   await expect(editor).toHaveCount(0);
 });
 
 test("edits a text element in place", async ({ page }) => {
   await openCanvas(page);
-  const text = page.locator(
-    '.canvas-text-mirror [data-shape-id="shape-fixture-text"]',
-  );
+  const text = page.locator('.canvas-text-mirror [data-shape-id="shape-fixture-text"]');
   const box = await text.boundingBox();
   if (!box) throw new Error("text fixture has no box");
 
@@ -325,7 +317,7 @@ test("edits a drawing on the canvas", async ({ page }) => {
   if (!note) throw new Error("note fixture has no box");
   const scale = note.width / 220;
   const x = note.x + 620 * scale;
-  const y = note.y + 300 * scale;
+  const y = note.y + 285 * scale;
 
   await page.mouse.dblclick(x, y);
   await expect(page.locator(".canvas-edit-layer")).toBeVisible();
@@ -358,7 +350,7 @@ test("inserts a shape by dragging with a tool, and undoes it", async ({ page }) 
   const before = await shapes.count();
   const box = await viewport(page);
 
-  await page.keyboard.press("e");
+  await page.keyboard.press("s");
   const startX = box.x + 300;
   const startY = box.y + box.height - 150;
   await page.mouse.move(startX, startY);
@@ -372,7 +364,7 @@ test("inserts a shape by dragging with a tool, and undoes it", async ({ page }) 
     .poll(() => shapes.count(), { message: "the new shape must appear" })
     .toBe(before + 1);
 
-  await page.mouse.click(box.x + 40, box.y + 40);
+  await page.mouse.click(box.x + 320, box.y + 80);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => shapes.count()).toBe(before);
 });

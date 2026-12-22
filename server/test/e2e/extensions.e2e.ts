@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
-
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
-const BUNDLES = ["kanban", "tasmota-switches"] as const;
+const BUNDLES = ["s3-browser", "series-browser"] as const;
 
 test.beforeAll(async ({ request }) => {
   const spaces = (await (await request.get("/api/v1/spaces")).json()) as Array<{
@@ -36,7 +35,7 @@ test("renders each extension view when switching between them", async ({ page })
   });
 
   await page.goto(`/${SPACE}`);
-  await page.waitForSelector(`a[href="/${SPACE}/x/kanban"]`, { timeout: 30_000 });
+  await page.waitForSelector(`a[href="/${SPACE}/x/s3-browser"]`, { timeout: 30_000 });
 
   for (const name of BUNDLES) {
     await page.click(`a[href="/${SPACE}/x/${name}"]`);
@@ -59,13 +58,13 @@ test("goes back to the first extension without breaking it", async ({ page }) =>
   });
 
   await page.goto(`/${SPACE}`);
-  await page.waitForSelector(`a[href="/${SPACE}/x/kanban"]`, { timeout: 30_000 });
+  await page.waitForSelector(`a[href="/${SPACE}/x/s3-browser"]`, { timeout: 30_000 });
 
-  await page.click(`a[href="/${SPACE}/x/kanban"]`);
+  await page.click(`a[href="/${SPACE}/x/s3-browser"]`);
   await expect(page.locator("extension-view")).toBeVisible();
-  await page.click(`a[href="/${SPACE}/x/tasmota-switches"]`);
+  await page.click(`a[href="/${SPACE}/x/series-browser"]`);
   await expect(page.locator("extension-view")).toBeVisible();
-  await page.click(`a[href="/${SPACE}/x/kanban"]`);
+  await page.click(`a[href="/${SPACE}/x/s3-browser"]`);
   await expect(page.locator("extension-view")).toBeVisible();
 
   expect(mismatches).toEqual([]);
