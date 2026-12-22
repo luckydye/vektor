@@ -5,7 +5,11 @@ const JOB_SCOPE = String.raw`
   // ── logging ────────────────────────────────────────────────────────────────
   const format = (value) => {
     if (typeof value === "string") return value;
-    if (value instanceof Error) return value.stack || (value.name + ": " + value.message);
+    if (value instanceof Error) {
+      // Boa's stack lists only the frames; other engines may start it with the message.
+      const stack = value.stack || "";
+      return stack.startsWith(String(value)) ? stack : (value + "\n" + stack).trimEnd();
+    }
     if (value === undefined) return "undefined";
     if (value === null) return "null";
     if (typeof value === "object") {

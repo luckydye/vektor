@@ -10,8 +10,8 @@ import type { SafeFetch } from "#utils/ssrf.ts";
 import {
   callTool as callVektorTool,
   isToolImage,
-  toolWorkspace,
   type ToolWorkspace,
+  toolWorkspace,
   type VektorMcpConfig,
 } from "./tools.ts";
 
@@ -24,7 +24,7 @@ const CODE_PRELUDE = `${RUNTIME_PRELUDE}
 
   const format = (value) => {
     if (typeof value === "string") return value;
-    if (value instanceof Error) return value.stack || value.name + ": " + value.message;
+    if (value instanceof Error) return (value + "\\n" + (value.stack || "")).trimEnd();
     if (value === undefined) return "undefined";
     if (value === null) return "null";
     if (typeof value === "object") {
@@ -125,7 +125,7 @@ while (true) {
     const fn = new Function("input", '"use strict"; return (async () => {\n' + task.code + '\n})()');
     outcome = { ok: true, value: await fn(task.input) };
   } catch (error) {
-    outcome = { ok: false, error: error && error.stack ? error.stack : String(error) };
+    outcome = { ok: false, error: (error + "\n" + ((error && error.stack) || "")).trimEnd() };
   }
   await __hostCall("__codeResult", outcome);
 }

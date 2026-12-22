@@ -587,20 +587,22 @@ fn apply(vm: &mut Vm, command: VmCommand) -> CommandEffect {
     }
 }
 
+/// Boa's `stack` lists only the frames, so the message goes in front of it.
 fn describe_rejection(reason: &JsValue, context: &mut Context) -> String {
-    if let Some(object) = reason.as_object() {
-        if let Ok(stack) = object.get(js_string!("stack"), context) {
-            if !stack.is_undefined() {
-                if let Ok(text) = stack.to_string(context) {
-                    return text.to_std_string_escaped();
-                }
-            }
-        }
-    }
-    reason
+    let message = reason
         .to_string(context)
         .map(|s| s.to_std_string_escaped())
-        .unwrap_or_else(|_| "script rejected".to_string())
+        .unwrap_or_else(|_| "script rejected".to_string());
+    let stack = reason
+        .as_object()
+        .and_then(|object| object.get(js_string!("stack"), context).ok())
+        .filter(|stack| !stack.is_undefined())
+        .and_then(|stack| stack.to_string(context).ok())
+        .map(|stack| stack.to_std_string_escaped());
+    match stack {
+        Some(stack) => format!("{message}\n{stack}").trim_end().to_string(),
+        None => message,
+    }
 }
 
 #[cfg(test)]

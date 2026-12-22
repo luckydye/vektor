@@ -173,7 +173,7 @@ export function setRunAbort(runId: string, abort: () => void): void {
 
 export function setRunError(platform: Platform, runId: string, error: string): void {
   const run = activeRuns.get(runId);
-  if (!run) return;
+  if (!run || run.status === "cancelled") return;
   run.error = summarizeString(error);
   track(
     invoke(resolveStore(platform, run.spaceId), "runs.error", {
@@ -245,14 +245,16 @@ export async function cancelRun(platform: Platform, runId: string): Promise<void
   run.status = "cancelled";
   run.completedAt = new Date();
   const store = resolveStore(platform, run.spaceId);
-  await invoke(store, "runs.cancel", { runId });
-  emitRunChanged(runId, run);
-
   if (run.abort) {
+    // The core drops a cancelled run at once; the script still has to unwind and log.
+    await invoke(store, "runs.status", { runId, status: run.status });
+    emitRunChanged(runId, run);
     run.abort();
     return;
   }
 
+  await invoke(store, "runs.cancel", { runId });
+  emitRunChanged(runId, run);
   activeRuns.delete(runId);
   settledRuns.dispatchEvent(new Event(runId));
 }
