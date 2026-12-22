@@ -410,10 +410,12 @@ function InspectorPanel(props: {
 }) {
   const t = useTranslation();
   const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
-  const inspector = () =>
-    view()
-      ?.selectedInspectors()
-      .find((entry) => entry.id === props.inspectorId) ?? null;
+  const inspector = frame(
+    () =>
+      view()
+        ?.selectedInspectors()
+        .find((entry) => entry.id === props.inspectorId) ?? null,
+  );
   const updatedAt = frame(() => view()?.shapeById(props.shapeId)?.updatedAt);
   const disabled = frame(() => {
     const shape = view()?.shapeById(props.shapeId);
@@ -424,38 +426,34 @@ function InspectorPanel(props: {
   let editMode: CanvasEditMode | null = null;
 
   createEffect(
-    on(
-      () => inspector(),
-      (current) => {
-        if (!current || !host) return;
-        const container = document.createElement("div");
-        const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-        shadow.replaceChildren(container);
-        handle = createInspectorHandle({
-          owner: current.owner,
-          shape: () => {
-            const shape = view()?.shapeById(props.shapeId);
-            if (!shape) throw new Error(`Inspected shape ${props.shapeId} is gone`);
-            return shape;
-          },
-          write: (patch) => run((canvas) => canvas.updateShapeData(props.shapeId, patch)),
-          beginEdit: (mode) => {
-            editMode = mode;
-            return run((canvas) => canvas.beginEditMode(props.shapeId, mode)) ?? null;
-          },
-          setSize: (size) => run((canvas) => canvas.resizeShape(props.shapeId, size)),
-        });
-        const mounted = handle;
-        const cleanup = current.render(container, mounted);
-        onCleanup(() => {
-          cleanup();
-          const mode = editMode;
-          editMode = null;
-          if (mode) run((canvas) => canvas.endEditMode(mode));
-        });
-      },
-      { defer: true },
-    ),
+    on(inspector, (current) => {
+      if (!current) return;
+      const container = document.createElement("div");
+      const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+      shadow.replaceChildren(container);
+      handle = createInspectorHandle({
+        owner: current.owner,
+        shape: () => {
+          const shape = view()?.shapeById(props.shapeId);
+          if (!shape) throw new Error(`Inspected shape ${props.shapeId} is gone`);
+          return shape;
+        },
+        write: (patch) => run((canvas) => canvas.updateShapeData(props.shapeId, patch)),
+        beginEdit: (mode) => {
+          editMode = mode;
+          return run((canvas) => canvas.beginEditMode(props.shapeId, mode)) ?? null;
+        },
+        setSize: (size) => run((canvas) => canvas.resizeShape(props.shapeId, size)),
+      });
+      const mounted = handle;
+      const cleanup = current.render(container, mounted);
+      onCleanup(() => {
+        cleanup();
+        const mode = editMode;
+        editMode = null;
+        if (mode) run((canvas) => canvas.endEditMode(mode));
+      });
+    }),
   );
 
   createEffect(on(updatedAt, () => handle?.notify(), { defer: true }));

@@ -235,6 +235,9 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     if (undo.size > 0) {
       if (origin === "local" && gestureUndo) {
         mergeUndo(gestureUndo, undo);
+        // On the stack before listeners run, so they read the right canUndo.
+        if (!undoStack.includes(gestureUndo)) undoStack.push(gestureUndo);
+        redoStack.length = 0;
       } else if (origin === "local") {
         undoStack.push(undo);
         redoStack.length = 0;
@@ -409,12 +412,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
         for (const [id, entries] of shown) write(id, entries);
       });
     } finally {
-      const committed = gestureUndo;
       gestureUndo = null;
-      if (committed && committed.size > 0) {
-        undoStack.push(committed);
-        redoStack.length = 0;
-      }
     }
   }
 
