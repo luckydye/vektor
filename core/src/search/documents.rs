@@ -72,7 +72,7 @@ use crate::documents::filters::{
     document_filter_conditions, document_from_sql, DocumentFilters, PropertyRange, PropertyValueFilter,
     PROPERTY_KEY_SQL,
 };
-use crate::documents::properties::to_document_properties_by_document;
+use crate::documents::properties::to_document_properties;
 use crate::db::IntoValue;
 
 pub use crate::files::store::FileRow;
@@ -295,6 +295,11 @@ struct FilterRule {
 }
 
 impl FilterRule {
+    fn property_keys(&self) -> Vec<String> {
+        let values = self.property_filters.iter().map(|f| &f.key);
+        values.chain(self.range_filters.iter().map(|f| &f.key)).map(|key| canonical_property_key(key)).collect()
+    }
+
     fn matches(&self, properties: &DocumentProperties, doc_type: Option<&str>) -> bool {
         for filter in &self.type_filters {
             let normalized = match doc_type {
@@ -475,38 +480,28 @@ async fn search_by_filters(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<
             .db
             .query_all(
                 &format!(
-                    "SELECT {FILTER_DOCUMENT_COLUMNS}, p.key, p.value FROM {from} \
+                    "SELECT d.id, p.key, p.value FROM {from} \
                      LEFT JOIN property p INDEXED BY property_document_id_key_unique \
                        ON p.document_id = d.id AND {key_filter} \
                      WHERE {where_sql} ORDER BY d.updated_at DESC, d.id"
                 ),
                 candidate_params,
-                |r| Ok((filter_raw_row(r)?, r.opt_string(7)?, r.opt_string(8)?)),
+                |r| Ok((r.string(0)?, r.opt_string(1)?, r.opt_string(2)?)),
             )
             .await?;
 
-        let mut ordered: Vec<RawResult> = Vec::new();
-        let mut property_rows: Vec<(String, String, String)> = Vec::new();
-        for (row, key, value) in candidates {
-            if let Some(key) = key {
-                property_rows.push((row.id.clone(), key, value.unwrap_or_default()));
-            }
-            if ordered.last().map(|last| last.id != row.id).unwrap_or(true) {
-                ordered.push(row);
+        let mut settled: Vec<String> = Vec::new();
+        for rows in candidates.chunk_by(|a, b| a.0 == b.0) {
+            let properties = to_document_properties(
+                rows.iter().filter_map(|(_, key, value)| Some((key.as_deref()?, value.as_deref().unwrap_or_default()))),
+            );
+            if search.rule.matches_residual(&properties) {
+                settled.push(rows[0].0.clone());
             }
         }
-        let candidate_properties = to_document_properties_by_document(
-            property_rows.iter().map(|(id, key, value)| (id.as_str(), key.as_str(), value.as_str())),
-        );
-        let empty = DocumentProperties::new();
-        let settled: Vec<RawResult> = ordered
-            .into_iter()
-            .filter(|row| {
-                search.rule.matches_residual(candidate_properties.get(&row.id).unwrap_or(&empty))
-            })
-            .collect();
         document_total = settled.len();
-        documents = settled.into_iter().skip(search.start_index).take(search.limit).collect();
+        let ids: Vec<String> = settled.into_iter().skip(search.start_index).take(search.limit).collect();
+        documents = filter_rows_in_order(s, &ids).await?;
         let page_ids: Vec<String> = documents.iter().map(|row| row.id.clone()).collect();
         page = read_page_data(s, &page_ids).await?;
     } else {
@@ -859,7 +854,7 @@ pub(crate) async fn search_documents(
         let by_document = if needs_properties {
             let ids: Vec<String> =
                 accessible.iter().filter(|r| r.file.is_none()).map(|r| r.id.clone()).collect();
-            read_properties(s, &ids).await?
+            read_properties(s, &ids, &rule.property_keys()).await?
         } else {
             HashMap::new()
         };

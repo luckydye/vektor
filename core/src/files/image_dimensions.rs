@@ -1,6 +1,6 @@
 use futures::StreamExt;
 
-use crate::blob::{BlobStore, ByteRange};
+use crate::blob::BlobStore;
 use crate::Result;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -8,8 +8,6 @@ pub struct ImageDimensions {
     pub width: u32,
     pub height: u32,
 }
-
-pub const DIMENSION_READABLE_EXTENSIONS: &[&str] = &["png", "gif", "jpg", "jpeg", "webp"];
 
 const PNG_SIGNATURE: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -102,27 +100,31 @@ pub fn read_image_dimensions(buffer: &[u8]) -> Option<ImageDimensions> {
     None
 }
 
-const IMAGE_HEADER_BYTES: u64 = 64 * 1024;
+const IMAGE_HEADER_BYTES: usize = 64 * 1024;
+/// Metadata can push a JPEG's size this far back.
+const MAX_IMAGE_HEADER_BYTES: usize = 25 * 1024 * 1024;
 
 pub async fn read_stored_image_dimensions(
     storage: &dyn BlobStore,
     space_id: &str,
     key: &str,
 ) -> Result<Option<ImageDimensions>> {
-    let extension = key.rsplit('.').next().unwrap_or("").to_lowercase();
-    if !DIMENSION_READABLE_EXTENSIONS.contains(&extension.as_str()) {
+    let Some(mut stream) = storage.read_stream(space_id, key, None).await? else {
         return Ok(None);
-    }
-
-    let range = ByteRange { start: 0, end: IMAGE_HEADER_BYTES - 1 };
-    let mut stream = match storage.read_stream(space_id, key, Some(range)).await? {
-        Some(stream) => stream,
-        None => return Ok(None),
     };
-
     let mut bytes: Vec<u8> = Vec::new();
+    let mut enough = IMAGE_HEADER_BYTES;
     while let Some(chunk) = stream.next().await {
         bytes.extend_from_slice(&chunk?);
+        if bytes.len() < enough {
+            continue;
+        }
+        let dimensions = read_image_dimensions(&bytes);
+        let may_follow = bytes.starts_with(&[0xff, 0xd8]) && bytes.len() < MAX_IMAGE_HEADER_BYTES;
+        if dimensions.is_some() || !may_follow {
+            return Ok(dimensions);
+        }
+        enough = bytes.len() * 2;
     }
     Ok(read_image_dimensions(&bytes))
 }

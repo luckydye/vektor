@@ -1,11 +1,11 @@
 use bytes::Bytes;
 
-use super::extract_text::extract_file_text_from_buffer;
+use super::extract_text::{extract_file_text_from_buffer, text_source, TextSource};
 use super::file_types::extension_of;
-use super::image_dimensions::{read_image_dimensions, read_stored_image_dimensions};
+use super::image_dimensions::{read_stored_image_dimensions, ImageDimensions};
 use super::store::{delete_file_index_entry, upsert_file_index_entry, FileIndexWrite};
 use super::uploads::is_safe_upload_id_part;
-use crate::blob::ByteStream;
+use crate::blob::{collect_stream, ByteRange, ByteStream};
 use crate::db::{SpaceChange, SpaceStore};
 use crate::{Error, Result};
 
@@ -32,16 +32,36 @@ fn safe_extension(original_name: &str) -> String {
     if safe { extension } else { "bin".to_owned() }
 }
 
-async fn extract_text(data: Bytes, upload: &NewUpload) -> Result<Option<String>> {
-    let (name, mime_type) = (upload.original_name.clone(), upload.mime_type.clone());
+/// What the core can tell about a stored file. Text is `None` when it cannot read the file.
+pub(crate) async fn inspect_stored_file(
+    s: &SpaceStore,
+    key: &str,
+    size: u64,
+    original_name: &str,
+    mime_type: Option<&str>,
+) -> Result<(Option<ImageDimensions>, Option<String>)> {
+    let dimensions = read_stored_image_dimensions(s.blobs.as_ref(), &s.space_id, key).await?;
+    let source = text_source(original_name, mime_type);
+    let missing = || Error::NotFound(format!("stored upload {key}"));
+    let data = match source {
+        _ if size > MAX_TEXT_EXTRACTION_SIZE => return Ok((dimensions, None)),
+        TextSource::Nothing => return Ok((dimensions, None)),
+        TextSource::Head(bytes) if bytes < size => {
+            let range = Some(ByteRange { start: 0, end: bytes - 1 });
+            let head = s.blobs.read_stream(&s.space_id, key, range).await?.ok_or_else(missing)?;
+            Bytes::from(collect_stream(head).await?)
+        }
+        _ => s.blobs.read(&s.space_id, key).await?.ok_or_else(missing)?,
+    };
+    let (name, mime_type) = (original_name.to_owned(), mime_type.map(str::to_owned));
+    let extract = move || extract_file_text_from_buffer(&data, &name, mime_type.as_deref());
     #[cfg(target_arch = "wasm32")]
-    return Ok(extract_file_text_from_buffer(&data, &name, mime_type.as_deref()));
+    return Ok((dimensions, extract()));
     #[cfg(not(target_arch = "wasm32"))]
-    tokio::task::spawn_blocking(move || {
-        extract_file_text_from_buffer(&data, &name, mime_type.as_deref())
-    })
-    .await
-    .map_err(|error| Error::other(format!("text extraction task failed: {error}")))
+    tokio::task::spawn_blocking(extract)
+        .await
+        .map(|text| (dimensions, text))
+        .map_err(|error| Error::other(format!("text extraction task failed: {error}")))
 }
 
 /// Stores a file under its content hash and indexes it; text the core cannot read is left to the consumer.
@@ -57,16 +77,14 @@ pub(crate) async fn store_upload(
     let stored =
         s.blobs.put_hashed(&s.space_id, &safe_extension(&upload.original_name), body).await?;
 
-    let (dimensions, extracted_text) = if stored.size > MAX_TEXT_EXTRACTION_SIZE {
-        (read_stored_image_dimensions(s.blobs.as_ref(), &s.space_id, &stored.key).await?, None)
-    } else {
-        let data = s
-            .blobs
-            .read(&s.space_id, &stored.key)
-            .await?
-            .ok_or_else(|| Error::NotFound(format!("stored upload {}", stored.key)))?;
-        (read_image_dimensions(&data), extract_text(data, &upload).await?)
-    };
+    let (dimensions, extracted_text) = inspect_stored_file(
+        s,
+        &stored.key,
+        stored.size,
+        &upload.original_name,
+        upload.mime_type.as_deref(),
+    )
+    .await?;
 
     let url = s.deps().upload_urls.url(&s.space_id, &stored.key);
     let document_id = upload.document_id.clone();

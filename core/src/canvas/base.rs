@@ -1870,7 +1870,7 @@ pub(crate) async fn write_canvas_base(
     .await
 }
 
-fn object_from_item(flat: &FlattenedItem) -> Result<CanvasObject> {
+fn object_from_item(flat: FlattenedItem) -> Result<CanvasObject> {
     let mut object = create_object(&flat.id);
     let body = match &flat.text {
         Some(text) => body_from_markdown(text, Some(SNAPSHOT_BODY_CLIENT))?,
@@ -1879,16 +1879,16 @@ fn object_from_item(flat: &FlattenedItem) -> Result<CanvasObject> {
     let groups = vec![PropertyGroup {
         counter: 1,
         writer: MIGRATION_WRITER.to_owned(),
-        entries: flat.entries.clone(),
+        entries: flat.entries,
     }];
     apply_record(&mut object, &groups, &body)?;
     Ok(object)
 }
 
-fn snapshot_items(value: Option<&Value>) -> Vec<&Map<String, Value>> {
+fn snapshot_items(value: Option<Value>) -> Vec<Map<String, Value>> {
     match value {
         Some(Value::Array(items)) => items
-            .iter()
+            .into_iter()
             .filter_map(|item| match item {
                 Value::Object(map) if matches!(map.get("id"), Some(Value::String(_))) => Some(map),
                 _ => None,
@@ -1901,20 +1901,19 @@ fn snapshot_items(value: Option<&Value>) -> Vec<&Map<String, Value>> {
 pub(crate) async fn write_base_from_snapshot(
     s: &SpaceStore,
     document_id: &str,
-    snapshot: &Value,
+    mut snapshot: Value,
     covered_seq: u64,
 ) -> Result<CanvasBase> {
-    let shapes = snapshot_items(snapshot.get("shapes"));
-    let strokes = snapshot_items(snapshot.get("strokes"));
+    let shapes = snapshot_items(snapshot.get_mut("shapes").map(Value::take));
+    let strokes = snapshot_items(snapshot.get_mut("strokes").map(Value::take));
     let mut objects: Vec<CanvasObject> = Vec::with_capacity(shapes.len() + strokes.len());
     let mut shape_by_id: HashMap<String, usize> = HashMap::new();
-    for (index, shape) in shapes.iter().enumerate() {
-        let object = object_from_item(&flatten_shape(shape)?)?;
+    for (index, shape) in shapes.into_iter().enumerate() {
+        let object = object_from_item(flatten_shape(&shape)?)?;
         shape_by_id.insert(object.id.clone(), index);
         objects.push(object);
     }
-    for stroke in &strokes {
-        let mut stroke = (*stroke).clone();
+    for mut stroke in strokes {
         let z = [stroke.get("z"), stroke.get("updatedAt")]
             .into_iter()
             .flatten()
@@ -1922,7 +1921,7 @@ pub(crate) async fn write_base_from_snapshot(
             .cloned()
             .unwrap_or_else(|| Value::from(0));
         stroke.insert("z".to_owned(), z);
-        objects.push(object_from_item(&flatten_stroke(&stroke)?)?);
+        objects.push(object_from_item(flatten_stroke(&stroke)?)?);
     }
 
     struct Row {
@@ -1948,6 +1947,7 @@ pub(crate) async fn write_base_from_snapshot(
             });
         }
     }
+    drop(objects);
     table.sort_by(|a, b| compare_hilbert(a.key, &a.id, b.key, &b.id));
 
     let plan = CanvasBasePlan {

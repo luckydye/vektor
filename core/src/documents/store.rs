@@ -213,8 +213,27 @@ async fn fetch_property_rows(s: &SpaceStore, document_ids: &[String]) -> Result<
 pub(crate) async fn fetch_properties_by_document(
     s: &SpaceStore,
     document_ids: &[String],
+    keys: &[String],
 ) -> Result<HashMap<String, DocumentProperties>> {
-    Ok(properties_by_document(&fetch_property_rows(s, document_ids).await?))
+    // Compared here because SQLite's lower() leaves letters like Ü alone.
+    let rows = s
+        .db
+        .query_all_in(
+            "SELECT document_id, key, value FROM property WHERE document_id IN ({ids})",
+            document_ids,
+            |r| {
+                let key = r.string(1)?;
+                Ok(if keys.contains(&canonical_property_key(&key)) {
+                    Some((r.string(0)?, key, r.string(2)?))
+                } else {
+                    None
+                })
+            },
+        )
+        .await?;
+    Ok(to_document_properties_by_document(
+        rows.iter().flatten().map(|(id, key, value)| (id.as_str(), key.as_str(), value.as_str())),
+    ))
 }
 
 fn properties_by_document(rows: &[PropertyRow]) -> HashMap<String, DocumentProperties> {
@@ -915,12 +934,9 @@ async fn sync_file_index(s: &SpaceStore) -> Result<()> {
         .collect();
     let to_index: Vec<_> = disk_files.iter().filter(|f| !indexed.contains(&f.key)).take(200).collect();
     for file in to_index {
-        let Some(buffer) = s.blobs.read(&s.space_id, &file.key).await? else {
-            continue;
-        };
         let name = file.key.rsplit('/').next().unwrap_or(&file.key).to_owned();
-        let extracted = crate::files::extract_text::extract_file_text_from_buffer(&buffer, &name, None);
-        let dimensions = crate::files::image_dimensions::read_image_dimensions(&buffer);
+        let (dimensions, extracted) =
+            crate::files::ingest::inspect_stored_file(s, &file.key, file.size, &name, None).await?;
         let url = s.deps().upload_urls.url(&s.space_id, &file.key);
         let updated_at = file
             .updated_at
@@ -1247,8 +1263,9 @@ pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions
         || (options.include_files && options.document_type.is_none());
     if wants_files {
         let _ = sync_file_index(s).await;
-        let sql = format!("SELECT {} FROM file ORDER BY updated_at DESC", FileRow::COLUMNS);
-        let files = s.db.query_all(&sql, params![], FileRow::from_row).await?;
+        let sql = "SELECT path, document_id, original_name, mime_type, size, width, height, url, updated_at, NULL \
+                   FROM file ORDER BY updated_at DESC";
+        let files = s.db.query_all(sql, params![], FileRow::from_row).await?;
         let visible = filter_accessible_files(files, options.readable.as_ref(), true);
         let file_results: Vec<DocumentMeta> = visible.iter().map(file_row_to_document).collect();
 

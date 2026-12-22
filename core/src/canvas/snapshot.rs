@@ -1,33 +1,43 @@
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::db::SpaceStore;
 use crate::canvas::base::{
-    body_markdown, object_to_item, object_type, write_base_from_snapshot, CanvasObject,
+    body_markdown, object_to_item, object_type, read_canvas_base, write_base_from_snapshot, CanvasObject,
     EXTENSION_STATE_TYPE,
 };
-use crate::canvas::store::{open_committed_canvas, read_all_canvas_objects, read_base_objects};
+use crate::canvas::store::{open_committed_canvas, visit_base_objects, visit_canvas_objects};
 use crate::documents::stored_content::StoredDocumentContent;
 use crate::{Error, Result};
 
-pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
-    let mut shapes: Vec<Value> = Vec::new();
-    let mut strokes: Vec<Value> = Vec::new();
-    for object in objects {
-        if object_type(object).as_deref() == Some(EXTENSION_STATE_TYPE) {
-            continue;
+#[derive(Default)]
+struct Snapshot {
+    shapes: Vec<Value>,
+    strokes: Vec<Value>,
+}
+
+impl Snapshot {
+    fn add(&mut self, object: CanvasObject) -> Result<()> {
+        if object_type(&object).as_deref() == Some(EXTENSION_STATE_TYPE) {
+            return Ok(());
         }
         let text = match &object.body {
             Some(body) => Some(body_markdown(Some(body))?),
             None => None,
         };
-        let (is_stroke, item) = object_to_item(object, text)?;
-        if is_stroke {
-            strokes.push(Value::Object(item));
-        } else {
-            shapes.push(Value::Object(item));
-        }
+        let (is_stroke, item) = object_to_item(&object, text)?;
+        let items = if is_stroke { &mut self.strokes } else { &mut self.shapes };
+        items.push(Value::Object(item));
+        Ok(())
     }
-    Ok(json!({ "version": 1, "shapes": shapes, "strokes": strokes }))
+
+    fn finish(self) -> Value {
+        let items = [
+            ("version".to_owned(), Value::from(1)),
+            ("shapes".to_owned(), Value::Array(self.shapes)),
+            ("strokes".to_owned(), Value::Array(self.strokes)),
+        ];
+        Value::Object(items.into_iter().collect())
+    }
 }
 
 /// Reads the canvas as committed to storage. The server process owns live
@@ -35,13 +45,16 @@ pub fn objects_to_snapshot(objects: &[CanvasObject]) -> Result<Value> {
 /// through its own working set instead of this.
 pub(crate) async fn read_canvas_snapshot(s: &SpaceStore, document_id: &str) -> Result<Value> {
     let canvas = open_committed_canvas(s, document_id).await?;
-    let objects = read_all_canvas_objects(&canvas).await?;
-    objects_to_snapshot(&objects)
+    let mut snapshot = Snapshot::default();
+    visit_canvas_objects(&canvas, |object| snapshot.add(object)).await?;
+    Ok(snapshot.finish())
 }
 
 pub(crate) async fn read_base_snapshot(s: &SpaceStore, base_key: &str) -> Result<Value> {
-    let objects = read_base_objects(s, base_key).await?;
-    objects_to_snapshot(&objects)
+    let base = read_canvas_base(s, base_key).await?;
+    let mut snapshot = Snapshot::default();
+    visit_base_objects(s, &base, |_| false, |object| snapshot.add(object)).await?;
+    Ok(snapshot.finish())
 }
 
 pub fn parse_canvas_snapshot(content: &str) -> Result<Value> {
@@ -63,7 +76,7 @@ pub(crate) async fn store_canvas_content(
     content: &str,
 ) -> Result<StoredDocumentContent> {
     let snapshot = parse_canvas_snapshot(content)?;
-    let base = write_base_from_snapshot(s, document_id, &snapshot, 0).await?;
+    let base = write_base_from_snapshot(s, document_id, snapshot, 0).await?;
     Ok(StoredDocumentContent {
         document_id: document_id.to_owned(),
         content: content.to_owned(),
@@ -74,6 +87,7 @@ pub(crate) async fn store_canvas_content(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn parses_snapshot_content() {
@@ -87,7 +101,7 @@ mod tests {
     #[test]
     fn empty_objects_make_an_empty_snapshot() {
         assert_eq!(
-            objects_to_snapshot(&[]).unwrap(),
+            Snapshot::default().finish(),
             json!({"version": 1, "shapes": [], "strokes": []})
         );
     }

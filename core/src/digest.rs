@@ -33,3 +33,8 @@ mod tests {
         );
     }
 }
+
+/// The smallest brotli window that covers `length` bytes; the encoder's buffers grow with it.
+pub(crate) fn brotli_window(length: usize) -> i32 {
+    (10..22).find(|bits| length + 16 <= 1 << bits).unwrap_or(22)
+}

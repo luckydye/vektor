@@ -342,7 +342,7 @@ fn sanitize_html_block(tag: &HtmlTag, policy: Policy, block_depth: usize, depth:
     let sanitized = if block_depth >= MAX_HTML_BLOCK_DEPTH {
         String::new()
     } else {
-        sanitize_nodes(&parse_html(&source), policy, block_depth + 1, depth)
+        sanitize_nodes(parse_html(&source), policy, block_depth + 1, depth)
     };
 
     let mut props = serde_json::Map::new();
@@ -355,60 +355,61 @@ fn sanitize_html_block(tag: &HtmlTag, policy: Policy, block_depth: usize, depth:
     )
 }
 
-fn sanitize_nodes(nodes: &[HtmlNode], policy: Policy, block_depth: usize, depth: usize) -> String {
+fn sanitize_nodes(nodes: Vec<HtmlNode>, policy: Policy, block_depth: usize, depth: usize) -> String {
     let mut out = String::new();
-    for node in nodes {
-        out.push_str(&sanitize_node(node, policy, block_depth, depth));
-    }
+    write_nodes(&mut out, nodes, policy, block_depth, depth);
     out
 }
 
-fn sanitize_node(node: &HtmlNode, policy: Policy, block_depth: usize, depth: usize) -> String {
-    let tag = match node {
-        HtmlNode::Text(text) => return escape_sanitized_text(&text.value),
+fn write_nodes(out: &mut String, nodes: Vec<HtmlNode>, policy: Policy, block_depth: usize, depth: usize) {
+    for node in nodes {
+        write_node(out, node, policy, block_depth, depth);
+    }
+}
+
+fn write_node(out: &mut String, node: HtmlNode, policy: Policy, block_depth: usize, depth: usize) {
+    let mut tag = match node {
+        HtmlNode::Text(text) => return out.push_str(&escape_sanitized_text(&text.value)),
         HtmlNode::Tag(tag) => tag,
     };
     if depth >= MAX_ELEMENT_DEPTH {
-        return String::new();
+        return;
     }
     let name = tag.name.to_lowercase();
-    if name.starts_with('!') {
-        return String::new();
-    }
-    if policy_drops(policy, &name) {
-        return String::new();
+    if name.starts_with('!') || policy_drops(policy, &name) {
+        return;
     }
     let scoped = if name == "svg" { Policy::Svg } else { policy };
-    let empty: Vec<HtmlNode> = Vec::new();
-    let body = tag.body.as_ref().unwrap_or(&empty);
+    let body = tag.body.take().unwrap_or_default();
 
     if !policy_keeps(scoped, &name) {
-        return sanitize_nodes(body, scoped, block_depth, depth);
+        return write_nodes(out, body, scoped, block_depth, depth);
     }
-    if name == "vektor-block" && scoped == Policy::Document && is_html_block(tag) {
-        return sanitize_html_block(tag, scoped, block_depth, depth);
+    if name == "vektor-block" && scoped == Policy::Document && is_html_block(&tag) {
+        return out.push_str(&sanitize_html_block(&tag, scoped, block_depth, depth));
     }
 
-    let attrs = sanitized_attributes(tag, &name, scoped, None);
+    let attrs = sanitized_attributes(&tag, &name, scoped, None);
+    out.push_str(&format!("<{name}{attrs}>"));
     if is_void_tag(&name) {
-        return format!("<{}{}>", name, attrs);
+        return;
     }
-    let inner = sanitize_nodes(body, scoped, block_depth, depth + 1);
-    format!("<{}{}>{}</{}>", name, attrs, inner, name)
+    write_nodes(out, body, scoped, block_depth, depth + 1);
+    out.push_str(&format!("</{name}>"));
 }
 
 pub fn sanitize_message_html(html: &str) -> String {
     if wire::trim(html).is_empty() {
         return String::new();
     }
-    sanitize_nodes(&parse_html(html), Policy::Message, 0, 0)
+    sanitize_nodes(parse_html(html), Policy::Message, 0, 0)
 }
 
 pub fn sanitize_document_html(html: &str) -> String {
     if wire::trim(html).is_empty() {
         return String::new();
     }
-    sanitize_nodes(&parse_html(html), Policy::Document, 0, 0)
+    sanitize_nodes(parse_html(html), Policy::Document, 0, 0)
 }
 
 #[cfg(test)]

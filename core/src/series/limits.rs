@@ -42,7 +42,8 @@ impl Default for SeriesLimits {
             max_batch: 1000,
             compact_after_segments: 20,
             max_future_ms: 300_000,
-            cache_bytes: 64 * 1024 * 1024,
+            // A Durable Object shares 128 MB with everything else in its isolate.
+            cache_bytes: if cfg!(target_arch = "wasm32") { 8 } else { 64 } * 1024 * 1024,
             max_scan_points: 5_000_000,
             max_buckets: 10_000,
             max_groups: 1000,

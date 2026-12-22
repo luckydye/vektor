@@ -207,13 +207,18 @@ pub(crate) async fn read_object(store: &SpaceStore, key: &str) -> Result<Arc<Dec
     if let Some(Cached::Object(object)) = cache_get(store, &cache_key) {
         return Ok(object);
     }
+    let object = Arc::new(load_object(store, key).await?);
+    cache_put(store, cache_key, Cached::Object(object.clone()), object.memory());
+    Ok(object)
+}
+
+/// Reads an object past the cache, for a caller that is about to supersede it.
+pub(crate) async fn load_object(store: &SpaceStore, key: &str) -> Result<DecodedObject> {
     let buffer: Bytes = match store.blobs.read(&store.space_id, key).await? {
         Some(buffer) => buffer,
         None => return Err(Error::other(format!("Series object vanished mid-read: {}", key))),
     };
-    let object = Arc::new(decode_object(&buffer, &object_name(key))?);
-    cache_put(store, cache_key, Cached::Object(object.clone()), buffer.len() * 10);
-    Ok(object)
+    decode_object(&buffer, &object_name(key))
 }
 
 pub(crate) async fn list_window(

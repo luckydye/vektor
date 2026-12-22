@@ -17,7 +17,7 @@ use crate::series::limits::{
 };
 use crate::series::store::{
     chunk_key, forget_listing, is_chunk, list_window, object_name, object_stamp, read_header,
-    read_object, resolve_window, window_ms, window_prefix,
+    load_object, resolve_window, window_ms, window_prefix,
 };
 use crate::{Error, Result};
 
@@ -62,8 +62,7 @@ pub(crate) async fn compact_window(store: &SpaceStore, row: &SeriesRow, window: 
 
         let mut points = Vec::new();
         for key in &resolved.keys {
-            let object = read_object(store, key).await?;
-            points.extend(object.points.iter().cloned());
+            points.extend(load_object(store, key).await?.points);
         }
         points.sort_by(compare_points);
 

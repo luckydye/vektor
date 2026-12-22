@@ -80,13 +80,18 @@ impl Drop for Reader {
 }
 
 /// Parts of a multipart upload have one size, at least 5 MiB; only the last may be smaller.
-const PART_BYTES: usize = 8 * 1024 * 1024;
+const PART_BYTES: usize = 5 * 1024 * 1024;
 
 /// Fills `part` up to `PART_BYTES`; `rest` keeps what the last chunk had beyond it.
+/// `body` is fused, since a part may end exactly where it does.
 async fn fill_part(body: &mut ByteStream, rest: &mut Bytes, part: &mut Vec<u8>) -> Result<()> {
     part.clear();
     loop {
         let taken = rest.split_to(rest.len().min(PART_BYTES - part.len()));
+        if part.len() + taken.len() > part.capacity() && part.len() >= PART_BYTES / 4 {
+            // Doubling from here would overshoot the part.
+            part.reserve_exact(PART_BYTES - part.len());
+        }
         part.extend_from_slice(&taken);
         if part.len() == PART_BYTES {
             return Ok(());
@@ -174,7 +179,8 @@ impl BlobStore for R2BlobStore {
     }
 
     /// The key is the content hash and R2 has no rename, so what exceeds one part is staged and copied.
-    async fn put_hashed(&self, space_id: &str, extension: &str, mut body: ByteStream) -> Result<StoredUpload> {
+    async fn put_hashed(&self, space_id: &str, extension: &str, body: ByteStream) -> Result<StoredUpload> {
+        let mut body: ByteStream = Box::pin(body.fuse());
         let hashed_key = |hasher: Sha256| {
             let digest = hex::encode(hasher.finalize());
             format!("{}/{digest}.{extension}", &digest[..2])
@@ -201,7 +207,8 @@ impl BlobStore for R2BlobStore {
         .await
     }
 
-    async fn put_stream(&self, space_id: &str, key: &str, mut body: ByteStream) -> Result<()> {
+    async fn put_stream(&self, space_id: &str, key: &str, body: ByteStream) -> Result<()> {
+        let mut body: ByteStream = Box::pin(body.fuse());
         let key = Self::key(space_id, key)?;
         let (mut part, mut rest) = (Vec::new(), Bytes::new());
         fill_part(&mut body, &mut rest, &mut part).await?;

@@ -13,9 +13,8 @@ extern "C" {
     #[derive(Clone, Debug, PartialEq)]
     pub type JsSql;
     #[wasm_bindgen(method, catch)]
-    fn all(this: &JsSql, sql: &str, params: Array) -> std::result::Result<Array, JsValue>;
-    #[wasm_bindgen(method, catch)]
-    fn first(this: &JsSql, sql: &str, params: Array) -> std::result::Result<Option<Array>, JsValue>;
+    /// Runs a statement; its rows are read from the database as the iterator is advanced.
+    fn rows(this: &JsSql, sql: &str, params: Array) -> std::result::Result<js_sys::Iterator, JsValue>;
     #[wasm_bindgen(method, catch)]
     async fn begin(this: &JsSql) -> std::result::Result<JsValue, JsValue>;
     #[wasm_bindgen(method, catch)]
@@ -68,6 +67,11 @@ fn from_js(row: Array) -> Row {
         .collect())
 }
 
+fn next_row(rows: &js_sys::Iterator) -> Result<Option<Row>> {
+    let step = rows.next().map_err(js_error)?;
+    Ok((!step.done()).then(|| from_js(step.value().unchecked_into())))
+}
+
 pub(crate) struct WriterGuard<'a>(tokio::sync::MutexGuard<'a, ()>, Arc<Source>);
 
 impl WriterGuard<'_> {
@@ -99,9 +103,10 @@ impl Db {
             return Ok(0);
         }
         let _guard = self.lock(sql).await;
-        self.source.sql.0.all(sql, to_js(params)?).map_err(js_error)?;
-        let changes = self.source.sql.0.first("SELECT changes()", Array::new()).map_err(js_error)?;
-        Ok(from_js(changes.expect("one row")).i64(0)? as u64)
+        let rows = self.source.sql.0.rows(sql, to_js(params)?).map_err(js_error)?;
+        while next_row(&rows)?.is_some() {}
+        let changes = self.source.sql.0.rows("SELECT changes()", Array::new()).map_err(js_error)?;
+        Ok(next_row(&changes)?.expect("one row").i64(0)? as u64)
     }
 
     pub async fn execute_batch(&self, sql: &str) -> Result<()> {
@@ -110,8 +115,12 @@ impl Db {
 
     pub async fn query_all<T>(&self, sql: &str, params: Params, mut f: impl FnMut(&Row) -> Result<T>) -> Result<Vec<T>> {
         let _guard = self.lock(sql).await;
-        let rows = self.source.sql.0.all(sql, to_js(params)?).map_err(js_error)?;
-        rows.iter().map(|row| f(&from_js(row.unchecked_into()))).collect()
+        let rows = self.source.sql.0.rows(sql, to_js(params)?).map_err(js_error)?;
+        let mut out = Vec::new();
+        while let Some(row) = next_row(&rows)? {
+            out.push(f(&row)?);
+        }
+        Ok(out)
     }
 
     pub async fn query_all_in<T>(&self, sql: &str, ids: &[String], f: impl FnMut(&Row) -> Result<T>) -> Result<Vec<T>> {
@@ -122,8 +131,8 @@ impl Db {
 
     pub async fn query_opt<T>(&self, sql: &str, params: Params, mut f: impl FnMut(&Row) -> Result<T>) -> Result<Option<T>> {
         let _guard = self.lock(sql).await;
-        let row = self.source.sql.0.first(sql, to_js(params)?).map_err(js_error)?;
-        row.map(|row| f(&from_js(row))).transpose()
+        let rows = self.source.sql.0.rows(sql, to_js(params)?).map_err(js_error)?;
+        next_row(&rows)?.map(|row| f(&row)).transpose()
     }
 
     pub async fn query_one<T>(&self, sql: &str, params: Params, f: impl FnMut(&Row) -> Result<T>) -> Result<T> {

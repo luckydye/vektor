@@ -100,6 +100,15 @@ async fn filters_select_by_value_date_and_parent() {
 }
 
 #[tokio::test]
+async fn a_text_search_filters_by_keys_in_any_case() {
+    let space = TestSpace::new().await;
+    let open = write(&space, "Open", "<p>invoice</p>", json!({ "Übersicht": "open" })).await;
+    write(&space, "Closed", "<p>invoice</p>", json!({ "Übersicht": "closed" })).await;
+    let options = SearchDocumentsOptions { filters: vec![is("übersicht", "open")], ..Default::default() };
+    assert_eq!(ids(&space.search().query(None, "invoice", &options).await.unwrap()), [open.as_str()]);
+}
+
+#[tokio::test]
 async fn the_text_of_uploads_is_searchable() {
     let space = TestSpace::new().await;
     let id = space.document("page").await;

@@ -1,5 +1,6 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::io::{BufRead, BufReader, Cursor, Read};
 
 use regex::Captures;
 
@@ -25,56 +26,47 @@ const PPTX_MIME: &str = "application/vnd.openxmlformats-officedocument.presentat
 
 const MAX_UNZIPPED_BYTES: u64 = 64 * 1024 * 1024;
 
-fn decode_utf8(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    match text.strip_prefix('\u{feff}') {
-        Some(rest) => rest.to_owned(),
-        None => text.into_owned(),
-    }
+fn decode_utf8(bytes: &[u8]) -> Cow<'_, str> {
+    String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
 }
 
-use crate::search::text::strip_tags as strip_xml_tags;
 use crate::static_regex as re;
 
-fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
-    let mut total: u64 = 0;
-    let mut files = Vec::new();
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
-        if entry.is_dir() {
-            continue;
-        }
-        let size = entry.size();
-        total += size;
-        if total > MAX_UNZIPPED_BYTES {
-            return Err("archive inflates past the limit".to_owned());
-        }
-        let name = entry.name().to_owned();
-        let mut data: Vec<u8> = Vec::new();
-        (&mut entry).take(size).read_to_end(&mut data).map_err(|e| e.to_string())?;
-        files.push((name, data));
-    }
-    Ok(files)
-}
+type Archive<'a> = zip::ZipArchive<Cursor<&'a [u8]>>;
 
-fn find_file<'a>(files: &'a [(String, Vec<u8>)], path: &str) -> Option<&'a Vec<u8>> {
-    files.iter().find(|(name, _)| name == path).map(|(_, data)| data)
+/// The text between the tags of an XML part, read as it inflates so that the part is never held
+/// whole. Whitespace collapses, and reading stops once there is as much text as is kept.
+fn xml_text(xml: impl Read) -> std::io::Result<String> {
+    let mut xml = BufReader::new(xml.take(MAX_UNZIPPED_BYTES));
+    let mut out = String::new();
+    let mut units = 0;
+    let mut run = Vec::new();
+    while units < MAX_TEXT_UNITS {
+        run.clear();
+        if xml.read_until(b'<', &mut run)? == 0 {
+            break;
+        }
+        if run.last() == Some(&b'<') {
+            run.pop();
+            xml.skip_until(b'>')?;
+        }
+        let text = decode_utf8(&run);
+        // A tag separates words, and so does whitespace.
+        for word in text.split_whitespace() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(word);
+            units += wire::utf16_len(word) + 1;
+        }
+    }
+    Ok(out)
 }
 
 fn extract_docx_text(buffer: &[u8]) -> String {
-    let files = match unzip(buffer) {
-        Ok(files) => files,
-        Err(_) => return String::new(),
-    };
-    let xml_bytes = match find_file(&files, "word/document.xml") {
-        Some(bytes) => bytes,
-        None => return String::new(),
-    };
-    let xml = decode_utf8(xml_bytes);
-    let with_breaks = re!(r"<w:p[ >]").replace_all(&xml, "\n<w:p ").into_owned();
-    let with_breaks = re!(r"<w:p/>").replace_all(&with_breaks, "\n").into_owned();
-    strip_xml_tags(&with_breaks)
+    let Ok(mut archive) = Archive::new(Cursor::new(buffer)) else { return String::new() };
+    let Ok(document) = archive.by_name("word/document.xml") else { return String::new() };
+    xml_text(document).unwrap_or_default()
 }
 
 fn extract_xlsx_text(buffer: &[u8]) -> String {
@@ -82,18 +74,39 @@ fn extract_xlsx_text(buffer: &[u8]) -> String {
 }
 
 fn extract_pptx_text(buffer: &[u8]) -> String {
-    let files = match unzip(buffer) {
-        Ok(files) => files,
-        Err(_) => return String::new(),
-    };
+    let Ok(mut archive) = Archive::new(Cursor::new(buffer)) else { return String::new() };
     let slide = re!(r"^ppt/slides/slide\d+\.xml$");
     let mut slide_texts: Vec<String> = Vec::new();
-    for (path, bytes) in &files {
-        if slide.is_match(path) {
-            slide_texts.push(strip_xml_tags(&decode_utf8(bytes)));
+    for index in 0..archive.len() {
+        let Ok(entry) = archive.by_index(index) else { return String::new() };
+        if slide.is_match(entry.name()) {
+            let Ok(text) = xml_text(entry) else { return String::new() };
+            slide_texts.push(text);
         }
     }
     slide_texts.join("\n")
+}
+
+/// What a file's text can be read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TextSource {
+    /// Its first bytes, since the text is cut at a length anyway.
+    Head(u64),
+    Whole,
+    Nothing,
+}
+
+pub(crate) fn text_source(original_name: &str, mime_type: Option<&str>) -> TextSource {
+    let ext = super::file_types::extension_of(original_name);
+    let mime = mime_type.unwrap_or("");
+    if TEXT_MIME_TYPES.contains(&mime) || TEXT_EXTENSIONS.contains(&ext.as_str()) {
+        // A UTF-16 unit is at most three bytes of UTF-8; the rest covers a byte order mark and a cut character.
+        return TextSource::Head(MAX_TEXT_UNITS as u64 * 3 + 8);
+    }
+    if [DOCX_MIME, XLSX_MIME, PPTX_MIME].contains(&mime) || ["docx", "xlsx", "pptx"].contains(&ext.as_str()) {
+        return TextSource::Whole;
+    }
+    TextSource::Nothing
 }
 
 pub fn extract_file_text_from_buffer(
@@ -140,8 +153,10 @@ impl XlsxValue {
     }
 }
 
-struct Workbook {
-    files: Vec<(String, Vec<u8>)>,
+struct Workbook<'a> {
+    archive: Archive<'a>,
+    /// How much more the parts may inflate to.
+    budget: u64,
     sheets: Vec<(String, String)>,
     strings: Vec<String>,
     date_styles: Vec<bool>,
@@ -192,8 +207,23 @@ fn column_index(reference: Option<&str>) -> Option<usize> {
     Some(index - 1)
 }
 
-fn part_text(files: &[(String, Vec<u8>)], path: &str) -> Option<String> {
-    find_file(files, path).map(|bytes| decode_utf8(bytes))
+fn part_text(archive: &mut Archive, budget: &mut u64, path: &str) -> Result<Option<String>, String> {
+    let entry = match archive.by_name(path) {
+        Ok(entry) => entry,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+    let size = entry.size();
+    *budget = budget.checked_sub(size).ok_or("archive inflates past the limit")?;
+    let mut data: Vec<u8> = Vec::with_capacity(size as usize);
+    entry.take(size).read_to_end(&mut data).map_err(|e| e.to_string())?;
+    if data.starts_with(b"\xef\xbb\xbf") {
+        data.drain(..3);
+    }
+    Ok(Some(match String::from_utf8(data) {
+        Ok(text) => text,
+        Err(error) => String::from_utf8_lossy(error.as_bytes()).into_owned(),
+    }))
 }
 
 fn resolve_target(target: &str, base_dir: &str) -> String {
@@ -280,13 +310,15 @@ fn parse_date_styles(xml: Option<&str>) -> Vec<bool> {
     date_styles
 }
 
-fn parse_workbook(bytes: &[u8]) -> Result<Workbook, String> {
-    let files = unzip(bytes)?;
-    let workbook_xml = part_text(&files, "xl/workbook.xml")
+fn parse_workbook(bytes: &[u8]) -> Result<Workbook<'_>, String> {
+    let mut archive = Archive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut budget = MAX_UNZIPPED_BYTES;
+    let mut part = |path: &str| part_text(&mut archive, &mut budget, path);
+    let workbook_xml = part("xl/workbook.xml")?
         .ok_or_else(|| "not an xlsx file: xl/workbook.xml is missing".to_owned())?;
 
     let mut rels: HashMap<String, String> = HashMap::new();
-    let rels_xml = part_text(&files, "xl/_rels/workbook.xml.rels").unwrap_or_default();
+    let rels_xml = part("xl/_rels/workbook.xml.rels")?.unwrap_or_default();
     for caps in re!(r"<Relationship\b([^>]*)/>").captures_iter(&rels_xml) {
         let attrs = attributes(&caps[1]);
         if let (Some(id), Some(target)) = (attrs.get("Id"), attrs.get("Target")) {
@@ -310,10 +342,10 @@ fn parse_workbook(bytes: &[u8]) -> Result<Workbook, String> {
         sheets.push((name, path));
     }
 
-    let strings = parse_shared_strings(part_text(&files, "xl/sharedStrings.xml").as_deref());
-    let date_styles = parse_date_styles(part_text(&files, "xl/styles.xml").as_deref());
+    let strings = parse_shared_strings(part("xl/sharedStrings.xml")?.as_deref());
+    let date_styles = parse_date_styles(part("xl/styles.xml")?.as_deref());
     let date1904 = re!(r#"<workbookPr\b[^>]*date1904="(1|true)""#).is_match(&workbook_xml);
-    Ok(Workbook { files, sheets, strings, date_styles, date1904 })
+    Ok(Workbook { archive, budget, sheets, strings, date_styles, date1904 })
 }
 
 fn serial_to_ms(serial: f64, date1904: bool) -> Option<i64> {
@@ -383,21 +415,38 @@ fn read_cell(attrs: &HashMap<String, String>, body: &str, workbook: &Workbook) -
     XlsxValue::Num(value)
 }
 
-fn read_sheet_rows(xml: &str, workbook: &Workbook) -> Vec<Vec<XlsxValue>> {
+fn row_line(cells: &[XlsxValue]) -> String {
+    let mut line = String::new();
+    for (column, value) in cells.iter().enumerate() {
+        if column > 0 {
+            line.push('\t');
+        }
+        match value {
+            XlsxValue::Null => {}
+            XlsxValue::Str(s) => line.push_str(s),
+            XlsxValue::Num(n) => line.push_str(&wire::number_to_string(*n)),
+            XlsxValue::Bool(b) => line.push_str(if *b { "true" } else { "false" }),
+            XlsxValue::Date(ms) => line.push_str(&time::iso_from_ms(*ms)),
+        }
+    }
+    line.truncate(line.trim_end().len());
+    line
+}
+
+/// The lines of a sheet, in row order; blank rows are left out.
+fn read_sheet_lines(xml: &str, workbook: &Workbook) -> Vec<String> {
     let sheet_data = re!(r"<sheetData\b[^>]*>([\s\S]*?)</sheetData>")
         .captures(xml)
-        .and_then(|c| c.get(1).map(|m| m.as_str().to_owned()))
-        .unwrap_or_default();
+        .and_then(|c| c.get(1))
+        .map_or("", |m| m.as_str());
 
     let row_re = re!(r"<row\b([^>]*?)/>|<row\b([^>]*?)>([\s\S]*?)</row>");
     let cell_re = re!(r"<c\b([^>]*?)/>|<c\b([^>]*?)>([\s\S]*?)</c>");
 
-    let mut grid: std::collections::BTreeMap<usize, Vec<XlsxValue>> =
-        std::collections::BTreeMap::new();
-    let mut width = 0usize;
+    let mut lines: std::collections::BTreeMap<usize, String> = std::collections::BTreeMap::new();
     let mut next_row = 0usize;
 
-    for row_match in row_re.captures_iter(&sheet_data) {
+    for row_match in row_re.captures_iter(sheet_data) {
         let row_attrs = attributes(
             row_match.get(1).or_else(|| row_match.get(2)).map_or("", |m| m.as_str()),
         );
@@ -427,54 +476,28 @@ fn read_sheet_rows(xml: &str, workbook: &Workbook) -> Vec<Vec<XlsxValue>> {
                 read_cell(&attrs, cell_match.get(3).map_or("", |m| m.as_str()), workbook);
         }
 
-        width = width.max(cells.len());
-        grid.insert(row_index, cells);
-    }
-
-    let mut rows = Vec::new();
-    for (_, mut cells) in grid {
-        cells.resize(width, XlsxValue::Null);
+        // A row that repeats an earlier number replaces it, blank or not.
         if cells.iter().all(XlsxValue::is_blank) {
-            continue;
+            lines.remove(&row_index);
+        } else {
+            lines.insert(row_index, row_line(&cells));
         }
-        rows.push(cells);
     }
-    rows
+    lines.into_values().collect()
 }
 
 pub fn xlsx_to_text(bytes: &[u8]) -> Result<String, String> {
-    let workbook = parse_workbook(bytes)?;
+    let mut workbook = parse_workbook(bytes)?;
     let mut sheets: Vec<String> = Vec::new();
-
-    for (_, path) in &workbook.sheets {
-        let xml = match part_text(&workbook.files, path) {
-            Some(xml) => xml,
-            None => continue,
-        };
-        let rows = read_sheet_rows(&xml, &workbook);
-        if rows.is_empty() {
+    for (_, path) in std::mem::take(&mut workbook.sheets) {
+        let Some(xml) = part_text(&mut workbook.archive, &mut workbook.budget, &path)? else {
             continue;
+        };
+        let lines = read_sheet_lines(&xml, &workbook);
+        if !lines.is_empty() {
+            sheets.push(lines.join("\n"));
         }
-        let lines: Vec<String> = rows
-            .iter()
-            .map(|row| {
-                let line = row
-                    .iter()
-                    .map(|value| match value {
-                        XlsxValue::Null => String::new(),
-                        XlsxValue::Str(s) => s.clone(),
-                        XlsxValue::Num(n) => wire::number_to_string(*n),
-                        XlsxValue::Bool(b) => b.to_string(),
-                        XlsxValue::Date(ms) => time::iso_from_ms(*ms),
-                    })
-                    .collect::<Vec<String>>()
-                    .join("\t");
-                line.trim_end().to_owned()
-            })
-            .collect();
-        sheets.push(lines.join("\n"));
     }
-
     Ok(sheets.join("\n\n"))
 }
 

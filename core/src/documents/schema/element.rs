@@ -64,7 +64,13 @@ fn is_parser_void(name: &str) -> bool {
     is_void_tag(name) || name == "param" || name == "keygen"
 }
 
-fn push_node(root: &mut Vec<HtmlNode>, stack: &mut Vec<HtmlTag>, node: HtmlNode) {
+fn push_node(root: &mut Vec<HtmlNode>, stack: &mut Vec<HtmlTag>, mut node: HtmlNode) {
+    if let HtmlNode::Tag(tag) = &mut node {
+        tag.attributes.shrink_to_fit();
+        if let Some(body) = &mut tag.body {
+            body.shrink_to_fit();
+        }
+    }
     match stack.last_mut() {
         Some(top) => {
             if let Some(body) = top.body.as_mut() {

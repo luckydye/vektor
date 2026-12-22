@@ -41,7 +41,7 @@ async fn migrate_canvas(
 
     let body = read_document_content(s, content, content_key).await?;
     let snapshot = parse_canvas_snapshot(&body)?;
-    let base = write_base_from_snapshot(s, document_id, &snapshot, 0).await?;
+    let base = write_base_from_snapshot(s, document_id, snapshot, 0).await?;
     // No change_seq move: the document's content is the same, only where it lives.
     s.db
         .execute(
@@ -82,7 +82,7 @@ async fn migrate_revisions(s: &SpaceStore, document_id: &str) -> Result<()> {
             // Not canvas JSON (e.g. a revision from before the doc was a canvas).
             continue;
         };
-        let base = write_base_from_snapshot(s, document_id, &snapshot_value, 0).await?;
+        let base = write_base_from_snapshot(s, document_id, snapshot_value, 0).await?;
         let checksum = sha256_hex(base.key.as_bytes());
         s.db
             .execute(

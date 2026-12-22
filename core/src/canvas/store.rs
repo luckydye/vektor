@@ -268,43 +268,38 @@ async fn merged_objects(canvas: &CommittedCanvas, ids: &[String]) -> Result<Vec<
     Ok(merged)
 }
 
-pub async fn read_all_canvas_objects(canvas: &CommittedCanvas) -> Result<Vec<CanvasObject>> {
-    let mut objects: Vec<CanvasObject> = Vec::new();
-    let offsets = &canvas.base.tree.offsets;
-    if !offsets.is_empty() {
-        let mut reader =
-            blob_records(&canvas.store, &canvas.base.key, offsets[0], canvas.base.size).await?;
-        while let Some(record) = reader.next().await? {
-            let id = decode_object_summary(&record.payload)?.id;
-            if canvas.segments.contains_key(&id) {
-                continue;
-            }
-            objects.push(merge_records(&id, &[record.bytes.as_slice()])?);
-        }
-    }
+/// Hands over every object one at a time, so a large canvas is never held whole.
+pub(crate) async fn visit_canvas_objects(
+    canvas: &CommittedCanvas,
+    mut visit: impl FnMut(CanvasObject) -> Result<()>,
+) -> Result<()> {
+    visit_base_objects(&canvas.store, &canvas.base, |id| canvas.segments.contains_key(id), &mut visit).await?;
     let ids: Vec<String> = canvas.segments.keys().cloned().collect();
     for chunk in ids.chunks(256) {
         for object in merged_objects(canvas, chunk).await? {
             if !object_deleted(&object) {
-                objects.push(object);
+                visit(object)?;
             }
         }
     }
-    Ok(objects)
+    Ok(())
 }
 
-pub(crate) async fn read_base_objects(s: &SpaceStore, key: &str) -> Result<Vec<CanvasObject>> {
-    let base = read_canvas_base(s, key).await?;
-    let mut objects: Vec<CanvasObject> = Vec::new();
-    if base.tree.offsets.is_empty() {
-        return Ok(objects);
-    }
-    let mut reader = blob_records(s, key, base.tree.offsets[0], base.size).await?;
+pub(crate) async fn visit_base_objects(
+    s: &SpaceStore,
+    base: &CanvasBase,
+    skip: impl Fn(&str) -> bool,
+    mut visit: impl FnMut(CanvasObject) -> Result<()>,
+) -> Result<()> {
+    let Some(first) = base.tree.offsets.first() else { return Ok(()) };
+    let mut reader = blob_records(s, &base.key, *first, base.size).await?;
     while let Some(record) = reader.next().await? {
         let id = decode_object_summary(&record.payload)?.id;
-        objects.push(merge_records(&id, &[record.bytes.as_slice()])?);
+        if !skip(&id) {
+            visit(merge_records(&id, &[record.bytes.as_slice()])?)?;
+        }
     }
-    Ok(objects)
+    Ok(())
 }
 
 pub(crate) async fn commit_base_key(

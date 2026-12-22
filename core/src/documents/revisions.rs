@@ -108,6 +108,7 @@ fn compress_blocking(content: Vec<u8>) -> Result<Vec<u8>> {
     let mut params = brotli::enc::BrotliEncoderParams::default();
     params.quality = if content.len() > LARGE_PAYLOAD_BYTES { 4 } else { 11 };
     params.size_hint = content.len();
+    params.lgwin = crate::digest::brotli_window(content.len());
     let mut out: Vec<u8> = Vec::new();
     brotli::BrotliCompress(&mut &content[..], &mut out, &params)?;
     Ok(out)
