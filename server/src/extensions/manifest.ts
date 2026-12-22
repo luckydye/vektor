@@ -1,3 +1,4 @@
+import { type AppPermission, isAppPermission } from "#extensions/app/permissions.ts";
 import { unzipExtensionPackage } from "#extensions/packageCache.ts";
 
 export interface ExtensionRouteMenuItem {
@@ -19,6 +20,7 @@ export interface ExtensionRoute {
     | "database"
     | "workflow"
     | "panel"
+    | "home"
     | DeprecatedPageExtensionPlacement
   >;
 }
@@ -94,7 +96,11 @@ export interface ExtensionManifest {
   entries: {
     frontend?: string;
     view?: string;
+    /** A sandboxed app, `app/….js`. It replaces `frontend` and `view`. */
+    app?: string;
   };
+  /** What a sandboxed app may ask the space for. */
+  permissions?: AppPermission[];
   routes?: ExtensionRoute[];
   uiComponents?: ExtensionUiComponent[];
   jobs?: JobDefinition[];
@@ -369,6 +375,33 @@ function validateIntegrations(manifest: ExtensionManifest): void {
   }
 }
 
+function validateApp(manifest: ExtensionManifest): void {
+  const { app, frontend, view } = manifest.entries;
+  if (app === undefined) {
+    if (manifest.permissions !== undefined) {
+      throw new Error("Extension manifest 'permissions' only apply to an entries.app");
+    }
+    return;
+  }
+  if (typeof app !== "string" || !app.startsWith("app/") || !app.endsWith(".js")) {
+    throw new Error("Extension manifest entries.app must be a .js file inside app/");
+  }
+  if (frontend || view) {
+    throw new Error(
+      "Extension manifest entries.app cannot be combined with entries.frontend or entries.view",
+    );
+  }
+  if (manifest.permissions === undefined) return;
+  if (!Array.isArray(manifest.permissions)) {
+    throw new Error("Extension manifest 'permissions' must be an array");
+  }
+  for (const permission of manifest.permissions) {
+    if (!isAppPermission(permission)) {
+      throw new Error(`Extension manifest asks for unknown permission '${permission}'`);
+    }
+  }
+}
+
 export function extractFile(zipBuffer: Buffer, filePath: string): Buffer | null {
   const file = findZipEntry(unzipPackage(zipBuffer), filePath);
   return file ? Buffer.from(file) : null;
@@ -492,6 +525,8 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
     validateIntegrations(manifest);
   }
 
+  validateApp(manifest);
+
   for (const [key, entryPath] of Object.entries(manifest.entries)) {
     if (entryPath && !findZipEntry(files, entryPath)) {
       throw new Error(
@@ -502,15 +537,15 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
 
   const hasRoutes = manifest.routes && manifest.routes.length > 0;
   const hasUiComponents = manifest.uiComponents && manifest.uiComponents.length > 0;
-  const hasViewEntry = Boolean(manifest.entries.view);
+  const hasViewEntry = Boolean(manifest.entries.view || manifest.entries.app);
   if ((hasRoutes || hasUiComponents) && !hasViewEntry) {
     throw new Error(
-      "Extension manifest has routes or uiComponents but no entries.view — add a view entry or remove them",
+      "Extension manifest has routes or uiComponents but no entries.view or entries.app — add one or remove them",
     );
   }
   if (hasViewEntry && !hasRoutes && !hasUiComponents) {
     throw new Error(
-      "Extension manifest has entries.view but no routes or uiComponents — add routes/uiComponents or remove the view entry",
+      "Extension manifest has a view or app entry but no routes or uiComponents — add routes/uiComponents or remove the entry",
     );
   }
 

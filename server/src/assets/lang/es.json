@@ -801,5 +801,10 @@
   "Compare": "Comparar",
   "Interact": "Interactuar",
   "Latest": "Última",
-  "Open page": "Abrir página"
+  "Open page": "Abrir página",
+  "This space's home app is not available": "La aplicación de inicio de este espacio no está disponible",
+  "It was removed or disabled, or you have no access to it.": "Se ha eliminado o desactivado, o no tienes acceso a ella.",
+  "Choose another home": "Elegir otro inicio",
+  "The space's home and what its sidebar shows": "El inicio del espacio y lo que muestra su barra lateral",
+  "Draft": "Borrador"
 }

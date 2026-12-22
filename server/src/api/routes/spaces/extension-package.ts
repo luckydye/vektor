@@ -1,13 +1,12 @@
-import { verifyFeatureAccess } from "#acl/guards.ts";
-import { Feature } from "#acl/permissions.ts";
+import { authenticateJobTokenOrSpaceRole, verifyFeatureAccess } from "#acl/guards.ts";
+import { Feature, Permission } from "#acl/permissions.ts";
 import {
   notFoundResponse,
   requireParam,
-  requireUser,
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-
+import { invoke } from "#core/client.ts";
 import { getExtensionPackage } from "#extensions/store.ts";
 
 /**
@@ -15,26 +14,39 @@ import { getExtensionPackage } from "#extensions/store.ts";
  *
  * GET /api/v1/spaces/:spaceId/extensions/:extensionId/package
  * Download the raw extension ZIP. Useful for debugging broken packages.
- * Owners only (same restriction as delete).
+ * Members need to manage extensions; a job needs an editor, so an agent can read an app before
+ * changing it.
  *
  * @tag Extensions
+ * @jobToken
+ * @query draft "true" for the draft waiting for review instead of the installed package.
  * @media application/zip
  */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     const extensionId = requireParam(context.var.params, "extensionId");
 
-    await verifyFeatureAccess(
+    const auth = await authenticateJobTokenOrSpaceRole(
       context.var.platform,
+      context.var.credentials,
       spaceId,
-      Feature.MANAGE_EXTENSIONS,
-      user.id,
+      Permission.EDITOR,
     );
+    if (auth.type === "user") {
+      await verifyFeatureAccess(
+        context.var.platform,
+        spaceId,
+        Feature.MANAGE_EXTENSIONS,
+        auth.user.id,
+      );
+    }
 
     const store = { platform: context.var.platform, spaceId };
-    const pkg = await getExtensionPackage(store, extensionId);
+    const draft = new URL(context.req.url).searchParams.get("draft") === "true";
+    const pkg = draft
+      ? await invoke(store, "extensions.draftPackage", { id: extensionId })
+      : await getExtensionPackage(store, extensionId);
     if (!pkg) {
       return notFoundResponse("Extension");
     }

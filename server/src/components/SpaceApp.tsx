@@ -36,6 +36,7 @@ import { CommandPalatte } from "./CommandPalatte.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { DockedWindowLayout } from "./DockedWindowLayout.tsx";
 import { DocumentOrganizationTour } from "./DocumentOrganizationTour.tsx";
+import { ExtensionDraftPanels } from "./ExtensionDraftPanels.tsx";
 import { ExtensionPanels } from "./ExtensionPanels.tsx";
 import { MobileDock } from "./MobileDock.tsx";
 import { MobileLocationRecorder } from "./MobileLocationRecorder.tsx";
@@ -156,6 +157,7 @@ export function SpaceApp(props: Props) {
     const spaceId = currentSpaceId();
     if (!topics.includes(realtimeTopics.extensions) || !spaceId) return;
     queryClient.invalidateQueries({ queryKey: ["extensions", spaceId] });
+    queryClient.invalidateQueries({ queryKey: ["extension-drafts", spaceId] });
     void extensions.refresh(spaceId).catch(console.error);
   });
 
@@ -326,6 +328,7 @@ export function SpaceApp(props: Props) {
         <AndroidAssistantLauncher />
         <MobileLocationRecorder />
         <ExtensionPanels documentId={documentContext[0]().documentId ?? null} />
+        <ExtensionDraftPanels documentId={documentContext[0]().documentId ?? null} />
         <CommandPalatte />
       </Show>
     </>

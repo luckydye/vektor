@@ -34,7 +34,9 @@ import type {
   EmailNotificationOutbox,
   EventTrigger,
   Extension,
+  ExtensionDraft,
   ExtensionManifestLoadError,
+  ExtensionVersion,
   FileIndexEntry,
   NewChatMessage,
   NewChatSession,
@@ -154,6 +156,8 @@ const documentMeta = dated<DocumentMeta>(createdUpdated);
 const document = dated<DocumentWithProperties>(createdUpdated);
 const documentSchedule = dated<DocumentSchedule>(scheduleDates);
 const extension = dated<Extension>(createdUpdated);
+const extensionDraft = dated<ExtensionDraft>({ updatedAt: true });
+const extensionVersion = dated<ExtensionVersion>({ replacedAt: true });
 const revision = dated<Revision>({ createdAt: true });
 const run = dated<StoredRun>({ createdAt: true, startedAt: true, completedAt: true }, 1);
 const secret = dated<SpaceSecret>({ ...createdUpdated, lastUsedAt: true });
@@ -540,8 +544,16 @@ export const coreMethods = {
     null
   >(),
 
+  "extensions.applyDraft": method<{ id: string; expected: string }, Extension | null>(
+    optional(extension),
+  ),
   "extensions.create": method<ExtensionPackage, Extension>(extension),
   "extensions.delete": method<{ id: string }, boolean>(),
+  "extensions.discardDraft": method<{ id: string }, boolean>(),
+  "extensions.draftPackage": method<{ id: string }, Buffer | null>(
+    optional((encoded) => Buffer.from(encoded, "base64")),
+  ),
+  "extensions.drafts": method<NoArgs, ExtensionDraft[]>(each(extensionDraft)),
   "extensions.get": method<{ id: string; includeDisabled?: boolean }, Extension | null>(
     optional(extension),
   ),
@@ -552,10 +564,18 @@ export const coreMethods = {
   "extensions.package": method<{ id: string }, Buffer | null>(
     optional((encoded) => Buffer.from(encoded, "base64")),
   ),
+  "extensions.restoreVersion": method<
+    { id: string; versionId: number },
+    Extension | null
+  >(optional(extension)),
+  "extensions.saveDraft": method<{ id: string; package: string }, ExtensionDraft>(
+    extensionDraft,
+  ),
   "extensions.setEnabled": method<{ id: string; enabled: boolean }, Extension | null>(
     optional(extension),
   ),
   "extensions.update": method<ExtensionPackage, Extension | null>(optional(extension)),
+  "extensions.versions": method<{ id: string }, ExtensionVersion[]>(each(extensionVersion)),
 
   "files.claimText": method<NoArgs, PendingFileText | null>(),
   "files.delete": method<{ path: string }, boolean>(),

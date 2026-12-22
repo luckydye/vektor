@@ -12,6 +12,7 @@ import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
 import { SpaceMembers } from "./SpaceMembers.tsx";
 import { SpaceAppearance } from "./SpaceAppearance.tsx";
+import { SpaceLayoutSettings } from "./SpaceLayoutSettings.tsx";
 import { SpaceShareLinks } from "./SpaceShareLinks.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 
@@ -167,6 +168,15 @@ export function SpaceGeneralSettings(props: Props) {
               <p class="mt-4 form-error">{error()}</p>
             </Show>
           </form>
+        </SettingsSection>
+
+        <SettingsSection
+          id="layout"
+          title="Layout"
+          description="What the space opens with and what its sidebar shows, for everyone in it."
+          icon="grid-grid"
+        >
+          <SpaceLayoutSettings />
         </SettingsSection>
 
         <SettingsSection

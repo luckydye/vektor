@@ -4,10 +4,11 @@ import {
   createMemo,
   createSignal,
   For,
+  Match,
   on,
   onCleanup,
-  onMount,
   Show,
+  Switch,
 } from "solid-js";
 import { cn } from "#utils/cn.ts";
 import { canAccessSettings, canEdit } from "#acl/permissions.ts";
@@ -23,9 +24,11 @@ import {
   registerInlineQuickSearch,
   useQuickSearch,
 } from "#composeables/useQuickSearch.ts";
+import { useDraftPanels } from "#composeables/useDraftPanels.ts";
+import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
 import { useSpace } from "#composeables/useSpace.ts";
+import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
 import { useSpaceSettingsActions } from "#composeables/useSpaceSettingsActions.ts";
-import { extensions } from "#extensions/manager.ts";
 import { Actions } from "#utils/actions.ts";
 import { spacePath } from "#utils/utils.ts";
 import { BotChannelList } from "./BotChannelList.tsx";
@@ -52,9 +55,20 @@ export function Navigation(props: {
   const { pathname, documentSlug } = useRoute();
   const { currentSpace, isLoading: spaceIsLoading } = useSpace();
 
-  const [extensionMenuLinks, setExtensionMenuLinks] = createSignal<
-    Array<{ extensionId: string; route: string; title: string; icon?: string }>
-  >([]);
+  const layout = useSpaceLayout();
+  const drafts = useExtensionDrafts();
+  const { isOpen: isDraftOpen, toggle: toggleDraft } = useDraftPanels();
+  const visibleApps = createMemo(() =>
+    layout.sidebarApps().filter(({ id }) => !layout.sidebar().hiddenApps.includes(id)),
+  );
+  const visibleSections = createMemo(() =>
+    layout
+      .sidebar()
+      .sections.filter((id) => !layout.sidebar().hiddenSections.includes(id)),
+  );
+  createEffect(() => {
+    if (!visibleSections().includes("categories")) setDocumentTree(null);
+  });
 
   const activeRoute = createMemo(() => {
     const path = pathname().replace(/\/+$/, "");
@@ -142,18 +156,6 @@ export function Navigation(props: {
       return true;
     }),
   );
-
-  function updateExtensionMenuLinks() {
-    setExtensionMenuLinks(extensions.getMenuLinks());
-  }
-
-  onMount(() => {
-    updateExtensionMenuLinks();
-    window.addEventListener("extensions:loaded", updateExtensionMenuLinks);
-    onCleanup(() =>
-      window.removeEventListener("extensions:loaded", updateExtensionMenuLinks),
-    );
-  });
 
   Actions.register("document:create", {
     title: t("Create Document"),
@@ -279,7 +281,7 @@ export function Navigation(props: {
             <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2">
               <MenuLink
                 icon="home"
-                text={t("Activity")}
+                text={t(layout.homeApp() ? "Home" : "Activity")}
                 href={spacePath(currentSpace()?.slug, "/")}
                 isActive={activeRoute() === "home"}
               />
@@ -300,29 +302,6 @@ export function Navigation(props: {
               </Show>
             </div>
 
-            <Show when={extensionMenuLinks().length > 0 && !isLoading()}>
-              <div class="flex flex-none flex-col gap-0.5 px-2">
-                <For each={extensionMenuLinks()}>
-                  {(link) => (
-                    <MenuLink
-                      icon="extension"
-                      iconSvg={link.icon}
-                      text={link.title}
-                      href={spacePath(currentSpace()?.slug, `/x/${link.route}`)}
-                      isActive={activeRoute() === `x/${link.route}`}
-                    />
-                  )}
-                </For>
-              </div>
-            </Show>
-
-            <BotChannelList
-              channels={botChannels() ?? []}
-              activeId={activeRoute().startsWith("bots/") ? activeRoute().slice(5) : null}
-              hrefOf={(id) => spacePath(currentSpace()?.slug, `/bots/${id}`)}
-              canCreate={!isLoading() && canEdit(currentSpace()?.userRole)}
-              onCreate={() => setShowBotEditor(true)}
-            />
             <BotEditorDialog
               show={showBotEditor()}
               onUpdateShow={setShowBotEditor}
@@ -331,35 +310,97 @@ export function Navigation(props: {
                 navigate(`/bots/${await botActions.create(draft)}`)
               }
             />
-
-            <PinnedDocuments />
           </div>
 
-          <div class="sidebar-categories px-2">
-            {}
-            <Show when={documentTree()?.isEditMode}>
-              <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-2">
-                <span class="truncate text-ink-subtle text-ui-xs">
-                  {t("Drag to reorder")}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="small"
-                  text={t("Done")}
-                  ariaLabel={t("Done rearranging")}
-                  onClick={() => documentTree()?.toggleEditMode()}
-                />
-              </div>
-            </Show>
+          <For each={visibleSections()}>
+            {(section) => (
+              <div
+                class={
+                  section !== "categories" && documentTree()?.isCategoryPushed
+                    ? "hidden"
+                    : "contents"
+                }
+              >
+                <Switch>
+                  <Match when={section === "apps"}>
+                    <Show
+                      when={visibleApps().length + drafts().length > 0 && !isLoading()}
+                    >
+                      <div class="flex flex-none flex-col gap-0.5 px-2">
+                        <For each={visibleApps()}>
+                          {(app) => (
+                            <MenuLink
+                              icon="extension"
+                              iconSvg={app.route.menuItem?.icon}
+                              text={app.title}
+                              href={spacePath(
+                                currentSpace()?.slug,
+                                `/x/${app.route.path}`,
+                              )}
+                              isActive={activeRoute() === `x/${app.route.path}`}
+                            />
+                          )}
+                        </For>
+                        <For each={drafts()}>
+                          {(draft) => (
+                            <MenuLink
+                              icon="extension"
+                              text={draft.name}
+                              isOpen={isDraftOpen(draft.id)}
+                              onClick={() => toggleDraft(draft.id)}
+                            >
+                              <span class="sidebar-label-fade shrink-0 rounded-pill bg-accent-soft px-1.5 py-0.5 font-medium text-accent-text text-ui-xs">
+                                {t("Draft")}
+                              </span>
+                            </MenuLink>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </Match>
+                  <Match when={section === "bots"}>
+                    <BotChannelList
+                      channels={botChannels() ?? []}
+                      activeId={
+                        activeRoute().startsWith("bots/") ? activeRoute().slice(5) : null
+                      }
+                      hrefOf={(id) => spacePath(currentSpace()?.slug, `/bots/${id}`)}
+                      canCreate={!isLoading() && canEdit(currentSpace()?.userRole)}
+                      onCreate={() => setShowBotEditor(true)}
+                    />
+                  </Match>
+                  <Match when={section === "pinned"}>
+                    <PinnedDocuments />
+                  </Match>
+                  <Match when={section === "categories"}>
+                    <div class="sidebar-categories px-2">
+                      <Show when={documentTree()?.isEditMode}>
+                        <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-2">
+                          <span class="truncate text-ink-subtle text-ui-xs">
+                            {t("Drag to reorder")}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="small"
+                            text={t("Done")}
+                            ariaLabel={t("Done rearranging")}
+                            onClick={() => documentTree()?.toggleEditMode()}
+                          />
+                        </div>
+                      </Show>
 
-            <Show when={!documentTree()?.isCategoryPushed}>
-              {}
-              <div class="flex flex-col">
-                <SectionLabel text={t("Categories")} />
+                      <Show when={!documentTree()?.isCategoryPushed}>
+                        <div class="flex flex-col">
+                          <SectionLabel text={t("Categories")} />
+                        </div>
+                      </Show>
+                      <DocumentTree ref={setDocumentTree} />
+                    </div>
+                  </Match>
+                </Switch>
               </div>
-            </Show>
-            <DocumentTree ref={setDocumentTree} />
-          </div>
+            )}
+          </For>
         </nav>
       </div>
 

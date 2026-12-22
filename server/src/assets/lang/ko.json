@@ -801,5 +801,10 @@
   "Compare": "비교",
   "Interact": "조작",
   "Latest": "최신",
-  "Open page": "페이지 열기"
+  "Open page": "페이지 열기",
+  "This space's home app is not available": "이 스페이스의 홈 앱을 사용할 수 없습니다",
+  "It was removed or disabled, or you have no access to it.": "삭제되었거나 비활성화되었거나 접근 권한이 없습니다.",
+  "Choose another home": "다른 홈 선택",
+  "The space's home and what its sidebar shows": "스페이스의 홈과 사이드바에 표시되는 항목",
+  "Draft": "초안"
 }

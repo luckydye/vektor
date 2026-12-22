@@ -2,7 +2,7 @@ type Request = { messages: Array<{ role: string; content?: string }>; tools?: un
 
 const encoder = new TextEncoder();
 
-/** Stands in for Ollama: thinks, runs a command, then answers; "wait" keeps it answering. */
+/** Stands in for Ollama: thinks, runs a command ("Run: …" names it), then answers; "wait" keeps it answering. */
 export function startFakeModel(): { url: string; stop(): void } {
   const server = Bun.serve({
     port: 0,
@@ -26,7 +26,11 @@ export function startFakeModel(): { url: string; stop(): void } {
         } else {
           yield { thinking: "Weighing the options" };
           await Bun.sleep(1_500);
-          const command = { name: "bash", arguments: { command: "echo from-the-shell" } };
+          const asked = question?.content?.split("Run: ")[1]?.split("\n")[0];
+          const command = {
+            name: "bash",
+            arguments: { command: asked ?? "echo from-the-shell" },
+          };
           yield { tool_calls: [{ function: command }] };
         }
       }

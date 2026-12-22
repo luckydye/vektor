@@ -303,6 +303,7 @@ export function Sidebar(props: Props) {
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a drag handle, not a control. */}
         <div
           class="sidebar-resize-handle group absolute inset-y-2 right-0 z-20 hidden w-2 cursor-col-resize md:block"
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
           onMouseDown={startResize}
         >
           <span

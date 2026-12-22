@@ -1,14 +1,17 @@
 import { highestPermission, Permission } from "#acl/permissions.ts";
 import { isHexColor } from "#utils/color.ts";
 import { isSafeUploadedImageUrl } from "#utils/html.ts";
+import { parseAppRouteId, parseSidebarLayout } from "#utils/spaceLayout.ts";
 
 export const spacePreferenceKeys = {
   aiSystemPrompt: "aiSystemPrompt",
   aiWeeklyTokenLimit: "aiWeeklyTokenLimit",
   brandColor: "brandColor",
   description: "description",
+  homeApp: "homeApp",
   logoSvg: "logoSvg",
   repositoryCreationEnabled: "repositoryCreationEnabled",
+  sidebar: "sidebar",
   workflowCreationEnabled: "workflowCreationEnabled",
 } as const;
 
@@ -29,6 +32,20 @@ const MAX_DESCRIPTION_LENGTH = 2000;
 export const MAX_AI_SYSTEM_PROMPT_LENGTH = 20000;
 
 type PreferenceRule = (value: string) => { value: string } | { error: string };
+
+/** Accepts whatever `parse` reads without throwing. */
+function parsedBy(key: string, parse: (value: string) => unknown): PreferenceRule {
+  return (value) => {
+    try {
+      parse(value);
+      return { value };
+    } catch (error) {
+      return {
+        error: `${key}: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  };
+}
 
 const PREFERENCE_RULES = new Map<string, PreferenceRule>([
   [
@@ -62,6 +79,14 @@ const PREFERENCE_RULES = new Map<string, PreferenceRule>([
       value.length <= MAX_DESCRIPTION_LENGTH
         ? { value }
         : { error: `description must be at most ${MAX_DESCRIPTION_LENGTH} characters` },
+  ],
+  [
+    spacePreferenceKeys.homeApp,
+    parsedBy(spacePreferenceKeys.homeApp, parseAppRouteId),
+  ],
+  [
+    spacePreferenceKeys.sidebar,
+    parsedBy(spacePreferenceKeys.sidebar, parseSidebarLayout),
   ],
   [
     spacePreferenceKeys.logoSvg,
@@ -137,7 +162,9 @@ const PREFERENCE_NAMESPACES = new Map<string, PreferenceNamespaceRules>([
 const OWNER_ONLY_CORE_PREFERENCES = new Set<string>([
   spacePreferenceKeys.aiSystemPrompt,
   spacePreferenceKeys.aiWeeklyTokenLimit,
+  spacePreferenceKeys.homeApp,
   spacePreferenceKeys.repositoryCreationEnabled,
+  spacePreferenceKeys.sidebar,
   spacePreferenceKeys.workflowCreationEnabled,
 ]);
 

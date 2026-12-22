@@ -545,6 +545,22 @@ export interface Extension {
   createdBy: string;
 }
 
+/** A package an update replaced; `restoreVersion` installs it again. */
+export interface ExtensionVersion {
+  id: number;
+  manifest: ExtensionManifest;
+  source: ExtensionSource;
+  replacedAt: Date;
+}
+
+/** A package waiting for review. Nothing runs from it but its preview. */
+export interface ExtensionDraft {
+  id: string;
+  manifest: ExtensionManifest;
+  updatedAt: Date;
+  createdBy: string;
+}
+
 export interface ExtensionManifestLoadError {
   id: string;
   error: string;

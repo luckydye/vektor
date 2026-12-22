@@ -32,6 +32,12 @@ export function hasExtensionRoutePlacement(
   );
 }
 
+export interface MountedView {
+  unmount(): void;
+  /** Present when the view can follow the open document without being mounted again. */
+  showDocument?(documentId: string | null): void;
+}
+
 export function extensionPanelId(extensionId: string, path: string): string {
   return `extension:${extensionId}:${path}`;
 }
@@ -590,34 +596,6 @@ export class Extensions {
     return Array.from(this.loaded.values()).map((l) => l.info);
   }
 
-  getMenuLinks(): Array<{
-    extensionId: string;
-    route: string;
-    title: string;
-    icon?: string;
-  }> {
-    const links: Array<{
-      extensionId: string;
-      route: string;
-      title: string;
-      icon?: string;
-    }> = [];
-    for (const loaded of this.loaded.values()) {
-      if (!loaded.info.routes) continue;
-      for (const route of loaded.info.routes) {
-        if (route.menuItem && hasExtensionRoutePlacement(route, "standalone")) {
-          links.push({
-            extensionId: loaded.info.id,
-            route: route.path,
-            title: route.menuItem.title,
-            icon: route.menuItem.icon,
-          });
-        }
-      }
-    }
-    return links;
-  }
-
   findExtensionForRoute(
     routePath: string,
   ): { extension: ExtensionInfo; route: ExtensionRoute } | null {
@@ -701,11 +679,31 @@ export class Extensions {
     routePath: string,
     container: HTMLElement,
     data?: unknown,
-  ): Promise<(() => void) | null> {
+    options: { fill?: boolean; title?: string } = {},
+  ): Promise<MountedView | null> {
     const loaded = this.loaded.get(extensionId);
     if (!loaded) {
       console.error(`Extension '${extensionId}' not loaded`);
       return null;
+    }
+
+    if (loaded.info.entries.app) {
+      const spaceId = this.spaceId;
+      if (!spaceId) throw new Error("Cannot show an app without a space");
+      const [{ mountAppFrame }, bundle] = await Promise.all([
+        import("#extensions/app/frame.ts"),
+        api.extensions.app(spaceId, extensionId),
+      ]);
+      return await mountAppFrame(container, {
+        spaceId,
+        bundle,
+        routePath,
+        documentId: this.activeDocumentId,
+        data,
+        title: options.title,
+        fill: options.fill ?? false,
+        readOnly: false,
+      });
     }
 
     if (!loaded.viewModule && loaded.info.entries.view && this.spaceId) {
@@ -743,7 +741,7 @@ export class Extensions {
     try {
       this.currentRoute = routePath;
       const cleanup = await renderFn(container, data);
-      return typeof cleanup === "function" ? cleanup : () => {};
+      return { unmount: typeof cleanup === "function" ? cleanup : () => {} };
     } catch (err) {
       console.error(
         `Error rendering inline view for '${extensionId}' route '${routePath}':`,
@@ -828,7 +826,7 @@ if (typeof customElements !== "undefined" && !customElements.get("extension-view
 }
 
 class ExtensionViewBlockElement extends HTMLElement {
-  private cleanup: (() => void) | null = null;
+  private mounted: MountedView | null = null;
   private rendering = false;
 
   connectedCallback() {
@@ -838,14 +836,12 @@ class ExtensionViewBlockElement extends HTMLElement {
 
   disconnectedCallback() {
     window.removeEventListener("extensions:loaded", this.tryRender);
-    if (this.cleanup) {
-      this.cleanup();
-      this.cleanup = null;
-    }
+    this.mounted?.unmount();
+    this.mounted = null;
   }
 
   private tryRender = () => {
-    if (this.cleanup || this.rendering) return;
+    if (this.mounted || this.rendering) return;
     const extensionId = this.getAttribute("data-extension-id");
     const routePath = this.getAttribute("data-route-path");
     if (!extensionId || !routePath) return;
@@ -853,14 +849,14 @@ class ExtensionViewBlockElement extends HTMLElement {
     this.rendering = true;
     extensions
       .renderInlineView(extensionId, routePath, this)
-      .then((fn) => {
+      .then((mounted) => {
         if (!this.isConnected) {
-          fn?.();
+          mounted?.unmount();
           return;
         }
-        if (fn) {
+        if (mounted) {
           window.removeEventListener("extensions:loaded", this.tryRender);
-          this.cleanup = fn;
+          this.mounted = mounted;
         }
       })
       .finally(() => {

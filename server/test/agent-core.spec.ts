@@ -435,7 +435,7 @@ describe("Vektor's agent", () => {
       expect(
         (
           await bash.exec(
-            "cd test-extension && zip ../test-extension.zip manifest.json dist",
+            "cd test-extension && zip ../test-extension.zip manifest.json app",
           )
         ).exitCode,
       ).toBe(0);

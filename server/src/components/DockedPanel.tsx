@@ -118,6 +118,11 @@ export function DockedPanel(props: Props) {
     }),
   );
 
+  /** Keeps the moves coming while the pointer is over an iframe, which would swallow them. */
+  function capturePointer(e: PointerEvent & { currentTarget: HTMLElement }) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
   let dragging = false;
   let dragStartX = 0;
   let dragStartY = 0;
@@ -325,6 +330,7 @@ export function DockedPanel(props: Props) {
                   "flex-1": !props.headerStart,
                   "max-w-[45%] shrink-0": !!props.headerStart,
                 }}
+                onPointerDown={capturePointer}
                 onMouseDown={onDragStart}
               >
                 <Icon class="h-3 w-3 shrink-0 text-ink-disabled" name="drag-dots" />
@@ -352,6 +358,7 @@ export function DockedPanel(props: Props) {
               {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only resize affordance; keyboard resizing has no equivalent here. */}
               <div
                 class="absolute right-0 bottom-0 h-4 w-4 cursor-se-resize"
+                onPointerDown={capturePointer}
                 onMouseDown={onResizeCornerStart}
               >
                 <Icon class="h-4 w-4 text-ink-subtle" name="resize-handle" />
@@ -365,7 +372,11 @@ export function DockedPanel(props: Props) {
             {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only resize affordance; keyboard resizing has no equivalent here. */}
             <div
               class="group absolute top-0 h-full w-2 cursor-ew-resize"
-              classList={{ "-left-2": side() === "right", "-right-2": side() !== "right" }}
+              classList={{
+                "-left-2": side() === "right",
+                "-right-2": side() !== "right",
+              }}
+              onPointerDown={capturePointer}
               onMouseDown={onResizeEdgeStart}
             >
               <span

@@ -1,0 +1,276 @@
+import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
+import litHtmlSource from "lit-html?raw";
+import { api } from "#api/client.ts";
+import { callAppBridge } from "#extensions/app/bridge.ts";
+import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
+import type { AppBundle } from "#extensions/app/bundle.ts";
+import { realtimeTopics } from "#realtime/protocol.ts";
+import kitSource from "./kit.js?raw";
+import runtimeSource from "./runtime.js?raw";
+
+interface AppFrameOptions {
+  spaceId: string;
+  bundle: AppBundle;
+  /** The path being shown: a route of the app, or something below one. */
+  routePath: string;
+  documentId: string | null;
+  data?: unknown;
+  /** The title already shown around the app, which its own heading then does not repeat. */
+  title?: string;
+  /** Fill the container and scroll inside it, rather than growing with the content. */
+  fill: boolean;
+  /** Previews a draft: its calls may not change anything. */
+  readOnly: boolean;
+}
+
+/** The page around the UI kit, whose elements bring their own styles. */
+const PAGE_STYLES = `
+  :root {
+    font: 400 0.8125rem / 1.1875rem "Inter Variable", system-ui, sans-serif;
+    color: var(--color-ink);
+    accent-color: var(--color-accent);
+    -webkit-font-smoothing: antialiased;
+  }
+  :root.fill { --page-padding: 1rem; --page-height: 100dvh; }
+  body { margin: 0; }
+  a { color: var(--color-accent-text); text-underline-offset: 0.2em; }
+`;
+
+/** The design tokens the UI kit is built on, copied into the frame whenever the theme changes. */
+const KIT_TOKENS = [
+  "--color-surface",
+  "--color-surface-elevated",
+  "--color-surface-sunken",
+  "--color-surface-hover",
+  "--color-surface-selected",
+  "--color-surface-active",
+  "--color-ink",
+  "--color-ink-muted",
+  "--color-ink-subtle",
+  "--color-ink-on-accent",
+  "--color-line",
+  "--color-line-strong",
+  "--color-accent",
+  "--color-accent-hover",
+  "--color-accent-text",
+  "--color-accent-soft",
+  "--color-accent-line",
+  "--color-danger",
+  "--color-danger-text",
+  "--color-danger-soft",
+  "--color-danger-line",
+  "--color-success-text",
+  "--color-success-soft",
+  "--color-success-line",
+  "--color-warning-text",
+  "--color-warning-soft",
+  "--color-warning-line",
+  "--color-info-text",
+  "--color-info-soft",
+  "--color-info-line",
+  "--radius-control",
+  "--radius-card",
+  "--radius-panel",
+  "--shadow-e1",
+  "--shadow-e4",
+] as const;
+
+/**
+ * The frame has an opaque origin, so it holds no session, and this policy blocks its requests.
+ * WebRTC is the gap: browsers have no policy for it, so an app is confined but still has to be reviewed.
+ */
+const FRAME_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' blob:",
+  "style-src 'unsafe-inline'",
+  "img-src data: blob:",
+  "media-src data: blob:",
+  "font-src data:",
+  "form-action 'none'",
+  "base-uri 'none'",
+].join("; ");
+
+/** Turns the modules into blobs behind an import map, then hands over to the runtime. */
+const BOOT_SCRIPT = `
+addEventListener("message", (event) => {
+  const { modules, init } = event.data;
+  const imports = Object.fromEntries(
+    Object.entries(modules).map(([path, source]) => [
+      path,
+      URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+    ]),
+  );
+  const map = document.createElement("script");
+  map.type = "importmap";
+  map.textContent = JSON.stringify({ imports });
+  document.head.append(map);
+  import("vektor").then((runtime) => runtime.start(event.ports[0], init));
+}, { once: true });
+parent.postMessage("vektor:app-ready", "*");
+`;
+
+function frameDocument(): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}"></head><body><main id="app"></main><script>${BOOT_SCRIPT}</script></body></html>`;
+}
+
+function readTheme(): Record<string, string> {
+  const computed = getComputedStyle(document.body);
+  const theme: Record<string, string> = {
+    "color-scheme": getComputedStyle(document.documentElement).colorScheme,
+  };
+  for (const token of KIT_TOKENS) {
+    const value = computed.getPropertyValue(token);
+    if (!value) throw new Error(`Design token ${token} is missing`);
+    theme[token] = value;
+  }
+  return theme;
+}
+
+/** Calls back when the page switches between light and dark, or phone and desktop. */
+function watchTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  const queries = ["(prefers-color-scheme: dark)", MOBILE_QUERY].map((query) =>
+    matchMedia(query),
+  );
+  for (const query of queries) query.addEventListener("change", onChange);
+  return () => {
+    observer.disconnect();
+    for (const query of queries) query.removeEventListener("change", onChange);
+  };
+}
+
+function findRoute(bundle: AppBundle, routePath: string): string {
+  const route = bundle.routes
+    .map((candidate) => candidate.path)
+    .filter((path) => routePath === path || routePath.startsWith(`${path}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  if (route === undefined) {
+    throw new Error(`App '${bundle.id}' has no route for '${routePath}'`);
+  }
+  return route;
+}
+
+export interface MountedApp {
+  unmount(): void;
+  /** Tells the running app that another document is open, without starting it again. */
+  showDocument(documentId: string | null): void;
+}
+
+/** Runs an app in a sandboxed frame inside `container`, until it is unmounted. */
+export async function mountAppFrame(
+  container: HTMLElement,
+  options: AppFrameOptions,
+): Promise<MountedApp> {
+  const { spaceId, bundle, routePath, data, title, fill, readOnly } = options;
+  let { documentId } = options;
+  const route = findRoute(bundle, routePath);
+  const app = {
+    spaceId,
+    extensionId: bundle.id,
+    permissions: bundle.permissions,
+    readOnly,
+  };
+  // On a phone the floating dock covers the end of a page; a titled panel already ends above it.
+  const readFrameTheme = () => ({
+    ...readTheme(),
+    "--page-end":
+      fill && title === undefined && matchMedia(MOBILE_QUERY).matches
+        ? "6rem"
+        : "var(--page-padding)",
+  });
+  const [user, font] = await Promise.all([
+    api.users.me(),
+    fetch(interUrl).then((response) => {
+      if (!response.ok) throw new Error(`Loading the UI font failed: ${response.status}`);
+      return response.arrayBuffer();
+    }),
+  ]);
+
+  const { port1: port, port2: framePort } = new MessageChannel();
+  const frame = document.createElement("iframe");
+  frame.title = bundle.name;
+  frame.setAttribute("sandbox", "allow-scripts allow-forms");
+  frame.style.cssText = "display: block; width: 100%; height: 100%; border: 0";
+  frame.srcdoc = frameDocument();
+
+  port.onmessage = async ({ data: message }: MessageEvent) => {
+    if (message.type === "height") {
+      if (!fill) frame.style.height = `${Number(message.height)}px`;
+      return;
+    }
+    const { id } = message;
+    try {
+      const result = await callAppBridge(app, message.method, message.args);
+      port.postMessage({ type: "result", id, result });
+    } catch (error) {
+      port.postMessage({
+        type: "result",
+        id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
+  function connect(event: MessageEvent) {
+    const target = frame.contentWindow;
+    if (!target || event.source !== target || event.data !== "vektor:app-ready") return;
+    window.removeEventListener("message", connect);
+    const init = {
+      entry: bundle.entry,
+      styles: [PAGE_STYLES, bundle.styles],
+      font,
+      theme: readFrameTheme(),
+      title: title ?? "",
+      context: {
+        route,
+        path: routePath.slice(route.length + 1),
+        documentId,
+        data,
+        fill,
+        preview: readOnly,
+        user: { id: user.id, name: user.name },
+      },
+    };
+    const modules = {
+      ...bundle.modules,
+      "lit-html": litHtmlSource,
+      vektor: runtimeSource,
+      "vektor/kit": kitSource,
+    };
+    // An opaque origin has no name to address; the port goes to this frame's window only.
+    target.postMessage({ modules, init }, "*", [framePort]);
+  }
+  window.addEventListener("message", connect);
+
+  const stopWatchingTheme = watchTheme(() =>
+    port.postMessage({ type: "theme", theme: readFrameTheme() }),
+  );
+  const unsubscribe = bundle.permissions.includes("documents:read")
+    ? api.subscribeToTopics(
+        spaceId,
+        [
+          realtimeTopics.documentTree,
+          realtimeTopics.documents,
+          realtimeTopics.properties,
+        ],
+        () => port.postMessage({ type: "change" }),
+      )
+    : null;
+
+  container.append(frame);
+
+  return {
+    unmount() {
+      window.removeEventListener("message", connect);
+      stopWatchingTheme();
+      unsubscribe?.();
+      port.close();
+      frame.remove();
+    },
+    showDocument(next) {
+      documentId = next;
+      port.postMessage({ type: "document", documentId });
+    },
+  };
+}

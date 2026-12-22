@@ -876,5 +876,10 @@
   "Compare": "Compare",
   "Interact": "Interact",
   "Latest": "Latest",
-  "Open page": "Open page"
+  "Open page": "Open page",
+  "This space's home app is not available": "This space's home app is not available",
+  "It was removed or disabled, or you have no access to it.": "It was removed or disabled, or you have no access to it.",
+  "Choose another home": "Choose another home",
+  "The space's home and what its sidebar shows": "The space's home and what its sidebar shows",
+  "Draft": "Draft"
 }

@@ -1,6 +1,6 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
-import { canEdit } from "#acl/permissions.ts";
+import { canEdit, channelOfBotPrincipal } from "#acl/permissions.ts";
 import {
   api,
   type AIChatMessage,
@@ -34,6 +34,8 @@ import {
 } from "#composeables/useChatSession.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
+import { useDraftPanels } from "#composeables/useDraftPanels.ts";
+import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
 import { useQueryClient } from "#composeables/query.ts";
 import { useIsMobile } from "#composeables/useIsMobile.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
@@ -213,6 +215,30 @@ export function BotChannelView() {
   followCommits(
     () => threadChat.messages,
     () => (thread()?.running ?? false) || threadChat.isGenerating(),
+  );
+
+  /** While the bot is at work, shows what it is building; closing the panel lasts until it saves again. */
+  const { open: openDraft } = useDraftPanels();
+  const drafts = useExtensionDrafts();
+  const ownDrafts = createMemo(() =>
+    drafts().filter(
+      ({ createdBy }) => channelOfBotPrincipal(createdBy) === params.sessionId,
+    ),
+  );
+  createEffect(
+    on(
+      ownDrafts,
+      (current, previous) => {
+        const running =
+          channel()?.running || thread()?.running || channelChat.isGenerating();
+        if (!running || !previous) return;
+        for (const { id, updatedAt } of current) {
+          const before = previous.find((draft) => draft.id === id);
+          if (before?.updatedAt !== updatedAt) openDraft(id);
+        }
+      },
+      { defer: true },
+    ),
   );
 
   createEffect(

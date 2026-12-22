@@ -1,6 +1,6 @@
 import type { CommandProps } from "@tiptap/core";
 import { Node } from "@tiptap/core";
-import { extensions } from "#extensions/manager.ts";
+import { extensions, type MountedView } from "#extensions/manager.ts";
 import { nodeFromSpec } from "./specSchema.ts";
 
 declare module "@tiptap/core" {
@@ -41,31 +41,27 @@ export const ExtensionView = Node.create({
         routePath: string | null;
       };
 
-      let cleanup: (() => void) | null = null;
+      let mounted: MountedView | null = null;
 
       if (extensionId && routePath) {
-        extensions
-          .renderInlineView(extensionId, routePath, dom)
-          .then((fn) => {
-            cleanup = fn;
-            if (!fn) {
-              const placeholder = document.createElement("div");
-              placeholder.className = "extension-view-block__unavailable";
-              placeholder.textContent = "Extension view unavailable";
-              placeholder.style.cssText =
-                "padding: 1rem; color: var(--color-neutral-500); font-size: 0.875rem;";
-              dom.appendChild(placeholder);
-            }
-          });
+        extensions.renderInlineView(extensionId, routePath, dom).then((view) => {
+          mounted = view;
+          if (!view) {
+            const placeholder = document.createElement("div");
+            placeholder.className = "extension-view-block__unavailable";
+            placeholder.textContent = "Extension view unavailable";
+            placeholder.style.cssText =
+              "padding: 1rem; color: var(--color-neutral-500); font-size: 0.875rem;";
+            dom.appendChild(placeholder);
+          }
+        });
       }
 
       return {
         dom,
         destroy() {
-          if (cleanup) {
-            cleanup();
-            cleanup = null;
-          }
+          mounted?.unmount();
+          mounted = null;
         },
       };
     };

@@ -1,9 +1,12 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { useExtensions } from "#composeables/useExtensions.ts";
+import { useDraftPanels } from "#composeables/useDraftPanels.ts";
+import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
+import { type ExtensionInfo, useExtensions } from "#composeables/useExtensions.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { config } from "#config";
 import { formatDate } from "#utils/dateFormat.ts";
 import { AddExtensionDialog } from "./AddExtensionDialog.tsx";
+import { ExtensionVersionsDialog } from "./ExtensionVersionsDialog.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 
@@ -37,7 +40,10 @@ function avatarColor(id: string) {
 
 export function ExtensionSettings() {
   const lang = useLocale();
+  const { open: openDraft } = useDraftPanels();
+  const drafts = useExtensionDrafts();
   const [showAdd, setShowAdd] = createSignal(false);
+  const [versionsOf, setVersionsOf] = createSignal<ExtensionInfo | null>(null);
 
   const uploadAllowed = createMemo(() => {
     const raw = config().EXTENSION_ALLOWED_SOURCES;
@@ -86,6 +92,31 @@ export function ExtensionSettings() {
           </div>
         </Show>
 
+        <Show when={drafts().length > 0}>
+          <ul class="divide-y divide-line overflow-hidden rounded-card border border-accent-line bg-accent-soft">
+            <For each={drafts()}>
+              {(draft) => (
+                <li class="flex items-center justify-between gap-4 px-4 py-3">
+                  <div class="min-w-0">
+                    <p class="truncate font-medium text-ink text-ui">{draft.name}</p>
+                    <p class="text-ink-muted text-ui-sm">
+                      Draft of version {draft.version}, saved{" "}
+                      {formatDate(draft.updatedAt, lang)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="button-link flex-none text-ui"
+                    onClick={() => openDraft(draft.id)}
+                  >
+                    Review
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+
         <Show
           when={!isLoading()}
           fallback={
@@ -132,6 +163,11 @@ export function ExtensionSettings() {
                         frontend
                       </span>
                     </Show>
+                    <Show when={ext.entries.app}>
+                      <span class="whitespace-nowrap rounded-sm bg-success-soft px-1.5 py-0.5 text-success-text text-ui-sm">
+                        sandboxed app
+                      </span>
+                    </Show>
                     <Show when={ext.entries.view}>
                       <span class="whitespace-nowrap rounded-sm bg-accent-soft px-1.5 py-0.5 text-accent-text text-ui-sm">
                         view
@@ -144,6 +180,13 @@ export function ExtensionSettings() {
                       {formatDate(ext.updatedAt, lang)}
                     </span>
                     <span class="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setVersionsOf(ext)}
+                        class="button-link button-link-muted text-ui-sm"
+                      >
+                        Versions
+                      </button>
                       <button
                         type="button"
                         onClick={() => downloadPackage(ext.id)}
@@ -190,10 +233,7 @@ export function ExtensionSettings() {
                   </div>
 
                   <div class="mt-3 flex-1">
-                    <h3
-                      class="truncate font-mono text-ink text-ui-sm"
-                      title={item.id}
-                    >
+                    <h3 class="truncate font-mono text-ink text-ui-sm" title={item.id}>
                       {item.id}
                     </h3>
                     <p class="mt-1 line-clamp-2 text-warning-text text-ui-sm">
@@ -253,6 +293,15 @@ export function ExtensionSettings() {
           </div>
         </Show>
       </div>
+
+      <Show when={versionsOf()} keyed>
+        {(extension) => (
+          <ExtensionVersionsDialog
+            extension={extension}
+            onClose={() => setVersionsOf(null)}
+          />
+        )}
+      </Show>
 
       <AddExtensionDialog
         show={showAdd()}

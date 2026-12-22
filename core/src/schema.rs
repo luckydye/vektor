@@ -84,6 +84,21 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "updated_at" INTEGER NOT NULL,
   "created_by" TEXT NOT NULL
 )"#,
+    r#"CREATE TABLE IF NOT EXISTS extension_version (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "extension_id" TEXT NOT NULL,
+  "snapshot" BLOB NOT NULL,
+  "source" TEXT NOT NULL,
+  "source_ref" TEXT,
+  "source_publisher" TEXT,
+  "replaced_at" INTEGER NOT NULL
+)"#,
+    r#"CREATE TABLE IF NOT EXISTS extension_draft (
+  "extension_id" TEXT PRIMARY KEY NOT NULL,
+  "snapshot" BLOB NOT NULL,
+  "updated_at" INTEGER NOT NULL,
+  "created_by" TEXT NOT NULL
+)"#,
     r#"CREATE TABLE IF NOT EXISTS comment (
   "id" TEXT PRIMARY KEY NOT NULL,
   "parent_id" TEXT,
@@ -329,6 +344,7 @@ pub const SPACE_SCHEMA: &[&str] = &[
     "CREATE UNIQUE INDEX IF NOT EXISTS oauth_integration_state_unique ON oauth_integration_state (state)",
     "CREATE UNIQUE INDEX IF NOT EXISTS series_name_unique ON series (name)",
     "CREATE INDEX IF NOT EXISTS series_document_id_idx ON series (document_id)",
+    "CREATE INDEX IF NOT EXISTS extension_version_extension_idx ON extension_version (extension_id, id)",
     "CREATE INDEX IF NOT EXISTS chat_message_session_seq_idx ON chat_message (session_id, seq)",
     "CREATE INDEX IF NOT EXISTS chat_session_parent_idx ON chat_session (parent_session_id)",
     "CREATE INDEX IF NOT EXISTS chat_session_managed_by_idx ON chat_session (managed_by)",

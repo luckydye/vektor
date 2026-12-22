@@ -28,12 +28,13 @@ export function ExtensionPanels(props: Props) {
               run: async () => toggle(panel.id),
             });
             return (
-              <DockedPanel id={panel.id} title={title}>
+              <DockedPanel id={panel.id} title={title} defaultSide="left">
                 <ExtensionView
                   extensionId={panel.extensionId}
                   routePath={panel.route.path}
                   spaceId={spaceId()}
                   documentId={props.documentId}
+                  title={title}
                   fill
                 />
               </DockedPanel>

@@ -29,6 +29,8 @@ async fn upgrades_a_v29_space_to_the_current_schema() {
         store.db.execute("DELETE FROM schema_migration WHERE id >= 30", params![]).await.unwrap();
         store.db.execute("DROP INDEX property_key_canonical_value_idx", params![]).await.unwrap();
         store.db.execute("DROP INDEX document_id_archived_updated_idx", params![]).await.unwrap();
+        store.db.execute("DROP TABLE extension_version", params![]).await.unwrap();
+        store.db.execute("DROP TABLE extension_draft", params![]).await.unwrap();
         assert_eq!(applied_version(&store.db).await.unwrap(), Some(29));
     }
 
@@ -46,4 +48,15 @@ async fn upgrades_a_v29_space_to_the_current_schema() {
         .await
         .unwrap();
     assert_eq!(indexes, ["document_id_archived_updated_idx", "property_key_canonical_value_idx"]);
+
+    let tables = store
+        .db
+        .query_all(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('extension_draft', 'extension_version') ORDER BY name",
+            params![],
+            |r| r.string(0),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tables, ["extension_draft", "extension_version"]);
 }

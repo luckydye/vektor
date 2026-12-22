@@ -1,6 +1,7 @@
 use std::io::{Cursor, Write};
 
 use serde_json::{json, Value};
+use vektor_core::digest::sha256_hex;
 use vektor_core::params;
 use vektor_core::space::extensions::{CreateExtensionOptions, ExtensionSource};
 use vektor_core::Error;
@@ -125,4 +126,61 @@ async fn enabled_flags_stored_as_text_are_understood() {
     assert!(space.extensions().get("home", false).await.unwrap().is_some());
     db.execute("UPDATE extension SET enabled = '0.0'", params![]).await.unwrap();
     assert!(space.extensions().get("home", false).await.unwrap().is_none());
+}
+
+fn home_titled(title: &str) -> Vec<u8> {
+    package("home", json!([{ "path": "home", "title": title }]), json!([]))
+}
+
+fn title(manifest: &Value) -> &str {
+    manifest["routes"][0]["title"].as_str().unwrap()
+}
+
+#[tokio::test]
+async fn a_replaced_package_can_be_restored() {
+    let space = TestSpace::new().await;
+    let extensions = space.extensions();
+    extensions.create("home", &home_titled("0"), &Default::default()).await.unwrap();
+    extensions.update("home", &home_titled("0"), &Default::default()).await.unwrap();
+    assert!(extensions.versions("home").await.unwrap().is_empty(), "the same package is no new version");
+    for number in 1..=12 {
+        extensions.update("home", &home_titled(&number.to_string()), &Default::default()).await.unwrap();
+    }
+    let versions = extensions.versions("home").await.unwrap();
+    let titles = versions.iter().map(|version| title(&version.manifest)).collect::<Vec<_>>();
+    assert_eq!(titles, ["11", "10", "9", "8", "7", "6", "5", "4", "3", "2"]);
+
+    let restored = extensions.restore_version("home", versions[1].id).await.unwrap().unwrap();
+    assert_eq!(title(&restored.manifest), "10");
+    let titles = extensions.versions("home").await.unwrap();
+    assert_eq!(titles.iter().map(|version| title(&version.manifest)).take(3).collect::<Vec<_>>(), ["12", "11", "9"]);
+    assert!(extensions.restore_version("other", versions[0].id).await.unwrap().is_none());
+
+    extensions.delete("home").await.unwrap();
+    assert!(extensions.versions("home").await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_draft_changes_nothing_until_the_reviewed_package_is_applied() {
+    let space = TestSpace::new().await;
+    let extensions = space.extensions();
+    let reviewed = home_titled("reviewed");
+    extensions.save_draft("home", &reviewed).await.unwrap();
+    assert!(extensions.get("home", true).await.unwrap().is_none());
+    assert!(extensions.draft_package("home").await.unwrap().unwrap() == reviewed);
+
+    let later = home_titled("later");
+    extensions.save_draft("home", &later).await.unwrap();
+    assert_eq!(extensions.drafts().await.unwrap().len(), 1);
+    let stale = extensions.apply_draft("home", &sha256_hex(&reviewed)).await;
+    assert!(matches!(stale, Err(Error::Conflict(_))));
+
+    let applied = extensions.apply_draft("home", &sha256_hex(&later)).await.unwrap().unwrap();
+    assert_eq!(title(&applied.manifest), "later");
+    assert!(extensions.drafts().await.unwrap().is_empty());
+    assert!(extensions.apply_draft("home", &sha256_hex(&later)).await.unwrap().is_none());
+
+    extensions.save_draft("home", &reviewed).await.unwrap();
+    assert!(extensions.discard_draft("home").await.unwrap());
+    assert_eq!(title(&extensions.get("home", true).await.unwrap().unwrap().manifest), "later");
 }

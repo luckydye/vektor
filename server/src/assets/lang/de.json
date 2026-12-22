@@ -836,5 +836,10 @@
   "Compare": "Vergleichen",
   "Interact": "Bedienen",
   "Latest": "Neueste",
-  "Open page": "Seite öffnen"
+  "Open page": "Seite öffnen",
+  "This space's home app is not available": "Die Startseiten-App dieses Space ist nicht verfügbar",
+  "It was removed or disabled, or you have no access to it.": "Sie wurde entfernt oder deaktiviert, oder du hast keinen Zugriff darauf.",
+  "Choose another home": "Andere Startseite wählen",
+  "The space's home and what its sidebar shows": "Die Startseite des Space und der Inhalt der Seitenleiste",
+  "Draft": "Entwurf"
 }

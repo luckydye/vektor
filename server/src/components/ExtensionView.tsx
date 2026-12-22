@@ -1,5 +1,16 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
-import { type ExtensionViewElement, extensions } from "#extensions/manager.ts";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
+import {
+  type ExtensionViewElement,
+  extensions,
+  type MountedView,
+} from "#extensions/manager.ts";
 
 interface Props {
   extensionId: string;
@@ -7,6 +18,8 @@ interface Props {
   spaceId: string;
   documentId: string | null;
   data?: unknown;
+  /** The title already shown around the view. */
+  title?: string;
   fill?: boolean;
 }
 
@@ -16,14 +29,17 @@ interface RenderTarget {
   spaceId: string;
   documentId: string | null;
   data: unknown;
+  reload: number;
 }
 
 export function ExtensionView(props: Props) {
   let containerRef: ExtensionViewElement | undefined;
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(true);
-  let cleanup: (() => void) | null = null;
+  let mounted: MountedView | null = null;
   let renderVersion = 0;
+  let renderedUpdate: string | Date | undefined;
+  const [reload, setReload] = createSignal(0);
 
   const renderTarget = createMemo<RenderTarget, undefined>(
     () => ({
@@ -32,6 +48,7 @@ export function ExtensionView(props: Props) {
       spaceId: props.spaceId,
       documentId: props.documentId,
       data: props.data,
+      reload: reload(),
     }),
     undefined,
     {
@@ -40,18 +57,19 @@ export function ExtensionView(props: Props) {
         previous.routePath === next.routePath &&
         previous.spaceId === next.spaceId &&
         previous.documentId === next.documentId &&
-        previous.data === next.data,
+        previous.data === next.data &&
+        previous.reload === next.reload,
     },
   );
 
   function cleanupView() {
-    if (cleanup) {
+    if (mounted) {
       try {
-        cleanup();
+        mounted.unmount();
       } catch (err) {
         console.error("Error cleaning up extension view:", err);
       }
-      cleanup = null;
+      mounted = null;
     }
     containerRef?.root?.replaceChildren();
   }
@@ -67,6 +85,7 @@ export function ExtensionView(props: Props) {
     try {
       await extensions.init(target.spaceId);
       if (version !== renderVersion) return;
+      renderedUpdate = extensions.loaded.get(target.extensionId)?.info.updatedAt;
 
       extensions.setActiveDocumentId(target.documentId);
 
@@ -84,21 +103,22 @@ export function ExtensionView(props: Props) {
       painted.observe(mount, { childList: true, characterData: true, subtree: true });
 
       try {
-        const nextCleanup = await extensions.renderInlineView(
+        const view = await extensions.renderInlineView(
           target.extensionId,
           target.routePath,
           mount,
           target.data,
+          { fill: props.fill, title: props.title },
         );
 
         if (version !== renderVersion) {
-          nextCleanup?.();
+          view?.unmount();
           mount.remove();
           return;
         }
 
-        cleanup = nextCleanup;
-        if (!nextCleanup) {
+        mounted = view;
+        if (!view) {
           setError(`Failed to render view for route "${target.routePath}"`);
         }
       } finally {
@@ -114,8 +134,33 @@ export function ExtensionView(props: Props) {
     }
   }
 
-  createEffect(() => {
-    void renderView(renderTarget());
+  createEffect<RenderTarget | undefined>((previous) => {
+    const target = renderTarget();
+    const onlyDocumentChanged =
+      previous !== undefined &&
+      previous.extensionId === target.extensionId &&
+      previous.routePath === target.routePath &&
+      previous.spaceId === target.spaceId &&
+      previous.data === target.data &&
+      previous.reload === target.reload;
+    if (onlyDocumentChanged && mounted?.showDocument) {
+      mounted.showDocument(target.documentId);
+    } else {
+      void renderView(target);
+    }
+    return target;
+  });
+
+  /** Shows a new version of the extension as soon as it is installed. */
+  function renderUpdate() {
+    const updatedAt = extensions.loaded.get(props.extensionId)?.info.updatedAt;
+    if (!renderedUpdate || !updatedAt || updatedAt === renderedUpdate) return;
+    renderedUpdate = updatedAt;
+    setReload((count) => count + 1);
+  }
+  onMount(() => {
+    window.addEventListener("extensions:loaded", renderUpdate);
+    onCleanup(() => window.removeEventListener("extensions:loaded", renderUpdate));
   });
 
   onCleanup(() => {

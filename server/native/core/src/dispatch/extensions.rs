@@ -67,6 +67,28 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             None => Value::Null,
         },
         "extensions.delete" => serde_json::json!(extensions().delete(args.str("id")?).await?),
+        "extensions.versions" => to_value(extensions().versions(args.str("id")?).await?)?,
+        "extensions.restoreVersion" => {
+            to_value(extensions().restore_version(args.str("id")?, args.i64("versionId")?).await?)?
+        }
+        "extensions.drafts" => to_value(extensions().drafts().await?)?,
+        "extensions.draftPackage" => {
+            to_value(
+                extensions()
+                    .draft_package(args.str("id")?)
+                    .await?
+                    .map(|package| vektor_core::wire::encode_base64(&package)),
+            )?
+        }
+        "extensions.saveDraft" => {
+            to_value(extensions().save_draft(args.str("id")?, &package(args)?).await?)?
+        }
+        "extensions.applyDraft" => {
+            to_value(extensions().apply_draft(args.str("id")?, args.str("expected")?).await?)?
+        }
+        "extensions.discardDraft" => {
+            serde_json::json!(extensions().discard_draft(args.str("id")?).await?)
+        }
         _ => return Ok(None),
     };
     Ok(Some(value))

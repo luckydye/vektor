@@ -69,7 +69,8 @@ function register(
       writeWindows((map) =>
         map.set(id, {
           ...persisted,
-          open: restoreOpen ? persisted.open : (current?.open ?? false),
+          // Opening it before this ran counts, whatever was stored.
+          open: current?.open || (restoreOpen && persisted.open),
         }),
       );
     });

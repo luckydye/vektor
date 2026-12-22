@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 34;
+pub const LATEST_SPACE_MIGRATION: i64 = 35;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -17,6 +17,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (32, "chat read state"),
     (33, "shell snapshots in object storage"),
     (34, "background text extraction"),
+    (35, "extension versions and drafts"),
 ];
 
 struct Pending {
@@ -115,6 +116,16 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
         columns: &[("file", "text_due INTEGER")],
         statements: &[
             "CREATE INDEX IF NOT EXISTS file_text_due_idx ON file (text_due) WHERE text_due IS NOT NULL",
+        ],
+    },
+    Pending {
+        id: 35,
+        name: "extension versions and drafts",
+        columns: &[],
+        statements: &[
+            "CREATE TABLE IF NOT EXISTS extension_version (\"id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"extension_id\" TEXT NOT NULL, \"snapshot\" BLOB NOT NULL, \"source\" TEXT NOT NULL, \"source_ref\" TEXT, \"source_publisher\" TEXT, \"replaced_at\" INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS extension_version_extension_idx ON extension_version (extension_id, id)",
+            "CREATE TABLE IF NOT EXISTS extension_draft (\"extension_id\" TEXT PRIMARY KEY NOT NULL, \"snapshot\" BLOB NOT NULL, \"updated_at\" INTEGER NOT NULL, \"created_by\" TEXT NOT NULL)",
         ],
     },
 ];

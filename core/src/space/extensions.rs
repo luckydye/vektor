@@ -2,6 +2,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::db::{SpaceChange, SpaceStore};
+use crate::digest::sha256_hex;
 use crate::{params, Error, Result};
 
 pub use crate::platform::deps::ManifestExtractor;
@@ -65,6 +66,28 @@ pub struct CreateExtensionOptions {
     pub source_ref: Option<String>,
     pub source_publisher: Option<String>,
 }
+
+/// A package an update replaced, kept so it can be restored.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionVersion {
+    pub id: i64,
+    pub manifest: Value,
+    pub source: String,
+    pub replaced_at: i64,
+}
+
+/// A package waiting for review. An extension has at most one, and nothing runs from it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionDraft {
+    pub id: String,
+    pub manifest: Value,
+    pub updated_at: i64,
+    pub created_by: String,
+}
+
+const MAX_KEPT_VERSIONS: i64 = 10;
 
 struct RowMeta {
     id: String,
@@ -267,7 +290,17 @@ pub(crate) async fn create_extension(
     })
 }
 
+/// Replaces the package and keeps the previous one as a version.
 pub(crate) async fn update_extension(
+    s: &SpaceStore,
+    extension_id: &str,
+    package: &[u8],
+    options: &CreateExtensionOptions,
+) -> Result<Option<Extension>> {
+    s.tx(|s| async move { replace_package(&s, extension_id, package, options).await }).await
+}
+
+async fn replace_package(
     s: &SpaceStore,
     extension_id: &str,
     package: &[u8],
@@ -302,6 +335,17 @@ pub(crate) async fn update_extension(
                 existing.source_publisher.clone(),
             ),
         };
+
+    s.db.execute(
+        "INSERT INTO extension_version (extension_id, snapshot, source, source_ref, source_publisher, replaced_at) SELECT id, snapshot, source, source_ref, source_publisher, ? FROM extension WHERE id = ? AND snapshot != ?",
+        params![now, extension_id, package],
+    )
+    .await?;
+    s.db.execute(
+        "DELETE FROM extension_version WHERE extension_id = ? AND id NOT IN (SELECT id FROM extension_version WHERE extension_id = ? ORDER BY id DESC LIMIT ?)",
+        params![extension_id, extension_id, MAX_KEPT_VERSIONS],
+    )
+    .await?;
 
     s.db.execute(
         "UPDATE extension SET snapshot = ?, source = ?, source_ref = ?, source_publisher = ?, updated_at = ? WHERE id = ?",
@@ -381,8 +425,152 @@ pub(crate) async fn set_extension_enabled(
     }))
 }
 
+/// Uninstalls the extension along with its versions and draft.
 pub(crate) async fn delete_extension(s: &SpaceStore, extension_id: &str) -> Result<bool> {
-    let deleted = s.db.execute("DELETE FROM extension WHERE id = ?", params![extension_id]).await?;
+    s.tx(|s| async move {
+        let deleted =
+            s.db.execute("DELETE FROM extension WHERE id = ?", params![extension_id]).await?;
+        if deleted == 0 {
+            return Ok(false);
+        }
+        s.db.execute("DELETE FROM extension_version WHERE extension_id = ?", params![extension_id])
+            .await?;
+        s.db.execute("DELETE FROM extension_draft WHERE extension_id = ?", params![extension_id])
+            .await?;
+        s.emit([SpaceChange::Extensions]);
+        Ok(true)
+    })
+    .await
+}
+
+/// The replaced packages, newest first.
+pub(crate) async fn list_versions(
+    s: &SpaceStore,
+    extension_id: &str,
+) -> Result<Vec<ExtensionVersion>> {
+    let rows = s
+        .db
+        .query_all(
+            "SELECT id, snapshot, source, replaced_at FROM extension_version WHERE extension_id = ? ORDER BY id DESC",
+            params![extension_id],
+            |r| Ok((r.i64(0)?, r.opt_blob(1)?.unwrap_or_default(), r.string(2)?, r.ts(3)?)),
+        )
+        .await?;
+    rows.into_iter()
+        .map(|(id, package, source, replaced_at)| {
+            let manifest = (s.deps().manifests)(&package).map_err(Error::Invalid)?;
+            Ok(ExtensionVersion { id, manifest, source, replaced_at })
+        })
+        .collect()
+}
+
+/// Makes a replaced package the installed one again; the one it displaces becomes a version.
+pub(crate) async fn restore_version(
+    s: &SpaceStore,
+    extension_id: &str,
+    version_id: i64,
+) -> Result<Option<Extension>> {
+    s.tx(|s| async move {
+        let stored = s
+            .db
+            .query_opt(
+                "SELECT snapshot, source, source_ref, source_publisher FROM extension_version WHERE id = ? AND extension_id = ?",
+                params![version_id, extension_id],
+                |r| Ok((r.opt_blob(0)?.unwrap_or_default(), r.string(1)?, r.opt_string(2)?, r.opt_string(3)?)),
+            )
+            .await?;
+        let Some((package, source, source_ref, source_publisher)) = stored else {
+            return Ok(None);
+        };
+        let source = ExtensionSource::parse(&source)
+            .ok_or_else(|| Error::invalid(format!("Unknown extension source '{source}'")))?;
+        let options =
+            CreateExtensionOptions { source: Some(source), source_ref, source_publisher };
+        let restored = replace_package(&s, extension_id, &package, &options).await?;
+        s.db.execute("DELETE FROM extension_version WHERE id = ?", params![version_id]).await?;
+        Ok(restored)
+    })
+    .await
+}
+
+/// Stores a package for review, replacing the extension's earlier draft.
+pub(crate) async fn save_draft(
+    s: &SpaceStore,
+    extension_id: &str,
+    package: &[u8],
+) -> Result<ExtensionDraft> {
+    let manifest = validate_for_install(s, extension_id, package).await?;
+    let now = s.now_secs();
+    let created_by = s.actor().creator()?.to_owned();
+    s.db.execute(
+        "INSERT INTO extension_draft (extension_id, snapshot, updated_at, created_by) VALUES (?, ?, ?, ?) ON CONFLICT (extension_id) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at, created_by = excluded.created_by",
+        params![extension_id, package, now, created_by.clone()],
+    )
+    .await?;
+    s.emit([SpaceChange::Extensions]);
+    Ok(ExtensionDraft { id: extension_id.to_owned(), manifest, updated_at: now, created_by })
+}
+
+pub(crate) async fn list_drafts(s: &SpaceStore) -> Result<Vec<ExtensionDraft>> {
+    let rows = s
+        .db
+        .query_all(
+            "SELECT extension_id, snapshot, updated_at, created_by FROM extension_draft ORDER BY updated_at DESC, extension_id",
+            params![],
+            |r| Ok((r.string(0)?, r.opt_blob(1)?.unwrap_or_default(), r.ts(2)?, r.string(3)?)),
+        )
+        .await?;
+    rows.into_iter()
+        .map(|(id, package, updated_at, created_by)| {
+            let manifest = (s.deps().manifests)(&package).map_err(Error::Invalid)?;
+            Ok(ExtensionDraft { id, manifest, updated_at, created_by })
+        })
+        .collect()
+}
+
+pub(crate) async fn draft_package(s: &SpaceStore, extension_id: &str) -> Result<Option<Vec<u8>>> {
+    s.db.query_opt(
+        "SELECT snapshot FROM extension_draft WHERE extension_id = ?",
+        params![extension_id],
+        |r| r.opt_blob(0),
+    )
+    .await
+    .map(Option::flatten)
+}
+
+/// Installs the reviewed draft. `expected` is the package that was reviewed: a draft saved since
+/// then is refused, so nobody applies code they have not seen.
+pub(crate) async fn apply_draft(
+    s: &SpaceStore,
+    extension_id: &str,
+    expected: &str,
+) -> Result<Option<Extension>> {
+    s.tx(|s| async move {
+        let Some(package) = draft_package(&s, extension_id).await? else {
+            return Ok(None);
+        };
+        if sha256_hex(&package) != expected {
+            return Err(Error::Conflict("the draft changed since it was previewed".to_owned()));
+        }
+        let options = CreateExtensionOptions {
+            source: Some(ExtensionSource::Upload),
+            ..Default::default()
+        };
+        let applied = match replace_package(&s, extension_id, &package, &options).await? {
+            Some(updated) => updated,
+            None => create_extension(&s, extension_id, &package, &options).await?,
+        };
+        discard_draft(&s, extension_id).await?;
+        Ok(Some(applied))
+    })
+    .await
+}
+
+pub(crate) async fn discard_draft(s: &SpaceStore, extension_id: &str) -> Result<bool> {
+    let deleted = s
+        .db
+        .execute("DELETE FROM extension_draft WHERE extension_id = ?", params![extension_id])
+        .await?;
     if deleted > 0 {
         s.emit([SpaceChange::Extensions]);
     }

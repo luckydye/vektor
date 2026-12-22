@@ -43,9 +43,13 @@ import * as documentEdit from "./routes/spaces/document-edit.ts";
 import * as documentRevisions from "./routes/spaces/document-revisions.ts";
 import * as documents from "./routes/spaces/documents.ts";
 import * as extension from "./routes/spaces/extension.ts";
+import * as extensionApp from "./routes/spaces/extension-app.ts";
 import * as extensionAsset from "./routes/spaces/extension-assets.ts";
+import * as extensionDraft from "./routes/spaces/extension-draft.ts";
+import * as extensionDrafts from "./routes/spaces/extension-drafts.ts";
 import * as extensionInstall from "./routes/spaces/extension-install.ts";
 import * as extensionPackage from "./routes/spaces/extension-package.ts";
+import * as extensionVersions from "./routes/spaces/extension-versions.ts";
 import * as extensions from "./routes/spaces/extensions.ts";
 import * as integration from "./routes/spaces/integration.ts";
 import * as integrationCallback from "./routes/spaces/integration-callback.ts";
@@ -220,6 +224,19 @@ export const apiRoutes: ApiRoute[] = [
   {
     pattern: "/api/v1/spaces/[spaceId]/extensions/[extensionId]/package",
     module: extensionPackage,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/extensions/[extensionId]/app",
+    module: extensionApp,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/extensions/[extensionId]/versions",
+    module: extensionVersions,
+  },
+  { pattern: "/api/v1/spaces/[spaceId]/extension-drafts", module: extensionDrafts },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/extension-drafts/[extensionId]",
+    module: extensionDraft,
   },
   {
     pattern: "/api/v1/spaces/[spaceId]/extensions/[extensionId]/assets/[...path]",

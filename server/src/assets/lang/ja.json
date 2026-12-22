@@ -801,5 +801,10 @@
   "Compare": "比較",
   "Interact": "操作",
   "Latest": "最新",
-  "Open page": "ページを開く"
+  "Open page": "ページを開く",
+  "This space's home app is not available": "このスペースのホームアプリは利用できません",
+  "It was removed or disabled, or you have no access to it.": "削除または無効化されたか、アクセス権がありません。",
+  "Choose another home": "別のホームを選択",
+  "The space's home and what its sidebar shows": "スペースのホームとサイドバーの表示内容",
+  "Draft": "下書き"
 }

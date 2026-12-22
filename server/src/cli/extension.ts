@@ -126,14 +126,17 @@ export async function commandPackage(extensionId: string | undefined): Promise<v
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
   console.log(`Version bumped to ${manifest.version}`);
 
-  const distDir = join(extensionDir, "dist");
-  if (existsSync(distDir)) rmSync(distDir, { recursive: true });
-
-  const buildResult = Bun.spawnSync(["bun", "run", "build"], {
-    cwd: extensionDir,
-    stdio: ["inherit", "inherit", "inherit"],
-  });
-  if (buildResult.exitCode !== 0) throw new Error("Build failed");
+  // A sandboxed app ships its source; everything else is built into dist/.
+  const codeName = manifest.entries.app ? "app" : "dist";
+  const codeDir = join(extensionDir, codeName);
+  if (codeName === "dist") {
+    if (existsSync(codeDir)) rmSync(codeDir, { recursive: true });
+    const buildResult = Bun.spawnSync(["bun", "run", "build"], {
+      cwd: extensionDir,
+      stdio: ["inherit", "inherit", "inherit"],
+    });
+    if (buildResult.exitCode !== 0) throw new Error("Build failed");
+  }
 
   const zipPath = join(extensionDir, `${id}.zip`);
   const zipEntries: ZipEntry[] = [
@@ -149,13 +152,13 @@ export async function commandPackage(extensionId: string | undefined): Promise<v
     }
   };
 
-  if (existsSync(distDir)) scanDir(distDir, "dist");
+  if (existsSync(codeDir)) scanDir(codeDir, codeName);
 
   for (const entry of readdirSync(extensionDir)) {
     const fullPath = join(extensionDir, entry);
     if (
       entry === "manifest.json" ||
-      entry === "dist" ||
+      entry === codeName ||
       entry === "src" ||
       entry === "node_modules" ||
       entry === `${id}.zip` ||

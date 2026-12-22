@@ -2,6 +2,133 @@
 
 This document describes the API surface available to Vektor extensions.
 
+There are two kinds. A [sandboxed app](#sandboxed-apps) (`entries.app`) is the one to
+start with: it needs no build step, asks for named permissions, and can be previewed as
+a draft before it goes live. An in-page extension (`entries.frontend`, `entries.view`)
+runs with the user's full access, for what an app cannot do: actions, suggestions,
+blocks, canvas elements and presence. Everything after the apps section is about those,
+apart from the manifest, jobs and integrations, which both share.
+
+## Sandboxed apps
+
+```json
+{
+  "id": "crm",
+  "name": "CRM",
+  "version": "1.0.0",
+  "entries": { "app": "app/main.js" },
+  "permissions": ["documents:read", "documents:write"],
+  "routes": [
+    {
+      "path": "crm",
+      "title": "Customers",
+      "menuItem": { "title": "Customers" },
+      "placements": ["standalone", "home"]
+    }
+  ]
+}
+```
+
+```js
+import { html, onChange, records, state, view } from "vektor";
+
+const app = state({ rows: null });
+const load = async () => {
+  app.rows = await records("<database-id>");
+};
+
+view("crm", () =>
+  app.rows
+    ? html`<v-page heading="Customers">
+        <v-grid>
+          ${app.rows.map((row) => html`<v-card heading=${row.properties.title}></v-card>`)}
+        </v-grid>
+      </v-page>`
+    : html`<v-spinner></v-spinner>`,
+);
+
+onChange(load);
+await load();
+```
+
+An app runs in an iframe with an opaque origin whose requests are blocked. It reaches the
+space only through the `"vektor"` module, whose calls the page checks against the manifest's
+`permissions` and makes as the user who is looking at it. Browsers offer no way to block
+WebRTC in there, so do not apply an app from somebody you would not trust with the data.
+
+| Permission | Allows |
+|------------|--------|
+| `documents:read` | Reading documents, databases and uploaded files the user can open |
+| `documents:write` | Creating, changing and archiving documents the user can edit |
+| `jobs:run` | Running the app's own [jobs](#jobs) |
+
+What is in the package is the source. Every `.js` file in `app/` is a module imported by
+its path in the package (`import { x } from "app/other.js"`; relative imports do not
+work), and every `.css` file there is loaded. Templates are
+[lit-html](https://lit.dev/docs/libraries/standalone-templates/), exported by `"vektor"`.
+
+### The `vektor` module
+
+| Export | Purpose |
+|--------|---------|
+| `view(route, template)` | What a route of the manifest shows |
+| `html`, `svg`, `nothing` | lit-html templates |
+| `state(initial)` | An object that renders again when one of its own keys is assigned |
+| `update()` | Renders again after changing anything else |
+| `context` | `route`, `path` below it, `documentId`, `data`, `user`, `preview` |
+| `records(databaseId)` | Every row of a database, cells as text in `properties` |
+| `documents` | `list`, `get`, `search`, `create`, `update`, `archive` |
+| `onChange(listener)` | Called when documents of the space changed, or `context.documentId` did because the user opened another one (the app keeps running); returns an unsubscribe |
+| `runJob(jobId, inputs)` | Runs one of the app's jobs and returns its outputs |
+| `fileUrl(url)` | An object URL for an uploaded file |
+| `openDocument`, `openApp`, `openUrl` | Navigation; `openUrl` asks the user first |
+| `toast(message, type)` | `info`, `success` or `error` |
+
+### UI kit
+
+Custom elements, defined in every app, that carry their styles in a shadow root and follow
+Vektor's design tokens in both themes. Lists and objects are properties, the rest attributes.
+
+| Element | Attributes and properties |
+|---------|---------------------------|
+| `v-page` | `heading` (hidden where a panel already shows the same title), `description`, `wide`; slot `actions` for tabs, search and buttons, on the same row. The header stays in place while the content scrolls |
+| `v-stack`, `v-row` | `gap="small\|large"`; on a row `spread`, `align="end"`, and `grow` on a child |
+| `v-grid` | `column`: the least width of a column |
+| `v-board`, `v-column` | `heading`, `count` on a column. Directly inside `v-page` a board fills the height and its columns scroll on their own |
+| `v-card` | `heading`, `clickable`; slot `actions` |
+| `v-list`, `v-item` | `heading`, `description`, `clickable`; slots `start`, `end` |
+| `v-stat` | `label`, `value`, `hint`, `tone` |
+| `v-table` | `.columns` (`{ key, label, align, render }`), `.rows`, `clickable`; event `rowclick`; slot `empty` |
+| `v-heading`, `v-text` | `size="small"`; `muted`, `small`, `strong`, `number`, `tone` |
+| `v-badge`, `v-notice` | `tone="accent\|success\|warning\|danger\|info"`; `heading` on a notice |
+| `v-empty`, `v-spinner`, `v-progress` | `heading`, slot `actions`; none; `value`, `max`, `label` |
+| `v-button` | `variant="primary\|quiet\|danger"`, `type="submit"`, `label`, `disabled` |
+| `v-input`, `v-textarea`, `v-select` | `label`, `hint`, `name`, `placeholder`, `required`, `disabled`, `.value`; `type`, `min`, `max`, `step`; `rows`; `.options` |
+| `v-checkbox`, `v-switch` | `label`, `hint`, `name`, `value`, `.checked` |
+| `v-tabs` | `.tabs` (`{ value, label, count }`), `value`; event `change` |
+| `v-dialog` | `heading`, `open`; event `close` |
+
+Controls take part in a surrounding `<form>`: `FormData`, `required` and `reset()` work.
+An app's own CSS and elements can use the design tokens (`--color-ink`, `--color-line`, …).
+
+### Drafts
+
+`POST /api/v1/spaces/:spaceId/extension-drafts` saves a zipped app for review. Any editor
+can, and so can an agent on their behalf, because a draft changes nothing. There is one
+draft per app. Everyone who edits the space sees it in a docked panel, opened from **Apps** in
+the sidebar and by itself while the bot building it is at work, and every save shows up there at
+once. The preview shows real data it cannot change. Members who manage extensions apply it,
+which installs exactly the package they were shown.
+
+Only sandboxed apps can be drafts, since any other extension would run in the page of
+whoever previews it.
+
+## Versions
+
+Updating an extension of either kind keeps the package it replaces, up to ten of them.
+**Versions**, on the extension in the space settings, restores one, which in turn keeps the version it
+replaces.
+
 ## Extension Structure
 
 An extension requires a `manifest.json` and at least one entry point:
@@ -37,6 +164,8 @@ An extension requires a `manifest.json` and at least one entry point:
 | `name` | `string` | Yes | Display name |
 | `version` | `string` | Yes | Semantic version |
 | `description` | `string` | No | Short description |
+| `entries.app` | `string` | No | Path to a [sandboxed app](#sandboxed-apps) in `app/`; excludes the two below |
+| `permissions` | `array` | No | What a sandboxed app may do |
 | `entries.frontend` | `string` | No | Path to frontend JS entry (actions, etc.) |
 | `entries.view` | `string` | No | Path to view JS entry (standalone views) |
 | `routes` | `array` | No | Custom view routes |
@@ -64,7 +193,8 @@ it to the database's **+ View** picker; after a user adds and selects it,
 `"workflow"` replaces the result body of a workflow run: `ctx.documentId` is the
 workflow document and the render function's second argument is the prepared
 result. `"panel"` renders it in a dockable floating panel — see
-[Panels](#panels). `"page"` remains accepted as a deprecated alias for
+[Panels](#panels). `"home"` lets a space choose the route as the page it opens with,
+under **Settings → General → Layout**. `"page"` remains accepted as a deprecated alias for
 `"standalone"`.
 
 For example, a Kanban view that is only available on databases uses one
@@ -112,7 +242,7 @@ Add a `menuItem` to a route to show it in the sidebar navigation:
 }
 ```
 
-Only routes with `menuItem` defined appear in the navigation. The `icon` field is optional and accepts either inline SVG markup or a `.svg` file path within the extension package.
+Only routes with `menuItem` defined appear in the navigation, where a space can reorder and hide them. The `icon` field is optional and accepts either inline SVG markup or a `.svg` file path within the extension package.
 
 ## Entry Point
 
@@ -831,7 +961,8 @@ vektor extension install <extension-id>   # installs from the server's store
 `~/.config/vektor/config.json`, both overridable per-run with `VEKTOR_ACCESS_TOKEN`
 (required) and `VEKTOR_SPACE_ID` (the space the token belongs to). The server
 comes from `VEKTOR_HOST` alone and defaults to localhost. A zip can also be uploaded
-through the extensions management UI.
+through the extensions management UI. For a sandboxed app `package` runs no build and zips
+`app/` as it is.
 
 ## Installing from the store
 

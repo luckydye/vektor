@@ -145,6 +145,7 @@ export function useExtensions() {
       () => extensionList()?.errors ?? [],
     ),
     isLoading,
+    isLoaded: createMemo(() => extensionList() !== undefined),
     error,
     uploadError,
     isUploading: uploadMutation.isPending,

@@ -112,6 +112,23 @@ describe("validateSpacePreferences", () => {
     expect(refused({ "ai:provider": "ollama" })).toContain("instance operator");
     expect(refused({ "ai:model": "llama3" })).toContain("instance operator");
   });
+  it("accepts only a home and sidebar the client can show", () => {
+    const sidebar = {
+      sections: ["categories", "apps"],
+      hiddenSections: ["bots"],
+      apps: ["crm:crm"],
+      hiddenApps: [],
+    };
+    expect(
+      validated({ homeApp: "crm:dashboard", sidebar: JSON.stringify(sidebar) }).homeApp,
+    ).toBe("crm:dashboard");
+    expect(refused({ homeApp: "crm" })).toContain("homeApp");
+    expect(refused({ sidebar: "{" })).toContain("sidebar");
+    expect(
+      refused({ sidebar: JSON.stringify({ ...sidebar, sections: ["unknown"] }) }),
+    ).toContain("sidebar");
+  });
+
   it("refuses a brandColor that is not a hex color", () => {
     expect(refused({ brandColor: "url(/CSS_INJECT_MARKER.png)" })).toContain("hex color");
     expect(refused({ brandColor: "red" })).toContain("hex color");

@@ -9,12 +9,14 @@ import {
   type ExecResult,
 } from "just-bash";
 import type { AgentHost, IntegrationAgentCommand } from "#agent/agent.ts";
-import { apiRequest, spacePath } from "#agent/toolkit/api.ts";
+import { apiRequest, apiResponse, spacePath } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { uploadFile } from "#agent/toolkit/uploads.ts";
 import { toolWorkspace } from "#agent/toolkit/workspace.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
 import { extractManifest } from "#extensions/manifest.ts";
+import { MAX_PACKAGE_BYTES } from "#extensions/packageCache.ts";
+import { createZipBuffer, unzipSync } from "#utils/zip.ts";
 
 export const bash = bashTool(
   "It also has vektor (every Vektor tool, plus upload, commit and extension subcommands), " +
@@ -57,8 +59,10 @@ const VEKTOR_USAGE = `usage: vektor <tool> [json-arguments]   (arguments are rea
        vektor <tool> --help             (the tool's argument schema)
        vektor upload <file> [-t content-type] [-d document-id]
        vektor commit <repository-id> <path...> -m <message> [-b branch] [--replace]
-       vektor extension install <zip-file>
-       vektor extension init <name>
+       vektor extension init <id>       (a new sandboxed app in ./<id>)
+       vektor extension pull <id> [--draft]   (the source of an installed one, or of its draft)
+       vektor extension draft <directory>     (saves an app for review)
+       vektor extension install <zip-file>    (installs without a review)
 `;
 
 type Subcommand = (
@@ -80,7 +84,8 @@ const SUBCOMMANDS: Record<string, { usage: string; run: Subcommand }> = {
     run: commit,
   },
   extension: {
-    usage: "usage: vektor extension install <zip-file> | vektor extension init <name>\n",
+    usage:
+      "usage: vektor extension init <id> | pull <id> [--draft] | draft <directory> | install <zip-file>\n",
     run: extension,
   },
 };
@@ -217,11 +222,83 @@ async function collectFiles(
 }
 
 async function extension(args: string[], ctx: CommandContext, config: ToolConfig) {
-  const [subcommand, target] = args;
-  if (!target) throw new UsageError();
-  if (subcommand === "install") return await installExtension(target, ctx, config);
+  const [subcommand, target, option] = args;
+  if (!target || (option && !(subcommand === "pull" && option === "--draft"))) {
+    throw new UsageError();
+  }
   if (subcommand === "init") return await initExtension(target, ctx);
+  if (subcommand === "pull") {
+    return await pullExtension(target, option === "--draft", ctx, config);
+  }
+  if (subcommand === "draft") return await draftExtension(target, ctx, config);
+  if (subcommand === "install") return await installExtension(target, ctx, config);
   throw new UsageError();
+}
+
+/** Unpacks an extension's package, which is also its source, into a new directory. */
+async function pullExtension(
+  id: string,
+  draft: boolean,
+  ctx: CommandContext,
+  config: ToolConfig,
+) {
+  const directory = ctx.fs.resolvePath(ctx.cwd, id);
+  if (await ctx.fs.exists(directory)) throw new Error(`${id} already exists here`);
+
+  const response = await apiResponse(
+    config,
+    spacePath(config, `/extensions/${encodeURIComponent(id)}/package`, {
+      draft: draft ? "true" : undefined,
+    }),
+    { headers: { Accept: "application/zip" } },
+  );
+  const files = Object.entries(
+    unzipSync(new Uint8Array(await response.arrayBuffer()), {
+      maxTotalBytes: MAX_PACKAGE_BYTES,
+    }),
+  )
+    .filter(([name]) => !name.endsWith("/"))
+    .map(([name, data]) => ({ name, data, path: ctx.fs.resolvePath(directory, name) }));
+  for (const { name, path } of files) {
+    if (!path.startsWith(`${directory}/`)) {
+      throw new Error(`The package holds a file outside of itself: ${name}`);
+    }
+  }
+  for (const { path, data } of files) {
+    await ctx.fs.mkdir(posix.dirname(path), { recursive: true });
+    await ctx.fs.writeFile(path, data);
+  }
+  return printed(files.map(({ name }) => `${id}/${name}\n`).join(""));
+}
+
+async function draftExtension(
+  directory: string,
+  ctx: CommandContext,
+  config: ToolConfig,
+) {
+  const sources = new Map<string, string>();
+  await collectFiles(ctx, await existingPath(ctx, directory), "", sources);
+  const zip = createZipBuffer(
+    await Promise.all(
+      [...sources].map(async ([name, path]) => ({
+        name,
+        data: Buffer.from(await ctx.fs.readFileBuffer(path)),
+      })),
+    ),
+  );
+  const { id } = extractManifest(zip);
+
+  const form = new FormData();
+  form.set(
+    "file",
+    new Blob([new Uint8Array(zip)], { type: "application/zip" }),
+    `${id}.zip`,
+  );
+  const draft = await apiRequest(config, spacePath(config, "/extension-drafts"), {
+    method: "POST",
+    body: form,
+  });
+  return printed(`${JSON.stringify(draft, null, 2)}\n`);
 }
 
 async function installExtension(file: string, ctx: CommandContext, config: ToolConfig) {
@@ -246,34 +323,43 @@ async function initExtension(id: string, ctx: CommandContext) {
     .split("-")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
-  const manifest = {
-    id,
-    name,
-    version: "1.0.0",
-    description: "",
-    entries: { frontend: "dist/main.js" },
-  };
-  const script = `export function activate(ctx) {
-  ctx.actions.register('${id}.hello', {
-    title: 'Hello from ${name}',
-    run: async () => {
-      alert('Hello from ${name}!');
-    },
-  });
-}
+  const files = {
+    "manifest.json": `${JSON.stringify(
+      {
+        id,
+        name,
+        version: "1.0.0",
+        description: "",
+        entries: { app: "app/main.js" },
+        permissions: ["documents:read"],
+        routes: [
+          {
+            path: id,
+            title: name,
+            menuItem: { title: name },
+            placements: ["standalone", "home"],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+    "app/main.js": `import { html, view } from "vektor";
 
-export function deactivate(ctx) {
-  ctx.actions.unregister('${id}.hello');
-}
-`;
+view("${id}", () => html\`<v-page heading="${name}"></v-page>\`);
+`,
+  };
   const directory = ctx.fs.resolvePath(ctx.cwd, id);
-  await ctx.fs.mkdir(posix.join(directory, "dist"), { recursive: true });
-  await ctx.fs.writeFile(
-    posix.join(directory, "manifest.json"),
-    JSON.stringify(manifest, null, 2),
+  if (await ctx.fs.exists(directory)) throw new Error(`${id} already exists here`);
+  await ctx.fs.mkdir(posix.join(directory, "app"), { recursive: true });
+  for (const [path, content] of Object.entries(files)) {
+    await ctx.fs.writeFile(posix.join(directory, path), content);
+  }
+  return printed(
+    Object.keys(files)
+      .map((path) => `Created ${id}/${path}\n`)
+      .join(""),
   );
-  await ctx.fs.writeFile(posix.join(directory, "dist/main.js"), script);
-  return printed(`Created ${id}/manifest.json\nCreated ${id}/dist/main.js\n`);
 }
 
 async function htmlToCsv(name: string, args: string[], ctx: CommandContext) {

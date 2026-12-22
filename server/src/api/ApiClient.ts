@@ -10,6 +10,8 @@ import type { Attribution } from "#acl/apps.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";
+import type { AppBundle } from "#extensions/app/bundle.ts";
+import type { AppPermission } from "#extensions/app/permissions.ts";
 import {
   type CanvasFlushedPayload,
   type CanvasReloadPayload,
@@ -264,6 +266,7 @@ export interface ExtensionRoute {
     | "database"
     | "workflow"
     | "panel"
+    | "home"
     | DeprecatedPageExtensionPlacement
   >;
 }
@@ -301,13 +304,33 @@ export interface ExtensionInfo {
   entries: {
     frontend?: string;
     view?: string;
+    app?: string;
   };
+  permissions?: AppPermission[];
   routes?: ExtensionRoute[];
   uiComponents?: ExtensionUiComponent[];
   jobs?: ExtensionJobInfo[];
   createdAt: Date | string;
   updatedAt: Date | string;
   createdBy: string;
+}
+
+export interface ExtensionDraftInfo {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export type ExtensionDraftBundle = AppBundle & { canApply: boolean };
+
+export interface ExtensionVersionInfo {
+  id: number;
+  version: string;
+  source: ExtensionSource;
+  replacedAt: string;
 }
 
 interface StoreCapabilities {
@@ -1277,7 +1300,15 @@ export class ApiClient {
       const cached = await this.spacesList().read();
       if (cached) {
         await this.spacesList().write(
-          cached.map((space) => (space.id === spaceId ? { ...space, ...body } : space)),
+          cached.map((space) =>
+            space.id === spaceId
+              ? {
+                  ...space,
+                  ...body,
+                  preferences: { ...space.preferences, ...body.preferences },
+                }
+              : space,
+          ),
         );
       }
       try {
@@ -2601,6 +2632,72 @@ export class ApiClient {
       return extension;
     },
 
+    app: async (spaceId: string, extensionId: string): Promise<AppBundle> =>
+      await this.apiGet<AppBundle>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/extensions/${extensionId}/app`,
+      ),
+
+    versions: async (
+      spaceId: string,
+      extensionId: string,
+    ): Promise<ExtensionVersionInfo[]> => {
+      const { versions } = await this.apiGet<{ versions: ExtensionVersionInfo[] }>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/extensions/${extensionId}/versions`,
+      );
+      return versions;
+    },
+
+    restoreVersion: async (
+      spaceId: string,
+      extensionId: string,
+      versionId: number,
+    ): Promise<ExtensionInfo> => {
+      const extension = await this.apiPost<ExtensionInfo>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/extensions/${extensionId}/versions`,
+        { versionId },
+      );
+      await this.upsertCachedExtension(spaceId, extension);
+      return extension;
+    },
+
+    drafts: async (spaceId: string): Promise<ExtensionDraftInfo[]> => {
+      const { drafts } = await this.apiGet<{ drafts: ExtensionDraftInfo[] }>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/extension-drafts`,
+      );
+      return drafts;
+    },
+
+    draft: async (spaceId: string, extensionId: string): Promise<ExtensionDraftBundle> =>
+      await this.apiGet<ExtensionDraftBundle>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/extension-drafts/${extensionId}`,
+      ),
+
+    applyDraft: async (
+      spaceId: string,
+      extensionId: string,
+      digest: string,
+    ): Promise<ExtensionInfo> => {
+      const extension = await this.apiPost<ExtensionInfo>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/extension-drafts/${extensionId}`,
+        { digest },
+      );
+      await this.upsertCachedExtension(spaceId, extension);
+      return extension;
+    },
+
+    discardDraft: async (spaceId: string, extensionId: string) => {
+      await this.apiDelete(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/extension-drafts/${extensionId}`,
+      );
+    },
+
     downloadPackage: async (spaceId: string, extensionId: string): Promise<Blob> => {
       const response = await fetch(
         `/api/v1/spaces/${spaceId}/extensions/${extensionId}/package`,
@@ -2971,11 +3068,13 @@ export class ApiClient {
       jobId: string,
       inputs: Record<string, unknown> = {},
       node?: string,
+      extensionId?: string,
     ): Promise<{ outputs: Record<string, unknown>; logs: string[] }> => {
       return await this.apiPost(this.baseUrl, `/api/v1/spaces/${spaceId}/jobs/run`, {
         jobId,
         inputs,
         node,
+        extensionId,
       });
     },
 

@@ -49,6 +49,12 @@ export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = 
     description: "Name, description, logo and colour of the space",
   },
   {
+    id: "layout",
+    tab: "general",
+    title: "Layout",
+    description: "The space's home and what its sidebar shows",
+  },
+  {
     id: "features",
     tab: "general",
     title: "Features",

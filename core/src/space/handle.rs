@@ -368,6 +368,13 @@ facade! {
         update(id: &str, package: &[u8], options: &extension_store::CreateExtensionOptions) -> Option<extension_store::Extension> = extension_store::update_extension;
         set_enabled(id: &str, enabled: bool) -> Option<extension_store::Extension> = extension_store::set_extension_enabled;
         delete(id: &str) -> bool = extension_store::delete_extension;
+        versions(id: &str) -> Vec<extension_store::ExtensionVersion> = extension_store::list_versions;
+        restore_version(id: &str, version_id: i64) -> Option<extension_store::Extension> = extension_store::restore_version;
+        drafts() -> Vec<extension_store::ExtensionDraft> = extension_store::list_drafts;
+        draft_package(id: &str) -> Option<Vec<u8>> = extension_store::draft_package;
+        save_draft(id: &str, package: &[u8]) -> extension_store::ExtensionDraft = extension_store::save_draft;
+        apply_draft(id: &str, expected: &str) -> Option<extension_store::Extension> = extension_store::apply_draft;
+        discard_draft(id: &str) -> bool = extension_store::discard_draft;
     }
 
     audit: Audit {
