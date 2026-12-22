@@ -266,7 +266,7 @@ export function CommentBubble(props: Props) {
   function handleDocumentPointerMove(e: PointerEvent) {
     if (e.pointerType === "touch") return;
 
-    const docView = props.documentView;
+    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
     if (!docView || activeReference() || addingCommentY() !== null) {
       hideAddBubble();
       return;
@@ -291,7 +291,7 @@ export function CommentBubble(props: Props) {
   }
 
   function isNearAddBubble(x: number, y: number) {
-    const docView = props.documentView;
+    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
     const docRight = docView?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY;
     return (
       x >= Math.min(docRight, bubbleX() - ADD_BUBBLE_REACH_PX) &&
@@ -307,14 +307,14 @@ export function CommentBubble(props: Props) {
       cancelHide();
       return;
     }
-    const docView = props.documentView;
+    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
     if (docView && !e.composedPath().includes(docView)) hideAddBubble();
   }
 
   function handleAddComment() {
     setAddingCommentY(bubbleY());
     setAddingCommentX(bubbleX());
-    const docView = props.documentView;
+    const docView = props.documentView; // solid-reactivity-ok: handler, re-reads per call
     const docTop = docView ? docView.getBoundingClientRect().top : 0;
     setAddingCommentRef(String(Math.max(0, Math.round(bubbleY() - docTop))));
     hideAddBubble();
@@ -339,7 +339,7 @@ export function CommentBubble(props: Props) {
   }
 
   function removeCommentAnchorMark(reference: string) {
-    const editor = props.editor;
+    const editor = props.editor; // solid-reactivity-ok: handler, re-reads per call
     if (!editor || editor.isDestroyed) return;
     const match = reference.match(/\[data-comment-id="([^"]+)"\]/);
     if (!match) return;
@@ -380,7 +380,7 @@ export function CommentBubble(props: Props) {
   }
 
   createEffect(() => {
-    const docView = props.documentView;
+    const docView = props.documentView; // solid-reactivity-ok: effect re-runs and rebinds when it changes
     if (!docView) return;
     docView.addEventListener("pointermove", handleDocumentPointerMove);
     docView.addEventListener("pointerleave", scheduleHideAddBubble);

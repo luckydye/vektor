@@ -208,7 +208,7 @@ export function ChatComposer(props: Props) {
       element.toggleAttribute("compact", Boolean(props.compact));
       element.placeholder = props.placeholder ?? "";
       element.upload = async (file, { onProgress, signal }) => {
-        const spaceId = props.spaceId;
+        const spaceId = props.spaceId; // solid-reactivity-ok: handler, re-reads per call
         if (!spaceId) throw new Error("This chat is not part of a space.");
 
         const result = await uploadFile(file, {
@@ -300,12 +300,12 @@ export function ChatComposer(props: Props) {
 
   createEffect(() => {
     const composer = element();
-    const spaceId = props.spaceId;
+    const spaceId = props.spaceId; // solid-reactivity-ok: tracked read, inside the effect
     if (!composer || !spaceId) return;
     void loadMentionSources(spaceId)
       .then((sources) => {
         if (element() === composer && props.spaceId === spaceId) {
-          const excluded = props.excludeDocumentId;
+          const excluded = props.excludeDocumentId; // solid-reactivity-ok: read when the sources arrive
           composer.mentionSources = excluded
             ? {
                 ...sources,

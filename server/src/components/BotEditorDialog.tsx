@@ -78,7 +78,7 @@ export function BotEditorDialog(props: Props) {
       () => props.show,
       (show) => {
         if (!show) return;
-        const bot = props.bot;
+        const bot = props.bot; // solid-reactivity-ok: seeds the draft each time the dialog opens
         setTitle(bot?.title ?? "");
         setAvatar(bot?.avatar ?? "");
         setRolePrompt(bot?.rolePrompt ?? "");

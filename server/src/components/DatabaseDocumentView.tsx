@@ -68,7 +68,7 @@ export function DatabaseDocumentView(props: Props) {
     parseConfiguredViewIds(props.viewConfig),
   );
 
-  let previousDatabaseDocumentId = props.databaseDocumentId;
+  let previousDatabaseDocumentId = props.databaseDocumentId; // solid-reactivity-ok: snapshot by design
   let previousViewConfigKey = JSON.stringify(parseConfiguredViewIds(props.viewConfig));
 
   const configuredExtensionViews = createMemo(() => {
@@ -148,7 +148,7 @@ export function DatabaseDocumentView(props: Props) {
   });
 
   createEffect(() => {
-    const databaseDocumentId = props.databaseDocumentId;
+    const databaseDocumentId = props.databaseDocumentId; // solid-reactivity-ok: tracked read, inside the effect
     const nextConfiguredViewIds = parseConfiguredViewIds(props.viewConfig);
     const viewConfigKey = JSON.stringify(nextConfiguredViewIds);
 

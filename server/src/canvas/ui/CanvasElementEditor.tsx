@@ -26,7 +26,7 @@ const COLOR_MENU_HEIGHT = 290;
 
 export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
-  const { view, frame, run } = props.chrome;
+  const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
 
   const editing = frame(() => view()?.state.propertyEdit ?? null);
   const editingShapeId = () => {
@@ -409,7 +409,7 @@ function InspectorPanel(props: {
   onClose: () => void;
 }) {
   const t = useTranslation();
-  const { view, frame, run } = props.chrome;
+  const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
   const inspector = () =>
     view()
       ?.selectedInspectors()

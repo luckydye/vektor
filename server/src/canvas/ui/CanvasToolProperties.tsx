@@ -7,7 +7,7 @@ import { type CanvasChrome, swallowPointer } from "./chrome.ts";
 export function CanvasToolProperties(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
 
-  const { view, frame, run } = props.chrome;
+  const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
 
   const visible = frame(() => view()?.hasToolProperties() ?? false);
   const properties = frame(() => view()?.activeToolProperties() ?? []);

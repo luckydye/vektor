@@ -1183,7 +1183,7 @@ export function AIChatMessages(props: Props) {
 
   function renderThreadChip(message: AIChatMessage) {
     const seq = message.seq;
-    const open = props.onOpenThread;
+    const open = props.onOpenThread; // solid-reactivity-ok: render helper, called from tracked JSX
     const thread = seq === undefined ? undefined : props.threadOf?.(seq);
     if (seq === undefined || !open || !thread?.messageCount) return null;
     return (
@@ -1211,7 +1211,7 @@ export function AIChatMessages(props: Props) {
             <a
               href={props.documentHref?.(document)}
               onClick={(event) => {
-                const open = props.onOpenDocument;
+                const open = props.onOpenDocument; // solid-reactivity-ok: render helper, called from tracked JSX
                 if (
                   !open ||
                   event.metaKey ||
@@ -1574,7 +1574,7 @@ export function AIChatMessages(props: Props) {
   });
 
   async function loadOlderFromScroll() {
-    const loadOlder = props.onLoadOlder;
+    const loadOlder = props.onLoadOlder; // solid-reactivity-ok: handler, re-reads per call
     const container = messagesContainer;
     if (!loadOlder || !container || loadingOlder()) return;
 

@@ -122,7 +122,7 @@ export function DocumentGroupedList(props: Props) {
   }
 
   const filtered = createMemo(() => {
-    let docs = props.items;
+    let docs = props.items; // solid-reactivity-ok: memo body, re-reads per recompute
     const rangeStart = dateRangeStart();
     const rangeEnd = dateRangeEnd();
     if (rangeStart) {
@@ -182,7 +182,7 @@ export function DocumentGroupedList(props: Props) {
 
   const sections = createMemo(() => {
     const docs = filtered();
-    const splitAfter = props.splitAfter;
+    const splitAfter = props.splitAfter; // solid-reactivity-ok: memo body, re-reads per recompute
     if (splitAfter === undefined || docs.length <= splitAfter) return [buildGroups(docs)];
 
     const above = buildGroups(docs.slice(0, splitAfter));
