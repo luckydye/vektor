@@ -4,8 +4,18 @@
  */
 import { html, nothing, render } from "lit-html";
 
-const DOWN_ARROW =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E\")";
+function icon(path) {
+  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='${path}'/%3E%3C/svg%3E")`;
+}
+
+const DOWN_ARROW = icon("m4 6 4 4 4-4");
+const CHECK = icon("m3.5 8.5 3 3 6-7");
+
+const SELECT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "Enter", " "];
+
+/** Never shown: it knows the browser's own words, in the user's language, for a missing choice. */
+const REQUIRED_SELECT = document.createElement("select");
+REQUIRED_SELECT.required = true;
 
 function sheet(css) {
   const styles = new CSSStyleSheet();
@@ -145,22 +155,25 @@ class Page extends KitElement {
   }
 }
 
-const GAPS = `
-  :host { gap: 0.75rem; }
-  :host([gap="small"]) { gap: 0.375rem; }
-  :host([gap="large"]) { gap: 1.25rem; }
-`;
+/** `gap="4"` and so on, in the steps of `--spacing-…`. */
+const GAPS = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12]
+  .map((step) => `:host([gap="${step}"]) { gap: ${step / 4}rem; }`)
+  .join("");
 
 class Stack extends KitElement {
-  static styles = `:host { display: flex; flex-direction: column; } ${GAPS}`;
+  static styles = `:host { display: flex; flex-direction: column; gap: 1rem; } ${GAPS}`;
 }
 
 class Row extends KitElement {
   static styles = `
-    :host { display: flex; flex-wrap: wrap; align-items: center; }
+    :host { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
     :host([spread]) { justify-content: space-between; }
+    /* Browsers read "align" as the old HTML attribute, which aligns the text as well. */
+    :host([align]) { text-align: start; }
     :host([align="end"]) { align-items: flex-end; }
     ::slotted([grow]) { flex: 1 1 12rem; min-width: 0; }
+    /* Labels stay in line when a message below one of the fields makes it taller. */
+    :host(:not([align])) ::slotted(:is(v-input, v-textarea, v-select)[label]) { align-self: flex-start; }
     ${GAPS}
   `;
 }
@@ -168,11 +181,19 @@ class Row extends KitElement {
 class Grid extends KitElement {
   static attributes = { column: String };
   static styles = `
-    div { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column)), 1fr)); }
+    :host { gap: 0.75rem; }
+    div { display: grid; gap: inherit; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--column)), 1fr)); }
+    ::slotted([wide]) { grid-column: 1 / -1; }
+    ${GAPS}
   `;
   template() {
     return html`<div style="--column: ${this.column || "15rem"}"><slot></slot></div>`;
   }
+}
+
+/** The buttons that end a form or a dialog. */
+class Actions extends KitElement {
+  static styles = `:host { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }`;
 }
 
 class Board extends KitElement {
@@ -384,6 +405,12 @@ class Spinner extends KitElement {
 
 /* Controls */
 
+/** Submits a form, or leads to the first field that is not filled in right. */
+function submitForm(form) {
+  if (form.checkValidity()) form.requestSubmit();
+  else form.querySelector(":invalid:not(fieldset)").focus();
+}
+
 class Button extends KitElement {
   static formAssociated = true;
   static shadow = { mode: "open", delegatesFocus: true };
@@ -416,28 +443,40 @@ class Button extends KitElement {
   press() {
     if (this.type !== "submit") return;
     if (!this.internals.form) throw new Error("A submit button must be inside a form");
-    this.internals.form.requestSubmit();
+    submitForm(this.internals.form);
   }
 }
 
-const FIELD_STYLES = `
+const NOTE_STYLES = `
+  .note { margin-top: 0.375rem; color: var(--color-ink-subtle); font-size: 0.75rem; line-height: 1.0625rem; }
+  .note.problem { color: var(--color-danger-text); }
+  .required::after { color: var(--color-danger-text); content: " *"; }
+`;
+
+const FIELD_STYLES = `${NOTE_STYLES}
   label { display: block; margin-bottom: 0.375rem; font-size: 0.75rem; font-weight: 500; line-height: 1.0625rem; }
-  .hint { margin-top: 0.375rem; color: var(--color-ink-subtle); font-size: 0.75rem; line-height: 1.0625rem; }
   .control { width: 100%; min-height: 2rem; padding: 0.3125rem 0.625rem; border: 1px solid var(--color-line); border-radius: var(--radius-control); background-color: var(--color-surface-sunken); color: var(--color-ink); font: inherit; outline: none; transition: border-color 150ms, box-shadow 150ms; }
+  input.control { text-overflow: ellipsis; }
   .control::placeholder { color: var(--color-ink-subtle); opacity: 1; }
   .control:hover:enabled { border-color: var(--color-line-strong); }
   .control:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 20%, transparent); }
+  .control[aria-invalid="true"], .control[aria-invalid="true"]:hover:enabled { border-color: var(--color-danger); }
+  .control[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 20%, transparent); }
   :host([disabled]) { opacity: 0.6; }
   @media (pointer: coarse) { .control { min-height: 2.75rem; font-size: 1rem; } }
 `;
 
-/** A form control with a label. Its `value` is text, taken from the attribute at first. */
+/**
+ * A form control with a label. Its `value` is text, taken from the attribute at first. What is
+ * wrong with it shows below it once its form was submitted, or without a form once it was edited.
+ */
 class Field extends KitElement {
   static formAssociated = true;
   static shadow = { mode: "open", delegatesFocus: true };
   static attributes = {
     label: String,
     hint: String,
+    error: String,
     name: String,
     placeholder: String,
     required: Boolean,
@@ -447,6 +486,16 @@ class Field extends KitElement {
     super();
     this.internals = this.attachInternals();
     this.current = null;
+    this.reported = false;
+    this.problem = "";
+    this.addEventListener("invalid", (event) => {
+      event.preventDefault();
+      this.report();
+    });
+  }
+  report() {
+    this.reported = true;
+    this.update();
   }
   get value() {
     return this.current ?? this.getAttribute("value") ?? "";
@@ -460,28 +509,50 @@ class Field extends KitElement {
   }
   formResetCallback() {
     this.current = null;
+    this.reported = false;
     this.update();
   }
   rendered() {
     const control = this.root.querySelector(".control");
     this.internals.setFormValue(this.formValue);
+    this.validate(control);
+    const problem =
+      this.error || (this.reported ? this.internals.validationMessage : "");
+    control.setAttribute("aria-invalid", String(problem !== ""));
+    if (problem === this.problem) return;
+    this.problem = problem;
+    this.update();
+  }
+  validate(control) {
     this.internals.setValidity(control.validity, control.validationMessage, control);
+  }
+  note() {
+    const text = this.problem || this.hint;
+    if (!text) return nothing;
+    return html`<p id="note" class="note ${this.problem ? "problem" : ""}">${text}</p>`;
   }
   /** The value has to be current before the app's own listener on this element runs. */
   read(event) {
     this.value = event.target.value;
   }
+  /** In a form it waits for the submit: a message appearing now would move the button being clicked. */
   changed() {
+    if (!this.internals.form) this.report();
     this.dispatchEvent(new Event("change", { bubbles: true }));
   }
   submit(event) {
-    if (event.key === "Enter" && !event.isComposing) this.internals.form?.requestSubmit();
+    if (event.key !== "Enter" || event.isComposing || !this.internals.form) return;
+    submitForm(this.internals.form);
+  }
+  /** Among the actions of a header a label would stand above the row, so it is only read out. */
+  get showsLabel() {
+    return this.label !== "" && !this.closest('[slot="actions"]');
   }
   template() {
     return html`
-      ${this.label ? html`<label for="control">${this.label}</label>` : nothing}
+      ${this.showsLabel ? html`<label for="control" class=${this.required ? "required" : ""}>${this.label}</label>` : nothing}
       ${this.control()}
-      ${this.hint ? html`<p class="hint">${this.hint}</p>` : nothing}
+      ${this.note()}
     `;
   }
 }
@@ -494,7 +565,11 @@ class Input extends Field {
     max: String,
     step: String,
   };
-  static styles = FIELD_STYLES;
+  /* A date is taller than text by itself, which would push its row out of line. */
+  static styles = `${FIELD_STYLES}
+    input { height: 2rem; }
+    @media (pointer: coarse) { input { height: 2.75rem; } }
+  `;
   control() {
     return html`<input
       id="control"
@@ -505,6 +580,7 @@ class Input extends Field {
       step=${this.step || nothing}
       placeholder=${this.placeholder || nothing}
       aria-label=${this.label || this.placeholder || nothing}
+      aria-describedby="note"
       ?required=${this.required}
       ?disabled=${this.disabled}
       .value=${this.value}
@@ -525,6 +601,7 @@ class Textarea extends Field {
       rows=${this.rows || "4"}
       placeholder=${this.placeholder || nothing}
       aria-label=${this.label || this.placeholder || nothing}
+      aria-describedby="note"
       ?required=${this.required}
       ?disabled=${this.disabled}
       .value=${this.value}
@@ -534,44 +611,206 @@ class Textarea extends Field {
   }
 }
 
-/** `options` are texts or `{ value, label }`. A placeholder is offered as the empty choice. */
+/**
+ * `options` are texts or `{ value, label }`; without a placeholder the first one is chosen.
+ * With one, an optional select offers it as the way back to nothing.
+ */
 class Select extends Field {
   static properties = ["options"];
   static styles = `${FIELD_STYLES}
-    select { padding-right: 2rem; appearance: none; background-image: ${DOWN_ARROW}; background-position: right 0.625rem center; background-repeat: no-repeat; background-size: 1rem; text-overflow: ellipsis; }
+    :host { min-width: 8rem; }
+    button { display: flex; align-items: center; text-align: left; cursor: pointer; }
+    button::after { flex: none; width: 1rem; height: 1rem; margin-left: 0.5rem; background: ${DOWN_ARROW}; content: ""; }
+    .control[aria-expanded="true"] { border-color: var(--color-accent); }
+    .value { flex: 1; overflow: hidden; min-height: 1.1875rem; text-overflow: ellipsis; white-space: nowrap; }
+    .none { color: var(--color-ink-subtle); }
+    ul { position: fixed; inset: auto; width: max-content; overflow-y: auto; margin: 0; padding: 0.25rem; border: 1px solid var(--color-line); border-radius: var(--radius-card); background: var(--color-surface-elevated); box-shadow: var(--shadow-e3); color: var(--color-ink-muted); list-style: none; }
+    li { display: flex; align-items: center; min-height: 2rem; padding: 0.25rem 0.5rem; border-radius: var(--radius-control); overflow-wrap: anywhere; cursor: pointer; }
+    li.active { background: var(--color-surface-hover); color: var(--color-ink); }
+    li[aria-selected="true"] { color: var(--color-ink); font-weight: 500; }
+    li[aria-selected="true"]::after { flex: none; width: 1rem; height: 1rem; margin-left: auto; background: ${CHECK}; content: ""; }
+    @media (pointer: coarse) { li { min-height: 2.75rem; font-size: 1rem; } }
   `;
-  control() {
-    const options = (this.options ?? []).map((option) =>
-      typeof option === "string" ? { value: option, label: option } : option,
-    );
-    return html`<select
-      id="control"
-      class="control"
-      aria-label=${this.label || this.placeholder || nothing}
-      ?required=${this.required}
-      ?disabled=${this.disabled}
-      @input=${this.read}
-      @change=${this.changed}
-    >
-      ${this.placeholder ? html`<option value="">${this.placeholder}</option>` : nothing}
-      ${options.map(({ value, label }) => html`<option value=${value}>${label}</option>`)}
-    </select>`;
+  constructor() {
+    super();
+    this.active = -1;
+    this.typed = "";
+    this.typedAt = 0;
+    this.whileOpen = null;
   }
-  /** The options have to exist before one can be selected. */
-  rendered() {
-    const select = this.root.querySelector("select");
-    if (this.current === null && !this.hasAttribute("value")) this.current = select.value;
-    select.value = this.value;
-    super.rendered();
+  disconnectedCallback() {
+    this.whileOpen?.abort();
+    this.whileOpen = null;
+  }
+  get entries() {
+    return (this.options ?? []).map((option) =>
+      typeof option === "string"
+        ? { value: option, label: option }
+        : { value: String(option.value), label: option.label },
+    );
+  }
+  get choices() {
+    const clearable = this.placeholder && !this.required && this.value;
+    return clearable
+      ? [{ value: "", label: this.placeholder }, ...this.entries]
+      : this.entries;
+  }
+  get value() {
+    const value = this.current ?? this.getAttribute("value");
+    if (value !== null) return value;
+    return this.placeholder ? "" : (this.entries[0]?.value ?? "");
+  }
+  set value(value) {
+    super.value = value;
+  }
+  get list() {
+    return this.root.querySelector("ul");
+  }
+  control() {
+    const chosen = this.entries.find(({ value }) => value === this.value);
+    const text = chosen?.label ?? this.value;
+    return html`<button
+        id="control"
+        class="control"
+        type="button"
+        role="combobox"
+        popovertarget="list"
+        aria-haspopup="listbox"
+        aria-controls="list"
+        aria-expanded=${this.whileOpen ? "true" : "false"}
+        aria-activedescendant=${this.whileOpen && this.active >= 0 ? `option-${this.active}` : nothing}
+        aria-describedby="note"
+        aria-required=${this.required ? "true" : nothing}
+        aria-label=${this.label || this.placeholder || nothing}
+        ?disabled=${this.disabled}
+        @keydown=${this.press}
+        @keyup=${this.release}
+      ><span class="value ${text ? "" : "none"}">${text || this.placeholder}</span></button>
+      <ul
+        id="list"
+        popover
+        role="listbox"
+        aria-label=${this.label || this.placeholder || nothing}
+        @beforetoggle=${this.toggled}
+      >
+        ${this.choices.map(
+          ({ value, label }, index) => html`<li
+            id="option-${index}"
+            role="option"
+            class="${index === this.active ? "active" : ""} ${value ? "" : "none"}"
+            aria-selected=${value === this.value ? "true" : "false"}
+            @pointermove=${() => this.point(index)}
+            @click=${() => this.choose(value)}
+          >${label}</li>`,
+        )}
+      </ul>`;
+  }
+  validate(control) {
+    const missing = this.required && !this.value;
+    this.internals.setValidity(
+      { valueMissing: missing },
+      missing ? REQUIRED_SELECT.validationMessage : "",
+      control,
+    );
+  }
+  toggled({ newState }) {
+    this.whileOpen?.abort();
+    this.whileOpen = null;
+    if (newState === "open") {
+      this.active = this.choices.findIndex(({ value }) => value === this.value);
+      this.place();
+      this.whileOpen = new AbortController();
+      const { signal } = this.whileOpen;
+      const close = (event) => {
+        if (event.target !== this) this.list.hidePopover();
+      };
+      addEventListener("scroll", close, { capture: true, signal });
+      addEventListener("resize", close, { signal });
+    }
+    this.update();
+  }
+  /** Below the control or above it, and growing towards the side with more room. */
+  place() {
+    const gap = 4;
+    const { left, right, top, bottom, width } = this.root
+      .querySelector(".control")
+      .getBoundingClientRect();
+    const below = innerHeight - bottom - gap * 2;
+    const above = top - gap * 2;
+    const wanted = Math.min(320, this.choices.length * 32 + 10);
+    const upwards = below < wanted && above > below;
+    const leftwards = left > innerWidth - right;
+    Object.assign(this.list.style, {
+      left: leftwards ? "auto" : `${left}px`,
+      right: leftwards ? `${innerWidth - right}px` : "auto",
+      minWidth: `${width}px`,
+      maxWidth: `${(leftwards ? right : innerWidth - left) - gap}px`,
+      top: upwards ? "auto" : `${bottom + gap}px`,
+      bottom: upwards ? `${innerHeight - top + gap}px` : "auto",
+      maxHeight: `${Math.min(320, upwards ? above : below)}px`,
+    });
+  }
+  point(index) {
+    if (index === this.active) return;
+    this.active = index;
+    this.update();
+  }
+  moveTo(index) {
+    this.point(index);
+    this.root.getElementById(`option-${index}`).scrollIntoView({ block: "nearest" });
+  }
+  choose(value) {
+    const changed = value !== this.value;
+    this.list.hidePopover();
+    if (!changed) return;
+    this.value = value;
+    this.dispatchEvent(new Event("input", { bubbles: true }));
+    this.changed();
+  }
+  /** The space key acts when pressed, so letting it go must not click the button as well. */
+  release(event) {
+    if (event.key === " ") event.preventDefault();
+  }
+  press(event) {
+    const { key } = event;
+    const { choices } = this;
+    if (key === "Tab" && this.whileOpen) this.list.hidePopover();
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const typing = key.length === 1 && (key !== " " || this.isTyping(event));
+    if (!typing && !SELECT_KEYS.includes(key)) return;
+    event.preventDefault();
+    if (!typing) this.typed = "";
+    if (choices.length === 0) return;
+    if (!this.whileOpen) {
+      this.list.showPopover();
+      if (!typing) return;
+    }
+    const last = choices.length - 1;
+    if (typing) this.find(event);
+    else if (key === "ArrowDown") this.moveTo(Math.min(last, this.active + 1));
+    else if (key === "ArrowUp") this.moveTo(Math.max(0, this.active - 1));
+    else if (key === "Home") this.moveTo(0);
+    else if (key === "End") this.moveTo(last);
+    else if (this.active >= 0) this.choose(choices[this.active].value);
+  }
+  isTyping(event) {
+    return this.typed !== "" && event.timeStamp - this.typedAt < 700;
+  }
+  find(event) {
+    this.typed = (this.isTyping(event) ? this.typed : "") + event.key.toLowerCase();
+    this.typedAt = event.timeStamp;
+    const index = this.choices.findIndex(({ label }) =>
+      String(label).toLowerCase().startsWith(this.typed),
+    );
+    if (index >= 0) this.moveTo(index);
   }
 }
 
 /** Its state is `checked`; a form gets `value`, or "on", while it is. */
 class Checkbox extends Field {
-  static styles = `
+  static styles = `${NOTE_STYLES}
     label { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; }
     input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--color-accent); cursor: inherit; }
-    .hint { margin-top: 0.25rem; color: var(--color-ink-subtle); font-size: 0.75rem; }
     :host([disabled]) { pointer-events: none; opacity: 0.5; }
   `;
   static role = nothing;
@@ -598,15 +837,16 @@ class Checkbox extends Field {
           class="control"
           type="checkbox"
           role=${this.constructor.role}
+          aria-describedby="note"
           ?required=${this.required}
           ?disabled=${this.disabled}
           .checked=${this.checked}
           @input=${this.read}
           @change=${this.changed}
         />
-        <span>${this.label}<slot></slot></span>
+        <span class=${this.required ? "required" : ""}>${this.label}<slot></slot></span>
       </label>
-      ${this.hint ? html`<p class="hint">${this.hint}</p>` : nothing}
+      ${this.note()}
     `;
   }
 }
@@ -626,12 +866,13 @@ class Tabs extends KitElement {
   static attributes = { value: String, label: String };
   static properties = ["tabs"];
   static styles = `
-    nav { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-    button { display: inline-flex; gap: 0.375rem; min-height: 2rem; align-items: center; padding: 0 0.625rem; border: 0; border-radius: var(--radius-control); background: none; color: var(--color-ink-muted); font: inherit; font-weight: 500; cursor: pointer; transition: background-color 120ms; }
-    button:hover { background: var(--color-surface-hover); color: var(--color-ink); }
-    button[aria-current] { background: var(--color-surface-selected); color: var(--color-ink); }
+    nav { display: inline-flex; gap: 0.125rem; max-width: 100%; height: 2rem; padding: 0.1875rem; overflow-x: auto; border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-surface); vertical-align: top; }
+    button { display: inline-flex; flex: none; align-items: center; gap: 0.375rem; padding: 0 0.75rem; border: 0; border-radius: calc(var(--radius-control) - 0.1875rem); background: none; color: var(--color-ink-subtle); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color 120ms, color 120ms; }
+    button:hover { color: var(--color-ink); }
+    button[aria-current] { background: var(--color-surface-active); color: var(--color-ink); }
+    button:focus-visible { outline-offset: -2px; }
     span { color: var(--color-ink-subtle); font-weight: 400; font-variant-numeric: tabular-nums; }
-    @media (pointer: coarse) { button { min-height: 2.75rem; } }
+    @media (pointer: coarse) { nav { height: 2.75rem; } }
   `;
   template() {
     const tabs = (this.tabs ?? []).map((tab) =>
@@ -720,7 +961,7 @@ class Dialog extends KitElement {
     :host { display: contents; }
     dialog { width: min(28rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.25rem; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-surface-elevated); color: inherit; box-shadow: var(--shadow-e4); }
     dialog::backdrop { background: rgb(0 0 0 / 0.35); }
-    h2 { margin-bottom: 1rem; font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
+    h2 { margin-bottom: 1.25rem; font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
   `;
   template() {
     return html`<dialog aria-label=${this.heading} @close=${this.closed}>
@@ -744,6 +985,7 @@ for (const [tag, type] of Object.entries({
   "v-stack": Stack,
   "v-row": Row,
   "v-grid": Grid,
+  "v-actions": Actions,
   "v-board": Board,
   "v-column": Column,
   "v-heading": Heading,

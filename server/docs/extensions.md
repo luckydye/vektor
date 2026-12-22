@@ -92,8 +92,9 @@ Vektor's design tokens in both themes. Lists and objects are properties, the res
 | Element | Attributes and properties |
 |---------|---------------------------|
 | `v-page` | `heading` (hidden where a panel already shows the same title), `description`, `wide`; slot `actions` for tabs, search and buttons, on the same row. The header stays in place while the content scrolls |
-| `v-stack`, `v-row` | `gap="small\|large"`; on a row `spread`, `align="end"`, and `grow` on a child |
-| `v-grid` | `column`: the least width of a column |
+| `v-stack`, `v-row` | `gap`, in Tailwind's steps from `0` to `12`; on a row `spread`, `align="end"`, and `grow` on a child |
+| `v-grid` | `column`: the least width of a column; `gap`; `wide` on a child spans the row |
+| `v-actions` | the buttons that end a form or dialog |
 | `v-board`, `v-column` | `heading`, `count` on a column. Directly inside `v-page` a board fills the height and its columns scroll on their own |
 | `v-card` | `heading`, `clickable`; slot `actions` |
 | `v-list`, `v-item` | `heading`, `description`, `clickable`; slots `start`, `end` |
@@ -103,13 +104,15 @@ Vektor's design tokens in both themes. Lists and objects are properties, the res
 | `v-badge`, `v-notice` | `tone="accent\|success\|warning\|danger\|info"`; `heading` on a notice |
 | `v-empty`, `v-spinner`, `v-progress` | `heading`, slot `actions`; none; `value`, `max`, `label` |
 | `v-button` | `variant="primary\|quiet\|danger"`, `type="submit"`, `label`, `disabled` |
-| `v-input`, `v-textarea`, `v-select` | `label`, `hint`, `name`, `placeholder`, `required`, `disabled`, `.value`; `type`, `min`, `max`, `step`; `rows`; `.options` |
+| `v-input`, `v-textarea`, `v-select` | `label`, `hint`, `error`, `name`, `placeholder`, `required`, `disabled`, `.value`; `type`, `min`, `max`, `step`; `rows`; `.options` |
 | `v-checkbox`, `v-switch` | `label`, `hint`, `name`, `value`, `.checked` |
 | `v-tabs` | `.tabs` (`{ value, label, count }`), `value`; event `change` |
 | `v-dialog` | `heading`, `open`; event `close` |
 
 Controls take part in a surrounding `<form>`: `FormData`, `required` and `reset()` work.
-An app's own CSS and elements can use the design tokens (`--color-ink`, `--color-line`, …).
+An app's own CSS and elements can use the design tokens: colours (`--color-ink`,
+`--color-line`, …), distances (`--spacing-1` to `--spacing-16`), text sizes
+(`--text-xs` to `--text-2xl`), `--radius-…` and `--shadow-…`.
 
 ### Drafts
 

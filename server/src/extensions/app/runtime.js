@@ -22,6 +22,8 @@ let nextCallId = 0;
 let changeTimer;
 let renderQueued = false;
 let rendering = false;
+let shown = false;
+let sentForm = null;
 
 function call(method, ...args) {
   return new Promise((resolve, reject) => {
@@ -37,19 +39,66 @@ function applyTheme(theme) {
   }
 }
 
-function showError(error) {
-  const box = document.getElementById("app-error") ?? document.createElement("v-notice");
+function errorBox(tone, message) {
+  document.getElementById("app-error")?.remove();
+  const box = document.createElement("v-notice");
   box.id = "app-error";
-  box.setAttribute("tone", "danger");
-  box.textContent = error instanceof Error ? error.message : String(error);
-  document.body.prepend(box);
+  box.setAttribute("role", "alert");
+  box.setAttribute("tone", tone);
+  box.textContent = message;
+  return box;
+}
+
+/** Shown where the user is looking: in the form just sent, or else as a toast above the page. */
+function showError(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  const refused = error?.refusedInPreview;
+  const app = document.getElementById("app");
+  if (!shown || app.querySelector("v-spinner")) {
+    const box = errorBox("danger", message);
+    box.setAttribute("heading", "This app could not load");
+    app.hidden = true;
+    document.body.append(box);
+  } else if (sentForm?.checkVisibility()) {
+    const box = errorBox(refused ? "info" : "danger", message);
+    sentForm.append(box);
+    box.scrollIntoView({ block: "nearest" });
+  } else {
+    toast(message, refused ? "info" : "error");
+  }
+}
+
+/** A form counts as just sent until the user does something else; its message goes with an edit. */
+function followForms() {
+  const forget = () => {
+    sentForm = null;
+  };
+  addEventListener("pointerdown", forget, true);
+  addEventListener("keydown", forget, true);
+  for (const type of ["submit", "input", "reset", "close"]) {
+    addEventListener(
+      type,
+      () => document.querySelector("form > #app-error")?.remove(),
+      true,
+    );
+  }
+  addEventListener(
+    "submit",
+    (event) => {
+      sentForm = event.target;
+    },
+    true,
+  );
 }
 
 function receive({ data: message }) {
   if (message.type === "result") {
     const { resolve, reject } = calls.get(message.id);
     calls.delete(message.id);
-    if ("error" in message) reject(new Error(message.error));
+    if ("error" in message) {
+      const { error, refusedInPreview } = message;
+      reject(Object.assign(new Error(error), { refusedInPreview }));
+    }
     else resolve(message.result);
   } else if (message.type === "theme") {
     applyTheme(message.theme);
@@ -85,8 +134,11 @@ export function update() {
     renderQueued = false;
     rendering = true;
     try {
-      render(views.get(context.route)(), document.getElementById("app"));
-      document.getElementById("app-error")?.remove();
+      const app = document.getElementById("app");
+      render(views.get(context.route)(), app);
+      shown = true;
+      app.hidden = false;
+      document.querySelector("body > #app-error")?.remove();
     } finally {
       rendering = false;
     }
@@ -176,6 +228,7 @@ export async function start(framePort, init) {
     openUrl(link.href);
   });
   addEventListener("submit", (event) => event.preventDefault());
+  followForms();
 
   await import(init.entry);
   if (!views.has(context.route)) {

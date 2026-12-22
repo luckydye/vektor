@@ -26,6 +26,14 @@ view("team-board", () => html\`
   <v-button @click=\${() => attempt(() => fetch("/api/v1/spaces"))}>Fetch</v-button>
   <v-button @click=\${() => attempt(() => parent.document.title)}>Escape</v-button>
   <v-button @click=\${async () => openDocument((await documents.list()).documents[0].id)}>Open</v-button>
+  <v-button @click=\${() => documents.create({ properties: { title: "Uncaught" } })}>Save</v-button>
+  <form @submit=\${() => documents.create({ properties: { title: "Sent" } })}>
+    <v-input label="Company" name="title" required></v-input>
+    <v-button type="submit">Send</v-button>
+  </form>
+  <v-select label="Stage" .options=\${["Lead", "Won"]} @change=\${(event) => {
+    app.message = "stage " + event.target.value;
+  }}></v-select>
   <p role="status">\${app.message}</p>
   <p data-testid="document">\${context.documentId ?? "none"}</p>
   </v-page>
@@ -91,6 +99,34 @@ test("an app is previewed read-only, applied, and becomes the home", async ({
     await app.getByRole("button", { name: "Create" }).click();
     await expect(status).toContainText("refused: This is a preview");
 
+    await app.getByRole("button", { name: "Save" }).click();
+    await expect(page.locator("#toast-container")).toContainText("This is a preview");
+
+    const company = app.getByRole("textbox", { name: "Company" });
+    await app.getByRole("button", { name: "Send" }).click();
+    await expect(company).toHaveAttribute("aria-invalid", "true");
+    await expect(company).toBeFocused();
+    await expect(app.getByRole("alert")).toHaveCount(0);
+    await company.fill("Acme");
+    await expect(company).toHaveAttribute("aria-invalid", "false");
+    await company.press("Enter");
+    await expect(app.locator("form").getByRole("alert")).toContainText(
+      "This is a preview",
+    );
+    await company.fill("Acme Ltd");
+    await expect(app.getByRole("alert")).toHaveCount(0);
+
+    const stage = app.getByRole("combobox", { name: "Stage" });
+    await stage.click();
+    await app.getByRole("option", { name: "Won" }).click();
+    await expect(status).toHaveText("stage Won");
+    await stage.press("ArrowUp");
+    await stage.press("ArrowUp");
+    await stage.press("Enter");
+    await expect(status).toHaveText("stage Lead");
+
+    await app.getByRole("button", { name: "Create" }).click();
+    await expect(status).toContainText("refused: This is a preview");
     await expect(app.getByTestId("document")).toHaveText("none");
     await app.getByRole("button", { name: "Open" }).click();
     await expect(app.getByTestId("document")).not.toHaveText("none");

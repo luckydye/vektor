@@ -1,7 +1,7 @@
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import litHtmlSource from "lit-html?raw";
 import { api } from "#api/client.ts";
-import { callAppBridge } from "#extensions/app/bridge.ts";
+import { callAppBridge, PreviewRefusal } from "#extensions/app/bridge.ts";
 import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
 import type { AppBundle } from "#extensions/app/bundle.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
@@ -23,6 +23,9 @@ interface AppFrameOptions {
   readOnly: boolean;
 }
 
+/** Tailwind's spacing steps, for the styles an app brings itself. */
+const SPACING_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16];
+
 /** The page around the UI kit, whose elements bring their own styles. */
 const PAGE_STYLES = `
   :root {
@@ -31,8 +34,13 @@ const PAGE_STYLES = `
     accent-color: var(--color-accent);
     -webkit-font-smoothing: antialiased;
   }
+  :root {
+    ${SPACING_STEPS.map((step) => `--spacing-${step}: ${step / 4}rem;`).join(" ")}
+  }
   :root.fill { --page-padding: 1rem; --page-height: 100dvh; }
   body { margin: 0; }
+  body > #app-error { margin: var(--page-padding, 0); }
+  form > #app-error { margin-top: var(--spacing-4); }
   a { color: var(--color-accent-text); text-underline-offset: 0.2em; }
 `;
 
@@ -47,6 +55,7 @@ const KIT_TOKENS = [
   "--color-ink",
   "--color-ink-muted",
   "--color-ink-subtle",
+  "--color-ink-disabled",
   "--color-ink-on-accent",
   "--color-line",
   "--color-line-strong",
@@ -59,12 +68,15 @@ const KIT_TOKENS = [
   "--color-danger-text",
   "--color-danger-soft",
   "--color-danger-line",
+  "--color-success",
   "--color-success-text",
   "--color-success-soft",
   "--color-success-line",
+  "--color-warning",
   "--color-warning-text",
   "--color-warning-soft",
   "--color-warning-line",
+  "--color-info",
   "--color-info-text",
   "--color-info-soft",
   "--color-info-line",
@@ -72,8 +84,19 @@ const KIT_TOKENS = [
   "--radius-card",
   "--radius-panel",
   "--shadow-e1",
+  "--shadow-e3",
   "--shadow-e4",
 ] as const;
+
+/** Vektor's type scale, under the names Tailwind has for the steps. */
+const TEXT_TOKENS = {
+  "--text-xs": "--text-ui-xs",
+  "--text-sm": "--text-ui-sm",
+  "--text-base": "--text-ui",
+  "--text-lg": "--text-ui-lg",
+  "--text-xl": "--text-title-xs",
+  "--text-2xl": "--text-title",
+} as const;
 
 /**
  * The frame has an opaque origin, so it holds no session, and this policy blocks its requests.
@@ -118,10 +141,14 @@ function readTheme(): Record<string, string> {
   const theme: Record<string, string> = {
     "color-scheme": getComputedStyle(document.documentElement).colorScheme,
   };
-  for (const token of KIT_TOKENS) {
+  const tokens = [
+    ...KIT_TOKENS.map((token) => [token, token] as const),
+    ...Object.entries(TEXT_TOKENS),
+  ];
+  for (const [name, token] of tokens) {
     const value = computed.getPropertyValue(token);
     if (!value) throw new Error(`Design token ${token} is missing`);
-    theme[token] = value;
+    theme[name] = value;
   }
   return theme;
 }
@@ -208,6 +235,7 @@ export async function mountAppFrame(
         type: "result",
         id,
         error: error instanceof Error ? error.message : String(error),
+        refusedInPreview: error instanceof PreviewRefusal,
       });
     }
   };

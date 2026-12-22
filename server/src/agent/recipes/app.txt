@@ -135,24 +135,31 @@ lit-html: `@click=${fn}`, `.value=${x}`, `?disabled=${x}`. Assigning a key of
 - `onChange(listener)`: documents changed, whoever changed them, or the user
   opened another one and `context.documentId` is new. Reload there; the app
   keeps running, so state about one document has to be replaced.
-- A thrown error is shown at the top of the app; do not catch and hide it.
+- A thrown error is shown to the user by itself: in the form that was just sent,
+  as a toast, or in place of an app that could not load. Do not catch and hide
+  it, and close a dialog only after the save worked.
 
 ## Look
 
 Build the interface from the UI kit: custom elements that look like Vektor, in
 light and dark. They are always there; do not import them. Do not restyle them
-or rebuild one with plain HTML. Always write the closing tag. Lists and objects
+or rebuild one with plain HTML. Always write the closing tag: after
+`<v-stat … />` everything that follows disappears inside it. Lists and objects
 are set as properties (`.rows=${rows}`), flags as `?wide=${x}` or plain `wide`.
 
 Layout
 - `<v-page heading description wide>`: the outermost element of every view.
   Tabs, search, filters and the main action go into `slot="actions"`, on one
-  row with the heading; do not add a second toolbar row below it. A panel that
+  row with the heading; do not add a second toolbar row below it. The `label`
+  of a field there is only read out, so give it a `placeholder` too. A panel that
   already shows the app's name hides an identical heading. The header stays in
   place while the content scrolls. A `<v-board>` directly inside the page takes
   the remaining height and each of its columns scrolls on its own.
-- `<v-stack gap>`, `<v-row gap spread align="end">` (`grow` on a child takes the
-  rest), `<v-grid column="15rem">`. `gap` is `small` or `large`.
+- `<v-stack>`, `<v-row spread align="end">` (`grow` on a child takes the rest),
+  `<v-grid column="15rem">`: as many equal columns as fit, `wide` on a child
+  spans them all. The gaps are right as they are; `gap="2"` changes one, in
+  Tailwind's steps (`0` to `12`).
+- `<v-actions>`: the buttons that end a form or dialog, the primary one last.
 - `<v-board>` with `<v-column heading count>`: columns side by side.
 
 Content
@@ -171,7 +178,13 @@ Controls
   `primary` per view.
 - `<v-input label type>`, `<v-textarea label rows>`, `<v-select label .options>`
   (texts or `{ value, label }`), with `name`, `hint`, `placeholder`, `required`.
-  `.value=${x}`, and `event.target.value` in `@input` or `@change`.
+  `.value=${x}`, and `event.target.value` in `@input` or `@change`. A select
+  starts on its first option; with a `placeholder` it starts empty, so never
+  repeat an option as the placeholder.
+- Fields check themselves (`required`, `type="email"`, `min`, `max`, `step`; cents
+  need `step="0.01"`): what is wrong shows below them and the form is not sent.
+  Do not check it again in the handler. `error=${text}` shows a problem only the
+  app can know, such as a name already taken; remove it when it is solved.
 - `<v-checkbox label>`, `<v-switch label>`: `.checked` and `@change`.
 - `<v-tabs .tabs value @change>`: texts or `{ value, label, count }`.
 - `<v-dialog heading ?open=${x} @close>`: put a `<form>` inside.
@@ -179,27 +192,39 @@ Controls
 ```js
 html`<v-dialog heading="New task" ?open=${app.adding} @close=${() => (app.adding = false)}>
   <form @submit=${create}>
-    <v-stack>
-      <v-input name="title" label="Title" required></v-input>
-      <v-row><v-button type="submit" variant="primary">Create</v-button></v-row>
-    </v-stack>
+    <v-grid column="10rem" gap="4">
+      <v-input name="title" label="Title" required wide></v-input>
+      <v-select name="status" label="Status" .options=${STATUSES}></v-select>
+      <v-input name="due" label="Due" type="date"></v-input>
+      <v-actions wide>
+        <v-button variant="quiet" @click=${() => (app.adding = false)}>Cancel</v-button>
+        <v-button type="submit" variant="primary">Create</v-button>
+      </v-actions>
+    </v-grid>
   </form>
 </v-dialog>`;
 
 async function create(event) {
-  const { title } = Object.fromEntries(new FormData(event.target));
+  const { title, status, due } = Object.fromEntries(new FormData(event.target));
   …
 }
 ```
 
 For what the kit lacks, write your own element or a little CSS in `app/`, with
-the variables `--color-ink`, `--color-ink-muted`, `--color-ink-subtle`,
-`--color-surface`, `--color-surface-elevated`, `--color-surface-sunken`,
-`--color-line`, `--color-accent`, `--color-success-text`, `--color-warning-text`,
-`--color-danger-text`. Never write a fixed colour. Page CSS does not reach into
-a kit element or a `render` cell.
+these variables only. Never write a fixed colour, size or distance.
+- Distance: `--spacing-1` (0.25rem) to `-6`, `-8`, `-10`, `-12`, `-16`, as in
+  Tailwind. 1-2 within one thing, 3-4 between things, 6-8 between sections.
+- Text: `--text-xs`, `-sm`, `-base` (the default), `-lg`, `-xl`, `-2xl`.
+- Colour: `--color-ink`, `-ink-muted`, `-ink-subtle`, `-ink-disabled`,
+  `-ink-on-accent`; `--color-surface`, `-surface-elevated`, `-surface-sunken`,
+  `-surface-hover`, `-surface-selected`; `--color-line`, `-line-strong`;
+  `--color-accent`, `-success`, `-warning`, `-danger`, `-info`, each also with
+  `-text`, `-soft` (background) and `-line` (border).
+- `--radius-control`, `-card`, `-panel`; `--shadow-e1`, `-e3`, `-e4`.
 
-Put what the user came for first. Label every control. Always write the
+Page CSS does not reach into a kit element or a `render` cell.
+
+Put what the user came for first. Name every control. Always write the
 loading, empty and filled state, and make it work on a phone.
 
 ## Jobs

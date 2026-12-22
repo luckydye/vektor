@@ -171,6 +171,9 @@ const BRIDGE_METHODS: Record<string, BridgeMethod> = {
   },
 };
 
+/** Expected while trying a draft, so it is told to the user as a hint and not as a failure. */
+export class PreviewRefusal extends Error {}
+
 /** The only way out of an app's frame: one call, checked against what the app was granted. */
 export async function callAppBridge(
   app: AppBridgeOptions,
@@ -189,7 +192,7 @@ export async function callAppBridge(
     );
   }
   if (method.changesData && app.readOnly) {
-    throw new Error(
+    throw new PreviewRefusal(
       "This is a preview, so nothing was changed. It works once the app is added to the space.",
     );
   }
