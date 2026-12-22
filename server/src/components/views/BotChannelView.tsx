@@ -237,7 +237,6 @@ export function BotChannelView() {
           if (before?.updatedAt !== updatedAt) openDraft(id);
         }
       },
-      { defer: true },
     ),
   );
 

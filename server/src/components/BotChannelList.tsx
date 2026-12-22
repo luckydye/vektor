@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { cn } from "#utils/cn.ts";
 import type { ChatSession } from "#api/client.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
-import { Icon } from "./Icon.tsx";
+import { MenuLink } from "./MenuLink.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";
 
 interface Props {
@@ -13,10 +13,8 @@ interface Props {
   onCreate: () => void;
 }
 
-const rowBase =
-  "button-with-icon flex min-h-[var(--sidebar-row-height,32px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-control text-left font-normal text-ui text-ink-muted transition-colors [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]";
-const rowClass = `${rowBase} sidebar-bot-row-pad`;
-const createBotRowClass = `${rowBase} sidebar-row-pad`;
+const rowClass =
+  "button-with-icon flex min-h-[var(--sidebar-row-height,32px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-pointer items-center overflow-hidden whitespace-nowrap rounded-control text-left font-normal text-ui text-ink-muted transition-colors [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)] sidebar-bot-row-pad";
 
 export function BotChannelList(props: Props) {
   const channels = () => props.channels.filter((channel) => !channel.archived);
@@ -70,18 +68,7 @@ export function BotChannelList(props: Props) {
         </For>
         {}
         <Show when={props.canCreate && channels().length === 0}>
-          <button
-            type="button"
-            data-tooltip="Create bot"
-            data-tooltip-pos="right"
-            class={`${createBotRowClass} hover:bg-surface-hover hover:text-ink active:bg-surface-active`}
-            onClick={() => props.onCreate()}
-          >
-            <Icon name="add" />
-            <span class="sidebar-label-fade min-w-0 flex-1 truncate">
-              Create bot
-            </span>
-          </button>
+          <MenuLink icon="add" text="Create bot" onClick={() => props.onCreate()} />
         </Show>
       </div>
     </Show>

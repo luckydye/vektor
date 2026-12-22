@@ -40,6 +40,7 @@ import { DialogFooter } from "./DialogFooter.tsx";
 import { DocumentTreeItem } from "./DocumentTreeItem.tsx";
 import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
+import { MenuLink } from "./MenuLink.tsx";
 import { PINNED_CATEGORY_ID } from "./PinnedDocuments.tsx";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 
@@ -667,38 +668,18 @@ export function DocumentTree(props: Props) {
 
       <Show when={isMounted()}>
         <Show when={!isLoading() && !isEditMode() && categories().length === 0}>
-          <div class="px-4xs">
-            <Show
-              when={canManageCategories()}
-              fallback={
-                <p class="px-3 py-4 text-center text-neutral-500 text-size-normal">
-                  {hasHiddenCategories()
-                    ? t("You don't have access to any categories in this space")
-                    : t("No categories yet")}
-                </p>
-              }
-            >
-              <div class="flex flex-col items-center gap-2 rounded-lg border border-neutral-200 border-dashed px-4 py-5 text-center">
-                <Icon class="h-6 w-6 text-neutral-400" name="category" />
-                <div>
-                  <p class="font-medium text-neutral-900 text-size-normal">
-                    {t("No categories yet")}
-                  </p>
-                  <p class="mt-0.5 text-neutral-500 text-size-extra-small">
-                    {t("Group your documents into categories to organize this space.")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={startCreating}
-                  class="mt-1 button-primary"
-                >
-                  <Icon class="h-4 w-4" name="add" />
-                  <span>{t("Create category")}</span>
-                </button>
-              </div>
-            </Show>
-          </div>
+          <Show
+            when={canManageCategories()}
+            fallback={
+              <p class="px-3 py-4 text-center text-neutral-500 text-size-normal">
+                {hasHiddenCategories()
+                  ? t("You don't have access to any categories in this space")
+                  : t("No categories yet")}
+              </p>
+            }
+          >
+            <MenuLink icon="add" text={t("Create category")} onClick={startCreating} />
+          </Show>
         </Show>
 
         <Show when={!isLoading()}>

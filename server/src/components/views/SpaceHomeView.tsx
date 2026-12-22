@@ -1,10 +1,13 @@
 import { Show } from "solid-js";
-import { canAccessSettings } from "#acl/permissions.ts";
+import { canAccessSettings, canEdit } from "#acl/permissions.ts";
 import { ExtensionView } from "#components/ExtensionView.tsx";
 import { SpaceActivity } from "#components/SpaceActivity.tsx";
+import { SpaceStart } from "#components/SpaceStart.tsx";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
+import { useSpaceStart } from "#composeables/useSpaceStart.ts";
+import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { spacePath } from "#utils/utils.ts";
 
@@ -13,10 +16,47 @@ export function SpaceHomeView() {
   const { currentSpace } = useSpace();
   const { homeApp, homeAvailable } = useSpaceLayout();
 
+  const spaceStart = useSpaceStart();
+  const settingsHref = (section: string) =>
+    canAccessSettings(currentSpace()?.userRole)
+      ? spacePath(currentSpace()?.slug, `/settings#${section}`)
+      : null;
+
   usePageTitle(null);
 
+  async function start(request: string) {
+    try {
+      await spaceStart.start(request, t("Assistant"));
+    } catch (error) {
+      useToast().error(
+        error instanceof Error ? error.message : t("Failed to start the bot"),
+      );
+    }
+  }
+
   return (
-    <Show when={homeApp()} fallback={<SpaceActivity />}>
+    <Show
+      when={homeApp()}
+      fallback={
+        <Show when={spaceStart.isShown()} fallback={<SpaceActivity />}>
+          <div class="relative flex h-dvh flex-col overflow-hidden max-md:-mt-(--safe-area-top)">
+            <inset-view class="content-pane flex min-h-0 flex-1 flex-col overflow-y-auto p-4 pt-[calc(1rem+var(--safe-area-top))] pb-[var(--mobile-dock-space)] md:p-5">
+              <SpaceStart
+                canEdit={canEdit(currentSpace()?.userRole)}
+                hasModel={spaceStart.hasModel()}
+                isStarting={spaceStart.isStarting()}
+                extensionsHref={settingsHref("extensions")}
+                inviteHref={settingsHref("access")}
+                newDocumentHref={(type) =>
+                  spacePath(currentSpace()?.slug, `/new?type=${type}`)
+                }
+                onStart={(request) => void start(request)}
+              />
+            </inset-view>
+          </div>
+        </Show>
+      }
+    >
       {(home) => (
         <div class="relative flex h-dvh flex-col overflow-x-hidden max-md:h-(--app-height)">
           <inset-view class="content-pane relative block h-full flex-1 overflow-hidden">

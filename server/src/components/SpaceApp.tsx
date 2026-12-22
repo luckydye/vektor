@@ -9,7 +9,6 @@ import {
   Show,
 } from "solid-js";
 import { isServer } from "solid-js/web";
-import { canEdit } from "#acl/permissions.ts";
 import { api } from "#api/client.ts";
 import shortcuts from "#assets/shortcuts.json";
 import { islandQueryClient } from "#composeables/islandQueryClient.ts";
@@ -29,7 +28,7 @@ import { extensions } from "#extensions/manager.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { Actions } from "#utils/actions.js";
 import { history } from "#utils/history.ts";
-import { hasSeenOrganizationTour, markOrganizationTourSeen } from "#utils/onboarding.ts";
+import { useOrganizationTour } from "#composeables/useOrganizationTour.ts";
 import { parseSidebarWidth } from "#utils/sidebarState.ts";
 import { AndroidAssistantLauncher } from "./AndroidAssistantLauncher.tsx";
 import { CommandPalatte } from "./CommandPalatte.tsx";
@@ -73,6 +72,18 @@ function stripRouterBase(url: string, base: string) {
 function DocumentRoute() {
   const params = useParams<{ documentSlug?: string }>();
   return <DocumentPageView documentSlug={params.documentSlug} />;
+}
+
+function OrganizationTour() {
+  const tour = useOrganizationTour();
+  return (
+    <DocumentOrganizationTour
+      show={tour.isShown()}
+      onUpdateShow={(value) => {
+        if (!value) tour.dismiss();
+      }}
+    />
+  );
 }
 
 function NewDocumentRoute() {
@@ -125,16 +136,6 @@ export function SpaceApp(props: Props) {
   const [hasMounted, setHasMounted] = createSignal(false);
   const drawerReveal = useDrawerReveal();
   usePopoverSheets();
-
-  const [showOrganizationTour, setShowOrganizationTour] = createSignal(false);
-
-  let offeredOrganizationTour = false;
-  createEffect(() => {
-    if (offeredOrganizationTour || !hasMounted()) return;
-    if (!canEdit(currentSpace()?.userRole) || hasSeenOrganizationTour()) return;
-    offeredOrganizationTour = true;
-    setShowOrganizationTour(true);
-  });
 
   createEffect(
     on(currentSpaceId, (spaceId) => {
@@ -316,13 +317,7 @@ export function SpaceApp(props: Props) {
       <MobileDock />
 
       <Show when={hasMounted()}>
-        <DocumentOrganizationTour
-          show={showOrganizationTour()}
-          onUpdateShow={(value) => {
-            if (!value) markOrganizationTourSeen();
-            setShowOrganizationTour(value);
-          }}
-        />
+        <OrganizationTour />
         <ToastContainer />
         <DialogHost />
         <AndroidAssistantLauncher />

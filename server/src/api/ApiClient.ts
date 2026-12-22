@@ -6,6 +6,7 @@ import {
   drainCanvasTransport,
 } from "@vektorapp/canvas";
 import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
+import { acpHttpClient } from "@vektorapp/agent/acp";
 import type { Attribution } from "#acl/apps.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
@@ -3272,6 +3273,28 @@ export class ApiClient {
         `/api/v1/spaces/${encodeURIComponent(spaceId)}/chat/sessions/${encodeURIComponent(sessionId)}/revert`,
         { seq },
       ),
+
+    /** Posts a message without following the answer, which the server finishes on its own. */
+    post: async (
+      spaceId: string,
+      sessionId: string,
+      text: string,
+      additionalContext?: string,
+    ): Promise<void> => {
+      const controller = new AbortController();
+      await acpHttpClient("/api/v1/chat/acp").stream(
+        "session/prompt",
+        {
+          spaceId,
+          sessionId,
+          prompt: [{ type: "text", text }],
+          additionalContext,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
+        controller.signal,
+      );
+      controller.abort();
+    },
 
     cancel: async (spaceId: string, sessionId: string): Promise<void> => {
       await this.apiFetch<void>(this.baseUrl, "/api/v1/chat/acp", {
