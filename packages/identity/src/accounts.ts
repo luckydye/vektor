@@ -46,7 +46,7 @@ export async function accountFromClaims(
       createdAt: now,
       updatedAt: now,
     };
-    await db().insert(user).values(row);
+    await db().insert(user).values(row).onConflictDoNothing({ target: user.id });
     return row;
   }
 

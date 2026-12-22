@@ -199,6 +199,29 @@ describe("headless auth", () => {
     expect((await me.json()).email).toBe(EMAIL);
   });
 
+  it("creates one account when a new person's first requests arrive together", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    for (let person = 0; person < 5; person++) {
+      const accessToken = signJwt({
+        iss: issuer.origin,
+        aud: "vektor-api",
+        sub: `newcomer-${person}`,
+        email: `newcomer-${person}@example.com`,
+        iat: now,
+        exp: now + 300,
+      });
+      const statuses = await Promise.all(
+        Array.from({ length: 12 }, async () => {
+          const response = await fetch(`${BASE_URL}/api/v1/users/me`, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          return response.status;
+        }),
+      );
+      expect(statuses).toEqual(Array(12).fill(200));
+    }
+  });
+
   it("refuses an access token the issuer did not sign, or not for this audience", async () => {
     const now = Math.floor(Date.now() / 1000);
     const claims = { iss: issuer.origin, sub: SUBJECT, iat: now, exp: now + 300 };
