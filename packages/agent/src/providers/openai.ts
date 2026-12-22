@@ -105,10 +105,15 @@ function toOpenAIResponsesTools(tools: ToolDefinition[]): unknown[] {
   return tools.map((tool) => ({ type: "function", ...tool.function, strict: false }));
 }
 
+/** Reasoning models need their earlier reasoning back between tool calls; OpenAI itself has no field for it. */
 function toOpenAICompatibleMessages(
+  provider: OpenAICompatibleProvider["provider"],
   messages: ChatMessage[],
 ): Array<Record<string, unknown>> {
-  return messages.map(({ images, imageAttachments: _imageAttachments, ...message }) => {
+  return messages.map((source) => {
+    const { images, imageAttachments: _imageAttachments, thinking, ...rest } = source;
+    const message =
+      thinking && provider !== "openai" ? { ...rest, reasoning_content: thinking } : rest;
     if (!images?.length) return message;
 
     const content: Array<Record<string, unknown>> = [];
@@ -131,6 +136,7 @@ export async function callOpenAICompatible(options: {
   tools: ToolDefinition[];
   signal?: AbortSignal;
   onText?: (text: string) => void | Promise<void>;
+  onThinking?: (text: string) => void | Promise<void>;
   onToolCallDelta?: (delta: ToolCallDelta) => void | Promise<void>;
 }): Promise<ModelReply> {
   const response = await options.fetch(getChatCompletionsUrl(options.provider), {
@@ -138,7 +144,7 @@ export async function callOpenAICompatible(options: {
     headers: getChatCompletionsHeaders(options.provider, options.sessionId),
     body: JSON.stringify({
       model: options.provider.model,
-      messages: toOpenAICompatibleMessages(options.messages),
+      messages: toOpenAICompatibleMessages(options.provider.provider, options.messages),
       tools: options.tools,
       stream: true,
     }),
@@ -155,6 +161,7 @@ export async function callOpenAICompatible(options: {
 
   const pendingCalls = new Map<number, PartialToolCall>();
   let content = "";
+  let thinking = "";
   let finishReason = "stop";
 
   for await (const chunk of parseSSE(response.body)) {
@@ -162,6 +169,9 @@ export async function callOpenAICompatible(options: {
       | Array<{
           delta: {
             content?: string | null;
+            reasoning_content?: string | null;
+            /** OpenRouter's name for `reasoning_content`. */
+            reasoning?: string | null;
             tool_calls?: Array<{
               index: number;
               id?: string;
@@ -176,6 +186,12 @@ export async function callOpenAICompatible(options: {
     const { delta, finish_reason } = choices[0]!;
 
     if (finish_reason) finishReason = finish_reason;
+
+    const thinkingDelta = delta.reasoning_content || delta.reasoning;
+    if (thinkingDelta) {
+      thinking += thinkingDelta;
+      await options.onThinking?.(thinkingDelta);
+    }
 
     if (delta.content) {
       content += delta.content;
@@ -224,6 +240,7 @@ export async function callOpenAICompatible(options: {
     message: {
       role: "assistant",
       content: content || null,
+      ...(thinking ? { thinking } : {}),
       ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
     },
     finishReason,

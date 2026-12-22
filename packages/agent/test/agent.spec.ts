@@ -19,6 +19,7 @@ import { createPantryAgent } from "#agent-example/pantry.ts";
 
 type Reply = {
   text?: string;
+  thinking?: string;
   calls?: Array<{ name: string; args: unknown }>;
 };
 type ModelRequest = {
@@ -74,6 +75,30 @@ function responsesReply({ text = "" }: Reply): Response {
   return new Response(`data: ${JSON.stringify(event)}\n\n`);
 }
 
+function chatCompletionsReply(
+  { text, thinking, calls = [] }: Reply,
+  thinkingField: string,
+): Response {
+  const deltas = [
+    ...[...(thinking ?? "")].map((char) => ({ [thinkingField]: char })),
+    ...(text ? [{ content: text }] : []),
+    ...calls.map(({ name, args }, index) => ({
+      tool_calls: [
+        {
+          index,
+          id: `call-${requests.length}-${index}`,
+          function: { name, arguments: JSON.stringify(args) },
+        },
+      ],
+    })),
+  ];
+  return new Response(
+    deltas
+      .map((delta) => `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`)
+      .join(""),
+  );
+}
+
 const server = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -87,6 +112,10 @@ const server = Bun.serve({
     if (typeof next === "number") return new Response("no", { status: next });
     const reply = typeof next === "function" ? await next(request) : next;
     if (path.endsWith("/messages")) return anthropicReply(reply);
+    if (path.endsWith("/chat/completions")) {
+      const field = path.startsWith("/api/v1/") ? "reasoning" : "reasoning_content";
+      return chatCompletionsReply(reply, field);
+    }
     return path.endsWith("/responses") ? responsesReply(reply) : ollamaReply(reply);
   },
 });
@@ -481,6 +510,33 @@ describe("providers", () => {
     await expect(session.prompt(image, { provider: zen("glm-5.2") })).rejects.toThrow(
       "does not support image input",
     );
+  });
+
+  it.each([
+    { provider: "openrouter", returned: "Look first." },
+    { provider: "opencode-zen", returned: "Look first." },
+    { provider: "opencode-go", returned: "Look first." },
+    { provider: "openai", returned: undefined },
+  ] as const)("keeps the reasoning between requests to $provider", async (example) => {
+    script = [
+      { thinking: "Look first.", calls: [{ name: "bash", args: { command: "ls" } }] },
+      { text: "Done." },
+    ];
+    const events: AgentEvent[] = [];
+    const session = await agentWith({
+      provider: { provider: example.provider, apiKey: "key", model: "deepseek-flash" },
+    }).session();
+    await session.prompt(say("Go"), { onEvent: (event) => void events.push(event) });
+
+    const thought = events.flatMap((event) =>
+      event.type === "thinking" ? [event.text] : [],
+    );
+    expect(thought.join("")).toBe("Look first.");
+    const sent = requests[1]!.body.messages.find(
+      (message: { role: string }) => message.role === "assistant",
+    );
+    expect(sent.reasoning_content).toBe(example.returned);
+    expect(sent).not.toHaveProperty("thinking");
   });
 
   it("translates OpenAI-shaped requests for Anthropic and the answer back", async () => {
