@@ -4,7 +4,6 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type BasicAuthUser, verifyBasicAuthUser } from "#api/basicAuth.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { repositoryDocumentType } from "#documents/types.ts";
 import { receiveGit, serveGit } from "#git/http.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -29,10 +28,11 @@ interface RepositoryDocument {
 }
 
 async function resolveRepository(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   slug: string,
 ): Promise<RepositoryDocument | null> {
-  const doc = await invoke(store, "documents.getBySlug", { slug });
+  const doc = await invoke(spaceId, "documents.getBySlug", { slug });
   if (!doc || doc.type !== repositoryDocumentType) return null;
   return { id: doc.id, writable: !doc.archived && !doc.readonly };
 }
@@ -194,10 +194,7 @@ export const ALL: ApiRouteHandler = async (context) => {
   const space = await getSpaceBySlug(context.var.platform, spaceSlug);
   if (!space) return notFound();
 
-  const repository = await resolveRepository(
-    { platform: context.var.platform, spaceId: space.id },
-    slug,
-  );
+  const repository = await resolveRepository(context.var.platform, space.id, slug);
   if (!repository) return notFound();
 
   const caller = await verifyBasicAuthUser(context, space.id);

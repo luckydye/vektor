@@ -59,8 +59,7 @@ export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const userId = await requireTriggerOwner(context, spaceId);
-    const store = { platform: context.var.platform, spaceId };
-    const triggers = await invoke(store, "schedules.listAgent", { createdBy: userId });
+    const triggers = await invoke(spaceId, "schedules.listAgent", { createdBy: userId });
     return jsonResponse({ triggers: triggers.map(toAgentTriggerDto) });
   }, "Failed to list agent triggers");
 
@@ -146,9 +145,8 @@ export const POST: ApiRouteHandler = (context) =>
       }
     }
 
-    const store = { platform: context.var.platform, spaceId };
     const trigger = await invoke(
-      store,
+      spaceId,
       "schedules.createAgent",
       {
         prompt,

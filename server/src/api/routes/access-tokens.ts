@@ -84,8 +84,7 @@ export const POST: ApiRouteHandler = (context) =>
       expiresAt = addPositiveDays(new Date(), expiresInDays);
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const result = await createAccessToken(store, {
+    const result = await createAccessToken(context.var.platform, spaceId, {
       name: name.trim(),
       resourceType: ResourceType.SPACE,
       resourceId: spaceId,
@@ -99,7 +98,7 @@ export const POST: ApiRouteHandler = (context) =>
       token: result.token,
       spaceId,
       permission,
-      resources: await listTokenResources(store, result.id),
+      resources: await listTokenResources(context.var.platform, spaceId, result.id),
       message:
         "Token created successfully. Make sure to save it - you won't be able to see it again!",
     });

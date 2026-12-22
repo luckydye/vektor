@@ -1,14 +1,15 @@
 import { invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
+import type { Platform } from "#platform/platform.ts";
 import { toSeriesInputError } from "#series/limits.ts";
 
 export async function ingestPoints(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   name: string,
   points: unknown[],
 ): Promise<{ latestTs: number; count: number }> {
   try {
-    return await invoke(store, "series.ingest", {
+    return await invoke(spaceId, "series.ingest", {
       name,
       points,
     });

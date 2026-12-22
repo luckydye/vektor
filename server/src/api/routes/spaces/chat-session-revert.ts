@@ -45,8 +45,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("seq must be a message's sequence number");
     }
 
-    const store = { platform, spaceId };
-    const message = await invoke(store, "chat.message", { sessionId, seq });
+    const message = await invoke(spaceId, "chat.message", { sessionId, seq });
     if (!message || message.role !== "user" || !message.visible) {
       throw notFoundResponse("Message");
     }
@@ -54,7 +53,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw forbiddenResponse("You can only rewind to a message of your own");
     }
 
-    const later = await invoke(store, "chat.listAfter", { sessionId, afterSeq: seq });
+    const later = await invoke(spaceId, "chat.listAfter", { sessionId, afterSeq: seq });
     const othersPosted = later.some(
       (row) =>
         row.role === "user" &&
@@ -72,7 +71,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const result = await revertChat(store, session, seq);
+    const result = await revertChat(platform, spaceId, session, seq);
     if (!result.ok) {
       throw errorResponse(
         "This message is already part of the bot's memory and can no longer be rewound.",

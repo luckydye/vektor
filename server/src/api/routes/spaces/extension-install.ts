@@ -73,8 +73,9 @@ export const POST: ApiRouteHandler = (context) =>
 
     const { detail, version, buffer } = resolved;
 
-    const store = { platform: context.var.platform, spaceId };
-    const existing = await getExtension(store, detail.id, { includeDisabled: true });
+    const existing = await getExtension(context.var.platform, spaceId, detail.id, {
+      includeDisabled: true,
+    });
 
     const source = {
       source: "marketplace" as const,
@@ -85,8 +86,15 @@ export const POST: ApiRouteHandler = (context) =>
     let ext: Awaited<ReturnType<typeof createExtension>> | null;
     try {
       ext = existing
-        ? await updateExtension(store, detail.id, buffer, source)
-        : await createExtension(store, detail.id, buffer, installedBy, source);
+        ? await updateExtension(context.var.platform, spaceId, detail.id, buffer, source)
+        : await createExtension(
+            context.var.platform,
+            spaceId,
+            detail.id,
+            buffer,
+            installedBy,
+            source,
+          );
     } catch (error) {
       const message = error instanceof Error ? error.message : "Invalid package";
       appLogger.warn("Store extension failed validation", {

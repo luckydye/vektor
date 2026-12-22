@@ -292,7 +292,6 @@ async function newSession(
   params: Record<string, unknown>,
 ): Promise<string> {
   const { userId, source } = await authenticateChatCaller(platform, credentials, spaceId);
-  const store = { platform, spaceId };
   const visibility = oneOf<ChatVisibility>(
     params,
     "visibility",
@@ -309,7 +308,7 @@ async function newSession(
     if (typeof rootSeq !== "number" || !Number.isSafeInteger(rootSeq)) {
       throw badRequestResponse("params.threadRootSeq is required for a thread");
     }
-    const parent = await invoke(store, "chat.get", { sessionId: parentSessionId });
+    const parent = await invoke(spaceId, "chat.get", { sessionId: parentSessionId });
     if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
       throw badRequestResponse("A thread's parent must be a bot's channel");
     }
@@ -320,7 +319,7 @@ async function newSession(
       userId,
       chatRoleNeeded(parent, "post"),
     );
-    const root = await invoke(store, "chat.message", {
+    const root = await invoke(spaceId, "chat.message", {
       sessionId: parent.id,
       seq: rootSeq,
     });
@@ -328,11 +327,11 @@ async function newSession(
       throw badRequestResponse("params.threadRootSeq must be a message in the channel");
     }
     const existing = (
-      await invoke(store, "chat.threads", { parentSessionId: parent.id })
+      await invoke(spaceId, "chat.threads", { parentSessionId: parent.id })
     ).find((thread) => thread.threadRootSeq === rootSeq);
     if (existing) return existing.id;
     const thread = await invoke(
-      store,
+      spaceId,
       "chat.create",
       {
         session: {
@@ -378,7 +377,7 @@ async function newSession(
       }
     }
     const session = await invoke(
-      store,
+      spaceId,
       "chat.create",
       {
         session: {
@@ -411,7 +410,7 @@ async function newSession(
     ? "editor"
     : oneOf<ChatAccess>(params, "access", ["viewer", "editor"], "editor");
   const channel = await invoke(
-    store,
+    spaceId,
     "chat.create",
     {
       session: {

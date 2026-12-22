@@ -295,7 +295,6 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       throw error;
     }
 
-    const store = { platform, spaceId: link.spaceId };
     const documentId = requestedDocumentId || link.resourceId;
 
     if (link.resourceType === ResourceType.DOCUMENT && documentId !== link.resourceId) {
@@ -315,14 +314,14 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       throw error;
     }
 
-    const record = await invoke(store, "documents.get", { id: documentId });
+    const record = await invoke(link.spaceId, "documents.get", { id: documentId });
     if (!record) return notFound();
     const publishedRev = record.publishedRev;
     if (publishedRev === null) return notFound();
 
     const htmlRenderedDocumentTypes = new Set(["document", "record"]);
     const rendersAsHtml = htmlRenderedDocumentTypes.has(record.type ?? "document");
-    const publishedContent = await invoke(store, "revisions.getContent", {
+    const publishedContent = await invoke(link.spaceId, "revisions.getContent", {
       documentId,
       rev: publishedRev,
     });
@@ -331,9 +330,9 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const children =
       link.resourceType === ResourceType.DOCUMENT_TREE
         ? (
-            await invoke(store, "documents.children", {
+            await invoke(link.spaceId, "documents.children", {
               parentId: documentId,
-              readable: await readableDocumentIds(store, {
+              readable: await readableDocumentIds(platform, link.spaceId, {
                 userId: link.aclUserId,
                 userGroups: [],
               }),
@@ -393,8 +392,6 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const space = await getSpaceBySlug(platform, spaceSlug);
     if (!space) return spaceUnavailableResponse();
 
-    const store = { platform, spaceId: space.id };
-
     const docSlugMatch = url.pathname.match(/\/doc\/(.+)$/);
     const settingsPath =
       url.pathname === `/${space.slug}/settings` ||
@@ -418,7 +415,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     }
 
     const storedDocumentRecord = docSlugMatch
-      ? await invoke(store, "documents.getBySlug", { slug: docSlugMatch[1] })
+      ? await invoke(space.id, "documents.getBySlug", { slug: docSlugMatch[1] })
       : null;
 
     async function holdsDocumentViewerRole(documentId: string): Promise<boolean> {
@@ -458,17 +455,19 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     }
 
     if (docSlugMatch && !storedDocumentRecord) {
-      const documentById = await invoke(store, "documents.get", { id: docSlugMatch[1] });
+      const documentById = await invoke(space.id, "documents.get", {
+        id: docSlugMatch[1],
+      });
       if (documentById && (await holdsDocumentViewerRole(documentById.id))) {
         return c.redirect(`/${space.slug}/doc/${documentById.slug}${url.search}`);
       }
     }
 
     const documentRecord = readableDocumentRecord
-      ? await resolvePublishedDocumentContent(store, {
+      ? await resolvePublishedDocumentContent(platform, space.id, {
           ...readableDocumentRecord,
           content:
-            (await invoke(store, "documents.content", {
+            (await invoke(space.id, "documents.content", {
               id: readableDocumentRecord.id,
             })) ?? "",
         })

@@ -5,7 +5,6 @@ import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { config, isNoAuthMode, LOCAL_SESSION, LOCAL_USER, trustedOrigins } from "#config";
 import { type CoreHost, connectCore, invoke } from "#core/client.ts";
-import { createPlatformState, getAuthDb } from "#db/client/db.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { deleteCachedTransforms } from "#files/imageTransform.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
@@ -39,11 +38,13 @@ function localJobFiles(): LocalJobFile[] {
 }
 
 export function createBunPlatform(): Platform {
+  const authDb = createDatabase(getAuthDatabaseUrl());
+
   const platform: Platform = {
-    globalDatabase: { open: () => createDatabase(getAuthDatabaseUrl()) },
+    authDb,
     spaceDatabase: createLibsqlSpaceDatabase(() => platform),
     identity: createIdentity({
-      db: () => getAuthDb(platform),
+      db: () => authDb,
       config: {
         ...config(),
         ...(import.meta.env.DEV ? { EMAIL_AUTH: "1" } : {}),
@@ -91,7 +92,6 @@ export function createBunPlatform(): Platform {
     git: { routes: gitRoutes },
 
     localJobFiles,
-    state: createPlatformState(),
   };
 
   void warmSpeechVoices();

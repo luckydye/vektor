@@ -3,8 +3,6 @@ import { Permission } from "#acl/permissions.ts";
 import { config } from "#config";
 import { corePlatform, invoke } from "#core/client.ts";
 import type { StoredSpace } from "#core/types.ts";
-import { initializeDatabases } from "#db/client/db.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import {
   deletionTime,
   disableSpaceDatabase,
@@ -67,7 +65,6 @@ async function resolveSpaceSlug(
   if (rejection) throw new InvalidSpaceSlugError(rejection);
 
   const slug = canonicalSpaceSlug(input);
-  await initializeDatabases(platform);
   const owner = await getIndexedSpaceBySlug(platform, slug);
   if (owner && owner.spaceId !== spaceId) throw new SpaceSlugTakenError(slug);
 
@@ -144,21 +141,23 @@ export async function createSpace(
 }
 
 export async function getSpace(platform: Platform, id: string): Promise<Space | null> {
-  await initializeDatabases(platform);
   if (!(await isActiveSpace(platform, id))) return null;
-  return await readSpace({ platform, spaceId: id });
+  return await readSpace(platform, id);
 }
 
-export async function readSpace(store: SpaceStore): Promise<Space | null> {
-  const { platform, spaceId: id } = store;
-  const row = await invoke(store, "spaces.read");
+export async function readSpace(
+  platform: Platform,
+  spaceId: string,
+): Promise<Space | null> {
+  const id = spaceId;
+  const row = await invoke(spaceId, "spaces.read");
 
   if (!row) return null;
 
   const preferences = { ...row.preferences };
   if (!("brandColor" in preferences)) {
     preferences.brandColor = "#1e293b";
-    await invoke(store, "preferences.set", { key: "brandColor", value: "#1e293b" });
+    await invoke(spaceId, "preferences.set", { key: "brandColor", value: "#1e293b" });
   }
 
   return {
@@ -172,22 +171,18 @@ export async function getSpaceBySlug(
   platform: Platform,
   slug: string,
 ): Promise<Space | null> {
-  await initializeDatabases(platform);
   const indexed =
     (await getIndexedSpaceBySlug(platform, slug)) ??
     (await getIndexedSpace(platform, slug));
-  return indexed ? readSpace({ platform, spaceId: indexed.spaceId }) : null;
+  return indexed ? readSpace(platform, indexed.spaceId) : null;
 }
 
 export async function readIndexedSpaces(
   platform: Platform,
-  read: (store: SpaceStore) => Promise<Space | null>,
+  read: (spaceId: string) => Promise<Space | null>,
 ): Promise<Space[]> {
-  await initializeDatabases(platform);
   const spaces = await Promise.all(
-    (await listIndexedSpaces(platform)).map(async ({ spaceId }) =>
-      read({ platform, spaceId }),
-    ),
+    (await listIndexedSpaces(platform)).map(async ({ spaceId }) => read(spaceId)),
   );
   return spaces.filter((space): space is Space => space !== null);
 }
@@ -207,28 +202,29 @@ async function writeIndexedSpaceMetadata(
 }
 
 export async function updateSpace(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   name: string,
   slug: string,
   preferences?: Record<string, string>,
 ): Promise<Space | null> {
-  const { spaceId: id } = store;
-  const existing = await getSpace(store.platform, id);
+  const id = spaceId;
+  const existing = await getSpace(platform, id);
   if (!existing) {
     return null;
   }
 
   if (slug !== existing.slug) {
-    slug = await resolveSpaceSlug(store.platform, slug, id);
+    slug = await resolveSpaceSlug(platform, slug, id);
   }
 
   const now = new Date();
-  await writeIndexedSpaceMetadata(store.platform, id, { name, slug, updatedAt: now });
+  await writeIndexedSpaceMetadata(platform, id, { name, slug, updatedAt: now });
   let updated: StoredSpace | null;
   try {
-    updated = await invoke(store, "spaces.update", { name, slug, preferences });
+    updated = await invoke(spaceId, "spaces.update", { name, slug, preferences });
   } catch (error) {
-    await updateIndexedSpaceMetadata(store.platform, id, {
+    await updateIndexedSpaceMetadata(platform, id, {
       name: existing.name,
       slug: existing.slug,
       updatedAt: existing.updatedAt,
@@ -236,7 +232,7 @@ export async function updateSpace(
     throw error;
   }
   if (!updated) {
-    await updateIndexedSpaceMetadata(store.platform, id, {
+    await updateIndexedSpaceMetadata(platform, id, {
       name: existing.name,
       slug: existing.slug,
       updatedAt: existing.updatedAt,
@@ -270,7 +266,6 @@ export async function deleteSpace(
   id: string,
   options: { purge?: boolean } = {},
 ): Promise<boolean> {
-  await initializeDatabases(platform);
   const databaseRecord = await getAssignedSpaceDatabase(platform, id);
   if (!databaseRecord) return false;
 
@@ -293,7 +288,6 @@ export async function deleteSpace(
 }
 
 export async function purgeSpace(platform: Platform, spaceId: string): Promise<void> {
-  await initializeDatabases(platform);
   const record = await getSpaceDatabaseRecord(platform, spaceId);
   if (record && record.status !== "deleted") {
     throw new Error(`Space ${spaceId} is ${record.status}, not deleted; delete it first`);
@@ -313,7 +307,6 @@ export async function purgeExpiredSpaces(
   platform: Platform,
   now: Date = new Date(),
 ): Promise<string[]> {
-  await initializeDatabases(platform);
   const retention = retentionMs();
   const purged: string[] = [];
 

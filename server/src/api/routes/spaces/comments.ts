@@ -58,8 +58,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const comments = await invoke(store, "comments.list", {
+    const comments = await invoke(spaceId, "comments.list", {
       resourceType: ResourceType.DOCUMENT,
       resourceId: documentId,
     });
@@ -153,14 +152,13 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Reference is required for top-level comments");
     }
 
-    const store = { platform: context.var.platform, spaceId };
     const anchor = parseCanvasCommentReference(
       typeof reference === "string" ? reference : null,
     );
     let reply: Awaited<ReturnType<typeof prepareCanvasCommentReply>> = null;
     let storedReference = typeof reference === "string" ? reference : undefined;
     if (anchor) {
-      const document = await invoke(store, "documents.get", { id: documentId });
+      const document = await invoke(spaceId, "documents.get", { id: documentId });
       if (document?.type === "canvas") {
         try {
           reply = await prepareCanvasCommentReply({
@@ -179,7 +177,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const comment = await invoke(
-      store,
+      spaceId,
       "comments.create",
       {
         resourceType: ResourceType.DOCUMENT,
@@ -193,7 +191,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
 
     await invoke(
-      store,
+      spaceId,
       "audit.create",
       {
         docId: documentId,
@@ -313,8 +311,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment IDs are required");
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const comments = await invoke(store, "comments.list", {
+    const comments = await invoke(spaceId, "comments.list", {
       resourceType: ResourceType.DOCUMENT,
       resourceId: documentId,
     });
@@ -327,7 +324,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     });
 
     const canModerate = await canAccess(
-      store.platform,
+      context.var.platform,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
@@ -341,7 +338,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
 
     if (archived === true) {
-      await invoke(store, "comments.archiveMany", { ids: validIds });
+      await invoke(spaceId, "comments.archiveMany", { ids: validIds });
 
       const selectors = new Set<string>();
       for (const comment of requestedComments) {
@@ -361,7 +358,7 @@ export const PATCH: ApiRouteHandler = (context) =>
         throw badRequestResponse("Reference is required");
       }
 
-      await invoke(store, "comments.updateReferences", { ids: validIds, reference });
+      await invoke(spaceId, "comments.updateReferences", { ids: validIds, reference });
 
       sendSyncEvent(spaceId, {
         topic: realtimeTopics.documentComments(documentId),
@@ -408,8 +405,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw badRequestResponse("Comment ID is required");
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const comment = await invoke(store, "comments.get", {
+    const comment = await invoke(spaceId, "comments.get", {
       id: commentId,
       resourceType: ResourceType.DOCUMENT,
       resourceId: documentId,
@@ -422,7 +418,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       throw forbiddenResponse("You can only delete your own comments");
     }
 
-    await invoke(store, "comments.archive", { id: commentId });
+    await invoke(spaceId, "comments.archive", { id: commentId });
 
     const anchor = parseCanvasCommentReference(comment.reference);
     if (anchor?.selector) {

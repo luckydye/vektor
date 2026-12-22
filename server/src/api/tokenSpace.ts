@@ -1,8 +1,7 @@
+import { isPersonalToken } from "#acl/accessTokens.ts";
 import { badRequestResponse, notFoundResponse } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
-import { isPersonalToken } from "#acl/accessTokens.ts";
 
 export function requireSpaceQuery(context: ApiContext): string {
   const spaceId = new URL(context.req.url).searchParams.get("space");
@@ -14,18 +13,17 @@ export function requireSpaceQuery(context: ApiContext): string {
   return spaceId;
 }
 
-export async function openPersonalTokenStore(
+export async function requirePersonalTokenSpace(
   context: ApiContext,
   userId: string,
   tokenId: string,
-): Promise<SpaceStore> {
+): Promise<string> {
   const spaceId = requireSpaceQuery(context);
   if (!(await isActiveSpace(context.var.platform, spaceId))) {
     throw notFoundResponse("Access token");
   }
-  const store = { platform: context.var.platform, spaceId };
-  if (!(await isPersonalToken(store, userId, tokenId))) {
+  if (!(await isPersonalToken(context.var.platform, spaceId, userId, tokenId))) {
     throw notFoundResponse("Access token");
   }
-  return store;
+  return spaceId;
 }

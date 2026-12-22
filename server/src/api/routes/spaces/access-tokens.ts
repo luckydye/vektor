@@ -49,15 +49,13 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const tokens = await listAccessTokens({
-      platform: context.var.platform,
-      spaceId,
-    });
+    const tokens = await listAccessTokens(context.var.platform, spaceId);
 
     const tokensWithResources = await Promise.all(
       tokens.map(async (token) => {
         const resources = await listTokenResources(
-          { platform: context.var.platform, spaceId },
+          context.var.platform,
+          spaceId,
           token.id,
         );
         return {
@@ -165,15 +163,14 @@ export const POST: ApiRouteHandler = (context) =>
       expiresAt = addPositiveDays(new Date(), expiresInDays);
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const result = await createAccessToken(store, {
+    const result = await createAccessToken(context.var.platform, spaceId, {
       ...grant,
       name: name.trim(),
       expiresAt,
       createdBy: user.id,
     });
 
-    const resources = await listTokenResources(store, result.id);
+    const resources = await listTokenResources(context.var.platform, spaceId, result.id);
 
     return createdResponse({
       id: result.id,

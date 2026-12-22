@@ -126,8 +126,7 @@ export const POST: ApiRouteHandler = (context) =>
         );
       }
 
-      const store = { platform: context.var.platform, spaceId };
-      const credential = await invoke(store, "oauth.credential", {
+      const credential = await invoke(spaceId, "oauth.credential", {
         userId,
         provider: providerParam,
       });

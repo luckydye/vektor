@@ -1,9 +1,12 @@
 import { invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
 
-export async function rebuildSearchIndex(s: SpaceStore): Promise<void> {
-  await invoke(s, "search.rebuild");
+export async function rebuildSearchIndex(
+  platform: Platform,
+  spaceId: string,
+): Promise<void> {
+  await invoke(spaceId, "search.rebuild");
 }
 
 const staleIndexRefreshes = new Map<string, Promise<void>>();
@@ -12,18 +15,18 @@ const staleIndexRefreshes = new Map<string, Promise<void>>();
  * Re-embeds a space's stale documents in the background, one refresh per space at a time,
  * so callers never wait on the embedding model and overlapping triggers do no duplicate work.
  */
-export function scheduleStaleIndexRefresh(s: SpaceStore): void {
-  if (staleIndexRefreshes.has(s.spaceId)) return;
-  const refresh = invoke(s, "search.refreshStaleDocumentIndexes")
+export function scheduleStaleIndexRefresh(platform: Platform, spaceId: string): void {
+  if (staleIndexRefreshes.has(spaceId)) return;
+  const refresh = invoke(spaceId, "search.refreshStaleDocumentIndexes")
     .then(
       () => undefined,
       (error: unknown) => {
         appLogger.error("Refreshing stale search indexes failed", {
-          spaceId: s.spaceId,
+          spaceId,
           error,
         });
       },
     )
-    .finally(() => staleIndexRefreshes.delete(s.spaceId));
-  staleIndexRefreshes.set(s.spaceId, refresh);
+    .finally(() => staleIndexRefreshes.delete(spaceId));
+  staleIndexRefreshes.set(spaceId, refresh);
 }

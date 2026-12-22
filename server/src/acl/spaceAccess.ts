@@ -3,8 +3,6 @@ import { principalOf, type ResolvedIdentity, resolveIdentity } from "#acl/identi
 import { highestPermission, Permission, ResourceType } from "#acl/permissions.ts";
 import { hasAnyResourceScopedAccess, listUserPermissions } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
-import { initializeDatabases } from "#db/client/db.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 import { readIndexedSpaces, readSpace, type Space } from "#spaces/spaces.ts";
@@ -67,13 +65,14 @@ async function spaceMembership(
 }
 
 async function describeSpaceFor(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   identity: ResolvedIdentity,
 ): Promise<Space | null> {
-  const space = await readSpace(store);
+  const space = await readSpace(platform, spaceId);
   if (!space) return null;
 
-  const membership = await spaceMembership(store.platform, space, identity);
+  const membership = await spaceMembership(platform, space, identity);
   let listed: Space;
   if (identity.isInstanceAdmin) {
     listed = { ...space, userRole: Permission.OWNER, adminAccess: !membership.reachable };
@@ -86,7 +85,7 @@ async function describeSpaceFor(
   }
   return {
     ...listed,
-    userPreferences: await invoke(store, "preferences.user", {
+    userPreferences: await invoke(spaceId, "preferences.user", {
       userId: principalOf(identity),
     }),
   };
@@ -97,7 +96,9 @@ export async function listUserSpaces(
   userId: string,
 ): Promise<Space[]> {
   const identity = await resolveIdentity(platform, userId);
-  return await readIndexedSpaces(platform, (store) => describeSpaceFor(store, identity));
+  return await readIndexedSpaces(platform, (spaceId) =>
+    describeSpaceFor(platform, spaceId, identity),
+  );
 }
 
 export async function findUserSpaceBySlug(
@@ -105,18 +106,18 @@ export async function findUserSpaceBySlug(
   userId: string,
   slug: string,
 ): Promise<Space | null> {
-  await initializeDatabases(platform);
   const indexed = await getIndexedSpaceBySlug(platform, slug);
   if (!indexed) return null;
   return await describeSpaceFor(
-    { platform, spaceId: indexed.spaceId },
+    platform,
+    indexed.spaceId,
     await resolveIdentity(platform, userId),
   );
 }
 
 export async function listPublicSpaces(platform: Platform): Promise<Space[]> {
-  return await readIndexedSpaces(platform, async (store) => {
-    const space = await readSpace(store);
+  return await readIndexedSpaces(platform, async (spaceId) => {
+    const space = await readSpace(platform, spaceId);
     if (!space) return null;
     try {
       const canView = await canAccess(

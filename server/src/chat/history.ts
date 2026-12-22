@@ -18,7 +18,6 @@ import type {
   StoredChatMessage,
   StoredChatSession,
 } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { listExtensions } from "#extensions/store.ts";
 import { blobs } from "#files/blobs.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
@@ -59,7 +58,7 @@ async function machineOf(
 
 export async function roundContext(
   platform: Platform,
-  store: SpaceStore,
+  spaceId: string,
   session: StoredChatSession,
   jobToken: string | null,
 ): Promise<RoundContext> {
@@ -76,15 +75,15 @@ export async function roundContext(
     };
   } else {
     const channel = session.parentSessionId
-      ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
+      ? await invoke(spaceId, "chat.get", { sessionId: session.parentSessionId })
       : session;
     if (!channel) throw new Error(`Channel ${session.parentSessionId} was deleted`);
     const owner = channel.createdBy;
     if (
       !(await canAccess(
         platform,
-        store.spaceId,
-        { type: ResourceType.SPACE, id: store.spaceId },
+        spaceId,
+        { type: ResourceType.SPACE, id: spaceId },
         owner,
         Permission.EDITOR,
       ))
@@ -95,7 +94,7 @@ export async function roundContext(
     const root =
       session.threadRootSeq === null
         ? null
-        : await invoke(store, "chat.message", {
+        : await invoke(spaceId, "chat.message", {
             sessionId: channel.id,
             seq: session.threadRootSeq,
           });
@@ -103,7 +102,7 @@ export async function roundContext(
       channel,
       ownerId: owner,
       principal,
-      jobToken: createJobToken(store.spaceId, principal, {
+      jobToken: createJobToken(spaceId, principal, {
         app: "agent",
       }),
       bot: { name: channel.title, rolePrompt: channel.rolePrompt },
@@ -113,13 +112,14 @@ export async function roundContext(
   return {
     ...context,
     machine: session.node
-      ? await machineOf(platform, store.spaceId, context.ownerId, session.node)
+      ? await machineOf(platform, spaceId, context.ownerId, session.node)
       : null,
   };
 }
 
 export async function authorNames(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   rows: StoredChatMessage[],
 ): Promise<Map<string, string>> {
   const ids = [...new Set(rows.flatMap((row) => (row.authorId ? [row.authorId] : [])))];
@@ -131,10 +131,10 @@ export async function authorNames(
       if (app) return [id, app.label] as const;
       const channelId = channelOfBotPrincipal(id);
       if (channelId) {
-        const channel = await invoke(store, "chat.get", { sessionId: channelId });
+        const channel = await invoke(spaceId, "chat.get", { sessionId: channelId });
         return [id, channel?.title ?? id] as const;
       }
-      return [id, (await resolveGranteeName(store.platform, id)) ?? id] as const;
+      return [id, (await resolveGranteeName(platform, id)) ?? id] as const;
     }),
   );
   return new Map(names);
@@ -191,9 +191,12 @@ export function rowLine(row: StoredChatMessage, names: Map<string, string>): str
   return `Assistant: ${row.content}`;
 }
 
-async function formatExtensionUiComponents(store: SpaceStore): Promise<string> {
+async function formatExtensionUiComponents(
+  platform: Platform,
+  spaceId: string,
+): Promise<string> {
   try {
-    const installed = await listExtensions(store);
+    const installed = await listExtensions(platform, spaceId);
     const items: string[] = [];
     for (const ext of installed) {
       for (const comp of ext.manifest.uiComponents ?? []) {
@@ -215,14 +218,15 @@ async function formatExtensionUiComponents(store: SpaceStore): Promise<string> {
 }
 
 export async function sessionSections(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   session: StoredChatSession,
   context: RoundContext,
   names: Map<string, string>,
 ): Promise<string> {
   const sections: string[] = [];
   if (context.bot) {
-    const extUiPrompt = await formatExtensionUiComponents(store);
+    const extUiPrompt = await formatExtensionUiComponents(platform, spaceId);
     sections.push(
       `## Bot Role\nYou are "${context.bot.name}", a bot in a channel shared by the people of this space. ` +
         "Each message from a person starts with their name; several people may be talking.\n" +
@@ -278,7 +282,7 @@ export async function sessionSections(
       memory.push(`### Channel memory\n${context.channel.memory.trim()}`);
     }
     if (context.root) {
-      const rootNames = await authorNames(store, [context.root]);
+      const rootNames = await authorNames(platform, spaceId, [context.root]);
       memory.push(
         `### This thread replies to\n${rowLine(context.root, new Map([...names, ...rootNames]))}`,
       );
@@ -444,12 +448,12 @@ export function recentVoiceHistory(rows: StoredChatMessage[]): StoredChatMessage
 
 export async function compactMemory(
   platform: Platform,
-  store: SpaceStore,
+  spaceId: string,
   sessionId: string,
 ): Promise<void> {
-  const session = await invoke(store, "chat.get", { sessionId });
+  const session = await invoke(spaceId, "chat.get", { sessionId });
   if (!session) return;
-  let rows = await invoke(store, "chat.listAfter", {
+  let rows = await invoke(spaceId, "chat.listAfter", {
     sessionId,
     afterSeq: session.memoryThroughSeq,
   });
@@ -460,7 +464,7 @@ export async function compactMemory(
     );
   let memory = session.memory;
   const channel = session.parentSessionId
-    ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
+    ? await invoke(spaceId, "chat.get", { sessionId: session.parentSessionId })
     : session;
   if (!channel) return;
 
@@ -482,16 +486,12 @@ export async function compactMemory(
     }
     if (end < 0) return;
     const chunk = rows.slice(0, end + 1);
-    const names = await authorNames(store, chunk);
+    const names = await authorNames(platform, spaceId, chunk);
     const transcript = chunk
       .filter((row) => row.visible)
       .map((row) => rowLine(row, names))
       .join("\n\n");
-    const provider = await resolveUserAIProvider(
-      platform,
-      store.spaceId,
-      channel.createdBy,
-    );
+    const provider = await resolveUserAIProvider(platform, spaceId, channel.createdBy);
     const { message } = await callModel({
       fetch: providerFetch(platform.fetch, provider),
       provider,
@@ -508,12 +508,12 @@ export async function compactMemory(
         },
       ],
       tools: [],
-      reserveTokens: (inputTokens) => reserveAITokens(store, inputTokens),
+      reserveTokens: (inputTokens) => reserveAITokens(platform, spaceId, inputTokens),
     });
     const content = typeof message.content === "string" ? message.content.trim() : "";
     if (!content) throw new Error("The model returned an empty memory");
     memory = content;
-    await invoke(store, "chat.updateState", {
+    await invoke(spaceId, "chat.updateState", {
       sessionId,
       memory,
       memoryThroughSeq: (chunk.at(-1) as StoredChatMessage).seq,

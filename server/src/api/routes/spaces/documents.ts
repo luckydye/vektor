@@ -132,15 +132,15 @@ export const GET: ApiRouteHandler = (context) =>
           .filter(Boolean)
       : [];
 
-    const store = { platform: context.var.platform, spaceId };
     const readable = await readableDocumentIds(
-      store,
+      context.var.platform,
+      spaceId,
       viewer,
       archived ? Permission.EDITOR : Permission.VIEWER,
     );
 
     if (archived) {
-      const { documents, nextCursor } = await invoke(store, "documents.listArchived", {
+      const { documents, nextCursor } = await invoke(spaceId, "documents.listArchived", {
         readable,
         limit,
         cursor,
@@ -150,12 +150,12 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     if (pinned) {
-      const documents = await invoke(store, "documents.listPinned", { readable });
+      const documents = await invoke(spaceId, "documents.listPinned", { readable });
       return jsonResponse({ documents, total: documents.length, nextCursor: null });
     }
 
     if (categorySlugs.length > 0) {
-      const documentsByCategory = await invoke(store, "documents.allByCategories", {
+      const documentsByCategory = await invoke(spaceId, "documents.allByCategories", {
         categorySlugs,
         readable,
         userEmail: access.user?.email,
@@ -190,18 +190,22 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     if (parentIdParam) {
-      const { documents, total, nextCursor } = await invoke(store, "documents.children", {
-        readable,
-        parentId: parentIdParam,
-        limit,
-        cursor,
-        sort: sortParam,
-        descending: orderParam === "desc",
-      });
+      const { documents, total, nextCursor } = await invoke(
+        spaceId,
+        "documents.children",
+        {
+          readable,
+          parentId: parentIdParam,
+          limit,
+          cursor,
+          sort: sortParam,
+          descending: orderParam === "desc",
+        },
+      );
       return jsonResponse({ documents, total, limit, nextCursor });
     }
 
-    const { documents, total, nextCursor } = await invoke(store, "documents.list", {
+    const { documents, total, nextCursor } = await invoke(spaceId, "documents.list", {
       readable,
       countTotal: viewer !== null,
       limit,
@@ -330,7 +334,6 @@ export const POST: ApiRouteHandler = (context) =>
         ? requireIdentityKey(identityKeyField, properties)
         : null;
 
-    const store = { platform: context.var.platform, spaceId };
     const triggers = Object.entries(properties ?? {}).filter(
       ([, init]) =>
         typeof init === "object" &&
@@ -339,7 +342,13 @@ export const POST: ApiRouteHandler = (context) =>
         init.type === TRIGGER_PROPERTY_TYPE,
     );
     try {
-      await authorizeTriggerWrites(store, null, Object.fromEntries(triggers), userId);
+      await authorizeTriggerWrites(
+        context.var.platform,
+        spaceId,
+        null,
+        Object.fromEntries(triggers),
+        userId,
+      );
     } catch (error) {
       if (
         error instanceof InvalidDocumentPropertyPatchError ||
@@ -363,7 +372,7 @@ export const POST: ApiRouteHandler = (context) =>
     let createdId: string;
     if (identityKey) {
       const outcome = await invoke(
-        store,
+        spaceId,
         "documents.createUnique",
         { ...input, uniqueKey: identityKey },
         { userId },
@@ -373,12 +382,12 @@ export const POST: ApiRouteHandler = (context) =>
       }
       createdId = outcome.document.id;
     } else {
-      createdId = (await invoke(store, "documents.create", input, { userId })).id;
+      createdId = (await invoke(spaceId, "documents.create", input, { userId })).id;
     }
 
-    const created = await invoke(store, "documents.get", { id: createdId });
+    const created = await invoke(spaceId, "documents.get", { id: createdId });
     if (!created) throw new Error("Created document is missing");
-    const createdContent = await invoke(store, "documents.content", { id: createdId });
+    const createdContent = await invoke(spaceId, "documents.content", { id: createdId });
 
     return jsonResponse(
       {

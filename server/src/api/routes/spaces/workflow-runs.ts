@@ -42,7 +42,6 @@ export const GET: ApiRouteHandler = (context) =>
       spaceId,
       Permission.VIEWER,
     );
-    const store = { platform: context.var.platform, spaceId };
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     const viewerGroups = aclUserId
       ? (await resolveIdentity(context.var.platform, aclUserId)).groups
@@ -50,7 +49,7 @@ export const GET: ApiRouteHandler = (context) =>
     const readableDocuments = async (docIds: string[]): Promise<Set<string>> => {
       if (!aclUserId) return new Set(docIds);
       return await filterReadableResources(
-        store.platform,
+        context.var.platform,
         spaceId,
         ResourceType.DOCUMENT,
         [...new Set(docIds)],
@@ -65,12 +64,12 @@ export const GET: ApiRouteHandler = (context) =>
     const filterDocumentId =
       new URL(context.req.url).searchParams.get("filterDocumentId") ?? undefined;
 
-    await invoke(store, "runs.ensureRecovered");
+    await invoke(spaceId, "runs.ensureRecovered");
 
     if (documentId) {
-      const runId = await invoke(store, "runs.latestForDoc", { documentId });
+      const runId = await invoke(spaceId, "runs.latestForDoc", { documentId });
       if (!runId) return notFoundResponse("Run");
-      const run = await invoke(store, "runs.get", { runId });
+      const run = await invoke(spaceId, "runs.get", { runId });
       if (!run) return notFoundResponse("Run");
       const readable = await readableDocuments([run.documentId]);
       if (!readable.has(run.documentId)) return notFoundResponse("Run");
@@ -83,7 +82,7 @@ export const GET: ApiRouteHandler = (context) =>
       Number.isFinite(limitNum) && limitNum > 0 ? Math.min(limitNum, 200) : 20;
     const cursor = new URL(context.req.url).searchParams.get("cursor") || undefined;
 
-    const { runs: spaceRuns, nextCursor } = await invoke(store, "runs.list", {
+    const { runs: spaceRuns, nextCursor } = await invoke(spaceId, "runs.list", {
       sourceExtensionId,
       documentId: filterDocumentId,
       cursor,
@@ -93,7 +92,7 @@ export const GET: ApiRouteHandler = (context) =>
       spaceRuns.map((entry) => entry.run.documentId),
     );
     const readableRuns = spaceRuns.filter((entry) => readable.has(entry.run.documentId));
-    const documentsById = await invoke(store, "documents.getByIds", {
+    const documentsById = await invoke(spaceId, "documents.getByIds", {
       ids: readableRuns.map((entry) => entry.run.documentId),
     });
 
@@ -140,7 +139,6 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
       const initiatedByUserId = auth.type === "user" ? auth.user.id : auth.userId;
-      const store = { platform: context.var.platform, spaceId };
 
       const body = await parseJsonBody<{
         documentId?: string;
@@ -155,13 +153,13 @@ export const POST: ApiRouteHandler = (context) =>
       let inputs = body.inputs;
       let seedCache: WorkflowStepCache | undefined;
       if (resumeFromRunId) {
-        await invoke(store, "runs.ensureRecovered");
-        const priorRun = await invoke(store, "runs.get", { runId: resumeFromRunId });
+        await invoke(spaceId, "runs.ensureRecovered");
+        const priorRun = await invoke(spaceId, "runs.get", { runId: resumeFromRunId });
         if (!priorRun) return notFoundResponse("Run");
         if (priorRun.status === "pending" || priorRun.status === "running") {
           return badRequestResponse("Cannot resume a run that is still in progress");
         }
-        const resumeState = await invoke(store, "runs.readResumeState", {
+        const resumeState = await invoke(spaceId, "runs.readResumeState", {
           runId: resumeFromRunId,
         });
         if (!resumeState) {
@@ -176,13 +174,13 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!documentId) return badRequestResponse("documentId is required");
 
-      const doc = await invoke(store, "documents.get", { id: documentId });
+      const doc = await invoke(spaceId, "documents.get", { id: documentId });
       if (!doc) return notFoundResponse("Document");
       if (doc.type !== "workflow") {
         return badRequestResponse("Document type must be 'workflow'");
       }
 
-      const runId = await startWorkflowRun(store, documentId, {
+      const runId = await startWorkflowRun(context.var.platform, spaceId, documentId, {
         initiatedByUserId,
         sourceExtensionId,
         runtimeInputs: inputs,

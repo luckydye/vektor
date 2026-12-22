@@ -39,8 +39,12 @@ export const GET: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
 
-      const store = { platform: context.var.platform, spaceId };
-      const permissions = await listPermissions(store, ResourceType.SPACE, spaceId);
+      const permissions = await listPermissions(
+        context.var.platform,
+        spaceId,
+        ResourceType.SPACE,
+        spaceId,
+      );
       const { directUserIds, groupMembers } = await getSpaceMembersWithGroups(
         context.var.platform,
         spaceId,
@@ -52,7 +56,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
       const resourceScopedUserIds = new Set([
         ...resourceScoped.userIds,
-        ...(await getGroupMemberIds(store.platform, [...resourceScoped.groupIds])),
+        ...(await getGroupMemberIds(context.var.platform, [...resourceScoped.groupIds])),
       ]);
 
       const allUserIds = [

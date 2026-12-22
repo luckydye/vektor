@@ -28,9 +28,8 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
     const userIdsArray = [
-      ...new Set(await invoke(store, "audit.contributorIds", { documentId })),
+      ...new Set(await invoke(spaceId, "audit.contributorIds", { documentId })),
     ];
 
     const users = await context.var.platform.identity.users.getMany(userIdsArray);

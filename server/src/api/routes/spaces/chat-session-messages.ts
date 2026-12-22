@@ -90,9 +90,8 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
-    const store = { platform, spaceId };
     if (
-      await invoke(store, "chat.isArchived", {
+      await invoke(spaceId, "chat.isArchived", {
         archived: session.archived,
         parentSessionId: session.parentSessionId,
       })
@@ -109,7 +108,7 @@ export const POST: ApiRouteHandler = (context) =>
       if (session.id === fromBot) {
         throw badRequestResponse("A bot cannot message itself");
       }
-      const consecutive = await invoke(store, "chat.countConsecutiveBotMessages", {
+      const consecutive = await invoke(spaceId, "chat.countConsecutiveBotMessages", {
         sessionId: session.id,
       });
       if (consecutive >= MAX_CONSECUTIVE_BOT_MESSAGES) {

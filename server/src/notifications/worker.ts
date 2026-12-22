@@ -36,14 +36,13 @@ async function deliver(
   spaceId: string,
   notification: EmailNotificationOutbox,
 ): Promise<void> {
-  const store = { platform, spaceId };
   if (
-    await invoke(store, "email.isMuted", {
+    await invoke(spaceId, "email.isMuted", {
       userId: notification.recipientUserId,
       documentId: notification.documentId,
     })
   ) {
-    await invoke(store, "email.markSkipped", {
+    await invoke(spaceId, "email.markSkipped", {
       id: notification.id,
       reason: "Document muted",
     });
@@ -59,7 +58,7 @@ async function deliver(
       Permission.VIEWER,
     );
   } catch {
-    await invoke(store, "email.markSkipped", {
+    await invoke(spaceId, "email.markSkipped", {
       id: notification.id,
       reason: "Document access revoked",
     });
@@ -74,14 +73,14 @@ async function deliver(
   ]);
 
   if (!recipient?.email || !recipient.emailVerified) {
-    await invoke(store, "email.markSkipped", {
+    await invoke(spaceId, "email.markSkipped", {
       id: notification.id,
       reason: "No verified email",
     });
     return;
   }
   if (!doc || !space) {
-    await invoke(store, "email.markSkipped", {
+    await invoke(spaceId, "email.markSkipped", {
       id: notification.id,
       reason: "Document unavailable",
     });
@@ -99,10 +98,10 @@ async function deliver(
     aboutPublication && !isSerializedDocumentType(doc.type);
   const [commentRecord, publishedContent, previousPublishedContent] = await Promise.all([
     aboutComment
-      ? invoke(store, "comments.get", { id: notification.sourceId })
+      ? invoke(spaceId, "comments.get", { id: notification.sourceId })
       : undefined,
     publicationHasHtmlContent && typeof notification.publishedRevision === "number"
-      ? invoke(store, "revisions.getContent", {
+      ? invoke(spaceId, "revisions.getContent", {
           documentId: notification.documentId,
           rev: notification.publishedRevision,
         })
@@ -110,14 +109,14 @@ async function deliver(
     publicationHasHtmlContent &&
     notification.kind === "document_published" &&
     typeof notification.previousPublishedRevision === "number"
-      ? invoke(store, "revisions.getContent", {
+      ? invoke(spaceId, "revisions.getContent", {
           documentId: notification.documentId,
           rev: notification.previousPublishedRevision,
         })
       : undefined,
   ]);
   if (aboutComment && !commentRecord) {
-    await invoke(store, "email.markSkipped", {
+    await invoke(spaceId, "email.markSkipped", {
       id: notification.id,
       reason: "Comment unavailable",
     });
@@ -138,31 +137,31 @@ async function deliver(
     brandColor: space.preferences?.brandColor,
   });
   await sendEmail(platform, { to: recipient.email, ...rendered });
-  await invoke(store, "email.markSent", { id: notification.id });
+  await invoke(spaceId, "email.markSent", { id: notification.id });
 }
 
 export const emailNotificationWork: SpaceWork = {
   name: "email notifications",
-  async run(store) {
-    if (!isEmailDeliveryAvailable(store.platform)) return;
-    for (const notification of await invoke(store, "email.claimDue")) {
+  async run(platform, spaceId) {
+    if (!isEmailDeliveryAvailable(platform)) return;
+    for (const notification of await invoke(spaceId, "email.claimDue")) {
       try {
-        await deliver(store.platform, store.spaceId, notification);
+        await deliver(platform, spaceId, notification);
       } catch (error) {
-        await invoke(store, "email.retry", {
+        await invoke(spaceId, "email.retry", {
           id: notification.id,
           attempts: notification.attempts,
           error: error instanceof Error ? error.message : String(error),
         });
         appLogger.warn("Email notification delivery failed", {
           error,
-          spaceId: store.spaceId,
+          spaceId,
           notificationId: notification.id,
           attempts: notification.attempts + 1,
         });
       }
     }
   },
-  nextAt: async (store) =>
-    isEmailDeliveryAvailable(store.platform) ? await invoke(store, "email.nextAt") : null,
+  nextAt: async (platform, spaceId) =>
+    isEmailDeliveryAvailable(platform) ? await invoke(spaceId, "email.nextAt") : null,
 };

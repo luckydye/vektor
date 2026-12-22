@@ -36,8 +36,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const schedule = await invoke(store, "schedules.get", { id: scheduleId });
+    const schedule = await invoke(spaceId, "schedules.get", { id: scheduleId });
 
     if (!schedule) {
       throw notFoundResponse("Workflow schedule");
@@ -66,8 +65,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const existing = await invoke(store, "schedules.get", { id: scheduleId });
+    const existing = await invoke(spaceId, "schedules.get", { id: scheduleId });
 
     if (!existing) {
       throw notFoundResponse("Workflow schedule");
@@ -106,7 +104,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       }
     }
 
-    const schedule = await invoke(store, "schedules.update", {
+    const schedule = await invoke(spaceId, "schedules.update", {
       id: scheduleId,
       cronExpression,
       timezone,
@@ -138,14 +136,13 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const schedule = await invoke(store, "schedules.get", { id: scheduleId });
+    const schedule = await invoke(spaceId, "schedules.get", { id: scheduleId });
 
     if (!schedule) {
       throw notFoundResponse("Workflow schedule");
     }
 
-    await invoke(store, "schedules.delete", { id: scheduleId });
+    await invoke(spaceId, "schedules.delete", { id: scheduleId });
 
     return jsonResponse({ success: true });
   }, "Failed to delete workflow schedule");

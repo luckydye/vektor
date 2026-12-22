@@ -33,7 +33,7 @@ async function authorizeApply(context: ApiContext) {
     Feature.MANAGE_EXTENSIONS,
     user.id,
   );
-  return { store: { platform: context.var.platform, spaceId }, extensionId, user };
+  return { spaceId, extensionId, user };
 }
 
 /**
@@ -85,18 +85,18 @@ export const GET: ApiRouteHandler = (context) =>
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { store, extensionId, user } = await authorizeApply(context);
+    const { spaceId, extensionId, user } = await authorizeApply(context);
     const { digest } = await parseJsonBody<{ digest?: unknown }>(context.req.raw);
     if (typeof digest !== "string") return badRequestResponse("digest is required");
 
-    const draft = await invoke(store, "extensions.draftPackage", { id: extensionId });
+    const draft = await invoke(spaceId, "extensions.draftPackage", { id: extensionId });
     if (!draft) return notFoundResponse("Draft");
     if (createHash("sha256").update(draft).digest("hex") !== digest) {
       return errorResponse("The draft changed since you previewed it", 409);
     }
 
     const applied = await invoke(
-      store,
+      spaceId,
       "extensions.applyDraft",
       { id: extensionId, expected: digest },
       { userId: user.id },
@@ -122,7 +122,6 @@ export const DELETE: ApiRouteHandler = (context) =>
       spaceId,
       Permission.EDITOR,
     );
-    const store = { platform: context.var.platform, spaceId };
-    const discarded = await invoke(store, "extensions.discardDraft", { id: extensionId });
+    const discarded = await invoke(spaceId, "extensions.discardDraft", { id: extensionId });
     return discarded ? successResponse() : notFoundResponse("Draft");
   }, "Failed to discard extension draft");

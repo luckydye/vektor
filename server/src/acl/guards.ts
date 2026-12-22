@@ -40,7 +40,6 @@ import {
   listAccessibleResources,
 } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
-import { initializeDatabases } from "#db/client/db.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -60,7 +59,6 @@ interface AclTarget {
 }
 
 async function spaceExists(platform: Platform, spaceId: string): Promise<boolean> {
-  await initializeDatabases(platform);
   return await isActiveSpace(platform, spaceId);
 }
 
@@ -138,7 +136,7 @@ async function denialFailure(
         : `${target.type.charAt(0).toUpperCase()}${target.type.slice(1)}`;
     return new ResourceUnavailableError(resource);
   }
-  if (await hasCredentialGrant({ platform, spaceId }, identity.userId)) {
+  if (await hasCredentialGrant(platform, spaceId, identity.userId)) {
     return new PermissionDeniedError(
       `This credential does not have ${decided.requiredRole} permission for this ${target.type}`,
     );
@@ -593,7 +591,7 @@ export async function authenticateWithToken(
     throw new CredentialRejectedError();
   }
 
-  const result = await validateAccessToken({ platform, spaceId }, token);
+  const result = await validateAccessToken(platform, spaceId, token);
   if (!result) {
     throw new CredentialRejectedError();
   }
@@ -654,10 +652,9 @@ async function shareLinkPrincipals(
   const carried = shareLinksFromCookie(credentials.cookie);
   if (carried.length === 0) return [];
 
-  const store = { platform, spaceId };
   const principals: string[] = [];
   for (const { id, proof } of carried) {
-    const link = await validateShareLink(store, id);
+    const link = await validateShareLink(platform, spaceId, id);
     if (link && verifyShareLinkProof(link, proof)) principals.push(id);
   }
   return principals;

@@ -1,10 +1,9 @@
 import { user } from "@vektorapp/identity/schema";
 import { inArray } from "drizzle-orm";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { canCreateSpace, isInstanceAdmin, userAdminGroups } from "#acl/identity.ts";
 import { adminGroups } from "#acl/instanceGroups.ts";
 import { LOCAL_USER_ID } from "#config";
-import { getAuthDb, initializeDatabases } from "#db/client/db.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { platform } from "./helpers/platform.ts";
 
@@ -16,8 +15,6 @@ function setAdmins(value: string | undefined) {
   process.env.VEKTOR_ADMIN_GROUPS = value;
 }
 
-beforeAll(() => initializeDatabases(platform));
-
 const writtenUsers: string[] = [];
 const writtenSpaceRecords: string[] = [];
 
@@ -28,12 +25,12 @@ afterEach(async () => {
   delete process.env.VEKTOR_MAX_SPACES_PER_USER;
 
   if (writtenSpaceRecords.length > 0) {
-    await getAuthDb(platform)
+    await platform.authDb
       .delete(spaceIndex)
       .where(inArray(spaceIndex.id, writtenSpaceRecords.splice(0)));
   }
   if (writtenUsers.length > 0) {
-    await getAuthDb(platform)
+    await platform.authDb
       .delete(user)
       .where(inArray(user.id, writtenUsers.splice(0)));
   }
@@ -42,7 +39,7 @@ afterEach(async () => {
 async function createUserInGroups(groups: string[]): Promise<string> {
   const id = `user_${crypto.randomUUID()}`;
   const now = new Date();
-  await getAuthDb(platform)
+  await platform.authDb
     .insert(user)
     .values({
       id,
@@ -60,7 +57,7 @@ async function recordSpaceCreatedBy(createdBy: string): Promise<void> {
   const spaceId = `space_${crypto.randomUUID()}`;
   const recordId = `database_${crypto.randomUUID()}`;
   const now = new Date();
-  await getAuthDb(platform)
+  await platform.authDb
     .insert(spaceIndex)
     .values({
       id: recordId,

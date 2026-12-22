@@ -5,7 +5,6 @@ import type {
   ExtensionManifestLoadError,
   ExtensionSource,
 } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export interface LocalExtensionProvider {
@@ -32,48 +31,52 @@ interface ExtensionQueryOptions {
 }
 
 export async function listExtensions(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   options: ExtensionQueryOptions = {},
 ): Promise<Extension[]> {
-  const { extensions } = await listExtensionsWithErrors(s, options);
+  const { extensions } = await listExtensionsWithErrors(platform, spaceId, options);
   return extensions;
 }
 
 export async function listExtensionsWithErrors(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   options: ExtensionQueryOptions = {},
 ): Promise<{ extensions: Extension[]; errors: ExtensionManifestLoadError[] }> {
-  const result = await invoke(s, "extensions.listWithErrors", {
+  const result = await invoke(spaceId, "extensions.listWithErrors", {
     includeDisabled: options.includeDisabled ?? false,
   });
 
   const { extensions, errors } = result;
-  const local = getLocalExtension(s.platform);
+  const local = getLocalExtension(platform);
   if (local) extensions.push(local);
 
   return { extensions, errors };
 }
 
 export async function getExtension(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   extensionId: string,
   options: ExtensionQueryOptions = {},
 ): Promise<Extension | null> {
-  const local = getLocalExtension(s.platform);
+  const local = getLocalExtension(platform);
   if (local && extensionId === local.id) return local;
-  return invoke(s, "extensions.get", {
+  return invoke(spaceId, "extensions.get", {
     id: extensionId,
     includeDisabled: options.includeDisabled ?? false,
   });
 }
 
 export async function getExtensionPackage(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   extensionId: string,
 ): Promise<Buffer | null> {
-  const local = getLocalExtension(s.platform);
-  if (local && extensionId === local.id) return getLocalExtensionPackage(s.platform);
-  return invoke(s, "extensions.package", { id: extensionId });
+  const local = getLocalExtension(platform);
+  if (local && extensionId === local.id) return getLocalExtensionPackage(platform);
+  return invoke(spaceId, "extensions.package", { id: extensionId });
 }
 
 interface CreateExtensionOptions {
@@ -83,19 +86,20 @@ interface CreateExtensionOptions {
 }
 
 export async function createExtension(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   extensionId: string,
   packageBuffer: Buffer,
   userId: string,
   options: CreateExtensionOptions = {},
 ): Promise<Extension> {
-  const local = getLocalExtension(s.platform);
+  const local = getLocalExtension(platform);
   if (local && extensionId === local.id) {
     throw new Error(`Extension id '${extensionId}' is reserved`);
   }
 
   return invoke(
-    s,
+    spaceId,
     "extensions.create",
     {
       id: extensionId,
@@ -109,17 +113,18 @@ export async function createExtension(
 }
 
 export async function updateExtension(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   extensionId: string,
   packageBuffer: Buffer,
   options: CreateExtensionOptions = {},
 ): Promise<Extension | null> {
-  const local = getLocalExtension(s.platform);
+  const local = getLocalExtension(platform);
   if (local && extensionId === local.id) {
     throw new Error(`Extension id '${extensionId}' is reserved`);
   }
 
-  return invoke(s, "extensions.update", {
+  return invoke(spaceId, "extensions.update", {
     id: extensionId,
     package: packageBuffer.toString("base64"),
     source: options.source,
@@ -129,13 +134,14 @@ export async function updateExtension(
 }
 
 export async function setExtensionEnabled(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   extensionId: string,
   enabled: boolean,
 ): Promise<Extension | null> {
-  const local = getLocalExtension(s.platform);
+  const local = getLocalExtension(platform);
   if (local && extensionId === local.id) return null;
-  return invoke(s, "extensions.setEnabled", {
+  return invoke(spaceId, "extensions.setEnabled", {
     id: extensionId,
     enabled,
   });

@@ -23,7 +23,7 @@ async function authorize(context: ApiContext) {
     Feature.MANAGE_EXTENSIONS,
     user.id,
   );
-  return { store: { platform: context.var.platform, spaceId }, extensionId };
+  return { spaceId, extensionId };
 }
 
 /**
@@ -36,8 +36,8 @@ async function authorize(context: ApiContext) {
  */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { store, extensionId } = await authorize(context);
-    const versions = await invoke(store, "extensions.versions", { id: extensionId });
+    const { spaceId, extensionId } = await authorize(context);
+    const versions = await invoke(spaceId, "extensions.versions", { id: extensionId });
     return jsonResponse({ versions: versions.map(serializeExtensionVersion) });
   }, "Failed to list extension versions");
 
@@ -52,12 +52,12 @@ export const GET: ApiRouteHandler = (context) =>
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { store, extensionId } = await authorize(context);
+    const { spaceId, extensionId } = await authorize(context);
     const { versionId } = await parseJsonBody<{ versionId?: unknown }>(context.req.raw);
     if (typeof versionId !== "number" || !Number.isSafeInteger(versionId)) {
       return badRequestResponse("versionId must be an integer");
     }
-    const restored = await invoke(store, "extensions.restoreVersion", {
+    const restored = await invoke(spaceId, "extensions.restoreVersion", {
       id: extensionId,
       versionId,
     });

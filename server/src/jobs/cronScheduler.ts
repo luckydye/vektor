@@ -5,28 +5,28 @@ import { assertTriggersEnabled } from "#acl/propertyTriggers.ts";
 import { getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
 import type { WorkflowSchedule } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
 import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
 import type { SpaceWork } from "#platform/spaceWorkType.ts";
 import { startWorkflowRun } from "./workflowRuns.ts";
 import { parseWorkflowScheduleInputs } from "./workflowSchedules.ts";
 
 export const workflowScheduleWork: SpaceWork = {
   name: "workflow schedules",
-  async run(store) {
-    for (const schedule of await invoke(store, "schedules.claimDue")) {
-      void runScheduledWorkflow(store, schedule);
+  async run(platform, spaceId) {
+    for (const schedule of await invoke(spaceId, "schedules.claimDue")) {
+      void runScheduledWorkflow(platform, spaceId, schedule);
     }
   },
-  nextAt: (store) => invoke(store, "schedules.nextAt"),
+  nextAt: (_platform, spaceId) => invoke(spaceId, "schedules.nextAt"),
 };
 
 async function runScheduledWorkflow(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   schedule: WorkflowSchedule,
 ): Promise<void> {
-  const { spaceId } = store;
   appLogger.info("Firing scheduled workflow", {
     spaceId,
     scheduleId: schedule.id,
@@ -35,7 +35,7 @@ async function runScheduledWorkflow(
 
   try {
     if (schedule.prompt !== null) {
-      await runAgentSchedule(store, { ...schedule, prompt: schedule.prompt });
+      await runAgentSchedule(platform, spaceId, { ...schedule, prompt: schedule.prompt });
       return;
     }
     const { documentId } = schedule;
@@ -46,9 +46,9 @@ async function runScheduledWorkflow(
     const latestRunId =
       schedule.cronExpression === null
         ? null
-        : await invoke(store, "runs.latestForDoc", { documentId });
+        : await invoke(spaceId, "runs.latestForDoc", { documentId });
     if (latestRunId) {
-      const latestRun = await invoke(store, "runs.get", { runId: latestRunId });
+      const latestRun = await invoke(spaceId, "runs.get", { runId: latestRunId });
       if (
         latestRun &&
         (latestRun.status === "pending" || latestRun.status === "running")
@@ -67,9 +67,9 @@ async function runScheduledWorkflow(
     }
 
     if (schedule.sourceDocumentId) {
-      await assertTriggersEnabled(store.platform, spaceId);
+      await assertTriggersEnabled(platform, spaceId);
       await verifyAccess(
-        store.platform,
+        platform,
         spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         schedule.createdBy,
@@ -77,7 +77,7 @@ async function runScheduledWorkflow(
       );
     }
 
-    await startWorkflowRun(store, documentId, {
+    await startWorkflowRun(platform, spaceId, documentId, {
       initiatedByUserId: schedule.createdBy,
       sourceExtensionId: null,
       runtimeInputs: parseWorkflowScheduleInputs(schedule),
@@ -93,10 +93,10 @@ async function runScheduledWorkflow(
 }
 
 async function runAgentSchedule(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   schedule: WorkflowSchedule & { prompt: string },
 ): Promise<void> {
-  const { spaceId } = store;
   await agentPrompt(schedule.prompt, {
     origin: getLocalOrigin(),
     spaceId,

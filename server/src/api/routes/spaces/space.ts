@@ -125,12 +125,12 @@ export const PATCH: ApiRouteHandler = (context) =>
       if (!space) {
         throw badRequestResponse("Space not found");
       }
-      const store = { platform: context.var.platform, spaceId };
 
       const writesSpace = updatesMetadata || Object.keys(spacePreferences).length > 0;
       const updated = writesSpace
         ? await updateSpace(
-            store,
+            context.var.platform,
+            spaceId,
             hasName ? name : space.name,
             hasSlug ? slug : space.slug,
             spacePreferences,
@@ -142,7 +142,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       }
 
       await invoke(
-        store,
+        spaceId,
         "preferences.setUser",
         { userId: user.id, preferences: userPreferences },
         { userId: user.id },
@@ -150,8 +150,8 @@ export const PATCH: ApiRouteHandler = (context) =>
 
       return jsonResponse({
         ...updated,
-        userRole: await getUserSpaceRole(store.platform, updated, user.id),
-        userPreferences: await invoke(store, "preferences.user", { userId: user.id }),
+        userRole: await getUserSpaceRole(context.var.platform, updated, user.id),
+        userPreferences: await invoke(spaceId, "preferences.user", { userId: user.id }),
       });
     },
     {

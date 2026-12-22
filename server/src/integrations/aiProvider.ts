@@ -13,8 +13,7 @@ export async function resolveUserAIProvider(
   spaceId: string,
   userId: string,
 ): Promise<AIProvider> {
-  const store = { platform, spaceId };
-  const connections = await invoke(store, "oauth.list", { userId });
+  const connections = await invoke(spaceId, "oauth.list", { userId });
   const selected = connections.find((connection) => connection.aiModel);
   if (!selected?.aiModel) return getAIProvider();
 
@@ -36,7 +35,7 @@ export async function resolveUserAIProvider(
     format: providerConfig.ai.format,
     url: buildIntegrationApiUrl(providerConfig, providerConfig.ai.path).href,
     accessToken: async () => {
-      const credential = await invoke(store, "oauth.credential", {
+      const credential = await invoke(spaceId, "oauth.credential", {
         userId,
         provider: selected.provider,
       });

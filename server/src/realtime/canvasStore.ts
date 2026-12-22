@@ -6,9 +6,9 @@ import {
   openCanvas,
 } from "@vektorapp/canvas/server";
 import { invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { blobs } from "#files/blobs.ts";
 import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
 import {
   allSpaceSyncs,
   type CanvasFlushListener,
@@ -40,30 +40,30 @@ export function onCanvasFlushed(
   };
 }
 
-function spaceCanvasStorage(s: SpaceStore): CanvasStorage {
+function spaceCanvasStorage(platform: Platform, spaceId: string): CanvasStorage {
   return {
-    stat: (key) => blobs.stat(s.spaceId, key),
-    readStream: (key, range) => blobs.readStream(s.spaceId, key, range),
-    put: (key, data) => blobs.put(s.spaceId, key, Buffer.from(data)),
-    putStream: (key, stream) => blobs.putStream(s.spaceId, key, stream),
-    list: (options) => blobs.list(s.spaceId, options),
-    baseKey: (documentId) => invoke(s, "canvas.baseKey", { documentId }),
+    stat: (key) => blobs.stat(spaceId, key),
+    readStream: (key, range) => blobs.readStream(spaceId, key, range),
+    put: (key, data) => blobs.put(spaceId, key, Buffer.from(data)),
+    putStream: (key, stream) => blobs.putStream(spaceId, key, stream),
+    list: (options) => blobs.list(spaceId, options),
+    baseKey: (documentId) => invoke(spaceId, "canvas.baseKey", { documentId }),
     commitBaseKey: (documentId, from, to) =>
-      invoke(s, "canvas.commitBaseKey", { documentId, from, to }),
-    warn: (message, details) =>
-      appLogger.warn(message, { spaceId: s.spaceId, ...details }),
+      invoke(spaceId, "canvas.commitBaseKey", { documentId, from, to }),
+    warn: (message, details) => appLogger.warn(message, { spaceId, ...details }),
   };
 }
 
 export function canvasWorkingSet(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   documentId: string,
   options?: OpenCanvasOptions,
 ): Promise<CanvasDocumentHandle> {
-  const state = spaceSync(s.spaceId);
+  const state = spaceSync(spaceId);
   let opening = state.canvasWorkingSets.get(documentId);
   if (!opening) {
-    opening = openCanvas(spaceCanvasStorage(s), documentId, {
+    opening = openCanvas(spaceCanvasStorage(platform, spaceId), documentId, {
       onFlushed: (payload) => {
         options?.onFlushed?.(payload);
         for (const listener of state.canvasFlushListeners.get(documentId) ?? []) {
@@ -124,11 +124,12 @@ export function parseCanvasSnapshot(content: string): {
  * committed snapshot from durable storage.
  */
 export async function readLiveCanvasSnapshot(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   documentId: string,
 ): Promise<CanvasSnapshot> {
-  if (canvasWorkingSetIsOpen(s.spaceId, documentId)) {
-    return (await canvasWorkingSet(s, documentId)).snapshot();
+  if (canvasWorkingSetIsOpen(spaceId, documentId)) {
+    return (await canvasWorkingSet(platform, spaceId, documentId)).snapshot();
   }
-  return invoke(s, "canvas.readSnapshot", { documentId });
+  return invoke(spaceId, "canvas.readSnapshot", { documentId });
 }

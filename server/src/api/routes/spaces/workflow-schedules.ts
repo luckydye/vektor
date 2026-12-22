@@ -34,8 +34,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const schedules = await invoke(store, "schedules.list");
+    const schedules = await invoke(spaceId, "schedules.list");
 
     return jsonResponse({ schedules: schedules.map(toWorkflowScheduleDto) });
   }, "Failed to list workflow schedules");
@@ -91,8 +90,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`Invalid cron expression: ${validation.message}`);
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const doc = await invoke(store, "documents.get", { id: documentId });
+    const doc = await invoke(spaceId, "documents.get", { id: documentId });
     if (!doc) {
       throw badRequestResponse(`Document "${documentId}" not found`);
     }
@@ -101,7 +99,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const schedule = await invoke(
-      store,
+      spaceId,
       "schedules.create",
       {
         documentId,

@@ -56,28 +56,33 @@ export const GET: ApiRouteHandler = (context) =>
         return jsonResponse({ results: [], nextCursor: null, query: "", filters: [] });
       }
 
-      const store = { platform: context.var.platform, spaceId };
       const docIds =
         access.resourceScope ??
         (userId?.startsWith("token_")
           ? await listAccessibleResources(
-              store.platform,
+              context.var.platform,
               spaceId,
-              await resolveIdentity(store.platform, userId),
+              await resolveIdentity(context.var.platform, userId),
               ResourceType.DOCUMENT,
             )
           : null);
 
       if (query.trim() && docIds?.length !== 0) {
-        scheduleStaleIndexRefresh(store);
+        scheduleStaleIndexRefresh(context.var.platform, spaceId);
       }
 
-      const { results, nextCursor } = await searchDocuments(store, docIds, query, {
-        limit,
-        cursor,
-        filters,
-        parentId,
-      });
+      const { results, nextCursor } = await searchDocuments(
+        context.var.platform,
+        spaceId,
+        docIds,
+        query,
+        {
+          limit,
+          cursor,
+          filters,
+          parentId,
+        },
+      );
 
       return jsonResponse({
         results,

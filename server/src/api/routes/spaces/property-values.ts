@@ -34,8 +34,7 @@ export const GET: ApiRouteHandler = (context) =>
       max: 500,
     });
 
-    const store = { platform: context.var.platform, spaceId };
-    const result = await invoke(store, "properties.listValues", {
+    const result = await invoke(spaceId, "properties.listValues", {
       key,
       prefix: searchParams.get("prefix") ?? "",
       limit,

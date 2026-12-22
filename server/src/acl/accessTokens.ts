@@ -3,7 +3,6 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { hasPermission } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import type { AccessTokenSummary, CredentialRow, TokenResource } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
@@ -29,11 +28,12 @@ export interface ValidateTokenResult {
 }
 
 export async function createAccessToken(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   options: CreateAccessTokenOptions,
 ): Promise<{ id: string; token: string }> {
   return invoke(
-    s,
+    spaceId,
     "access.createToken",
     {
       name: options.name,
@@ -47,82 +47,91 @@ export async function createAccessToken(
 }
 
 export async function listTokenResources(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   tokenId: string,
   resourceType?: ResourceType,
 ): Promise<TokenResource[]> {
-  return invoke(s, "access.listTokenResources", {
+  return invoke(spaceId, "access.listTokenResources", {
     tokenId,
     resourceType,
   });
 }
 
 export async function validateAccessToken(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   token: string,
 ): Promise<ValidateTokenResult | null> {
-  const result = await invoke(s, "access.validateToken", { token });
+  const result = await invoke(spaceId, "access.validateToken", { token });
   if (!result) return null;
   const { createdBy } = result.token;
   if (!createdBy) throw new Error("Validated access token has no issuer");
 
   const creatorStillBelongsToSpace = await hasPermission(
-    s.platform,
-    s.spaceId,
+    platform,
+    spaceId,
     ResourceType.SPACE,
-    s.spaceId,
+    spaceId,
     createdBy,
     Permission.VIEWER,
-    (await resolveIdentity(s.platform, createdBy)).groups,
+    (await resolveIdentity(platform, createdBy)).groups,
   );
   if (!creatorStillBelongsToSpace) {
-    await revokeAccessToken(s, result.tokenId);
+    await revokeAccessToken(platform, spaceId, result.tokenId);
     return null;
   }
 
-  await invoke(s, "access.touchToken", { tokenId: result.tokenId });
+  await invoke(spaceId, "access.touchToken", { tokenId: result.tokenId });
 
   return { token: { ...result.token, createdBy }, tokenId: result.tokenId };
 }
 
 export async function revokeAccessToken(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   tokenId: string,
   actorUserId?: string,
 ): Promise<boolean> {
   return invoke(
-    s,
+    spaceId,
     "access.revokeToken",
     { tokenId },
     actorUserId ? { userId: actorUserId } : undefined,
   );
 }
 
-export async function listAccessTokens(s: SpaceStore): Promise<AccessTokenSummary[]> {
-  return invoke(s, "access.tokens");
+export async function listAccessTokens(
+  platform: Platform,
+  spaceId: string,
+): Promise<AccessTokenSummary[]> {
+  return invoke(spaceId, "access.tokens");
 }
 
 export async function getAccessToken(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   tokenId: string,
 ): Promise<AccessTokenSummary | null> {
-  return invoke(s, "access.getToken", {
+  return invoke(spaceId, "access.getToken", {
     tokenId,
   });
 }
 
 export async function hasCredentialGrant(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   principalId: string,
 ): Promise<boolean> {
-  return invoke(s, "access.hasCredentialGrant", { principalId });
+  return invoke(spaceId, "access.hasCredentialGrant", { principalId });
 }
 
 async function listAccessTokensCreatedBy(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   userId: string,
 ): Promise<AccessTokenSummary[]> {
-  return invoke(s, "access.tokensCreatedBy", {
+  return invoke(spaceId, "access.tokensCreatedBy", {
     userId,
   });
 }
@@ -135,13 +144,12 @@ export async function listPersonalAccessTokens(
   const tokens: PersonalAccessToken[] = [];
 
   for (const space of spaces) {
-    const store = { platform, spaceId: space.id };
-    for (const token of await listAccessTokensCreatedBy(store, userId)) {
+    for (const token of await listAccessTokensCreatedBy(platform, space.id, userId)) {
       tokens.push({
         ...token,
         spaceId: space.id,
         spaceName: space.name,
-        resources: await listTokenResources(store, token.id),
+        resources: await listTokenResources(platform, space.id, token.id),
       });
     }
   }
@@ -150,20 +158,22 @@ export async function listPersonalAccessTokens(
 }
 
 export async function isPersonalToken(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   userId: string,
   tokenId: string,
 ): Promise<boolean> {
-  return (await getAccessToken(s, tokenId))?.createdBy === userId;
+  return (await getAccessToken(platform, spaceId, tokenId))?.createdBy === userId;
 }
 
 export async function deleteAccessToken(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   tokenId: string,
   actorUserId?: string,
 ): Promise<boolean> {
   return invoke(
-    s,
+    spaceId,
     "access.deleteToken",
     { tokenId },
     actorUserId ? { userId: actorUserId } : undefined,

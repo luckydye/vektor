@@ -26,11 +26,13 @@ import { requireSeriesAccess, seriesErrorResponse } from "./seriesAccess.ts";
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const { store, series } = await requireSeriesAccess(context, Permission.EDITOR);
+      const { spaceId, series } = await requireSeriesAccess(context, Permission.EDITOR);
       const body = await parseJsonBody<{ points?: unknown }>(context.req.raw);
       if (!Array.isArray(body.points))
         return badRequestResponse("points must be an array");
-      return jsonResponse(await ingestPoints(store, series.name, body.points));
+      return jsonResponse(
+        await ingestPoints(context.var.platform, spaceId, series.name, body.points),
+      );
     },
     { fallbackMessage: "Failed to append points", onError: seriesErrorResponse },
   );
@@ -55,7 +57,7 @@ export const POST: ApiRouteHandler = (context) =>
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const { store, series } = await requireSeriesAccess(context, Permission.VIEWER);
+      const { spaceId, series } = await requireSeriesAccess(context, Permission.VIEWER);
       const params = new URL(context.req.url).searchParams;
       const from = parseQueryInt(params, "from");
       const to = parseQueryInt(params, "to");
@@ -69,7 +71,7 @@ export const GET: ApiRouteHandler = (context) =>
       } catch {
         throw new SeriesInputError("where must be JSON");
       }
-      const page = await readSeriesPoints(store, series.name, {
+      const page = await readSeriesPoints(context.var.platform, spaceId, series.name, {
         from,
         to,
         where,

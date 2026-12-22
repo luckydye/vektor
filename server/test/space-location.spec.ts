@@ -6,7 +6,6 @@ import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { describe, expect, it } from "vitest";
 import { corePlatform, invoke } from "#core/client.ts";
-import { getAuthDb, initializeDatabases } from "#db/client/db.ts";
 import { prepareAuthDb } from "#db/client/init.ts";
 import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
@@ -114,20 +113,19 @@ describe("resolveSpaceLocation", () => {
 
 describe("opening a space by its id alone", () => {
   it("finds the database where the space index says it is", async () => {
-    await initializeDatabases(platform);
     const space = await createSpace(platform, "mover", "Moved", `moved-${Date.now()}`);
     const directory = mkdtempSync(join(tmpdir(), "vektor-moved-space-"));
     try {
       const core = await corePlatform();
       core.closeSpace(space.id);
       const byId = eq(spaceIndex.spaceId, space.id);
-      const record = await one(getAuthDb(platform).select().from(spaceIndex).where(byId));
+      const record = await one(platform.authDb.select().from(spaceIndex).where(byId));
       const from = resolveSpaceLocation(record!.location).filePath!;
       const to = join(directory, "elsewhere.db");
       for (const suffix of ["", "-wal", "-shm"]) {
         if (existsSync(from + suffix)) renameSync(from + suffix, to + suffix);
       }
-      await getAuthDb(platform)
+      await platform.authDb
         .update(spaceIndex)
         .set({ location: `file:${to}` })
         .where(byId);
@@ -136,9 +134,7 @@ describe("opening a space by its id alone", () => {
       expect(JSON.stringify(grantees)).toContain("mover");
       core.closeSpace(space.id);
     } finally {
-      await getAuthDb(platform)
-        .delete(spaceIndex)
-        .where(eq(spaceIndex.spaceId, space.id));
+      await platform.authDb.delete(spaceIndex).where(eq(spaceIndex.spaceId, space.id));
       rmSync(directory, { recursive: true, force: true });
     }
   });

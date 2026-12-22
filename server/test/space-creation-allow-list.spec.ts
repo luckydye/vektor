@@ -1,8 +1,7 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { canCreateSpace } from "#acl/identity.ts";
 import { spaceCreationGroups } from "#acl/instanceGroups.ts";
 import { LOCAL_USER_ID } from "#config";
-import { initializeDatabases } from "#db/client/db.ts";
 import { platform } from "./helpers/platform.ts";
 
 function setAllowList(value: string | undefined) {
@@ -12,8 +11,6 @@ function setAllowList(value: string | undefined) {
   }
   process.env.VEKTOR_SPACE_CREATION_GROUPS = value;
 }
-
-beforeAll(() => initializeDatabases(platform));
 
 afterEach(() => {
   setAllowList(undefined);

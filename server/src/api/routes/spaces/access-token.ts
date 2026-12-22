@@ -39,18 +39,12 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const token = await getAccessToken(
-      { platform: context.var.platform, spaceId },
-      tokenId,
-    );
+    const token = await getAccessToken(context.var.platform, spaceId, tokenId);
     if (!token) {
       throw notFoundResponse("Access token");
     }
 
-    const resources = await listTokenResources(
-      { platform: context.var.platform, spaceId },
-      tokenId,
-    );
+    const resources = await listTokenResources(context.var.platform, spaceId, tokenId);
 
     return jsonResponse({ token: { ...token, resources } });
   }, "Failed to get access token");
@@ -79,7 +73,8 @@ export const PATCH: ApiRouteHandler = (context) =>
     );
 
     const success = await revokeAccessToken(
-      { platform: context.var.platform, spaceId },
+      context.var.platform,
+      spaceId,
       tokenId,
       user.id,
     );
@@ -113,7 +108,8 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
 
     const success = await deleteAccessToken(
-      { platform: context.var.platform, spaceId },
+      context.var.platform,
+      spaceId,
       tokenId,
       user.id,
     );

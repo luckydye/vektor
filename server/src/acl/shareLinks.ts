@@ -3,8 +3,6 @@ import { Permission, type ResourceType } from "#acl/permissions.ts";
 import { config } from "#config";
 import { invoke } from "#core/client.ts";
 import type { CredentialRow, ShareLinkSummary } from "#core/types.ts";
-import { initializeDatabases } from "#db/client/db.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 
@@ -20,14 +18,15 @@ interface CreateShareLinkOptions {
 type ValidatedShareLink = CredentialRow & { userId: string };
 
 export async function createShareLink(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   options: CreateShareLinkOptions,
 ): Promise<{ id: string; path: string }> {
-  const space = await getIndexedSpace(s.platform, s.spaceId);
-  if (!space) throw new Error(`Active space not found: ${s.spaceId}`);
+  const space = await getIndexedSpace(platform, spaceId);
+  if (!space) throw new Error(`Active space not found: ${spaceId}`);
 
   const id = await invoke(
-    s,
+    spaceId,
     "access.createShareLink",
     {
       name: options.name,
@@ -43,10 +42,11 @@ export async function createShareLink(
 }
 
 export async function validateShareLink(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   linkId: string,
 ): Promise<ValidatedShareLink | null> {
-  const row = await invoke(s, "access.validateShareLink", {
+  const row = await invoke(spaceId, "access.validateShareLink", {
     linkId,
   });
 
@@ -61,12 +61,10 @@ export async function findShareLink(
   spaceSlug: string,
   linkId: string,
 ): Promise<{ link: ValidatedShareLink; spaceId: string } | null> {
-  await initializeDatabases(platform);
-
   const space = await getIndexedSpaceBySlug(platform, spaceSlug);
   if (!space) return null;
 
-  const result = await validateShareLink({ platform, spaceId: space.spaceId }, linkId);
+  const result = await validateShareLink(platform, space.spaceId, linkId);
   return result ? { link: result, spaceId: space.spaceId } : null;
 }
 
@@ -90,10 +88,11 @@ export function verifyShareLinkProof(link: CredentialRow, proof: string | null):
 }
 
 export async function listShareLinks(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   resource?: { resourceId: string; resourceTypes: ResourceType[] },
 ): Promise<ShareLinkSummary[]> {
-  return invoke(s, "access.shareLinks", {
+  return invoke(spaceId, "access.shareLinks", {
     resourceId: resource?.resourceId,
     resourceTypes: resource?.resourceTypes,
   });

@@ -30,7 +30,6 @@ import type {
   StoredChatMessage,
   StoredChatSession,
 } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -122,16 +121,17 @@ async function stopChat(spaceId: string, sessionId: string): Promise<void> {
 }
 
 export async function revertChat(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   session: StoredChatSession,
   seq: number,
 ): Promise<{ ok: true } | { ok: false; reason: "in-memory" }> {
-  await stopChat(store.spaceId, session.id);
-  const current = await invoke(store, "chat.get", { sessionId: session.id });
+  await stopChat(spaceId, session.id);
+  const current = await invoke(spaceId, "chat.get", { sessionId: session.id });
   if (!current) throw new Error(`Chat session ${session.id} was deleted`);
   if (seq <= current.memoryThroughSeq) return { ok: false, reason: "in-memory" };
-  await invoke(store, "chat.revert", { sessionId: session.id, seq });
-  if (session.node) closeChat({ spaceId: store.spaceId, chatId: session.id });
+  await invoke(spaceId, "chat.revert", { sessionId: session.id, seq });
+  if (session.node) closeChat({ spaceId, chatId: session.id });
   announce(session, "reverted");
   return { ok: true };
 }
@@ -225,21 +225,20 @@ async function appendPostRows(
   post: ChatPost,
   waiting?: { loop: ChatLoop; id: string },
 ): Promise<number> {
-  const store = { platform, spaceId: session.spaceId };
   let seq: number;
   try {
     if (waiting?.loop.stopping) {
       throw new Error("The chat was rewound before this message was posted");
     }
     if (
-      await invoke(store, "chat.isArchived", {
+      await invoke(session.spaceId, "chat.isArchived", {
         archived: session.archived,
         parentSessionId: session.parentSessionId,
       })
     ) {
       throw new Error("This bot is archived; restore it before posting");
     }
-    const seqs = await invoke(store, "chat.append", {
+    const seqs = await invoke(session.spaceId, "chat.append", {
       sessionId: session.id,
       messages: [
         ...(post.additionalContext
@@ -297,16 +296,15 @@ async function appendChatEvents(
   events: ChatEvent[],
   jobToken: string | null,
 ): Promise<number> {
-  const store = { platform, spaceId: session.spaceId };
   if (
-    await invoke(store, "chat.isArchived", {
+    await invoke(session.spaceId, "chat.isArchived", {
       archived: session.archived,
       parentSessionId: session.parentSessionId,
     })
   ) {
     throw new Error("This bot is archived; restore it before posting events");
   }
-  const seqs = await invoke(store, "chat.append", {
+  const seqs = await invoke(session.spaceId, "chat.append", {
     sessionId: session.id,
     messages: events.map((event) => ({
       role: "user",
@@ -451,10 +449,9 @@ async function runLoop(
   let rechecked = 0;
   try {
     for (;;) {
-      const store = { platform, spaceId };
-      const session = await invoke(store, "chat.get", { sessionId });
+      const session = await invoke(spaceId, "chat.get", { sessionId });
       if (!session) throw new Error(`Chat session ${sessionId} was deleted`);
-      const target = await invoke(store, "chat.lastUserSeq", { sessionId });
+      const target = await invoke(spaceId, "chat.lastUserSeq", { sessionId });
       if (target <= session.repliedThroughSeq) {
         if (loop.wanted > session.repliedThroughSeq && loop.wanted !== rechecked) {
           rechecked = loop.wanted;
@@ -497,7 +494,7 @@ async function runLoop(
       announce(session, "started");
 
       try {
-        await runRound(platform, store, session, round, controller.signal, loop);
+        await runRound(platform, spaceId, session, round, controller.signal, loop);
       } catch (error) {
         round.error ??= error instanceof Error ? error.message : String(error);
         throw error;
@@ -507,7 +504,7 @@ async function runLoop(
         announce(session, "ended");
       }
 
-      await compactMemory(platform, store, sessionId).catch((error) => {
+      await compactMemory(platform, spaceId, sessionId).catch((error) => {
         appLogger.error("Chat memory compaction failed", { spaceId, sessionId, error });
       });
     }
@@ -535,9 +532,8 @@ export async function resumeChatTurns(
   spaceId: string,
   sessionIds: string[],
 ): Promise<void> {
-  const store = { platform, spaceId };
   for (const sessionId of sessionIds) {
-    const session = await invoke(store, "chat.get", { sessionId });
+    const session = await invoke(spaceId, "chat.get", { sessionId });
     if (!session) continue;
     const jobToken = createJobToken(spaceId, session.createdBy, {
       app: "agent",
@@ -545,7 +541,7 @@ export async function resumeChatTurns(
     waitForRound(
       platform,
       session,
-      await invoke(store, "chat.lastUserSeq", { sessionId }),
+      await invoke(spaceId, "chat.lastUserSeq", { sessionId }),
       jobToken,
     ).catch((error) => {
       appLogger.error("Resuming a chat round failed", { spaceId, sessionId, error });
@@ -557,11 +553,12 @@ const partialText = (events: AgentEvent[]) =>
   events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
 
 async function saveShellSnapshot(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   sessionId: string,
   snapshot: Uint8Array,
 ): Promise<void> {
-  await invoke(store, "chat.saveShellSnapshot", {
+  await invoke(spaceId, "chat.saveShellSnapshot", {
     sessionId,
     snapshot: Buffer.from(snapshot).toString("base64"),
   });
@@ -569,14 +566,13 @@ async function saveShellSnapshot(
 
 async function runRound(
   platform: Platform,
-  store: SpaceStore,
+  spaceId: string,
   session: StoredChatSession,
   round: ChatRound,
   signal: AbortSignal,
   loop: ChatLoop,
 ): Promise<void> {
-  const { spaceId } = store;
-  const rows = await invoke(store, "chat.listAfter", {
+  const rows = await invoke(spaceId, "chat.listAfter", {
     sessionId: session.id,
     afterSeq: session.memoryThroughSeq,
   });
@@ -584,7 +580,7 @@ async function runRound(
     (row) => row.seq > session.repliedThroughSeq && row.seq <= round.target,
   );
   const latest = batch.filter(isAnsweredRow).at(-1) as StoredChatMessage;
-  const names = await authorNames(store, rows);
+  const names = await authorNames(platform, spaceId, rows);
   const restored = rows.filter(
     (row) => row.seq > round.target && (row.metadata.interrupted || row.metadata.restart),
   );
@@ -610,11 +606,11 @@ async function runRound(
     steps.push(...rowsOfStep);
     written = { messages: covers.messages, events: round.events.length };
     saving = saving.then(async () => {
-      await invoke(store, "chat.append", {
+      await invoke(spaceId, "chat.append", {
         sessionId: session.id,
         messages: rowsOfStep.map((row) => ({ ...row, pending: true })),
       });
-      if (snapshot) await saveShellSnapshot(store, session.id, snapshot);
+      if (snapshot) await saveShellSnapshot(platform, spaceId, session.id, snapshot);
     });
     saving.catch(() => {});
   };
@@ -622,11 +618,11 @@ async function runRound(
   let closing: NewChatMessage[];
   let finalShellSnapshot: Uint8Array | null = null;
   try {
-    const context = await roundContext(platform, store, session, loop.jobToken);
+    const context = await roundContext(platform, spaceId, session, loop.jobToken);
     if (session.node) {
       if (!session.nodeAgent) throw new Error("This session has no agent on its node.");
       const preamble = [
-        await sessionSections(store, session, context, names),
+        await sessionSections(platform, spaceId, session, context, names),
         history
           .filter((row) => row.seq <= session.repliedThroughSeq && row.visible)
           .slice(-PREAMBLE_ROWS)
@@ -677,13 +673,13 @@ async function runRound(
       const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
       const [userProfile, integrations, provider, sections] = await Promise.all([
         isPrivate
-          ? invoke(store, "preferences.profile", {
+          ? invoke(spaceId, "preferences.profile", {
               userId: context.ownerId,
             })
           : null,
-        isPrivate ? invoke(store, "oauth.list", { userId: context.ownerId }) : [],
+        isPrivate ? invoke(spaceId, "oauth.list", { userId: context.ownerId }) : [],
         resolveUserAIProvider(platform, spaceId, context.ownerId),
-        sessionSections(store, session, context, names),
+        sessionSections(platform, spaceId, session, context, names),
       ]);
       const sectionText = canvasComment
         ? [sections, CANVAS_COMMENT_SYSTEM_INSTRUCTIONS].filter(Boolean).join("\n\n")
@@ -694,7 +690,7 @@ async function runRound(
           toModelMessage(row, names, row.seq > session.repliedThroughSeq),
         ),
       );
-      const shellSnapshot = await invoke(store, "chat.shellSnapshot", {
+      const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
         sessionId: session.id,
       });
       const result = await runAgentInWorker(platform, {
@@ -752,8 +748,9 @@ async function runRound(
   }
 
   await saving;
-  if (finalShellSnapshot) await saveShellSnapshot(store, session.id, finalShellSnapshot);
-  await coreTx(store, { userId: session.createdBy }, async (tx) => {
+  if (finalShellSnapshot)
+    await saveShellSnapshot(platform, spaceId, session.id, finalShellSnapshot);
+  await coreTx(spaceId, { userId: session.createdBy }, async (tx) => {
     await tx("chat.settlePending", { sessionId: session.id });
     await tx("chat.append", { sessionId: session.id, messages: closing });
     await tx("chat.updateState", {

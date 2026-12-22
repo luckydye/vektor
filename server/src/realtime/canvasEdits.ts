@@ -1,5 +1,5 @@
-import { canvasWorkingSet } from "#realtime/canvasStore.ts";
 import type { Platform } from "#platform/platform.ts";
+import { canvasWorkingSet } from "#realtime/canvasStore.ts";
 import { canvasRoom, submitCanvasOps, waitForCanvasFlush } from "./canvasRooms.ts";
 
 export async function writeCanvasSnapshot(
@@ -9,7 +9,7 @@ export async function writeCanvasSnapshot(
   next: { shapes?: unknown; strokes?: unknown },
   options: { source?: "user" | "ai"; flush?: boolean } = {},
 ): Promise<string[]> {
-  const canvas = await canvasWorkingSet({ platform, spaceId }, documentId);
+  const canvas = await canvasWorkingSet(platform, spaceId, documentId);
   const { ids, records } = await canvas.diff(next);
   if (records.length === 0) return [];
 

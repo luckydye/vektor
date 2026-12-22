@@ -1,6 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { SeriesRow } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
+import type { Platform } from "#platform/platform.ts";
 import type { SeriesPoint } from "./format.ts";
 import { toSeriesInputError } from "./limits.ts";
 import type { SeriesPredicate } from "./predicates.ts";
@@ -29,12 +29,13 @@ export interface ReadSeriesPointsResult {
 }
 
 export async function readSeriesPoints(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   name: string,
   options: ReadSeriesPointsOptions,
 ): Promise<ReadSeriesPointsResult> {
   try {
-    return await invoke(store, "series.readPoints", {
+    return await invoke(spaceId, "series.readPoints", {
       name,
       from: options.from,
       to: options.to,

@@ -43,8 +43,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     await verifyRevisionAccess(context.var.platform, spaceId, documentId, user.id);
 
-    const store = { platform: context.var.platform, spaceId };
-    const revisions = await invoke(store, "revisions.list", { documentId });
+    const revisions = await invoke(spaceId, "revisions.list", { documentId });
 
     return jsonResponse({ revisions });
   }, "Failed to list revisions");
@@ -78,20 +77,22 @@ export const POST: ApiRouteHandler = (context) =>
 
     const body = await parseJsonBodyOrEmpty<{ message?: string }>(context.req.raw);
     const message = typeof body.message === "string" ? body.message : undefined;
-    const store = { platform: context.var.platform, spaceId };
-    const document = await invoke(store, "documents.get", { id: documentId });
+    const document = await invoke(spaceId, "documents.get", { id: documentId });
     if (!document) throw notFoundResponse("Document");
     if (documentIsReadonly(document)) {
       throw forbiddenResponse("Cannot restore a revision of a readonly document");
     }
     const isCanvas = document.type === "canvas";
     if (isCanvas) {
-      const baseKey = await invoke(store, "revisions.canvasBaseKey", { documentId, rev });
+      const baseKey = await invoke(spaceId, "revisions.canvasBaseKey", {
+        documentId,
+        rev,
+      });
       if (!baseKey) throw notFoundResponse("Revision");
       await restoreCanvasRevision(context.var.platform, spaceId, documentId, baseKey);
     }
     const restored = await invoke(
-      store,
+      spaceId,
       "revisions.restore",
       { documentId, rev, message },
       { userId: user.id },
@@ -102,7 +103,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     const { revision, content } = restored;
     if (!isCanvas) {
-      const written = await invoke(store, "documents.update", {
+      const written = await invoke(spaceId, "documents.update", {
         id: documentId,
         content,
       });

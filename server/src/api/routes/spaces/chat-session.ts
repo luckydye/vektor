@@ -96,9 +96,8 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
     if (archived !== undefined) assertMayManage(userId, session);
 
-    const store = { platform, spaceId };
     await invoke(
-      store,
+      spaceId,
       "chat.updateChannel",
       {
         channelId: sessionId,
@@ -111,7 +110,9 @@ export const PATCH: ApiRouteHandler = (context) =>
       { userId },
     );
     if (archived === true) {
-      const threads = await invoke(store, "chat.threads", { parentSessionId: sessionId });
+      const threads = await invoke(spaceId, "chat.threads", {
+        parentSessionId: sessionId,
+      });
       for (const id of [sessionId, ...threads.map((thread) => thread.id)]) {
         cancelChatRound(spaceId, id);
         closeChat({ spaceId, chatId: id });

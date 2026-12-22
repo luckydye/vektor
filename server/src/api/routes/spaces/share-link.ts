@@ -29,14 +29,13 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const link = await invoke(store, "access.getShareLink", { linkId });
+    const link = await invoke(spaceId, "access.getShareLink", { linkId });
     if (!link || !isResourceType(link.resourceType)) {
       throw notFoundResponse("Share link");
     }
 
     await invoke(
-      store,
+      spaceId,
       "access.revokeShareLink",
       { linkId: link.id },
       { userId: user.id },

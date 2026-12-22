@@ -48,9 +48,8 @@ async function runProfileUpdate(
     session: { id: string; title: string; messages: unknown[] };
   },
 ): Promise<void> {
-  const store = { platform, spaceId: options.spaceId };
   const provider = await resolveUserAIProvider(platform, options.spaceId, options.userId);
-  const currentProfile = await invoke(store, "preferences.profile", {
+  const currentProfile = await invoke(options.spaceId, "preferences.profile", {
     userId: options.userId,
   });
 
@@ -82,14 +81,15 @@ async function runProfileUpdate(
     sessionId: options.session.id,
     messages: [{ role: "user", content: prompt }],
     tools: [],
-    reserveTokens: (inputTokens) => reserveAITokens(store, inputTokens),
+    reserveTokens: (inputTokens) =>
+      reserveAITokens(platform, options.spaceId, inputTokens),
   });
 
   const content = typeof message.content === "string" ? message.content.trim() : "";
   if (!content) return;
 
   await invoke(
-    store,
+    options.spaceId,
     "preferences.setProfile",
     { userId: options.userId, profile: content },
     { userId: options.userId },

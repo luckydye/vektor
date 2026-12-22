@@ -38,9 +38,9 @@ export const GET: ApiRouteHandler = (context) =>
       throw forbiddenResponse("Job is not associated with a user");
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    if (!(await invoke(store, "secrets.has", { name }))) throw notFoundResponse("Secret");
-    const value = await invoke(store, "secrets.value", { name });
+    if (!(await invoke(spaceId, "secrets.has", { name })))
+      throw notFoundResponse("Secret");
+    const value = await invoke(spaceId, "secrets.value", { name });
     if (value === null) throw notFoundResponse("Secret");
 
     return jsonResponse({ name, value });
@@ -89,9 +89,8 @@ export const PUT: ApiRouteHandler = (context) =>
         ? null
         : String(body.description).trim();
 
-    const store = { platform: context.var.platform, spaceId };
     const secret = await invoke(
-      store,
+      spaceId,
       "secrets.set",
       { name: normalized, value: body.value, description },
       { userId: user.id },
@@ -120,8 +119,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const deleted = await invoke(store, "secrets.delete", { name });
+    const deleted = await invoke(spaceId, "secrets.delete", { name });
     if (!deleted) {
       throw notFoundResponse("Secret");
     }
@@ -149,8 +147,7 @@ export const HEAD: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const secret = await invoke(store, "secrets.get", { name });
+    const secret = await invoke(spaceId, "secrets.get", { name });
     if (!secret) {
       throw notFoundResponse("Secret");
     }

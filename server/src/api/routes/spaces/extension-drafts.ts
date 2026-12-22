@@ -33,8 +33,7 @@ export const GET: ApiRouteHandler = (context) =>
       spaceId,
       Permission.EDITOR,
     );
-    const store = { platform: context.var.platform, spaceId };
-    const drafts = await invoke(store, "extensions.drafts");
+    const drafts = await invoke(spaceId, "extensions.drafts");
     return jsonResponse({ drafts: drafts.map(serializeExtensionDraft) });
   }, "Failed to list extension drafts");
 
@@ -89,9 +88,8 @@ export const POST: ApiRouteHandler = (context) =>
       return badRequestResponse("Only sandboxed apps (entries.app) can be saved as drafts");
     }
 
-    const store = { platform: context.var.platform, spaceId };
     const draft = await invoke(
-      store,
+      spaceId,
       "extensions.saveDraft",
       { id: manifest.id, package: buffer.toString("base64") },
       { userId },

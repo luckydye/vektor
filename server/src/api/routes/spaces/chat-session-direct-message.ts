@@ -52,11 +52,10 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
-    const store = { platform, spaceId };
-    if (!(await getExtension(store, DISCORD_EXTENSION_ID))) {
+    if (!(await getExtension(platform, spaceId, DISCORD_EXTENSION_ID))) {
       throw badRequestResponse("The Discord extension is not enabled in this space");
     }
-    const botToken = await invoke(store, "secrets.value", {
+    const botToken = await invoke(spaceId, "secrets.value", {
       name: DISCORD_BOT_TOKEN_SECRET,
     });
     if (!botToken) {
@@ -64,7 +63,7 @@ export const POST: ApiRouteHandler = (context) =>
         "This space has no DISCORD_BOT_TOKEN secret, so the Discord bot cannot send messages",
       );
     }
-    const linked = await invoke(store, "oauth.get", {
+    const linked = await invoke(spaceId, "oauth.get", {
       userId: session.createdBy,
       provider: DISCORD_EXTENSION_ID,
     });

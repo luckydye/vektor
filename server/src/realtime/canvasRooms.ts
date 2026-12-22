@@ -81,7 +81,7 @@ export async function roomWorkingSet(
   room: CanvasRoom,
 ): Promise<CanvasDocumentHandle> {
   attachFlushListener(platform, room);
-  return canvasWorkingSet({ platform, spaceId: room.spaceId }, room.documentId);
+  return canvasWorkingSet(platform, room.spaceId, room.documentId);
 }
 
 function frame(room: CanvasRoom, type: WsMsgType, payload: Uint8Array): Uint8Array {

@@ -1,5 +1,5 @@
 import { invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
+import type { Platform } from "#platform/platform.ts";
 import type { SeriesValue } from "./format.ts";
 import { toSeriesInputError } from "./limits.ts";
 import type { PruneReason, SeriesPredicate } from "./predicates.ts";
@@ -36,13 +36,14 @@ export interface SeriesQueryResult {
 }
 
 export async function querySeries(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   name: string,
   query: unknown,
   options: { prune?: boolean } = {},
 ): Promise<SeriesQueryResult> {
   try {
-    return await invoke(store, "series.query", {
+    return await invoke(spaceId, "series.query", {
       name,
       query,
       prune: options.prune ?? true,

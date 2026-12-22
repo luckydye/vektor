@@ -31,8 +31,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.OWNER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const secrets = await invoke(store, "secrets.list");
+    const secrets = await invoke(spaceId, "secrets.list");
     return jsonResponse({ secrets });
   }, "Failed to list secrets");
 
@@ -81,9 +80,8 @@ export const POST: ApiRouteHandler = (context) =>
         ? null
         : String(body.description).trim();
 
-    const store = { platform: context.var.platform, spaceId };
     const secret = await invoke(
-      store,
+      spaceId,
       "secrets.set",
       { name, value: body.value, description },
       { userId: user.id },

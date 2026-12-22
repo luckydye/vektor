@@ -31,15 +31,14 @@ async function enqueueRecipients(
   const candidates = [...new Set(recipientUserIds)].filter(
     (userId) => userId !== notification.actorId,
   );
-  const store = { platform, spaceId };
   const muted = new Set(
-    await invoke(store, "email.mutedUserIds", {
+    await invoke(spaceId, "email.mutedUserIds", {
       userIds: candidates,
       documentId: notification.documentId,
     }),
   );
 
-  return invoke(store, "email.insertNotifications", {
+  return invoke(spaceId, "email.insertNotifications", {
     notification,
     recipientUserIds: candidates.filter((userId) => !muted.has(userId)),
   });
@@ -58,14 +57,13 @@ export async function enqueueDocumentPublishedEmails(
     actorId: string;
   },
 ): Promise<number> {
-  const store = { platform, spaceId: params.spaceId };
   const contentIsHtml = !isSerializedDocumentType(params.documentType);
   const [contributors, mentioned, previousContent] = await Promise.all([
-    invoke(store, "audit.contributorIds", { documentId: params.documentId }),
+    invoke(params.spaceId, "audit.contributorIds", { documentId: params.documentId }),
     contentIsHtml ? mentionedUserIds(platform, params.publishedContent) : [],
     !contentIsHtml || params.previousPublishedRevision === null
       ? null
-      : invoke(store, "revisions.getContent", {
+      : invoke(params.spaceId, "revisions.getContent", {
           documentId: params.documentId,
           rev: params.previousPublishedRevision,
         }),
@@ -113,10 +111,9 @@ export async function enqueueCommentCreatedEmails(
     actorId: string;
   },
 ): Promise<number> {
-  const store = { platform, spaceId: params.spaceId };
   const [contributors, threadParticipants, mentioned] = await Promise.all([
-    invoke(store, "audit.contributorIds", { documentId: params.documentId }),
-    invoke(store, "comments.threadParticipants", {
+    invoke(params.spaceId, "audit.contributorIds", { documentId: params.documentId }),
+    invoke(params.spaceId, "comments.threadParticipants", {
       documentId: params.documentId,
       reference: params.commentReference,
       parentId: params.commentParentId,
@@ -168,11 +165,10 @@ export async function enqueueJobNotificationEmail(
   const developmentDelivery = import.meta.env.DEV || appConfig.NODE_ENV === "test";
   if (!deliveryConfigured && !developmentDelivery) return 0;
 
-  const store = { platform, spaceId: params.spaceId };
   const { actorId: userId, documentId } = params;
-  if (await invoke(store, "email.isMuted", { userId, documentId })) return 0;
+  if (await invoke(params.spaceId, "email.isMuted", { userId, documentId })) return 0;
 
-  return invoke(store, "email.insertNotifications", {
+  return invoke(params.spaceId, "email.insertNotifications", {
     notification: {
       kind: "job_notification",
       sourceId: params.documentId,

@@ -46,14 +46,13 @@ export const GET: ApiRouteHandler = (context) =>
       return errorResponse("wait must be between 0 and 50 seconds", 400);
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    await invoke(store, "runs.ensureRecovered");
-    const found = await invoke(store, "runs.get", { runId });
+    await invoke(spaceId, "runs.ensureRecovered");
+    const found = await invoke(spaceId, "runs.get", { runId });
     if (!found) return notFoundResponse("Run");
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     if (aclUserId) {
       const readable = await filterReadableResources(
-        store.platform,
+        context.var.platform,
         spaceId,
         ResourceType.DOCUMENT,
         [found.documentId],
@@ -65,7 +64,7 @@ export const GET: ApiRouteHandler = (context) =>
       if (!readable.has(found.documentId)) return notFoundResponse("Run");
     }
     await waitForRunSettled(runId, waitSeconds * 1000);
-    const run = waitSeconds > 0 ? await invoke(store, "runs.get", { runId }) : found;
+    const run = waitSeconds > 0 ? await invoke(spaceId, "runs.get", { runId }) : found;
     if (!run) return notFoundResponse("Run");
     return jsonResponse({
       runId,
@@ -99,11 +98,10 @@ function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandl
         user.id,
         Permission.EDITOR,
       );
-      const store = { platform, spaceId };
-      await invoke(store, "runs.ensureRecovered");
-      const run = await invoke(store, "runs.get", { runId });
+      await invoke(spaceId, "runs.ensureRecovered");
+      const run = await invoke(spaceId, "runs.get", { runId });
       if (!run) return notFoundResponse("Run");
-      await cancelRun(store, runId);
+      await cancelRun(platform, spaceId, runId);
       return jsonResponse({ ok: true });
     },
     {

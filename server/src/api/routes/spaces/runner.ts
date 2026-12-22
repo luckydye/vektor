@@ -26,8 +26,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = { platform: context.var.platform, spaceId };
-    const deleted = await invoke(store, "runners.delete", {
+    const deleted = await invoke(spaceId, "runners.delete", {
       id: requireParam(context.var.params, "runnerId"),
     });
     if (!deleted) throw notFoundResponse("Runner");

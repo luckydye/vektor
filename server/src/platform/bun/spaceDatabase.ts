@@ -3,7 +3,6 @@ import path from "node:path";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { isInMemoryDb } from "#config";
 import { corePlatform } from "#core/client.ts";
-import { getAuthDb } from "#db/client/connection.ts";
 import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
@@ -184,7 +183,7 @@ export async function registerAvailableSpaceDatabase(
     );
   }
 
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   const existing = await one(
     authDb.select().from(spaceIndex).where(eq(spaceIndex.location, sanitizedUrl)),
   );
@@ -237,7 +236,7 @@ export async function attachExistingSpaceDatabase(
     throw new Error("The database does not contain space metadata");
   }
 
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   const [byUrl, bySpace] = await Promise.all([
     one(authDb.select().from(spaceIndex).where(eq(spaceIndex.location, sanitizedUrl))),
     one(authDb.select().from(spaceIndex).where(eq(spaceIndex.spaceId, metadata.id))),
@@ -281,7 +280,7 @@ export async function enableSpaceDatabase(
   platform: Platform,
   recordId: string,
 ): Promise<SpaceIndexRecord> {
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   const existing = await one(
     authDb.select().from(spaceIndex).where(eq(spaceIndex.id, recordId)),
   );
@@ -401,7 +400,7 @@ async function allocateSpaceDatabase(
   platform: Platform,
   spaceId: string,
 ): Promise<SpaceIndexRecord> {
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   const now = new Date();
 
   if (isInMemoryDb() || isLocalDatabaseMode()) {
@@ -453,7 +452,7 @@ export async function setSpaceDatabaseAuthToken(
   recordId: string,
   authToken: string,
 ): Promise<SpaceIndexRecord> {
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   const existing = await one(
     authDb.select().from(spaceIndex).where(eq(spaceIndex.id, recordId)),
   );
@@ -500,7 +499,7 @@ async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void> {
 
 async function recycleSpaceDatabase(platform: Platform, recordId: string): Promise<void> {
   const now = new Date();
-  await getAuthDb(platform)
+  await platform.authDb
     .update(spaceIndex)
     .set({
       status: "available",
@@ -520,7 +519,7 @@ async function indexLocalSpace(
   location: string,
   metadata: IndexedSpaceMetadata,
 ): Promise<void> {
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   const existing = await one(
     authDb
       .select()
@@ -565,7 +564,7 @@ async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
       metadata = await inspectSpaceDatabase(platform, location, {});
       if (metadata) {
         metadata = await resolveLocalSpaceSlugCollision(
-          getAuthDb(platform),
+          platform.authDb,
           metadata,
           async (slug) => {
             const core = await corePlatform();
@@ -592,7 +591,7 @@ async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
   }
 
   const indexedDatabases = await many(
-    getAuthDb(platform)
+    platform.authDb
       .select()
       .from(spaceIndex)
       .where(inArray(spaceIndex.status, ["claimed", "active"])),

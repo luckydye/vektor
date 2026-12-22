@@ -23,24 +23,22 @@ import {
 export async function canvasRequest(context: ApiContext, permission: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const id = requireParam(context.var.params, "documentId");
-  const store = { platform: context.var.platform, spaceId };
   const auth = await authenticateJobTokenOrSpaceRole(
-    store.platform,
+    context.var.platform,
     context.var.credentials,
     spaceId,
     permission,
     { type: ResourceType.DOCUMENT, id },
   );
-  const document = await invoke(store, "documents.get", { id });
+  const document = await invoke(spaceId, "documents.get", { id });
   if (!document) throw notFoundResponse("Document");
   if (document.type !== "canvas") throw badRequestResponse("Not a canvas document");
   return {
     spaceId,
     id,
-    store,
     document,
     auth,
-    snapshot: () => readLiveCanvasSnapshot(store, id),
+    snapshot: () => readLiveCanvasSnapshot(context.var.platform, spaceId, id),
   };
 }
 
@@ -101,9 +99,9 @@ function parseLoadQuery(body: Record<string, unknown>): CanvasLoadQuery {
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { store, id } = await canvasRequest(context, Permission.VIEWER);
+    const { spaceId, id } = await canvasRequest(context, Permission.VIEWER);
     const query = parseLoadQuery(await parseJsonBody(context.req.raw));
-    const canvas = await canvasWorkingSet(store, id);
+    const canvas = await canvasWorkingSet(context.var.platform, spaceId, id);
     let records: AsyncGenerator<Uint8Array>;
     try {
       records = canvas.load(query);

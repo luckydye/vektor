@@ -42,11 +42,10 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = { platform: context.var.platform, spaceId };
     const draft = new URL(context.req.url).searchParams.get("draft") === "true";
     const pkg = draft
-      ? await invoke(store, "extensions.draftPackage", { id: extensionId })
-      : await getExtensionPackage(store, extensionId);
+      ? await invoke(spaceId, "extensions.draftPackage", { id: extensionId })
+      : await getExtensionPackage(context.var.platform, spaceId, extensionId);
     if (!pkg) {
       return notFoundResponse("Extension");
     }

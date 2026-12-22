@@ -32,9 +32,10 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const extension = await getExtension(store, extensionId);
-    const stored = extension && (await getExtensionPackage(store, extensionId));
+    const extension = await getExtension(context.var.platform, spaceId, extensionId);
+    const stored =
+      extension &&
+      (await getExtensionPackage(context.var.platform, spaceId, extensionId));
     const bundle = stored && readAppBundle(stored);
     return bundle ? jsonResponse(bundle) : notFoundResponse("App");
   }, "Failed to read app");

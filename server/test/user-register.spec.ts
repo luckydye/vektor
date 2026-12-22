@@ -1,7 +1,6 @@
 import { user as userTable } from "@vektorapp/identity/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getAuthDb } from "#db/client/db.ts";
 import { platform } from "./helpers/platform.ts";
 import {
   createSessionApiRequest,
@@ -62,7 +61,7 @@ beforeAll(async () => {
   });
   memberSpaceId = (await space.json()).space.id;
 
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   if (!authDb) throw new Error("Auth database not available");
   await authDb
     .update(userTable)

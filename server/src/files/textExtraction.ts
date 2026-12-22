@@ -1,6 +1,5 @@
 import { invoke } from "#core/client.ts";
 import type { PendingFileText } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { blobs } from "#files/blobs.ts";
 import { IMAGE_EXTENSIONS } from "#files/fileTypes.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -30,16 +29,17 @@ function readerFor(file: PendingFileText): TextReader | null {
 }
 
 async function extractText(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   file: PendingFileText,
 ): Promise<string | null> {
   const read = readerFor(file);
   if (!read) return null;
-  const bytes = await blobs.read(store.spaceId, file.path);
+  const bytes = await blobs.read(spaceId, file.path);
   if (!bytes) return null;
-  return read(store.platform, bytes).catch((error: unknown) => {
+  return read(platform, bytes).catch((error: unknown) => {
     appLogger.warn("Failed to extract text from an upload", {
-      spaceId: store.spaceId,
+      spaceId,
       path: file.path,
       error,
     });
@@ -50,16 +50,16 @@ async function extractText(
 /** Extracts the text of uploads the core cannot read itself. */
 export const textExtractionWork: SpaceWork = {
   name: "text extraction",
-  async run(store: SpaceStore): Promise<void> {
+  async run(platform: Platform, spaceId: string): Promise<void> {
     const deadline = Date.now() + PASS_BUDGET_MS;
     while (Date.now() < deadline) {
-      const file = await invoke(store, "files.claimText");
+      const file = await invoke(spaceId, "files.claimText");
       if (!file) return;
-      const text = await extractText(store, file);
-      await invoke(store, "files.finishText", { path: file.path, text });
+      const text = await extractText(platform, spaceId, file);
+      await invoke(spaceId, "files.finishText", { path: file.path, text });
     }
   },
-  async nextAt(store: SpaceStore): Promise<Date | null> {
-    return invoke(store, "files.nextTextAt");
+  async nextAt(platform: Platform, spaceId: string): Promise<Date | null> {
+    return invoke(spaceId, "files.nextTextAt");
   },
 };

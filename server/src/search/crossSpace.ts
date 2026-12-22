@@ -29,8 +29,7 @@ async function searchSpace(
   queryEmbedding: number[] | undefined,
   filters: PropertyFilter[],
 ): Promise<CrossSpaceSearchResult[]> {
-  const store = { platform, spaceId: space.id };
-  const { results } = await searchDocuments(store, null, query, {
+  const { results } = await searchDocuments(platform, space.id, null, query, {
     limit: MAX_PER_SPACE,
     filters,
     strict: true,

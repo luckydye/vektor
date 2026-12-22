@@ -44,9 +44,10 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
     const { extensions: allExtensions, errors: manifestErrors } =
-      await listExtensionsWithErrors(store, { includeDisabled: true });
+      await listExtensionsWithErrors(context.var.platform, spaceId, {
+        includeDisabled: true,
+      });
 
     const extensions =
       auth.type === "job"
@@ -55,7 +56,7 @@ export const GET: ApiRouteHandler = (context) =>
             await Promise.all(
               allExtensions.map(async (ext) => {
                 const hasAccess = await canAccess(
-                  store.platform,
+                  context.var.platform,
                   spaceId,
                   { type: ResourceType.EXTENSION, id: ext.id },
                   auth.user.id,
@@ -130,16 +131,21 @@ export const POST: ApiRouteHandler = (context) =>
 
       const extensionId = manifest.id;
 
-      const store = { platform: context.var.platform, spaceId };
-      const existing = await getExtension(store, extensionId, {
+      const existing = await getExtension(context.var.platform, spaceId, extensionId, {
         includeDisabled: true,
       });
 
       let ext = null;
       try {
         ext = existing
-          ? await updateExtension(store, extensionId, buffer)
-          : await createExtension(store, extensionId, buffer, createdBy);
+          ? await updateExtension(context.var.platform, spaceId, extensionId, buffer)
+          : await createExtension(
+              context.var.platform,
+              spaceId,
+              extensionId,
+              buffer,
+              createdBy,
+            );
       } catch (err) {
         appLogger.error("Failed to save extension", {
           extensionId,

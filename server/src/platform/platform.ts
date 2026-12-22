@@ -2,17 +2,12 @@ import type { Identity } from "@vektorapp/identity";
 import type * as Y from "yjs";
 import type { ApiRoute } from "#api/server/types.ts";
 import type { Database } from "#db/client/connection.ts";
-import type { PlatformState } from "#db/client/db.ts";
 import type { SpaceIndexRecord } from "#db/spaceIndex.ts";
 import type { CollaborationContentFormat } from "#documents/serialization.ts";
 import type { PdfReader } from "#files/pdf.ts";
 import type { EmailMessage } from "#notifications/email.ts";
 import type { Transcriber } from "#transcribe/types.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
-
-interface GlobalDatabase {
-  open(): Database;
-}
 
 export interface SpaceDatabase {
   reconcile(): Promise<void>;
@@ -147,7 +142,8 @@ export interface LocalJobFile {
 }
 
 export interface Platform {
-  globalDatabase: GlobalDatabase;
+  /** Accounts, sessions and the index of spaces. */
+  authDb: Database;
   spaceDatabase: SpaceDatabase;
   identity: Identity;
   imageTransformer: ImageTransformer;
@@ -161,5 +157,4 @@ export interface Platform {
   fetch: SafeFetch;
   git: GitHost | null;
   localJobFiles(): LocalJobFile[];
-  state: PlatformState;
 }

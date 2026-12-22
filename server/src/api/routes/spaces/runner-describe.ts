@@ -31,9 +31,8 @@ export const POST: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = { platform: context.var.platform, spaceId };
     const runnerId = requireParam(context.var.params, "runnerId");
-    const runner = (await invoke(store, "runners.listWithSecrets")).find(
+    const runner = (await invoke(spaceId, "runners.listWithSecrets")).find(
       (r) => r.id === runnerId,
     );
     if (!runner) throw notFoundResponse("Runner");
@@ -45,7 +44,7 @@ export const POST: ApiRouteHandler = (context) =>
         `Runner "${runner.name}" could not be reached: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    await invoke(store, "runners.setDescription", { id: runner.id, description });
+    await invoke(spaceId, "runners.setDescription", { id: runner.id, description });
     const { secret: _, ...summary } = runner;
     return jsonResponse({ runner: { ...summary, description } });
   }, "Failed to describe runner");

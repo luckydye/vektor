@@ -45,10 +45,7 @@ export const POST: ApiRouteHandler = (context) =>
       const provider = getAIProvider();
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
-      const settle = await reserveAITokens(
-        { platform: context.var.platform, spaceId },
-        inputTokens,
-      );
+      const settle = await reserveAITokens(context.var.platform, spaceId, inputTokens);
 
       try {
         const response = await proxyChatCompletion({

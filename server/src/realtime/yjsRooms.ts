@@ -302,9 +302,8 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
     platform.docSerializer.serialize(format, doc, { sanitize: format === "html" }),
   );
 
-  const store = { platform, spaceId: ids.spaceId };
   await traced("persist.write", () =>
-    invoke(store, "documents.update", {
+    invoke(ids.spaceId, "documents.update", {
       id: ids.documentId,
       content,
       documentType: meta.type,
@@ -698,8 +697,7 @@ export async function transformDocumentContent(
   }
 
   if (dbDoc.type === "canvas") {
-    const store = { platform, spaceId };
-    const before = await readCanvasSnapshot(store, documentId);
+    const before = await readCanvasSnapshot(platform, spaceId, documentId);
     let next: { shapes?: unknown; strokes?: unknown };
     try {
       next = parseCanvasSnapshot(transform(JSON.stringify(before, null, 2)));
@@ -709,7 +707,7 @@ export async function transformDocumentContent(
     const changed = new Set(
       await writeCanvasSnapshot(platform, spaceId, documentId, next, { source: "ai" }),
     );
-    const after = await readCanvasSnapshot(store, documentId);
+    const after = await readCanvasSnapshot(platform, spaceId, documentId);
     showAgentOnCanvas(
       platform,
       spaceId,

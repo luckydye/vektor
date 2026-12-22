@@ -510,9 +510,8 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
     const wanted = new Map<string, number>();
     for (const spaceId of await listActiveSpaceIds(platform)) {
       try {
-        const store = { platform, spaceId };
-        if (!(await getExtension(store, DISCORD_EXTENSION_ID))) continue;
-        const secret = await invoke(store, "secrets.get", {
+        if (!(await getExtension(platform, spaceId, DISCORD_EXTENSION_ID))) continue;
+        const secret = await invoke(spaceId, "secrets.get", {
           name: DISCORD_BOT_TOKEN_SECRET,
         });
         if (secret) wanted.set(spaceId, secret.updatedAt.getTime());

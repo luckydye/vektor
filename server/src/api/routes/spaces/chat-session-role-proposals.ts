@@ -50,8 +50,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("callId is required");
     }
 
-    const store = { platform, spaceId };
-    const rows = await invoke(store, "chat.listForToolCall", { sessionId, callId });
+    const rows = await invoke(spaceId, "chat.listForToolCall", { sessionId, callId });
     const call = rows
       .flatMap((row) => row.metadata.tool_calls ?? [])
       .find((candidate) => candidate.id === callId);
@@ -80,12 +79,12 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     await invoke(
-      store,
+      spaceId,
       "chat.updateChannel",
       { channelId: channel.id, rolePrompt: rolePrompt.trim() },
       { userId },
     );
-    await invoke(store, "chat.append", {
+    await invoke(spaceId, "chat.append", {
       sessionId,
       messages: [
         {

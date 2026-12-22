@@ -160,8 +160,7 @@ export class TopicSubscriptions {
     }
 
     if (isSeriesRealtimeTopic(topic)) {
-      const store = { platform: this.platform, spaceId: this.spaceId };
-      const series = await invoke(store, "series.get", {
+      const series = await invoke(this.spaceId, "series.get", {
         name: topic.slice("series:".length),
       });
       return series?.documentId

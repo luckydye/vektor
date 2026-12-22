@@ -90,18 +90,15 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.EDITOR,
         documentId,
       );
-      const { series, created } = await declareSeries(
-        { platform: context.var.platform, spaceId },
-        {
-          name: body.name,
-          kind: body.kind as SeriesKind,
-          documentId,
-          windowSeconds: body.windowSeconds,
-          retentionDays: body.retentionDays,
-          compactAfterSegments: body.compactAfterSegments,
-          createdBy: aclUserId ?? "system",
-        },
-      );
+      const { series, created } = await declareSeries(context.var.platform, spaceId, {
+        name: body.name,
+        kind: body.kind as SeriesKind,
+        documentId,
+        windowSeconds: body.windowSeconds,
+        retentionDays: body.retentionDays,
+        compactAfterSegments: body.compactAfterSegments,
+        createdBy: aclUserId ?? "system",
+      });
       return jsonResponse({ series: publicSeries(series) }, created ? 201 : 200);
     },
     { fallbackMessage: "Failed to declare series", onError: seriesErrorResponse },

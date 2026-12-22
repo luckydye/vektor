@@ -112,7 +112,8 @@ async function authorNames(
 }
 
 async function enrichSelection(
-  store: { platform: Platform; spaceId: string },
+  platform: Platform,
+  spaceId: string,
   documentId: string,
   anchor: CanvasCommentAnchor,
 ): Promise<CanvasCommentAnchor> {
@@ -120,7 +121,7 @@ async function enrichSelection(
     return anchor;
   }
   try {
-    const snapshot = await readLiveCanvasSnapshot(store, documentId);
+    const snapshot = await readLiveCanvasSnapshot(platform, spaceId, documentId);
     const described = (await describeCanvas(snapshot)).elements;
     const byId = new Map(
       described.map((element) => [String(element.id), element] as const),
@@ -232,8 +233,7 @@ export async function replyToCanvasComment(options: {
   userId: string;
   jobToken: string;
 }): Promise<void> {
-  const store = { platform: options.platform, spaceId: options.spaceId };
-  const comments = await invoke(store, "comments.list", {
+  const comments = await invoke(options.spaceId, "comments.list", {
     resourceType: ResourceType.DOCUMENT,
     resourceId: options.documentId,
   });
@@ -254,13 +254,18 @@ export async function replyToCanvasComment(options: {
     historyText.length > 20_000
       ? historyText.slice(historyText.length - 20_000)
       : historyText;
-  const before = await invoke(store, "comments.get", {
+  const before = await invoke(options.spaceId, "comments.get", {
     id: options.comment.id,
     resourceType: ResourceType.DOCUMENT,
     resourceId: options.documentId,
   });
   if (!before || before.archived) return;
-  const anchor = await enrichSelection(store, options.documentId, options.anchor);
+  const anchor = await enrichSelection(
+    options.platform,
+    options.spaceId,
+    options.documentId,
+    options.anchor,
+  );
   const idAliases: Record<string, string> = {};
   const aliasOf = new Map<string, string>();
   anchor.ids.forEach((id, index) => {
@@ -281,7 +286,7 @@ export async function replyToCanvasComment(options: {
     ...(promptElements.length > 0 ? { elements: promptElements } : {}),
   };
   const session = await invoke(
-    store,
+    options.spaceId,
     "chat.create",
     {
       session: {
@@ -328,7 +333,7 @@ export async function replyToCanvasComment(options: {
   activeReplySessions.delete(sessionKey);
   if (round.stopped) return;
   if (round.error) throw new Error(round.error);
-  const current = await invoke(store, "comments.get", {
+  const current = await invoke(options.spaceId, "comments.get", {
     id: options.comment.id,
     resourceType: ResourceType.DOCUMENT,
     resourceId: options.documentId,
@@ -354,7 +359,7 @@ export async function replyToCanvasComment(options: {
       .join("")
       .trim();
   const comment = await invoke(
-    store,
+    options.spaceId,
     "comments.create",
     {
       resourceType: ResourceType.DOCUMENT,

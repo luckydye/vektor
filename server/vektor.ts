@@ -531,7 +531,9 @@ async function main(): Promise<void> {
 
   if (command === "space") {
     const { createBunPlatform } = await import("./src/platform/bun/index.ts");
+    const { initializeDatabases } = await import("./src/db/client/db.ts");
     const platform = createBunPlatform();
+    await initializeDatabases(platform);
 
     const [subcommand, ...subArgs] = rest;
     const { positional, flags } = parseFlags(subArgs);

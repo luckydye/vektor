@@ -88,9 +88,8 @@ export const GET: ApiRouteHandler = (context) =>
           message: "Missing OAuth callback parameters",
         });
       }
-      const store = { platform: context.var.platform, spaceId };
 
-      const statePayload = await invoke(store, "oauth.consumeState", {
+      const statePayload = await invoke(spaceId, "oauth.consumeState", {
         userId: user.id,
         provider: providerParam,
         state,
@@ -123,7 +122,7 @@ export const GET: ApiRouteHandler = (context) =>
         );
       }
 
-      const existing = await invoke(store, "oauth.get", {
+      const existing = await invoke(spaceId, "oauth.get", {
         userId: user.id,
         provider: providerParam,
       });
@@ -152,7 +151,7 @@ export const GET: ApiRouteHandler = (context) =>
         tokenSet,
       );
 
-      await invoke(store, "oauth.upsert", {
+      await invoke(spaceId, "oauth.upsert", {
         userId: user.id,
         provider: providerParam,
         externalAccountId: externalUser.accountId,

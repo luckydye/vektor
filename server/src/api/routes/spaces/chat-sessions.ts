@@ -18,7 +18,6 @@ import {
 import { postChatMessage, withRunning } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import type { StoredChatSession } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
@@ -40,11 +39,10 @@ export const GET: ApiRouteHandler = (context) =>
     const { platform, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const parent = new URL(context.req.url).searchParams.get("parent");
-    const store = { platform, spaceId };
 
     if (parent) {
       await requireChatSession(platform, credentials, spaceId, parent, "read");
-      const threads = await invoke(store, "chat.threads", { parentSessionId: parent });
+      const threads = await invoke(spaceId, "chat.threads", { parentSessionId: parent });
       return jsonResponse({
         sessions: threads.map((thread) => ({
           ...withRunning(toChatSessionSummary(thread)),
@@ -54,7 +52,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const { userId } = await authenticateChatCaller(platform, credentials, spaceId);
-    const channels = await invoke(store, "chat.channels", { viewerId: userId });
+    const channels = await invoke(spaceId, "chat.channels", { viewerId: userId });
     const runnersOf = new Map<string, Promise<string[]>>();
     const nodesOf = (owner: string) => {
       let names = runnersOf.get(owner);
@@ -89,7 +87,6 @@ async function requireBotManager(
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<{
-  store: SpaceStore;
   parent: StoredChatSession | null;
   principal: string;
   jobToken: string;
@@ -106,7 +103,6 @@ async function requireBotManager(
     throw badRequestResponse("Only a bot can manage bots");
   }
   const jobToken = credentials.jobToken;
-  const store = { platform, spaceId };
 
   const parentId = channelOfBotPrincipal(principal);
   if (!parentId) {
@@ -114,17 +110,16 @@ async function requireBotManager(
       throw badRequestResponse("Only a bot can manage bots");
     }
     return {
-      store,
       parent: null,
       principal,
       jobToken,
-      spawned: await invoke(store, "chat.countChannelsCreatedBy", {
+      spawned: await invoke(spaceId, "chat.countChannelsCreatedBy", {
         createdBy: principal,
       }),
     };
   }
 
-  const parent = await invoke(store, "chat.get", { sessionId: parentId });
+  const parent = await invoke(spaceId, "chat.get", { sessionId: parentId });
   if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
     throw notFoundResponse("Bot");
   }
@@ -132,11 +127,10 @@ async function requireBotManager(
     throw badRequestResponse("An archived bot cannot spawn bots");
   }
   return {
-    store,
     parent,
     principal,
     jobToken,
-    spawned: await invoke(store, "chat.countManagedBots", { parentId: parent.id }),
+    spawned: await invoke(spaceId, "chat.countManagedBots", { parentId: parent.id }),
   };
 }
 
@@ -163,7 +157,7 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { platform, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
-    const { store, parent, principal, jobToken, spawned } = await requireBotManager(
+    const { parent, principal, jobToken, spawned } = await requireBotManager(
       platform,
       credentials,
       spaceId,
@@ -204,7 +198,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const bot = await invoke(
-      store,
+      spaceId,
       "chat.create",
       {
         session: {

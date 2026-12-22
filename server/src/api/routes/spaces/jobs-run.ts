@@ -49,8 +49,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!jobId) return badRequestResponse("jobId is required");
 
-      const store = { platform: context.var.platform, spaceId };
-      const extensions = await listExtensions(store);
+      const extensions = await listExtensions(context.var.platform, spaceId);
       let extensionId: string | undefined;
       let entry: string | undefined;
       if (requestedExtensionId !== undefined) {
@@ -83,7 +82,7 @@ export const POST: ApiRouteHandler = (context) =>
       if (
         auth.type === "user" &&
         !(await canAccess(
-          store.platform,
+          context.var.platform,
           spaceId,
           { type: ResourceType.EXTENSION, id: extensionId },
           auth.user.id,
@@ -94,7 +93,11 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const attribution = currentAttribution() ?? { app: extensionId };
-      const zipBuffer = await getExtensionPackage(store, extensionId);
+      const zipBuffer = await getExtensionPackage(
+        context.var.platform,
+        spaceId,
+        extensionId,
+      );
       if (!zipBuffer)
         return badRequestResponse(`Extension package not found for job "${jobId}"`);
 
@@ -120,7 +123,7 @@ export const POST: ApiRouteHandler = (context) =>
             };
 
             try {
-              const outputs = await runJob(store.platform, source, {
+              const outputs = await runJob(context.var.platform, source, {
                 ...caller,
                 signal,
                 onLog: (message) => send({ type: "log", message }),
@@ -153,7 +156,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const logs: string[] = [];
-      const outputs = await runJob(store.platform, source, {
+      const outputs = await runJob(context.var.platform, source, {
         ...caller,
         onLog: (message) => logs.push(message),
       });

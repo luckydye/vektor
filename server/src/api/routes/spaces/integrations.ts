@@ -31,8 +31,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const existing = await invoke(store, "oauth.list", { userId: user.id });
+    const existing = await invoke(spaceId, "oauth.list", { userId: user.id });
     const definitions = await listOAuthProviderDefinitions(context.var.platform, spaceId);
 
     const connections = definitions.map((definition) =>

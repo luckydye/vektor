@@ -1,7 +1,6 @@
 import { user as userTable } from "@vektorapp/identity/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getAuthDb } from "#db/client/db.ts";
 import { deleteSpace } from "#spaces/spaces.ts";
 import { platform } from "./helpers/platform.ts";
 import {
@@ -40,7 +39,7 @@ function maskVolatile(body: string, slug: string): string {
 }
 
 async function assignUserToGroup(userId: string, groups: string[]): Promise<void> {
-  const authDb = getAuthDb(platform);
+  const authDb = platform.authDb;
   if (!authDb) {
     throw new Error("Auth database not available");
   }
@@ -731,7 +730,7 @@ describe("Frontend ACL Tests - Group-Based Access", () => {
   });
 
   it("should allow user added by groupId as editor to access space frontend", async () => {
-    const authDb = getAuthDb(platform);
+    const authDb = platform.authDb;
     const verifyUser = await authDb
       ?.select()
       .from(userTable)

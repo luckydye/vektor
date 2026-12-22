@@ -2,7 +2,6 @@ import { PermissionDeniedError } from "#acl/errors.ts";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import {
   canonicalPropertyKey,
   type DocumentPropertyPatch,
@@ -34,14 +33,15 @@ export async function assertTriggersEnabled(
 }
 
 export async function authorizeTriggerWrites(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   documentId: string | null,
   patch: DocumentPropertyPatch,
   userId: string | undefined,
 ): Promise<void> {
   const operations = normalizeDocumentPropertyPatch(patch);
   const existingTriggerKeys = new Set(
-    documentId ? await invoke(s, "properties.triggerKeys", { documentId }) : [],
+    documentId ? await invoke(spaceId, "properties.triggerKeys", { documentId }) : [],
   );
 
   for (const operation of operations) {
@@ -51,12 +51,12 @@ export async function authorizeTriggerWrites(
       (operation.type === undefined &&
         existingTriggerKeys.has(canonicalPropertyKey(operation.key)));
     if (!writesTrigger) continue;
-    await assertTriggersEnabled(s.platform, s.spaceId);
+    await assertTriggersEnabled(platform, spaceId);
     if (operation.value === "") continue;
 
     const writer = writerOf(operation.key, userId);
     const { workflow } = parseTriggerSpec(operation.key, operation.value);
-    const target = await invoke(s, "documents.get", {
+    const target = await invoke(spaceId, "documents.get", {
       id: workflow,
     });
     if (target?.type !== "workflow") {
@@ -65,8 +65,8 @@ export async function authorizeTriggerWrites(
       );
     }
     await verifyAccess(
-      s.platform,
-      s.spaceId,
+      platform,
+      spaceId,
       { type: ResourceType.DOCUMENT, id: workflow },
       writer,
       Permission.EDITOR,

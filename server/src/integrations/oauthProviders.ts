@@ -81,7 +81,7 @@ export async function listOAuthProviderDefinitions(
   platform: Platform,
   spaceId: string,
 ): Promise<OAuthProviderDefinition[]> {
-  const extensions = await listExtensions({ platform, spaceId });
+  const extensions = await listExtensions(platform, spaceId);
   const byId = new Map<string, OAuthProviderDefinition>();
 
   for (const extension of extensions) {
@@ -407,8 +407,7 @@ export async function resolveIntegrationAccessToken(
   if (inFlight) return inFlight;
 
   const refresh = (async () => {
-    const store = { platform, spaceId };
-    const current = await invoke(store, "oauth.credential", {
+    const current = await invoke(spaceId, "oauth.credential", {
       userId: credential.userId,
       provider: credential.provider,
     });
@@ -430,7 +429,7 @@ export async function resolveIntegrationAccessToken(
       refreshToken,
     });
 
-    await invoke(store, "oauth.updateTokens", {
+    await invoke(spaceId, "oauth.updateTokens", {
       integrationId: current.id,
       tokenSet: {
         accessToken: refreshed.accessToken,

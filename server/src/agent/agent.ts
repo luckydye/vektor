@@ -255,14 +255,11 @@ function textOutput(outputs: Record<string, unknown>, key: string): string {
 export function createAgentHost(platform: Platform): AgentHost {
   return {
     async reserveAITokens(spaceId, inputTokens) {
-      return reserveAITokens({ platform, spaceId }, inputTokens);
+      return reserveAITokens(platform, spaceId, inputTokens);
     },
 
     async runIntegrationCommand({ command, spaceId, userId, args }) {
-      const zipBuffer = await getExtensionPackage(
-        { platform, spaceId },
-        command.extensionId,
-      );
+      const zipBuffer = await getExtensionPackage(platform, spaceId, command.extensionId);
       if (!zipBuffer) {
         return {
           stdout: "",
@@ -325,7 +322,7 @@ export async function getIntegrationAgentSurface(
 ): Promise<IntegrationAgentSurface> {
   if (connectedProviders.length === 0) return { instructions: [], commands: [] };
 
-  const extensions = await listExtensions({ platform, spaceId });
+  const extensions = await listExtensions(platform, spaceId);
   const surface: IntegrationAgentSurface = { instructions: [], commands: [] };
   const claimed = new Set<string>();
 

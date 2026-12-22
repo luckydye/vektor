@@ -35,8 +35,7 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
 
-      const store = { platform: context.var.platform, spaceId };
-      const database = await invoke(store, "documents.get", { id });
+      const database = await invoke(spaceId, "documents.get", { id });
       if (database?.type !== "database") throw notFoundResponse("Database");
 
       const { from, to } = await parseJsonBody<{ from?: unknown; to?: unknown }>(
@@ -51,7 +50,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const schema = await invoke(
-        store,
+        spaceId,
         "properties.renameColumn",
         { databaseId: id, from, to: to.trim() },
         { userId: aclUserId ?? undefined },

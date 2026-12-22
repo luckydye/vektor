@@ -48,10 +48,9 @@ export const GET: ApiRouteHandler = (context) =>
       (searchParams.get("resourceType") as ResourceType) || ResourceType.SPACE;
     const resourceId = searchParams.get("resourceId") || spaceId;
     const allResources = searchParams.get("allResources") === "true";
-    const store = { platform: context.var.platform, spaceId };
 
     await verifyAccess(
-      store.platform,
+      context.var.platform,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -62,8 +61,8 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (typeFilter === "all" || typeFilter === "role") {
       const rolePermissions = allResources
-        ? await listAllRolePermissions(store)
-        : await listPermissions(store, resourceType, resourceId);
+        ? await listAllRolePermissions(context.var.platform, spaceId)
+        : await listPermissions(context.var.platform, spaceId, resourceType, resourceId);
       permissions.push(
         ...rolePermissions.map((p) => ({
           type: "role" as const,
@@ -73,7 +72,10 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     if (typeFilter === "all" || typeFilter === "feature") {
-      const featurePermissions = await listFeaturePermissions(store);
+      const featurePermissions = await listFeaturePermissions(
+        context.var.platform,
+        spaceId,
+      );
       permissions.push(
         ...featurePermissions.map((p) => ({
           type: "feature" as const,

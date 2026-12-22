@@ -69,9 +69,9 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = { platform: context.var.platform, spaceId };
     const links = await listShareLinks(
-      store,
+      context.var.platform,
+      spaceId,
       documentId
         ? {
             resourceId: documentId,
@@ -81,7 +81,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
     if (documentId) return jsonResponse({ links });
 
-    const documents = await invoke(store, "documents.getByIds", {
+    const documents = await invoke(spaceId, "documents.getByIds", {
       ids: links.map((link) => link.resourceId),
     });
     return jsonResponse({
@@ -145,16 +145,13 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const link = await createShareLink(
-      { platform: context.var.platform, spaceId },
-      {
-        ...resource,
-        name: name.trim(),
-        expiresAt: addPositiveDays(new Date(), expiresInDays),
-        password: optionalPassword(password),
-        createdBy: user.id,
-      },
-    );
+    const link = await createShareLink(context.var.platform, spaceId, {
+      ...resource,
+      name: name.trim(),
+      expiresAt: addPositiveDays(new Date(), expiresInDays),
+      password: optionalPassword(password),
+      createdBy: user.id,
+    });
 
     return createdResponse({ id: link.id, path: link.path });
   }, "Failed to create share link");

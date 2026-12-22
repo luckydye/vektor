@@ -77,12 +77,11 @@ export const POST: ApiRouteHandler = (context) =>
     const codeChallenge = createPkceCodeChallenge(codeVerifier);
     const redirectUri = getOAuthRedirectUri(spaceId, configured.config);
 
-    const store = { platform: context.var.platform, spaceId };
-    const existing = await invoke(store, "oauth.get", {
+    const existing = await invoke(spaceId, "oauth.get", {
       userId: user.id,
       provider: providerParam,
     });
-    await invoke(store, "oauth.createState", {
+    await invoke(spaceId, "oauth.createState", {
       userId: user.id,
       provider: providerParam,
       state,

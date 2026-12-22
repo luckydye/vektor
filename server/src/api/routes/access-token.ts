@@ -6,7 +6,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { openPersonalTokenStore } from "#api/tokenSpace.ts";
+import { requirePersonalTokenSpace } from "#api/tokenSpace.ts";
 
 /**
  * Update one of the caller's access tokens
@@ -24,8 +24,8 @@ export const PATCH: ApiRouteHandler = (context) =>
     const user = requireUser(context);
     const tokenId = requireParam(context.var.params, "tokenId");
 
-    const store = await openPersonalTokenStore(context, user.id, tokenId);
-    await revokeAccessToken(store, tokenId, user.id);
+    const spaceId = await requirePersonalTokenSpace(context, user.id, tokenId);
+    await revokeAccessToken(context.var.platform, spaceId, tokenId, user.id);
 
     return successResponse({ message: "Token revoked successfully" });
   }, "Failed to revoke access token");
@@ -43,8 +43,8 @@ export const DELETE: ApiRouteHandler = (context) =>
     const user = requireUser(context);
     const tokenId = requireParam(context.var.params, "tokenId");
 
-    const store = await openPersonalTokenStore(context, user.id, tokenId);
-    await deleteAccessToken(store, tokenId, user.id);
+    const spaceId = await requirePersonalTokenSpace(context, user.id, tokenId);
+    await deleteAccessToken(context.var.platform, spaceId, tokenId, user.id);
 
     return successResponse({ message: "Token deleted successfully" });
   }, "Failed to delete access token");

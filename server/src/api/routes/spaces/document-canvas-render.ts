@@ -100,10 +100,10 @@ export const GET: ApiRouteHandler = (context) =>
         ids: query.get("ids") === "true",
         idLabels,
         loadImage: async (src, size) => {
-          const bytes = await loadImageBytes(req.store.platform, req.spaceId, src);
+          const bytes = await loadImageBytes(context.var.platform, req.spaceId, src);
           if (!bytes) return null;
           try {
-            return await req.store.platform.imageTransformer.transform(bytes, {
+            return await context.var.platform.imageTransformer.transform(bytes, {
               w: size.width,
               h: size.height,
               format: "png",
@@ -114,7 +114,7 @@ export const GET: ApiRouteHandler = (context) =>
           }
         },
         loadModel: async (src) => {
-          const bytes = await loadImageBytes(req.store.platform, req.spaceId, src);
+          const bytes = await loadImageBytes(context.var.platform, req.spaceId, src);
           return bytes ? new Uint8Array(bytes) : null;
         },
       });

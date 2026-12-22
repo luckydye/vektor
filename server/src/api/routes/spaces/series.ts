@@ -28,14 +28,19 @@ const LATEST_POINT_WINDOWS = 24;
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const { store, series } = await requireSeriesAccess(context, Permission.VIEWER);
+      const { spaceId, series } = await requireSeriesAccess(context, Permission.VIEWER);
       const to = Date.now() + seriesLimits().maxFutureMs;
-      const { points } = await readSeriesPoints(store, series.name, {
-        from: windowOf(series, to) - (LATEST_POINT_WINDOWS - 1) * windowMs(series),
-        to,
-        limit: 1,
-        order: "desc",
-      });
+      const { points } = await readSeriesPoints(
+        context.var.platform,
+        spaceId,
+        series.name,
+        {
+          from: windowOf(series, to) - (LATEST_POINT_WINDOWS - 1) * windowMs(series),
+          to,
+          limit: 1,
+          order: "desc",
+        },
+      );
       return jsonResponse({
         series: publicSeries(series),
         latestPoint: points[0] ?? null,
@@ -55,12 +60,12 @@ export const GET: ApiRouteHandler = (context) =>
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const { store, series } = await requireSeriesAccess(context, Permission.EDITOR);
+      const { spaceId, series } = await requireSeriesAccess(context, Permission.EDITOR);
       const body = await parseJsonBody<Record<string, unknown>>(context.req.raw);
       if ("windowSeconds" in body) {
         throw new SeriesInputError("windowSeconds cannot change after declaration");
       }
-      const updated = await patchSeries(store, series.name, {
+      const updated = await patchSeries(context.var.platform, spaceId, series.name, {
         retentionDays: body.retentionDays as number | null | undefined,
         compactAfterSegments: body.compactAfterSegments as number | undefined,
       });
@@ -78,8 +83,8 @@ export const PATCH: ApiRouteHandler = (context) =>
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const { store, series } = await requireSeriesAccess(context, Permission.EDITOR);
-      await invoke(store, "series.delete", { name: series.name });
+      const { spaceId, series } = await requireSeriesAccess(context, Permission.EDITOR);
+      await invoke(spaceId, "series.delete", { name: series.name });
       return successResponse();
     },
     { fallbackMessage: "Failed to delete series", onError: seriesErrorResponse },

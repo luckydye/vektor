@@ -4,12 +4,10 @@ import { errorResponse, notFoundResponse, requireParam } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 import type { SeriesRow } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { SeriesInputError } from "#series/limits.ts";
 
 interface SeriesAccess {
   spaceId: string;
-  store: SpaceStore;
   series: SeriesRow;
   aclUserId: string | null;
 }
@@ -37,8 +35,7 @@ export async function requireSeriesAccess(
   const spaceId = requireParam(context.var.params, "spaceId");
   const name = requireParam(context.var.params, "name");
   await requireSpace(context.var.platform, spaceId);
-  const store = { platform: context.var.platform, spaceId };
-  const series = await invoke(store, "series.get", { name });
+  const series = await invoke(spaceId, "series.get", { name });
   const aclUserId = await authenticateSeriesRole(
     context,
     spaceId,
@@ -46,7 +43,7 @@ export async function requireSeriesAccess(
     series?.documentId ?? null,
   );
   if (!series) throw notFoundResponse("Series");
-  return { spaceId, store, series, aclUserId };
+  return { spaceId, series, aclUserId };
 }
 
 export function seriesErrorResponse(error: unknown): Response | undefined {

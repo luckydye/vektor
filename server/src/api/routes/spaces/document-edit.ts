@@ -34,9 +34,8 @@ export const POST: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const id = requireParam(context.var.params, "documentId");
 
-    const store = { platform: context.var.platform, spaceId };
     const auth = await authenticateJobTokenOrSpaceRole(
-      store.platform,
+      context.var.platform,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,
@@ -47,7 +46,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
     if (auth.type === "user") {
       await verifyAccess(
-        store.platform,
+        context.var.platform,
         spaceId,
         { type: ResourceType.DOCUMENT, id: id },
         auth.user.id,
@@ -55,7 +54,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const existingDoc = await invoke(store, "documents.get", { id });
+    const existingDoc = await invoke(spaceId, "documents.get", { id });
     if (!existingDoc) {
       throw notFoundResponse("Document");
     }
@@ -90,7 +89,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw notFoundResponse("Document");
     }
 
-    const written = await invoke(store, "documents.update", {
+    const written = await invoke(spaceId, "documents.update", {
       id,
       content: result.content,
     });
@@ -101,13 +100,13 @@ export const POST: ApiRouteHandler = (context) =>
     const userId = auth.type === "user" ? auth.user.id : auth.userId;
     if (!userId) return jsonResponse({ document: written.document, live: result.live });
     if (existingDoc.type === "canvas") {
-      await createCanvasRevision(store.platform, spaceId, id, userId, {
+      await createCanvasRevision(context.var.platform, spaceId, id, userId, {
         kind: "save",
         message: "Document edited",
       });
     } else {
       await invoke(
-        store,
+        spaceId,
         "revisions.create",
         {
           documentId: id,
@@ -119,7 +118,7 @@ export const POST: ApiRouteHandler = (context) =>
         { userId },
       );
     }
-    const document = await invoke(store, "documents.get", { id });
+    const document = await invoke(spaceId, "documents.get", { id });
     if (!document) {
       throw notFoundResponse("Document");
     }

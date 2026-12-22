@@ -49,8 +49,9 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const ext = await getExtension(store, extensionId, { includeDisabled: true });
+    const ext = await getExtension(context.var.platform, spaceId, extensionId, {
+      includeDisabled: true,
+    });
     if (!ext) {
       return notFoundResponse("Extension");
     }
@@ -86,8 +87,12 @@ export const PATCH: ApiRouteHandler = (context) =>
       return jsonResponse({ error: "enabled must be a boolean" }, 400);
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const ext = await setExtensionEnabled(store, extensionId, body.enabled);
+    const ext = await setExtensionEnabled(
+      context.var.platform,
+      spaceId,
+      extensionId,
+      body.enabled,
+    );
     if (!ext) {
       return notFoundResponse("Extension");
     }
@@ -117,8 +122,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       user.id,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    const deleted = await invoke(store, "extensions.delete", { id: extensionId });
+    const deleted = await invoke(spaceId, "extensions.delete", { id: extensionId });
     if (!deleted) {
       return notFoundResponse("Extension");
     }

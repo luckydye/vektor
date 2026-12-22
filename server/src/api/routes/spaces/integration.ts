@@ -46,8 +46,7 @@ export const GET: ApiRouteHandler = (context) =>
       throw badRequestResponse("Unsupported integration provider");
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const connection = await invoke(store, "oauth.get", {
+    const connection = await invoke(spaceId, "oauth.get", {
       userId: user.id,
       provider: providerParam,
     });
@@ -94,8 +93,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse(`${providerParam} does not provide AI models`);
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    const connection = await invoke(store, "oauth.get", {
+    const connection = await invoke(spaceId, "oauth.get", {
       userId: user.id,
       provider: providerParam,
     });
@@ -103,12 +101,12 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse(`${providerParam} is not connected for this user`);
     }
 
-    await invoke(store, "oauth.setAiModel", {
+    await invoke(spaceId, "oauth.setAiModel", {
       userId: user.id,
       provider: providerParam,
       aiModel,
     });
-    const updated = await invoke(store, "oauth.get", {
+    const updated = await invoke(spaceId, "oauth.get", {
       userId: user.id,
       provider: providerParam,
     });
@@ -135,7 +133,6 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const store = { platform: context.var.platform, spaceId };
-    await invoke(store, "oauth.delete", { userId: user.id, provider: providerParam });
+    await invoke(spaceId, "oauth.delete", { userId: user.id, provider: providerParam });
     return successResponse();
   }, "Failed to disconnect integration");

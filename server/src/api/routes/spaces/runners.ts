@@ -29,9 +29,8 @@ export const GET: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    const store = { platform: context.var.platform, spaceId };
     return jsonResponse({
-      runners: await invoke(store, "runners.list"),
+      runners: await invoke(spaceId, "runners.list"),
       nodes: nodeRegistry.listNodes({ spaceId, userId: user.id }),
     });
   }, "Failed to list runners");
@@ -65,9 +64,8 @@ export const POST: ApiRouteHandler = (context) =>
     if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
       throw badRequestResponse("url must be an http(s) URL");
     }
-    const store = { platform: context.var.platform, spaceId };
     const { secret, ...runner } = await invoke(
-      store,
+      spaceId,
       "runners.create",
       { name, url: url.href },
       { userId: user.id },

@@ -479,8 +479,7 @@ export const GET: ApiRouteHandler = (context) =>
           throw badRequestResponse("Space not found");
         }
 
-        const store = { platform: context.var.platform, spaceId: space.id };
-        const doc = await invoke(store, "documents.getBySlug", {
+        const doc = await invoke(space.id, "documents.getBySlug", {
           slug: internalPath.documentSlug,
         });
         if (!doc) {
@@ -500,7 +499,7 @@ export const GET: ApiRouteHandler = (context) =>
           throw badRequestResponse("Access denied");
         }
 
-        const content = await invoke(store, "documents.content", { id: doc.id });
+        const content = await invoke(space.id, "documents.content", { id: doc.id });
         const metadata: LinkMetadata = {
           url,
           title: doc.properties?.title

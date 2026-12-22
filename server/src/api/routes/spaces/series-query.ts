@@ -19,9 +19,11 @@ import { requireSeriesAccess, seriesErrorResponse } from "./seriesAccess.ts";
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const { store, series } = await requireSeriesAccess(context, Permission.VIEWER);
+      const { spaceId, series } = await requireSeriesAccess(context, Permission.VIEWER);
       const query = await parseJsonBody(context.req.raw);
-      return jsonResponse(await querySeries(store, series.name, query));
+      return jsonResponse(
+        await querySeries(context.var.platform, spaceId, series.name, query),
+      );
     },
     { fallbackMessage: "Failed to query series", onError: seriesErrorResponse },
   );

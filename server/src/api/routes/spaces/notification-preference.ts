@@ -41,9 +41,8 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const store = { platform: context.var.platform, spaceId };
     return jsonResponse({
-      muted: await invoke(store, "email.isMuted", { userId: user.id, documentId }),
+      muted: await invoke(spaceId, "email.isMuted", { userId: user.id, documentId }),
     });
   }, "Failed to get notification preference");
 
@@ -83,8 +82,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("muted must be a boolean");
     }
 
-    const store = { platform: context.var.platform, spaceId };
-    await invoke(store, "email.setMuted", {
+    await invoke(spaceId, "email.setMuted", {
       userId: user.id,
       muted: body.muted,
       documentId,

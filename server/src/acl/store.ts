@@ -18,7 +18,6 @@ import {
 import { isNoAuthUser } from "#config";
 import { type CoreActor, invoke } from "#core/client.ts";
 import type { AclEntry, AclGrantee, AclRow, DocumentAccessGrant } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
@@ -27,13 +26,14 @@ function actorOf(userId?: string): CoreActor | undefined {
 }
 
 export async function revokeAllUserGrants(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   userId: string,
   actorUserId?: string,
   targetName?: string,
 ): Promise<AclEntry[]> {
   const removed = await invoke(
-    store,
+    spaceId,
     "acl.revokeAllUserGrants",
     { userId, targetName },
     actorOf(actorUserId),
@@ -281,11 +281,12 @@ async function getDocumentIdsForCategoryRoots(
 }
 
 export async function listPermissions(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   resourceType: ResourceType,
   resourceId: string,
 ): Promise<AclEntry[]> {
-  return invoke(store, "access.list", {
+  return invoke(spaceId, "access.list", {
     resourceType,
     resourceId,
   });
@@ -322,8 +323,11 @@ export async function listDocumentAccess(
   return entries;
 }
 
-export async function listAllRolePermissions(store: SpaceStore): Promise<AclEntry[]> {
-  return invoke(store, "acl.listAllRolePermissions");
+export async function listAllRolePermissions(
+  platform: Platform,
+  spaceId: string,
+): Promise<AclEntry[]> {
+  return invoke(spaceId, "acl.listAllRolePermissions");
 }
 
 export async function listUserPermissions(
@@ -625,8 +629,11 @@ export async function revokeFeature(
   return revoked;
 }
 
-export async function listFeaturePermissions(store: SpaceStore): Promise<AclEntry[]> {
-  return invoke(store, "acl.listFeaturePermissions");
+export async function listFeaturePermissions(
+  platform: Platform,
+  spaceId: string,
+): Promise<AclEntry[]> {
+  return invoke(spaceId, "acl.listFeaturePermissions");
 }
 
 function listGrantLevels(
@@ -912,7 +919,8 @@ export async function getResourceScopedGrantees(
 
 /** The ids a listing may show this viewer; undefined when it needs no filter. */
 export async function readableDocumentIds(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   viewer: AclViewer | null,
   minPermission: Permission = Permission.VIEWER,
 ): Promise<string[] | undefined> {
@@ -921,8 +929,8 @@ export async function readableDocumentIds(
   const ids =
     viewer.documentScope ??
     (await listAccessibleResources(
-      s.platform,
-      s.spaceId,
+      platform,
+      spaceId,
       {
         userId: viewer.userId,
         groups: viewer.userGroups ?? [],
@@ -933,8 +941,8 @@ export async function readableDocumentIds(
   if (ids === null) return undefined;
 
   const readable = await filterReadableResources(
-    s.platform,
-    s.spaceId,
+    platform,
+    spaceId,
     ResourceType.DOCUMENT,
     ids,
     viewer,

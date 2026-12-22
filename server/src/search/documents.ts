@@ -1,7 +1,7 @@
 import { invoke } from "#core/client.ts";
 import type { PropertyFilter, SearchResult } from "#core/types.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { recordSearchDuration } from "#observability/metrics.ts";
+import type { Platform } from "#platform/platform.ts";
 
 interface SearchDocumentsOptions {
   limit?: number;
@@ -13,13 +13,14 @@ interface SearchDocumentsOptions {
 }
 
 export async function searchDocuments(
-  s: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   docIds: string[] | null,
   query: string,
   options: SearchDocumentsOptions = {},
 ): Promise<{ results: SearchResult[]; nextCursor: string | null }> {
   const startedAt = performance.now();
-  const page = await invoke(s, "search.query", { ...options, docIds, query });
+  const page = await invoke(spaceId, "search.query", { ...options, docIds, query });
   recordSearchDuration((performance.now() - startedAt) / 1000);
   return page;
 }

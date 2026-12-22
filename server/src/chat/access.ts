@@ -70,8 +70,7 @@ export async function requireChatSession(
   jobToken: string;
 }> {
   const caller = await authenticateChatCaller(platform, credentials, spaceId);
-  const store = { platform, spaceId };
-  const session = await invoke(store, "chat.get", { sessionId });
+  const session = await invoke(spaceId, "chat.get", { sessionId });
   if (!session) throw new ResourceUnavailableError("Chat session");
   if (session.visibility === "private") {
     if (session.createdBy !== caller.userId) {
@@ -80,7 +79,7 @@ export async function requireChatSession(
     return { session, channel: session, ...caller };
   }
   const channel = session.parentSessionId
-    ? await invoke(store, "chat.get", { sessionId: session.parentSessionId })
+    ? await invoke(spaceId, "chat.get", { sessionId: session.parentSessionId })
     : session;
   if (!channel) throw new ResourceUnavailableError("Chat session");
   await verifyAccess(

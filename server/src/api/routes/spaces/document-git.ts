@@ -16,11 +16,11 @@ import { corePlatform, invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import type { CoreCommitFile } from "#core/native/index.d.ts";
 import { bodyToStream } from "#core/streams.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { optionalPropertyValueToText } from "#documents/properties.ts";
 import { documentIsReadonly, repositoryDocumentType } from "#documents/types.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import { createPreviewToken } from "#git/preview.ts";
+import type { Platform } from "#platform/platform.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
 const MAX_LOG = 100;
@@ -35,16 +35,16 @@ async function authorizeRepository(context: ApiContext, role: Permission) {
     role,
     { type: ResourceType.DOCUMENT, id: documentId },
   );
-  const store = { platform: context.var.platform, spaceId };
-  const document = await invoke(store, "documents.get", { id: documentId });
+  const document = await invoke(spaceId, "documents.get", { id: documentId });
   if (!document || document.type !== repositoryDocumentType) {
     throw notFoundResponse("Repository");
   }
-  return { auth, store, spaceId, documentId, document };
+  return { auth, spaceId, documentId, document };
 }
 
 async function commitAuthor(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   auth: Awaited<ReturnType<typeof authorizeRepository>>["auth"],
 ): Promise<{ name: string; email: string }> {
   if (auth.type === "user") {
@@ -54,11 +54,11 @@ async function commitAuthor(
   if (!auth.userId) return { name: "Vektor", email };
   const channelId = channelOfBotPrincipal(auth.userId);
   if (channelId) {
-    const channel = await invoke(store, "chat.get", { sessionId: channelId });
+    const channel = await invoke(spaceId, "chat.get", { sessionId: channelId });
     return { name: channel?.title ?? "Bot", email };
   }
   return {
-    name: (await resolveGranteeName(store.platform, auth.userId)) ?? auth.userId,
+    name: (await resolveGranteeName(platform, auth.userId)) ?? auth.userId,
     email,
   };
 }
@@ -105,7 +105,7 @@ function repositoryErrorResponse(error: unknown): Response | undefined {
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const { auth, store, spaceId, document } = await authorizeRepository(
+      const { auth, spaceId, document } = await authorizeRepository(
         context,
         Permission.EDITOR,
       );
@@ -137,7 +137,7 @@ export const POST: ApiRouteHandler = (context) =>
           branch: body.branch ?? "main",
           parent: body.parent,
           message: body.message,
-          author: await commitAuthor(store, auth),
+          author: await commitAuthor(context.var.platform, spaceId, auth),
           replace: body.replace === true,
         },
         parseCommitFiles(body.files),

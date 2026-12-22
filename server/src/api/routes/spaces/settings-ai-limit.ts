@@ -60,7 +60,6 @@ export const PUT: ApiRouteHandler = (context) =>
           : `limit must be a positive integer at most ${maxLimit}`,
       );
     }
-    const store = { platform: context.var.platform, spaceId };
-    await invoke(store, "ai.setWeeklyTokenLimit", { limit });
-    return jsonResponse(await invoke(store, "ai.usage"));
+    await invoke(spaceId, "ai.setWeeklyTokenLimit", { limit });
+    return jsonResponse(await invoke(spaceId, "ai.usage"));
   }, "Failed to update AI limit");

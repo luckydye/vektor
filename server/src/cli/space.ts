@@ -1,5 +1,4 @@
 import { corePlatform } from "#core/client.ts";
-import { initializeDatabases } from "#db/client/db.ts";
 import { listActiveSpaceIds, listSpaceDatabaseRecords } from "#db/spaceIndex.ts";
 import {
   attachExistingSpaceDatabase,
@@ -15,13 +14,11 @@ export async function commandSpaceRegister(
   databaseUrl: string,
   authToken?: string,
 ): Promise<void> {
-  await initializeDatabases(platform);
   const database = await registerAvailableSpaceDatabase(platform, databaseUrl, authToken);
   process.stdout.write(`${database.id}\t${database.status}\t${database.location}\n`);
 }
 
 export async function commandSpaceList(platform: Platform): Promise<void> {
-  await initializeDatabases(platform);
   const databases = await listSpaceDatabaseRecords(platform);
   for (const database of databases) {
     process.stdout.write(
@@ -35,7 +32,6 @@ export async function commandSpaceAttach(
   databaseUrl: string,
   authToken?: string,
 ): Promise<void> {
-  await initializeDatabases(platform);
   const space = await attachExistingSpaceDatabase(platform, databaseUrl, authToken);
   process.stdout.write(`${space.spaceId}\t${space.slug}\t${space.name}\n`);
 }
@@ -44,7 +40,6 @@ export async function commandSpaceEnable(
   platform: Platform,
   databaseId: string,
 ): Promise<void> {
-  await initializeDatabases(platform);
   const database = await enableSpaceDatabase(platform, databaseId);
   process.stdout.write(`${database.id}\t${database.status}\t${database.location}\n`);
 }
@@ -54,7 +49,6 @@ export async function commandSpaceToken(
   databaseId: string,
   authToken: string,
 ): Promise<void> {
-  await initializeDatabases(platform);
   await setSpaceDatabaseAuthToken(platform, databaseId, authToken);
   process.stdout.write(`${databaseId}\tok\n`);
 }
@@ -63,7 +57,6 @@ export async function commandSpacePurge(
   platform: Platform,
   spaceId?: string,
 ): Promise<void> {
-  await initializeDatabases(platform);
   if (spaceId) {
     await purgeSpace(platform, spaceId);
     process.stdout.write(`${spaceId}\tpurged\n`);
@@ -78,7 +71,6 @@ export async function commandSpaceMigrate(
   platform: Platform,
   spaceId?: string,
 ): Promise<void> {
-  await initializeDatabases(platform);
   const spaceIds = spaceId ? [spaceId] : await listActiveSpaceIds(platform);
   const core = await corePlatform();
 

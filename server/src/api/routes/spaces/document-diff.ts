@@ -74,8 +74,7 @@ export const GET: ApiRouteHandler = (context) =>
     await verifyRevisionAccess(context.var.platform, spaceId, id, aclUserId, [rev]);
 
     const revisionContent = await getRevision(context.var.platform, rev, spaceId, id);
-    const store = { platform: context.var.platform, spaceId };
-    const document = await invoke(store, "documents.get", { id });
+    const document = await invoke(spaceId, "documents.get", { id });
     if (!document) {
       throw notFoundResponse("Document");
     }
@@ -87,7 +86,7 @@ export const GET: ApiRouteHandler = (context) =>
       compareBaseRev,
     ]);
 
-    const baseContent = await invoke(store, "revisions.getContent", {
+    const baseContent = await invoke(spaceId, "revisions.getContent", {
       documentId: id,
       rev: compareBaseRev,
     });

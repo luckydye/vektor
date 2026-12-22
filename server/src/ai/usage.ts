@@ -1,6 +1,6 @@
 import type { SettleTokens } from "@vektorapp/agent";
 import { invoke } from "#core/client.ts";
-import type { SpaceStore } from "#db/client/store.ts";
+import type { Platform } from "#platform/platform.ts";
 
 const LIMIT_REACHED = /limit reached \(([\d,]+) \/ ([\d,]+) estimated tokens\)/i;
 
@@ -17,13 +17,14 @@ function weeklyLimitError(error: unknown): never {
 }
 
 export async function reserveAITokens(
-  store: SpaceStore,
+  platform: Platform,
+  spaceId: string,
   inputTokens: number,
 ): Promise<SettleTokens> {
   const input = Math.max(1, Math.ceil(inputTokens));
   let id: number;
   try {
-    ({ id } = await invoke(store, "ai.reserveTokens", {
+    ({ id } = await invoke(spaceId, "ai.reserveTokens", {
       inputTokens: input,
     }));
   } catch (error) {
@@ -34,7 +35,7 @@ export async function reserveAITokens(
   return async (actualTokens?: number) => {
     if (settled) return;
     settled = true;
-    await invoke(store, "ai.settleTokens", {
+    await invoke(spaceId, "ai.settleTokens", {
       id,
       actualTokens: actualTokens === undefined ? undefined : Math.ceil(actualTokens),
     });
