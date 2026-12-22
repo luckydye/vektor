@@ -22,6 +22,7 @@
     "@tiptap/pm": "3.9.1",
     "@vektorapp/agent": "workspace:*",
     "@vektorapp/canvas": "workspace:*",
+    "@vektorapp/identity": "workspace:*",
     "@vektorapp/spreadsheet": "git+https://github.com/luckydye/sheets.git#9a54783",
     "better-auth": "^1.3.28",
     "cron-schedule": "^6.0.0",
@@ -47,7 +48,6 @@
   },
   "imports": {
     "#config": "./src/config.ts",
-    "#identity/*": "./src/identity/*",
     "#platform/*": "./src/platform/*",
     "#acl/*": "./src/acl/*",
     "#agent/*": "./src/agent/*",

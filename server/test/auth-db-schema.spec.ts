@@ -1,12 +1,12 @@
+import { account, user } from "@vektorapp/identity/schema";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { resolveLocalSpaceSlugCollision } from "#db/spaceIndex.ts";
-import { closeDatabase, createDatabase } from "#platform/bun/database.ts";
 import { prepareAuthDb } from "#db/client/init.ts";
 import { one } from "#db/client/query.ts";
 import { generateCreateTableSQL } from "#db/client/schemaUtils.ts";
-import { account, user } from "#identity/schema.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
+import { resolveLocalSpaceSlugCollision } from "#db/spaceIndex.ts";
+import { closeDatabase, createDatabase } from "#platform/bun/database.ts";
 import { platform } from "./helpers/platform.ts";
 
 let authDb: ReturnType<typeof createDatabase>;

@@ -114,6 +114,14 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "@vektorapp/identity": {
+                    "importNames": [
+                      "createIdentity"
+                    ],
+                    "message": "Sign-in is reached through platform.identity."
+                  }
+                },
                 "patterns": [
                   {
                     "group": [
@@ -129,9 +137,8 @@
                   },
                   {
                     "group": [
-                      "#identity/**",
-                      "!#identity/types.ts",
-                      "!#identity/groups.ts"
+                      "@vektorapp/identity/**",
+                      "!@vektorapp/identity/groups"
                     ],
                     "message": "Sign-in is reached through platform.identity; only its types and group names may be imported."
                   }

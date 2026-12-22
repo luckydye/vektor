@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createIdentity } from "@vektorapp/identity";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { config, isNoAuthMode, LOCAL_SESSION, LOCAL_USER, trustedOrigins } from "#config";
@@ -9,7 +10,6 @@ import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#files/coreBlobStore.ts";
 import { deleteCachedTransforms } from "#files/imageTransform.ts";
 import type { BlobStore } from "#files/storage.ts";
-import { createIdentity } from "#identity/index.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";

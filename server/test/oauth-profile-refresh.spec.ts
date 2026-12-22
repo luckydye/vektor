@@ -1,13 +1,13 @@
+import { createAuth } from "@vektorapp/identity/betterAuth";
+import { createIdpGroupSync } from "@vektorapp/identity/groupSync";
+import { sanitizeOAuthGroups } from "@vektorapp/identity/groups";
+import { user as userTable } from "@vektorapp/identity/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createIdpGroupSync } from "#identity/groupSync.ts";
-import { sanitizeOAuthGroups } from "#identity/groups.ts";
-import { createAuth } from "#identity/betterAuth.ts";
 import { config } from "#config";
+import { prepareAuthDb } from "#db/client/init.ts";
 import { appLogger } from "#observability/logger.ts";
 import { createDatabase } from "#platform/bun/database.ts";
-import { prepareAuthDb } from "#db/client/init.ts";
-import { user as userTable } from "#identity/schema.ts";
 
 const PROVIDER_ID = "test-idp";
 const SITE_URL = "http://localhost:8080";

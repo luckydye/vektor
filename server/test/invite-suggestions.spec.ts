@@ -1,7 +1,8 @@
+import { user as userTable } from "@vektorapp/identity/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getAuthDb } from "#db/client/db.ts";
-import { user as userTable } from "#identity/schema.ts";
+import { platform } from "./helpers/platform.ts";
 import {
   createSessionApiRequest,
   createTestUser as createSharedTestUser,
@@ -10,7 +11,6 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
-import { platform } from "./helpers/platform.ts";
 
 const PORT = 7491;
 const BASE_URL = testBaseUrl(PORT);

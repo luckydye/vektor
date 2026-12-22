@@ -1,3 +1,4 @@
+import { user } from "@vektorapp/identity/schema";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { canCreateSpace, isInstanceAdmin, userAdminGroups } from "#acl/identity.ts";
@@ -5,7 +6,6 @@ import { adminGroups } from "#acl/instanceGroups.ts";
 import { LOCAL_USER_ID } from "#config";
 import { getAuthDb, initializeDatabases } from "#db/client/db.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
-import { user } from "#identity/schema.ts";
 import { platform } from "./helpers/platform.ts";
 
 function setAdmins(value: string | undefined) {

@@ -1,4 +1,4 @@
-import type { Database } from "#identity/types.ts";
+import type { Database } from "@vektorapp/identity";
 import type { Platform } from "#platform/platform.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 

@@ -36,7 +36,7 @@ export type Feature = (typeof Feature)[keyof typeof Feature];
 
 type FeatureOverrides = Partial<Record<FeatureName, boolean>>;
 
-export { PUBLIC_GROUP } from "#identity/groups.ts";
+export { PUBLIC_GROUP } from "@vektorapp/identity/groups";
 
 export const AclKind = {
   TOKEN: "token",

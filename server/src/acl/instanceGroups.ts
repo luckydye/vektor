@@ -1,5 +1,5 @@
+import { GROUP_NAME_PATTERN, PUBLIC_GROUP } from "@vektorapp/identity/groups";
 import { config } from "#config";
-import { GROUP_NAME_PATTERN, PUBLIC_GROUP } from "#identity/groups.ts";
 
 function configuredGroups(raw: string | undefined): string[] | null {
   const configured = raw?.trim();

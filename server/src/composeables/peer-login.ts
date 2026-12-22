@@ -1,4 +1,4 @@
-import type { LoginTarget } from "#identity/peerFederation.ts";
+import type { LoginTarget } from "@vektorapp/identity";
 import { authClient } from "./auth-client.ts";
 
 export type { LoginTarget };

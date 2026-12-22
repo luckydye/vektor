@@ -1,6 +1,6 @@
+import * as authSchema from "@vektorapp/identity/schema";
 import { sql } from "drizzle-orm";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
-import * as authSchema from "#identity/schema.ts";
 import type { Database } from "./connection.ts";
 import { exec } from "./query.ts";
 import {

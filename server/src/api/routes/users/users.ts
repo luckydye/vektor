@@ -1,3 +1,4 @@
+import type { UserAccount } from "@vektorapp/identity";
 import { getSpaceMemberIds } from "#acl/directory.ts";
 import { verifyAccess } from "#acl/guards.ts";
 import { isInstanceAdmin } from "#acl/identity.ts";
@@ -11,7 +12,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import type { UserAccount } from "#identity/types.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
 const KNOWN_PARAMS = new Set(["id", "spaceId", "limit", "cursor"]);
