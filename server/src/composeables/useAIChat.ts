@@ -2,7 +2,7 @@ import { type AcpStream, acpHttpClient, acpUpdateReader } from "@vektorapp/agent
 import type { Accessor } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
-import type { AgentEvent, ScreenEvent } from "#agent/events.ts";
+import type { AgentEvent, ScreenEvent } from "#agent/agent.ts";
 import { type AIChatMessage, api } from "#api/client.ts";
 
 type MessageIndex = { value: number | null };

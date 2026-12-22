@@ -1,9 +1,11 @@
 import { isToolImage, ToolFailure, type ToolImage } from "@vektorapp/agent";
+import { Bash } from "just-bash";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createJobToken } from "#acl/jobToken.ts";
 import { botPrincipal } from "#acl/permissions.ts";
 import { StreamedCanvasEdit } from "#agent/canvas/streamedEdit.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
+import { bashCommands } from "#agent/tools/bash.ts";
 import { callTool } from "#agent/tools/index.ts";
 import {
   createApiRequest,
@@ -249,5 +251,82 @@ describe("bots", () => {
       app: "agent",
     });
     await expect(call("list_bots", {}, { ...config, jobToken })).rejects.toThrow("403");
+  });
+});
+
+describe("the shell", () => {
+  const shell = () =>
+    new Bash({
+      customCommands: bashCommands(
+        { current: config },
+        {
+          userId: null,
+          host: {
+            reserveAITokens: async () => async () => {},
+            runIntegrationCommand: async ({ command, args }) => ({
+              stdout: `${command.providerId} ${args.join(" ")}\n`,
+              stderr: "",
+              exitCode: 0,
+            }),
+          },
+          integrationCommands: [
+            {
+              extensionId: "e",
+              providerId: "crm",
+              name: "crm",
+              jobId: "j",
+              entry: "j.js",
+            },
+          ],
+        },
+      ),
+    });
+
+  it("commits a directory and uploads a file", async () => {
+    const documentId = await create({ title: "Shell", type: "repository", content: "" });
+    const bash = shell();
+    await bash.exec(
+      "mkdir -p site/css; echo Grüße > site/index.html; echo a{} > site/css/a.css",
+    );
+    const committed = await bash.exec(`vektor commit ${documentId} site -m Start`);
+    expect(committed).toMatchObject({ stderr: "", exitCode: 0 });
+    const path = "css/a.css";
+    const file = await call("read_repository", { documentId, view: "file", path });
+    expect(JSON.stringify(file)).toContain("a{}");
+
+    const uploaded = await bash.exec("vektor upload site/index.html -t text/plain");
+    const { key } = JSON.parse(uploaded.stdout);
+    const { base64 } = await call("read_file", { path: key });
+    expect(Buffer.from(base64, "base64").toString()).toBe("Grüße\n");
+  });
+
+  it("calls tools and integrations, and explains what went wrong", async () => {
+    const bash = shell();
+    expect(await bash.exec("vektor list_extensions")).toMatchObject({
+      stdout: '{"extensions":[]}\n',
+      exitCode: 0,
+    });
+    expect((await bash.exec("crm list deals")).stdout).toBe("crm list deals\n");
+    expect(await bash.exec("vektor upload missing.txt")).toMatchObject({
+      stderr: "vektor upload: missing.txt: No such file or directory\n",
+      exitCode: 1,
+    });
+    const misused = await bash.exec("vektor commit");
+    expect(misused.exitCode).toBe(2);
+    expect(misused.stderr).toContain("usage: vektor commit");
+    expect((await bash.exec("vektor nonsense")).exitCode).toBe(2);
+    expect((await bash.exec("vektor commit --help")).stdout).toContain("--replace");
+  });
+
+  it("turns an HTML table into CSV", async () => {
+    const bash = shell();
+    const table =
+      "<table><tr><th>Größe</th><th>B</th></tr><tr><td>1</td><td>x, y</td></tr></table>";
+    await bash.exec(`echo '${table}' > t.html; html-to-csv t.html -o t.csv`);
+    expect((await bash.exec("cat t.csv")).stdout).toContain('Größe,B\n1,"x, y"');
+    expect((await bash.exec("cat t.html | html-table-to-csv")).stdout).toContain(
+      "Größe,B",
+    );
+    expect((await bash.exec("echo no | html-to-csv")).exitCode).toBe(1);
   });
 });

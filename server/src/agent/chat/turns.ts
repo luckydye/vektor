@@ -16,9 +16,9 @@ import {
   ResourceType,
   sourceOfEventAuthor,
 } from "#acl/permissions.ts";
+import type { AgentEvent } from "#agent/agent.ts";
 import { runAgentInWorker } from "#agent/agent.ts";
 import { scheduleProfileUpdate } from "#agent/chat/profileUpdater.ts";
-import type { AgentEvent } from "#agent/events.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import { reserveAITokens } from "#ai/usage.ts";
 import {

@@ -1,6 +1,6 @@
 import type { AgentResult } from "@vektorapp/agent";
 import { acpUpdateReader } from "@vektorapp/agent/acp";
-import type { AgentEvent } from "#agent/events.ts";
+import type { AgentEvent } from "#agent/agent.ts";
 import type { Platform } from "#platform/platform.ts";
 import { cancelChat, promptChat } from "./agents.ts";
 

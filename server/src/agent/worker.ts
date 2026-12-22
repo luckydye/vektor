@@ -8,17 +8,15 @@ import {
   type InstanceAIProvider,
   type IntegrationAIProvider,
 } from "@vektorapp/agent";
-import type { AgentEvent } from "#agent/events.ts";
+import type { AgentEvent } from "#agent/agent.ts";
+import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
 import type { AgentSpace, ToolConfig } from "#agent/toolkit/config.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
-import { prepareVektorTurn } from "#agent/turn.ts";
-import { vektorWorkspace } from "#agent/workspace.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { createBunFetch } from "#platform/bun/fetch.ts";
 import { nativePdfReader } from "#platform/bun/pdf.ts";
-import type { AgentHost } from "./host.ts";
-import type { IntegrationAgentSurface } from "./integrations.ts";
+import type { AgentHost, IntegrationAgentSurface } from "./agent.ts";
 
 export type AgentWorkerProvider =
   | InstanceAIProvider

@@ -7,10 +7,9 @@ import {
   createAgent,
 } from "@vektorapp/agent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createAgentHost } from "#agent/host.ts";
+import { createAgentHost } from "#agent/agent.ts";
+import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
 import { callTool } from "#agent/tools/index.ts";
-import { prepareVektorTurn } from "#agent/turn.ts";
-import { vektorWorkspace } from "#agent/workspace.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
 import { platform } from "./helpers/platform.ts";
 

@@ -2,6 +2,7 @@ import type { ChatImageAttachment } from "@vektorapp/agent";
 import { acpStreamResponse, toAcpUpdate, toolKind } from "@vektorapp/agent/acp";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import type { AgentEvent } from "#agent/agent.ts";
 import {
   authenticateChatCaller,
   chatRoleNeeded,
@@ -13,7 +14,6 @@ import {
   chatRound,
   postChatMessage,
 } from "#agent/chat/turns.ts";
-import type { AgentEvent } from "#agent/events.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import {
   badRequestResponse,

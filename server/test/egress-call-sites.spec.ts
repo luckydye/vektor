@@ -56,10 +56,6 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     why: "the fixed Discord API; attachment downloads use platform.fetch",
   },
 
-  "src/agent/turn.ts": {
-    calls: 2,
-    why: "own API by configured apiUrl, with a job token",
-  },
   "src/agent/toolkit/api.ts": { calls: 1, why: "own API by configured apiUrl" },
   "src/agent/canvas/lineStream.ts": { calls: 1, why: "own API by configured apiUrl" },
   "src/jobs/runtime/capabilities.ts": {

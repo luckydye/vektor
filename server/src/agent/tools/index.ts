@@ -45,7 +45,7 @@ import { writeDocument } from "./writeDocument.ts";
 
 /**
  * The tools every client gets, in the order the model sees them. The other files here
- * are tools only Vektor's own agent has; `turn.ts` adds those.
+ * are tools only Vektor's own agent has; `setup.ts` adds those.
  */
 const vektorTools: VektorTool[] = [
   searchDocuments,
