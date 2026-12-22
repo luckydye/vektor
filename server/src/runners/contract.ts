@@ -45,8 +45,6 @@ export type RunnerTarget = {
   shared?: boolean;
 };
 
-export type JobResult = { output?: unknown; error?: string };
-
 type SessionStopReason = "end_turn" | "cancelled" | "error";
 
 export type PromptResult = { stopReason: SessionStopReason; error?: string };

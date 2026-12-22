@@ -2,7 +2,7 @@ import type { AgentHost } from "#agent/core.ts";
 
 import { reserveAITokens } from "#ai/usage.ts";
 import { getExtensionPackage } from "#extensions/store.ts";
-import { runJob } from "#jobs/scheduler.ts";
+import { runJob } from "#jobs/run.ts";
 import type { Platform } from "#platform/platform.ts";
 
 function textOutput(outputs: Record<string, unknown>, key: string): string {
@@ -36,15 +36,17 @@ export function createAgentHost(platform: Platform): AgentHost {
       try {
         const outputs = await runJob(
           platform,
-          zipBuffer,
-          command.entry,
-          { args, provider: command.providerId },
-          spaceId,
-          undefined,
           {
+            package: zipBuffer,
+            entry: command.entry,
+            jobId: command.jobId,
+            inputs: { args, provider: command.providerId },
+          },
+          {
+            spaceId,
             initiatedByUserId: userId,
             attribution: { app: "agent" },
-            jobId: command.jobId,
+            onLog: () => {},
           },
         );
 

@@ -48,11 +48,6 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   },
   "src/jobs/runtime/agentCapability.ts": { calls: 1, why: "own API, /api/v1/chat/acp" },
 
-  "src/jobs/runtime/prelude.ts": {
-    calls: 2,
-    why: "JOB_RUNNER's capability calls and guest fetch, run by external job runners",
-  },
-
   "src/api/ApiClient.ts": { calls: 7, why: "browser-side client for our own API" },
 
   "src/ai/openaiCompatible.ts": {

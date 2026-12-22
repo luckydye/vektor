@@ -25,7 +25,7 @@ import { createTranscriber } from "#transcribe/engine.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { createDatabase, getAuthDatabaseUrl } from "./database.ts";
 import { createBunFetch } from "./fetch.ts";
-import { createBoaJobVm, JOB_EXEC_ALLOWLIST } from "./jobVm.ts";
+import { createJobEngine } from "./jobEngine.ts";
 import { smtpMailer } from "./mailer.ts";
 import { getNativeEmbedding, getNativeImage } from "./native.ts";
 import { nativePdfReader } from "./pdf.ts";
@@ -84,7 +84,7 @@ export function createBunPlatform(): Platform {
 
     transcriber: createTranscriber(),
 
-    jobVm: createBoaJobVm({ execAllowlist: JOB_EXEC_ALLOWLIST }),
+    jobs: createJobEngine({ maxConcurrentJobs: 5 }),
     docSerializer: poolDocSerializer,
 
     passwordHasher: {

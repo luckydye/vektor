@@ -1,12 +1,9 @@
-import { createHash, createHmac } from "node:crypto";
 import { readXlsxRows } from "#utils/xlsx.ts";
-import { createZipBuffer, unzipSync } from "#utils/zip.ts";
 import type { CapabilityTable } from "./types.ts";
 
 const BYTES_KEY = "__bytes";
 
 export const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
-const MAX_SLEEP_MS = 5 * 60 * 1000;
 
 export function isBytesEnvelope(value: unknown): value is Record<string, string> {
   return (
@@ -73,25 +70,12 @@ export async function describeResponse(
   };
 }
 
+/** What a job needs from the machine it runs on, beyond the engine's own functions. */
 export function createPortableCapabilities(
   request: (url: string, init: RequestInit & { method: string }) => Promise<Response>,
   signal?: AbortSignal,
 ): CapabilityTable {
   return {
-    sleep: ((ms: unknown) =>
-      new Promise<null>((resolve, reject) => {
-        const delay = Math.min(Math.max(0, Number(ms) || 0), MAX_SLEEP_MS);
-        const timer = setTimeout(() => {
-          signal?.removeEventListener("abort", onAbort);
-          resolve(null);
-        }, delay);
-        const onAbort = () => {
-          clearTimeout(timer);
-          reject(new Error("cancelled"));
-        };
-        signal?.addEventListener("abort", onAbort, { once: true });
-      })) as never,
-
     fetch: (async (rawUrl: unknown, rawInit: unknown) => {
       const url = new URL(String(rawUrl));
 
@@ -115,42 +99,6 @@ export function createPortableCapabilities(
       });
 
       return await describeResponse(response, url.href);
-    }) as never,
-
-    hash: ((algorithm: unknown, data: unknown) =>
-      createHash(String(algorithm ?? "sha256"))
-        .update(asBuffer(data))
-        .digest("hex")) as never,
-
-    hmac: ((algorithm: unknown, key: unknown, data: unknown, encoding: unknown) => {
-      const digest = createHmac(String(algorithm ?? "sha256"), asBuffer(key))
-        .update(asBuffer(data))
-        .digest();
-      return String(encoding ?? "bytes") === "hex"
-        ? digest.toString("hex")
-        : toBytes(digest);
-    }) as never,
-
-    zipRead: ((bytes: unknown) => {
-      const archive = unzipSync(new Uint8Array(asBuffer(bytes)));
-      return {
-        entries: Object.entries(archive).map(([name, data]) => ({
-          name,
-          data: toBytes(data),
-        })),
-      };
-    }) as never,
-
-    zipWrite: ((rawEntries: unknown) => {
-      const entries = Array.isArray(rawEntries) ? rawEntries : [];
-      return toBytes(
-        createZipBuffer(
-          entries.map((entry) => {
-            const { name, data } = asRecord(entry);
-            return { name: String(name), data: asBuffer(data) };
-          }),
-        ),
-      );
     }) as never,
 
     spreadsheetToRows: ((bytes: unknown, rawOptions: unknown) => {

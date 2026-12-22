@@ -10,8 +10,7 @@ import {
 } from "#agent/nodes/protocol.ts";
 import { resolveConfig } from "#cli/resolve.ts";
 import { createPortableCapabilities } from "#jobs/runtime/portable.ts";
-import type { CapabilityTable } from "#jobs/runtime/types.ts";
-import { createBoaJobVm, JOB_EXEC_ALLOWLIST } from "#platform/bun/jobVm.ts";
+import { createJobEngine } from "#platform/bun/jobEngine.ts";
 import type {
   AgentRequest,
   JobRequest,
@@ -21,8 +20,8 @@ import type {
 import { commandAdapter, vektorAdapter } from "./adapters.ts";
 import { environments, forgetEnvironment } from "./environments.ts";
 import {
-  type ManagedOptions,
   environmentInUse,
+  type ManagedOptions,
   managedAdapter,
   stopEnvironment,
 } from "./managed.ts";
@@ -180,7 +179,8 @@ export async function commandNode(options: NodeOptions): Promise<void> {
   const sessions = new Map<string, Promise<AdapterSession>>();
   const runs = new Map<string, () => void>();
   const screens = new Map<string, ScreenSession>();
-  const jobVm = createBoaJobVm({ execAllowlist: JOB_EXEC_ALLOWLIST });
+  // The server limits jobs; a limit here could have workflows hold every slot their own jobs need.
+  const jobs = createJobEngine({ maxConcurrentJobs: 1_000_000 });
   let socket: WebSocket | null = null;
 
   if (options.environmentTtlMs > 0 && Object.keys(options.managers).length > 0) {
@@ -224,36 +224,38 @@ export async function commandNode(options: NodeOptions): Promise<void> {
     const logs = batched<string>(async (lines) => {
       for (const line of lines) await call("log", [line]);
     });
-    const scratch = jobVm.hostCapabilities(controller.signal);
-    const local: CapabilityTable = {
-      ...createPortableCapabilities((url, init) => fetch(url, init), controller.signal),
-      ...scratch.table,
-    };
-    const capabilities = new Proxy(local, {
-      get: (table, capability) =>
-        typeof capability !== "string"
-          ? undefined
-          : Object.hasOwn(table, capability)
-            ? table[capability]
-            : (...args: unknown[]) => call(capability, args),
-    });
+    const local = createPortableCapabilities(
+      (url, init) => fetch(url, init),
+      controller.signal,
+    );
 
     let result: { output: unknown } | { error: string };
     try {
-      const output = await jobVm.run({
-        script,
-        inputs,
-        capabilities,
-        onLog: logs.push,
-        timeoutMs: NO_DEADLINE_MS,
-        signal: controller.signal,
-      }).result;
-      result = { output: output ?? null };
+      const output = await jobs.run(
+        {
+          script,
+          inputs,
+          timeoutMs: NO_DEADLINE_MS,
+          host: {
+            call: (name, args) =>
+              Object.hasOwn(local, name)
+                ? local[name](...(args as never[]))
+                : call(name, args),
+            log: logs.push,
+            // The server keeps these as the job's outputs, so the result need not repeat them.
+            async publish(outputs) {
+              await call("output", [outputs]);
+              return {};
+            },
+          },
+        },
+        controller.signal,
+      );
+      result = { output };
     } catch (error) {
       result = { error: message(error) };
     } finally {
       runs.delete(runId);
-      await scratch.dispose();
     }
     await logs.flushed();
     await call("result", [result]).catch(() => {});

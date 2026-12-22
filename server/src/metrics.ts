@@ -3,8 +3,7 @@ import { corePlatform } from "#core/client.ts";
 import { getAuthDb } from "#db/client/connection.ts";
 import { one } from "#db/client/query.ts";
 import { spaceIndex, user } from "#db/schema/auth.ts";
-import { activeRuns } from "#jobs/runStore.ts";
-import { getJobQueueStats } from "#jobs/scheduler.ts";
+import { liveRunCount } from "#jobs/workflowRuns.ts";
 import {
   collectProcessMetrics,
   formatPrometheusMetrics,
@@ -30,12 +29,12 @@ async function userCount(platform: Platform): Promise<number> {
 }
 
 async function collectAppMetrics(platform: Platform): Promise<MetricLine[]> {
-  const [spaces, users, core] = await Promise.all([
+  const [spaces, users, core, jobQueue] = await Promise.all([
     activeSpaceCount(platform),
     userCount(platform),
     corePlatform(),
+    platform.jobs.stats(),
   ]);
-  const jobQueue = getJobQueueStats();
   const search = core.searchStats();
 
   return [
@@ -103,7 +102,7 @@ async function collectAppMetrics(platform: Platform): Promise<MetricLine[]> {
       name: "vektor_workflow_runs_active",
       help: "Workflow runs currently executing in-process.",
       type: "gauge",
-      value: activeRuns.size,
+      value: liveRunCount(),
     },
   ];
 }

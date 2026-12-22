@@ -728,7 +728,7 @@ fn structured_clone(
             .into());
     }
 
-    if let Some(bytes) = crate::marshal::read_bytes(&object, context) {
+    if let Some(bytes) = super::marshal::read_bytes(&object, context) {
         let array = JsUint8Array::from_iter(bytes, context)?;
         return Ok(array.into());
     }

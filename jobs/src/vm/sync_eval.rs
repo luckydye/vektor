@@ -10,7 +10,7 @@ use boa_engine::{
 use boa_gc::{Gc, GcRefCell};
 use serde_json::Value as Json;
 
-use crate::marshal::json_to_js;
+use super::marshal::json_to_js;
 
 #[derive(Debug, Default)]
 pub struct SyncGlobals {

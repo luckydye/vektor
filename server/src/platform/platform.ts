@@ -6,8 +6,6 @@ import type { PlatformState } from "#db/client/db.ts";
 import type { CollaborationContentFormat } from "#documents/serialization.ts";
 import type { PdfReader } from "#files/pdf.ts";
 import type { BlobStore } from "#files/storage.ts";
-import type { Capabilities } from "#jobs/runtime/capabilities.ts";
-import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import type { EmailMessage } from "#notifications/email.ts";
 import type { Transcriber } from "#transcribe/types.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
@@ -53,23 +51,77 @@ interface Embedder {
   embed(texts: string[]): Promise<number[][]>;
 }
 
-export interface JobVmRun {
+/** What a run may ask of the server while it goes. */
+export interface JobHost {
+  /** Answers a function the engine does not provide itself. */
+  call(name: string, args: unknown[]): unknown;
+  log(line: string): void;
+  /** Sees the outputs before they are handed on. */
+  publish(outputs: Record<string, unknown>): Promise<Record<string, unknown>>;
+}
+
+/** The way to a machine that runs the script instead of this one. */
+export interface RunnerLink {
+  callbackUrl: string;
+  /** The signal fires when the run ends before the runner reported its result. */
+  send(request: Record<string, unknown>, signal: AbortSignal): Promise<void>;
+  released(): void;
+}
+
+export interface EngineJob {
   script: string;
   inputs: Record<string, unknown>;
-  capabilities: CapabilityTable;
-  onLog(message: string): void;
+  /** How long the run may stay silent. */
   timeoutMs?: number;
-  signal?: AbortSignal;
+  host: JobHost;
+  runner?: RunnerLink;
 }
 
-export interface JobVmRunning {
-  result: Promise<unknown>;
-  touch(): void;
+interface WorkflowOutcome {
+  output?: Record<string, unknown>;
+  error?: string;
+  steps: Record<string, Record<string, unknown>>;
+  droppedSteps: number;
 }
 
-export interface JobVm {
-  run(job: JobVmRun): JobVmRunning;
-  hostCapabilities(signal?: AbortSignal): Capabilities;
+export interface JobEngine {
+  run(job: EngineJob, signal?: AbortSignal): Promise<Record<string, unknown>>;
+  runWorkflow(
+    job: EngineJob,
+    options: {
+      resume: Record<string, Record<string, unknown>>;
+      resolve(
+        extensionId: string,
+        jobId: string,
+        inputs: Record<string, unknown>,
+      ): Promise<EngineJob>;
+      signal: AbortSignal;
+    },
+  ): { outcome: Promise<WorkflowOutcome>; touch(): void };
+  /** Has a runner do something other than a job, and returns the result it reports. */
+  runRemote(
+    task: {
+      request: Record<string, unknown>;
+      timeoutMs: number;
+      host: JobHost;
+      runner: RunnerLink;
+    },
+    signal: AbortSignal,
+  ): Promise<Record<string, unknown>>;
+  /** Answers a runner's call; null when the run is over or the token is not its own. */
+  answer(
+    runId: string,
+    token: string,
+    name: string,
+    args: unknown[],
+  ): Promise<{ value: unknown } | { error: string } | null>;
+  stats(): Promise<{
+    active: number;
+    waiting: number;
+    queuedTotal: number;
+    succeededTotal: number;
+    failedTotal: number;
+  }>;
 }
 
 export interface DocSerializer {
@@ -114,7 +166,7 @@ export interface Platform {
   pdf: PdfReader;
   embedder: Embedder;
   transcriber: Transcriber;
-  jobVm: JobVm;
+  jobs: JobEngine;
   docSerializer: DocSerializer;
   passwordHasher: PasswordHasher;
   mailer: Mailer;

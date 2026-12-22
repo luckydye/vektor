@@ -49,7 +49,7 @@ Retire the remaining parallel TS implementations that duplicate `core/` and sit 
   - Exposed `blob*` and `jobCache*` N-API methods on `CorePlatform` (`server/native/core/src/platform.rs`), added `server/src/core/blobStore.ts`, switched `platform/bun/index.ts` to route all `blobStore`, `transformCache`, and `jobCache` IO through Rust `core/`, and deleted `server/src/platform/bun/jobCacheStore.ts`.
 - [x] **Files and git repositories (`server/src/files/`, `server/src/git/` → `core/src/files/`, `core/src/git/`):**
   - Blob bodies stream both ways across N-API (`server/native/core/src/body.rs`, `server/src/core/streams.ts`).
-  - Storing an upload (hash, text, dimensions, index), deleting one and serving image transforms are single core calls; 3D model previews stay in TS because the canvas renderer does.
+  - Storing an upload (hash, dimensions, index, text of plain and Office files) and deleting one are single core calls; PDF text is extracted by the server's background pass (`server/src/files/textExtraction.ts`); image transforms and 3D model previews are the server's, which purges them on `SpaceChange::FileDeleted`.
   - Repository state, packs, LFS objects, commits, browsing and smart HTTP live in `core/src/git/`; TS keeps access control, the LFS batch protocol and preview tokens.
 
 ---
@@ -86,14 +86,4 @@ Move `server/src/agent/` (~32 files, ~9.3k lines) into a workspace package (e.g.
 
 ## 5. Extract "Jobs & Runners" into Its Own Library Consumed by Vektor
 
-Move `server/src/jobs/` (~17 files, ~2.7k lines) and `server/src/runners/` (~6 files, ~0.7k lines) into a workspace package (e.g. `packages/jobs` or `packages/runners`) consumed by `server/`.
-
-- [ ] **Inventory and invert `server/` dependencies:**
-  - `server/src/jobs/` and `server/src/runners/` currently import `#platform/` (15), `#db/` (12), `#acl/` (9), `#utils/` (5), `#config` (5), `#agent/` (5), `#realtime/` (3), `#observability/` (3), `#files/` (2), `#notifications/` (1), `#documents/` (1), `#core/` (1).
-  - Define explicit host ports for run/schedule/step-cache persistence (backed by `core/`), blob/artifact storage, JS VM execution (`JobVm`), capability providers (including optional agent capability), realtime run-status events, and job-token/auth verification.
-- [ ] **Isolate live run registry, scheduler & runner protocol:**
-  - Keep `activeRuns` (`runStore.ts`), workflow execution (`workflowRuns.ts`, `jobs/runtime/*`), cron scheduling (`cronScheduler.ts`), and runner routing/protocol (`runners/*`) self-contained inside the package.
-  - Keep `server/src/platform/spaceWork.ts` and API routes (`jobs-run.ts`, `workflow-*.ts`, `runner*.ts`, `runs/call.ts`) as thin adapters into the package.
-- [ ] **Package setup & wiring:**
-  - Create the package under `packages/` and register it in root `package.json` `workspaces`.
-  - Wire platform adapters (`BoaJobVm`, `diskJobCacheStore`, `core/` persistence, `agent` capability) from `server/`.
+- [x] Done as the Rust crate `jobs/` (`vektor-jobs`), used through `server/native/exec`: sandbox, built-in job functions, job queue, workflow steps and resume, runner protocol. `server/src/jobs/` keeps what is Vektor's: the space's functions, permissions, schedules and stored runs.

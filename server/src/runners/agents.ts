@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { ScreenInputEvent } from "#agent/nodes/protocol.ts";
 import { nodeRegistry, type ScreenViewer } from "#agent/nodes/registry.ts";
 import type { Platform } from "#platform/platform.ts";
-import type { PromptResult } from "./contract.ts";
-import { agentRunners, callbackOrigin, type Runner, startRun } from "./runners.ts";
+import type { AgentRequest, PromptResult } from "./contract.ts";
+import { agentRunners, callbackOrigin, type Runner, runnerLink } from "./runners.ts";
 
 const FINISHED_RETENTION_MS = 10 * 60_000;
 const MAX_OUTPUT_CHARS = 200_000;
@@ -133,47 +133,55 @@ function onUpdate(session: AgentSession, update: Record<string, unknown>) {
   }
 }
 
-async function prompt(session: AgentSession, text: string): Promise<PromptResult> {
+async function prompt(
+  platform: Platform,
+  session: AgentSession,
+  text: string,
+): Promise<PromptResult> {
   session.status = "running";
   clearTimeout(session.idleTimer);
-  const run = startRun(session.runner, {
-    timeoutMs: TURN_TIMEOUT_MS,
-    request: (runId, host) => ({
-      kind: "agent",
-      runId,
-      sessionId: session.id,
-      environmentId: session.environmentId ?? undefined,
-      agent: session.agent,
-      prompt: text,
-      mcp: {
-        url: `${callbackOrigin()}/api/mcp`,
-        headers: {
-          "X-Space-Id": session.spaceId,
-          "X-Job-Token": session.jobToken,
+  const controller = new AbortController();
+  session.cancelTurn = () => controller.abort();
+  try {
+    const result = await platform.jobs.runRemote(
+      {
+        timeoutMs: TURN_TIMEOUT_MS,
+        runner: runnerLink(async () => session.runner),
+        request: {
+          kind: "agent",
+          sessionId: session.id,
+          environmentId: session.environmentId ?? undefined,
+          agent: session.agent,
+          prompt: text,
+          mcp: {
+            url: `${callbackOrigin()}/api/mcp`,
+            headers: {
+              "X-Space-Id": session.spaceId,
+              "X-Job-Token": session.jobToken,
+            },
+          },
+        } satisfies Omit<AgentRequest, "runId" | "host">,
+        host: {
+          call(name, args) {
+            if (name !== "updates") {
+              throw new Error(`"${name}" is not a call an agent turn makes`);
+            }
+            for (const update of Array.isArray(args[0]) ? args[0] : []) {
+              if (typeof update === "object" && update !== null)
+                onUpdate(session, update);
+            }
+          },
+          log: () => {},
+          publish: async (outputs) => outputs,
         },
       },
-      host,
-    }),
-    handle(name, args) {
-      if (name !== "updates")
-        throw new Error(`"${name}" is not a call an agent turn makes`);
-      for (const update of Array.isArray(args[0]) ? args[0] : []) {
-        if (typeof update === "object" && update !== null) onUpdate(session, update);
-      }
-      return null;
-    },
-  });
-  let cancelled = false;
-  session.cancelTurn = () => {
-    cancelled = true;
-    run.cancel();
-  };
-  try {
-    const { stopReason, error } = (await run.result) as Partial<PromptResult>;
+      controller.signal,
+    );
+    const { stopReason, error } = result as Partial<PromptResult>;
     if (stopReason === "end_turn" || stopReason === "cancelled") return { stopReason };
     return { stopReason: "error", error: String(error ?? "The agent failed.") };
   } catch (error) {
-    if (cancelled) return { stopReason: "cancelled" };
+    if (controller.signal.aborted) return { stopReason: "cancelled" };
     return {
       stopReason: "error",
       error: error instanceof Error ? error.message : String(error),
@@ -245,7 +253,7 @@ export async function promptChat(
     existing || !request.preamble
       ? request.text
       : `${request.preamble}\n\n## New messages\n${request.text}`;
-  const result = prompt(session, text);
+  const result = prompt(platform, session, text);
   void result.then((ended) => endTurn(session, ended));
   return { fresh: !existing, result };
 }

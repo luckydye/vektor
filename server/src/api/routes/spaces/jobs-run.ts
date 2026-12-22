@@ -13,7 +13,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
 import { getExtensionPackage, listExtensions } from "#extensions/store.ts";
-import { runJob } from "#jobs/scheduler.ts";
+import { runJob } from "#jobs/run.ts";
 import { appLogger } from "#observability/logger.ts";
 
 /**
@@ -98,6 +98,9 @@ export const POST: ApiRouteHandler = (context) =>
       if (!zipBuffer)
         return badRequestResponse(`Extension package not found for job "${jobId}"`);
 
+      const source = { package: zipBuffer, entry, jobId, inputs };
+      const caller = { spaceId, initiatedByUserId, attribution, runner: node };
+
       if (body.stream) {
         const encoder = new TextEncoder();
         const abortController = new AbortController();
@@ -117,21 +120,11 @@ export const POST: ApiRouteHandler = (context) =>
             };
 
             try {
-              const outputs = await runJob(
-                context.var.platform,
-                zipBuffer,
-                entry,
-                inputs,
-                spaceId,
-                (message) => send({ type: "log", message }),
-                {
-                  signal,
-                  initiatedByUserId,
-                  attribution,
-                  jobId,
-                  runner: node,
-                },
-              );
+              const outputs = await runJob(store.platform, source, {
+                ...caller,
+                signal,
+                onLog: (message) => send({ type: "log", message }),
+              });
               send({ type: "output", outputs });
             } catch (err) {
               const error = err instanceof Error ? err.message : "Job run failed";
@@ -160,20 +153,10 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const logs: string[] = [];
-      const outputs = await runJob(
-        store.platform,
-        zipBuffer,
-        entry,
-        inputs,
-        spaceId,
-        (msg) => logs.push(msg),
-        {
-          initiatedByUserId,
-          attribution,
-          jobId,
-          runner: node,
-        },
-      );
+      const outputs = await runJob(store.platform, source, {
+        ...caller,
+        onLog: (message) => logs.push(message),
+      });
 
       return jsonResponse({ outputs, logs });
     },

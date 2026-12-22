@@ -51,7 +51,10 @@ tasks:
       - Cargo.toml
       - Cargo.lock
       - build.rs
+      - build.ts
       - src/**/*.rs
+      - ../../../jobs/Cargo.toml
+      - ../../../jobs/src/**/*
     generates:
       - ../../src/exec/native/exec-*.node
     cmds:

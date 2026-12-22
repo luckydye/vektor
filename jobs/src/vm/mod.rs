@@ -1,7 +1,11 @@
+//! One script, one Boa context, one thread. The host talks to it over a channel.
+
+pub mod marshal;
+pub mod sync_eval;
+mod web;
+
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use boa_engine::{
@@ -15,10 +19,13 @@ use boa_engine::{
 use boa_gc::{Finalize, Gc, GcRefCell, Trace};
 use serde_json::Value as Json;
 
-use crate::marshal::{base64_decode, base64_encode, js_to_json, json_to_js, read_bytes};
+use self::marshal::{base64_decode, base64_encode, js_to_json, json_to_js, read_bytes};
+
+const TEXT_CODECS: &str = include_str!("text_codecs.js");
 
 const DEFAULT_TIMEOUT_MS: u64 = 15 * 60 * 1000;
 const DEFAULT_LOOP_ITERATION_LIMIT: u64 = 50_000_000;
+const DEFAULT_STACK_SIZE: usize = 16 * 1024 * 1024;
 
 
 pub enum VmCommand {
@@ -44,6 +51,7 @@ pub enum VmEventKind {
 pub struct VmConfig {
     pub timeout_ms: u64,
     pub loop_iteration_limit: u64,
+    pub stack_size: usize,
 }
 
 impl Default for VmConfig {
@@ -51,47 +59,26 @@ impl Default for VmConfig {
         Self {
             timeout_ms: DEFAULT_TIMEOUT_MS,
             loop_iteration_limit: DEFAULT_LOOP_ITERATION_LIMIT,
+            stack_size: DEFAULT_STACK_SIZE,
         }
     }
 }
 
 
-struct Session {
-    cmd_tx: Sender<VmCommand>,
-}
-
-fn sessions() -> &'static Mutex<HashMap<u32, Session>> {
-    static SESSIONS: OnceLock<Mutex<HashMap<u32, Session>>> = OnceLock::new();
-    SESSIONS.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn next_id() -> u32 {
-    static NEXT: AtomicU32 = AtomicU32::new(1);
-    NEXT.fetch_add(1, Ordering::Relaxed)
-}
-
-pub fn register_session() -> (u32, Receiver<VmCommand>) {
-    let (cmd_tx, cmd_rx) = mpsc::channel();
-    let id = next_id();
-    sessions()
-        .lock()
-        .expect("session registry poisoned")
-        .insert(id, Session { cmd_tx });
-    (id, cmd_rx)
-}
-
-pub fn unregister_session(id: u32) {
-    sessions()
-        .lock()
-        .expect("session registry poisoned")
-        .remove(&id);
-}
-
-pub fn send_command(id: u32, command: VmCommand) {
-    let registry = sessions().lock().expect("session registry poisoned");
-    if let Some(session) = registry.get(&id) {
-        let _ = session.cmd_tx.send(command);
-    }
+/// Starts the script on its own thread. `emit` answers whether the host still listens.
+pub fn spawn(
+    prelude: String,
+    code: String,
+    inputs: Json,
+    config: VmConfig,
+    emit: impl Fn(VmEventKind) -> bool + Send + 'static,
+) -> std::io::Result<Sender<VmCommand>> {
+    let (commands, received) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("vektor-jobs-vm".to_string())
+        .stack_size(config.stack_size)
+        .spawn(move || run_vm(prelude, code, inputs, config, received, emit))?;
+    Ok(commands)
 }
 
 
@@ -122,7 +109,7 @@ impl Vm {
 
         let mut context = Context::default();
 
-        crate::platform::register(&mut context)?;
+        web::register(&mut context)?;
 
         let mut limits = RuntimeLimits::default();
         limits.set_loop_iteration_limit(config.loop_iteration_limit);
@@ -334,6 +321,9 @@ impl Vm {
             .map_err(|e| e.to_string())?;
 
         context
+            .eval(Source::from_bytes(TEXT_CODECS.as_bytes()))
+            .map_err(|e| format!("text codecs failed: {e}"))?;
+        context
             .eval(Source::from_bytes(prelude.as_bytes()))
             .map_err(|e| format!("prelude failed: {e}"))?;
 
@@ -417,7 +407,7 @@ impl Vm {
 }
 
 
-pub fn run_vm(
+fn run_vm(
     prelude: String,
     code: String,
     inputs: Json,
@@ -609,13 +599,18 @@ fn describe_rejection(reason: &JsValue, context: &mut Context) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::sync::Mutex;
+
+    fn send(commands: &Sender<VmCommand>, command: VmCommand) {
+        commands.send(command).expect("the VM is gone");
+    }
 
     fn drive(
         code: &str,
         inputs: Json,
         answers: HashMap<String, Json>,
     ) -> (Vec<(String, String)>, Option<Json>) {
-        let (id, cmd_rx) = register_session();
+        let (commands, cmd_rx) = mpsc::channel();
         let events = Mutex::new(Vec::new());
         let output = Mutex::new(None);
 
@@ -626,6 +621,7 @@ mod tests {
             VmConfig {
                 timeout_ms: 5_000,
                 loop_iteration_limit: 100_000,
+                ..VmConfig::default()
             },
             cmd_rx,
             |event| {
@@ -641,15 +637,15 @@ mod tests {
                     } => {
                         events.lock().unwrap().push(("call".to_string(), name.clone()));
                         match answers.get(&name) {
-                            Some(value) => send_command(
-                                id,
+                            Some(value) => send(
+                                &commands,
                                 VmCommand::Resolve {
                                     call_id,
                                     value: value.clone(),
                                 },
                             ),
-                            None => send_command(
-                                id,
+                            None => send(
+                                &commands,
                                 VmCommand::Reject {
                                     call_id,
                                     message: format!("no capability '{name}'"),
@@ -669,7 +665,6 @@ mod tests {
             },
         );
 
-        unregister_session(id);
         (events.into_inner().unwrap(), output.into_inner().unwrap())
     }
 
@@ -741,7 +736,7 @@ mod tests {
 
     #[test]
     fn cancellation_lets_the_script_run_its_finally_block() {
-        let (id, cmd_rx) = register_session();
+        let (commands, cmd_rx) = mpsc::channel();
         let events = Mutex::new(Vec::new());
 
         run_vm(
@@ -752,6 +747,7 @@ mod tests {
             VmConfig {
                 timeout_ms: 5_000,
                 loop_iteration_limit: 100_000,
+                ..VmConfig::default()
             },
             cmd_rx,
             |event| {
@@ -759,7 +755,7 @@ mod tests {
                     VmEventKind::Log { message } => {
                         events.lock().unwrap().push(("log".to_string(), message));
                     }
-                    VmEventKind::Call { .. } => send_command(id, VmCommand::Abort),
+                    VmEventKind::Call { .. } => send(&commands, VmCommand::Abort),
                     VmEventKind::Done { .. } => {
                         events.lock().unwrap().push(("done".to_string(), String::new()));
                     }
@@ -770,7 +766,6 @@ mod tests {
                 true
             },
         );
-        unregister_session(id);
 
         let events = events.into_inner().unwrap();
         assert_eq!(
@@ -795,10 +790,10 @@ mod tests {
     #[test]
     fn text_codecs_round_trip_every_utf8_width() {
         for text in ["hello", "Grüße ß", "日本語", "family 👨"] {
-            let bytes = crate::marshal::base64_encode(text.as_bytes());
+            let bytes = marshal::base64_encode(text.as_bytes());
             let answers = HashMap::from([(
                 "get".to_string(),
-                json!({ crate::marshal::BYTES_KEY: bytes }),
+                json!({ marshal::BYTES_KEY: bytes }),
             )]);
             let (_, output) = drive(
                 "const b = await __hostCall('get');
@@ -811,8 +806,8 @@ mod tests {
             let output = output.expect("script produced no output");
             assert_eq!(output["decoded"], json!(text));
             assert_eq!(
-                output["reEncoded"][crate::marshal::BYTES_KEY],
-                json!(crate::marshal::base64_encode(text.as_bytes())),
+                output["reEncoded"][marshal::BYTES_KEY],
+                json!(marshal::base64_encode(text.as_bytes())),
                 "re-encode mismatch for {text}"
             );
         }
@@ -820,10 +815,10 @@ mod tests {
 
     #[test]
     fn decoding_invalid_utf8_substitutes_instead_of_failing() {
-        let bytes = crate::marshal::base64_encode(&[b'a', 0xff, 0xfe, b'b']);
+        let bytes = marshal::base64_encode(&[b'a', 0xff, 0xfe, b'b']);
         let answers = HashMap::from([(
             "get".to_string(),
-            json!({ crate::marshal::BYTES_KEY: bytes }),
+            json!({ marshal::BYTES_KEY: bytes }),
         )]);
         let (_, output) = drive(
             "return { text: __utf8Decode(await __hostCall('get')) };",
@@ -909,7 +904,7 @@ mod tests {
 
     #[test]
     fn raw_bytes_cross_the_host_call_bridge_without_base64() {
-        let (id, cmd_rx) = register_session();
+        let (commands, cmd_rx) = mpsc::channel();
         let output = Mutex::new(None);
         let seen = Mutex::new(Vec::new());
 
@@ -925,6 +920,7 @@ mod tests {
             VmConfig {
                 timeout_ms: 5_000,
                 loop_iteration_limit: 100_000,
+                ..VmConfig::default()
             },
             cmd_rx,
             |event| {
@@ -937,15 +933,15 @@ mod tests {
                     } => {
                         seen.lock().unwrap().push((name.clone(), args, bytes.clone()));
                         match name.as_str() {
-                            "readBytes" => send_command(
-                                id,
+                            "readBytes" => send(
+                                &commands,
                                 VmCommand::ResolveBytes {
                                     call_id,
                                     bytes: vec![1, 2, 3],
                                 },
                             ),
-                            "writeBytes" => send_command(
-                                id,
+                            "writeBytes" => send(
+                                &commands,
                                 VmCommand::Resolve {
                                     call_id,
                                     value: Json::Null,
@@ -963,7 +959,6 @@ mod tests {
                 true
             },
         );
-        unregister_session(id);
 
         let out = output.into_inner().unwrap().expect("no output");
         assert_eq!(out["isUint8"], json!(true));
@@ -981,10 +976,10 @@ mod tests {
 
     #[test]
     fn binary_survives_a_round_trip_through_a_host_call() {
-        let bytes = crate::marshal::base64_encode(&[0u8, 1, 2, 250]);
+        let bytes = marshal::base64_encode(&[0u8, 1, 2, 250]);
         let answers = HashMap::from([(
             "readFile".to_string(),
-            json!({ crate::marshal::BYTES_KEY: bytes }),
+            json!({ marshal::BYTES_KEY: bytes }),
         )]);
         let (_, output) = drive(
             "const b = await __hostCall('readFile', 'x'); return { len: b.length, last: b[3] };",

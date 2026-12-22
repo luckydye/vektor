@@ -2,7 +2,6 @@ import { posix } from "node:path";
 import { inflateSync } from "node:zlib";
 import type { Bash } from "just-bash";
 import { MAX_PAYLOAD_BYTES } from "#jobs/runtime/portable.ts";
-import { RUNTIME_PRELUDE } from "#jobs/runtime/prelude.ts";
 import type { CapabilityTable } from "#jobs/runtime/types.ts";
 import type { VmEvent } from "#native/exec/index.d.ts";
 import { getNativeExec, type NativeExecAddon } from "#platform/bun/native.ts";
@@ -15,7 +14,7 @@ import {
   type VektorMcpConfig,
 } from "./tools.ts";
 
-const CODE_PRELUDE = `${RUNTIME_PRELUDE}
+const CODE_PRELUDE = `
 (() => {
   const g = globalThis;
   const call = (name, ...args) =>

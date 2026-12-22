@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createJobEngine } from "#platform/bun/jobEngine.ts";
 import { getNativeExec } from "#platform/bun/native.ts";
-import { PRELUDE } from "#jobs/runtime/prelude.ts";
 
 describe("native JavaScript runtime", () => {
   it("evaluates js-exec code with process globals", async () => {
@@ -115,8 +115,6 @@ describe("native JavaScript runtime", () => {
   });
 
   it("exposes the whole documented global surface to guest code", async () => {
-    const native = await getNativeExec();
-
     const expected = [
       "URL",
       "URLSearchParams",
@@ -152,21 +150,11 @@ describe("native JavaScript runtime", () => {
       "process",
     ];
 
-    const missing = await new Promise<string[]>((resolve, reject) => {
-      native.vmCreate(
-        PRELUDE,
-        `const names = ${JSON.stringify(expected)};
-         return { missing: names.filter((name) => typeof globalThis[name] === "undefined") };`,
-        {},
-        { timeoutMs: 10_000 },
-        (event) => {
-          if (event.type === "done") {
-            resolve((event.output as { missing: string[] }).missing);
-          } else if (event.type === "error") {
-            reject(new Error(event.message));
-          }
-        },
-      );
+    const { missing } = await createJobEngine({ maxConcurrentJobs: 1 }).run({
+      script: `const names = ${JSON.stringify(expected)};
+        return { missing: names.filter((name) => typeof globalThis[name] === "undefined") };`,
+      inputs: {},
+      host: { call: () => null, log: () => {}, publish: async (outputs) => outputs },
     });
 
     expect(missing).toEqual([]);

@@ -9,7 +9,6 @@ import type { SpaceStore } from "#db/client/store.ts";
 import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { SpaceWork } from "#platform/spaceWorkType.ts";
-import { getLatestRunIdForDoc, getRunForRead } from "./runStore.ts";
 import { startWorkflowRun } from "./workflowRuns.ts";
 import { parseWorkflowScheduleInputs } from "./workflowSchedules.ts";
 
@@ -47,9 +46,9 @@ async function runScheduledWorkflow(
     const latestRunId =
       schedule.cronExpression === null
         ? null
-        : await getLatestRunIdForDoc(store, documentId);
+        : await invoke(store, "runs.latestForDoc", { documentId });
     if (latestRunId) {
-      const latestRun = await getRunForRead(store, latestRunId);
+      const latestRun = await invoke(store, "runs.get", { runId: latestRunId });
       if (
         latestRun &&
         (latestRun.status === "pending" || latestRun.status === "running")

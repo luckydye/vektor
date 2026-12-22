@@ -15,12 +15,6 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
 import { propertyValueToText } from "#documents/properties.ts";
-import {
-  ensureSpaceRecovered,
-  getLatestRunIdForDoc,
-  getRunForRead,
-  listRuns,
-} from "#jobs/runStore.ts";
 import { startWorkflowRun } from "#jobs/workflowRuns.ts";
 import type { WorkflowStepCache } from "#jobs/workflowStepCache.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -71,13 +65,13 @@ export const GET: ApiRouteHandler = (context) =>
     const filterDocumentId =
       new URL(context.req.url).searchParams.get("filterDocumentId") ?? undefined;
 
-    await ensureSpaceRecovered(store);
+    await invoke(store, "runs.ensureRecovered");
 
     if (documentId) {
-      const runId = await getLatestRunIdForDoc(store, documentId);
+      const runId = await invoke(store, "runs.latestForDoc", { documentId });
       if (!runId) return notFoundResponse("Run");
-      const run = await getRunForRead(store, runId);
-      if (!run || run.spaceId !== spaceId) return notFoundResponse("Run");
+      const run = await invoke(store, "runs.get", { runId });
+      if (!run) return notFoundResponse("Run");
       const readable = await readableDocuments([run.documentId]);
       if (!readable.has(run.documentId)) return notFoundResponse("Run");
       return jsonResponse({ runId, status: run.status });
@@ -89,7 +83,7 @@ export const GET: ApiRouteHandler = (context) =>
       Number.isFinite(limitNum) && limitNum > 0 ? Math.min(limitNum, 200) : 20;
     const cursor = new URL(context.req.url).searchParams.get("cursor") || undefined;
 
-    const { runs: spaceRuns, nextCursor } = await listRuns(store, {
+    const { runs: spaceRuns, nextCursor } = await invoke(store, "runs.list", {
       sourceExtensionId,
       documentId: filterDocumentId,
       cursor,
@@ -103,7 +97,7 @@ export const GET: ApiRouteHandler = (context) =>
       ids: readableRuns.map((entry) => entry.run.documentId),
     });
 
-    const allRuns = readableRuns.map(({ runId, run }) => {
+    const allRuns = readableRuns.map(({ id: runId, run }) => {
       const doc = documentsById[run.documentId];
       return {
         runId,
@@ -161,8 +155,8 @@ export const POST: ApiRouteHandler = (context) =>
       let inputs = body.inputs;
       let seedCache: WorkflowStepCache | undefined;
       if (resumeFromRunId) {
-        await ensureSpaceRecovered(store);
-        const priorRun = await getRunForRead(store, resumeFromRunId);
+        await invoke(store, "runs.ensureRecovered");
+        const priorRun = await invoke(store, "runs.get", { runId: resumeFromRunId });
         if (!priorRun) return notFoundResponse("Run");
         if (priorRun.status === "pending" || priorRun.status === "running") {
           return badRequestResponse("Cannot resume a run that is still in progress");

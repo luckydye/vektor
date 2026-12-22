@@ -86,7 +86,7 @@ Out of scope for a first cut, each needing its own design (see Gaps §5–6): th
 | `jobCache` | disk LRU | DO storage or R2 with TTL eviction |
 | `imageTransformer` | napi Rust | Cloudflare Images, or return `null` (already supported: originals are served) |
 | `embedder` | napi ONNX | Workers AI model. A model change invalidates stored vectors; the model string is stored beside each, so staleness is detected. `.node` files cannot load. |
-| `jobVm` | Boa via napi + `exec` | Worker Loader isolates or Containers. Needs a new capability host. `exec` of `pandoc`/`htmlq`/`rsvg-convert` needs Containers or is dropped. |
+| `jobs` | the `vektor-jobs` library (Boa) via napi + `exec` | Worker Loader isolates or Containers. Needs a new capability host. `exec` of `pandoc`/`htmlq`/`rsvg-convert` needs Containers or is dropped. |
 | `docSerializer` | worker pool | In-DO (no `worker_threads`) |
 | `passwordHasher` | `Bun.password` | WebCrypto PBKDF2/scrypt. Existing hashes are incompatible, so `verify` needs a format switch. |
 | `mailer` | SMTP (nodemailer) | Email Service or an HTTP provider. Raw TCP SMTP is not possible. |

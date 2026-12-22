@@ -1,18 +1,18 @@
 #![deny(clippy::all)]
 
-mod js_vm;
-mod marshal;
-mod platform;
-mod sync_eval;
+mod engine;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{LazyLock, Mutex};
 
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
-
-use js_vm::{register_session, run_vm, send_command, unregister_session, VmCommand, VmConfig, VmEventKind};
 use serde_json::Value as Json;
-use sync_eval::{eval_sync, SyncGlobals};
-
+use vektor_jobs::vm::sync_eval::{eval_sync, SyncGlobals};
+use vektor_jobs::vm::{spawn, VmCommand, VmConfig, VmEventKind};
 
 #[napi(object)]
 pub struct JsExecGlobals {
@@ -157,31 +157,36 @@ pub fn vm_create(
             .loop_iteration_limit
             .map(u64::from)
             .unwrap_or(defaults.loop_iteration_limit),
+        stack_size: options
+            .stack_size_mb
+            .map(|mb| mb.max(1) as usize * 1024 * 1024)
+            .unwrap_or(defaults.stack_size),
     };
-    let stack_size = options.stack_size_mb.unwrap_or(16).max(1) as usize * 1024 * 1024;
 
-    let (id, cmd_rx) = register_session();
-
-    let spawned = std::thread::Builder::new()
-        .name(format!("vektor-vm-{id}"))
-        .stack_size(stack_size)
-        .spawn(move || {
-            run_vm(prelude, code, inputs, config, cmd_rx, |event| {
-                on_event.call(event.into(), ThreadsafeFunctionCallMode::NonBlocking)
-                    == Status::Ok
-            });
-            unregister_session(id);
-        });
-
-    if let Err(error) = spawned {
-        unregister_session(id);
-        return Err(Error::new(
-            Status::GenericFailure,
-            format!("could not start VM thread: {error}"),
-        ));
-    }
-
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    // Held until the VM is registered, so that its end cannot be missed.
+    let mut vms = VMS.lock().expect("VM registry poisoned");
+    let commands = spawn(prelude, code, inputs, config, move |event| {
+        let ended = matches!(event, VmEventKind::Done { .. } | VmEventKind::Error { .. });
+        let listening = on_event.call(event.into(), ThreadsafeFunctionCallMode::NonBlocking) == Status::Ok;
+        if ended || !listening {
+            VMS.lock().expect("VM registry poisoned").remove(&id);
+        }
+        listening
+    })
+    .map_err(|error| Error::from_reason(format!("could not start VM thread: {error}")))?;
+    vms.insert(id, commands);
     Ok(id)
+}
+
+static VMS: LazyLock<Mutex<HashMap<u32, Sender<VmCommand>>>> = LazyLock::new(Mutex::default);
+
+fn send_command(id: u32, command: VmCommand) {
+    if let Some(vm) = VMS.lock().expect("VM registry poisoned").get(&id) {
+        // A VM that just ended no longer reads its commands.
+        let _ = vm.send(command);
+    }
 }
 
 #[napi]

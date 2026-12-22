@@ -35,8 +35,6 @@ interface CapabilityContext {
   attribution: Attribution;
   onLog: (message: string) => void;
   signal?: AbortSignal;
-  onRunner?: boolean;
-  extra?: CapabilityTable;
 }
 
 export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
@@ -78,17 +76,11 @@ export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
   return { url, addresses: isIP(hostname) ? [] : addresses };
 };
 
-export interface Capabilities {
-  table: CapabilityTable;
-  dispose(): Promise<void>;
-}
-
 export function createCapabilities(
   platform: Platform,
   context: CapabilityContext,
-): Capabilities {
+): CapabilityTable {
   const { spaceId, jobId, initiatedByUserId, attribution, onLog, signal } = context;
-  const host = context.onRunner ? null : platform.jobVm.hostCapabilities(signal);
   const cache = new JobCache(platform.jobCache, { kind: "job", spaceId, jobId });
 
   const origin = getLocalOrigin();
@@ -111,14 +103,11 @@ export function createCapabilities(
     return response;
   }
 
-  const { fetch: guestFetch, ...portable } = createPortableCapabilities(
-    (url, init) => platform.fetch(url, init, assertEgressAllowed),
-    signal,
-  );
-
-  const table: CapabilityTable = {
-    ...portable,
-    ...(host && { fetch: guestFetch, ...host.table }),
+  return {
+    ...createPortableCapabilities(
+      (url, init) => platform.fetch(url, init, assertEgressAllowed),
+      signal,
+    ),
 
     apiFetch: (async (rawPath: unknown, rawInit: unknown) => {
       const path = String(rawPath ?? "");
@@ -287,12 +276,5 @@ export function createCapabilities(
       const response = await api(`/secrets/${encodeURIComponent(String(name))}`);
       return ((await response.json()) as { value: unknown }).value;
     }) as never,
-
-    ...context.extra,
-  };
-
-  return {
-    table,
-    dispose: async () => host?.dispose(),
   };
 }

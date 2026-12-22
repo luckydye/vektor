@@ -1,4 +1,3 @@
-import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { canAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { type NodeScreens, nodeRegistry } from "#agent/nodes/registry.ts";
@@ -6,11 +5,10 @@ import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
 
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Platform, RunnerLink } from "#platform/platform.ts";
 import {
   NO_AGENTS,
   type RunnerDescription,
-  type RunnerHost,
   type RunnerRequest,
   type RunnerTarget,
 } from "./contract.ts";
@@ -36,100 +34,50 @@ export function runnerTarget(runner: Runner): RunnerTarget {
   };
 }
 
-type LiveRun = {
-  token: string;
-  runner: string;
-  touch(): void;
-  finish(result: object): void;
-  handle(name: string, args: unknown[]): unknown;
-};
-
-const runs = new Map<string, LiveRun>();
-
 export function callbackOrigin(): string {
   return config().SITE_URL?.trim() || getLocalOrigin();
 }
 
-export function runsOn(runner: Runner): number {
-  let count = 0;
-  for (const run of runs.values()) if (run.runner === runner.key) count++;
-  return count;
-}
+const load = new Map<string, number>();
 
-export function startRun(
-  runner: Runner,
-  options: {
-    request(runId: string, host: RunnerHost): RunnerRequest;
-    handle(name: string, args: unknown[]): unknown;
-    timeoutMs: number;
-  },
-): { result: Promise<object>; touch(): void; cancel(): void } {
-  const runId = randomUUID();
-  const token = randomBytes(32).toString("base64url");
-  const controller = new AbortController();
-  const finished = Promise.withResolvers<object>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const touch = () => {
-    if (!runs.has(runId)) return;
-    clearTimeout(timer);
-    timer = setTimeout(
-      () => controller.abort(new Error(`timed out after ${options.timeoutMs}ms`)),
-      options.timeoutMs,
-    );
+/** Counts the run towards the runner's load for as long as it lasts. */
+export function runnerLink(pick: () => Promise<Runner>): RunnerLink {
+  let release = () => {};
+  return {
+    callbackUrl: `${callbackOrigin()}/api/v1/runs`,
+    async send(request, signal) {
+      const runner = await pick();
+      signal.throwIfAborted();
+      load.set(runner.key, (load.get(runner.key) ?? 0) + 1);
+      release = () => {
+        const left = (load.get(runner.key) ?? 0) - 1;
+        if (left > 0) load.set(runner.key, left);
+        else load.delete(runner.key);
+      };
+      await runner.send(request as RunnerRequest, signal);
+    },
+    released: () => release(),
   };
-  controller.signal.addEventListener(
-    "abort",
-    () => finished.reject(controller.signal.reason),
-    { once: true },
-  );
-  runs.set(runId, {
-    token,
-    runner: runner.key,
-    touch,
-    finish: finished.resolve,
-    handle: options.handle,
-  });
-  touch();
-
-  const host = { url: `${callbackOrigin()}/api/v1/runs/${runId}/call`, token };
-  runner.send(options.request(runId, host), controller.signal).catch(finished.reject);
-
-  const result = finished.promise.finally(() => {
-    runs.delete(runId);
-    clearTimeout(timer);
-  });
-  return { result, touch, cancel: () => controller.abort(new Error("cancelled")) };
 }
 
-export async function answerRunnerCall(
-  runId: string,
-  token: string,
-  name: string,
-  args: unknown[],
-): Promise<{ value: unknown } | { error: string } | null> {
-  const run = runs.get(runId);
-  if (!run) return null;
-  const expected = Buffer.from(run.token);
-  const given = Buffer.from(token);
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
-
-  run.touch();
-  if (name === "touch") return { value: null };
-  if (name === "result") {
-    const result = args[0];
-    if (typeof result !== "object" || result === null) {
-      return { error: "result takes an object" };
+/** Leaves the choice to the last moment, when a queued job really starts. */
+export function jobRunner(
+  platform: Platform,
+  scope: { spaceId: string; userId: string | null; runner?: string },
+): RunnerLink {
+  return runnerLink(async () => {
+    const [runner] = (await jobRunners(platform, scope))
+      .filter((candidate) => !scope.runner || candidate.name === scope.runner)
+      .sort((a, b) => (load.get(a.key) ?? 0) - (load.get(b.key) ?? 0));
+    if (!runner) {
+      throw new Error(
+        scope.runner
+          ? `No runner or node "${scope.runner}" is available for this job.`
+          : "No runner or node is available to run this job. Add a runner in the space settings, or start a node with `vektor node`.",
+      );
     }
-    run.finish(result);
-    return { value: null };
-  }
-  try {
-    return { value: (await run.handle(name, args)) ?? null };
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
-  } finally {
-    run.touch();
-  }
+    return runner;
+  });
 }
 
 function post(

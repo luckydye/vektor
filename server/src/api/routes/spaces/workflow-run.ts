@@ -12,12 +12,8 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import {
-  cancelRun,
-  ensureSpaceRecovered,
-  getRunForRead,
-  waitForRunSettled,
-} from "#jobs/runStore.ts";
+import { invoke } from "#core/client.ts";
+import { cancelRun, waitForRunSettled } from "#jobs/workflowRuns.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /**
@@ -51,9 +47,9 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const store = { platform: context.var.platform, spaceId };
-    await ensureSpaceRecovered(store);
-    const found = await getRunForRead(store, runId);
-    if (!found || found.spaceId !== spaceId) return notFoundResponse("Run");
+    await invoke(store, "runs.ensureRecovered");
+    const found = await invoke(store, "runs.get", { runId });
+    if (!found) return notFoundResponse("Run");
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     if (aclUserId) {
       const readable = await filterReadableResources(
@@ -69,7 +65,7 @@ export const GET: ApiRouteHandler = (context) =>
       if (!readable.has(found.documentId)) return notFoundResponse("Run");
     }
     await waitForRunSettled(runId, waitSeconds * 1000);
-    const run = waitSeconds > 0 ? await getRunForRead(store, runId) : found;
+    const run = waitSeconds > 0 ? await invoke(store, "runs.get", { runId }) : found;
     if (!run) return notFoundResponse("Run");
     return jsonResponse({
       runId,
@@ -104,10 +100,10 @@ function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandl
         Permission.EDITOR,
       );
       const store = { platform, spaceId };
-      await ensureSpaceRecovered(store);
-      const run = await getRunForRead(store, runId);
-      if (!run || run.spaceId !== spaceId) return notFoundResponse("Run");
-      await cancelRun(platform, runId);
+      await invoke(store, "runs.ensureRecovered");
+      const run = await invoke(store, "runs.get", { runId });
+      if (!run) return notFoundResponse("Run");
+      await cancelRun(store, runId);
       return jsonResponse({ ok: true });
     },
     {

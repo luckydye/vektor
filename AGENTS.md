@@ -16,6 +16,7 @@
 ## Repo Layout
 
 - `server/` — the app (Solid SSR frontend in `src/web` + Hono API), compiled into the single `vektor` binary
+- `jobs/` — Rust library that runs jobs and workflows; knows nothing of Vektor, used through `server/native/exec`
 - `desktop/` — native macOS app (Rust), the web UI in native webviews (`task app`)
 - `mobile/` — native iOS/Android app (`task mobile:dev`, `task ios:sim`, `task android:run`)
 - `packages/api/` — API client package
