@@ -1,9 +1,4 @@
-import type {
-  AgentTool,
-  AIProvider,
-  ChatMessage,
-  WorkspaceOptions,
-} from "@vektorapp/agent";
+import type { AgentTool, ChatMessage, WorkspaceOptions } from "@vektorapp/agent";
 import type { AgentHost, IntegrationAgentCommand } from "#agent/agent.ts";
 import { getRecipe } from "#agent/recipes/recipes.ts";
 import { spaceRequest } from "#agent/toolkit/api.ts";
@@ -16,6 +11,7 @@ import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { readScreen, type ScreenContext } from "#agent/tools/readScreen.ts";
 import { recipes } from "#agent/tools/recipes.ts";
 import { webSearch } from "#agent/tools/webSearch.ts";
+import type { ImageProvider } from "#integrations/aiConfig.ts";
 import { getNativeExec } from "#platform/bun/native.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import systemPromptRaw from "./system-prompt.txt" with { type: "text" };
@@ -24,7 +20,7 @@ import systemPromptRaw from "./system-prompt.txt" with { type: "text" };
 export async function prepareVektorTurn(options: {
   config: ToolConfig;
   messages: ChatMessage[];
-  provider: AIProvider;
+  imageProvider: ImageProvider | null;
   skipDocumentContext?: boolean;
   userProfile?: string;
   timeZone?: string;
@@ -35,7 +31,7 @@ export async function prepareVektorTurn(options: {
   voiceTurn?: boolean;
   voiceContext?: string;
 }) {
-  const { config, provider } = options;
+  const { config, imageProvider } = options;
   const { allowedTools } = config;
   const documentId = options.skipDocumentContext ? undefined : config.documentId;
 
@@ -50,8 +46,8 @@ export async function prepareVektorTurn(options: {
     ...(options.voiceTurn ? [endVoiceSession] : []),
     ...(options.screen ? [readScreen(options.screen, config)] : []),
     ...agentTools(config),
-    ...(provider.provider === "integration" && provider.integration === "chatgpt"
-      ? [generateImage(provider, config)]
+    ...(imageProvider && (!allowedTools || allowedTools.includes("generate_image"))
+      ? [generateImage(imageProvider, config)]
       : []),
   ];
 

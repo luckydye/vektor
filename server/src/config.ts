@@ -128,6 +128,12 @@ export function config() {
       AI_BASE_URL: process.env.VEKTOR_AI_BASE_URL,
       AI_WEEKLY_MAX_TOKENS: process.env.VEKTOR_AI_WEEKLY_MAX_TOKENS,
 
+      IMAGE_PROVIDER: process.env.VEKTOR_IMAGE_PROVIDER,
+      IMAGE_MODEL: process.env.VEKTOR_IMAGE_MODEL,
+      IMAGE_API_KEY: process.env.VEKTOR_IMAGE_API_KEY,
+      IMAGE_BASE_URL: process.env.VEKTOR_IMAGE_BASE_URL,
+      IMAGE_ACCOUNT_ID: process.env.VEKTOR_IMAGE_ACCOUNT_ID,
+
       SPEECH_URL: process.env.VEKTOR_SPEECH_URL,
       SPEECH_VOICES: process.env.VEKTOR_SPEECH_VOICES,
 
