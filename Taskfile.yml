@@ -286,6 +286,9 @@ tasks:
       # the route-access matrix in particular has no business reaching one — an
       # unreachable network would otherwise turn access cells into 5xx.
       VEKTOR_MARKETPLACE_URL: ""
+      # Never the real model from .env: specs that need one start a fake and
+      # name it themselves.
+      VEKTOR_AI_PROVIDER: ""
       VEKTOR_TEST_S3_BUCKET: vektor-test
       VEKTOR_TEST_S3_ACCESS_KEY_ID: vektor
       VEKTOR_TEST_S3_SECRET_ACCESS_KEY: vektorsecret
