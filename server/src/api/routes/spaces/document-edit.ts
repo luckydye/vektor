@@ -35,7 +35,7 @@ export const POST: ApiRouteHandler = (context) =>
     const id = requireParam(context.var.params, "documentId");
 
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,
@@ -46,7 +46,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
     if (auth.type === "user") {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: id },
         auth.user.id,
@@ -75,7 +75,7 @@ export const POST: ApiRouteHandler = (context) =>
     try {
       const operations = parseEditOperations(body.operations);
       result = await transformDocumentContent(
-        context.var.platform,
+        context.var.services.docSerializer,
         spaceId,
         id,
         (content) => applyEditOperations(content, operations),
@@ -100,7 +100,7 @@ export const POST: ApiRouteHandler = (context) =>
     const userId = auth.type === "user" ? auth.user.id : auth.userId;
     if (!userId) return jsonResponse({ document: written.document, live: result.live });
     if (existingDoc.type === "canvas") {
-      await createCanvasRevision(context.var.platform, spaceId, id, userId, {
+      await createCanvasRevision(spaceId, id, userId, {
         kind: "save",
         message: "Document edited",
       });

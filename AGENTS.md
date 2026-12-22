@@ -20,7 +20,7 @@
 - `desktop/` — native macOS app (Rust), the web UI in native webviews (`task app`)
 - `mobile/` — native iOS/Android app (`task mobile:dev`, `task ios:sim`, `task android:run`)
 - `packages/agent/` — TypeScript library that runs the AI agent (model loop, tools, shell); knows nothing of Vektor, used through `server/src/agent`
-- `packages/identity/` — TypeScript library for sign-in, accounts and groups; knows nothing of Vektor, reached through `platform.identity`
+- `packages/identity/` — TypeScript library for sign-in, accounts and groups; knows nothing of Vektor, reached through `services.identity`
 - `packages/api/` — API client package
 - `extensions/` — first-party extensions
 

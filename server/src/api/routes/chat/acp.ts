@@ -27,10 +27,10 @@ import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { ChatAccess, ChatAttachment, ChatVisibility } from "#core/types.ts";
 import { blobs } from "#files/blobs.ts";
-import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { agentRunners } from "#runners/runners.ts";
+import type { Services } from "#services/services.ts";
 import {
   ASSISTANT_VOICE_PREFERENCE,
   assistantVoiceSpec,
@@ -267,13 +267,13 @@ function oneOf<T extends string>(
 }
 
 async function requireNodeAgent(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity">,
   spaceId: string,
   userId: string,
   node: string,
   agent: string | null,
 ): Promise<string> {
-  const runner = (await agentRunners(platform, { spaceId, userId })).find(
+  const runner = (await agentRunners(services, { spaceId, userId })).find(
     (candidate) => candidate.name === node,
   );
   if (!runner)
@@ -286,12 +286,12 @@ async function requireNodeAgent(
 }
 
 async function newSession(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity">,
   credentials: Parameters<typeof authenticateChatCaller>[1],
   spaceId: string,
   params: Record<string, unknown>,
 ): Promise<string> {
-  const { userId, source } = await authenticateChatCaller(platform, credentials, spaceId);
+  const { userId, source } = await authenticateChatCaller(services, credentials, spaceId);
   const visibility = oneOf<ChatVisibility>(
     params,
     "visibility",
@@ -313,7 +313,7 @@ async function newSession(
       throw badRequestResponse("A thread's parent must be a bot's channel");
     }
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       userId,
@@ -362,7 +362,7 @@ async function newSession(
   const node = optionalStringParam(params, "node");
   const nodeAgent = node
     ? await requireNodeAgent(
-        platform,
+        services,
         spaceId,
         userId,
         node,
@@ -400,7 +400,7 @@ async function newSession(
   }
 
   await verifyAccess(
-    platform,
+    services,
     spaceId,
     { type: ResourceType.SPACE, id: spaceId },
     userId,
@@ -451,13 +451,13 @@ export const POST: ApiRouteHandler = (context) =>
         return badRequestResponse("Invalid JSON-RPC 2.0 request");
       }
 
-      const { platform, credentials } = context.var;
+      const { services, credentials } = context.var;
       const requestId = body.id ?? null;
       const params = (body.params ?? {}) as Record<string, unknown>;
       const spaceId = requireStringParam(params, "spaceId");
 
       if (body.method === "session/new") {
-        const sessionId = await newSession(platform, credentials, spaceId, params);
+        const sessionId = await newSession(services, credentials, spaceId, params);
         return Response.json({ jsonrpc: "2.0", id: requestId, result: { sessionId } });
       }
 
@@ -502,7 +502,7 @@ export const POST: ApiRouteHandler = (context) =>
           );
         }
         const { session, userId, jobToken } = await requireChatSession(
-          platform,
+          services,
           credentials,
           spaceId,
           sessionId,
@@ -533,7 +533,7 @@ export const POST: ApiRouteHandler = (context) =>
         }
 
         const round = postChatMessage(
-          platform,
+          services,
           session,
           {
             authorId: userId,
@@ -555,14 +555,14 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       if (body.method === "session/load") {
-        await requireChatSession(platform, credentials, spaceId, sessionId, "read");
+        await requireChatSession(services, credentials, spaceId, sessionId, "read");
         const round = chatRound(spaceId, sessionId);
         if (!round) throw notFoundResponse("Running turn");
         return streamRound({ id: requestId, sessionId }, Promise.resolve(round));
       }
 
       if (body.method === "session/cancel") {
-        await requireChatSession(platform, credentials, spaceId, sessionId, "post");
+        await requireChatSession(services, credentials, spaceId, sessionId, "post");
         cancelChatRound(spaceId, sessionId);
         return Response.json({
           jsonrpc: "2.0",

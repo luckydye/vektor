@@ -236,7 +236,7 @@ Env vars (override the stored config):
 
 async function verifyNativeAddons(): Promise<void> {
   const { getNativeImage, getNativeExec, getNativePdf } = await import(
-    "./src/platform/bun/native.ts"
+    "./src/services/bun/native.ts"
   );
   const { CorePlatform } = await import("#core/native/addon.ts");
 
@@ -299,18 +299,18 @@ async function main(): Promise<void> {
     if ("in-memory" in flags) process.env.VEKTOR_IN_MEMORY_DB = "1";
     const [
       { startServer },
-      { createBunPlatform },
+      { createBunServices },
       { startErrorReporting },
       { appLogger },
     ] = await Promise.all([
       import("./src/server.ts"),
-      import("./src/platform/bun/index.ts"),
+      import("./src/services/bun/index.ts"),
       import("./src/observability/errorReport.ts"),
       import("./src/observability/logger.ts"),
     ]);
     startErrorReporting();
     try {
-      await startServer(createBunPlatform());
+      await startServer(createBunServices());
     } catch (error) {
       appLogger.error("Server failed to start", { error });
       await appLogger.flush();
@@ -320,8 +320,8 @@ async function main(): Promise<void> {
   }
 
   if (command === "mcp") {
-    const { nativePdfReader } = await import("./src/platform/bun/pdf.ts");
-    const { createBunFetch } = await import("./src/platform/bun/fetch.ts");
+    const { nativePdfReader } = await import("./src/services/bun/pdf.ts");
+    const { createBunFetch } = await import("./src/services/bun/fetch.ts");
     await commandMcp(createBunFetch(), nativePdfReader);
     return;
   }
@@ -530,10 +530,10 @@ async function main(): Promise<void> {
   }
 
   if (command === "space") {
-    const { createBunPlatform } = await import("./src/platform/bun/index.ts");
+    const { createBunServices } = await import("./src/services/bun/index.ts");
     const { initializeDatabases } = await import("./src/db/client/db.ts");
-    const platform = createBunPlatform();
-    await initializeDatabases(platform);
+    const services = createBunServices();
+    await initializeDatabases(services);
 
     const [subcommand, ...subArgs] = rest;
     const { positional, flags } = parseFlags(subArgs);
@@ -541,19 +541,19 @@ async function main(): Promise<void> {
 
     if (subcommand === "register") {
       if (!value) throw new Error("space register requires a <libsql-url>");
-      await commandSpaceRegister(platform, value, flags.token);
+      await commandSpaceRegister(services.authDb, value, flags.token);
       return;
     }
 
     if (subcommand === "attach") {
       if (!value) throw new Error("space attach requires a <libsql-url>");
-      await commandSpaceAttach(platform, value, flags.token);
+      await commandSpaceAttach(services.authDb, value, flags.token);
       return;
     }
 
     if (subcommand === "enable") {
       if (!value) throw new Error("space enable requires a <database-id>");
-      await commandSpaceEnable(platform, value);
+      await commandSpaceEnable(services.authDb, value);
       return;
     }
 
@@ -562,22 +562,22 @@ async function main(): Promise<void> {
       if (!value || !token) {
         throw new Error("space token requires a <database-id> and an <auth-token>");
       }
-      await commandSpaceToken(platform, value, token);
+      await commandSpaceToken(services.authDb, value, token);
       return;
     }
 
     if (subcommand === "migrate") {
-      await commandSpaceMigrate(platform, value);
+      await commandSpaceMigrate(services.authDb, value);
       return;
     }
 
     if (subcommand === "purge") {
-      await commandSpacePurge(platform, value);
+      await commandSpacePurge(services, value);
       return;
     }
 
     if (subcommand === "ls" || subcommand === "list") {
-      await commandSpaceList(platform);
+      await commandSpaceList(services.authDb);
       return;
     }
 

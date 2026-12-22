@@ -25,7 +25,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
 
 /**
@@ -42,22 +41,18 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       Permission.EDITOR,
     );
 
-    const tokens = await listAccessTokens(context.var.platform, spaceId);
+    const tokens = await listAccessTokens(spaceId);
 
     const tokensWithResources = await Promise.all(
       tokens.map(async (token) => {
-        const resources = await listTokenResources(
-          context.var.platform,
-          spaceId,
-          token.id,
-        );
+        const resources = await listTokenResources(spaceId, token.id);
         return {
           ...token,
           resources,
@@ -92,7 +87,7 @@ export const POST: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -139,9 +134,9 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const cap = await issuerRole(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
-      await resolveIdentity(context.var.platform, user.id),
+      await resolveIdentity(context.var.services.identity, user.id),
       grant.resourceType,
       grant.resourceId,
     );
@@ -163,14 +158,14 @@ export const POST: ApiRouteHandler = (context) =>
       expiresAt = addPositiveDays(new Date(), expiresInDays);
     }
 
-    const result = await createAccessToken(context.var.platform, spaceId, {
+    const result = await createAccessToken(spaceId, {
       ...grant,
       name: name.trim(),
       expiresAt,
       createdBy: user.id,
     });
 
-    const resources = await listTokenResources(context.var.platform, spaceId, result.id);
+    const resources = await listTokenResources(spaceId, result.id);
 
     return createdResponse({
       id: result.id,

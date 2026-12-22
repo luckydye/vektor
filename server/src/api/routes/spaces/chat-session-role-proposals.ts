@@ -31,11 +31,11 @@ const sameRole = (a: string | null | undefined, b: string | null | undefined) =>
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session, channel, userId } = await requireChatSession(
-      platform,
+      services,
       credentials,
       spaceId,
       sessionId,

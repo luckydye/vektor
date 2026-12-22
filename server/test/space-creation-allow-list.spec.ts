@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { canCreateSpace } from "#acl/identity.ts";
 import { spaceCreationGroups } from "#acl/instanceGroups.ts";
 import { LOCAL_USER_ID } from "#config";
-import { platform } from "./helpers/platform.ts";
+import { services } from "./helpers/services.ts";
 
 function setAllowList(value: string | undefined) {
   if (value === undefined) {
@@ -53,17 +53,17 @@ describe("spaceCreationGroups", () => {
 describe("canCreateSpace", () => {
   it("allows anyone while no allow list is configured", async () => {
     setAllowList(undefined);
-    await expect(canCreateSpace(platform, "user-1")).resolves.toBe(true);
+    await expect(canCreateSpace(services, "user-1")).resolves.toBe(true);
   });
 
   it("denies everyone when the allow list names no usable group", async () => {
     setAllowList("public");
-    await expect(canCreateSpace(platform, "user-1")).resolves.toBe(false);
+    await expect(canCreateSpace(services, "user-1")).resolves.toBe(false);
   });
 
   it("keeps the local user creating in no-auth mode", async () => {
     process.env.VEKTOR_NO_AUTH = "1";
     setAllowList("space-admins");
-    await expect(canCreateSpace(platform, LOCAL_USER_ID)).resolves.toBe(true);
+    await expect(canCreateSpace(services, LOCAL_USER_ID)).resolves.toBe(true);
   });
 });

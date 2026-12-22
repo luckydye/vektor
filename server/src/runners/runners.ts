@@ -3,8 +3,9 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
-import type { Platform, RunnerLink } from "#platform/platform.ts";
 import { type NodeScreens, nodeRegistry } from "#runners/nodes/registry.ts";
+import type { RunnerLink, Services } from "#services/services.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 import {
   NO_AGENTS,
   type RunnerDescription,
@@ -61,11 +62,11 @@ export function runnerLink(pick: () => Promise<Runner>): RunnerLink {
 
 /** Leaves the choice to the last moment, when a queued job really starts. */
 export function jobRunner(
-  platform: Platform,
+  safeFetch: SafeFetch,
   scope: { spaceId: string; userId: string | null; runner?: string },
 ): RunnerLink {
   return runnerLink(async () => {
-    const [runner] = (await jobRunners(platform, scope))
+    const [runner] = (await jobRunners(safeFetch, scope))
       .filter((candidate) => !scope.runner || candidate.name === scope.runner)
       .sort((a, b) => (load.get(a.key) ?? 0) - (load.get(b.key) ?? 0));
     if (!runner) {
@@ -80,12 +81,12 @@ export function jobRunner(
 }
 
 function post(
-  platform: Platform,
+  safeFetch: SafeFetch,
   runner: { url: string; secret: string },
   request: RunnerRequest,
   signal?: AbortSignal,
 ): Promise<Response> {
-  return platform.fetch(
+  return safeFetch(
     runner.url,
     {
       method: "POST",
@@ -101,10 +102,10 @@ function post(
 }
 
 export async function describeRunner(
-  platform: Platform,
+  safeFetch: SafeFetch,
   runner: { name: string; url: string; secret: string },
 ): Promise<RunnerDescription> {
-  const response = await post(platform, runner, { kind: "describe" });
+  const response = await post(safeFetch, runner, { kind: "describe" });
   if (!response.ok) return NO_AGENTS;
   const { agents } = (await response.json().catch(() => ({}))) as { agents?: unknown };
   return {
@@ -114,14 +115,14 @@ export async function describeRunner(
   };
 }
 
-async function httpRunners(platform: Platform, spaceId: string): Promise<Runner[]> {
+async function httpRunners(safeFetch: SafeFetch, spaceId: string): Promise<Runner[]> {
   const runners = await invoke(spaceId, "runners.listWithSecrets");
   return runners.map((runner) => ({
     key: `http:${spaceId}:${runner.id}`,
     name: runner.name,
     description: runner.description,
     async send(request, signal) {
-      const response = await post(platform, runner, request, signal);
+      const response = await post(safeFetch, runner, request, signal);
       if (!response.ok) {
         const detail = await response.text().catch(() => "");
         throw new Error(`Runner "${runner.name}" answered ${response.status}: ${detail}`);
@@ -131,21 +132,21 @@ async function httpRunners(platform: Platform, spaceId: string): Promise<Runner[
 }
 
 export async function jobRunners(
-  platform: Platform,
+  safeFetch: SafeFetch,
   scope: { spaceId: string; userId: string | null },
 ): Promise<Runner[]> {
   return [
     ...nodeRegistry.runners({ ...scope, shared: true }),
-    ...(await httpRunners(platform, scope.spaceId)),
+    ...(await httpRunners(safeFetch, scope.spaceId)),
   ];
 }
 
 export async function agentRunners(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity">,
   scope: { spaceId: string; userId: string },
 ): Promise<Runner[]> {
   const owner = await canAccess(
-    platform,
+    services,
     scope.spaceId,
     { type: ResourceType.SPACE, id: scope.spaceId },
     scope.userId,
@@ -153,6 +154,6 @@ export async function agentRunners(
   );
   return [
     ...nodeRegistry.runners({ ...scope, shared: false }),
-    ...(owner ? await httpRunners(platform, scope.spaceId) : []),
+    ...(owner ? await httpRunners(services.fetch, scope.spaceId) : []),
   ].filter((runner) => runner.description.agents.length > 0);
 }

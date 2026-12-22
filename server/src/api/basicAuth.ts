@@ -2,7 +2,7 @@ import { type ValidateTokenResult, validateAccessToken } from "#acl/accessTokens
 import { parseJobToken } from "#acl/jobToken.ts";
 import type { ApiContext } from "#api/server/types.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 
 interface BasicAuthToken {
   spaceId: string;
@@ -18,7 +18,7 @@ export interface BasicAuthUser {
 }
 
 async function verifyBasicAuth(
-  platform: Platform,
+  services: AccessServices,
   authHeader: string | null,
   spaceId: string,
 ): Promise<BasicAuthUser | null> {
@@ -37,7 +37,7 @@ async function verifyBasicAuth(
   const email = decoded.slice(0, colonIdx);
   const token = decoded.slice(colonIdx + 1);
 
-  if (!(await isActiveSpace(platform, spaceId))) return null;
+  if (!(await isActiveSpace(services.authDb, spaceId))) return null;
 
   const job = parseJobToken(token, spaceId);
   if (job) {
@@ -49,10 +49,10 @@ async function verifyBasicAuth(
     };
   }
 
-  const result = await validateAccessToken(platform, spaceId, token);
+  const result = await validateAccessToken(services.identity, spaceId, token);
   if (!result) return null;
 
-  const foundUser = await platform.identity.users.get(result.token.createdBy);
+  const foundUser = await services.identity.users.get(result.token.createdBy);
   if (!foundUser || foundUser.email.toLowerCase() !== email.toLowerCase()) return null;
 
   return {
@@ -72,7 +72,7 @@ export async function verifyBasicAuthUser(
     return { id: sessionUser.id, email: sessionUser.email, name: sessionUser.name };
   }
   return verifyBasicAuth(
-    context.var.platform,
+    context.var.services,
     context.req.raw.headers.get("Authorization"),
     spaceId,
   );

@@ -19,7 +19,7 @@ export async function authenticateSeriesRole(
   documentId: string | null,
 ): Promise<string | null> {
   const auth = await authenticateJobTokenOrSpaceRole(
-    context.var.platform,
+    context.var.services,
     context.var.credentials,
     spaceId,
     role,
@@ -34,7 +34,7 @@ export async function requireSeriesAccess(
 ): Promise<SeriesAccess> {
   const spaceId = requireParam(context.var.params, "spaceId");
   const name = requireParam(context.var.params, "name");
-  await requireSpace(context.var.platform, spaceId);
+  await requireSpace(context.var.services.authDb, spaceId);
   const series = await invoke(spaceId, "series.get", { name });
   const aclUserId = await authenticateSeriesRole(
     context,

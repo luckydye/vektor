@@ -12,9 +12,9 @@ import { invoke } from "#core/client.ts";
 import { createVektorDocumentAddress } from "#documents/address.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { sanitizeVektorDocumentPreviewHtml } from "#utils/html.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 import { assertPublicUrl, SsrfError } from "#utils/ssrf.ts";
 
 export interface LinkMetadata {
@@ -145,14 +145,14 @@ function resolveUrl(href: string, baseUrl: string): string {
 }
 
 async function fetchExternalMetadata(
-  platform: Platform,
+  safeFetch: SafeFetch,
   url: string,
 ): Promise<LinkMetadata> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
 
   try {
-    const response = await platform.fetch(url, {
+    const response = await safeFetch(url, {
       method: "GET",
       signal: controller.signal,
       headers: {
@@ -208,7 +208,7 @@ function isTwitterStatusUrl(url: URL): boolean {
 }
 
 async function fetchTwitterEmbed(
-  platform: Platform,
+  safeFetch: SafeFetch,
   url: string,
 ): Promise<LinkMetadata | null> {
   const oembedUrl = new URL("https://publish.x.com/oembed");
@@ -217,7 +217,7 @@ async function fetchTwitterEmbed(
   oembedUrl.searchParams.set("dnt", "true");
   oembedUrl.searchParams.set("hide_thread", "false");
 
-  const data = await fetchJsonWithTimeout(platform, oembedUrl.toString());
+  const data = await fetchJsonWithTimeout(safeFetch, oembedUrl.toString());
   if (!isRecord(data) || typeof data.html !== "string") return null;
 
   const authorName = typeof data.author_name === "string" ? data.author_name : null;
@@ -285,11 +285,11 @@ function textFromUnknownProperty(value: unknown): string {
   }
 }
 
-async function fetchJsonWithTimeout(platform: Platform, url: string): Promise<unknown> {
+async function fetchJsonWithTimeout(safeFetch: SafeFetch, url: string): Promise<unknown> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3000);
   try {
-    const response = await platform.fetch(url, {
+    const response = await safeFetch(url, {
       method: "GET",
       signal: controller.signal,
       headers: {
@@ -308,7 +308,7 @@ async function fetchJsonWithTimeout(platform: Platform, url: string): Promise<un
 }
 
 async function fetchRemoteVektorMetadata(
-  platform: Platform,
+  safeFetch: SafeFetch,
   url: string,
 ): Promise<LinkMetadata | null> {
   let target: URL;
@@ -319,7 +319,7 @@ async function fetchRemoteVektorMetadata(
   }
 
   const discovery = await fetchJsonWithTimeout(
-    platform,
+    safeFetch,
     new URL("/.well-known/vektor", target.origin).toString(),
   );
   if (!isRecord(discovery) || discovery.service !== "vektor") return null;
@@ -336,7 +336,7 @@ async function fetchRemoteVektorMetadata(
   );
   if (!documentApiUrl) return null;
 
-  const apiResult = await fetchJsonWithTimeout(platform, documentApiUrl.toString());
+  const apiResult = await fetchJsonWithTimeout(safeFetch, documentApiUrl.toString());
   if (!isRecord(apiResult)) return null;
 
   const space = isRecord(apiResult.space) ? apiResult.space : null;
@@ -474,7 +474,7 @@ export const GET: ApiRouteHandler = (context) =>
           return jsonResponse(cached);
         }
 
-        const space = await getSpaceBySlug(context.var.platform, internalPath.spaceSlug);
+        const space = await getSpaceBySlug(context.var.services, internalPath.spaceSlug);
         if (!space) {
           throw badRequestResponse("Space not found");
         }
@@ -489,7 +489,7 @@ export const GET: ApiRouteHandler = (context) =>
         const userId = context.var.user?.id || null;
         try {
           await verifyAccess(
-            context.var.platform,
+            context.var.services,
             space.id,
             { type: ResourceType.DOCUMENT, id: doc.id },
             userId,
@@ -526,20 +526,23 @@ export const GET: ApiRouteHandler = (context) =>
       }
 
       if (isTwitterStatusUrl(new URL(url))) {
-        const twitterMetadata = await fetchTwitterEmbed(context.var.platform, url);
+        const twitterMetadata = await fetchTwitterEmbed(context.var.services.fetch, url);
         if (twitterMetadata) {
           setCachedMetadata(cacheKey, twitterMetadata, EXTERNAL_CACHE_TTL_MS);
           return jsonResponse(twitterMetadata);
         }
       }
 
-      const vektorMetadata = await fetchRemoteVektorMetadata(context.var.platform, url);
+      const vektorMetadata = await fetchRemoteVektorMetadata(
+        context.var.services.fetch,
+        url,
+      );
       if (vektorMetadata) {
         setCachedMetadata(cacheKey, vektorMetadata, INTERNAL_CACHE_TTL_MS);
         return jsonResponse(vektorMetadata);
       }
 
-      const metadata = await fetchExternalMetadata(context.var.platform, url);
+      const metadata = await fetchExternalMetadata(context.var.services.fetch, url);
       setCachedMetadata(cacheKey, metadata, EXTERNAL_CACHE_TTL_MS);
 
       return jsonResponse(metadata);

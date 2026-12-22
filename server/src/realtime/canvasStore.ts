@@ -8,7 +8,6 @@ import {
 import { invoke } from "#core/client.ts";
 import { blobs } from "#files/blobs.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import {
   allSpaceSyncs,
   type CanvasFlushListener,
@@ -40,7 +39,7 @@ export function onCanvasFlushed(
   };
 }
 
-function spaceCanvasStorage(platform: Platform, spaceId: string): CanvasStorage {
+function spaceCanvasStorage(spaceId: string): CanvasStorage {
   return {
     stat: (key) => blobs.stat(spaceId, key),
     readStream: (key, range) => blobs.readStream(spaceId, key, range),
@@ -55,7 +54,6 @@ function spaceCanvasStorage(platform: Platform, spaceId: string): CanvasStorage 
 }
 
 export function canvasWorkingSet(
-  platform: Platform,
   spaceId: string,
   documentId: string,
   options?: OpenCanvasOptions,
@@ -63,7 +61,7 @@ export function canvasWorkingSet(
   const state = spaceSync(spaceId);
   let opening = state.canvasWorkingSets.get(documentId);
   if (!opening) {
-    opening = openCanvas(spaceCanvasStorage(platform, spaceId), documentId, {
+    opening = openCanvas(spaceCanvasStorage(spaceId), documentId, {
       onFlushed: (payload) => {
         options?.onFlushed?.(payload);
         for (const listener of state.canvasFlushListeners.get(documentId) ?? []) {
@@ -124,12 +122,11 @@ export function parseCanvasSnapshot(content: string): {
  * committed snapshot from durable storage.
  */
 export async function readLiveCanvasSnapshot(
-  platform: Platform,
   spaceId: string,
   documentId: string,
 ): Promise<CanvasSnapshot> {
   if (canvasWorkingSetIsOpen(spaceId, documentId)) {
-    return (await canvasWorkingSet(platform, spaceId, documentId)).snapshot();
+    return (await canvasWorkingSet(spaceId, documentId)).snapshot();
   }
   return invoke(spaceId, "canvas.readSnapshot", { documentId });
 }

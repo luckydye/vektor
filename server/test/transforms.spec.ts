@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getNativeImage } from "#platform/bun/native.ts";
+import { getNativeImage } from "#services/bun/native.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
 import {
   createApiRequest,

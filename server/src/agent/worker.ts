@@ -14,8 +14,8 @@ import type { AgentSpace, ToolConfig } from "#agent/toolkit/config.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import { getAIProvider, getImageProvider } from "#integrations/aiConfig.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
-import { createBunFetch } from "#platform/bun/fetch.ts";
-import { nativePdfReader } from "#platform/bun/pdf.ts";
+import { createBunFetch } from "#services/bun/fetch.ts";
+import { nativePdfReader } from "#services/bun/pdf.ts";
 import type { AgentHost, IntegrationAgentSurface } from "./agent.ts";
 
 export type AgentWorkerProvider =

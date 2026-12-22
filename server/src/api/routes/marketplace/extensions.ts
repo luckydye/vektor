@@ -29,7 +29,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     try {
-      const index = await fetchRegistryIndex(context.var.platform.fetch);
+      const index = await fetchRegistryIndex(context.var.services.fetch);
       return jsonResponse({
         enabled: true,
         registry: registryBaseUrl(),

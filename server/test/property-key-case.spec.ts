@@ -9,7 +9,6 @@ import {
   storedPropertyKey,
 } from "#documents/properties.ts";
 import { deleteSpace } from "#spaces/spaces.ts";
-import { platform } from "./helpers/platform.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -17,6 +16,7 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
+import { services } from "./helpers/services.ts";
 
 describe("canonicalPropertyKey", () => {
   it("folds case and surrounding space", () => {
@@ -157,7 +157,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   serverProcess?.kill();
-  if (spaceId) await deleteSpace(platform, spaceId);
+  if (spaceId) await deleteSpace(services, spaceId);
 });
 
 async function createDocument(properties: Record<string, unknown>): Promise<string> {

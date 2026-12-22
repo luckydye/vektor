@@ -1,8 +1,8 @@
 import type { Attribution } from "#acl/apps.ts";
 import { isIntegratedRunnerEnabled } from "#config";
 import { extractFile } from "#extensions/manifest.ts";
-import type { EngineJob, Platform } from "#platform/platform.ts";
 import { jobRunner } from "#runners/runners.ts";
+import type { EngineJob, Services } from "#services/services.ts";
 import { persistOutputBlobs } from "./outputBlobs.ts";
 import { createCapabilities } from "./runtime/capabilities.ts";
 
@@ -18,18 +18,18 @@ export interface JobContext {
 
 /** A script with everything Vektor lets it do in a space. */
 export function vektorJob(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "imageTransformer">,
   source: { script: string; jobId: string; inputs: Record<string, unknown> },
   context: JobContext,
 ): EngineJob {
   const { spaceId, initiatedByUserId, runner, onLog } = context;
-  const capabilities = createCapabilities(platform, { ...context, jobId: source.jobId });
+  const capabilities = createCapabilities(services, { ...context, jobId: source.jobId });
   return {
     script: source.script,
     inputs: source.inputs,
     runner:
       runner !== undefined || !isIntegratedRunnerEnabled()
-        ? jobRunner(platform, { spaceId, userId: initiatedByUserId, runner })
+        ? jobRunner(services.fetch, { spaceId, userId: initiatedByUserId, runner })
         : undefined,
     host: {
       call(name, args) {
@@ -52,14 +52,14 @@ export interface ExtensionJob {
 }
 
 export function extensionJob(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "imageTransformer">,
   source: ExtensionJob,
   context: JobContext,
 ): EngineJob {
   const script = extractFile(source.package, source.entry);
   if (!script) throw new Error(`Job entry not found in zip: ${source.entry}`);
   return vektorJob(
-    platform,
+    services,
     {
       script: script.toString("utf8"),
       jobId: source.jobId,
@@ -70,9 +70,9 @@ export function extensionJob(
 }
 
 export async function runJob(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
   source: ExtensionJob,
   context: JobContext,
 ): Promise<Record<string, unknown>> {
-  return await platform.jobs.run(extensionJob(platform, source, context), context.signal);
+  return await services.jobs.run(extensionJob(services, source, context), context.signal);
 }

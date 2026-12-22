@@ -32,11 +32,11 @@ import type {
 } from "#core/types.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
 import { runChatOnRunner } from "#runners/chat.ts";
+import type { Services } from "#services/services.ts";
 
 export type ChatRound = {
   target: number;
@@ -121,7 +121,6 @@ async function stopChat(spaceId: string, sessionId: string): Promise<void> {
 }
 
 export async function revertChat(
-  platform: Platform,
   spaceId: string,
   session: StoredChatSession,
   seq: number,
@@ -157,7 +156,7 @@ type ChatPost = {
 };
 
 export function postChatMessage(
-  platform: Platform,
+  services: Services,
   session: StoredChatSession,
   post: ChatPost,
   jobToken: string,
@@ -170,7 +169,7 @@ export function postChatMessage(
     waiting.loop.pending.push({ id: waiting.id, text: post.text });
     announce(session, "queued");
   }
-  if (!loop) return appendPost(platform, session, post, jobToken);
+  if (!loop) return appendPost(services, session, post, jobToken);
 
   // Queued posts all wait for the same round promise. Appending them directly
   // let their async writes race, so the transcript could end up in a different
@@ -183,12 +182,12 @@ export function postChatMessage(
   const next = Promise.all([loop.appendTail, gate]).then(async () => {
     let seq: number;
     try {
-      seq = await appendPostRows(platform, session, post, waiting ?? undefined);
+      seq = await appendPostRows(session, post, waiting ?? undefined);
     } finally {
       appended();
     }
     return waitForRound(
-      platform,
+      services,
       session,
       seq,
       jobToken,
@@ -202,14 +201,14 @@ export function postChatMessage(
 }
 
 async function appendPost(
-  platform: Platform,
+  services: Services,
   session: StoredChatSession,
   post: ChatPost,
   jobToken: string,
 ): Promise<ChatRound> {
-  const seq = await appendPostRows(platform, session, post);
+  const seq = await appendPostRows(session, post);
   return waitForRound(
-    platform,
+    services,
     session,
     seq,
     jobToken,
@@ -220,7 +219,6 @@ async function appendPost(
 }
 
 async function appendPostRows(
-  platform: Platform,
   session: StoredChatSession,
   post: ChatPost,
   waiting?: { loop: ChatLoop; id: string },
@@ -291,7 +289,7 @@ type ChatEvent = {
 };
 
 async function appendChatEvents(
-  platform: Platform,
+  services: Services,
   session: StoredChatSession,
   events: ChatEvent[],
   jobToken: string | null,
@@ -328,7 +326,7 @@ async function appendChatEvents(
   } else {
     const seq = seqs[waking];
     if (seq === undefined) throw new Error("A waking event appended no row");
-    waitForRound(platform, session, seq, jobToken).catch((error) => {
+    waitForRound(services, session, seq, jobToken).catch((error) => {
       appLogger.error("Chat event found no round", {
         spaceId: session.spaceId,
         sessionId: session.id,
@@ -340,7 +338,7 @@ async function appendChatEvents(
 }
 
 export async function postChatEvent(
-  platform: Platform,
+  services: Services,
   session: StoredChatSession,
   event: ChatEvent,
   jobToken: string | null,
@@ -348,11 +346,11 @@ export async function postChatEvent(
   if (session.visibility === "private" && !jobToken) {
     throw new Error("A private session's event needs the poster's job token");
   }
-  return await appendChatEvents(platform, session, [event], jobToken);
+  return await appendChatEvents(services, session, [event], jobToken);
 }
 
 export async function postChatEvents(
-  platform: Platform,
+  services: Services,
   session: StoredChatSession,
   events: ChatEvent[],
   jobToken: string | null,
@@ -361,7 +359,7 @@ export async function postChatEvents(
   if (session.visibility === "private" && !jobToken) {
     throw new Error("A private session's event needs the poster's job token");
   }
-  return await appendChatEvents(platform, session, events, jobToken);
+  return await appendChatEvents(services, session, events, jobToken);
 }
 
 export function waitForChatIdle(spaceId: string, sessionId: string): Promise<void> {
@@ -370,7 +368,7 @@ export function waitForChatIdle(spaceId: string, sessionId: string): Promise<voi
 }
 
 function waitForRound(
-  platform: Platform,
+  services: Services,
   session: StoredChatSession,
   seq: number,
   jobToken: string | null,
@@ -396,7 +394,7 @@ function waitForRound(
       voiceContexts: new Map(),
     };
     loops.set(key, loop);
-    loop.ended = runLoop(platform, session.spaceId, session.id, loop);
+    loop.ended = runLoop(services, session.spaceId, session.id, loop);
   }
   if (screen) loop.screens.set(seq, screen);
   if (voiceTurn) loop.voiceTurns.add(seq);
@@ -416,7 +414,7 @@ function waitForRound(
       if (index === -1) return;
       loop.waiters.splice(index, 1);
       waitForRound(
-        platform,
+        services,
         session,
         seq,
         jobToken,
@@ -440,7 +438,7 @@ function announce(
 }
 
 async function runLoop(
-  platform: Platform,
+  services: Services,
   spaceId: string,
   sessionId: string,
   loop: ChatLoop,
@@ -494,7 +492,7 @@ async function runLoop(
       announce(session, "started");
 
       try {
-        await runRound(platform, spaceId, session, round, controller.signal, loop);
+        await runRound(services, spaceId, session, round, controller.signal, loop);
       } catch (error) {
         round.error ??= error instanceof Error ? error.message : String(error);
         throw error;
@@ -504,7 +502,7 @@ async function runLoop(
         announce(session, "ended");
       }
 
-      await compactMemory(platform, spaceId, sessionId).catch((error) => {
+      await compactMemory(services, spaceId, sessionId).catch((error) => {
         appLogger.error("Chat memory compaction failed", { spaceId, sessionId, error });
       });
     }
@@ -528,7 +526,7 @@ export const RESUME_NOTE =
   "had started were stopped, and shell files from the last minute may be gone; redo what you still need.)";
 
 export async function resumeChatTurns(
-  platform: Platform,
+  services: Services,
   spaceId: string,
   sessionIds: string[],
 ): Promise<void> {
@@ -539,7 +537,7 @@ export async function resumeChatTurns(
       app: "agent",
     });
     waitForRound(
-      platform,
+      services,
       session,
       await invoke(spaceId, "chat.lastUserSeq", { sessionId }),
       jobToken,
@@ -553,7 +551,6 @@ const partialText = (events: AgentEvent[]) =>
   events.flatMap((event) => (event.type === "text" ? [event.text] : [])).join("");
 
 async function saveShellSnapshot(
-  platform: Platform,
   spaceId: string,
   sessionId: string,
   snapshot: Uint8Array,
@@ -565,7 +562,7 @@ async function saveShellSnapshot(
 }
 
 async function runRound(
-  platform: Platform,
+  services: Services,
   spaceId: string,
   session: StoredChatSession,
   round: ChatRound,
@@ -580,7 +577,7 @@ async function runRound(
     (row) => row.seq > session.repliedThroughSeq && row.seq <= round.target,
   );
   const latest = batch.filter(isAnsweredRow).at(-1) as StoredChatMessage;
-  const names = await authorNames(platform, spaceId, rows);
+  const names = await authorNames(services.identity, spaceId, rows);
   const restored = rows.filter(
     (row) => row.seq > round.target && (row.metadata.interrupted || row.metadata.restart),
   );
@@ -610,7 +607,7 @@ async function runRound(
         sessionId: session.id,
         messages: rowsOfStep.map((row) => ({ ...row, pending: true })),
       });
-      if (snapshot) await saveShellSnapshot(platform, spaceId, session.id, snapshot);
+      if (snapshot) await saveShellSnapshot(spaceId, session.id, snapshot);
     });
     saving.catch(() => {});
   };
@@ -618,11 +615,11 @@ async function runRound(
   let closing: NewChatMessage[];
   let finalShellSnapshot: Uint8Array | null = null;
   try {
-    const context = await roundContext(platform, spaceId, session, loop.jobToken);
+    const context = await roundContext(services, spaceId, session, loop.jobToken);
     if (session.node) {
       if (!session.nodeAgent) throw new Error("This session has no agent on its node.");
       const preamble = [
-        await sessionSections(platform, spaceId, session, context, names),
+        await sessionSections(services.identity, spaceId, session, context, names),
         history
           .filter((row) => row.seq <= session.repliedThroughSeq && row.visible)
           .slice(-PREAMBLE_ROWS)
@@ -631,7 +628,7 @@ async function runRound(
       ]
         .filter(Boolean)
         .join("\n\n## Earlier messages\n");
-      const result = await runChatOnRunner(platform, {
+      const result = await runChatOnRunner(services, {
         spaceId,
         userId: context.ownerId,
         environmentId: context.channel.managedBy ? undefined : context.channel.id,
@@ -678,8 +675,8 @@ async function runRound(
             })
           : null,
         isPrivate ? invoke(spaceId, "oauth.list", { userId: context.ownerId }) : [],
-        resolveUserAIProvider(platform, spaceId, context.ownerId),
-        sessionSections(platform, spaceId, session, context, names),
+        resolveUserAIProvider(services.fetch, spaceId, context.ownerId),
+        sessionSections(services.identity, spaceId, session, context, names),
       ]);
       const sectionText = canvasComment
         ? [sections, CANVAS_COMMENT_SYSTEM_INSTRUCTIONS].filter(Boolean).join("\n\n")
@@ -693,7 +690,7 @@ async function runRound(
       const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
         sessionId: session.id,
       });
-      const result = await runAgentInWorker(platform, {
+      const result = await runAgentInWorker(services, {
         chatId: session.id,
         messages,
         userProfile: userProfile ?? undefined,
@@ -749,7 +746,7 @@ async function runRound(
 
   await saving;
   if (finalShellSnapshot)
-    await saveShellSnapshot(platform, spaceId, session.id, finalShellSnapshot);
+    await saveShellSnapshot(spaceId, session.id, finalShellSnapshot);
   await coreTx(spaceId, { userId: session.createdBy }, async (tx) => {
     await tx("chat.settlePending", { sessionId: session.id });
     await tx("chat.append", { sessionId: session.id, messages: closing });
@@ -760,7 +757,7 @@ async function runRound(
   });
 
   if (session.visibility === "private" && !session.node && !round.error) {
-    scheduleProfileUpdate(platform, {
+    scheduleProfileUpdate(services.fetch, {
       spaceId,
       userId: session.createdBy,
       session: {

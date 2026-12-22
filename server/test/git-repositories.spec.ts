@@ -7,7 +7,7 @@ import { isGitPath } from "#api/server/router.ts";
 import { config } from "#config";
 import { blobs } from "#files/blobs.ts";
 import { receiveGit, serveGit } from "#git/http.ts";
-import "#test/helpers/platform.ts";
+import "#test/helpers/services.ts";
 import {
   startTestServer,
   type TestServerProcess,

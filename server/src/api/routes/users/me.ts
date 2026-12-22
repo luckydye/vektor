@@ -17,8 +17,8 @@ export const GET: ApiRouteHandler = (context) =>
       name: user.name,
       email: user.email,
       image: resolveProfileImage(user),
-      canCreateSpace: await canCreateSpace(context.var.platform, user.id),
-      adminGroups: await userAdminGroups(context.var.platform, user.id),
-      isAdmin: await isInstanceAdmin(context.var.platform, user.id),
+      canCreateSpace: await canCreateSpace(context.var.services, user.id),
+      adminGroups: await userAdminGroups(context.var.services.identity, user.id),
+      isAdmin: await isInstanceAdmin(context.var.services.identity, user.id),
     });
   }, "Failed to get current user");

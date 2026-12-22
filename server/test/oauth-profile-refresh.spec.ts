@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { config } from "#config";
 import { prepareAuthDb } from "#db/client/init.ts";
 import { appLogger } from "#observability/logger.ts";
-import { createDatabase } from "#platform/bun/database.ts";
+import { createDatabase } from "#services/bun/database.ts";
 
 const PROVIDER_ID = "test-idp";
 const SITE_URL = "http://localhost:8080";

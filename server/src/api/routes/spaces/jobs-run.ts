@@ -31,7 +31,7 @@ export const POST: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
 
       const auth = await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,
@@ -49,7 +49,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       if (!jobId) return badRequestResponse("jobId is required");
 
-      const extensions = await listExtensions(context.var.platform, spaceId);
+      const extensions = await listExtensions(spaceId);
       let extensionId: string | undefined;
       let entry: string | undefined;
       if (requestedExtensionId !== undefined) {
@@ -82,7 +82,7 @@ export const POST: ApiRouteHandler = (context) =>
       if (
         auth.type === "user" &&
         !(await canAccess(
-          context.var.platform,
+          context.var.services,
           spaceId,
           { type: ResourceType.EXTENSION, id: extensionId },
           auth.user.id,
@@ -93,11 +93,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const attribution = currentAttribution() ?? { app: extensionId };
-      const zipBuffer = await getExtensionPackage(
-        context.var.platform,
-        spaceId,
-        extensionId,
-      );
+      const zipBuffer = await getExtensionPackage(spaceId, extensionId);
       if (!zipBuffer)
         return badRequestResponse(`Extension package not found for job "${jobId}"`);
 
@@ -123,7 +119,7 @@ export const POST: ApiRouteHandler = (context) =>
             };
 
             try {
-              const outputs = await runJob(context.var.platform, source, {
+              const outputs = await runJob(context.var.services, source, {
                 ...caller,
                 signal,
                 onLog: (message) => send({ type: "log", message }),
@@ -156,7 +152,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const logs: string[] = [];
-      const outputs = await runJob(context.var.platform, source, {
+      const outputs = await runJob(context.var.services, source, {
         ...caller,
         onLog: (message) => logs.push(message),
       });

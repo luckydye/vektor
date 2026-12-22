@@ -27,7 +27,7 @@ export const POST: ApiRouteHandler = (context) =>
     if (typeof body.name !== "string") throw badRequestResponse("name is required");
     const args = body.args ?? [];
     if (!Array.isArray(args)) throw badRequestResponse("args must be an array");
-    const answer = await context.var.platform.jobs.answer(runId, token, body.name, args);
+    const answer = await context.var.services.jobs.answer(runId, token, body.name, args);
     if (!answer) throw unauthorizedResponse();
     return jsonResponse(answer);
   }, "Failed to answer the job's call");

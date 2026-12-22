@@ -21,7 +21,7 @@ export const GET: ApiRouteHandler = (context) =>
     const documentId = requireParam(context.var.params, "documentId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       currentUser.id,
@@ -32,7 +32,7 @@ export const GET: ApiRouteHandler = (context) =>
       ...new Set(await invoke(spaceId, "audit.contributorIds", { documentId })),
     ];
 
-    const users = await context.var.platform.identity.users.getMany(userIdsArray);
+    const users = await context.var.services.identity.users.getMany(userIdsArray);
     const contributors = users.map(({ id, name, image }) => ({
       userId: id,
       name,

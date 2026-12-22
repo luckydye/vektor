@@ -9,14 +9,14 @@ const SCANNED_DIRS = [
   "../packages/agent/src",
   "src/jobs",
   "src/integrations",
-  "src/platform",
+  "src/services",
   "src/utils",
 ];
 
 const ALLOWED: Record<string, { calls: number; why: string }> = {
-  "src/platform/bun/fetch.ts": {
+  "src/services/bun/fetch.ts": {
     calls: 2,
-    why: "the platform fetch's connection on Bun: the plain and the pinned call, after validation",
+    why: "the guarded fetch's connection on Bun: the plain and the pinned call, after validation",
   },
 
   "src/integrations/providerFetch.ts": { calls: 1, why: "the injected SafeFetch" },
@@ -53,14 +53,14 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   },
   "src/integrations/discordBot.ts": {
     calls: 1,
-    why: "the fixed Discord API; attachment downloads use platform.fetch",
+    why: "the fixed Discord API; attachment downloads use services.fetch",
   },
 
   "src/agent/toolkit/api.ts": { calls: 1, why: "own API by configured apiUrl" },
   "src/agent/canvas/lineStream.ts": { calls: 1, why: "own API by configured apiUrl" },
   "src/jobs/runtime/capabilities.ts": {
     calls: 2,
-    why: "own API for the space and job-token capabilities; the job `fetch` capability uses platform.fetch",
+    why: "own API for the space and job-token capabilities; the job `fetch` capability uses services.fetch",
   },
   "../packages/agent/src/acp/httpClient.ts": {
     calls: 1,
@@ -70,7 +70,7 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   "src/api/ApiClient.ts": { calls: 7, why: "browser-side client for our own API" },
 };
 
-const MUST_USE_PLATFORM_FETCH = [
+const MUST_USE_SAFE_FETCH = [
   "src/api/routes/proxy-media.ts",
   "src/api/routes/spaces/document-canvas-render.ts",
   "src/api/routes/spaces/integration-proxy.ts",
@@ -127,10 +127,8 @@ describe("server-side fetch call sites", () => {
     expect(stale).toEqual([]);
   });
 
-  it.each(
-    MUST_USE_PLATFORM_FETCH,
-  )("%s fetches only through the platform fetch", (file) => {
-    expect(readFileSync(file, "utf8")).toMatch(/platform\.fetch\(|fetch: SafeFetch/);
+  it.each(MUST_USE_SAFE_FETCH)("%s fetches only through the guarded fetch", (file) => {
+    expect(readFileSync(file, "utf8")).toMatch(/services\.fetch\(|[fF]etch: SafeFetch/);
     expect(countBareFetches(file)).toBe(ALLOWED[file]?.calls ?? 0);
   });
 });

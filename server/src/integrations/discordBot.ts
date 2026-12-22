@@ -13,8 +13,9 @@ import {
   type DiscordAttachment,
 } from "#integrations/discordAttachments.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 import { getSpace } from "#spaces/spaces.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 
 export const DISCORD_EXTENSION_ID = "discord";
 const DISCORD_BOT_PRINCIPAL = appPrincipal(DISCORD_EXTENSION_ID);
@@ -135,12 +136,12 @@ function toolFooter(messages: ChatMessage[], spaces: AgentSpace[]): string | nul
 }
 
 async function linkedAIProvider(
-  platform: Platform,
+  safeFetch: SafeFetch,
   spaces: Array<{ id: string; linkedUserId: string | null }>,
 ): Promise<AIProvider | null> {
   for (const space of spaces) {
     if (!space.linkedUserId) continue;
-    const provider = await resolveUserAIProvider(platform, space.id, space.linkedUserId);
+    const provider = await resolveUserAIProvider(safeFetch, space.id, space.linkedUserId);
     if (provider.provider === "integration") return provider;
   }
   return null;
@@ -157,7 +158,7 @@ function discordContext(spaces: AgentSpace[]): string {
 }
 
 function connectDiscordBot(
-  platform: Platform,
+  services: Services,
   botToken: string,
   spaces: () => string[],
 ): () => void {
@@ -199,7 +200,7 @@ function connectDiscordBot(
     message: DiscordMessage,
     line: string,
   ): Promise<ChatMessage> {
-    const { images, files } = await attachmentInputs(space, message, platform.fetch);
+    const { images, files } = await attachmentInputs(space, message, services.fetch);
     const lines = [
       ...images.map(
         (image) =>
@@ -290,7 +291,7 @@ function connectDiscordBot(
   ): Promise<Array<AgentSpace & { linkedUserId: string | null }>> {
     return await Promise.all(
       spaces().map(async (spaceId) => {
-        const space = await getSpace(platform, spaceId);
+        const space = await getSpace(services, spaceId);
         if (!space) throw new Error(`Space ${spaceId} not found`);
         const linked = await invoke(spaceId, "oauth.getByExternalAccount", {
           provider: DISCORD_EXTENSION_ID,
@@ -335,8 +336,8 @@ function connectDiscordBot(
         channelHistory(primary, message),
         userMessage(primary, message, line),
       ]);
-      const provider = await linkedAIProvider(platform, spaceList);
-      const result = await runAgentInWorker(platform, {
+      const provider = await linkedAIProvider(services.fetch, spaceList);
+      const result = await runAgentInWorker(services, {
         chatId: `discord-${message.channel_id}`,
         messages: [
           ...history,
@@ -503,14 +504,14 @@ function spacesUsing(botToken: string): string[] {
     .sort();
 }
 
-async function reconcileDiscordBots(platform: Platform): Promise<void> {
+async function reconcileDiscordBots(services: Services): Promise<void> {
   if (reconciling) return;
   reconciling = true;
   try {
     const wanted = new Map<string, number>();
-    for (const spaceId of await listActiveSpaceIds(platform)) {
+    for (const spaceId of await listActiveSpaceIds(services.authDb)) {
       try {
-        if (!(await getExtension(platform, spaceId, DISCORD_EXTENSION_ID))) continue;
+        if (!(await getExtension(spaceId, DISCORD_EXTENSION_ID))) continue;
         const secret = await invoke(spaceId, "secrets.get", {
           name: DISCORD_BOT_TOKEN_SECRET,
         });
@@ -542,7 +543,7 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
       if (connections.has(botToken)) continue;
       connections.set(
         botToken,
-        connectDiscordBot(platform, botToken, () => spacesUsing(botToken)),
+        connectDiscordBot(services, botToken, () => spacesUsing(botToken)),
       );
     }
   } finally {
@@ -550,10 +551,10 @@ async function reconcileDiscordBots(platform: Platform): Promise<void> {
   }
 }
 
-export function startDiscordBots(platform: Platform): void {
+export function startDiscordBots(services: Services): void {
   if (reconcileTimer) return;
   const reconcile = () =>
-    void reconcileDiscordBots(platform).catch((error) =>
+    void reconcileDiscordBots(services).catch((error) =>
       appLogger.error("Discord bot reconcile failed", { error }),
     );
   reconcileTimer = setInterval(reconcile, RECONCILE_INTERVAL_MS);

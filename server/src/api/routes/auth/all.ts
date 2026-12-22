@@ -17,8 +17,8 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
  */
 export const ALL: ApiRouteHandler = (ctx) => {
   const { raw } = ctx.req;
-  const { platform, requestHeaders, user, session } = ctx.var;
-  return platform.identity.handle(
+  const { services, requestHeaders, user, session } = ctx.var;
+  return services.identity.handle(
     new Request(raw.url, {
       method: raw.method,
       headers: requestHeaders,

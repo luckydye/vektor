@@ -1,7 +1,7 @@
 import * as Y from "yjs";
 import { deserializeDoc, serializeDoc } from "#core/native/addon.ts";
 import type { CollaborationContentFormat } from "#documents/serialization.ts";
-import type { DocSerializer } from "#platform/platform.ts";
+import type { DocSerializer } from "#services/services.ts";
 
 async function serializeDocContent(
   format: CollaborationContentFormat,

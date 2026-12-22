@@ -33,7 +33,7 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const extensionId = requireParam(context.var.params, "extensionId");
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.VIEWER,
@@ -41,7 +41,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (auth.type === "user") {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.EXTENSION, id: extensionId },
         auth.user.id,
@@ -49,7 +49,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const ext = await getExtension(context.var.platform, spaceId, extensionId, {
+    const ext = await getExtension(spaceId, extensionId, {
       includeDisabled: true,
     });
     if (!ext) {
@@ -76,7 +76,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     const extensionId = requireParam(context.var.params, "extensionId");
 
     await verifyFeatureAccess(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       user.id,
@@ -87,12 +87,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       return jsonResponse({ error: "enabled must be a boolean" }, 400);
     }
 
-    const ext = await setExtensionEnabled(
-      context.var.platform,
-      spaceId,
-      extensionId,
-      body.enabled,
-    );
+    const ext = await setExtensionEnabled(spaceId, extensionId, body.enabled);
     if (!ext) {
       return notFoundResponse("Extension");
     }
@@ -116,7 +111,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const extensionId = requireParam(context.var.params, "extensionId");
 
     await verifyFeatureAccess(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       user.id,

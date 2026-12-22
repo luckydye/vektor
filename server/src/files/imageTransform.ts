@@ -2,7 +2,7 @@ import { blobs, transformCache } from "#files/blobs.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import { TRANSFORMABLE_EXTENSIONS } from "#files/transformUrl.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { ImageTransformer } from "#services/services.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
 const ALLOWED_DIMENSIONS = [160, 320, 640, 960, 1280, 1920];
@@ -59,7 +59,7 @@ function imageResponse(
 
 /** Serves a resized or converted upload; `null` when the query asks for no transform. */
 export async function serveTransformed(
-  platform: Platform,
+  imageTransformer: ImageTransformer,
   spaceId: string,
   path: string,
   extension: string,
@@ -83,7 +83,7 @@ export async function serveTransformed(
   const original = await blobs.read(spaceId, path);
   if (!original) return new Response("File not found", { status: 404 });
 
-  const transformed = await platform.imageTransformer
+  const transformed = await imageTransformer
     .transform(original, { w, h, format, quality: QUALITY })
     .catch((error: unknown) => {
       appLogger.warn("Image transform failed", { spaceId, path, error });

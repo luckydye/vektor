@@ -6,8 +6,8 @@ import { one } from "#db/client/query.ts";
 import { generateCreateTableSQL } from "#db/client/schemaUtils.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { resolveLocalSpaceSlugCollision } from "#db/spaceIndex.ts";
-import { closeDatabase, createDatabase } from "#platform/bun/database.ts";
-import { platform } from "./helpers/platform.ts";
+import { closeDatabase, createDatabase } from "#services/bun/database.ts";
+import { services } from "./helpers/services.ts";
 
 let authDb: ReturnType<typeof createDatabase>;
 

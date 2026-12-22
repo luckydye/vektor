@@ -5,7 +5,7 @@ import { createJobToken } from "#acl/jobToken.ts";
 import { config, getLocalOrigin } from "#config";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import { enqueueJobNotificationEmail } from "#notifications/enqueue.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 import {
   isLoopbackIp,
   isPrivateOrBlockedIp,
@@ -77,7 +77,7 @@ export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
 };
 
 export function createCapabilities(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "imageTransformer">,
   context: CapabilityContext,
 ): CapabilityTable {
   const { spaceId, jobId, initiatedByUserId, attribution, onLog, signal } = context;
@@ -105,7 +105,7 @@ export function createCapabilities(
 
   return {
     ...createPortableCapabilities(
-      (url, init) => platform.fetch(url, init, assertEgressAllowed),
+      (url, init) => services.fetch(url, init, assertEgressAllowed),
       signal,
     ),
 
@@ -157,7 +157,7 @@ export function createCapabilities(
     }) as never,
 
     imageMetadata: (async (bytes: unknown) =>
-      platform.imageTransformer.metadata(asBuffer(bytes))) as never,
+      services.imageTransformer.metadata(asBuffer(bytes))) as never,
 
     imageTransform: (async (bytes: unknown, rawOptions: unknown) => {
       const options = asRecord(rawOptions);
@@ -168,7 +168,7 @@ export function createCapabilities(
         throw new Error(`image.transform: "${format}" is not an output format`);
       }
       const quality = Math.min(100, Math.max(1, Number(options.quality) || 80));
-      const out = await platform.imageTransformer.transform(input, {
+      const out = await services.imageTransformer.transform(input, {
         w: Math.max(0, Math.floor(Number(options.width) || 0)),
         h: Math.max(0, Math.floor(Number(options.height) || 0)),
         format: format ?? "",
@@ -263,7 +263,7 @@ export function createCapabilities(
           "notifyInitiator is unavailable for a job without an initiating user",
         );
       }
-      const queued = await enqueueJobNotificationEmail(platform, {
+      const queued = await enqueueJobNotificationEmail({
         spaceId,
         documentId: String(documentId),
         actorId: initiatedByUserId,

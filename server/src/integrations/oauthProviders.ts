@@ -9,7 +9,6 @@ import type { ExtensionIntegration } from "#extensions/manifest.ts";
 import { listExtensions } from "#extensions/store.ts";
 import { resolveProviderUrl } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
 export interface OAuthProviderConfiguration {
@@ -78,10 +77,9 @@ function normalizeInstanceUrl(value: string | null | undefined): string | null {
 }
 
 export async function listOAuthProviderDefinitions(
-  platform: Platform,
   spaceId: string,
 ): Promise<OAuthProviderDefinition[]> {
-  const extensions = await listExtensions(platform, spaceId);
+  const extensions = await listExtensions(spaceId);
   const byId = new Map<string, OAuthProviderDefinition>();
 
   for (const extension of extensions) {
@@ -104,11 +102,10 @@ export async function listOAuthProviderDefinitions(
 }
 
 export async function getOAuthProviderDefinition(
-  platform: Platform,
   spaceId: string,
   providerId: string,
 ): Promise<OAuthProviderDefinition | null> {
-  const definitions = await listOAuthProviderDefinitions(platform, spaceId);
+  const definitions = await listOAuthProviderDefinitions(spaceId);
   return definitions.find((entry) => entry.integration.id === providerId) ?? null;
 }
 
@@ -187,11 +184,10 @@ export function resolveOAuthProviderConfiguration(
 }
 
 export async function getOAuthProviderConfiguration(
-  platform: Platform,
   spaceId: string,
   providerId: string,
 ): Promise<OAuthProviderResolution | null> {
-  const definition = await getOAuthProviderDefinition(platform, spaceId, providerId);
+  const definition = await getOAuthProviderDefinition(spaceId, providerId);
   return definition ? resolveOAuthProviderConfiguration(definition) : null;
 }
 
@@ -394,7 +390,7 @@ function needsRefresh(credential: OAuthIntegrationCredential): boolean {
 }
 
 export async function resolveIntegrationAccessToken(
-  platform: Platform,
+  safeFetch: SafeFetch,
   spaceId: string,
   credential: OAuthIntegrationCredential,
   providerConfig: OAuthProviderConfiguration,
@@ -423,7 +419,7 @@ export async function resolveIntegrationAccessToken(
     }
 
     const refreshed = await refreshOAuthToken({
-      fetch: platform.fetch,
+      fetch: safeFetch,
       providerConfig,
       clientId: getOAuthClientId(providerConfig, current),
       refreshToken,

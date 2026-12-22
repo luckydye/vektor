@@ -29,7 +29,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 
 /**
  * List the space's roles and feature overrides
@@ -50,7 +50,7 @@ export const GET: ApiRouteHandler = (context) =>
     const allResources = searchParams.get("allResources") === "true";
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -61,8 +61,8 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (typeFilter === "all" || typeFilter === "role") {
       const rolePermissions = allResources
-        ? await listAllRolePermissions(context.var.platform, spaceId)
-        : await listPermissions(context.var.platform, spaceId, resourceType, resourceId);
+        ? await listAllRolePermissions(spaceId)
+        : await listPermissions(spaceId, resourceType, resourceId);
       permissions.push(
         ...rolePermissions.map((p) => ({
           type: "role" as const,
@@ -72,10 +72,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     if (typeFilter === "all" || typeFilter === "feature") {
-      const featurePermissions = await listFeaturePermissions(
-        context.var.platform,
-        spaceId,
-      );
+      const featurePermissions = await listFeaturePermissions(spaceId);
       permissions.push(
         ...featurePermissions.map((p) => ({
           type: "feature" as const,
@@ -91,13 +88,13 @@ const ROLE_ACTIONS: readonly string[] = ["grant", "revoke"];
 const FEATURE_ACTIONS: readonly string[] = ["grant", "deny", "revoke"];
 
 async function isSpaceOwner(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   userId: string,
 ): Promise<boolean> {
   try {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       userId,
@@ -152,14 +149,14 @@ export const POST: ApiRouteHandler = (context) =>
     const targetResourceType = resourceType ?? ResourceType.SPACE;
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       type === "role" ? Permission.EDITOR : Permission.OWNER,
     );
     const callerIsOwner =
-      type === "role" && (await isSpaceOwner(context.var.platform, spaceId, user.id));
+      type === "role" && (await isSpaceOwner(context.var.services, spaceId, user.id));
 
     const granteeIdentifierCount = [userId, email, groupId].filter(Boolean).length;
     if (granteeIdentifierCount === 0) {
@@ -170,7 +167,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     if (!userId && !groupId && email) {
-      const [match] = await context.var.platform.identity.users.idsByEmail([email]);
+      const [match] = await context.var.services.identity.users.idsByEmail([email]);
       if (!match) {
         throw errorResponse(`No user found with email "${email}"`, 404);
       }
@@ -196,7 +193,7 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("owner can only be granted on the space itself");
       }
 
-      const result = await writeRolePermission(context.var.platform, {
+      const result = await writeRolePermission(context.var.services.identity, {
         spaceId,
         resourceType: targetResourceType,
         resourceId: targetResourceId,
@@ -222,27 +219,15 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     if (action === "grant") {
-      const entry = await grantFeature(
-        context.var.platform,
-        spaceId,
-        roleOrFeature,
-        grantee,
-        user.id,
-      );
+      const entry = await grantFeature(spaceId, roleOrFeature, grantee, user.id);
       return jsonResponse({ permission: entry });
     }
 
     if (action === "deny") {
-      const entry = await denyFeature(
-        context.var.platform,
-        spaceId,
-        roleOrFeature,
-        grantee,
-        user.id,
-      );
+      const entry = await denyFeature(spaceId, roleOrFeature, grantee, user.id);
       return jsonResponse({ permission: entry });
     }
 
-    await revokeFeature(context.var.platform, spaceId, roleOrFeature, grantee, user.id);
+    await revokeFeature(spaceId, roleOrFeature, grantee, user.id);
     return jsonResponse({ success: true });
   }, "Failed to update permissions");

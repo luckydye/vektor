@@ -1,6 +1,6 @@
 import { appLogger } from "#observability/logger.ts";
-import type { Platform, SpaceHost } from "#platform/platform.ts";
-import { runSpaceWork } from "#platform/spaceWork.ts";
+import type { Services, SpaceHost } from "#services/services.ts";
+import { runSpaceWork } from "#services/spaceWork.ts";
 
 const MIN_PASS_GAP_MS = 5_000;
 const RETRY_MS = 60_000;
@@ -13,7 +13,7 @@ interface Wake {
   lastPassAt: number;
 }
 
-export function createTimerSpaceHost(platform: () => Platform): SpaceHost {
+export function createTimerSpaceHost(services: () => Services): SpaceHost {
   const wakes = new Map<string, Wake>();
 
   function arm(spaceId: string, wake: Wake): void {
@@ -39,7 +39,7 @@ export function createTimerSpaceHost(platform: () => Platform): SpaceHost {
     let next: number;
     try {
       next =
-        (await runSpaceWork(platform(), spaceId, new Date()))?.getTime() ??
+        (await runSpaceWork(services(), spaceId, new Date()))?.getTime() ??
         Number.POSITIVE_INFINITY;
     } catch (error) {
       appLogger.error("Background pass failed for space", { spaceId, error });

@@ -1,6 +1,5 @@
 import type { SettleTokens } from "@vektorapp/agent";
 import { invoke } from "#core/client.ts";
-import type { Platform } from "#platform/platform.ts";
 
 const LIMIT_REACHED = /limit reached \(([\d,]+) \/ ([\d,]+) estimated tokens\)/i;
 
@@ -17,7 +16,6 @@ function weeklyLimitError(error: unknown): never {
 }
 
 export async function reserveAITokens(
-  platform: Platform,
   spaceId: string,
   inputTokens: number,
 ): Promise<SettleTokens> {

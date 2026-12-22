@@ -34,14 +34,19 @@ export const GET: ApiRouteHandler = (context) =>
     const documentId = requireParam(context.var.params, "documentId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
       Permission.VIEWER,
     );
 
-    await verifyRevisionAccess(context.var.platform, spaceId, documentId, user.id);
+    await verifyRevisionAccess(
+      context.var.services.identity,
+      spaceId,
+      documentId,
+      user.id,
+    );
 
     const revisions = await invoke(spaceId, "revisions.list", { documentId });
 
@@ -61,7 +66,7 @@ export const POST: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const documentId = requireParam(context.var.params, "documentId");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
@@ -89,7 +94,7 @@ export const POST: ApiRouteHandler = (context) =>
         rev,
       });
       if (!baseKey) throw notFoundResponse("Revision");
-      await restoreCanvasRevision(context.var.platform, spaceId, documentId, baseKey);
+      await restoreCanvasRevision(spaceId, documentId, baseKey);
     }
     const restored = await invoke(
       spaceId,

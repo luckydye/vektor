@@ -1,3 +1,4 @@
+import type { Identity } from "@vektorapp/identity";
 import {
   authenticateJobTokenOrSpaceRole,
   authenticateSpaceAccess,
@@ -19,10 +20,9 @@ import { withBodySource } from "#core/streams.ts";
 import { blobs } from "#files/blobs.ts";
 import type { StoredUpload } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 
 async function filterAccessibleFiles<T extends { documentId: string | null }>(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   files: T[],
   viewer: AclViewer | null,
@@ -37,7 +37,7 @@ async function filterAccessibleFiles<T extends { documentId: string | null }>(
     ),
   ];
   const readableParentIds = await filterReadableResources(
-    platform,
+    identity,
     spaceId,
     ResourceType.DOCUMENT,
     parentIds,
@@ -62,7 +62,7 @@ export const GET: ApiRouteHandler = (context) =>
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
       const access = await authenticateSpaceAccess(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.VIEWER,
@@ -87,7 +87,7 @@ export const GET: ApiRouteHandler = (context) =>
         paths: files.map((f) => f.key),
       });
       const visible = await filterAccessibleFiles(
-        context.var.platform,
+        context.var.services.identity,
         spaceId,
         files.map((f) => {
           const entry = index[f.key];
@@ -135,7 +135,7 @@ export const POST: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
 
       await authenticateSpaceAccess(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,
@@ -154,7 +154,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,

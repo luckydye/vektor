@@ -37,19 +37,19 @@ export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.VIEWER,
     );
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     const viewerGroups = aclUserId
-      ? (await resolveIdentity(context.var.platform, aclUserId)).groups
+      ? (await resolveIdentity(context.var.services.identity, aclUserId)).groups
       : undefined;
     const readableDocuments = async (docIds: string[]): Promise<Set<string>> => {
       if (!aclUserId) return new Set(docIds);
       return await filterReadableResources(
-        context.var.platform,
+        context.var.services.identity,
         spaceId,
         ResourceType.DOCUMENT,
         [...new Set(docIds)],
@@ -133,7 +133,7 @@ export const POST: ApiRouteHandler = (context) =>
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
       const auth = await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,
@@ -180,7 +180,7 @@ export const POST: ApiRouteHandler = (context) =>
         return badRequestResponse("Document type must be 'workflow'");
       }
 
-      const runId = await startWorkflowRun(context.var.platform, spaceId, documentId, {
+      const runId = await startWorkflowRun(context.var.services, spaceId, documentId, {
         initiatedByUserId,
         sourceExtensionId,
         runtimeInputs: inputs,

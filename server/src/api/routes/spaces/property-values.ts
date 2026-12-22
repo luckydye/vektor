@@ -19,7 +19,7 @@ export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     await authenticateSpaceAccess(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.VIEWER,

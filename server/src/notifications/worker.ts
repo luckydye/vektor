@@ -6,8 +6,8 @@ import type { EmailNotificationOutbox } from "#core/types.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
-import type { SpaceWork } from "#platform/spaceWorkType.ts";
+import type { Services } from "#services/services.ts";
+import type { SpaceWork } from "#services/spaceWorkType.ts";
 import { getSpace } from "#spaces/spaces.ts";
 import { isEmailDeliveryAvailable, sendEmail } from "./email.ts";
 import { renderNotificationEmail } from "./render.ts";
@@ -32,7 +32,7 @@ function emailImageUrl(value: string | null | undefined): string | null {
 }
 
 async function deliver(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "identity" | "mailer">,
   spaceId: string,
   notification: EmailNotificationOutbox,
 ): Promise<void> {
@@ -51,7 +51,7 @@ async function deliver(
 
   try {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: notification.documentId },
       notification.recipientUserId,
@@ -66,10 +66,10 @@ async function deliver(
   }
 
   const [recipient, actor, doc, space] = await Promise.all([
-    platform.identity.users.get(notification.recipientUserId),
-    platform.identity.users.get(notification.actorId),
+    services.identity.users.get(notification.recipientUserId),
+    services.identity.users.get(notification.actorId),
     invoke(spaceId, "documents.get", { id: notification.documentId }),
-    getSpace(platform, spaceId),
+    getSpace(services, spaceId),
   ]);
 
   if (!recipient?.email || !recipient.emailVerified) {
@@ -136,17 +136,17 @@ async function deliver(
     recipientEmail: recipient.email,
     brandColor: space.preferences?.brandColor,
   });
-  await sendEmail(platform, { to: recipient.email, ...rendered });
+  await sendEmail(services.mailer, { to: recipient.email, ...rendered });
   await invoke(spaceId, "email.markSent", { id: notification.id });
 }
 
 export const emailNotificationWork: SpaceWork = {
   name: "email notifications",
-  async run(platform, spaceId) {
-    if (!isEmailDeliveryAvailable(platform)) return;
+  async run(services, spaceId) {
+    if (!isEmailDeliveryAvailable(services.mailer)) return;
     for (const notification of await invoke(spaceId, "email.claimDue")) {
       try {
-        await deliver(platform, spaceId, notification);
+        await deliver(services, spaceId, notification);
       } catch (error) {
         await invoke(spaceId, "email.retry", {
           id: notification.id,
@@ -162,6 +162,8 @@ export const emailNotificationWork: SpaceWork = {
       }
     }
   },
-  nextAt: async (platform, spaceId) =>
-    isEmailDeliveryAvailable(platform) ? await invoke(spaceId, "email.nextAt") : null,
+  nextAt: async (services, spaceId) =>
+    isEmailDeliveryAvailable(services.mailer)
+      ? await invoke(spaceId, "email.nextAt")
+      : null,
 };

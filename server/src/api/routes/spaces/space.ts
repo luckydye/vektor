@@ -41,26 +41,26 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     if (context.var.credentials.jobToken) {
       await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.VIEWER,
       );
-      return jsonResponse(await getSpace(context.var.platform, spaceId));
+      return jsonResponse(await getSpace(context.var.services, spaceId));
     }
     const user = requireUser(context);
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId, anyGrantInSpace: true },
       user.id,
       Permission.VIEWER,
     );
-    const space = await getSpace(context.var.platform, spaceId);
+    const space = await getSpace(context.var.services, spaceId);
     if (!space) return jsonResponse(space);
     return jsonResponse({
       ...space,
-      userRole: await getUserSpaceRole(context.var.platform, space, user.id),
+      userRole: await getUserSpaceRole(context.var.services.identity, space, user.id),
       userPreferences: await invoke(spaceId, "preferences.user", { userId: user.id }),
     });
   }, "Failed to get space");
@@ -112,7 +112,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       );
 
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
@@ -121,7 +121,7 @@ export const PATCH: ApiRouteHandler = (context) =>
           : requiredPreferenceWriteRole(validated.preferences),
       );
 
-      const space = await getSpace(context.var.platform, spaceId);
+      const space = await getSpace(context.var.services, spaceId);
       if (!space) {
         throw badRequestResponse("Space not found");
       }
@@ -129,7 +129,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       const writesSpace = updatesMetadata || Object.keys(spacePreferences).length > 0;
       const updated = writesSpace
         ? await updateSpace(
-            context.var.platform,
+            context.var.services,
             spaceId,
             hasName ? name : space.name,
             hasSlug ? slug : space.slug,
@@ -150,7 +150,7 @@ export const PATCH: ApiRouteHandler = (context) =>
 
       return jsonResponse({
         ...updated,
-        userRole: await getUserSpaceRole(context.var.platform, updated, user.id),
+        userRole: await getUserSpaceRole(context.var.services.identity, updated, user.id),
         userPreferences: await invoke(spaceId, "preferences.user", { userId: user.id }),
       });
     },
@@ -179,14 +179,14 @@ export const DELETE: ApiRouteHandler = (context) =>
       const user = requireUser(context);
       const spaceId = requireParam(context.var.params, "spaceId");
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
         Permission.OWNER,
       );
       const purge = new URL(context.req.url).searchParams.get("purge");
-      await deleteSpace(context.var.platform, spaceId, {
+      await deleteSpace(context.var.services, spaceId, {
         purge: purge === "1" || purge === "true",
       });
       return successResponse();

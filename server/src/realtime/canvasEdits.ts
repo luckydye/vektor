@@ -1,20 +1,18 @@
-import type { Platform } from "#platform/platform.ts";
 import { canvasWorkingSet } from "#realtime/canvasStore.ts";
 import { canvasRoom, submitCanvasOps, waitForCanvasFlush } from "./canvasRooms.ts";
 
 export async function writeCanvasSnapshot(
-  platform: Platform,
   spaceId: string,
   documentId: string,
   next: { shapes?: unknown; strokes?: unknown },
   options: { source?: "user" | "ai"; flush?: boolean } = {},
 ): Promise<string[]> {
-  const canvas = await canvasWorkingSet(platform, spaceId, documentId);
+  const canvas = await canvasWorkingSet(spaceId, documentId);
   const { ids, records } = await canvas.diff(next);
   if (records.length === 0) return [];
 
   const room = canvasRoom(spaceId, documentId);
-  const submitted = await submitCanvasOps(platform, room, {
+  const submitted = await submitCanvasOps(room, {
     epoch: null,
     opId: `server-${crypto.randomUUID()}`,
     records,
@@ -25,6 +23,6 @@ export async function writeCanvasSnapshot(
     throw new Error(
       `The canvas rejected ${submitted.dropped} of ${records.length} records`,
     );
-  if (options.flush !== false) await waitForCanvasFlush(platform, room, submitted.seq);
+  if (options.flush !== false) await waitForCanvasFlush(room, submitted.seq);
   return ids;
 }

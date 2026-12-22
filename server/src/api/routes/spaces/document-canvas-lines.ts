@@ -103,18 +103,15 @@ export const POST: ApiRouteHandler = (context) =>
             try {
               const edited = await applyCanvasOperations(state, [operation]);
               state = edited.snapshot;
-              const changed = await writeCanvasSnapshot(
-                context.var.platform,
-                spaceId,
-                id,
-                edited.snapshot,
-                { source, flush: false },
-              );
+              const changed = await writeCanvasSnapshot(spaceId, id, edited.snapshot, {
+                source,
+                flush: false,
+              });
               flushNeeded ||= changed.length > 0;
               if (changed.length > 0) {
                 wrote = true;
                 showAgentOnCanvas(
-                  context.var.platform,
+                  context.var.services.docSerializer,
                   spaceId,
                   id,
                   edited.snapshot.shapes.filter((shape) =>
@@ -163,7 +160,7 @@ export const POST: ApiRouteHandler = (context) =>
             }
             if (buffer.trim()) await handleLine(buffer);
             if (flushNeeded) {
-              await waitForCanvasFlush(context.var.platform, canvasRoom(spaceId, id), 0);
+              await waitForCanvasFlush(canvasRoom(spaceId, id), 0);
             }
             send({ event: "done", applied: wrote });
           } catch (error) {
@@ -179,11 +176,7 @@ export const POST: ApiRouteHandler = (context) =>
               });
             }
             if (flushNeeded) {
-              await waitForCanvasFlush(
-                context.var.platform,
-                canvasRoom(spaceId, id),
-                0,
-              ).catch(() => undefined);
+              await waitForCanvasFlush(canvasRoom(spaceId, id), 0).catch(() => undefined);
             }
           } finally {
             try {

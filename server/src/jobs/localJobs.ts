@@ -1,18 +1,20 @@
 import { basename } from "node:path";
 import type { Extension } from "#core/types.ts";
 import type { ExtensionManifest, JobDefinition } from "#extensions/manifest.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { LocalExtensionProvider } from "#extensions/store.ts";
 import { kebabToTitle } from "#utils/utils.ts";
 import { createZipBuffer, type ZipEntry } from "#utils/zip.ts";
 
 const EXTENSION_ID = "local-jobs";
 
+interface LocalJobFile {
+  name: string;
+  data: Buffer;
+}
+
 type LocalPackage = { extension: Extension; packageBuffer: Buffer };
 
-const packages = new WeakMap<Platform, LocalPackage | null>();
-
-function build(platform: Platform): LocalPackage | null {
-  const files = platform.localJobFiles();
+function build(files: LocalJobFile[]): LocalPackage | null {
   if (files.length === 0) return null;
 
   const jobs: JobDefinition[] = files.map(({ name }) => {
@@ -52,15 +54,17 @@ function build(platform: Platform): LocalPackage | null {
   };
 }
 
-function load(platform: Platform): LocalPackage | null {
-  if (!packages.has(platform)) packages.set(platform, build(platform));
-  return packages.get(platform) ?? null;
-}
-
-export function getLocalExtension(platform: Platform): Extension | null {
-  return load(platform)?.extension ?? null;
-}
-
-export function getLocalExtensionPackage(platform: Platform): Buffer | null {
-  return load(platform)?.packageBuffer ?? null;
+/** Offers the job files next to the server as an extension; they are read once, when first asked for. */
+export function localJobsExtension(
+  readFiles: () => LocalJobFile[],
+): LocalExtensionProvider {
+  let built: LocalPackage | null | undefined;
+  const load = () => {
+    if (built === undefined) built = build(readFiles());
+    return built;
+  };
+  return {
+    getExtension: () => load()?.extension ?? null,
+    getPackage: () => load()?.packageBuffer ?? null,
+  };
 }

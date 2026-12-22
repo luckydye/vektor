@@ -5,7 +5,7 @@ import { canCreateSpace, isInstanceAdmin, userAdminGroups } from "#acl/identity.
 import { adminGroups } from "#acl/instanceGroups.ts";
 import { LOCAL_USER_ID } from "#config";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
-import { platform } from "./helpers/platform.ts";
+import { services } from "./helpers/services.ts";
 
 function setAdmins(value: string | undefined) {
   if (value === undefined) {
@@ -25,12 +25,12 @@ afterEach(async () => {
   delete process.env.VEKTOR_MAX_SPACES_PER_USER;
 
   if (writtenSpaceRecords.length > 0) {
-    await platform.authDb
+    await services.authDb
       .delete(spaceIndex)
       .where(inArray(spaceIndex.id, writtenSpaceRecords.splice(0)));
   }
   if (writtenUsers.length > 0) {
-    await platform.authDb
+    await services.authDb
       .delete(user)
       .where(inArray(user.id, writtenUsers.splice(0)));
   }
@@ -39,7 +39,7 @@ afterEach(async () => {
 async function createUserInGroups(groups: string[]): Promise<string> {
   const id = `user_${crypto.randomUUID()}`;
   const now = new Date();
-  await platform.authDb
+  await services.authDb
     .insert(user)
     .values({
       id,
@@ -57,7 +57,7 @@ async function recordSpaceCreatedBy(createdBy: string): Promise<void> {
   const spaceId = `space_${crypto.randomUUID()}`;
   const recordId = `database_${crypto.randomUUID()}`;
   const now = new Date();
-  await platform.authDb
+  await services.authDb
     .insert(spaceIndex)
     .values({
       id: recordId,
@@ -104,47 +104,47 @@ describe("adminGroups", () => {
 describe("isInstanceAdmin", () => {
   it("is nobody while no group is configured", async () => {
     setAdmins(undefined);
-    await expect(isInstanceAdmin(platform, "user-1")).resolves.toBe(false);
+    await expect(isInstanceAdmin(services.identity, "user-1")).resolves.toBe(false);
   });
 
   it("refuses an absent or public principal", async () => {
     setAdmins("vektor-admins");
-    await expect(isInstanceAdmin(platform, null)).resolves.toBe(false);
-    await expect(isInstanceAdmin(platform, "")).resolves.toBe(false);
+    await expect(isInstanceAdmin(services.identity, null)).resolves.toBe(false);
+    await expect(isInstanceAdmin(services.identity, "")).resolves.toBe(false);
   });
 
   it("never admits an access token principal", async () => {
     setAdmins("vektor-admins");
-    await expect(isInstanceAdmin(platform, `token_${crypto.randomUUID()}`)).resolves.toBe(false);
+    await expect(isInstanceAdmin(services.identity, `token_${crypto.randomUUID()}`)).resolves.toBe(false);
   });
 
   it("admits the local user in no-auth mode", async () => {
     process.env.VEKTOR_NO_AUTH = "1";
     setAdmins("vektor-admins");
-    await expect(isInstanceAdmin(platform, LOCAL_USER_ID)).resolves.toBe(true);
+    await expect(isInstanceAdmin(services.identity, LOCAL_USER_ID)).resolves.toBe(true);
   });
 
   it("admits the local user with no admin group configured", async () => {
     process.env.VEKTOR_NO_AUTH = "1";
     setAdmins(undefined);
-    await expect(isInstanceAdmin(platform, LOCAL_USER_ID)).resolves.toBe(true);
+    await expect(isInstanceAdmin(services.identity, LOCAL_USER_ID)).resolves.toBe(true);
   });
 
   it("does not admit the local user id while auth is on", async () => {
     setAdmins("vektor-admins");
-    await expect(isInstanceAdmin(platform, LOCAL_USER_ID)).resolves.toBe(false);
+    await expect(isInstanceAdmin(services.identity, LOCAL_USER_ID)).resolves.toBe(false);
   });
 });
 
 describe("userAdminGroups", () => {
   it("is empty while no group is configured", async () => {
     setAdmins(undefined);
-    await expect(userAdminGroups(platform, "user-1")).resolves.toEqual([]);
+    await expect(userAdminGroups(services.identity, "user-1")).resolves.toEqual([]);
   });
 
   it("names only the configured groups the user is in", async () => {
     setAdmins("vektor-admins,platform-team");
-    await expect(userAdminGroups(platform, "user-1")).resolves.toEqual([]);
+    await expect(userAdminGroups(services.identity, "user-1")).resolves.toEqual([]);
   });
 });
 
@@ -153,7 +153,7 @@ describe("canCreateSpace with an admin group", () => {
     process.env.VEKTOR_NO_AUTH = "1";
     process.env.VEKTOR_SPACE_CREATION_GROUPS = "space-admins";
     setAdmins("vektor-admins");
-    await expect(canCreateSpace(platform, LOCAL_USER_ID)).resolves.toBe(true);
+    await expect(canCreateSpace(services, LOCAL_USER_ID)).resolves.toBe(true);
   });
 
   it("lets an admin past the per-user space cap", async () => {
@@ -165,13 +165,13 @@ describe("canCreateSpace with an admin group", () => {
     await recordSpaceCreatedBy(admin);
     await recordSpaceCreatedBy(member);
 
-    await expect(canCreateSpace(platform, admin)).resolves.toBe(true);
-    await expect(canCreateSpace(platform, member)).resolves.toBe(false);
+    await expect(canCreateSpace(services, admin)).resolves.toBe(true);
+    await expect(canCreateSpace(services, member)).resolves.toBe(false);
   });
 
   it("still denies a non-admin outside the allow list", async () => {
     process.env.VEKTOR_SPACE_CREATION_GROUPS = "public";
     setAdmins("vektor-admins");
-    await expect(canCreateSpace(platform, "user-1")).resolves.toBe(false);
+    await expect(canCreateSpace(services, "user-1")).resolves.toBe(false);
   });
 });

@@ -40,7 +40,7 @@ async function resolveUserId(context: ApiContext, spaceId: string): Promise<stri
       throw unauthorizedResponse();
     }
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       parsed.userId,
@@ -51,7 +51,7 @@ async function resolveUserId(context: ApiContext, spaceId: string): Promise<stri
 
   const user = requireUser(context);
   await verifyAccess(
-    context.var.platform,
+    context.var.services,
     spaceId,
     { type: ResourceType.SPACE, id: spaceId },
     user.id,
@@ -112,11 +112,7 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("body must be a string");
       }
 
-      const providerConfig = await getOAuthProviderConfiguration(
-        context.var.platform,
-        spaceId,
-        providerParam,
-      );
+      const providerConfig = await getOAuthProviderConfiguration(spaceId, providerParam);
       if (!providerConfig) {
         throw badRequestResponse("Unsupported integration provider");
       }
@@ -138,7 +134,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       const accessToken = await resolveIntegrationAccessToken(
-        context.var.platform,
+        context.var.services.fetch,
         spaceId,
         credential,
         providerConfig.config,
@@ -147,7 +143,7 @@ export const POST: ApiRouteHandler = (context) =>
       const headers = normalizeProxyHeaders(body.headers);
       headers.set("Authorization", `Bearer ${accessToken}`);
 
-      const response = await context.var.platform.fetch(
+      const response = await context.var.services.fetch(
         buildIntegrationApiUrl(providerConfig.config, body.path).href,
         {
           method,

@@ -15,7 +15,7 @@ import { corePlatform } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import { serveGit } from "#git/http.ts";
 import { bodyToStream } from "#core/streams.ts";
-import "#test/helpers/platform.ts";
+import "#test/helpers/services.ts";
 import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
 
 const SPACE = "space_commit";

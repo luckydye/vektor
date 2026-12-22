@@ -16,7 +16,7 @@ import {
 import { documentIsReadonly } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import { traced, } from "#observability/trace.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { DocSerializer } from "#services/services.ts";
 import { every } from "#utils/every.ts";
 import { sanitizeDocumentHtml } from "#utils/html.ts";
 import { writeCanvasSnapshot } from "./canvasEdits.ts";
@@ -123,7 +123,7 @@ function splitRoomKey(key: string): { spaceId: string; documentId: string } | nu
 }
 
 async function loadYDoc(
-  platform: Platform,
+  docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
 ): Promise<Y.Doc> {
@@ -135,19 +135,19 @@ async function loadYDoc(
   });
   if (!content) return new Y.Doc();
   return traced("loadYDoc", () =>
-    platform.docSerializer.deserialize(collaborationContentFormat(meta.type), content),
+    docSerializer.deserialize(collaborationContentFormat(meta.type), content),
   );
 }
 
 export async function ensureRoomDoc(
-  platform: Platform,
+  docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
 ): Promise<Y.Doc> {
   const room = getRoom(spaceId, documentId);
   if (room.doc) return room.doc;
 
-  room.loading ??= loadYDoc(platform, spaceId, documentId).finally(() => {
+  room.loading ??= loadYDoc(docSerializer, spaceId, documentId).finally(() => {
     room.loading = undefined;
   });
   const doc = await room.loading;
@@ -267,7 +267,7 @@ const PERSIST_DEBOUNCE_MS = 1000;
 const COLLABORATION_REVISION_INTERVAL_MS = 3 * 60 * 60 * 1000;
 const MIN_PERSIST_INTERVAL_MS = 5000;
 
-export async function persistYRoomDraft(platform: Platform, key: string): Promise<void> {
+export async function persistYRoomDraft(docSerializer: DocSerializer, key: string): Promise<void> {
   const timer = persistTimers.get(key);
   if (timer) {
     clearTimeout(timer);
@@ -299,7 +299,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   const format = collaborationContentFormat(meta.type);
   const vector = Y.encodeStateVector(doc);
   const content = await traced("persist.serialize", () =>
-    platform.docSerializer.serialize(format, doc, { sanitize: format === "html" }),
+    docSerializer.serialize(format, doc, { sanitize: format === "html" }),
   );
 
   await traced("persist.write", () =>
@@ -348,12 +348,12 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   );
 }
 
-export function persistYRoomDraftBestEffort(platform: Platform, key: string): void {
-  void settledPersist(platform, key);
+export function persistYRoomDraftBestEffort(docSerializer: DocSerializer, key: string): void {
+  void settledPersist(docSerializer, key);
 }
 
-function settledPersist(platform: Platform, key: string): Promise<void> {
-  return persistYRoomDraft(platform, key).catch((error) => {
+function settledPersist(docSerializer: DocSerializer, key: string): Promise<void> {
+  return persistYRoomDraft(docSerializer, key).catch((error) => {
     appLogger.warn("Failed to persist realtime room draft", { error, roomKey: key });
   });
 }
@@ -410,8 +410,8 @@ export function startYRoomSweep(): () => void {
   return every(ROOM_SWEEP_INTERVAL_MS, () => sweepIdleYRooms());
 }
 
-export function retireYRoom(platform: Platform, key: string): void {
-  void settledPersist(platform, key).then(() => {
+export function retireYRoom(docSerializer: DocSerializer, key: string): void {
+  void settledPersist(docSerializer, key).then(() => {
     const room = yRooms.get(key);
     if (!room || !roomIsIdle(room)) return;
     room.idleSince = Date.now();
@@ -420,7 +420,7 @@ export function retireYRoom(platform: Platform, key: string): void {
 }
 
 export function scheduleYRoomDraftPersist(
-  platform: Platform,
+  docSerializer: DocSerializer,
   key: string,
   editorId?: string,
 ): void {
@@ -438,7 +438,7 @@ export function scheduleYRoomDraftPersist(
 
   const timer = setTimeout(() => {
     persistTimers.delete(key);
-    persistYRoomDraftBestEffort(platform, key);
+    persistYRoomDraftBestEffort(docSerializer, key);
   }, delay);
   timer.unref?.();
   persistTimers.set(key, timer);
@@ -453,7 +453,7 @@ const AGENT_PRESENCE_USER: PresenceUser = {
 const AGENT_PRESENCE_TTL_MS = 10_000;
 const agentPresenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-function clearAgentPresence(platform: Platform, key: string, documentId: string): void {
+function clearAgentPresence(docSerializer: DocSerializer, key: string, documentId: string): void {
   agentPresenceTimers.delete(key);
   const room = yRooms.get(key);
   if (!room?.presences.has(AGENT_CLIENT_ID)) return;
@@ -469,12 +469,12 @@ function clearAgentPresence(platform: Platform, key: string, documentId: string)
   );
 
   if (room.clients.size === 0 && room.presences.size === 0) {
-    retireYRoom(platform, key);
+    retireYRoom(docSerializer, key);
   }
 }
 
 function setAgentPresence(
-  platform: Platform,
+  docSerializer: DocSerializer,
   key: string,
   documentId: string,
   room: YRoom,
@@ -495,7 +495,7 @@ function setAgentPresence(
     const existingTimer = agentPresenceTimers.get(key);
     if (existingTimer) clearTimeout(existingTimer);
     const timer = setTimeout(
-      () => clearAgentPresence(platform, key, documentId),
+      () => clearAgentPresence(docSerializer, key, documentId),
       AGENT_PRESENCE_TTL_MS,
     );
     timer.unref?.();
@@ -504,7 +504,7 @@ function setAgentPresence(
 }
 
 function broadcastAgentPresenceRange(
-  platform: Platform,
+  docSerializer: DocSerializer,
   key: string,
   documentId: string,
   room: YRoom,
@@ -520,7 +520,7 @@ function broadcastAgentPresenceRange(
         Y.createRelativePositionFromTypeIndex(fragment, clamp(index)),
       );
 
-    setAgentPresence(platform, key, documentId, room, {
+    setAgentPresence(docSerializer, key, documentId, room, {
       kind: "editor",
       focused: true,
       selection: { anchor: toJson(anchorIndex), head: toJson(headIndex) },
@@ -531,7 +531,7 @@ function broadcastAgentPresenceRange(
 type CanvasShapePosition = { id: string; x: number; y: number };
 
 function broadcastCanvasAgentPresence(
-  platform: Platform,
+  docSerializer: DocSerializer,
   key: string,
   documentId: string,
   room: YRoom,
@@ -540,7 +540,7 @@ function broadcastCanvasAgentPresence(
   if (changed.length === 0) return;
   const last = changed.at(-1);
   if (!last) return;
-  setAgentPresence(platform, key, documentId, room, {
+  setAgentPresence(docSerializer, key, documentId, room, {
     kind: "canvas",
     pointer: { x: last.x, y: last.y },
     view: { x: last.x, y: last.y, scale: 1 },
@@ -551,7 +551,7 @@ function broadcastCanvasAgentPresence(
 }
 
 export function showAgentOnCanvas(
-  platform: Platform,
+  docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
   shapes: readonly { id?: unknown; frame?: unknown }[],
@@ -568,7 +568,7 @@ export function showAgentOnCanvas(
     };
   });
   broadcastCanvasAgentPresence(
-    platform,
+    docSerializer,
     roomKey(spaceId, documentId),
     documentId,
     getRoom(spaceId, documentId),
@@ -588,7 +588,7 @@ function asBlockSpliceInsert(
 }
 
 function spliceBlocks(
-  platform: Platform,
+  docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
   room: YRoom,
@@ -612,7 +612,7 @@ function spliceBlocks(
   }
 
   broadcastAgentPresenceRange(
-    platform,
+    docSerializer,
     roomKey(spaceId, documentId),
     documentId,
     room,
@@ -623,7 +623,7 @@ function spliceBlocks(
 }
 
 function applyBlockSpliceInsert(
-  platform: Platform,
+  docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
   room: YRoom,
@@ -637,7 +637,7 @@ function applyBlockSpliceInsert(
   const insertIndex =
     splice.position === "end" ? doc.getXmlFragment("default").length : 0;
   spliceBlocks(
-    platform,
+    docSerializer,
     spaceId,
     documentId,
     room,
@@ -681,7 +681,7 @@ function changedBlockRange(
 }
 
 export async function transformDocumentContent(
-  platform: Platform,
+  docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
   transform: (content: string) => string,
@@ -697,7 +697,7 @@ export async function transformDocumentContent(
   }
 
   if (dbDoc.type === "canvas") {
-    const before = await readCanvasSnapshot(platform, spaceId, documentId);
+    const before = await readCanvasSnapshot(spaceId, documentId);
     let next: { shapes?: unknown; strokes?: unknown };
     try {
       next = parseCanvasSnapshot(transform(JSON.stringify(before, null, 2)));
@@ -705,11 +705,11 @@ export async function transformDocumentContent(
       throw new Error("canvas edit must produce valid JSON");
     }
     const changed = new Set(
-      await writeCanvasSnapshot(platform, spaceId, documentId, next, { source: "ai" }),
+      await writeCanvasSnapshot(spaceId, documentId, next, { source: "ai" }),
     );
-    const after = await readCanvasSnapshot(platform, spaceId, documentId);
+    const after = await readCanvasSnapshot(spaceId, documentId);
     showAgentOnCanvas(
-      platform,
+      docSerializer,
       spaceId,
       documentId,
       after.shapes.filter((shape) => changed.has(String(shape.id))),
@@ -770,7 +770,7 @@ export async function transformDocumentContent(
   if (
     splice &&
     applyBlockSpliceInsert(
-      platform,
+      docSerializer,
       spaceId,
       documentId,
       room,
@@ -783,7 +783,7 @@ export async function transformDocumentContent(
       broadcastToRoom(room, wsEncodeYjsUpdate(documentId, update));
     }
     return {
-      content: await platform.docSerializer.serialize(
+      content: await docSerializer.serialize(
         collaborationContentFormat(dbDoc.type),
         doc,
       ),
@@ -801,7 +801,7 @@ export async function transformDocumentContent(
 
   if (remove > 0 || blocks.length > 0) {
     spliceBlocks(
-      platform,
+      docSerializer,
       spaceId,
       documentId,
       room,
@@ -818,7 +818,7 @@ export async function transformDocumentContent(
   }
 
   return {
-    content: await platform.docSerializer.serialize(
+    content: await docSerializer.serialize(
       collaborationContentFormat(dbDoc.type),
       doc,
     ),

@@ -42,14 +42,14 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.EXTENSION, id: extensionId },
       user.id,
       Permission.VIEWER,
     );
 
-    const extension = await getExtension(context.var.platform, spaceId, extensionId);
+    const extension = await getExtension(spaceId, extensionId);
     if (!extension) {
       return notFoundResponse("Extension");
     }
@@ -57,11 +57,7 @@ export const GET: ApiRouteHandler = (context) =>
     const archiveKey = `${spaceId}:${extensionId}:${extension.updatedAt.getTime()}`;
     let packageBuffer = getCachedExtensionArchive(archiveKey);
     if (!packageBuffer) {
-      const stored = await getExtensionPackage(
-        context.var.platform,
-        spaceId,
-        extensionId,
-      );
+      const stored = await getExtensionPackage(spaceId, extensionId);
       if (!stored) {
         return notFoundResponse("Extension");
       }

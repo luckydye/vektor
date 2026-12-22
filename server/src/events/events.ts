@@ -1,9 +1,7 @@
 import { invoke } from "#core/client.ts";
-import type { Platform } from "#platform/platform.ts";
 import { toSeriesInputError } from "#series/limits.ts";
 
 export async function ingestPoints(
-  platform: Platform,
   spaceId: string,
   name: string,
   points: unknown[],

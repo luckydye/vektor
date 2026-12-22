@@ -27,7 +27,7 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
-import "./helpers/platform.ts";
+import "./helpers/services.ts";
 
 const PORT = 7486;
 const AUTH_PORT = 7487;

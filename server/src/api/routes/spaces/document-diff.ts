@@ -12,11 +12,10 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
 import { isSerializedDocumentType } from "#documents/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { escapeHtml, prettyPrintHtml } from "#utils/html.ts";
 import { inlineHtmlDiff } from "#utils/inlineHtmlDiff.ts";
 
-async function getRevision(platform: Platform, rev: number, spaceId: string, id: string) {
+async function getRevision(rev: number, spaceId: string, id: string) {
   const metadata = await invoke(spaceId, "revisions.getMetadata", {
     documentId: id,
     rev,
@@ -64,16 +63,18 @@ export const GET: ApiRouteHandler = (context) =>
         : parseQueryInt(searchParams, "base", { min: 1 });
 
     const { aclUserId } = await authenticateDocumentAccess(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       id,
       Permission.VIEWER,
     );
 
-    await verifyRevisionAccess(context.var.platform, spaceId, id, aclUserId, [rev]);
+    await verifyRevisionAccess(context.var.services.identity, spaceId, id, aclUserId, [
+      rev,
+    ]);
 
-    const revisionContent = await getRevision(context.var.platform, rev, spaceId, id);
+    const revisionContent = await getRevision(rev, spaceId, id);
     const document = await invoke(spaceId, "documents.get", { id });
     if (!document) {
       throw notFoundResponse("Document");
@@ -82,7 +83,7 @@ export const GET: ApiRouteHandler = (context) =>
     if (!compareBaseRev) {
       throw badRequestResponse("Document has no comparable base revision");
     }
-    await verifyRevisionAccess(context.var.platform, spaceId, id, aclUserId, [
+    await verifyRevisionAccess(context.var.services.identity, spaceId, id, aclUserId, [
       compareBaseRev,
     ]);
 

@@ -21,13 +21,13 @@ export const GET: ApiRouteHandler = (context) =>
     const documentId = requireParam(context.var.params, "documentId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
       Permission.EDITOR,
     );
 
-    const access = await listDocumentAccess(context.var.platform, spaceId, documentId);
+    const access = await listDocumentAccess(spaceId, documentId);
     return jsonResponse({ access });
   }, "Failed to list document access");

@@ -1,9 +1,8 @@
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { invoke } from "#core/client.ts";
-
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { catchUpSince, headSyncCursor, type SyncCatchUp } from "./changeLog.ts";
 import { type RealtimeEventEnvelope, subscribeToSyncEvents } from "./events.ts";
 import {
@@ -40,7 +39,7 @@ export class TopicSubscriptions {
   private readonly off: () => void;
 
   constructor(
-    readonly platform: Platform,
+    readonly services: AccessServices,
     private readonly spaceId: string,
     private readonly userId: string | null,
     private readonly websocket: RealtimeSocket,
@@ -178,7 +177,7 @@ export class TopicSubscriptions {
   private async documentAccess(documentId: string): Promise<TopicAccess> {
     try {
       await verifyAccess(
-        this.platform,
+        this.services,
         this.spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         this.userId,
@@ -194,7 +193,7 @@ export class TopicSubscriptions {
     let verdict: Promise<TopicAccess> | undefined;
     return () => {
       verdict ??= verifyAccess(
-        this.platform,
+        this.services,
         this.spaceId,
         { type: ResourceType.SPACE, id: this.spaceId },
         this.userId,

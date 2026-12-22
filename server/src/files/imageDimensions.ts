@@ -1,17 +1,17 @@
+import type { Database } from "@vektorapp/identity";
 import { invoke } from "#core/client.ts";
 import { uploadKeyFromUrl } from "#core/native/addon.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
-import type { Platform } from "#platform/platform.ts";
 
 export async function getUploadImageDimensions(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
   url: string | string[] | undefined,
 ): Promise<{ width: number; height: number } | null> {
   const path = Array.isArray(url) ? url[0] : url;
   const key = uploadKeyFromUrl(spaceId, path);
   if (!key) return null;
-  if (!(await isActiveSpace(platform, spaceId))) return null;
+  if (!(await isActiveSpace(authDb, spaceId))) return null;
 
   const dimensions = await invoke(spaceId, "files.imageDimensions", { url: path });
 
@@ -20,11 +20,11 @@ export async function getUploadImageDimensions(
 }
 
 export async function getUploadImageAspectRatio(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
   url: string | string[] | undefined,
 ): Promise<number | null> {
-  const dimensions = await getUploadImageDimensions(platform, spaceId, url);
+  const dimensions = await getUploadImageDimensions(authDb, spaceId, url);
   if (!dimensions || dimensions.height <= 0) return null;
   return dimensions.width / dimensions.height;
 }

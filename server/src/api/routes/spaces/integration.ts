@@ -30,18 +30,14 @@ export const GET: ApiRouteHandler = (context) =>
     const providerParam = requireParam(context.var.params, "provider");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       Permission.VIEWER,
     );
 
-    const definition = await getOAuthProviderDefinition(
-      context.var.platform,
-      spaceId,
-      providerParam,
-    );
+    const definition = await getOAuthProviderDefinition(spaceId, providerParam);
     if (!definition) {
       throw badRequestResponse("Unsupported integration provider");
     }
@@ -71,7 +67,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     const providerParam = requireParam(context.var.params, "provider");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -84,11 +80,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       throw badRequestResponse("aiModel must be a model id or null");
     }
 
-    const definition = await getOAuthProviderDefinition(
-      context.var.platform,
-      spaceId,
-      providerParam,
-    );
+    const definition = await getOAuthProviderDefinition(spaceId, providerParam);
     if (!definition?.integration.ai) {
       throw badRequestResponse(`${providerParam} does not provide AI models`);
     }
@@ -126,7 +118,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const providerParam = requireParam(context.var.params, "provider");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,

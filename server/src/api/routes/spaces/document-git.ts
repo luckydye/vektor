@@ -1,3 +1,4 @@
+import type { Identity } from "@vektorapp/identity";
 import { resolveGranteeName } from "#acl/directory.ts";
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { channelOfBotPrincipal, Permission, ResourceType } from "#acl/permissions.ts";
@@ -20,7 +21,6 @@ import { optionalPropertyValueToText } from "#documents/properties.ts";
 import { documentIsReadonly, repositoryDocumentType } from "#documents/types.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import { createPreviewToken } from "#git/preview.ts";
-import type { Platform } from "#platform/platform.ts";
 import { servedFileSecurityHeaders } from "#utils/csp.ts";
 
 const MAX_LOG = 100;
@@ -29,7 +29,7 @@ async function authorizeRepository(context: ApiContext, role: Permission) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const documentId = requireParam(context.var.params, "documentId");
   const auth = await authenticateJobTokenOrSpaceRole(
-    context.var.platform,
+    context.var.services,
     context.var.credentials,
     spaceId,
     role,
@@ -43,7 +43,7 @@ async function authorizeRepository(context: ApiContext, role: Permission) {
 }
 
 async function commitAuthor(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   auth: Awaited<ReturnType<typeof authorizeRepository>>["auth"],
 ): Promise<{ name: string; email: string }> {
@@ -58,7 +58,7 @@ async function commitAuthor(
     return { name: channel?.title ?? "Bot", email };
   }
   return {
-    name: (await resolveGranteeName(platform, auth.userId)) ?? auth.userId,
+    name: (await resolveGranteeName(identity, auth.userId)) ?? auth.userId,
     email,
   };
 }
@@ -137,7 +137,7 @@ export const POST: ApiRouteHandler = (context) =>
           branch: body.branch ?? "main",
           parent: body.parent,
           message: body.message,
-          author: await commitAuthor(context.var.platform, spaceId, auth),
+          author: await commitAuthor(context.var.services.identity, spaceId, auth),
           replace: body.replace === true,
         },
         parseCommitFiles(body.files),

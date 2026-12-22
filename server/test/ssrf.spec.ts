@@ -13,7 +13,7 @@ import {
   SsrfError,
   type UrlValidator,
 } from "#utils/ssrf.ts";
-import { platform } from "./helpers/platform.ts";
+import { services } from "./helpers/services.ts";
 
 
 describe("isPrivateOrBlockedIp", () => {
@@ -129,7 +129,7 @@ describe("platform fetch redirects", () => {
 
     try {
       await expect(
-        platform.fetch("http://93.184.216.34/preview", { method: "GET" }),
+        services.fetch("http://93.184.216.34/preview", { method: "GET" }),
       ).rejects.toBeInstanceOf(SsrfError);
     } finally {
       stub.mockRestore();
@@ -149,7 +149,7 @@ describe("platform fetch redirects", () => {
 
     try {
       await expect(
-        platform.fetch("http://93.184.216.34/loop", { method: "GET" }),
+        services.fetch("http://93.184.216.34/loop", { method: "GET" }),
       ).rejects.toThrow(/Too many redirects/);
     } finally {
       stub.mockRestore();
@@ -230,7 +230,7 @@ afterAll(() => {
 
 describe("platform fetch against a real upstream", () => {
   it("follows an allowed redirect and reports the final URL", async () => {
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `${upstreamOrigin}/start`,
       { method: "GET" },
       allowUpstream,
@@ -243,12 +243,12 @@ describe("platform fetch against a real upstream", () => {
 
   it("refuses a real redirect aimed at a private address", async () => {
     await expect(
-      platform.fetch(`${upstreamOrigin}/off-limits`, { method: "GET" }, allowUpstream),
+      services.fetch(`${upstreamOrigin}/off-limits`, { method: "GET" }, allowUpstream),
     ).rejects.toBeInstanceOf(SsrfError);
   });
 
   it('hands the 3xx back untouched when the caller asks for redirect: "manual"', async () => {
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `${upstreamOrigin}/start`,
       { method: "GET", redirect: "manual" },
       allowUpstream,
@@ -259,7 +259,7 @@ describe("platform fetch against a real upstream", () => {
 
   it('refuses the redirect outright for redirect: "error"', async () => {
     await expect(
-      platform.fetch(
+      services.fetch(
         `${upstreamOrigin}/start`,
         { method: "GET", redirect: "error" },
         allowUpstream,
@@ -273,7 +273,7 @@ describe("platform fetch against a real upstream", () => {
       addresses: ["127.0.0.1"],
     });
 
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `http://pinned.test:${upstream.port}/host`,
       { method: "GET" },
       pinToUpstream,
@@ -289,7 +289,7 @@ describe("platform fetch against a real upstream", () => {
       addresses: ["127.0.0.2", "127.0.0.1"],
     });
 
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `http://pinned.test:${upstream.port}/host`,
       { method: "GET" },
       pinToTwo,
@@ -305,14 +305,14 @@ describe("platform fetch against a real upstream", () => {
     });
 
     await expect(
-      platform.fetch(`http://pinned.test:${vacantPort}/host`, { method: "GET" }, pinToNothing),
+      services.fetch(`http://pinned.test:${vacantPort}/host`, { method: "GET" }, pinToNothing),
     ).rejects.toThrow();
   });
 });
 
 describe("platform fetch redirect semantics", () => {
   it("keeps credentials on a same-origin redirect", async () => {
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `${upstreamOrigin}/moved`,
       {
         method: "GET",
@@ -327,7 +327,7 @@ describe("platform fetch redirect semantics", () => {
   });
 
   it("drops credentials when the redirect leaves the origin", async () => {
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `${upstreamOrigin}/to-partner`,
       {
         method: "GET",
@@ -346,7 +346,7 @@ describe("platform fetch redirect semantics", () => {
     ["302", "/moved"],
     ["303", "/see-other"],
   ])("turns a POST into a bodyless GET on %s", async (_status, path) => {
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `${upstreamOrigin}${path}`,
       {
         method: "POST",
@@ -363,7 +363,7 @@ describe("platform fetch redirect semantics", () => {
   });
 
   it("preserves the method and body on 307", async () => {
-    const response = await platform.fetch(
+    const response = await services.fetch(
       `${upstreamOrigin}/keeps-method`,
       {
         method: "POST",
@@ -425,7 +425,7 @@ describe("job egress policy", () => {
 
     try {
       await expect(
-        platform.fetch("http://93.184.216.34/x", { method: "GET" }, assertEgressAllowed),
+        services.fetch("http://93.184.216.34/x", { method: "GET" }, assertEgressAllowed),
       ).rejects.toThrow("resolves to the private address 169.254.169.254");
     } finally {
       stub.mockRestore();
@@ -451,7 +451,7 @@ async function withPrivateEgress<T>(body: () => Promise<T>): Promise<T> {
 function complete(baseUrl: string): Promise<Response> {
   const provider = { provider: "ollama" as const, baseUrl, model: "llama" };
   return proxyChatCompletion({
-    fetch: providerFetch(platform.fetch, provider),
+    fetch: providerFetch(services.fetch, provider),
     provider,
     body: { messages: [] },
     signal: new AbortController().signal,
@@ -521,7 +521,7 @@ describe("AI provider base URL at fetch time", () => {
     };
     await expect(
       callModel({
-        fetch: providerFetch(platform.fetch, provider),
+        fetch: providerFetch(services.fetch, provider),
         provider,
         messages: [],
         tools: [],

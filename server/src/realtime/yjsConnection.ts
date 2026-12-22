@@ -4,7 +4,7 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { invoke } from "#core/client.ts";
 import { appLogger } from "#observability/logger.ts";
 import { tracedSync } from "#observability/trace.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices, Services } from "#services/services.ts";
 import {
   encodeBase64,
   type RealtimeErrorPayload,
@@ -50,7 +50,7 @@ export function aclVersion(spaceId: string): number {
 }
 
 export async function authorizeDocumentRoom(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   userId: string | null,
   documentId: string,
@@ -58,7 +58,7 @@ export async function authorizeDocumentRoom(
   while (true) {
     const version = aclVersion(spaceId);
     const checkedAt = Date.now();
-    const access = await documentRoomAccess(platform, spaceId, userId, documentId);
+    const access = await documentRoomAccess(services, spaceId, userId, documentId);
     if (version === aclVersion(spaceId)) {
       return { access, checkedAt, version };
     }
@@ -66,13 +66,13 @@ export async function authorizeDocumentRoom(
 }
 
 async function documentRoomAccess(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   userId: string | null,
   documentId: string,
 ): Promise<RoomAccess> {
   const asEditor = await holdsRole(
-    platform,
+    services,
     spaceId,
     userId,
     documentId,
@@ -92,7 +92,7 @@ async function documentRoomAccess(
   }
 
   const asViewer = await holdsRole(
-    platform,
+    services,
     spaceId,
     userId,
     documentId,
@@ -103,7 +103,7 @@ async function documentRoomAccess(
 }
 
 async function holdsRole(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   userId: string | null,
   documentId: string,
@@ -111,7 +111,7 @@ async function holdsRole(
 ): Promise<"held" | "denied" | "unknown"> {
   try {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       userId,
@@ -137,7 +137,7 @@ export class YjsConnection {
   private readonly joinedRooms = new Map<string, JoinedRoom>();
 
   constructor(
-    readonly platform: Platform,
+    readonly services: Pick<Services, "authDb" | "docSerializer" | "identity">,
     private readonly spaceId: string,
     private readonly userId: string | null,
     private readonly websocket: RealtimeSocket,
@@ -185,7 +185,7 @@ export class YjsConnection {
     clientStateVector: Uint8Array | null,
   ): Promise<void> {
     const { access, checkedAt, version } = await authorizeDocumentRoom(
-      this.platform,
+      this.services,
       this.spaceId,
       this.userId,
       documentId,
@@ -204,7 +204,7 @@ export class YjsConnection {
     const roomKey = `${this.spaceId}:${documentId}`;
     let doc: Awaited<ReturnType<typeof ensureRoomDoc>>;
     try {
-      doc = await ensureRoomDoc(this.platform, this.spaceId, documentId);
+      doc = await ensureRoomDoc(this.services.docSerializer, this.spaceId, documentId);
     } catch (error) {
       appLogger.error("Failed to load a document into its room", {
         error,
@@ -298,7 +298,11 @@ export class YjsConnection {
     tracedSync("yjs.applyUpdate", () =>
       Y.applyUpdate(room.doc as Y.Doc, update, this.websocket),
     );
-    scheduleYRoomDraftPersist(this.platform, roomKey, this.userId ?? undefined);
+    scheduleYRoomDraftPersist(
+      this.services.docSerializer,
+      roomKey,
+      this.userId ?? undefined,
+    );
 
     const frame = wsEncodeYjsUpdate(documentId, update);
     tracedSync("yjs.broadcast", () => {
@@ -315,7 +319,7 @@ export class YjsConnection {
 
     const documentId = roomKey.slice(this.spaceId.length + 1);
     const { access, checkedAt, version } = await authorizeDocumentRoom(
-      this.platform,
+      this.services,
       this.spaceId,
       this.userId,
       documentId,
@@ -379,9 +383,9 @@ export class YjsConnection {
 
     room.clients.delete(this.websocket);
     if (room.clients.size === 0 && room.presences.size === 0) {
-      retireYRoom(this.platform, roomKey);
+      retireYRoom(this.services.docSerializer, roomKey);
     } else {
-      persistYRoomDraftBestEffort(this.platform, roomKey);
+      persistYRoomDraftBestEffort(this.services.docSerializer, roomKey);
     }
   }
 }

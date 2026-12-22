@@ -24,7 +24,7 @@ export const GET: ApiRouteHandler = (context) =>
     try {
       return jsonResponse(
         absolutizeListing(
-          await fetchRegistryExtension(context.var.platform.fetch, extensionId),
+          await fetchRegistryExtension(context.var.services.fetch, extensionId),
         ),
       );
     } catch (error) {

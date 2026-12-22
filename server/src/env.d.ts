@@ -21,6 +21,6 @@ declare namespace App {
     user: import("better-auth").User | null;
     session: import("better-auth").Session | null;
     publicEnv: PublicEnv;
-    platform: import("#platform/platform.ts").Platform;
+    services: import("#services/services.ts").Services;
   }
 }

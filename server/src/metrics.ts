@@ -6,14 +6,16 @@ import {
   formatPrometheusMetrics,
   type MetricLine,
 } from "#observability/metrics.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 
-async function collectAppMetrics(platform: Platform): Promise<MetricLine[]> {
+async function collectAppMetrics(
+  services: Pick<Services, "authDb" | "identity" | "jobs">,
+): Promise<MetricLine[]> {
   const [spaces, users, core, jobQueue] = await Promise.all([
-    countActiveSpaces(platform),
-    platform.identity.users.count(),
+    countActiveSpaces(services.authDb),
+    services.identity.users.count(),
     corePlatform(),
-    platform.jobs.stats(),
+    services.jobs.stats(),
   ]);
   const search = core.searchStats();
 
@@ -93,10 +95,12 @@ async function collectAppMetrics(platform: Platform): Promise<MetricLine[]> {
   ];
 }
 
-export async function renderPrometheusMetrics(platform: Platform): Promise<string> {
+export async function renderPrometheusMetrics(
+  services: Pick<Services, "authDb" | "identity" | "jobs">,
+): Promise<string> {
   const metrics = await Promise.all([
     collectProcessMetrics(),
-    collectAppMetrics(platform),
+    collectAppMetrics(services),
   ]);
   return formatPrometheusMetrics(metrics.flat());
 }

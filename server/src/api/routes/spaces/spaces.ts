@@ -42,18 +42,19 @@ export const GET: ApiRouteHandler = (context) =>
     const rawToken = extractAccessToken(context.var.credentials);
     if (rawToken) {
       const spaceId = requireSpaceQuery(context);
-      if (!(await isActiveSpace(context.var.platform, spaceId))) return jsonResponse([]);
-      if (!(await validateAccessToken(context.var.platform, spaceId, rawToken)))
+      if (!(await isActiveSpace(context.var.services.authDb, spaceId)))
         return jsonResponse([]);
-      const space = await getSpace(context.var.platform, spaceId);
+      if (!(await validateAccessToken(context.var.services.identity, spaceId, rawToken)))
+        return jsonResponse([]);
+      const space = await getSpace(context.var.services, spaceId);
       return jsonResponse(space ? [space] : []);
     }
     const user = context.var.user;
     if (user) {
-      const spaces = await listUserSpaces(context.var.platform, user.id);
+      const spaces = await listUserSpaces(context.var.services, user.id);
       return jsonResponse(spaces);
     }
-    const spaces = await listPublicSpaces(context.var.platform);
+    const spaces = await listPublicSpaces(context.var.services);
     return jsonResponse(spaces);
   }, "Failed to list spaces");
 
@@ -69,7 +70,7 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const user = requireUser(context);
-      const rejection = await spaceCreationRejection(context.var.platform, user.id);
+      const rejection = await spaceCreationRejection(context.var.services, user.id);
       if (rejection) throw forbiddenResponse(rejection);
 
       const body = await parseJsonBody(context.req.raw);
@@ -92,7 +93,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
 
       const space = await createSpace(
-        context.var.platform,
+        context.var.services,
         user.id,
         name,
         slug,
@@ -108,7 +109,7 @@ export const POST: ApiRouteHandler = (context) =>
       return createdResponse({
         space: {
           ...space,
-          userRole: await getUserSpaceRole(context.var.platform, space, user.id),
+          userRole: await getUserSpaceRole(context.var.services.identity, space, user.id),
           userPreferences,
         },
       });

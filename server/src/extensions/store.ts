@@ -5,11 +5,10 @@ import type {
   ExtensionManifestLoadError,
   ExtensionSource,
 } from "#core/types.ts";
-import type { Platform } from "#platform/platform.ts";
 
 export interface LocalExtensionProvider {
-  getExtension(platform: Platform): Extension | null;
-  getPackage(platform: Platform): Buffer | null;
+  getExtension(): Extension | null;
+  getPackage(): Buffer | null;
 }
 
 let localExtensionProvider: LocalExtensionProvider | undefined;
@@ -18,12 +17,12 @@ export function setLocalExtensionProvider(provider: LocalExtensionProvider): voi
   localExtensionProvider = provider;
 }
 
-function getLocalExtension(platform: Platform): Extension | null {
-  return localExtensionProvider?.getExtension(platform) ?? null;
+function getLocalExtension(): Extension | null {
+  return localExtensionProvider?.getExtension() ?? null;
 }
 
-function getLocalExtensionPackage(platform: Platform): Buffer | null {
-  return localExtensionProvider?.getPackage(platform) ?? null;
+function getLocalExtensionPackage(): Buffer | null {
+  return localExtensionProvider?.getPackage() ?? null;
 }
 
 interface ExtensionQueryOptions {
@@ -31,16 +30,14 @@ interface ExtensionQueryOptions {
 }
 
 export async function listExtensions(
-  platform: Platform,
   spaceId: string,
   options: ExtensionQueryOptions = {},
 ): Promise<Extension[]> {
-  const { extensions } = await listExtensionsWithErrors(platform, spaceId, options);
+  const { extensions } = await listExtensionsWithErrors(spaceId, options);
   return extensions;
 }
 
 export async function listExtensionsWithErrors(
-  platform: Platform,
   spaceId: string,
   options: ExtensionQueryOptions = {},
 ): Promise<{ extensions: Extension[]; errors: ExtensionManifestLoadError[] }> {
@@ -49,19 +46,18 @@ export async function listExtensionsWithErrors(
   });
 
   const { extensions, errors } = result;
-  const local = getLocalExtension(platform);
+  const local = getLocalExtension();
   if (local) extensions.push(local);
 
   return { extensions, errors };
 }
 
 export async function getExtension(
-  platform: Platform,
   spaceId: string,
   extensionId: string,
   options: ExtensionQueryOptions = {},
 ): Promise<Extension | null> {
-  const local = getLocalExtension(platform);
+  const local = getLocalExtension();
   if (local && extensionId === local.id) return local;
   return invoke(spaceId, "extensions.get", {
     id: extensionId,
@@ -70,12 +66,11 @@ export async function getExtension(
 }
 
 export async function getExtensionPackage(
-  platform: Platform,
   spaceId: string,
   extensionId: string,
 ): Promise<Buffer | null> {
-  const local = getLocalExtension(platform);
-  if (local && extensionId === local.id) return getLocalExtensionPackage(platform);
+  const local = getLocalExtension();
+  if (local && extensionId === local.id) return getLocalExtensionPackage();
   return invoke(spaceId, "extensions.package", { id: extensionId });
 }
 
@@ -86,14 +81,13 @@ interface CreateExtensionOptions {
 }
 
 export async function createExtension(
-  platform: Platform,
   spaceId: string,
   extensionId: string,
   packageBuffer: Buffer,
   userId: string,
   options: CreateExtensionOptions = {},
 ): Promise<Extension> {
-  const local = getLocalExtension(platform);
+  const local = getLocalExtension();
   if (local && extensionId === local.id) {
     throw new Error(`Extension id '${extensionId}' is reserved`);
   }
@@ -113,13 +107,12 @@ export async function createExtension(
 }
 
 export async function updateExtension(
-  platform: Platform,
   spaceId: string,
   extensionId: string,
   packageBuffer: Buffer,
   options: CreateExtensionOptions = {},
 ): Promise<Extension | null> {
-  const local = getLocalExtension(platform);
+  const local = getLocalExtension();
   if (local && extensionId === local.id) {
     throw new Error(`Extension id '${extensionId}' is reserved`);
   }
@@ -134,12 +127,11 @@ export async function updateExtension(
 }
 
 export async function setExtensionEnabled(
-  platform: Platform,
   spaceId: string,
   extensionId: string,
   enabled: boolean,
 ): Promise<Extension | null> {
-  const local = getLocalExtension(platform);
+  const local = getLocalExtension();
   if (local && extensionId === local.id) return null;
   return invoke(spaceId, "extensions.setEnabled", {
     id: extensionId,

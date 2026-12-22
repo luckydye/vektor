@@ -1,6 +1,5 @@
 import { invoke } from "#core/client.ts";
 import type { SeriesRow } from "#core/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { SeriesInputError, seriesLimits } from "./limits.ts";
 
 const seriesKinds = ["gps", "log", "metric"] as const;
@@ -38,18 +37,13 @@ function assertPatch(patch: SeriesPatch): void {
   }
 }
 
-export async function requireSeries(
-  platform: Platform,
-  spaceId: string,
-  name: string,
-): Promise<SeriesRow> {
+export async function requireSeries(spaceId: string, name: string): Promise<SeriesRow> {
   const row = await invoke(spaceId, "series.get", { name });
   if (!row) throw new SeriesInputError(`Series "${name}" is not declared`, 404);
   return row;
 }
 
 export async function declareSeries(
-  platform: Platform,
   spaceId: string,
   declaration: SeriesDeclaration,
 ): Promise<{ series: SeriesRow; created: boolean }> {
@@ -90,7 +84,6 @@ export async function declareSeries(
 }
 
 export async function patchSeries(
-  platform: Platform,
   spaceId: string,
   name: string,
   patch: SeriesPatch,

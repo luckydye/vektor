@@ -12,7 +12,7 @@ import type {
   ChatSessionSummary,
   StoredChatSession,
 } from "#core/types.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { mentionsToText } from "#utils/markdown.ts";
 
 export function toChatSessionSummary(session: StoredChatSession): ChatSessionSummary {
@@ -26,12 +26,12 @@ export function toChatSessionSummary(session: StoredChatSession): ChatSessionSum
 }
 
 export async function authenticateChatCaller(
-  platform: Platform,
+  services: AccessServices,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<{ userId: string; jobToken: string; source: ChatSessionSource }> {
   const auth = await authenticateJobTokenOrSpaceRole(
-    platform,
+    services,
     credentials,
     spaceId,
     Permission.VIEWER,
@@ -58,7 +58,7 @@ export function chatRoleNeeded(
 }
 
 export async function requireChatSession(
-  platform: Platform,
+  services: AccessServices,
   credentials: CallerCredentials,
   spaceId: string,
   sessionId: string,
@@ -69,7 +69,7 @@ export async function requireChatSession(
   userId: string;
   jobToken: string;
 }> {
-  const caller = await authenticateChatCaller(platform, credentials, spaceId);
+  const caller = await authenticateChatCaller(services, credentials, spaceId);
   const session = await invoke(spaceId, "chat.get", { sessionId });
   if (!session) throw new ResourceUnavailableError("Chat session");
   if (session.visibility === "private") {
@@ -83,7 +83,7 @@ export async function requireChatSession(
     : session;
   if (!channel) throw new ResourceUnavailableError("Chat session");
   await verifyAccess(
-    platform,
+    services,
     spaceId,
     { type: ResourceType.SPACE, id: spaceId },
     caller.userId,

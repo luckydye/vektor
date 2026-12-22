@@ -1,35 +1,34 @@
+import type { Identity } from "@vektorapp/identity";
 import { canAccess } from "#acl/guards.ts";
 import { principalOf, type ResolvedIdentity, resolveIdentity } from "#acl/identity.ts";
 import { highestPermission, Permission, ResourceType } from "#acl/permissions.ts";
 import { hasAnyResourceScopedAccess, listUserPermissions } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import { getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { readIndexedSpaces, readSpace, type Space } from "#spaces/spaces.ts";
 
 export async function getUserSpaceRole(
-  platform: Platform,
+  identity: Identity,
   space: Space,
   userId: string,
 ): Promise<Permission | undefined> {
-  const identity = await resolveIdentity(platform, userId);
-  if (identity.isInstanceAdmin) return Permission.OWNER;
+  const caller = await resolveIdentity(identity, userId);
+  if (caller.isInstanceAdmin) return Permission.OWNER;
 
   try {
-    return highestPermission(await spaceGrants(platform, space, userId, identity.groups));
+    return highestPermission(await spaceGrants(space, userId, caller.groups));
   } catch {
     return undefined;
   }
 }
 
 async function spaceGrants(
-  platform: Platform,
   space: Space,
   userId: string,
   userGroups: string[],
 ): Promise<string[]> {
   const permissions = await listUserPermissions(
-    platform,
     space.id,
     userId,
     userGroups,
@@ -41,22 +40,20 @@ async function spaceGrants(
 }
 
 async function spaceMembership(
-  platform: Platform,
+  identity: Identity,
   space: Space,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
 ): Promise<{ role?: Permission; reachable: boolean }> {
-  const userId = principalOf(identity);
+  const userId = principalOf(caller);
   try {
-    const role = highestPermission(
-      await spaceGrants(platform, space, userId, identity.groups),
-    );
+    const role = highestPermission(await spaceGrants(space, userId, caller.groups));
     if (role) return { role, reachable: true };
     return {
       reachable: await hasAnyResourceScopedAccess(
-        platform,
+        identity,
         space.id,
         userId,
-        identity.groups,
+        caller.groups,
       ),
     };
   } catch {
@@ -65,16 +62,16 @@ async function spaceMembership(
 }
 
 async function describeSpaceFor(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
 ): Promise<Space | null> {
-  const space = await readSpace(platform, spaceId);
+  const space = await readSpace(identity, spaceId);
   if (!space) return null;
 
-  const membership = await spaceMembership(platform, space, identity);
+  const membership = await spaceMembership(identity, space, caller);
   let listed: Space;
-  if (identity.isInstanceAdmin) {
+  if (caller.isInstanceAdmin) {
     listed = { ...space, userRole: Permission.OWNER, adminAccess: !membership.reachable };
   } else if (membership.role) {
     listed = { ...space, userRole: membership.role };
@@ -86,42 +83,42 @@ async function describeSpaceFor(
   return {
     ...listed,
     userPreferences: await invoke(spaceId, "preferences.user", {
-      userId: principalOf(identity),
+      userId: principalOf(caller),
     }),
   };
 }
 
 export async function listUserSpaces(
-  platform: Platform,
+  services: AccessServices,
   userId: string,
 ): Promise<Space[]> {
-  const identity = await resolveIdentity(platform, userId);
-  return await readIndexedSpaces(platform, (spaceId) =>
-    describeSpaceFor(platform, spaceId, identity),
+  const caller = await resolveIdentity(services.identity, userId);
+  return await readIndexedSpaces(services.authDb, (spaceId) =>
+    describeSpaceFor(services.identity, spaceId, caller),
   );
 }
 
 export async function findUserSpaceBySlug(
-  platform: Platform,
+  services: AccessServices,
   userId: string,
   slug: string,
 ): Promise<Space | null> {
-  const indexed = await getIndexedSpaceBySlug(platform, slug);
+  const indexed = await getIndexedSpaceBySlug(services.authDb, slug);
   if (!indexed) return null;
   return await describeSpaceFor(
-    platform,
+    services.identity,
     indexed.spaceId,
-    await resolveIdentity(platform, userId),
+    await resolveIdentity(services.identity, userId),
   );
 }
 
-export async function listPublicSpaces(platform: Platform): Promise<Space[]> {
-  return await readIndexedSpaces(platform, async (spaceId) => {
-    const space = await readSpace(platform, spaceId);
+export async function listPublicSpaces(services: AccessServices): Promise<Space[]> {
+  return await readIndexedSpaces(services.authDb, async (spaceId) => {
+    const space = await readSpace(services.identity, spaceId);
     if (!space) return null;
     try {
       const canView = await canAccess(
-        platform,
+        services,
         space.id,
         { type: ResourceType.SPACE, id: space.id },
         null,

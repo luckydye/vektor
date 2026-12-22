@@ -27,7 +27,7 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const name = requireParam(context.var.params, "name");
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.OWNER,
@@ -60,7 +60,7 @@ export const PUT: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const name = requireParam(context.var.params, "name");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -112,7 +112,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const name = requireParam(context.var.params, "name");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -140,7 +140,7 @@ export const HEAD: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const name = requireParam(context.var.params, "name");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,

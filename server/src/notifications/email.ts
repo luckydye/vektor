@@ -1,6 +1,6 @@
 import { config } from "#config";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Mailer } from "#services/services.ts";
 
 export interface EmailMessage {
   to: string;
@@ -9,18 +9,13 @@ export interface EmailMessage {
   html: string;
 }
 
-export function isEmailDeliveryAvailable(platform: Platform): boolean {
-  return (
-    platform.mailer.available() || import.meta.env.DEV || config().NODE_ENV === "test"
-  );
+export function isEmailDeliveryAvailable(mailer: Mailer): boolean {
+  return mailer.available() || import.meta.env.DEV || config().NODE_ENV === "test";
 }
 
-export async function sendEmail(
-  platform: Platform,
-  message: EmailMessage,
-): Promise<void> {
-  if (platform.mailer.available()) {
-    await platform.mailer.send(message);
+export async function sendEmail(mailer: Mailer, message: EmailMessage): Promise<void> {
+  if (mailer.available()) {
+    await mailer.send(message);
     return;
   }
 

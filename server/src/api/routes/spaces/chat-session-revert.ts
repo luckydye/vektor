@@ -29,11 +29,11 @@ import { invoke } from "#core/client.ts";
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session, userId } = await requireChatSession(
-      platform,
+      services,
       credentials,
       spaceId,
       sessionId,
@@ -63,7 +63,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
     if (othersPosted) {
       await verifyAccess(
-        platform,
+        services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         userId,
@@ -71,7 +71,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const result = await revertChat(platform, spaceId, session, seq);
+    const result = await revertChat(spaceId, session, seq);
     if (!result.ok) {
       throw errorResponse(
         "This message is already part of the bot's memory and can no longer be rewound.",

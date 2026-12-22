@@ -3,7 +3,6 @@ import { type Database } from "#db/client/connection.ts";
 import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
 export type SpaceIndexRecord = typeof spaceIndex.$inferSelect;
@@ -39,17 +38,17 @@ function asActiveSpace(
 }
 
 export async function listSpaceDatabaseRecords(
-  platform: Platform,
+  authDb: Database,
 ): Promise<SpaceIndexRecord[]> {
-  return many(platform.authDb.select().from(spaceIndex));
+  return many(authDb.select().from(spaceIndex));
 }
 
 export async function disableSpaceDatabase(
-  platform: Platform,
+  authDb: Database,
   recordId: string,
   expectedSpaceId: string,
 ): Promise<void> {
-  await platform.authDb
+  await authDb
     .update(spaceIndex)
     .set({ status: "disabled", updatedAt: new Date() })
     .where(
@@ -62,12 +61,12 @@ export async function disableSpaceDatabase(
 }
 
 export async function getAssignedSpaceDatabase(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
 ): Promise<SpaceIndexRecord | null> {
   return (
     (await one(
-      platform.authDb
+      authDb
         .select()
         .from(spaceIndex)
         .where(
@@ -81,7 +80,7 @@ export async function getAssignedSpaceDatabase(
 }
 
 export async function upsertSpaceIndex(
-  platform: Platform,
+  authDb: Database,
   metadata: IndexedSpaceMetadata,
   recordId: string,
   expectedSpaceId: string,
@@ -93,7 +92,7 @@ export async function upsertSpaceIndex(
   }
 
   const updated = await one(
-    platform.authDb
+    authDb
       .update(spaceIndex)
       .set({
         spaceId: metadata.id,
@@ -121,12 +120,12 @@ export async function upsertSpaceIndex(
 }
 
 export async function updateIndexedSpaceMetadata(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
   values: { name: string; slug: string; updatedAt: Date },
 ): Promise<void> {
   const updated = await one(
-    platform.authDb
+    authDb
       .update(spaceIndex)
       .set(values)
       .where(and(eq(spaceIndex.spaceId, spaceId), eq(spaceIndex.status, "active")))
@@ -140,13 +139,13 @@ export async function updateIndexedSpaceMetadata(
 const indexedSpaceKey = (spaceId: string) => `indexedSpace:${spaceId}`;
 
 export function getIndexedSpace(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
 ): Promise<ActiveSpaceIndexRecord | null> {
   const key = indexedSpaceKey(spaceId);
   return requestScope.memoize(key, async () => {
     const record = await one(
-      platform.authDb
+      authDb
         .select()
         .from(spaceIndex)
         .where(and(eq(spaceIndex.spaceId, spaceId), eq(spaceIndex.status, "active"))),
@@ -159,12 +158,12 @@ export function getIndexedSpace(
 
 const activeSpaceKey = (spaceId: string) => `activeSpace:${spaceId}`;
 
-export function isActiveSpace(platform: Platform, spaceId: string): Promise<boolean> {
+export function isActiveSpace(authDb: Database, spaceId: string): Promise<boolean> {
   const key = activeSpaceKey(spaceId);
   return requestScope.memoize(key, async () => {
     let active = false;
     try {
-      active = (await getIndexedSpace(platform, spaceId)) !== null;
+      active = (await getIndexedSpace(authDb, spaceId)) !== null;
     } finally {
       if (!active) requestScope.forget(key);
     }
@@ -173,11 +172,11 @@ export function isActiveSpace(platform: Platform, spaceId: string): Promise<bool
 }
 
 export async function getIndexedSpaceBySlug(
-  platform: Platform,
+  authDb: Database,
   slug: string,
 ): Promise<ActiveSpaceIndexRecord | null> {
   const record = await one(
-    platform.authDb
+    authDb
       .select()
       .from(spaceIndex)
       .where(and(eq(spaceIndex.slug, slug), eq(spaceIndex.status, "active"))),
@@ -186,10 +185,10 @@ export async function getIndexedSpaceBySlug(
 }
 
 export async function listIndexedSpaces(
-  platform: Platform,
+  authDb: Database,
 ): Promise<ActiveSpaceIndexRecord[]> {
   const records = await many(
-    platform.authDb.select().from(spaceIndex).where(eq(spaceIndex.status, "active")),
+    authDb.select().from(spaceIndex).where(eq(spaceIndex.status, "active")),
   );
   return records
     .map((record) => asActiveSpace(record))
@@ -197,11 +196,11 @@ export async function listIndexedSpaces(
 }
 
 export async function countSpacesCreatedBy(
-  platform: Platform,
+  authDb: Database,
   userId: string,
 ): Promise<number> {
   const counted = await one(
-    platform.authDb
+    authDb
       .select({ spaces: sql<number>`count(*)` })
       .from(spaceIndex)
       .where(
@@ -214,9 +213,9 @@ export async function countSpacesCreatedBy(
   return counted?.spaces ?? 0;
 }
 
-export async function countActiveSpaces(platform: Platform): Promise<number> {
+export async function countActiveSpaces(authDb: Database): Promise<number> {
   const counted = await one(
-    platform.authDb
+    authDb
       .select({ spaces: sql<number>`count(*)` })
       .from(spaceIndex)
       .where(eq(spaceIndex.status, "active")),
@@ -224,16 +223,13 @@ export async function countActiveSpaces(platform: Platform): Promise<number> {
   return counted?.spaces ?? 0;
 }
 
-export async function listActiveSpaceIds(platform: Platform): Promise<string[]> {
-  return (await listIndexedSpaces(platform)).map(({ spaceId }) => spaceId);
+export async function listActiveSpaceIds(authDb: Database): Promise<string[]> {
+  return (await listIndexedSpaces(authDb)).map(({ spaceId }) => spaceId);
 }
 
-export async function markSpaceDeleted(
-  platform: Platform,
-  spaceId: string,
-): Promise<void> {
+export async function markSpaceDeleted(authDb: Database, spaceId: string): Promise<void> {
   const now = new Date();
-  await platform.authDb
+  await authDb
     .update(spaceIndex)
     .set({ status: "deleted", deletedAt: now, updatedAt: now })
     .where(eq(spaceIndex.spaceId, spaceId));
@@ -241,10 +237,10 @@ export async function markSpaceDeleted(
 }
 
 export async function listDeletedSpaceDatabases(
-  platform: Platform,
+  authDb: Database,
 ): Promise<SpaceIndexRecord[]> {
   const records = await many(
-    platform.authDb.select().from(spaceIndex).where(eq(spaceIndex.status, "deleted")),
+    authDb.select().from(spaceIndex).where(eq(spaceIndex.status, "deleted")),
   );
   return records.sort((a, b) => deletionTime(a).getTime() - deletionTime(b).getTime());
 }
@@ -254,19 +250,19 @@ export function deletionTime(record: SpaceIndexRecord): Date {
 }
 
 export async function forgetSpaceDatabase(
-  platform: Platform,
+  authDb: Database,
   recordId: string,
 ): Promise<void> {
-  await platform.authDb.delete(spaceIndex).where(eq(spaceIndex.id, recordId));
+  await authDb.delete(spaceIndex).where(eq(spaceIndex.id, recordId));
 }
 
 export async function getSpaceDatabaseRecord(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
 ): Promise<SpaceIndexRecord | null> {
   return (
     (await one(
-      platform.authDb.select().from(spaceIndex).where(eq(spaceIndex.spaceId, spaceId)),
+      authDb.select().from(spaceIndex).where(eq(spaceIndex.spaceId, spaceId)),
     )) ?? null
   );
 }

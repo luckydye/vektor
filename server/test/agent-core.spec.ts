@@ -11,7 +11,7 @@ import { createAgentHost } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
 import { callTool } from "#agent/tools/index.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
-import { platform } from "./helpers/platform.ts";
+import { services } from "./helpers/services.ts";
 
 const provider = {
   provider: "ollama" as const,
@@ -20,8 +20,8 @@ const provider = {
 };
 
 const config = {
-  fetch: platform.fetch,
-  pdf: platform.pdf,
+  fetch: services.fetch,
+  pdf: services.pdf,
   apiUrl: "http://vektor.test",
   spaceId: "space",
   jobToken: "token",
@@ -43,8 +43,8 @@ function openSession(): Promise<AgentSession> {
   const workspace = vektorWorkspace(
     { current: config },
     {
-      fetch: platform.fetch,
-      host: createAgentHost(platform),
+      fetch: services.fetch,
+      host: createAgentHost(services),
       userId: null,
       integrationCommands: [],
     },
@@ -53,7 +53,7 @@ function openSession(): Promise<AgentSession> {
     provider,
     instructions: "",
     tools: [],
-    fetch: platform.fetch,
+    fetch: services.fetch,
     workspace,
   }).session();
 }

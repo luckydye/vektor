@@ -7,7 +7,7 @@ import { invoke } from "#core/client.ts";
 import { repositoryDocumentType } from "#documents/types.ts";
 import { receiveGit, serveGit } from "#git/http.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { getSpaceBySlug } from "#spaces/spaces.ts";
 import {
   answerLfsBatch,
@@ -28,7 +28,6 @@ interface RepositoryDocument {
 }
 
 async function resolveRepository(
-  platform: Platform,
   spaceId: string,
   slug: string,
 ): Promise<RepositoryDocument | null> {
@@ -59,7 +58,7 @@ function isWrite(path: string, query: string): boolean {
 }
 
 async function mayReach(
-  platform: Platform,
+  services: AccessServices,
   caller: BasicAuthUser,
   spaceId: string,
   documentId: string,
@@ -68,17 +67,17 @@ async function mayReach(
   const target = { type: ResourceType.DOCUMENT, id: documentId };
   if (caller.job) {
     if (!caller.job.userId) return true;
-    return canAccess(platform, spaceId, target, caller.job.userId, required);
+    return canAccess(services, spaceId, target, caller.job.userId, required);
   }
   if (caller.token) {
     if (caller.token.spaceId !== spaceId) return false;
-    return canAccess(platform, spaceId, target, caller.token.result.tokenId, required);
+    return canAccess(services, spaceId, target, caller.token.result.tokenId, required);
   }
-  return canAccess(platform, spaceId, target, caller.id, required);
+  return canAccess(services, spaceId, target, caller.id, required);
 }
 
 async function authorize(
-  platform: Platform,
+  services: AccessServices,
   caller: BasicAuthUser,
   spaceId: string,
   repository: RepositoryDocument,
@@ -87,13 +86,13 @@ async function authorize(
   const required = write ? Permission.EDITOR : Permission.VIEWER;
   let allowed = false;
   try {
-    allowed = await mayReach(platform, caller, spaceId, repository.id, required);
+    allowed = await mayReach(services, caller, spaceId, repository.id, required);
   } catch (error) {
     if (!(error instanceof AclFailure)) throw error;
   }
   if (!allowed) {
     if (!write) return notFound();
-    return (await mayReach(platform, caller, spaceId, repository.id, Permission.VIEWER))
+    return (await mayReach(services, caller, spaceId, repository.id, Permission.VIEWER))
       ? new Response("Write access required\n", { status: 403 })
       : notFound();
   }
@@ -120,7 +119,7 @@ async function handleLfs(
     const request = parseLfsBatch(await context.req.raw.json().catch(() => null));
     if (!request) return lfsResponse(422, { message: "Unsupported batch request" });
     const refused = await authorize(
-      context.var.platform,
+      context.var.services,
       caller,
       spaceId,
       repository,
@@ -141,7 +140,7 @@ async function handleLfs(
   const body = context.req.raw.body;
   if (isLfsOid(oid) && method === "PUT" && body) {
     const refused = await authorize(
-      context.var.platform,
+      context.var.services,
       caller,
       spaceId,
       repository,
@@ -152,7 +151,7 @@ async function handleLfs(
   }
   if (isLfsOid(oid) && method === "GET") {
     const refused = await authorize(
-      context.var.platform,
+      context.var.services,
       caller,
       spaceId,
       repository,
@@ -191,10 +190,10 @@ export const ALL: ApiRouteHandler = async (context) => {
     ? repoParam.slice(0, -GIT_SUFFIX.length)
     : repoParam;
 
-  const space = await getSpaceBySlug(context.var.platform, spaceSlug);
+  const space = await getSpaceBySlug(context.var.services, spaceSlug);
   if (!space) return notFound();
 
-  const repository = await resolveRepository(context.var.platform, space.id, slug);
+  const repository = await resolveRepository(space.id, slug);
   if (!repository) return notFound();
 
   const caller = await verifyBasicAuthUser(context, space.id);
@@ -207,7 +206,7 @@ export const ALL: ApiRouteHandler = async (context) => {
   const query = new URL(context.req.raw.url).search.slice(1);
   const write = isWrite(path, query);
   const refused = await authorize(
-    context.var.platform,
+    context.var.services,
     caller,
     space.id,
     repository,

@@ -9,9 +9,9 @@ import { corePlatform, invoke } from "#core/client.ts";
 import { prepareAuthDb } from "#db/client/init.ts";
 import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
-import { resolveSpaceLocation } from "#platform/bun/database.ts";
+import { resolveSpaceLocation } from "#services/bun/database.ts";
 import { createSpace } from "#spaces/spaces.ts";
-import { platform } from "#test/helpers/platform.ts";
+import { services } from "#test/helpers/services.ts";
 
 const LEGACY_SPACE_INDEX = `CREATE TABLE space_index (
   "id" TEXT PRIMARY KEY NOT NULL,
@@ -113,19 +113,19 @@ describe("resolveSpaceLocation", () => {
 
 describe("opening a space by its id alone", () => {
   it("finds the database where the space index says it is", async () => {
-    const space = await createSpace(platform, "mover", "Moved", `moved-${Date.now()}`);
+    const space = await createSpace(services, "mover", "Moved", `moved-${Date.now()}`);
     const directory = mkdtempSync(join(tmpdir(), "vektor-moved-space-"));
     try {
       const core = await corePlatform();
       core.closeSpace(space.id);
       const byId = eq(spaceIndex.spaceId, space.id);
-      const record = await one(platform.authDb.select().from(spaceIndex).where(byId));
+      const record = await one(services.authDb.select().from(spaceIndex).where(byId));
       const from = resolveSpaceLocation(record!.location).filePath!;
       const to = join(directory, "elsewhere.db");
       for (const suffix of ["", "-wal", "-shm"]) {
         if (existsSync(from + suffix)) renameSync(from + suffix, to + suffix);
       }
-      await platform.authDb
+      await services.authDb
         .update(spaceIndex)
         .set({ location: `file:${to}` })
         .where(byId);
@@ -134,7 +134,7 @@ describe("opening a space by its id alone", () => {
       expect(JSON.stringify(grantees)).toContain("mover");
       core.closeSpace(space.id);
     } finally {
-      await platform.authDb.delete(spaceIndex).where(eq(spaceIndex.spaceId, space.id));
+      await services.authDb.delete(spaceIndex).where(eq(spaceIndex.spaceId, space.id));
       rmSync(directory, { recursive: true, force: true });
     }
   });

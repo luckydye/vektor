@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { handleMcpRequest } from "#cli/mcp.ts";
-import { nativePdfReader } from "#platform/bun/pdf.ts";
-import { platform } from "./helpers/platform.ts";
+import { nativePdfReader } from "#services/bun/pdf.ts";
+import { services } from "./helpers/services.ts";
 
 const config: ToolConfig = {
-  fetch: platform.fetch,
+  fetch: services.fetch,
   pdf: nativePdfReader,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",

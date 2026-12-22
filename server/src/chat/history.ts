@@ -1,4 +1,5 @@
 import { type ChatImage, type ChatMessage, callModel } from "@vektorapp/agent";
+import type { Identity } from "@vektorapp/identity";
 import { appOfPrincipal } from "#acl/apps.ts";
 import { resolveGranteeName } from "#acl/directory.ts";
 import { canAccess } from "#acl/guards.ts";
@@ -22,10 +23,10 @@ import { listExtensions } from "#extensions/store.ts";
 import { blobs } from "#files/blobs.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
-import type { Platform } from "#platform/platform.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
 import { agentRunners, runnerTarget } from "#runners/runners.ts";
 import { targetFacts } from "#runners/targets.ts";
+import type { Services } from "#services/services.ts";
 
 const MEMORY_BUDGET_CHARS = 120_000;
 
@@ -44,12 +45,12 @@ type RoundContext = {
 };
 
 async function machineOf(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity">,
   spaceId: string,
   userId: string,
   name: string,
 ): Promise<RunnerTarget> {
-  const runner = (await agentRunners(platform, { spaceId, userId })).find(
+  const runner = (await agentRunners(services, { spaceId, userId })).find(
     (candidate) => candidate.name === name,
   );
   if (!runner) throw new Error(`No node or runner "${name}" is available.`);
@@ -57,7 +58,7 @@ async function machineOf(
 }
 
 export async function roundContext(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity">,
   spaceId: string,
   session: StoredChatSession,
   jobToken: string | null,
@@ -81,7 +82,7 @@ export async function roundContext(
     const owner = channel.createdBy;
     if (
       !(await canAccess(
-        platform,
+        services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         owner,
@@ -112,13 +113,13 @@ export async function roundContext(
   return {
     ...context,
     machine: session.node
-      ? await machineOf(platform, spaceId, context.ownerId, session.node)
+      ? await machineOf(services, spaceId, context.ownerId, session.node)
       : null,
   };
 }
 
 export async function authorNames(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   rows: StoredChatMessage[],
 ): Promise<Map<string, string>> {
@@ -134,7 +135,7 @@ export async function authorNames(
         const channel = await invoke(spaceId, "chat.get", { sessionId: channelId });
         return [id, channel?.title ?? id] as const;
       }
-      return [id, (await resolveGranteeName(platform, id)) ?? id] as const;
+      return [id, (await resolveGranteeName(identity, id)) ?? id] as const;
     }),
   );
   return new Map(names);
@@ -191,12 +192,9 @@ export function rowLine(row: StoredChatMessage, names: Map<string, string>): str
   return `Assistant: ${row.content}`;
 }
 
-async function formatExtensionUiComponents(
-  platform: Platform,
-  spaceId: string,
-): Promise<string> {
+async function formatExtensionUiComponents(spaceId: string): Promise<string> {
   try {
-    const installed = await listExtensions(platform, spaceId);
+    const installed = await listExtensions(spaceId);
     const items: string[] = [];
     for (const ext of installed) {
       for (const comp of ext.manifest.uiComponents ?? []) {
@@ -218,7 +216,7 @@ async function formatExtensionUiComponents(
 }
 
 export async function sessionSections(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   session: StoredChatSession,
   context: RoundContext,
@@ -226,7 +224,7 @@ export async function sessionSections(
 ): Promise<string> {
   const sections: string[] = [];
   if (context.bot) {
-    const extUiPrompt = await formatExtensionUiComponents(platform, spaceId);
+    const extUiPrompt = await formatExtensionUiComponents(spaceId);
     sections.push(
       `## Bot Role\nYou are "${context.bot.name}", a bot in a channel shared by the people of this space. ` +
         "Each message from a person starts with their name; several people may be talking.\n" +
@@ -282,7 +280,7 @@ export async function sessionSections(
       memory.push(`### Channel memory\n${context.channel.memory.trim()}`);
     }
     if (context.root) {
-      const rootNames = await authorNames(platform, spaceId, [context.root]);
+      const rootNames = await authorNames(identity, spaceId, [context.root]);
       memory.push(
         `### This thread replies to\n${rowLine(context.root, new Map([...names, ...rootNames]))}`,
       );
@@ -447,7 +445,7 @@ export function recentVoiceHistory(rows: StoredChatMessage[]): StoredChatMessage
 }
 
 export async function compactMemory(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "identity">,
   spaceId: string,
   sessionId: string,
 ): Promise<void> {
@@ -486,14 +484,18 @@ export async function compactMemory(
     }
     if (end < 0) return;
     const chunk = rows.slice(0, end + 1);
-    const names = await authorNames(platform, spaceId, chunk);
+    const names = await authorNames(services.identity, spaceId, chunk);
     const transcript = chunk
       .filter((row) => row.visible)
       .map((row) => rowLine(row, names))
       .join("\n\n");
-    const provider = await resolveUserAIProvider(platform, spaceId, channel.createdBy);
+    const provider = await resolveUserAIProvider(
+      services.fetch,
+      spaceId,
+      channel.createdBy,
+    );
     const { message } = await callModel({
-      fetch: providerFetch(platform.fetch, provider),
+      fetch: providerFetch(services.fetch, provider),
       provider,
       sessionId,
       messages: [
@@ -508,7 +510,7 @@ export async function compactMemory(
         },
       ],
       tools: [],
-      reserveTokens: (inputTokens) => reserveAITokens(platform, spaceId, inputTokens),
+      reserveTokens: (inputTokens) => reserveAITokens(spaceId, inputTokens),
     });
     const content = typeof message.content === "string" ? message.content.trim() : "";
     if (!content) throw new Error("The model returned an empty memory");

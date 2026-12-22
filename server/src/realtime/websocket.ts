@@ -3,7 +3,7 @@ import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { getExtension } from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices, Services } from "#services/services.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { CanvasConnection } from "./canvasConnection.ts";
 import { PresenceConnection, type PresenceRoomAccess } from "./presence.ts";
@@ -28,7 +28,7 @@ interface FrameHandler {
 }
 
 async function authorizePresenceRoom(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   userId: string | null,
   room: string,
@@ -37,9 +37,9 @@ async function authorizePresenceRoom(
   if (extensionId !== null) {
     if (!extensionId) return "denied";
     try {
-      if (!(await getExtension(platform, spaceId, extensionId))) return "denied";
+      if (!(await getExtension(spaceId, extensionId))) return "denied";
       await verifyAccess(
-        platform,
+        services,
         spaceId,
         { type: ResourceType.EXTENSION, id: extensionId },
         userId,
@@ -53,7 +53,7 @@ async function authorizePresenceRoom(
 
   try {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: room },
       userId,
@@ -87,17 +87,17 @@ function refuseConnection(
 }
 
 async function authenticateConnection(
-  platform: Platform,
+  services: AccessServices,
   websocket: RealtimeSocket,
   headers: Headers,
   spaceId: string,
 ): Promise<RealtimeIdentity | null> {
-  const { user } = await platform.identity.resolve(headers);
+  const { user } = await services.identity.resolve(headers);
 
   if (!user) {
     try {
       await verifyAccess(
-        platform,
+        services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         null,
@@ -117,7 +117,7 @@ async function authenticateConnection(
 
   try {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId, anyGrantInSpace: true },
       user.id,
@@ -136,23 +136,23 @@ export interface RealtimeConnection {
 }
 
 export async function acceptRealtimeConnection(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "docSerializer" | "identity">,
   websocket: RealtimeSocket,
   headers: Headers,
   spaceId: string,
 ): Promise<RealtimeConnection | null> {
-  const identity = await authenticateConnection(platform, websocket, headers, spaceId);
+  const identity = await authenticateConnection(services, websocket, headers, spaceId);
   if (identity === null) return null;
   const { userId } = identity;
 
-  const yjs = new YjsConnection(platform, spaceId, userId, websocket);
-  const canvas = new CanvasConnection(platform, spaceId, userId, websocket);
+  const yjs = new YjsConnection(services, spaceId, userId, websocket);
+  const canvas = new CanvasConnection(services, spaceId, userId, websocket);
   const handlers: FrameHandler[] = [
-    new TopicSubscriptions(platform, spaceId, userId, websocket),
+    new TopicSubscriptions(services, spaceId, userId, websocket),
     yjs,
     canvas,
-    new PresenceConnection(platform, spaceId, websocket, {
-      authorizeRoom: (room) => authorizePresenceRoom(platform, spaceId, userId, room),
+    new PresenceConnection(services.docSerializer, spaceId, websocket, {
+      authorizeRoom: (room) => authorizePresenceRoom(services, spaceId, userId, room),
       holdsYjsRoom: (room) => yjs.holdsRoom(room) || canvas.holdsRoom(room),
     }),
   ];
@@ -172,7 +172,7 @@ export async function acceptRealtimeConnection(
 
     try {
       await verifyAccess(
-        platform,
+        services,
         spaceId,
         userId === null
           ? { type: ResourceType.SPACE, id: spaceId }

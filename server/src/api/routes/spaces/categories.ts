@@ -13,16 +13,16 @@ import { invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
 import { parseCategoryDocumentListing } from "#documents/categorySort.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { isCategoryColor } from "#utils/color.ts";
 
 async function visibleCategoryIds(
-  platform: Platform,
+  services: AccessServices,
   context: Parameters<ApiRouteHandler>[0],
   spaceId: string,
 ) {
   const access = await authenticateSpaceAccess(
-    platform,
+    services,
     context.var.credentials,
     spaceId,
     Permission.VIEWER,
@@ -44,14 +44,14 @@ async function visibleCategoryIds(
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
-    if (!(await isActiveSpace(context.var.platform, spaceId))) {
+    if (!(await isActiveSpace(context.var.services.authDb, spaceId))) {
       return new Response("Space not found", {
         status: 404,
         statusText: "Space not found",
       });
     }
 
-    const visibleIds = await visibleCategoryIds(context.var.platform, context, spaceId);
+    const visibleIds = await visibleCategoryIds(context.var.services, context, spaceId);
 
     const categories = await invoke(spaceId, "categories.list");
     const visibleCategories = visibleIds
@@ -77,7 +77,7 @@ export const POST: ApiRouteHandler = (context) =>
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
       await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,
@@ -134,7 +134,7 @@ export const PUT: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,

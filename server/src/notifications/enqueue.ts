@@ -1,3 +1,4 @@
+import type { Identity } from "@vektorapp/identity";
 import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
 import { config } from "#config";
 import { invoke } from "#core/client.ts";
@@ -5,19 +6,17 @@ import type { EmailNotificationInit } from "#core/types.ts";
 
 import { getUniqueMentionedEmails } from "#documents/mentions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
 
 async function mentionedUserIds(
-  platform: Platform,
+  identity: Identity,
   html: string | null,
 ): Promise<string[]> {
   if (!html) return [];
-  return platform.identity.users.idsByEmail(getUniqueMentionedEmails(html));
+  return identity.users.idsByEmail(getUniqueMentionedEmails(html));
 }
 
 async function enqueueRecipients(
-  platform: Platform,
   spaceId: string,
   notification: EmailNotificationInit,
   recipientUserIds: Iterable<string>,
@@ -45,7 +44,7 @@ async function enqueueRecipients(
 }
 
 export async function enqueueDocumentPublishedEmails(
-  platform: Platform,
+  identity: Identity,
   params: {
     spaceId: string;
     documentId: string;
@@ -60,7 +59,7 @@ export async function enqueueDocumentPublishedEmails(
   const contentIsHtml = !isSerializedDocumentType(params.documentType);
   const [contributors, mentioned, previousContent] = await Promise.all([
     invoke(params.spaceId, "audit.contributorIds", { documentId: params.documentId }),
-    contentIsHtml ? mentionedUserIds(platform, params.publishedContent) : [],
+    contentIsHtml ? mentionedUserIds(identity, params.publishedContent) : [],
     !contentIsHtml || params.previousPublishedRevision === null
       ? null
       : invoke(params.spaceId, "revisions.getContent", {
@@ -69,7 +68,7 @@ export async function enqueueDocumentPublishedEmails(
         }),
   ]);
 
-  const carriedOver = new Set(await mentionedUserIds(platform, previousContent));
+  const carriedOver = new Set(await mentionedUserIds(identity, previousContent));
   const newlyMentioned = mentioned.filter((userId) => !carriedOver.has(userId));
   const announced = new Set(newlyMentioned);
 
@@ -83,13 +82,11 @@ export async function enqueueDocumentPublishedEmails(
 
   const queued = await Promise.all([
     enqueueRecipients(
-      platform,
       params.spaceId,
       { ...source, kind: "document_mention" },
       newlyMentioned,
     ),
     enqueueRecipients(
-      platform,
       params.spaceId,
       { ...source, kind: "document_published" },
       [...contributors, ...mentioned].filter((userId) => !announced.has(userId)),
@@ -100,7 +97,7 @@ export async function enqueueDocumentPublishedEmails(
 }
 
 export async function enqueueCommentCreatedEmails(
-  platform: Platform,
+  identity: Identity,
   params: {
     spaceId: string;
     documentId: string;
@@ -119,7 +116,7 @@ export async function enqueueCommentCreatedEmails(
       parentId: params.commentParentId,
     }),
     mentionedUserIds(
-      platform,
+      identity,
       params.commentContent ? renderMessageMarkdown(params.commentContent) : null,
     ),
   ]);
@@ -132,14 +129,8 @@ export async function enqueueCommentCreatedEmails(
   };
 
   const queued = await Promise.all([
+    enqueueRecipients(params.spaceId, { ...source, kind: "comment_mention" }, mentioned),
     enqueueRecipients(
-      platform,
-      params.spaceId,
-      { ...source, kind: "comment_mention" },
-      mentioned,
-    ),
-    enqueueRecipients(
-      platform,
       params.spaceId,
       { ...source, kind: "comment_created" },
       [...contributors, ...threadParticipants].filter(
@@ -151,14 +142,11 @@ export async function enqueueCommentCreatedEmails(
   return queued[0] + queued[1];
 }
 
-export async function enqueueJobNotificationEmail(
-  platform: Platform,
-  params: {
-    spaceId: string;
-    documentId: string;
-    actorId: string;
-  },
-): Promise<number> {
+export async function enqueueJobNotificationEmail(params: {
+  spaceId: string;
+  documentId: string;
+  actorId: string;
+}): Promise<number> {
   const appConfig = config();
   const deliveryConfigured =
     !!appConfig.EMAIL_FROM?.trim() && !!appConfig.SMTP_HOST?.trim();

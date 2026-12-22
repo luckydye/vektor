@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
+import type { Database } from "@vektorapp/identity";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { isInMemoryDb } from "#config";
 import { corePlatform } from "#core/client.ts";
@@ -19,7 +20,7 @@ import {
   upsertSpaceIndex,
 } from "#db/spaceIndex.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform, SpaceDatabase } from "#platform/platform.ts";
+import type { SpaceDatabase } from "#services/services.ts";
 import {
   authTokenFromDatabaseUrl,
   closeDatabase,
@@ -115,7 +116,6 @@ function spaceDatabaseCredentials(
 }
 
 async function inspectSpaceDatabase(
-  platform: Platform,
   location: string,
   credentials: DatabaseCredentials,
 ): Promise<IndexedSpaceMetadata | null> {
@@ -168,13 +168,13 @@ function registrationAuthToken(
 }
 
 export async function registerAvailableSpaceDatabase(
-  platform: Platform,
+  authDb: Database,
   databaseUrl: string,
   authToken?: string,
 ): Promise<SpaceIndexRecord> {
   const sanitizedUrl = sanitizeRemoteSpaceDatabaseUrl(databaseUrl);
   const token = registrationAuthToken(databaseUrl, authToken);
-  const metadata = await inspectSpaceDatabase(platform, sanitizedUrl, {
+  const metadata = await inspectSpaceDatabase(sanitizedUrl, {
     authToken: token,
   });
   if (metadata) {
@@ -183,7 +183,6 @@ export async function registerAvailableSpaceDatabase(
     );
   }
 
-  const authDb = platform.authDb;
   const existing = await one(
     authDb.select().from(spaceIndex).where(eq(spaceIndex.location, sanitizedUrl)),
   );
@@ -223,20 +222,19 @@ export async function registerAvailableSpaceDatabase(
 }
 
 export async function attachExistingSpaceDatabase(
-  platform: Platform,
+  authDb: Database,
   databaseUrl: string,
   authToken?: string,
 ): Promise<ActiveSpaceIndexRecord> {
   const sanitizedUrl = sanitizeRemoteSpaceDatabaseUrl(databaseUrl);
   const token = registrationAuthToken(databaseUrl, authToken);
-  const metadata = await inspectSpaceDatabase(platform, sanitizedUrl, {
+  const metadata = await inspectSpaceDatabase(sanitizedUrl, {
     authToken: token,
   });
   if (!metadata) {
     throw new Error("The database does not contain space metadata");
   }
 
-  const authDb = platform.authDb;
   const [byUrl, bySpace] = await Promise.all([
     one(authDb.select().from(spaceIndex).where(eq(spaceIndex.location, sanitizedUrl))),
     one(authDb.select().from(spaceIndex).where(eq(spaceIndex.spaceId, metadata.id))),
@@ -272,15 +270,14 @@ export async function attachExistingSpaceDatabase(
     });
   }
 
-  await upsertSpaceIndex(platform, metadata, recordId, metadata.id);
-  return (await getIndexedSpace(platform, metadata.id))!;
+  await upsertSpaceIndex(authDb, metadata, recordId, metadata.id);
+  return (await getIndexedSpace(authDb, metadata.id))!;
 }
 
 export async function enableSpaceDatabase(
-  platform: Platform,
+  authDb: Database,
   recordId: string,
 ): Promise<SpaceIndexRecord> {
-  const authDb = platform.authDb;
   const existing = await one(
     authDb.select().from(spaceIndex).where(eq(spaceIndex.id, recordId)),
   );
@@ -292,7 +289,6 @@ export async function enableSpaceDatabase(
   }
 
   const metadata = await inspectSpaceDatabase(
-    platform,
     existing.location,
     spaceDatabaseCredentials(existing),
   );
@@ -397,10 +393,9 @@ export async function enableSpaceDatabase(
 }
 
 async function allocateSpaceDatabase(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
 ): Promise<SpaceIndexRecord> {
-  const authDb = platform.authDb;
   const now = new Date();
 
   if (isInMemoryDb() || isLocalDatabaseMode()) {
@@ -448,11 +443,10 @@ async function allocateSpaceDatabase(
 }
 
 export async function setSpaceDatabaseAuthToken(
-  platform: Platform,
+  authDb: Database,
   recordId: string,
   authToken: string,
 ): Promise<SpaceIndexRecord> {
-  const authDb = platform.authDb;
   const existing = await one(
     authDb.select().from(spaceIndex).where(eq(spaceIndex.id, recordId)),
   );
@@ -497,9 +491,9 @@ async function wipeSpaceDatabase(record: SpaceIndexRecord): Promise<void> {
   await core.wipeSpace(JSON.stringify(target));
 }
 
-async function recycleSpaceDatabase(platform: Platform, recordId: string): Promise<void> {
+async function recycleSpaceDatabase(authDb: Database, recordId: string): Promise<void> {
   const now = new Date();
-  await platform.authDb
+  await authDb
     .update(spaceIndex)
     .set({
       status: "available",
@@ -515,11 +509,10 @@ async function recycleSpaceDatabase(platform: Platform, recordId: string): Promi
 }
 
 async function indexLocalSpace(
-  platform: Platform,
+  authDb: Database,
   location: string,
   metadata: IndexedSpaceMetadata,
 ): Promise<void> {
-  const authDb = platform.authDb;
   const existing = await one(
     authDb
       .select()
@@ -547,7 +540,7 @@ async function indexLocalSpace(
   }
 }
 
-async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
+async function reconcileLocalSpaceIndex(authDb: Database): Promise<void> {
   if (!isLocalDatabaseMode() || isInMemoryDb()) return;
 
   const spacesDirectory = getLocalSpacesDirectory();
@@ -561,10 +554,10 @@ async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
     const location = getLocalSpaceDatabaseUrl(path.basename(databasePath, ".db"));
     let metadata: IndexedSpaceMetadata | null = null;
     try {
-      metadata = await inspectSpaceDatabase(platform, location, {});
+      metadata = await inspectSpaceDatabase(location, {});
       if (metadata) {
         metadata = await resolveLocalSpaceSlugCollision(
-          platform.authDb,
+          authDb,
           metadata,
           async (slug) => {
             const core = await corePlatform();
@@ -581,7 +574,7 @@ async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
     if (!metadata) continue;
     const space = metadata;
 
-    await indexLocalSpace(platform, location, space).catch((error: unknown) =>
+    await indexLocalSpace(authDb, location, space).catch((error: unknown) =>
       appLogger.error("Failed to index a local space", {
         spaceId: space.id,
         location: withoutDatabaseCredentials(location),
@@ -591,7 +584,7 @@ async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
   }
 
   const indexedDatabases = await many(
-    platform.authDb
+    authDb
       .select()
       .from(spaceIndex)
       .where(inArray(spaceIndex.status, ["claimed", "active"])),
@@ -601,7 +594,7 @@ async function reconcileLocalSpaceIndex(platform: Platform): Promise<void> {
     const filePath = resolveSpaceLocation(indexed.location).filePath;
     if (!filePath?.startsWith(`${spacesDirectory}${path.sep}`)) continue;
     if (!discoveredPaths.has(path.resolve(filePath))) {
-      await markSpaceDeleted(platform, indexed.spaceId);
+      await markSpaceDeleted(authDb, indexed.spaceId);
     }
   }
 }
@@ -616,13 +609,13 @@ function removeDatabaseFile(filePath: string): void {
   }
 }
 
-export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDatabase {
+export function createLibsqlSpaceDatabase(authDb: Database): SpaceDatabase {
   return {
-    reconcile: () => reconcileLocalSpaceIndex(platform()),
-    allocate: (spaceId) => allocateSpaceDatabase(platform(), spaceId),
+    reconcile: () => reconcileLocalSpaceIndex(authDb),
+    allocate: (spaceId) => allocateSpaceDatabase(authDb, spaceId),
 
     async locate(spaceId) {
-      const record = await getAssignedSpaceDatabase(platform(), spaceId);
+      const record = await getAssignedSpaceDatabase(authDb, spaceId);
       if (!record) return null;
       const location = resolveSpaceLocation(record.location);
       if (location.filePath) {
@@ -639,7 +632,7 @@ export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDataba
     },
 
     async archive(spaceId) {
-      const record = await getAssignedSpaceDatabase(platform(), spaceId);
+      const record = await getAssignedSpaceDatabase(authDb, spaceId);
       if (!record) throw new Error(`Space database not found: ${spaceId}`);
       const filePath = resolveSpaceLocation(record.location).filePath;
       if (isInMemoryDb() || !filePath) return true;
@@ -657,18 +650,18 @@ export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDataba
     async purge(spaceId) {
       removeDatabaseFile(archivedSpaceDatabasePath(spaceId));
 
-      const record = await getSpaceDatabaseRecord(platform(), spaceId);
+      const record = await getSpaceDatabaseRecord(authDb, spaceId);
       if (!record) return;
 
       const location = resolveSpaceLocation(record.location);
       if (location.filePath) {
         removeDatabaseFile(location.filePath);
-        await forgetSpaceDatabase(platform(), record.id);
+        await forgetSpaceDatabase(authDb, record.id);
       } else if (location.url.startsWith("file::memory:")) {
-        await forgetSpaceDatabase(platform(), record.id);
+        await forgetSpaceDatabase(authDb, record.id);
       } else {
         await wipeSpaceDatabase(record);
-        await recycleSpaceDatabase(platform(), record.id);
+        await recycleSpaceDatabase(authDb, record.id);
       }
     },
   };

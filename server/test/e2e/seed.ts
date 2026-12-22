@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { getNativeImage } from "#platform/bun/native.ts";
+import { getNativeImage } from "#services/bun/native.ts";
 import { createZipBuffer } from "#utils/zip.ts";
 
 export const SEED = {

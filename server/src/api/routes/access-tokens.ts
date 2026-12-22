@@ -32,9 +32,9 @@ import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts"
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
-    const spaces = await listUserSpaces(context.var.platform, user.id);
+    const spaces = await listUserSpaces(context.var.services, user.id);
     return jsonResponse({
-      tokens: await listPersonalAccessTokens(context.var.platform, user.id, spaces),
+      tokens: await listPersonalAccessTokens(user.id, spaces),
     });
   }, "Failed to list access tokens");
 
@@ -64,12 +64,16 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Space ID is required");
     }
 
-    const space = await getSpace(context.var.platform, spaceId);
+    const space = await getSpace(context.var.services, spaceId);
     if (!space) {
       throw notFoundResponse("Space");
     }
 
-    const permission = await getUserSpaceRole(context.var.platform, space, user.id);
+    const permission = await getUserSpaceRole(
+      context.var.services.identity,
+      space,
+      user.id,
+    );
     if (!isPermission(permission)) {
       throw forbiddenResponse("You do not hold a role on this space");
     }
@@ -84,7 +88,7 @@ export const POST: ApiRouteHandler = (context) =>
       expiresAt = addPositiveDays(new Date(), expiresInDays);
     }
 
-    const result = await createAccessToken(context.var.platform, spaceId, {
+    const result = await createAccessToken(spaceId, {
       name: name.trim(),
       resourceType: ResourceType.SPACE,
       resourceId: spaceId,
@@ -98,7 +102,7 @@ export const POST: ApiRouteHandler = (context) =>
       token: result.token,
       spaceId,
       permission,
-      resources: await listTokenResources(context.var.platform, spaceId, result.id),
+      resources: await listTokenResources(spaceId, result.id),
       message:
         "Token created successfully. Make sure to save it - you won't be able to see it again!",
     });

@@ -25,7 +25,7 @@ export const POST: ApiRouteHandler = (context) =>
     const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -38,7 +38,7 @@ export const POST: ApiRouteHandler = (context) =>
     if (!runner) throw notFoundResponse("Runner");
     let description: Awaited<ReturnType<typeof describeRunner>>;
     try {
-      description = await describeRunner(context.var.platform, runner);
+      description = await describeRunner(context.var.services.fetch, runner);
     } catch (error) {
       throw badRequestResponse(
         `Runner "${runner.name}" could not be reached: ${error instanceof Error ? error.message : String(error)}`,

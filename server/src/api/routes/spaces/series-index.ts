@@ -38,13 +38,14 @@ export const GET: ApiRouteHandler = (context) =>
     const documentIds = rows.flatMap((row) => (row.documentId ? [row.documentId] : []));
     const readable = aclUserId
       ? await filterReadableResources(
-          context.var.platform,
+          context.var.services.identity,
           spaceId,
           ResourceType.DOCUMENT,
           documentIds,
           {
             userId: aclUserId,
-            userGroups: (await resolveIdentity(context.var.platform, aclUserId)).groups,
+            userGroups: (await resolveIdentity(context.var.services.identity, aclUserId))
+              .groups,
           },
         )
       : new Set(documentIds);
@@ -90,7 +91,7 @@ export const POST: ApiRouteHandler = (context) =>
         Permission.EDITOR,
         documentId,
       );
-      const { series, created } = await declareSeries(context.var.platform, spaceId, {
+      const { series, created } = await declareSeries(spaceId, {
         name: body.name,
         kind: body.kind as SeriesKind,
         documentId,

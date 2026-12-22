@@ -38,7 +38,7 @@ export const POST: ApiRouteHandler = (context) =>
     async () => {
       requireUser(context);
 
-      const transcriber = context.var.platform.transcriber;
+      const transcriber = context.var.services.transcriber;
       if (!transcriber.available) {
         throw new TranscriberUnavailableError();
       }

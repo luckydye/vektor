@@ -31,7 +31,7 @@ export const GET: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
 
       const access = await authenticateSpaceAccess(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.VIEWER,
@@ -60,29 +60,23 @@ export const GET: ApiRouteHandler = (context) =>
         access.resourceScope ??
         (userId?.startsWith("token_")
           ? await listAccessibleResources(
-              context.var.platform,
+              context.var.services.identity,
               spaceId,
-              await resolveIdentity(context.var.platform, userId),
+              await resolveIdentity(context.var.services.identity, userId),
               ResourceType.DOCUMENT,
             )
           : null);
 
       if (query.trim() && docIds?.length !== 0) {
-        scheduleStaleIndexRefresh(context.var.platform, spaceId);
+        scheduleStaleIndexRefresh(spaceId);
       }
 
-      const { results, nextCursor } = await searchDocuments(
-        context.var.platform,
-        spaceId,
-        docIds,
-        query,
-        {
-          limit,
-          cursor,
-          filters,
-          parentId,
-        },
-      );
+      const { results, nextCursor } = await searchDocuments(spaceId, docIds, query, {
+        limit,
+        cursor,
+        filters,
+        parentId,
+      });
 
       return jsonResponse({
         results,

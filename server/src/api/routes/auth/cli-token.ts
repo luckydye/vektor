@@ -43,19 +43,23 @@ export const POST: ApiRouteHandler = (context) =>
 
     const { userId, spaceId } = entry;
 
-    const space = await getSpace(context.var.platform, spaceId);
+    const space = await getSpace(context.var.services, spaceId);
     if (!space) {
       throw badRequestResponse("Selected space is no longer available");
     }
 
-    const permission = await getUserSpaceRole(context.var.platform, space, userId);
+    const permission = await getUserSpaceRole(
+      context.var.services.identity,
+      space,
+      userId,
+    );
     if (!isPermission(permission)) {
       throw forbiddenResponse("You do not hold a role on this space");
     }
 
     const expiresAt = new Date(Date.now() + CLI_TOKEN_TTL_DAYS * DAY_MS);
 
-    const result = await createAccessToken(context.var.platform, spaceId, {
+    const result = await createAccessToken(spaceId, {
       name: `CLI (${new Date().toISOString().slice(0, 10)})`,
       resourceType: ResourceType.SPACE,
       resourceId: spaceId,

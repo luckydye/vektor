@@ -1,3 +1,4 @@
+import type { Identity } from "@vektorapp/identity";
 import {
   adminGroups,
   adminGroupsIn,
@@ -8,7 +9,7 @@ import { PUBLIC_GROUP } from "#acl/permissions.ts";
 import { getUserGroups } from "#acl/userGroups.ts";
 import { isNoAuthUser } from "#config";
 import { countSpacesCreatedBy } from "#db/spaceIndex.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
 export interface ResolvedIdentity {
@@ -17,18 +18,18 @@ export interface ResolvedIdentity {
   isInstanceAdmin: boolean;
 }
 
-export function principalOf(identity: ResolvedIdentity): string {
-  return identity.userId || "";
+export function principalOf(caller: ResolvedIdentity): string {
+  return caller.userId || "";
 }
 
 export type AccessIdentity = string | null | ResolvedIdentity;
 
 export async function toIdentity(
-  platform: Platform,
+  identity: Identity,
   who: AccessIdentity,
 ): Promise<ResolvedIdentity> {
   if (who === null || typeof who === "string")
-    return await resolveIdentity(platform, who);
+    return await resolveIdentity(identity, who);
   return who;
 }
 
@@ -39,21 +40,21 @@ const ANONYMOUS: ResolvedIdentity = Object.freeze({
 });
 
 export function resolveIdentity(
-  platform: Platform,
+  identity: Identity,
   userId: string | null,
 ): Promise<ResolvedIdentity> {
   return requestScope.memoize(`identity:${userId ?? ""}`, () =>
-    resolveUncached(platform, userId),
+    resolveUncached(identity, userId),
   );
 }
 
 async function resolveUncached(
-  platform: Platform,
+  identity: Identity,
   userId: string | null,
 ): Promise<ResolvedIdentity> {
   if (!userId) return ANONYMOUS;
 
-  const groups = await getUserGroups(platform, userId);
+  const groups = await getUserGroups(identity, userId);
   return {
     userId,
     groups,
@@ -62,54 +63,54 @@ async function resolveUncached(
 }
 
 export async function isInstanceAdmin(
-  platform: Platform,
+  identity: Identity,
   userId: string | null | undefined,
 ): Promise<boolean> {
   if (!userId) return false;
   if (isNoAuthUser(userId)) return true;
   if (adminGroups().length === 0) return false;
 
-  return (await resolveIdentity(platform, userId)).isInstanceAdmin;
+  return (await resolveIdentity(identity, userId)).isInstanceAdmin;
 }
 
 export async function userAdminGroups(
-  platform: Platform,
+  identity: Identity,
   userId: string,
 ): Promise<string[]> {
   if (adminGroups().length === 0) return [];
-  return adminGroupsIn((await resolveIdentity(platform, userId)).groups);
+  return adminGroupsIn((await resolveIdentity(identity, userId)).groups);
 }
 
 export async function canCreateSpace(
-  platform: Platform,
+  services: AccessServices,
   userId: string,
 ): Promise<boolean> {
-  return (await spaceCreationRejection(platform, userId)) === null;
+  return (await spaceCreationRejection(services, userId)) === null;
 }
 
 export async function spaceCreationRejection(
-  platform: Platform,
+  services: AccessServices,
   userId: string,
 ): Promise<string | null> {
   if (isNoAuthUser(userId)) return null;
 
-  const identity = await resolveIdentity(platform, userId);
-  if (identity.isInstanceAdmin) return null;
+  const caller = await resolveIdentity(services.identity, userId);
+  if (caller.isInstanceAdmin) return null;
 
-  if (!allowedToCreateSpaces(identity)) {
+  if (!allowedToCreateSpaces(caller)) {
     return "You are not allowed to create spaces";
   }
 
   const limit = maxSpacesPerUser();
-  if (limit > 0 && (await countSpacesCreatedBy(platform, userId)) >= limit) {
+  if (limit > 0 && (await countSpacesCreatedBy(services.authDb, userId)) >= limit) {
     return `You have reached the limit of ${limit} spaces; delete one to create another`;
   }
 
   return null;
 }
 
-function allowedToCreateSpaces(identity: ResolvedIdentity): boolean {
+function allowedToCreateSpaces(caller: ResolvedIdentity): boolean {
   const allowed = spaceCreationGroups();
   if (allowed === null) return true;
-  return allowed.length > 0 && identity.groups.some((group) => allowed.includes(group));
+  return allowed.length > 0 && caller.groups.some((group) => allowed.includes(group));
 }

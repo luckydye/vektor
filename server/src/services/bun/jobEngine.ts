@@ -6,7 +6,7 @@ import type {
   RunControl,
   RunEvent,
 } from "#native/exec/index.d.ts";
-import type { EngineJob, JobEngine } from "#platform/platform.ts";
+import type { EngineJob, JobEngine } from "#services/services.ts";
 import { getNativeExec } from "./native.ts";
 
 const JOB_TOOLS = ["htmlq", "pandoc", "rsvg-convert"];

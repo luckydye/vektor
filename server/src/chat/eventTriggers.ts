@@ -2,9 +2,9 @@ import { postChatEvents, waitForChatIdle } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import type { EventTrigger } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { type RealtimeEventEnvelope, subscribeToSyncEvents } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import type { Services } from "#services/services.ts";
 
 /** A trigger with its match pattern parsed once, since every sync event is tested against it. */
 type LoadedTrigger = EventTrigger & { match: unknown };
@@ -16,10 +16,10 @@ export function invalidateEventTriggers(spaceId: string): void {
   triggersBySpace.delete(spaceId);
 }
 
-export function startEventTriggers(platform: Platform): void {
+export function startEventTriggers(services: Services): void {
   if (unsubscribe) return;
   unsubscribe = subscribeToSyncEvents((envelope) => {
-    void dispatch(platform, envelope).catch((error) =>
+    void dispatch(services, envelope).catch((error) =>
       appLogger.error("Event trigger dispatch failed", {
         spaceId: envelope.spaceId,
         error,
@@ -52,7 +52,7 @@ function matchesTriggerPattern(value: unknown, pattern: unknown): boolean {
   return Object.is(value, pattern);
 }
 
-async function triggersOf(platform: Platform, spaceId: string): Promise<LoadedTrigger[]> {
+async function triggersOf(spaceId: string): Promise<LoadedTrigger[]> {
   const cached = triggersBySpace.get(spaceId);
   if (cached) return cached;
   const rows = await invoke(spaceId, "schedules.listEventTriggers");
@@ -87,7 +87,7 @@ const pendingBatches = new Map<string, PendingBatch>();
 const batchKey = (spaceId: string, sessionId: string) => `${spaceId}\u0000${sessionId}`;
 
 function enqueue(
-  platform: Platform,
+  services: Services,
   spaceId: string,
   trigger: EventTrigger,
   events: MatchedEvent[],
@@ -99,7 +99,7 @@ function enqueue(
       sessionId: trigger.sessionId,
       triggers: new Map(),
       timer: setTimeout(() => {
-        void flush(platform, spaceId, key).catch((error) =>
+        void flush(services, spaceId, key).catch((error) =>
           appLogger.error("An event trigger batch failed", {
             spaceId,
             sessionId: trigger.sessionId,
@@ -120,7 +120,7 @@ function enqueue(
   batch.triggers.set(trigger.id, entry);
 }
 
-async function flush(platform: Platform, spaceId: string, key: string): Promise<void> {
+async function flush(services: Services, spaceId: string, key: string): Promise<void> {
   const batch = pendingBatches.get(key);
   if (!batch) return;
   await waitForChatIdle(spaceId, batch.sessionId);
@@ -139,7 +139,7 @@ async function flush(platform: Platform, spaceId: string, key: string): Promise<
   }
 
   await postChatEvents(
-    platform,
+    services,
     session,
     [...batch.triggers.values()].map(({ trigger, events }) => ({
       source: "trigger",
@@ -153,10 +153,10 @@ async function flush(platform: Platform, spaceId: string, key: string): Promise<
 }
 
 async function dispatch(
-  platform: Platform,
+  services: Services,
   envelope: RealtimeEventEnvelope,
 ): Promise<void> {
-  const triggers = await triggersOf(platform, envelope.spaceId);
+  const triggers = await triggersOf(envelope.spaceId);
   if (triggers.length === 0) return;
 
   const fired = new Map<string, { trigger: EventTrigger; events: MatchedEvent[] }>();
@@ -179,6 +179,6 @@ async function dispatch(
   }
 
   for (const { trigger, events } of fired.values()) {
-    enqueue(platform, envelope.spaceId, trigger, events);
+    enqueue(services, envelope.spaceId, trigger, events);
   }
 }

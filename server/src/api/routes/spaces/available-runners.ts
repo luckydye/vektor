@@ -9,11 +9,9 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import type { Platform } from "#platform/platform.ts";
 import { agentRunners, jobRunners, runnerTarget } from "#runners/runners.ts";
 
 async function scopeUser(
-  platform: Platform,
   spaceId: string,
   auth: Awaited<ReturnType<typeof authenticateJobTokenOrSpaceRole>>,
 ): Promise<string | null> {
@@ -41,20 +39,20 @@ export const GET: ApiRouteHandler = (context) =>
       throw badRequestResponse('for must be "jobs" or "agents"');
     }
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.VIEWER,
     );
-    const userId = await scopeUser(context.var.platform, spaceId, auth);
+    const userId = await scopeUser(spaceId, auth);
     if (!userId)
       throw forbiddenResponse("Runs here are a user's; this job token has none");
     const scope = { spaceId, userId };
     if (kind === "jobs") {
-      const runners = await jobRunners(context.var.platform, scope);
+      const runners = await jobRunners(context.var.services.fetch, scope);
       return jsonResponse({ runners: runners.map((runner) => runner.name) });
     }
-    const targets = (await agentRunners(context.var.platform, scope)).map(runnerTarget);
+    const targets = (await agentRunners(context.var.services, scope)).map(runnerTarget);
     return jsonResponse({
       runners: targets.map((target) => target.name),
       agents: Object.fromEntries(targets.map((target) => [target.name, target.agents])),

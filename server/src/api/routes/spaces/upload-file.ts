@@ -1,3 +1,4 @@
+import type { Database } from "@vektorapp/identity";
 import {
   authenticateDocumentAccess,
   authenticateJobTokenOrSpaceRole,
@@ -21,15 +22,14 @@ import {
 import { serveTransformed } from "#files/imageTransform.ts";
 import { isModelPreviewRequest, serveModelPreview } from "#files/modelPreview.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { EXTENSION_ASSET_CSP, servedFileSecurityHeaders } from "#utils/csp.ts";
 
 async function getFileIndexEntry(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
   path: string,
 ): Promise<FileIndexEntry | null> {
-  if (!(await isActiveSpace(platform, spaceId))) return null;
+  if (!(await isActiveSpace(authDb, spaceId))) return null;
 
   return invoke(spaceId, "files.get", { path });
 }
@@ -63,14 +63,14 @@ export const GET: ApiRouteHandler = (context) =>
       }
       const mimeType = mimeTypeForExtension(extension);
 
-      const indexed = await getFileIndexEntry(context.var.platform, spaceId, path);
+      const indexed = await getFileIndexEntry(context.var.services.authDb, spaceId, path);
       if (isMediaExtension(extension)) {
-        await requireSpace(context.var.platform, spaceId);
+        await requireSpace(context.var.services.authDb, spaceId);
       } else {
         const documentId = indexed?.documentId ?? null;
         if (documentId) {
           await authenticateDocumentAccess(
-            context.var.platform,
+            context.var.services,
             context.var.credentials,
             spaceId,
             documentId,
@@ -79,7 +79,7 @@ export const GET: ApiRouteHandler = (context) =>
           );
         } else {
           await authenticateSpaceAccess(
-            context.var.platform,
+            context.var.services,
             context.var.credentials,
             spaceId,
             Permission.VIEWER,
@@ -93,7 +93,7 @@ export const GET: ApiRouteHandler = (context) =>
       }
 
       const transformed = await serveTransformed(
-        context.var.platform,
+        context.var.services.imageTransformer,
         spaceId,
         path,
         extension,
@@ -226,10 +226,10 @@ export const DELETE: ApiRouteHandler = (context) =>
       }
 
       const documentId =
-        (await getFileIndexEntry(context.var.platform, spaceId, path))?.documentId ??
-        null;
+        (await getFileIndexEntry(context.var.services.authDb, spaceId, path))
+          ?.documentId ?? null;
       await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,

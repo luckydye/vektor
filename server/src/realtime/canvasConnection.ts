@@ -1,5 +1,5 @@
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import {
   canvasJoinedPayload,
   canvasRoom,
@@ -29,7 +29,7 @@ export class CanvasConnection {
   readonly joined = new Map<string, JoinedCanvas>();
 
   constructor(
-    readonly platform: Platform,
+    readonly services: AccessServices,
     readonly spaceId: string,
     readonly userId: string | null,
     readonly websocket: RealtimeSocket,
@@ -67,7 +67,7 @@ export class CanvasConnection {
 
   async join(documentId: string): Promise<void> {
     const { access, checkedAt, version } = await authorizeDocumentRoom(
-      this.platform,
+      this.services,
       this.spaceId,
       this.userId,
       documentId,
@@ -79,7 +79,7 @@ export class CanvasConnection {
     const room = canvasRoom(this.spaceId, documentId);
     let ws: Awaited<ReturnType<typeof roomWorkingSet>>;
     try {
-      ws = await roomWorkingSet(this.platform, room);
+      ws = await roomWorkingSet(room);
     } catch (error) {
       appLogger.error("Failed to open a canvas", {
         error,
@@ -110,7 +110,7 @@ export class CanvasConnection {
 
   leave(documentId: string): void {
     if (!this.joined.delete(documentId)) return;
-    leaveCanvasRoom(this.platform, canvasRoom(this.spaceId, documentId), this.websocket);
+    leaveCanvasRoom(canvasRoom(this.spaceId, documentId), this.websocket);
   }
 
   async ops(documentId: string, payload: Uint8Array): Promise<void> {
@@ -133,7 +133,7 @@ export class CanvasConnection {
       return;
     }
     const ops = decodeCanvasOps(payload, true);
-    await submitCanvasOps(this.platform, room, {
+    await submitCanvasOps(room, {
       epoch: ops.epoch as string,
       opId: ops.opId,
       records: ops.records,
@@ -158,7 +158,7 @@ export class CanvasConnection {
   async revalidateRoom(documentId: string): Promise<JoinedCanvas | undefined> {
     if (!this.joined.has(documentId)) return undefined;
     const { access, checkedAt, version } = await authorizeDocumentRoom(
-      this.platform,
+      this.services,
       this.spaceId,
       this.userId,
       documentId,

@@ -1,4 +1,4 @@
-import type { Platform } from "#platform/platform.ts";
+import type { DocSerializer } from "#services/services.ts";
 import {
   type PresenceEnvelope,
   type PresenceJoinPayload,
@@ -38,7 +38,7 @@ export class PresenceConnection {
   private readonly joinedRooms = new Map<string, Set<string>>();
 
   constructor(
-    readonly platform: Platform,
+    readonly docSerializer: DocSerializer,
     private readonly spaceId: string,
     private readonly websocket: RealtimeSocket,
     private readonly hooks: PresenceConnectionHooks,
@@ -104,7 +104,7 @@ export class PresenceConnection {
       room.clients.delete(this.websocket);
     }
     if (room.clients.size === 0 && room.presences.size === 0) {
-      retireYRoom(this.platform, roomKey);
+      retireYRoom(this.docSerializer, roomKey);
     }
   }
 
@@ -186,7 +186,7 @@ export class PresenceConnection {
     });
 
     if (room.clients.size === 0 && room.presences.size === 0) {
-      retireYRoom(this.platform, roomKey);
+      retireYRoom(this.docSerializer, roomKey);
     }
   }
 }

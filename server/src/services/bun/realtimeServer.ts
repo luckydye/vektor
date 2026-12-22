@@ -5,12 +5,12 @@ import {
   decrementWebSocketConnections,
   incrementWebSocketConnections,
 } from "#observability/metrics.ts";
-import { isNodeUpgradePath } from "#platform/bun/nodeServer.ts";
-import type { Platform } from "#platform/platform.ts";
 import {
   acceptRealtimeConnection,
   type RealtimeConnection,
 } from "#realtime/websocket.ts";
+import { isNodeUpgradePath } from "#services/bun/nodeServer.ts";
+import type { Services } from "#services/services.ts";
 
 interface RealtimeWebSocketServer {
   close(): void;
@@ -25,7 +25,7 @@ function toBuffer(rawMessage: Buffer | ArrayBuffer | Buffer[]): Buffer {
 }
 
 export function attachRealtimeWebSocketServer(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "docSerializer" | "identity">,
   server: Server,
 ): RealtimeWebSocketServer {
   const websocketServer = new WebSocketServer({ noServer: true });
@@ -59,7 +59,7 @@ export function attachRealtimeWebSocketServer(
         connection?.close();
       });
       const accepting = acceptRealtimeConnection(
-        platform,
+        services,
         websocket,
         request.headers as unknown as Headers,
         match[1],

@@ -21,9 +21,7 @@ export const POST: ApiRouteHandler = (context) =>
     async () => {
       const { spaceId, series } = await requireSeriesAccess(context, Permission.VIEWER);
       const query = await parseJsonBody(context.req.raw);
-      return jsonResponse(
-        await querySeries(context.var.platform, spaceId, series.name, query),
-      );
+      return jsonResponse(await querySeries(spaceId, series.name, query));
     },
     { fallbackMessage: "Failed to query series", onError: seriesErrorResponse },
   );

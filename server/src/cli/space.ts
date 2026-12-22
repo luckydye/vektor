@@ -1,3 +1,4 @@
+import type { Database } from "@vektorapp/identity";
 import { corePlatform } from "#core/client.ts";
 import { listActiveSpaceIds, listSpaceDatabaseRecords } from "#db/spaceIndex.ts";
 import {
@@ -5,21 +6,21 @@ import {
   enableSpaceDatabase,
   registerAvailableSpaceDatabase,
   setSpaceDatabaseAuthToken,
-} from "#platform/bun/spaceDatabase.ts";
-import type { Platform } from "#platform/platform.ts";
+} from "#services/bun/spaceDatabase.ts";
+import type { Services } from "#services/services.ts";
 import { purgeExpiredSpaces, purgeSpace } from "#spaces/spaces.ts";
 
 export async function commandSpaceRegister(
-  platform: Platform,
+  authDb: Database,
   databaseUrl: string,
   authToken?: string,
 ): Promise<void> {
-  const database = await registerAvailableSpaceDatabase(platform, databaseUrl, authToken);
+  const database = await registerAvailableSpaceDatabase(authDb, databaseUrl, authToken);
   process.stdout.write(`${database.id}\t${database.status}\t${database.location}\n`);
 }
 
-export async function commandSpaceList(platform: Platform): Promise<void> {
-  const databases = await listSpaceDatabaseRecords(platform);
+export async function commandSpaceList(authDb: Database): Promise<void> {
+  const databases = await listSpaceDatabaseRecords(authDb);
   for (const database of databases) {
     process.stdout.write(
       `${database.id}\t${database.status}\t${database.spaceId ?? "-"}\t${database.location}\n`,
@@ -28,50 +29,50 @@ export async function commandSpaceList(platform: Platform): Promise<void> {
 }
 
 export async function commandSpaceAttach(
-  platform: Platform,
+  authDb: Database,
   databaseUrl: string,
   authToken?: string,
 ): Promise<void> {
-  const space = await attachExistingSpaceDatabase(platform, databaseUrl, authToken);
+  const space = await attachExistingSpaceDatabase(authDb, databaseUrl, authToken);
   process.stdout.write(`${space.spaceId}\t${space.slug}\t${space.name}\n`);
 }
 
 export async function commandSpaceEnable(
-  platform: Platform,
+  authDb: Database,
   databaseId: string,
 ): Promise<void> {
-  const database = await enableSpaceDatabase(platform, databaseId);
+  const database = await enableSpaceDatabase(authDb, databaseId);
   process.stdout.write(`${database.id}\t${database.status}\t${database.location}\n`);
 }
 
 export async function commandSpaceToken(
-  platform: Platform,
+  authDb: Database,
   databaseId: string,
   authToken: string,
 ): Promise<void> {
-  await setSpaceDatabaseAuthToken(platform, databaseId, authToken);
+  await setSpaceDatabaseAuthToken(authDb, databaseId, authToken);
   process.stdout.write(`${databaseId}\tok\n`);
 }
 
 export async function commandSpacePurge(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "spaceDatabase">,
   spaceId?: string,
 ): Promise<void> {
   if (spaceId) {
-    await purgeSpace(platform, spaceId);
+    await purgeSpace(services, spaceId);
     process.stdout.write(`${spaceId}\tpurged\n`);
     return;
   }
-  const purged = await purgeExpiredSpaces(platform);
+  const purged = await purgeExpiredSpaces(services);
   for (const id of purged) process.stdout.write(`${id}\tpurged\n`);
   process.stdout.write(`${purged.length} space(s) purged\n`);
 }
 
 export async function commandSpaceMigrate(
-  platform: Platform,
+  authDb: Database,
   spaceId?: string,
 ): Promise<void> {
-  const spaceIds = spaceId ? [spaceId] : await listActiveSpaceIds(platform);
+  const spaceIds = spaceId ? [spaceId] : await listActiveSpaceIds(authDb);
   const core = await corePlatform();
 
   let failed = 0;

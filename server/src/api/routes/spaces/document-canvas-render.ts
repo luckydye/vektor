@@ -5,12 +5,12 @@ import { canvasRequest } from "#api/routes/spaces/document-canvas.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { uploadKeyFromUrl } from "#core/native/addon.ts";
 import { blobs } from "#files/blobs.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 
 const MAX_FETCHED_IMAGE_BYTES = 20 * 1024 * 1024;
 
 async function loadImageBytes(
-  platform: Platform,
+  safeFetch: SafeFetch,
   spaceId: string,
   src: string,
 ): Promise<Buffer | null> {
@@ -21,7 +21,7 @@ async function loadImageBytes(
   }
   if (!/^https?:\/\//i.test(src)) return null;
   try {
-    const response = await platform.fetch(src, {
+    const response = await safeFetch(src, {
       method: "GET",
       signal: AbortSignal.timeout(5_000),
     });
@@ -100,10 +100,14 @@ export const GET: ApiRouteHandler = (context) =>
         ids: query.get("ids") === "true",
         idLabels,
         loadImage: async (src, size) => {
-          const bytes = await loadImageBytes(context.var.platform, req.spaceId, src);
+          const bytes = await loadImageBytes(
+            context.var.services.fetch,
+            req.spaceId,
+            src,
+          );
           if (!bytes) return null;
           try {
-            return await context.var.platform.imageTransformer.transform(bytes, {
+            return await context.var.services.imageTransformer.transform(bytes, {
               w: size.width,
               h: size.height,
               format: "png",
@@ -114,7 +118,11 @@ export const GET: ApiRouteHandler = (context) =>
           }
         },
         loadModel: async (src) => {
-          const bytes = await loadImageBytes(context.var.platform, req.spaceId, src);
+          const bytes = await loadImageBytes(
+            context.var.services.fetch,
+            req.spaceId,
+            src,
+          );
           return bytes ? new Uint8Array(bytes) : null;
         },
       });

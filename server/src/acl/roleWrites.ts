@@ -1,3 +1,4 @@
+import type { Identity } from "@vektorapp/identity";
 import { resolveGranteeName } from "#acl/directory.ts";
 import { resolveIdentity } from "#acl/identity.ts";
 import {
@@ -11,7 +12,6 @@ import {
 import { listUserPermissions } from "#acl/store.ts";
 import { type CoreTxInvoke, coreTx } from "#core/client.ts";
 import type { AclEntry } from "#core/types.ts";
-import type { Platform } from "#platform/platform.ts";
 
 type AclTx = CoreTxInvoke;
 
@@ -139,10 +139,10 @@ async function removesLastOwner(
 }
 
 export async function writeRolePermission(
-  platform: Platform,
+  identity: Identity,
   write: RoleWrite,
 ): Promise<RoleWriteResult> {
-  const targetName = await resolveGranteeName(platform, write.grantee.userId);
+  const targetName = await resolveGranteeName(identity, write.grantee.userId);
 
   return coreTx<RoleWriteResult>(
     write.spaceId,
@@ -200,15 +200,15 @@ type LeaveSpaceResult =
   | { outcome: "not-a-member" };
 
 export async function leaveSpace(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   userId: string,
 ): Promise<LeaveSpaceResult> {
-  const identity = await resolveIdentity(platform, userId);
-  const targetName = await resolveGranteeName(platform, userId);
-  const grants = (
-    await listUserPermissions(platform, spaceId, userId, identity.groups)
-  ).filter((entry) => entry.resourceType !== ResourceType.FEATURE);
+  const caller = await resolveIdentity(identity, userId);
+  const targetName = await resolveGranteeName(identity, userId);
+  const grants = (await listUserPermissions(spaceId, userId, caller.groups)).filter(
+    (entry) => entry.resourceType !== ResourceType.FEATURE,
+  );
 
   const spaceRole = highestPermission(
     grants

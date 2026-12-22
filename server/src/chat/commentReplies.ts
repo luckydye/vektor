@@ -1,4 +1,5 @@
 import { describeCanvas } from "@vektorapp/canvas/server";
+import type { Identity } from "@vektorapp/identity";
 import { ResourceType } from "#acl/permissions.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
@@ -14,10 +15,10 @@ import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { ChatSessionSource, Comment } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { readLiveCanvasSnapshot } from "#realtime/canvasStore.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import type { Services } from "#services/services.ts";
 
 export interface CanvasCommentReply {
   reference: string;
@@ -33,7 +34,6 @@ interface ThreadInfo {
 }
 
 async function threadInfo(
-  platform: Platform,
   spaceId: string,
   documentId: string,
   selector: string,
@@ -56,7 +56,7 @@ async function threadInfo(
 }
 
 export async function prepareCanvasCommentReply(options: {
-  platform: Platform;
+  services: Services;
   credentials: Parameters<typeof authenticateChatCaller>[1];
   spaceId: string;
   documentId: string;
@@ -64,14 +64,13 @@ export async function prepareCanvasCommentReply(options: {
   userId: string;
 }): Promise<CanvasCommentReply | null> {
   const thread = await threadInfo(
-    options.platform,
     options.spaceId,
     options.documentId,
     options.anchor.selector,
   );
   if (!options.anchor.assistant && !thread.assistant) return null;
   const caller = await authenticateChatCaller(
-    options.platform,
+    options.services,
     options.credentials,
     options.spaceId,
   );
@@ -94,7 +93,7 @@ export async function prepareCanvasCommentReply(options: {
 }
 
 async function authorNames(
-  platform: Platform,
+  identity: Identity,
   comments: readonly Comment[],
 ): Promise<Map<string, string>> {
   const ids = [
@@ -105,14 +104,12 @@ async function authorNames(
     ),
   ];
   const names = new Map<string, string>();
-  for (const user of await platform.identity.users.getMany(ids))
-    names.set(user.id, user.name);
+  for (const user of await identity.users.getMany(ids)) names.set(user.id, user.name);
   names.set(CANVAS_COMMENT_ASSISTANT, "Assistant");
   return names;
 }
 
 async function enrichSelection(
-  platform: Platform,
   spaceId: string,
   documentId: string,
   anchor: CanvasCommentAnchor,
@@ -121,7 +118,7 @@ async function enrichSelection(
     return anchor;
   }
   try {
-    const snapshot = await readLiveCanvasSnapshot(platform, spaceId, documentId);
+    const snapshot = await readLiveCanvasSnapshot(spaceId, documentId);
     const described = (await describeCanvas(snapshot)).elements;
     const byId = new Map(
       described.map((element) => [String(element.id), element] as const),
@@ -223,7 +220,7 @@ function commentContext(
 }
 
 export async function replyToCanvasComment(options: {
-  platform: Platform;
+  services: Services;
   spaceId: string;
   documentId: string;
   reference: string;
@@ -243,7 +240,7 @@ export async function replyToCanvasComment(options: {
     const candidate = parseCanvasCommentReference(comment.reference);
     return candidate?.selector === options.anchor.selector;
   });
-  const names = await authorNames(options.platform, thread);
+  const names = await authorNames(options.services.identity, thread);
   const historyText = thread
     .map(
       (comment) =>
@@ -261,7 +258,6 @@ export async function replyToCanvasComment(options: {
   });
   if (!before || before.archived) return;
   const anchor = await enrichSelection(
-    options.platform,
     options.spaceId,
     options.documentId,
     options.anchor,
@@ -314,7 +310,7 @@ export async function replyToCanvasComment(options: {
   const imageKey =
     anchor.imageKey && isSafeUploadPath(anchor.imageKey) ? anchor.imageKey : null;
   const round = await postChatMessage(
-    options.platform,
+    options.services,
     session,
     {
       authorId: options.userId,

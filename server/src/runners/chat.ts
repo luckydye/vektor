@@ -1,11 +1,11 @@
 import type { AgentResult } from "@vektorapp/agent";
 import { acpUpdateReader } from "@vektorapp/agent/acp";
 import type { AgentEvent } from "#agent/agent.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 import { cancelChat, promptChat } from "./agents.ts";
 
 export async function runChatOnRunner(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity" | "jobs">,
   options: {
     spaceId: string;
     userId: string;
@@ -23,7 +23,7 @@ export async function runChatOnRunner(
   const { runner, signal, onEvent } = options;
   const readUpdate = acpUpdateReader();
   let content = "";
-  const { result } = await promptChat(platform, {
+  const { result } = await promptChat(services, {
     ...options,
     onUpdate(update) {
       const event = readUpdate(update);

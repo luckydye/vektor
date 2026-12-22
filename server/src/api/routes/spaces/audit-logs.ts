@@ -23,7 +23,7 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const documentId = new URL(context.req.url).searchParams.get("documentId");
 
-    await requireSpace(context.var.platform, spaceId);
+    await requireSpace(context.var.services.authDb, spaceId);
 
     const document = documentId
       ? await invoke(spaceId, "documents.get", { id: documentId })
@@ -31,7 +31,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (documentId && document) {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         user.id,
@@ -39,7 +39,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     } else {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
@@ -47,7 +47,12 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    await verifyFeatureAccess(context.var.platform, spaceId, Feature.VIEW_AUDIT, user.id);
+    await verifyFeatureAccess(
+      context.var.services.identity,
+      spaceId,
+      Feature.VIEW_AUDIT,
+      user.id,
+    );
 
     const { limit, cursor } = parsePaginationParams(
       new URL(context.req.url).searchParams,
@@ -58,10 +63,7 @@ export const GET: ApiRouteHandler = (context) =>
       : await invoke(spaceId, "audit.list", { limit, cursor });
 
     const tokens = new Map(
-      (await listAccessTokens(context.var.platform, spaceId)).map((token) => [
-        token.id,
-        token,
-      ]),
+      (await listAccessTokens(spaceId)).map((token) => [token.id, token]),
     );
 
     const auditLogs = logs.map((log) => {

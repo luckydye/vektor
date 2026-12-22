@@ -15,7 +15,7 @@ export const GET: ApiRouteHandler = (context) =>
     const id = requireParam(context.var.params, "documentId");
 
     await authenticateDocumentAccess(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       id,

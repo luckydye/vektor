@@ -1,3 +1,4 @@
+import type { Identity } from "@vektorapp/identity";
 import { principalOf, type ResolvedIdentity, resolveIdentity } from "#acl/identity.ts";
 import {
   AclKind,
@@ -18,7 +19,6 @@ import {
 import { isNoAuthUser } from "#config";
 import { type CoreActor, invoke } from "#core/client.ts";
 import type { AclEntry, AclGrantee, AclRow, DocumentAccessGrant } from "#core/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
 function actorOf(userId?: string): CoreActor | undefined {
@@ -26,7 +26,6 @@ function actorOf(userId?: string): CoreActor | undefined {
 }
 
 export async function revokeAllUserGrants(
-  platform: Platform,
   spaceId: string,
   userId: string,
   actorUserId?: string,
@@ -44,7 +43,7 @@ export async function revokeAllUserGrants(
 }
 
 async function tokenIssuer(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   principalId: string,
 ): Promise<ResolvedIdentity | null> {
@@ -55,11 +54,11 @@ async function tokenIssuer(
   });
 
   if (!createdBy) return null;
-  return await resolveIdentity(platform, createdBy);
+  return await resolveIdentity(identity, createdBy);
 }
 
 export async function issuerRole(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   issuer: ResolvedIdentity,
   resourceType: ResourceType,
@@ -68,14 +67,14 @@ export async function issuerRole(
   const entry =
     resourceType === ResourceType.DOCUMENT
       ? await getDocumentPermission(
-          platform,
+          identity,
           spaceId,
           resourceId,
           principalOf(issuer),
           issuer.groups,
         )
       : await getPermission(
-          platform,
+          identity,
           spaceId,
           ResourceType.SPACE,
           spaceId,
@@ -87,7 +86,7 @@ export async function issuerRole(
 }
 
 async function capRowsToIssuer<T extends AclRow>(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   resourceType: ResourceType,
   rows: T[],
@@ -112,9 +111,9 @@ async function capRowsToIssuer<T extends AclRow>(
       cap = roleByKey.get(key);
     } else {
       cap = await issuerRole(
-        platform,
+        identity,
         spaceId,
-        await resolveIdentity(platform, row.createdBy),
+        await resolveIdentity(identity, row.createdBy),
         resourceType,
         row.resourceId,
       );
@@ -154,7 +153,7 @@ function forgetPermissions(): void {
 }
 
 export function getPermission(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   resourceType: ResourceType,
   resourceId: string,
@@ -167,7 +166,7 @@ export function getPermission(
     permissionKey(spaceId, resourceType, resourceId, userId, effectiveGroups),
     () =>
       readPermission(
-        platform,
+        identity,
         spaceId,
         resourceType,
         resourceId,
@@ -178,7 +177,7 @@ export function getPermission(
 }
 
 async function readPermission(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   resourceType: ResourceType,
   resourceId: string,
@@ -192,7 +191,7 @@ async function readPermission(
     groups: effectiveGroups,
   });
 
-  return bestAclEntry(await capRowsToIssuer(platform, spaceId, resourceType, rows));
+  return bestAclEntry(await capRowsToIssuer(identity, spaceId, resourceType, rows));
 }
 
 function bestAclEntry(rows: Array<AclRow | AclEntry>): AclEntry | null {
@@ -211,7 +210,7 @@ function bestAclEntry(rows: Array<AclRow | AclEntry>): AclEntry | null {
 }
 
 async function getBestPermissionForResourceIds(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   resourceType: ResourceType,
   resourceIds: string[],
@@ -230,11 +229,10 @@ async function getBestPermissionForResourceIds(
     groups: effectiveGroups,
   });
 
-  return bestAclEntry(await capRowsToIssuer(platform, spaceId, resourceType, rows));
+  return bestAclEntry(await capRowsToIssuer(identity, spaceId, resourceType, rows));
 }
 
 async function getDocumentAncestorIds(
-  platform: Platform,
   spaceId: string,
   documentId: string,
 ): Promise<string[]> {
@@ -242,7 +240,6 @@ async function getDocumentAncestorIds(
 }
 
 async function getDocumentDescendantIds(
-  platform: Platform,
   spaceId: string,
   rootIds: string[],
 ): Promise<Set<string>> {
@@ -256,7 +253,6 @@ async function getDocumentDescendantIds(
 }
 
 async function getCategoryIdsForDocumentIds(
-  platform: Platform,
   spaceId: string,
   documentIds: string[],
 ): Promise<string[]> {
@@ -266,7 +262,6 @@ async function getCategoryIdsForDocumentIds(
 }
 
 async function getDocumentIdsForCategoryRoots(
-  platform: Platform,
   spaceId: string,
   categoryIds: string[],
 ): Promise<Set<string>> {
@@ -281,7 +276,6 @@ async function getDocumentIdsForCategoryRoots(
 }
 
 export async function listPermissions(
-  platform: Platform,
   spaceId: string,
   resourceType: ResourceType,
   resourceId: string,
@@ -301,7 +295,6 @@ export interface DocumentAccessEntry {
 }
 
 export async function listDocumentAccess(
-  platform: Platform,
   spaceId: string,
   documentId: string,
 ): Promise<DocumentAccessEntry[]> {
@@ -323,15 +316,11 @@ export async function listDocumentAccess(
   return entries;
 }
 
-export async function listAllRolePermissions(
-  platform: Platform,
-  spaceId: string,
-): Promise<AclEntry[]> {
+export async function listAllRolePermissions(spaceId: string): Promise<AclEntry[]> {
   return invoke(spaceId, "acl.listAllRolePermissions");
 }
 
 export async function listUserPermissions(
-  platform: Platform,
   spaceId: string,
   userId: string,
   userGroups?: string[],
@@ -345,7 +334,7 @@ export async function listUserPermissions(
 }
 
 export async function hasAnyResourceScopedAccess(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   userId: string,
   userGroups?: string[],
@@ -357,10 +346,10 @@ export async function hasAnyResourceScopedAccess(
 
   if (!row) return false;
 
-  const issuer = await tokenIssuer(platform, spaceId, userId);
+  const issuer = await tokenIssuer(identity, spaceId, userId);
   if (issuer) {
     const cap = await issuerRole(
-      platform,
+      identity,
       spaceId,
       issuer,
       row.resourceType as ResourceType,
@@ -373,7 +362,7 @@ export async function hasAnyResourceScopedAccess(
 }
 
 function getDocumentPermission(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   documentId: string,
   userId: string,
@@ -386,12 +375,12 @@ function getDocumentPermission(
       .slice()
       .sort()
       .join("\0")}`,
-    () => readDocumentPermission(platform, spaceId, documentId, userId, effectiveGroups),
+    () => readDocumentPermission(identity, spaceId, documentId, userId, effectiveGroups),
   );
 }
 
 async function readDocumentPermission(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   documentId: string,
   userId: string,
@@ -399,13 +388,13 @@ async function readDocumentPermission(
 ): Promise<AclEntry | null> {
   const treeResourceIds = [
     documentId,
-    ...(await getDocumentAncestorIds(platform, spaceId, documentId)),
+    ...(await getDocumentAncestorIds(spaceId, documentId)),
   ];
 
   const [directPermission, treePermission, categoryPermission, spacePermission] =
     await Promise.all([
       getPermission(
-        platform,
+        identity,
         spaceId,
         ResourceType.DOCUMENT,
         documentId,
@@ -413,16 +402,16 @@ async function readDocumentPermission(
         userGroups,
       ),
       getBestPermissionForResourceIds(
-        platform,
+        identity,
         spaceId,
         ResourceType.DOCUMENT_TREE,
         treeResourceIds,
         userId,
         userGroups,
       ),
-      getCategoryIdsForDocumentIds(platform, spaceId, treeResourceIds).then((ids) =>
+      getCategoryIdsForDocumentIds(spaceId, treeResourceIds).then((ids) =>
         getBestPermissionForResourceIds(
-          platform,
+          identity,
           spaceId,
           ResourceType.CATEGORY,
           ids,
@@ -430,7 +419,7 @@ async function readDocumentPermission(
           userGroups,
         ),
       ),
-      getPermission(platform, spaceId, ResourceType.SPACE, spaceId, userId, userGroups),
+      getPermission(identity, spaceId, ResourceType.SPACE, spaceId, userId, userGroups),
     ]);
 
   return bestAclEntry(
@@ -441,7 +430,7 @@ async function readDocumentPermission(
 }
 
 export async function hasPermission(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   resourceType: ResourceType,
   resourceId: string,
@@ -455,7 +444,7 @@ export async function hasPermission(
 
   if (resourceType === ResourceType.DOCUMENT) {
     const spacePermission = await getPermission(
-      platform,
+      identity,
       spaceId,
       ResourceType.SPACE,
       spaceId,
@@ -470,7 +459,7 @@ export async function hasPermission(
     }
 
     const documentPermission = await getDocumentPermission(
-      platform,
+      identity,
       spaceId,
       resourceId,
       userId,
@@ -484,7 +473,7 @@ export async function hasPermission(
   }
 
   const userPermission = await getPermission(
-    platform,
+    identity,
     spaceId,
     resourceType,
     resourceId,
@@ -498,7 +487,7 @@ export async function hasPermission(
       resourceType === ResourceType.CATEGORY
     ) {
       const spacePermission = await getPermission(
-        platform,
+        identity,
         spaceId,
         ResourceType.SPACE,
         spaceId,
@@ -521,30 +510,30 @@ export async function hasPermission(
 }
 
 export async function hasFeature(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   feature: Feature,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
   documentId?: string,
 ): Promise<boolean> {
-  const userId = principalOf(identity);
+  const userId = principalOf(caller);
   if (isNoAuthUser(userId)) {
     return true;
   }
 
-  if (identity.isInstanceAdmin) {
+  if (caller.isInstanceAdmin) {
     return true;
   }
 
-  const issuer = await tokenIssuer(platform, spaceId, userId);
-  if (issuer && !(await hasFeature(platform, spaceId, feature, issuer, documentId))) {
+  const issuer = await tokenIssuer(identity, spaceId, userId);
+  if (issuer && !(await hasFeature(identity, spaceId, feature, issuer, documentId))) {
     return false;
   }
 
   const grants = await invoke(spaceId, "acl.listLiveFeatureGrants", {
     feature,
     userId,
-    groups: identity.groups.length > 0 ? identity.groups : [PUBLIC_GROUP],
+    groups: caller.groups.length > 0 ? caller.groups : [PUBLIC_GROUP],
   });
 
   if (grants.user) {
@@ -556,20 +545,19 @@ export async function hasFeature(
   }
 
   const role = documentId
-    ? await getDocumentPermission(platform, spaceId, documentId, userId, identity.groups)
+    ? await getDocumentPermission(identity, spaceId, documentId, userId, caller.groups)
     : await getPermission(
-        platform,
+        identity,
         spaceId,
         ResourceType.SPACE,
         spaceId,
         userId,
-        identity.groups,
+        caller.groups,
       );
   return resolveFeature(role?.permission, feature);
 }
 
 export async function grantFeature(
-  platform: Platform,
   spaceId: string,
   feature: Feature,
   grantee: AclGrantee,
@@ -591,7 +579,6 @@ export async function grantFeature(
 }
 
 export async function denyFeature(
-  platform: Platform,
   spaceId: string,
   feature: Feature,
   grantee: AclGrantee,
@@ -613,7 +600,6 @@ export async function denyFeature(
 }
 
 export async function revokeFeature(
-  platform: Platform,
   spaceId: string,
   feature: Feature,
   grantee: AclGrantee,
@@ -629,10 +615,7 @@ export async function revokeFeature(
   return revoked;
 }
 
-export async function listFeaturePermissions(
-  platform: Platform,
-  spaceId: string,
-): Promise<AclEntry[]> {
+export async function listFeaturePermissions(spaceId: string): Promise<AclEntry[]> {
   return invoke(spaceId, "acl.listFeaturePermissions");
 }
 
@@ -646,22 +629,22 @@ function listGrantLevels(
 }
 
 async function resolveAccessibleResources(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
   resourceType: ResourceType,
   minPermission?: Permission,
 ): Promise<string[] | null> {
-  const userId = principalOf(identity);
+  const userId = principalOf(caller);
   if (isNoAuthUser(userId)) {
     return null;
   }
 
-  const effectiveGroups = identity.groups.length > 0 ? identity.groups : [PUBLIC_GROUP];
+  const effectiveGroups = caller.groups.length > 0 ? caller.groups : [PUBLIC_GROUP];
   const validPermissions = minPermission ? permissionsAtLeast(minPermission) : null;
 
   const spacePerm = await getPermission(
-    platform,
+    identity,
     spaceId,
     ResourceType.SPACE,
     spaceId,
@@ -689,7 +672,7 @@ async function resolveAccessibleResources(
       .filter(allowed)
       .map((row) => row.resourceId);
 
-    const descendantIds = await getDocumentDescendantIds(platform, spaceId, treeRoots);
+    const descendantIds = await getDocumentDescendantIds(spaceId, treeRoots);
 
     results.push(...Array.from(descendantIds).map((resourceId) => ({ resourceId })));
   }
@@ -702,7 +685,6 @@ async function resolveAccessibleResources(
       .map((row) => row.resourceId);
 
     const categoryDocumentIds = await getDocumentIdsForCategoryRoots(
-      platform,
       spaceId,
       categoryRoots,
     );
@@ -716,27 +698,27 @@ async function resolveAccessibleResources(
 }
 
 export async function listAccessibleResources(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
   resourceType: ResourceType,
   minPermission?: Permission,
 ): Promise<string[] | null> {
   const own = await resolveAccessibleResources(
-    platform,
-    spaceId,
     identity,
+    spaceId,
+    caller,
     resourceType,
     minPermission,
   );
 
-  const issuer = await tokenIssuer(platform, spaceId, principalOf(identity));
+  const issuer = await tokenIssuer(identity, spaceId, principalOf(caller));
   if (!issuer) return own;
 
   return intersectScopes(
     own,
     await resolveAccessibleResources(
-      platform,
+      identity,
       spaceId,
       issuer,
       resourceType,
@@ -746,7 +728,6 @@ export async function listAccessibleResources(
 }
 
 async function resolveReadableResources(
-  platform: Platform,
   spaceId: string,
   resourceType: ResourceType,
   resourceIds: string[],
@@ -821,11 +802,7 @@ async function resolveReadableResources(
 
     categoryDocumentBestLevel = new Map<string, number>();
     for (const [level, roots] of rootsByLevel) {
-      const categoryDocumentIds = await getDocumentIdsForCategoryRoots(
-        platform,
-        spaceId,
-        roots,
-      );
+      const categoryDocumentIds = await getDocumentIdsForCategoryRoots(spaceId, roots);
       for (const documentId of categoryDocumentIds) {
         const previous = categoryDocumentBestLevel.get(documentId);
         if (previous === undefined || level > previous) {
@@ -866,7 +843,7 @@ async function resolveReadableResources(
 }
 
 export async function filterReadableResources(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   resourceType: ResourceType,
   resourceIds: string[],
@@ -874,7 +851,6 @@ export async function filterReadableResources(
   minPermission: Permission = Permission.VIEWER,
 ): Promise<Set<string>> {
   const own = await resolveReadableResources(
-    platform,
     spaceId,
     resourceType,
     resourceIds,
@@ -882,11 +858,11 @@ export async function filterReadableResources(
     minPermission,
   );
 
-  const issuer = await tokenIssuer(platform, spaceId, viewer.userId);
+  const issuer = await tokenIssuer(identity, spaceId, viewer.userId);
   if (!issuer) return own;
 
   const issuerSpaceRole = await getPermission(
-    platform,
+    identity,
     spaceId,
     ResourceType.SPACE,
     spaceId,
@@ -895,7 +871,6 @@ export async function filterReadableResources(
   );
 
   return resolveReadableResources(
-    platform,
     spaceId,
     resourceType,
     [...own],
@@ -906,7 +881,6 @@ export async function filterReadableResources(
 }
 
 export async function getResourceScopedGrantees(
-  platform: Platform,
   spaceId: string,
 ): Promise<{ userIds: Set<string>; groupIds: Set<string> }> {
   const grantees = await invoke(spaceId, "acl.getResourceScopedGrantees");
@@ -919,7 +893,7 @@ export async function getResourceScopedGrantees(
 
 /** The ids a listing may show this viewer; undefined when it needs no filter. */
 export async function readableDocumentIds(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   viewer: AclViewer | null,
   minPermission: Permission = Permission.VIEWER,
@@ -929,7 +903,7 @@ export async function readableDocumentIds(
   const ids =
     viewer.documentScope ??
     (await listAccessibleResources(
-      platform,
+      identity,
       spaceId,
       {
         userId: viewer.userId,
@@ -941,7 +915,7 @@ export async function readableDocumentIds(
   if (ids === null) return undefined;
 
   const readable = await filterReadableResources(
-    platform,
+    identity,
     spaceId,
     ResourceType.DOCUMENT,
     ids,

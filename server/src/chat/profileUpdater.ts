@@ -4,7 +4,7 @@ import { invoke } from "#core/client.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 
 const IDLE_DELAY_MS = 10 * 60 * 1000;
 
@@ -15,7 +15,7 @@ function pendingKey(spaceId: string, userId: string): string {
 }
 
 export function scheduleProfileUpdate(
-  platform: Platform,
+  safeFetch: SafeFetch,
   options: {
     spaceId: string;
     userId: string;
@@ -28,7 +28,7 @@ export function scheduleProfileUpdate(
 
   const timer = setTimeout(() => {
     pendingUpdates.delete(key);
-    runProfileUpdate(platform, options).catch((err) => {
+    runProfileUpdate(safeFetch, options).catch((err) => {
       appLogger.warn("User profile update failed", {
         spaceId: options.spaceId,
         userId: options.userId,
@@ -41,14 +41,18 @@ export function scheduleProfileUpdate(
 }
 
 async function runProfileUpdate(
-  platform: Platform,
+  safeFetch: SafeFetch,
   options: {
     spaceId: string;
     userId: string;
     session: { id: string; title: string; messages: unknown[] };
   },
 ): Promise<void> {
-  const provider = await resolveUserAIProvider(platform, options.spaceId, options.userId);
+  const provider = await resolveUserAIProvider(
+    safeFetch,
+    options.spaceId,
+    options.userId,
+  );
   const currentProfile = await invoke(options.spaceId, "preferences.profile", {
     userId: options.userId,
   });
@@ -76,13 +80,12 @@ async function runProfileUpdate(
     `- Return only the updated profile markdown, no commentary or wrapper text`;
 
   const { message } = await callModel({
-    fetch: providerFetch(platform.fetch, provider),
+    fetch: providerFetch(safeFetch, provider),
     provider,
     sessionId: options.session.id,
     messages: [{ role: "user", content: prompt }],
     tools: [],
-    reserveTokens: (inputTokens) =>
-      reserveAITokens(platform, options.spaceId, inputTokens),
+    reserveTokens: (inputTokens) => reserveAITokens(options.spaceId, inputTokens),
   });
 
   const content = typeof message.content === "string" ? message.content.trim() : "";

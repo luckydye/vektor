@@ -28,7 +28,7 @@ async function authorizeApply(context: ApiContext) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const extensionId = requireParam(context.var.params, "extensionId");
   await verifyFeatureAccess(
-    context.var.platform,
+    context.var.services.identity,
     spaceId,
     Feature.MANAGE_EXTENSIONS,
     user.id,
@@ -47,12 +47,12 @@ async function authorizeApply(context: ApiContext) {
  */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const platform = context.var.platform;
+    const services = context.var.services;
     const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     const extensionId = requireParam(context.var.params, "extensionId");
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -65,10 +65,10 @@ export const GET: ApiRouteHandler = (context) =>
     const bundle = draft && readAppBundle(draft);
     if (!bundle) return notFoundResponse("Draft");
     const canApply = await hasFeature(
-      platform,
+      services.identity,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
-      await toIdentity(platform, user.id),
+      await toIdentity(services.identity, user.id),
     );
     return jsonResponse({ ...bundle, canApply });
   }, "Failed to read extension draft");
@@ -117,7 +117,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const extensionId = requireParam(context.var.params, "extensionId");
     await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,

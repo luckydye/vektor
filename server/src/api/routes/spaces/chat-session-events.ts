@@ -23,11 +23,11 @@ const MAX_DATA_CHARS = 20_000;
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session, userId, jobToken } = await requireChatSession(
-      platform,
+      services,
       credentials,
       spaceId,
       sessionId,
@@ -67,7 +67,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const seq = await postChatEvent(
-      platform,
+      services,
       session,
       { source, text, data, quiet: wake === false, sentBy: userId },
       jobToken,

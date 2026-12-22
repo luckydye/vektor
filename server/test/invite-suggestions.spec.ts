@@ -1,7 +1,6 @@
 import { user as userTable } from "@vektorapp/identity/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { platform } from "./helpers/platform.ts";
 import {
   createSessionApiRequest,
   createTestUser as createSharedTestUser,
@@ -10,6 +9,7 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
+import { services } from "./helpers/services.ts";
 
 const PORT = 7491;
 const BASE_URL = testBaseUrl(PORT);
@@ -18,7 +18,7 @@ const createTestUser = (name: string) =>
   createSharedTestUser(BASE_URL, name, "test-invite-suggestions");
 
 async function assignUserToGroup(userId: string, groups: string[]): Promise<void> {
-  const authDb = platform.authDb;
+  const authDb = services.authDb;
   if (!authDb) throw new Error("Auth database not available");
   await authDb
     .update(userTable)

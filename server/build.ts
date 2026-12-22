@@ -198,7 +198,7 @@ const result = await Bun.build({
   entrypoints: [
     "./vektor.ts",
     "./src/agent/worker.ts",
-    "./src/platform/bun/databaseWorker.ts",
+    "./src/services/bun/databaseWorker.ts",
   ],
   compile: true,
   // @ts-expect-error — `outfile` is valid alongside `compile` at runtime (see

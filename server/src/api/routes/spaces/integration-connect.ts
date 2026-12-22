@@ -47,7 +47,7 @@ export const POST: ApiRouteHandler = (context) =>
     const providerParam = requireParam(context.var.params, "provider");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -59,11 +59,7 @@ export const POST: ApiRouteHandler = (context) =>
       typeof body.redirectTo === "string" ? body.redirectTo : null,
     );
 
-    const configured = await getOAuthProviderConfiguration(
-      context.var.platform,
-      spaceId,
-      providerParam,
-    );
+    const configured = await getOAuthProviderConfiguration(spaceId, providerParam);
     if (!configured) {
       throw badRequestResponse("Unsupported integration provider");
     }

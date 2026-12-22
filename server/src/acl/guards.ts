@@ -1,3 +1,4 @@
+import type { Database, Identity } from "@vektorapp/identity";
 import type { ValidateTokenResult } from "#acl/accessTokens.ts";
 import { hasCredentialGrant, validateAccessToken } from "#acl/accessTokens.ts";
 import {
@@ -41,7 +42,7 @@ import {
 } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices, Services } from "#services/services.ts";
 
 export { isAccessDenied } from "#acl/errors.ts";
 
@@ -58,12 +59,12 @@ interface AclTarget {
   anyGrantInSpace?: boolean;
 }
 
-async function spaceExists(platform: Platform, spaceId: string): Promise<boolean> {
-  return await isActiveSpace(platform, spaceId);
+async function spaceExists(authDb: Database, spaceId: string): Promise<boolean> {
+  return await isActiveSpace(authDb, spaceId);
 }
 
-export async function requireSpace(platform: Platform, spaceId: string): Promise<void> {
-  if (!(await spaceExists(platform, spaceId))) {
+export async function requireSpace(authDb: Database, spaceId: string): Promise<void> {
+  if (!(await spaceExists(authDb, spaceId))) {
     throw new ResourceUnavailableError("Space");
   }
 }
@@ -71,34 +72,29 @@ export async function requireSpace(platform: Platform, spaceId: string): Promise
 type AccessDecision = "ok" | "no-space" | "no-document" | "denied";
 
 async function decideAccess(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   target: AclTarget,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
   requiredRole: Permission,
 ): Promise<{ decision: AccessDecision; requiredRole: Permission }> {
-  if (!(await spaceExists(platform, spaceId))) {
+  if (!(await spaceExists(services.authDb, spaceId))) {
     return { decision: "no-space", requiredRole };
   }
 
   let effectiveRole = requiredRole;
   if (target.type === ResourceType.DOCUMENT) {
-    const document = await requiredRoleForDocument(
-      platform,
-      spaceId,
-      target.id,
-      requiredRole,
-    );
+    const document = await requiredRoleForDocument(spaceId, target.id, requiredRole);
     if (!document.exists) {
       return { decision: "no-document", requiredRole };
     }
     effectiveRole = document.requiredRole;
   }
 
-  const principal = principalOf(identity);
-  const groups = identity.groups;
+  const principal = principalOf(caller);
+  const groups = caller.groups;
   let granted = await hasPermission(
-    platform,
+    services.identity,
     spaceId,
     target.type,
     target.id,
@@ -107,20 +103,24 @@ async function decideAccess(
     groups,
   );
   if (!granted && target.anyGrantInSpace && effectiveRole === requiredRole) {
-    granted = await hasAnyResourceScopedAccess(platform, spaceId, principal, groups);
+    granted = await hasAnyResourceScopedAccess(
+      services.identity,
+      spaceId,
+      principal,
+      groups,
+    );
   }
   if (!granted) {
-    granted = identity.isInstanceAdmin;
+    granted = caller.isInstanceAdmin;
   }
   return { decision: granted ? "ok" : "denied", requiredRole: effectiveRole };
 }
 
 async function denialFailure(
-  platform: Platform,
   spaceId: string,
   decided: { decision: AccessDecision; requiredRole: Permission },
   target: AclTarget,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
 ): Promise<AclFailure> {
   if (decided.decision === "no-space") {
     return new ResourceUnavailableError("Space");
@@ -129,14 +129,14 @@ async function denialFailure(
     return new ResourceUnavailableError("Document");
   }
 
-  if (!identity.userId) {
+  if (!caller.userId) {
     const resource =
       target.type === ResourceType.DOCUMENT_TREE
         ? "Document"
         : `${target.type.charAt(0).toUpperCase()}${target.type.slice(1)}`;
     return new ResourceUnavailableError(resource);
   }
-  if (await hasCredentialGrant(platform, spaceId, identity.userId)) {
+  if (await hasCredentialGrant(spaceId, caller.userId)) {
     return new PermissionDeniedError(
       `This credential does not have ${decided.requiredRole} permission for this ${target.type}`,
     );
@@ -145,20 +145,20 @@ async function denialFailure(
 }
 
 export async function verifyAccess(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   target: AclTarget,
   who: AccessIdentity,
   requiredRole: Permission,
 ): Promise<void> {
-  const identity = await toIdentity(platform, who);
-  const decided = await decideAccess(platform, spaceId, target, identity, requiredRole);
+  const caller = await toIdentity(services.identity, who);
+  const decided = await decideAccess(services, spaceId, target, caller, requiredRole);
   if (decided.decision === "ok") return;
-  throw await denialFailure(platform, spaceId, decided, target, identity);
+  throw await denialFailure(spaceId, decided, target, caller);
 }
 
 export async function canAccess(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   target: AclTarget,
   who: AccessIdentity,
@@ -167,10 +167,10 @@ export async function canAccess(
   return (
     (
       await decideAccess(
-        platform,
+        services,
         spaceId,
         target,
-        await toIdentity(platform, who),
+        await toIdentity(services.identity, who),
         requiredRole,
       )
     ).decision === "ok"
@@ -178,7 +178,7 @@ export async function canAccess(
 }
 
 export async function authenticateJobTokenOrSpaceRole(
-  platform: Platform,
+  services: AccessServices,
   credentials: CallerCredentials,
   spaceId: string,
   requiredRole: Permission,
@@ -196,15 +196,19 @@ export async function authenticateJobTokenOrSpaceRole(
       throw new CredentialRejectedError("Invalid job token");
     }
     if (parsed.userId) {
-      await verifyAccess(platform, spaceId, target, parsed.userId, requiredRole);
+      await verifyAccess(services, spaceId, target, parsed.userId, requiredRole);
     }
     return { type: "job", userId: parsed.userId };
   }
 
-  const tokenResult = await authenticateWithToken(platform, credentials, spaceId);
+  const tokenResult = await authenticateWithToken(
+    services.identity,
+    credentials,
+    spaceId,
+  );
   if (tokenResult) {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: target.type, id: target.id },
       tokenResult.tokenId,
@@ -215,19 +219,19 @@ export async function authenticateJobTokenOrSpaceRole(
 
   const user = credentials.user;
   if (!user) throw new AuthenticationRequiredError();
-  await verifyAccess(platform, spaceId, target, user.id, requiredRole);
+  await verifyAccess(services, spaceId, target, user.id, requiredRole);
   return { type: "user", user };
 }
 
 export async function authenticateDocumentAccess(
-  platform: Platform,
+  services: AccessServices,
   credentials: CallerCredentials,
   spaceId: string,
   documentId: string,
   requiredRole: Permission,
   options: Pick<AclTarget, "anyGrantInSpace"> & { shareLinks?: boolean } = {},
 ): Promise<{ aclUserId: string | null }> {
-  await requireSpace(platform, spaceId);
+  await requireSpace(services.authDb, spaceId);
 
   const { shareLinks, ...targetOptions } = options;
   const target: AclTarget = {
@@ -241,36 +245,36 @@ export async function authenticateDocumentAccess(
     const parsed = parseJobToken(jobToken, spaceId);
     if (!parsed) throw new CredentialRejectedError();
     if (parsed.userId) {
-      await verifyAccess(platform, spaceId, target, parsed.userId, requiredRole);
+      await verifyAccess(services, spaceId, target, parsed.userId, requiredRole);
     }
     return { aclUserId: parsed.userId };
   }
 
-  const auth = await tryAuthenticateRequest(platform, credentials, spaceId);
+  const auth = await tryAuthenticateRequest(services.identity, credentials, spaceId);
   if (auth?.type === "token") {
-    await verifyAccess(platform, spaceId, target, auth.token.tokenId, requiredRole);
+    await verifyAccess(services, spaceId, target, auth.token.tokenId, requiredRole);
     return { aclUserId: auth.token.tokenId };
   }
   if (
     auth?.type === "user" &&
-    (await canAccess(platform, spaceId, target, auth.user.id, requiredRole))
+    (await canAccess(services, spaceId, target, auth.user.id, requiredRole))
   ) {
     return { aclUserId: auth.user.id };
   }
 
   if (shareLinks) {
-    for (const principal of await shareLinkPrincipals(platform, credentials, spaceId)) {
-      if (await canAccess(platform, spaceId, target, principal, requiredRole)) {
+    for (const principal of await shareLinkPrincipals(credentials, spaceId)) {
+      if (await canAccess(services, spaceId, target, principal, requiredRole)) {
         return { aclUserId: principal };
       }
     }
   }
 
   if (auth?.type === "user") {
-    await verifyAccess(platform, spaceId, target, auth.user.id, requiredRole);
+    await verifyAccess(services, spaceId, target, auth.user.id, requiredRole);
   }
 
-  await verifyAccess(platform, spaceId, target, null, requiredRole);
+  await verifyAccess(services, spaceId, target, null, requiredRole);
   return { aclUserId: "" };
 }
 
@@ -304,18 +308,18 @@ function scopeType(options: SpaceAccessOptions | undefined): ResourceType {
 }
 
 async function spaceRoleOrResourceScope(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
-  identity: ResolvedIdentity,
+  caller: ResolvedIdentity,
   requiredRole: Permission,
   options: SpaceAccessOptions | undefined,
 ): Promise<string[] | null> {
   try {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
-      identity,
+      caller,
       requiredRole,
     );
     return null;
@@ -326,9 +330,9 @@ async function spaceRoleOrResourceScope(
     }
 
     const scopedIds = await listAccessibleResources(
-      platform,
+      services.identity,
       spaceId,
-      identity,
+      caller,
       scopeType(options),
       requiredRole,
     );
@@ -338,7 +342,7 @@ async function spaceRoleOrResourceScope(
 }
 
 export async function authenticateSpaceAccess(
-  platform: Platform,
+  services: AccessServices,
   credentials: CallerCredentials,
   spaceId: string,
   requiredRole: Permission,
@@ -352,17 +356,17 @@ export async function authenticateSpaceAccess(
     }
     const { userId } = parsed;
     if (userId) {
-      const identity = await resolveIdentity(platform, userId);
+      const caller = await resolveIdentity(services.identity, userId);
       const resourceScope = await spaceRoleOrResourceScope(
-        platform,
+        services,
         spaceId,
-        identity,
+        caller,
         requiredRole,
         options,
       );
       return {
         aclUserId: userId,
-        aclGroups: identity.groups,
+        aclGroups: caller.groups,
         isPublic: false,
         resourceScope,
         scopeType: scopeType(options),
@@ -371,46 +375,46 @@ export async function authenticateSpaceAccess(
     return { aclUserId: null, isPublic: false };
   }
 
-  const auth = await tryAuthenticateRequest(platform, credentials, spaceId);
+  const auth = await tryAuthenticateRequest(services.identity, credentials, spaceId);
   if (auth?.type === "user") {
-    const identity = await resolveIdentity(platform, auth.user.id);
+    const caller = await resolveIdentity(services.identity, auth.user.id);
     const resourceScope = await spaceRoleOrResourceScope(
-      platform,
+      services,
       spaceId,
-      identity,
+      caller,
       requiredRole,
       options,
     );
     return {
       user: auth.user,
       aclUserId: auth.user.id,
-      aclGroups: identity.groups,
+      aclGroups: caller.groups,
       isPublic: false,
       resourceScope,
       scopeType: scopeType(options),
     };
   }
   if (auth?.type === "token") {
-    const identity = await resolveIdentity(platform, auth.token.tokenId);
+    const caller = await resolveIdentity(services.identity, auth.token.tokenId);
     const resourceScope = await spaceRoleOrResourceScope(
-      platform,
+      services,
       spaceId,
-      identity,
+      caller,
       requiredRole,
       options,
     );
     return {
       aclUserId: auth.token.tokenId,
-      aclGroups: identity.groups,
+      aclGroups: caller.groups,
       isPublic: false,
       resourceScope,
       scopeType: scopeType(options),
     };
   }
 
-  const anonymous = await resolveIdentity(platform, null);
+  const anonymous = await resolveIdentity(services.identity, null);
   const { decision } = await decideAccess(
-    platform,
+    services,
     spaceId,
     { type: ResourceType.SPACE, id: spaceId },
     anonymous,
@@ -422,7 +426,7 @@ export async function authenticateSpaceAccess(
   if (decision !== "ok") {
     const resourceScope = options?.allowResourceGrants
       ? await listAccessibleResources(
-          platform,
+          services.identity,
           spaceId,
           anonymous,
           scopeType(options),
@@ -448,7 +452,6 @@ export async function authenticateSpaceAccess(
 }
 
 async function requiredRoleForDocument(
-  platform: Platform,
   spaceId: string,
   documentId: string,
   requiredRole: Permission,
@@ -468,17 +471,17 @@ async function requiredRoleForDocument(
 }
 
 export async function verifyFeatureAccess(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   feature: Feature,
   who: AccessIdentity,
   documentId?: string,
 ): Promise<void> {
   const hasAccess = await hasFeature(
-    platform,
+    identity,
     spaceId,
     feature,
-    await toIdentity(platform, who),
+    await toIdentity(identity, who),
     documentId,
   );
   if (!hasAccess) {
@@ -493,7 +496,7 @@ interface RevisionAccess {
 }
 
 export async function verifyRevisionAccess(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   documentId: string,
   userId: string | null,
@@ -515,10 +518,10 @@ export async function verifyRevisionAccess(
   }
 
   const history = await hasFeature(
-    platform,
+    identity,
     spaceId,
     Feature.VIEW_HISTORY,
-    await resolveIdentity(platform, userId),
+    await resolveIdentity(identity, userId),
     documentId,
   );
 
@@ -578,7 +581,7 @@ export function extractAccessToken(credentials: CallerCredentials): string | nul
 }
 
 export async function authenticateWithToken(
-  platform: Platform,
+  identity: Identity,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<ValidateTokenResult | null> {
@@ -591,7 +594,7 @@ export async function authenticateWithToken(
     throw new CredentialRejectedError();
   }
 
-  const result = await validateAccessToken(platform, spaceId, token);
+  const result = await validateAccessToken(identity, spaceId, token);
   if (!result) {
     throw new CredentialRejectedError();
   }
@@ -645,7 +648,6 @@ export function withShareLink(cookie: string | null | undefined, link: CarriedSh
 }
 
 async function shareLinkPrincipals(
-  platform: Platform,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<string[]> {
@@ -654,7 +656,7 @@ async function shareLinkPrincipals(
 
   const principals: string[] = [];
   for (const { id, proof } of carried) {
-    const link = await validateShareLink(platform, spaceId, id);
+    const link = await validateShareLink(spaceId, id);
     if (link && verifyShareLinkProof(link, proof)) principals.push(id);
   }
   return principals;
@@ -669,18 +671,18 @@ interface ShareLinkAccess {
 }
 
 export async function authenticateShareLink(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "passwordHasher">,
   spaceSlug: string,
   linkId: string,
   password: string | null,
 ): Promise<ShareLinkAccess> {
-  const found = await findShareLink(platform, spaceSlug, linkId);
+  const found = await findShareLink(services.authDb, spaceSlug, linkId);
   if (!found) throw new ResourceUnavailableError("Share link");
 
   if (found.link.secret) {
     if (
       password === null ||
-      !(await platform.passwordHasher.verify(password, found.link.secret))
+      !(await services.passwordHasher.verify(password, found.link.secret))
     ) {
       throw new ShareLinkPasswordRequiredError(found.link.name);
     }
@@ -700,16 +702,16 @@ export async function authenticateShareLink(
 }
 
 export async function verifyTokenFeature(
-  platform: Platform,
+  identity: Identity,
   tokenResult: ValidateTokenResult,
   spaceId: string,
   feature: Feature,
 ): Promise<void> {
   const hasIt = await hasFeature(
-    platform,
+    identity,
     spaceId,
     feature,
-    await resolveIdentity(platform, tokenResult.tokenId),
+    await resolveIdentity(identity, tokenResult.tokenId),
   );
   if (!hasIt) {
     throw new PermissionDeniedError(
@@ -719,7 +721,7 @@ export async function verifyTokenFeature(
 }
 
 export async function authenticateRequest(
-  platform: Platform,
+  identity: Identity,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<
@@ -731,7 +733,7 @@ export async function authenticateRequest(
     return { type: "user", user };
   }
 
-  const tokenResult = await authenticateWithToken(platform, credentials, spaceId);
+  const tokenResult = await authenticateWithToken(identity, credentials, spaceId);
   if (tokenResult) {
     return { type: "token", token: tokenResult };
   }
@@ -740,7 +742,7 @@ export async function authenticateRequest(
 }
 
 export async function tryAuthenticateRequest(
-  platform: Platform,
+  identity: Identity,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<
@@ -753,7 +755,7 @@ export async function tryAuthenticateRequest(
     return { type: "user", user };
   }
 
-  const tokenResult = await authenticateWithToken(platform, credentials, spaceId);
+  const tokenResult = await authenticateWithToken(identity, credentials, spaceId);
   if (tokenResult) {
     return { type: "token", token: tokenResult };
   }

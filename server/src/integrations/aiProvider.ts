@@ -6,10 +6,10 @@ import {
   getOAuthProviderConfiguration,
   resolveIntegrationAccessToken,
 } from "#integrations/oauthProviders.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 
 export async function resolveUserAIProvider(
-  platform: Platform,
+  safeFetch: SafeFetch,
   spaceId: string,
   userId: string,
 ): Promise<AIProvider> {
@@ -17,11 +17,7 @@ export async function resolveUserAIProvider(
   const selected = connections.find((connection) => connection.aiModel);
   if (!selected?.aiModel) return getAIProvider();
 
-  const resolved = await getOAuthProviderConfiguration(
-    platform,
-    spaceId,
-    selected.provider,
-  );
+  const resolved = await getOAuthProviderConfiguration(spaceId, selected.provider);
   if (!resolved?.configured || !resolved.config.ai) {
     throw new Error(
       `${selected.provider} no longer provides AI models. Pick another model under Integrations.`,
@@ -40,7 +36,12 @@ export async function resolveUserAIProvider(
         provider: selected.provider,
       });
       if (!credential) throw new Error(`${selected.provider} is not connected`);
-      return resolveIntegrationAccessToken(platform, spaceId, credential, providerConfig);
+      return resolveIntegrationAccessToken(
+        safeFetch,
+        spaceId,
+        credential,
+        providerConfig,
+      );
     },
     model: selected.aiModel,
   };

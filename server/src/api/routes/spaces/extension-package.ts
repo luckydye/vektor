@@ -28,14 +28,14 @@ export const GET: ApiRouteHandler = (context) =>
     const extensionId = requireParam(context.var.params, "extensionId");
 
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,
     );
     if (auth.type === "user") {
       await verifyFeatureAccess(
-        context.var.platform,
+        context.var.services.identity,
         spaceId,
         Feature.MANAGE_EXTENSIONS,
         auth.user.id,
@@ -45,7 +45,7 @@ export const GET: ApiRouteHandler = (context) =>
     const draft = new URL(context.req.url).searchParams.get("draft") === "true";
     const pkg = draft
       ? await invoke(spaceId, "extensions.draftPackage", { id: extensionId })
-      : await getExtensionPackage(context.var.platform, spaceId, extensionId);
+      : await getExtensionPackage(spaceId, extensionId);
     if (!pkg) {
       return notFoundResponse("Extension");
     }

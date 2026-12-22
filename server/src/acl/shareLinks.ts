@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { Database } from "@vektorapp/identity";
 import { Permission, type ResourceType } from "#acl/permissions.ts";
 import { config } from "#config";
 import { invoke } from "#core/client.ts";
 import type { CredentialRow, ShareLinkSummary } from "#core/types.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
-import type { Platform } from "#platform/platform.ts";
 
 interface CreateShareLinkOptions {
   name: string;
@@ -18,11 +18,11 @@ interface CreateShareLinkOptions {
 type ValidatedShareLink = CredentialRow & { userId: string };
 
 export async function createShareLink(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
   options: CreateShareLinkOptions,
 ): Promise<{ id: string; path: string }> {
-  const space = await getIndexedSpace(platform, spaceId);
+  const space = await getIndexedSpace(authDb, spaceId);
   if (!space) throw new Error(`Active space not found: ${spaceId}`);
 
   const id = await invoke(
@@ -42,7 +42,6 @@ export async function createShareLink(
 }
 
 export async function validateShareLink(
-  platform: Platform,
   spaceId: string,
   linkId: string,
 ): Promise<ValidatedShareLink | null> {
@@ -57,14 +56,14 @@ export async function validateShareLink(
 }
 
 export async function findShareLink(
-  platform: Platform,
+  authDb: Database,
   spaceSlug: string,
   linkId: string,
 ): Promise<{ link: ValidatedShareLink; spaceId: string } | null> {
-  const space = await getIndexedSpaceBySlug(platform, spaceSlug);
+  const space = await getIndexedSpaceBySlug(authDb, spaceSlug);
   if (!space) return null;
 
-  const result = await validateShareLink(platform, space.spaceId, linkId);
+  const result = await validateShareLink(space.spaceId, linkId);
   return result ? { link: result, spaceId: space.spaceId } : null;
 }
 
@@ -88,7 +87,6 @@ export function verifyShareLinkProof(link: CredentialRow, proof: string | null):
 }
 
 export async function listShareLinks(
-  platform: Platform,
   spaceId: string,
   resource?: { resourceId: string; resourceTypes: ResourceType[] },
 ): Promise<ShareLinkSummary[]> {

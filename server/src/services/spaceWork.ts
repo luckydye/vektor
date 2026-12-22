@@ -2,9 +2,9 @@ import { textExtractionWork } from "#files/textExtraction.ts";
 import { workflowScheduleWork } from "#jobs/cronScheduler.ts";
 import { emailNotificationWork } from "#notifications/worker.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
-import type { SpaceWork } from "#platform/spaceWorkType.ts";
 import { seriesMaintenanceWork } from "#series/maintenance.ts";
+import type { Services } from "#services/services.ts";
+import type { SpaceWork } from "#services/spaceWorkType.ts";
 
 export type { SpaceWork };
 
@@ -16,13 +16,13 @@ const work: SpaceWork[] = [
 ];
 
 export async function runSpaceWork(
-  platform: Platform,
+  services: Services,
   spaceId: string,
   now: Date,
 ): Promise<Date | null> {
   for (const entry of work) {
     try {
-      await entry.run(platform, spaceId, now);
+      await entry.run(services, spaceId, now);
     } catch (error) {
       appLogger.error("Background work failed", { spaceId, work: entry.name, error });
     }
@@ -30,7 +30,7 @@ export async function runSpaceWork(
 
   let next: Date | null = null;
   for (const entry of work) {
-    const at = await entry.nextAt(platform, spaceId, now);
+    const at = await entry.nextAt(services, spaceId, now);
     if (at && (!next || at < next)) next = at;
   }
   return next;

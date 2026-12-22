@@ -25,17 +25,15 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const extensionId = requireParam(context.var.params, "extensionId");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.EXTENSION, id: extensionId },
       user.id,
       Permission.VIEWER,
     );
 
-    const extension = await getExtension(context.var.platform, spaceId, extensionId);
-    const stored =
-      extension &&
-      (await getExtensionPackage(context.var.platform, spaceId, extensionId));
+    const extension = await getExtension(spaceId, extensionId);
+    const stored = extension && (await getExtensionPackage(spaceId, extensionId));
     const bundle = stored && readAppBundle(stored);
     return bundle ? jsonResponse(bundle) : notFoundResponse("App");
   }, "Failed to read app");

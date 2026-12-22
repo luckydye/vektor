@@ -1,5 +1,4 @@
 import { invoke } from "#core/client.ts";
-import type { Platform } from "#platform/platform.ts";
 import type { SeriesValue } from "./format.ts";
 import { toSeriesInputError } from "./limits.ts";
 import type { PruneReason, SeriesPredicate } from "./predicates.ts";
@@ -36,7 +35,6 @@ export interface SeriesQueryResult {
 }
 
 export async function querySeries(
-  platform: Platform,
   spaceId: string,
   name: string,
   query: unknown,

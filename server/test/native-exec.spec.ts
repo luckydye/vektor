@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createJobEngine } from "#platform/bun/jobEngine.ts";
-import { getNativeExec } from "#platform/bun/native.ts";
+import { createJobEngine } from "#services/bun/jobEngine.ts";
+import { getNativeExec } from "#services/bun/native.ts";
 
 describe("native JavaScript runtime", () => {
   it("evaluates js-exec code with process globals", async () => {

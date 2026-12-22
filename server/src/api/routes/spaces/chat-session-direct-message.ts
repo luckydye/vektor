@@ -29,11 +29,11 @@ const MAX_TEXT_CHARS = 20_000;
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session, userId } = await requireChatSession(
-      platform,
+      services,
       credentials,
       spaceId,
       sessionId,
@@ -52,7 +52,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse(`text must be at most ${MAX_TEXT_CHARS} characters`);
     }
 
-    if (!(await getExtension(platform, spaceId, DISCORD_EXTENSION_ID))) {
+    if (!(await getExtension(spaceId, DISCORD_EXTENSION_ID))) {
       throw badRequestResponse("The Discord extension is not enabled in this space");
     }
     const botToken = await invoke(spaceId, "secrets.value", {

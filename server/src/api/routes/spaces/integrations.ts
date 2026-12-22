@@ -24,7 +24,7 @@ export const GET: ApiRouteHandler = (context) =>
     const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -32,7 +32,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const existing = await invoke(spaceId, "oauth.list", { userId: user.id });
-    const definitions = await listOAuthProviderDefinitions(context.var.platform, spaceId);
+    const definitions = await listOAuthProviderDefinitions(spaceId);
 
     const connections = definitions.map((definition) =>
       buildIntegrationView(

@@ -1,3 +1,4 @@
+import type { Database, Identity } from "@vektorapp/identity";
 import { countSpaceMembers, resolveGranteeName } from "#acl/directory.ts";
 import { Permission } from "#acl/permissions.ts";
 import { config } from "#config";
@@ -19,7 +20,7 @@ import {
 } from "#db/spaceIndex.ts";
 import { blobs, transformCache } from "#files/blobs.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices, Services } from "#services/services.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";
 
 const DEFAULT_SPACE_RETENTION_DAYS = 30;
@@ -57,7 +58,7 @@ function isSlugUniqueViolation(error: unknown): boolean {
 }
 
 async function resolveSpaceSlug(
-  platform: Platform,
+  authDb: Database,
   input: string,
   spaceId?: string,
 ): Promise<string> {
@@ -65,14 +66,14 @@ async function resolveSpaceSlug(
   if (rejection) throw new InvalidSpaceSlugError(rejection);
 
   const slug = canonicalSpaceSlug(input);
-  const owner = await getIndexedSpaceBySlug(platform, slug);
+  const owner = await getIndexedSpaceBySlug(authDb, slug);
   if (owner && owner.spaceId !== spaceId) throw new SpaceSlugTakenError(slug);
 
   return slug;
 }
 
 export async function createSpace(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "identity" | "spaceDatabase">,
   createdBy: string,
   name: string,
   slug: string,
@@ -82,17 +83,17 @@ export async function createSpace(
   const id = core.createSpaceId();
   const now = new Date();
 
-  slug = await resolveSpaceSlug(platform, slug);
+  slug = await resolveSpaceSlug(services.authDb, slug);
 
-  const allocation = await platform.spaceDatabase.allocate(id);
+  const allocation = await services.spaceDatabase.allocate(id);
 
   try {
-    const location = await platform.spaceDatabase.locate(id);
+    const location = await services.spaceDatabase.locate(id);
     if (!location) {
       throw new Error(`Space ${id} has no database location`);
     }
 
-    const targetName = await resolveGranteeName(platform, createdBy);
+    const targetName = await resolveGranteeName(services.identity, createdBy);
     const space = JSON.parse(
       await core.createSpace(
         id,
@@ -112,7 +113,7 @@ export async function createSpace(
     };
 
     await upsertSpaceIndex(
-      platform,
+      services.authDb,
       {
         id,
         name: space.name,
@@ -135,18 +136,21 @@ export async function createSpace(
       updatedAt: new Date(space.updatedAt * 1000),
     };
   } catch (error) {
-    await disableSpaceDatabase(platform, allocation.id, id);
+    await disableSpaceDatabase(services.authDb, allocation.id, id);
     throw isSlugUniqueViolation(error) ? new SpaceSlugTakenError(slug) : error;
   }
 }
 
-export async function getSpace(platform: Platform, id: string): Promise<Space | null> {
-  if (!(await isActiveSpace(platform, id))) return null;
-  return await readSpace(platform, id);
+export async function getSpace(
+  services: AccessServices,
+  id: string,
+): Promise<Space | null> {
+  if (!(await isActiveSpace(services.authDb, id))) return null;
+  return await readSpace(services.identity, id);
 }
 
 export async function readSpace(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
 ): Promise<Space | null> {
   const id = spaceId;
@@ -163,37 +167,37 @@ export async function readSpace(
   return {
     ...row,
     preferences,
-    memberCount: await countSpaceMembers(platform, id),
+    memberCount: await countSpaceMembers(identity, id),
   };
 }
 
 export async function getSpaceBySlug(
-  platform: Platform,
+  services: AccessServices,
   slug: string,
 ): Promise<Space | null> {
   const indexed =
-    (await getIndexedSpaceBySlug(platform, slug)) ??
-    (await getIndexedSpace(platform, slug));
-  return indexed ? readSpace(platform, indexed.spaceId) : null;
+    (await getIndexedSpaceBySlug(services.authDb, slug)) ??
+    (await getIndexedSpace(services.authDb, slug));
+  return indexed ? readSpace(services.identity, indexed.spaceId) : null;
 }
 
 export async function readIndexedSpaces(
-  platform: Platform,
+  authDb: Database,
   read: (spaceId: string) => Promise<Space | null>,
 ): Promise<Space[]> {
   const spaces = await Promise.all(
-    (await listIndexedSpaces(platform)).map(async ({ spaceId }) => read(spaceId)),
+    (await listIndexedSpaces(authDb)).map(async ({ spaceId }) => read(spaceId)),
   );
   return spaces.filter((space): space is Space => space !== null);
 }
 
 async function writeIndexedSpaceMetadata(
-  platform: Platform,
+  authDb: Database,
   spaceId: string,
   values: { name: string; slug: string; updatedAt: Date },
 ): Promise<void> {
   try {
-    await updateIndexedSpaceMetadata(platform, spaceId, values);
+    await updateIndexedSpaceMetadata(authDb, spaceId, values);
   } catch (indexError) {
     throw isSlugUniqueViolation(indexError)
       ? new SpaceSlugTakenError(values.slug)
@@ -202,29 +206,29 @@ async function writeIndexedSpaceMetadata(
 }
 
 export async function updateSpace(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   name: string,
   slug: string,
   preferences?: Record<string, string>,
 ): Promise<Space | null> {
   const id = spaceId;
-  const existing = await getSpace(platform, id);
+  const existing = await getSpace(services, id);
   if (!existing) {
     return null;
   }
 
   if (slug !== existing.slug) {
-    slug = await resolveSpaceSlug(platform, slug, id);
+    slug = await resolveSpaceSlug(services.authDb, slug, id);
   }
 
   const now = new Date();
-  await writeIndexedSpaceMetadata(platform, id, { name, slug, updatedAt: now });
+  await writeIndexedSpaceMetadata(services.authDb, id, { name, slug, updatedAt: now });
   let updated: StoredSpace | null;
   try {
     updated = await invoke(spaceId, "spaces.update", { name, slug, preferences });
   } catch (error) {
-    await updateIndexedSpaceMetadata(platform, id, {
+    await updateIndexedSpaceMetadata(services.authDb, id, {
       name: existing.name,
       slug: existing.slug,
       updatedAt: existing.updatedAt,
@@ -232,7 +236,7 @@ export async function updateSpace(
     throw error;
   }
   if (!updated) {
-    await updateIndexedSpaceMetadata(platform, id, {
+    await updateIndexedSpaceMetadata(services.authDb, id, {
       name: existing.name,
       slug: existing.slug,
       updatedAt: existing.updatedAt,
@@ -262,19 +266,19 @@ export class SpacePurgeFailedError extends Error {
 }
 
 export async function deleteSpace(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "spaceDatabase">,
   id: string,
   options: { purge?: boolean } = {},
 ): Promise<boolean> {
-  const databaseRecord = await getAssignedSpaceDatabase(platform, id);
+  const databaseRecord = await getAssignedSpaceDatabase(services.authDb, id);
   if (!databaseRecord) return false;
 
-  const databaseExisted = await platform.spaceDatabase.archive(id);
+  const databaseExisted = await services.spaceDatabase.archive(id);
 
-  await markSpaceDeleted(platform, id);
+  await markSpaceDeleted(services.authDb, id);
   if (options.purge || retentionMs() === 0) {
     try {
-      await purgeSpace(platform, id);
+      await purgeSpace(services, id);
     } catch (error) {
       appLogger.error("Failed to purge a space during its delete", {
         spaceId: id,
@@ -287,8 +291,11 @@ export async function deleteSpace(
   return databaseExisted;
 }
 
-export async function purgeSpace(platform: Platform, spaceId: string): Promise<void> {
-  const record = await getSpaceDatabaseRecord(platform, spaceId);
+export async function purgeSpace(
+  services: Pick<Services, "authDb" | "spaceDatabase">,
+  spaceId: string,
+): Promise<void> {
+  const record = await getSpaceDatabaseRecord(services.authDb, spaceId);
   if (record && record.status !== "deleted") {
     throw new Error(`Space ${spaceId} is ${record.status}, not deleted; delete it first`);
   }
@@ -297,24 +304,24 @@ export async function purgeSpace(platform: Platform, spaceId: string): Promise<v
 
   await transformCache.deleteAll(spaceId);
 
-  await platform.spaceDatabase.purge(spaceId);
+  await services.spaceDatabase.purge(spaceId);
   if (!record) return;
 
   appLogger.info("Purged a deleted space", { spaceId, record: record.id });
 }
 
 export async function purgeExpiredSpaces(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "spaceDatabase">,
   now: Date = new Date(),
 ): Promise<string[]> {
   const retention = retentionMs();
   const purged: string[] = [];
 
-  for (const record of await listDeletedSpaceDatabases(platform)) {
+  for (const record of await listDeletedSpaceDatabases(services.authDb)) {
     if (!record.spaceId) continue;
     if (deletionTime(record).getTime() + retention > now.getTime()) continue;
     try {
-      await purgeSpace(platform, record.spaceId);
+      await purgeSpace(services, record.spaceId);
       purged.push(record.spaceId);
     } catch (error) {
       appLogger.error("Failed to purge a deleted space", {

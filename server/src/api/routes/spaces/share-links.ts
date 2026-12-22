@@ -53,7 +53,7 @@ export const GET: ApiRouteHandler = (context) =>
     const documentId = new URL(context.req.url).searchParams.get("documentId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -61,7 +61,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
     if (documentId) {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         user.id,
@@ -70,7 +70,6 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const links = await listShareLinks(
-      context.var.platform,
       spaceId,
       documentId
         ? {
@@ -116,7 +115,7 @@ export const POST: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -128,7 +127,7 @@ export const POST: ApiRouteHandler = (context) =>
     const resource = requireLinkResource(resourceType, resourceId);
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: resource.resourceId },
       user.id,
@@ -145,7 +144,7 @@ export const POST: ApiRouteHandler = (context) =>
       );
     }
 
-    const link = await createShareLink(context.var.platform, spaceId, {
+    const link = await createShareLink(context.var.services.authDb, spaceId, {
       ...resource,
       name: name.trim(),
       expiresAt: addPositiveDays(new Date(), expiresInDays),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativePdfReader } from "#platform/bun/pdf.ts";
+import { nativePdfReader } from "#services/bun/pdf.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
 
 describe("native pdf addon", () => {

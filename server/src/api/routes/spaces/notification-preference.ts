@@ -25,7 +25,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (documentId) {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         user.id,
@@ -33,7 +33,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     } else {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
@@ -62,7 +62,7 @@ export const PATCH: ApiRouteHandler = (context) =>
 
     if (documentId) {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         user.id,
@@ -70,7 +70,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       );
     } else {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,

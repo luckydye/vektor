@@ -27,7 +27,7 @@ type Result = WireResult;
 
 function workerUrl(): URL {
   return import.meta.url.includes("$bunfs")
-    ? new URL("./src/platform/bun/databaseWorker.js", import.meta.url)
+    ? new URL("./src/services/bun/databaseWorker.js", import.meta.url)
     : new URL("./databaseWorker.ts", import.meta.url);
 }
 

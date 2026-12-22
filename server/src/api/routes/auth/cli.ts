@@ -8,7 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import type { Space } from "#spaces/spaces.ts";
 import { escapeHtml } from "#utils/html.ts";
 
@@ -26,10 +26,10 @@ const CODE_TTL_MS = 60_000;
 const APPROVAL_TTL_MS = 5 * 60_000;
 
 async function listCliTokenSpaces(
-  platform: Platform,
+  services: AccessServices,
   userId: string,
 ): Promise<{ spaces: Space[]; error?: "no_spaces" | "no_space_roles" }> {
-  const spaces = await listUserSpaces(platform, userId);
+  const spaces = await listUserSpaces(services, userId);
   const grantingSpaces = spaces.filter((space) => isPermission(space.userRole));
 
   if (grantingSpaces.length > 0) {
@@ -469,7 +469,7 @@ export const GET: ApiRouteHandler = (context) =>
       throw badRequestResponse("state is required and must be at least 16 characters");
     }
 
-    const { spaces, error } = await listCliTokenSpaces(context.var.platform, user.id);
+    const { spaces, error } = await listCliTokenSpaces(context.var.services, user.id);
     if (error) {
       return redirectToCli(redirectUri, state, { error });
     }
@@ -538,7 +538,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Approval has expired. Restart CLI login.");
     }
 
-    const { spaces, error } = await listCliTokenSpaces(context.var.platform, user.id);
+    const { spaces, error } = await listCliTokenSpaces(context.var.services, user.id);
     if (error) {
       return renderCliCallbackPage(
         cliCallbackUrl(redirectUri, state, { error }),

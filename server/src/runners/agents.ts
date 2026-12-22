@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { AcpUpdate } from "@vektorapp/agent/acp";
-import type { Platform } from "#platform/platform.ts";
 import type { ScreenInputEvent } from "#runners/nodes/protocol.ts";
 import { nodeRegistry, type ScreenViewer } from "#runners/nodes/registry.ts";
+import type { JobEngine, Services } from "#services/services.ts";
 import type { AgentRequest, PromptResult } from "./contract.ts";
 import { agentRunners, callbackOrigin, type Runner, runnerLink } from "./runners.ts";
 
@@ -65,7 +65,7 @@ nodeRegistry.watchScreens((sessionId, runnerKey) => {
 });
 
 async function open(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity">,
   request: {
     spaceId: string;
     userId: string;
@@ -75,7 +75,7 @@ async function open(
   },
   chat: { key: string; environmentId?: string } | null,
 ) {
-  const runners = await agentRunners(platform, request);
+  const runners = await agentRunners(services, request);
   const runner = request.runner
     ? runners.find((r) => r.name === request.runner)
     : runners.find(
@@ -133,7 +133,7 @@ function onUpdate(session: AgentSession, update: AcpUpdate) {
 }
 
 async function prompt(
-  platform: Platform,
+  jobs: JobEngine,
   session: AgentSession,
   text: string,
 ): Promise<PromptResult> {
@@ -142,7 +142,7 @@ async function prompt(
   const controller = new AbortController();
   session.cancelTurn = () => controller.abort();
   try {
-    const result = await platform.jobs.runRemote(
+    const result = await jobs.runRemote(
       {
         timeoutMs: TURN_TIMEOUT_MS,
         runner: runnerLink(async () => session.runner),
@@ -226,7 +226,7 @@ function chatSession(scope: ChatScope) {
 }
 
 export async function promptChat(
-  platform: Platform,
+  services: Pick<Services, "authDb" | "fetch" | "identity" | "jobs">,
   request: ChatScope & {
     userId: string;
     environmentId?: string;
@@ -240,7 +240,7 @@ export async function promptChat(
   const existing = chatSession(request);
   const session =
     existing ??
-    (await open(platform, request, {
+    (await open(services, request, {
       key: chatKey(request),
       environmentId: request.environmentId,
     }));
@@ -252,7 +252,7 @@ export async function promptChat(
     existing || !request.preamble
       ? request.text
       : `${request.preamble}\n\n## New messages\n${request.text}`;
-  const result = prompt(platform, session, text);
+  const result = prompt(services.jobs, session, text);
   void result.then((ended) => endTurn(session, ended));
   return { fresh: !existing, result };
 }

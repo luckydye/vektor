@@ -1,7 +1,7 @@
+import type { Identity } from "@vektorapp/identity";
 import { PUBLIC_GROUP, ResourceType } from "#acl/permissions.ts";
 import { getUserGroups } from "#acl/userGroups.ts";
 import { invoke } from "#core/client.ts";
-import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
 interface GroupPeer {
@@ -12,21 +12,21 @@ interface GroupPeer {
 }
 
 export async function getGroupMemberIds(
-  platform: Platform,
+  identity: Identity,
   groupIds: readonly string[],
 ): Promise<Set<string>> {
-  const rows = await platform.identity.users.inGroups(groupIds);
+  const rows = await identity.users.inGroups(groupIds);
   return new Set(rows.map((row) => row.id));
 }
 
 export async function getUsersInSharedGroups(
-  platform: Platform,
+  identity: Identity,
   userId: string,
 ): Promise<GroupPeer[]> {
-  const groups = (await getUserGroups(platform, userId)).filter(
+  const groups = (await getUserGroups(identity, userId)).filter(
     (g) => g !== PUBLIC_GROUP,
   );
-  const peers = await platform.identity.users.inGroups(groups);
+  const peers = await identity.users.inGroups(groups);
 
   return peers
     .filter((row) => row.id !== userId)
@@ -39,12 +39,12 @@ export async function getUsersInSharedGroups(
 }
 
 export async function resolveGranteeName(
-  platform: Platform,
+  identity: Identity,
   userId?: string,
 ): Promise<string | undefined> {
   if (!userId) return undefined;
   try {
-    const record = await platform.identity.users.get(userId);
+    const record = await identity.users.get(userId);
     return record?.name || record?.email || undefined;
   } catch {
     return undefined;
@@ -52,22 +52,22 @@ export async function resolveGranteeName(
 }
 
 export async function countSpaceMembers(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
 ): Promise<number> {
-  const memberIds = await getSpaceMemberIds(platform, spaceId);
+  const memberIds = await getSpaceMemberIds(identity, spaceId);
   return memberIds.size;
 }
 
 export async function getSpaceMemberIds(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
 ): Promise<Set<string>> {
   const grantees = await invoke(spaceId, "acl.spaceGrantees");
 
   const memberIds = new Set<string>(grantees.userIds);
 
-  for (const memberId of await getGroupMemberIds(platform, grantees.groupIds)) {
+  for (const memberId of await getGroupMemberIds(identity, grantees.groupIds)) {
     memberIds.add(memberId);
   }
 
@@ -75,7 +75,7 @@ export async function getSpaceMemberIds(
 }
 
 export async function getSpaceMembersWithGroups(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
 ): Promise<{
   directUserIds: Set<string>;
@@ -101,7 +101,7 @@ export async function getSpaceMembersWithGroups(
 
   const groupMembers = new Map<string, string[]>();
 
-  for (const member of await platform.identity.users.inGroups(groupsToCheck)) {
+  for (const member of await identity.users.inGroups(groupsToCheck)) {
     if (!directUserIds.has(member.id)) {
       groupMembers.set(member.id, member.groups);
     }

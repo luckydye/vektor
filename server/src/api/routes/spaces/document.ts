@@ -1,3 +1,4 @@
+import type { Identity } from "@vektorapp/identity";
 import {
   authenticateDocumentAccess,
   authenticateJobTokenOrSpaceRole,
@@ -49,7 +50,6 @@ import {
 import { getUploadImageAspectRatio } from "#files/imageDimensions.ts";
 import { enqueueDocumentPublishedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { writeCanvasSnapshot } from "#realtime/canvasEdits.ts";
 import {
   createCanvasRevision,
@@ -71,6 +71,7 @@ import {
   roomKey,
   setYRoomWriteBlocked,
 } from "#realtime/yjsRooms.ts";
+import type { DocSerializer } from "#services/services.ts";
 import { htmlToMarkdown } from "#utils/markdown.ts";
 
 type DocumentPatchBody = {
@@ -129,11 +130,7 @@ function requestedCondition(context: ApiContext): number[] | undefined {
   return seqs === "any" ? undefined : seqs;
 }
 
-async function conflictResponse(
-  platform: Platform,
-  spaceId: string,
-  id: string,
-): Promise<Response> {
+async function conflictResponse(spaceId: string, id: string): Promise<Response> {
   const current = await invoke(spaceId, "documents.get", { id });
   if (!current) throw notFoundResponse("Document");
   return preconditionFailed(current, documentEtag(current.changeSeq));
@@ -153,7 +150,7 @@ function withCors(response: Response): Response {
 }
 
 async function handlePublishedRevisionPatch(
-  platform: Platform,
+  identity: Identity,
   spaceId: string,
   documentId: string,
   userId: string,
@@ -237,13 +234,13 @@ async function handlePublishedRevisionPatch(
 
   if (revisionContent === null) throw notFoundResponse("Revision");
   if (canvasKey !== null) {
-    await restoreCanvasRevision(platform, spaceId, documentId, canvasKey);
+    await restoreCanvasRevision(spaceId, documentId, canvasKey);
   }
 
   replaceLiveDocumentContent(spaceId, documentId, existing?.type, revisionContent);
 
   try {
-    await enqueueDocumentPublishedEmails(platform, {
+    await enqueueDocumentPublishedEmails(identity, {
       spaceId,
       documentId,
       publicationId: auditEntry.id,
@@ -276,7 +273,7 @@ function setDocumentWriteBlocked(
 }
 
 async function handleReadonlyPatch(
-  platform: Platform,
+  docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
   userId: string,
@@ -293,8 +290,8 @@ async function handleReadonlyPatch(
 
   try {
     if (readonly) {
-      await persistYRoomDraft(platform, roomKey(spaceId, documentId));
-      await settleCanvasRoom(platform, spaceId, documentId);
+      await persistYRoomDraft(docSerializer, roomKey(spaceId, documentId));
+      await settleCanvasRoom(spaceId, documentId);
     }
 
     const written = await invoke(
@@ -340,8 +337,8 @@ export const GET: ApiRouteHandler = (context) =>
       new URL(context.req.url).searchParams.get("canvasContent") !== "false";
 
     const space =
-      (await getIndexedSpace(context.var.platform, rawSpaceId)) ??
-      (await getIndexedSpaceBySlug(context.var.platform, rawSpaceId));
+      (await getIndexedSpace(context.var.services.authDb, rawSpaceId)) ??
+      (await getIndexedSpaceBySlug(context.var.services.authDb, rawSpaceId));
     if (!space) {
       throw notFoundResponse("Space");
     }
@@ -360,7 +357,7 @@ export const GET: ApiRouteHandler = (context) =>
     const requiredRole = draft || live ? Permission.EDITOR : Permission.VIEWER;
 
     const { aclUserId } = await authenticateDocumentAccess(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       id,
@@ -378,7 +375,7 @@ export const GET: ApiRouteHandler = (context) =>
       const rev = parseQueryInt(new URL(context.req.url).searchParams, "rev", { min: 1 });
 
       const access = await verifyRevisionAccess(
-        context.var.platform,
+        context.var.services.identity,
         spaceId,
         id,
         aclUserId,
@@ -428,7 +425,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     const readContent = async () =>
       meta.type === "canvas" && canvasWorkingSetIsOpen(spaceId, id)
-        ? JSON.stringify(await readLiveCanvasSnapshot(context.var.platform, spaceId, id))
+        ? JSON.stringify(await readLiveCanvasSnapshot(spaceId, id))
         : ((await invoke(spaceId, "documents.content", { id })) ?? "");
 
     let document: DocumentMeta & { content: string };
@@ -440,7 +437,7 @@ export const GET: ApiRouteHandler = (context) =>
         content: getLiveDocumentContent(spaceId, id, meta.type, await readContent()),
       };
     } else if (!draft && meta.publishedRev !== null) {
-      document = await resolvePublishedDocumentContent(context.var.platform, spaceId, {
+      document = await resolvePublishedDocumentContent(spaceId, {
         ...meta,
         content: await readContent(),
       });
@@ -473,7 +470,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const headerImageAspectRatio = await getUploadImageAspectRatio(
-      context.var.platform,
+      context.var.services.authDb,
       spaceId,
       document.properties.headerImage,
     );
@@ -522,7 +519,7 @@ export const PUT: ApiRouteHandler = (context) =>
       }
       if (parsed.userId) {
         await verifyAccess(
-          context.var.platform,
+          context.var.services,
           spaceId,
           { type: ResourceType.DOCUMENT, id: id },
           parsed.userId,
@@ -532,13 +529,13 @@ export const PUT: ApiRouteHandler = (context) =>
       userId = parsed.userId ?? undefined;
     } else {
       const auth = await authenticateRequest(
-        context.var.platform,
+        context.var.services.identity,
         context.var.credentials,
         spaceId,
       );
       if (auth.type === "token") {
         await verifyAccess(
-          context.var.platform,
+          context.var.services,
           spaceId,
           { type: ResourceType.DOCUMENT, id: id },
           auth.token.tokenId,
@@ -548,7 +545,7 @@ export const PUT: ApiRouteHandler = (context) =>
         userId = auth.token.tokenId;
       } else {
         await verifyAccess(
-          context.var.platform,
+          context.var.services,
           spaceId,
           { type: ResourceType.DOCUMENT, id: id },
           auth.user.id,
@@ -596,7 +593,7 @@ export const PUT: ApiRouteHandler = (context) =>
           { id, expected },
           { userId },
         );
-        if (!restored.ok) return conflictResponse(context.var.platform, spaceId, id);
+        if (!restored.ok) return conflictResponse(spaceId, id);
 
         sendSyncEvent(
           spaceId,
@@ -652,19 +649,19 @@ export const PUT: ApiRouteHandler = (context) =>
     });
     if (!written.ok) {
       if (written.reason === "missing") throw notFoundResponse("Document");
-      return conflictResponse(context.var.platform, spaceId, id);
+      return conflictResponse(spaceId, id);
     }
     let document = written.document;
 
     if (canvasSnapshot) {
-      await writeCanvasSnapshot(context.var.platform, spaceId, id, canvasSnapshot);
+      await writeCanvasSnapshot(spaceId, id, canvasSnapshot);
     } else {
       replaceLiveDocumentContent(spaceId, id, existingDoc.type, content);
     }
 
     if (userId) {
       const revision = isCanvas
-        ? await createCanvasRevision(context.var.platform, spaceId, id, userId, {
+        ? await createCanvasRevision(spaceId, id, userId, {
             kind: "save",
             message: "Document updated",
           })
@@ -682,7 +679,7 @@ export const PUT: ApiRouteHandler = (context) =>
           );
       if (publish === true) {
         await handlePublishedRevisionPatch(
-          context.var.platform,
+          context.var.services.identity,
           spaceId,
           id,
           userId,
@@ -717,7 +714,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
       const id = requireParam(context.var.params, "documentId");
       const auth = await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,
@@ -741,7 +738,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       const expected = requestedCondition(context);
 
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: id },
         userId,
@@ -754,7 +751,7 @@ export const PATCH: ApiRouteHandler = (context) =>
         }
 
         await authorizeTriggerWrites(
-          context.var.platform,
+          context.var.services,
           spaceId,
           id,
           properties,
@@ -766,7 +763,7 @@ export const PATCH: ApiRouteHandler = (context) =>
           { id, patch: properties, expected },
           { userId },
         );
-        if (payload.conflict) return conflictResponse(context.var.platform, spaceId, id);
+        if (payload.conflict) return conflictResponse(spaceId, id);
 
         const { slug, changeSeq } = payload;
         return jsonResponse(
@@ -785,7 +782,7 @@ export const PATCH: ApiRouteHandler = (context) =>
 
         if (parentId) {
           await verifyAccess(
-            context.var.platform,
+            context.var.services,
             spaceId,
             { type: ResourceType.DOCUMENT, id: parentId },
             userId,
@@ -798,7 +795,7 @@ export const PATCH: ApiRouteHandler = (context) =>
           parentId,
           expected: condition,
         });
-        if (!parentChange) return conflictResponse(context.var.platform, spaceId, id);
+        if (!parentChange) return conflictResponse(spaceId, id);
         condition = [parentChange.changeSeq];
 
         const parentChangeData = {
@@ -831,27 +828,27 @@ export const PATCH: ApiRouteHandler = (context) =>
         }
 
         const step = await handlePublishedRevisionPatch(
-          context.var.platform,
+          context.var.services.identity,
           spaceId,
           id,
           userId,
           publishedRev,
           condition,
         );
-        if (!step.ok) return conflictResponse(context.var.platform, spaceId, id);
+        if (!step.ok) return conflictResponse(spaceId, id);
         condition = step.next;
       }
 
       if (readonly !== undefined) {
         const step = await handleReadonlyPatch(
-          context.var.platform,
+          context.var.services.docSerializer,
           spaceId,
           id,
           userId,
           readonly,
           condition,
         );
-        if (!step.ok) return conflictResponse(context.var.platform, spaceId, id);
+        if (!step.ok) return conflictResponse(spaceId, id);
         condition = step.next;
       }
 
@@ -888,7 +885,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const id = requireParam(context.var.params, "documentId");
     const permanent = new URL(context.req.url).searchParams.get("permanent") === "true";
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,
@@ -909,18 +906,18 @@ export const DELETE: ApiRouteHandler = (context) =>
 
     if (permanent) {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: id },
         userId,
         Permission.OWNER,
       );
       if (!(await invoke(spaceId, "documents.delete", { id, expected }, { userId }))) {
-        return conflictResponse(context.var.platform, spaceId, id);
+        return conflictResponse(spaceId, id);
       }
     } else {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: id },
         userId,
@@ -932,7 +929,7 @@ export const DELETE: ApiRouteHandler = (context) =>
         { id, expected },
         { userId },
       );
-      if (!archived.ok) return conflictResponse(context.var.platform, spaceId, id);
+      if (!archived.ok) return conflictResponse(spaceId, id);
     }
 
     return successResponse();
@@ -953,7 +950,7 @@ export const POST: ApiRouteHandler = (context) =>
     const documentId = requireParam(context.var.params, "documentId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
@@ -990,13 +987,10 @@ export const POST: ApiRouteHandler = (context) =>
       if (body.message !== undefined && typeof body.message !== "string") {
         throw badRequestResponse("Message must be a string");
       }
-      const revision = await createCanvasRevision(
-        context.var.platform,
-        spaceId,
-        documentId,
-        user.id,
-        { kind: "save", message: body.message },
-      );
+      const revision = await createCanvasRevision(spaceId, documentId, user.id, {
+        kind: "save",
+        message: body.message,
+      });
       return jsonResponse({ revision: revisionSummary(revision) });
     }
 

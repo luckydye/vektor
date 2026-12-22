@@ -8,7 +8,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 
-import type { Platform } from "#platform/platform.ts";
 import { rebuildSearchIndex } from "#search/indexing.ts";
 
 /**
@@ -23,14 +22,14 @@ export const POST: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
 
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
         Permission.OWNER,
       );
 
-      await rebuildSearchIndex(context.var.platform, spaceId);
+      await rebuildSearchIndex(spaceId);
 
       return successResponse("Search embeddings rebuilt successfully");
     },

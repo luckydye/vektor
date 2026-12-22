@@ -24,7 +24,7 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
   const spaceId = requireParam(context.var.params, "spaceId");
   const id = requireParam(context.var.params, "documentId");
   const auth = await authenticateJobTokenOrSpaceRole(
-    context.var.platform,
+    context.var.services,
     context.var.credentials,
     spaceId,
     permission,
@@ -38,7 +38,7 @@ export async function canvasRequest(context: ApiContext, permission: Permission)
     id,
     document,
     auth,
-    snapshot: () => readLiveCanvasSnapshot(context.var.platform, spaceId, id),
+    snapshot: () => readLiveCanvasSnapshot(spaceId, id),
   };
 }
 
@@ -101,7 +101,7 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { spaceId, id } = await canvasRequest(context, Permission.VIEWER);
     const query = parseLoadQuery(await parseJsonBody(context.req.raw));
-    const canvas = await canvasWorkingSet(context.var.platform, spaceId, id);
+    const canvas = await canvasWorkingSet(spaceId, id);
     let records: AsyncGenerator<Uint8Array>;
     try {
       records = canvas.load(query);

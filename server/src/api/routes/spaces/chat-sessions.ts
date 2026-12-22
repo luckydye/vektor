@@ -19,10 +19,10 @@ import { postChatMessage, withRunning } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import type { StoredChatSession } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { agentRunners } from "#runners/runners.ts";
+import type { AccessServices } from "#services/services.ts";
 
 const MAX_MANAGED_BOTS = 12;
 const MAX_NAME_CHARS = 60;
@@ -36,12 +36,12 @@ const MAX_TEXT_CHARS = 20_000;
  */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const parent = new URL(context.req.url).searchParams.get("parent");
 
     if (parent) {
-      await requireChatSession(platform, credentials, spaceId, parent, "read");
+      await requireChatSession(services, credentials, spaceId, parent, "read");
       const threads = await invoke(spaceId, "chat.threads", { parentSessionId: parent });
       return jsonResponse({
         sessions: threads.map((thread) => ({
@@ -51,13 +51,13 @@ export const GET: ApiRouteHandler = (context) =>
       });
     }
 
-    const { userId } = await authenticateChatCaller(platform, credentials, spaceId);
+    const { userId } = await authenticateChatCaller(services, credentials, spaceId);
     const channels = await invoke(spaceId, "chat.channels", { viewerId: userId });
     const runnersOf = new Map<string, Promise<string[]>>();
     const nodesOf = (owner: string) => {
       let names = runnersOf.get(owner);
       if (!names) {
-        names = agentRunners(platform, { spaceId, userId: owner }).then((runners) =>
+        names = agentRunners(services, { spaceId, userId: owner }).then((runners) =>
           runners.map((runner) => runner.name),
         );
         runnersOf.set(owner, names);
@@ -83,7 +83,7 @@ export const GET: ApiRouteHandler = (context) =>
   }, "Failed to list chat sessions");
 
 async function requireBotManager(
-  platform: Platform,
+  services: AccessServices,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<{
@@ -93,7 +93,7 @@ async function requireBotManager(
   spawned: number;
 }> {
   const auth = await authenticateJobTokenOrSpaceRole(
-    platform,
+    services,
     credentials,
     spaceId,
     Permission.EDITOR,
@@ -155,10 +155,10 @@ function optionalText(body: Record<string, unknown>, name: string): string | und
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const { parent, principal, jobToken, spawned } = await requireBotManager(
-      platform,
+      services,
       credentials,
       spaceId,
     );
@@ -186,7 +186,7 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("node and nodeAgent go together");
       }
       const owner = parent?.createdBy ?? principal;
-      const runner = (await agentRunners(platform, { spaceId, userId: owner })).find(
+      const runner = (await agentRunners(services, { spaceId, userId: owner })).find(
         (candidate) => candidate.name === node,
       );
       if (!runner) {
@@ -224,7 +224,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     if (task) {
       postChatMessage(
-        platform,
+        services,
         bot,
         {
           authorId: principal,

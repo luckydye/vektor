@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { contentFromDoc } from "#documents/serialization.ts";
-import { poolDocSerializer, stopSerializationPool } from "#platform/bun/serializationPool.ts";
+import { poolDocSerializer, stopSerializationPool } from "#services/bun/serializationPool.ts";
 
 afterAll(() => stopSerializationPool());
 

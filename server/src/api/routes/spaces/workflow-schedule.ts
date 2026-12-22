@@ -29,7 +29,7 @@ export const GET: ApiRouteHandler = (context) =>
     const scheduleId = requireParam(context.var.params, "scheduleId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -58,7 +58,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     const scheduleId = requireParam(context.var.params, "scheduleId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -129,7 +129,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const scheduleId = requireParam(context.var.params, "scheduleId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,

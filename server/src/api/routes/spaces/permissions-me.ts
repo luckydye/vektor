@@ -21,18 +21,18 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       Permission.VIEWER,
     );
 
-    const identity = await resolveIdentity(context.var.platform, user.id);
-    const userGroups = identity.groups;
+    const caller = await resolveIdentity(context.var.services.identity, user.id);
+    const userGroups = caller.groups;
 
     const spacePermission = await getPermission(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       ResourceType.SPACE,
       spaceId,
@@ -44,10 +44,10 @@ export const GET: ApiRouteHandler = (context) =>
     const features: Record<string, boolean> = {};
     for (const feature of Object.values(Feature)) {
       features[feature] = await hasFeature(
-        context.var.platform,
+        context.var.services.identity,
         spaceId,
         feature,
-        identity,
+        caller,
       );
     }
 

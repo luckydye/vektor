@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getUploadImageAspectRatio, getUploadImageDimensions } from "#files/imageDimensions.ts";
 import { uploadKeyFromUrl } from "#core/native/addon.ts";
-import { platform } from "./helpers/platform.ts";
+import { services } from "./helpers/services.ts";
 
 describe("uploadKeyFromUrl", () => {
   it("extracts the key from a relative upload URL", () => {
@@ -49,9 +49,9 @@ describe("uploadKeyFromUrl", () => {
 describe("upload image dimensions", () => {
   it("returns null for a URL that names no upload", async () => {
     expect(
-      await getUploadImageAspectRatio(platform, "space_1", "https://example.com/photo.jpg"),
+      await getUploadImageAspectRatio(services.authDb, "space_1", "https://example.com/photo.jpg"),
     ).toBeNull();
-    expect(await getUploadImageAspectRatio(platform, "space_1", undefined)).toBeNull();
-    expect(await getUploadImageDimensions(platform, "space_1", "/not/an/upload/url")).toBeNull();
+    expect(await getUploadImageAspectRatio(services.authDb, "space_1", undefined)).toBeNull();
+    expect(await getUploadImageDimensions(services.authDb, "space_1", "/not/an/upload/url")).toBeNull();
   });
 });

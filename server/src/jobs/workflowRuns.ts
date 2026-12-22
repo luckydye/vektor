@@ -1,10 +1,10 @@
 import { invoke } from "#core/client.ts";
 import { getExtension, getExtensionPackage } from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { EngineJob, Platform } from "#platform/platform.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { getLiveDocumentContent } from "#realtime/yjsRooms.ts";
+import type { EngineJob, Services } from "#services/services.ts";
 import { extensionJob, type JobContext, vektorJob } from "./run.ts";
 import type { WorkflowStepCache } from "./workflowStepCache.ts";
 
@@ -73,11 +73,7 @@ export async function waitForRunSettled(runId: string, timeoutMs: number): Promi
   clearTimeout(timer);
 }
 
-export async function cancelRun(
-  platform: Platform,
-  spaceId: string,
-  runId: string,
-): Promise<void> {
+export async function cancelRun(spaceId: string, runId: string): Promise<void> {
   const run = liveRuns.get(runId);
   if (!run || run.spaceId !== spaceId) return;
   await run.write(async () => {
@@ -98,7 +94,7 @@ interface WorkflowRunOptions {
 }
 
 export async function startWorkflowRun(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
   spaceId: string,
   documentId: string,
   options: WorkflowRunOptions,
@@ -134,7 +130,7 @@ export async function startWorkflowRun(
   );
   const run = new LiveRun(spaceId, runId, documentId);
   liveRuns.set(runId, run);
-  void execute(platform, run, script, options)
+  void execute(services, run, script, options)
     .catch((error) => appLogger.error("Workflow run failed to settle", { runId, error }))
     .finally(() => {
       liveRuns.delete(runId);
@@ -144,7 +140,7 @@ export async function startWorkflowRun(
 }
 
 async function execute(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
   run: LiveRun,
   script: string,
   options: WorkflowRunOptions,
@@ -178,12 +174,12 @@ async function execute(
   };
 
   try {
-    const running = platform.jobs.runWorkflow(
-      vektorJob(platform, { script, jobId: `workflow:${runId}`, inputs }, context),
+    const running = services.jobs.runWorkflow(
+      vektorJob(services, { script, jobId: `workflow:${runId}`, inputs }, context),
       {
         resume: options.seedCache ?? {},
         resolve: (extensionId, jobId, stepInputs) =>
-          resolveStep(platform, spaceId, extensionId, jobId, stepInputs, context),
+          resolveStep(services, spaceId, extensionId, jobId, stepInputs, context),
         signal,
       },
     );
@@ -215,14 +211,14 @@ async function execute(
 }
 
 async function resolveStep(
-  platform: Platform,
+  services: Pick<Services, "fetch" | "imageTransformer">,
   spaceId: string,
   extensionId: string,
   jobId: string,
   inputs: Record<string, unknown>,
   context: JobContext,
 ): Promise<EngineJob> {
-  const extension = await getExtension(platform, spaceId, extensionId);
+  const extension = await getExtension(spaceId, extensionId);
   if (!extension) throw new Error(`Extension not found: ${extensionId}`);
 
   const job = extension.manifest.jobs?.find((candidate) => candidate.id === jobId);
@@ -233,11 +229,11 @@ async function resolveStep(
     );
   }
 
-  const zip = await getExtensionPackage(platform, spaceId, extensionId);
+  const zip = await getExtensionPackage(spaceId, extensionId);
   if (!zip) throw new Error(`Extension package not found: ${extensionId}`);
 
   return extensionJob(
-    platform,
+    services,
     { package: zip, entry: job.entry, jobId, inputs },
     {
       ...context,

@@ -14,7 +14,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 import { blobs } from "#files/blobs.ts";
 import { cancelRun, waitForRunSettled } from "#jobs/workflowRuns.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 
 /**
  * Read one workflow run
@@ -35,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
     const runId = requireParam(context.var.params, "runId");
 
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.VIEWER,
@@ -52,13 +52,14 @@ export const GET: ApiRouteHandler = (context) =>
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     if (aclUserId) {
       const readable = await filterReadableResources(
-        context.var.platform,
+        context.var.services.identity,
         spaceId,
         ResourceType.DOCUMENT,
         [found.documentId],
         {
           userId: aclUserId,
-          userGroups: (await resolveIdentity(context.var.platform, aclUserId)).groups,
+          userGroups: (await resolveIdentity(context.var.services.identity, aclUserId))
+            .groups,
         },
       );
       if (!readable.has(found.documentId)) return notFoundResponse("Run");
@@ -85,14 +86,17 @@ export const GET: ApiRouteHandler = (context) =>
     });
   }, "Failed to get run");
 
-function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandler>[0]) {
+function cancelWorkflowRun(
+  services: AccessServices,
+  context: Parameters<ApiRouteHandler>[0],
+) {
   return withApiErrorHandling(
     async () => {
       const user = requireUser(context);
       const spaceId = requireParam(context.var.params, "spaceId");
       const runId = requireParam(context.var.params, "runId");
       await verifyAccess(
-        platform,
+        services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
@@ -101,7 +105,7 @@ function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandl
       await invoke(spaceId, "runs.ensureRecovered");
       const run = await invoke(spaceId, "runs.get", { runId });
       if (!run) return notFoundResponse("Run");
-      await cancelRun(platform, spaceId, runId);
+      await cancelRun(spaceId, runId);
       return jsonResponse({ ok: true });
     },
     {
@@ -119,7 +123,7 @@ function cancelWorkflowRun(platform: Platform, context: Parameters<ApiRouteHandl
  * @body
  */
 export const POST: ApiRouteHandler = (context) =>
-  cancelWorkflowRun(context.var.platform, context);
+  cancelWorkflowRun(context.var.services, context);
 
 /**
  * Cancel or delete a workflow run
@@ -128,4 +132,4 @@ export const POST: ApiRouteHandler = (context) =>
  * @jobToken
  */
 export const DELETE: ApiRouteHandler = (context) =>
-  cancelWorkflowRun(context.var.platform, context);
+  cancelWorkflowRun(context.var.services, context);

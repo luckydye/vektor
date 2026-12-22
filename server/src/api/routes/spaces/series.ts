@@ -30,17 +30,12 @@ export const GET: ApiRouteHandler = (context) =>
     async () => {
       const { spaceId, series } = await requireSeriesAccess(context, Permission.VIEWER);
       const to = Date.now() + seriesLimits().maxFutureMs;
-      const { points } = await readSeriesPoints(
-        context.var.platform,
-        spaceId,
-        series.name,
-        {
-          from: windowOf(series, to) - (LATEST_POINT_WINDOWS - 1) * windowMs(series),
-          to,
-          limit: 1,
-          order: "desc",
-        },
-      );
+      const { points } = await readSeriesPoints(spaceId, series.name, {
+        from: windowOf(series, to) - (LATEST_POINT_WINDOWS - 1) * windowMs(series),
+        to,
+        limit: 1,
+        order: "desc",
+      });
       return jsonResponse({
         series: publicSeries(series),
         latestPoint: points[0] ?? null,
@@ -65,7 +60,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       if ("windowSeconds" in body) {
         throw new SeriesInputError("windowSeconds cannot change after declaration");
       }
-      const updated = await patchSeries(context.var.platform, spaceId, series.name, {
+      const updated = await patchSeries(spaceId, series.name, {
         retentionDays: body.retentionDays as number | null | undefined,
         compactAfterSegments: body.compactAfterSegments as number | undefined,
       });

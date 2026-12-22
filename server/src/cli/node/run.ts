@@ -4,7 +4,6 @@ import type { AcpUpdate } from "@vektorapp/agent/acp";
 import type { McpServer, PermissionPolicy } from "@vektorapp/agent/acp/process";
 import { resolveConfig } from "#cli/resolve.ts";
 import { createPortableCapabilities } from "#jobs/runtime/portable.ts";
-import { createJobEngine } from "#platform/bun/jobEngine.ts";
 import type {
   AgentRequest,
   JobRequest,
@@ -19,6 +18,7 @@ import {
   parseFrame,
   type ServerToNodeFrame,
 } from "#runners/nodes/protocol.ts";
+import { createJobEngine } from "#services/bun/jobEngine.ts";
 import { commandAdapter, vektorAdapter } from "./adapters.ts";
 import { terminalConfirm } from "./confirm.ts";
 import { environments, forgetEnvironment } from "./environments.ts";

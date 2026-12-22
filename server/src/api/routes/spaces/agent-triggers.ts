@@ -21,7 +21,7 @@ export async function requireTriggerOwner(
   spaceId: string,
 ): Promise<string> {
   const auth = await authenticateJobTokenOrSpaceRole(
-    context.var.platform,
+    context.var.services,
     context.var.credentials,
     spaceId,
     Permission.EDITOR,
@@ -87,7 +87,7 @@ export const POST: ApiRouteHandler = (context) =>
       sessionId === undefined
         ? undefined
         : await requireChatSession(
-            context.var.platform,
+            context.var.services,
             context.var.credentials,
             spaceId,
             sessionId,

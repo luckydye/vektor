@@ -13,7 +13,7 @@ import { invoke } from "#core/client.ts";
 import { getExtensionPackage, listExtensions } from "#extensions/store.ts";
 import { runJob } from "#jobs/run.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 import type {
   AgentHostCall,
@@ -33,7 +33,7 @@ export type ScreenEvent = {
 };
 
 export async function runAgentInWorker(
-  platform: Platform,
+  services: Services,
   options: {
     chatId: string;
     messages: ChatMessage[];
@@ -62,7 +62,7 @@ export async function runAgentInWorker(
 ): Promise<AgentTurnResult> {
   const { signal, onEvent, onStep, provider, ...request } = options;
   const [integrationSurface, spaceSystemPrompt] = await Promise.all([
-    getIntegrationAgentSurface(platform, options.spaceId, options.connectedProviders),
+    getIntegrationAgentSurface(options.spaceId, options.connectedProviders),
     invoke(options.spaceId, "preferences.get", {
       key: spacePreferenceKeys.aiSystemPrompt,
     }).then((value) => value?.trim() || undefined),
@@ -70,7 +70,7 @@ export async function runAgentInWorker(
   signal?.throwIfAborted();
 
   const turnId = nextTurnId++;
-  const target = getWorker(platform);
+  const target = getWorker(services);
   const abort = () => target.postMessage({ type: "abort", turnId });
   signal?.addEventListener("abort", abort, { once: true });
   try {
@@ -105,16 +105,16 @@ type PendingTurn = {
   provider?: AIProvider;
 };
 
-const workers = new WeakMap<Platform, Worker>();
+const workers = new WeakMap<Services, Worker>();
 let nextTurnId = 1;
 let nextReservationId = 1;
 const turns = new Map<number, PendingTurn>();
 const reservations = new Map<number, SettleTokens>();
 
-function getWorker(platform: Platform): Worker {
-  const existing = workers.get(platform);
+function getWorker(services: Services): Worker {
+  const existing = workers.get(services);
   if (existing) return existing;
-  const host = createAgentHost(platform);
+  const host = createAgentHost(services);
   const workerUrl = import.meta.url.includes("$bunfs")
     ? new URL("./src/agent/worker.js", import.meta.url)
     : new URL("./worker.ts", import.meta.url);
@@ -123,8 +123,8 @@ function getWorker(platform: Platform): Worker {
     handleWorkerMessage(host, spawned, event.data),
   );
   const fail = (reason: string) => {
-    if (workers.get(platform) !== spawned) return;
-    workers.delete(platform);
+    if (workers.get(services) !== spawned) return;
+    workers.delete(services);
     spawned.terminate();
     reservations.clear();
     for (const [turnId, turn] of turns) {
@@ -138,13 +138,13 @@ function getWorker(platform: Platform): Worker {
   });
   spawned.addEventListener("close", () => fail("Agent worker exited"));
   spawned.unref();
-  workers.set(platform, spawned);
+  workers.set(services, spawned);
   return spawned;
 }
 
-export function stopAgentWorker(platform: Platform): void {
-  workers.get(platform)?.terminate();
-  workers.delete(platform);
+export function stopAgentWorker(services: Services): void {
+  workers.get(services)?.terminate();
+  workers.delete(services);
 }
 
 function handleWorkerMessage(
@@ -252,14 +252,16 @@ function textOutput(outputs: Record<string, unknown>, key: string): string {
   return "";
 }
 
-export function createAgentHost(platform: Platform): AgentHost {
+export function createAgentHost(
+  services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
+): AgentHost {
   return {
     async reserveAITokens(spaceId, inputTokens) {
-      return reserveAITokens(platform, spaceId, inputTokens);
+      return reserveAITokens(spaceId, inputTokens);
     },
 
     async runIntegrationCommand({ command, spaceId, userId, args }) {
-      const zipBuffer = await getExtensionPackage(platform, spaceId, command.extensionId);
+      const zipBuffer = await getExtensionPackage(spaceId, command.extensionId);
       if (!zipBuffer) {
         return {
           stdout: "",
@@ -270,7 +272,7 @@ export function createAgentHost(platform: Platform): AgentHost {
 
       try {
         const outputs = await runJob(
-          platform,
+          services,
           {
             package: zipBuffer,
             entry: command.entry,
@@ -316,13 +318,12 @@ export interface IntegrationAgentSurface {
 }
 
 export async function getIntegrationAgentSurface(
-  platform: Platform,
   spaceId: string,
   connectedProviders: string[],
 ): Promise<IntegrationAgentSurface> {
   if (connectedProviders.length === 0) return { instructions: [], commands: [] };
 
-  const extensions = await listExtensions(platform, spaceId);
+  const extensions = await listExtensions(spaceId);
   const surface: IntegrationAgentSurface = { instructions: [], commands: [] };
   const claimed = new Set<string>();
 

@@ -51,7 +51,7 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     await authenticateDocumentAccess(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       documentId,
@@ -64,7 +64,7 @@ export const GET: ApiRouteHandler = (context) =>
     });
 
     const userIds = [...new Set(comments.map((c) => c.createdBy))];
-    const users = await context.var.platform.identity.users.getMany(userIds);
+    const users = await context.var.services.identity.users.getMany(userIds);
 
     const userMap = new Map(users.map((u) => [u.id, u]));
 
@@ -121,7 +121,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
@@ -129,7 +129,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
 
     await verifyFeatureAccess(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       Feature.COMMENT,
       user.id,
@@ -162,7 +162,7 @@ export const POST: ApiRouteHandler = (context) =>
       if (document?.type === "canvas") {
         try {
           reply = await prepareCanvasCommentReply({
-            platform: context.var.platform,
+            services: context.var.services,
             credentials: context.var.credentials,
             spaceId,
             documentId,
@@ -207,7 +207,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
 
     try {
-      await enqueueCommentCreatedEmails(context.var.platform, {
+      await enqueueCommentCreatedEmails(context.var.services.identity, {
         spaceId,
         documentId,
         commentId: comment.id,
@@ -252,7 +252,7 @@ export const POST: ApiRouteHandler = (context) =>
       sendActivity("started");
       void queueCanvasCommentReply(`${documentId}:${prepared.anchor.selector}`, () =>
         replyToCanvasComment({
-          platform: context.var.platform,
+          services: context.var.services,
           spaceId,
           documentId,
           reference: prepared.reference,
@@ -289,14 +289,14 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
       Permission.VIEWER,
     );
     await verifyFeatureAccess(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       Feature.COMMENT,
       user.id,
@@ -324,7 +324,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     });
 
     const canModerate = await canAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
@@ -387,14 +387,14 @@ export const DELETE: ApiRouteHandler = (context) =>
     }
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: documentId },
       user.id,
       Permission.VIEWER,
     );
     await verifyFeatureAccess(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       Feature.COMMENT,
       user.id,

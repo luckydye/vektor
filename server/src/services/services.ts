@@ -31,7 +31,7 @@ interface ImageMetadata {
   format: string;
 }
 
-interface ImageTransformer {
+export interface ImageTransformer {
   transform(input: Buffer, options: ImageTransformOptions): Promise<Buffer | null>;
   metadata(input: Buffer): Promise<ImageMetadata>;
 }
@@ -118,7 +118,7 @@ export interface DocSerializer {
   deserialize(format: CollaborationContentFormat, content: string): Promise<Y.Doc>;
 }
 
-interface PasswordHasher {
+export interface PasswordHasher {
   hash(password: string): Promise<string>;
   verify(password: string, hash: string): Promise<boolean>;
 }
@@ -136,12 +136,8 @@ interface GitHost {
   routes: ApiRoute[];
 }
 
-export interface LocalJobFile {
-  name: string;
-  data: Buffer;
-}
-
-export interface Platform {
+/** What the server runs on; functions take only the parts they use. */
+export interface Services {
   /** Accounts, sessions and the index of spaces. */
   authDb: Database;
   spaceDatabase: SpaceDatabase;
@@ -156,5 +152,7 @@ export interface Platform {
   spaceHost: SpaceHost;
   fetch: SafeFetch;
   git: GitHost | null;
-  localJobFiles(): LocalJobFile[];
 }
+
+/** What deciding who may do something takes. */
+export type AccessServices = Pick<Services, "authDb" | "identity">;

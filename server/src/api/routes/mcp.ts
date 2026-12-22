@@ -11,7 +11,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { handleMcpRequest, type JsonRpcRequest, type JsonRpcResponse } from "#cli/mcp.ts";
 import { getLocalOrigin } from "#config";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 
 function jsonRpcResponse(body: JsonRpcResponse): Response {
   const text = JSON.stringify(body);
@@ -25,7 +25,7 @@ function jsonRpcResponse(body: JsonRpcResponse): Response {
 }
 
 async function resolveMcpAuth(
-  platform: Platform,
+  services: AccessServices,
   credentials: CallerCredentials,
   spaceId: string,
 ): Promise<{ jobToken: string }> {
@@ -37,7 +37,7 @@ async function resolveMcpAuth(
   }
 
   const auth = await authenticateJobTokenOrSpaceRole(
-    platform,
+    services,
     credentials,
     spaceId,
     Permission.VIEWER,
@@ -76,7 +76,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const { jobToken } = await resolveMcpAuth(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
     );
@@ -91,8 +91,8 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const mcpConfig: ToolConfig = {
-      fetch: context.var.platform.fetch,
-      pdf: context.var.platform.pdf,
+      fetch: context.var.services.fetch,
+      pdf: context.var.services.pdf,
       apiUrl: getLocalOrigin(),
       spaceId,
       jobToken,

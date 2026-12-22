@@ -24,10 +24,10 @@ export async function authorizeExtensionInstall(
       );
     }
     const canManage = await hasFeature(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
-      await resolveIdentity(context.var.platform, parsed.userId),
+      await resolveIdentity(context.var.services.identity, parsed.userId),
     );
     if (!canManage) {
       throw forbiddenResponse(
@@ -38,13 +38,13 @@ export async function authorizeExtensionInstall(
   }
 
   const auth = await authenticateRequest(
-    context.var.platform,
+    context.var.services.identity,
     context.var.credentials,
     spaceId,
   );
   if (auth.type === "user") {
     await verifyFeatureAccess(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       auth.user.id,
@@ -53,7 +53,7 @@ export async function authorizeExtensionInstall(
   }
 
   await verifyTokenFeature(
-    context.var.platform,
+    context.var.services.identity,
     auth.token,
     spaceId,
     Feature.MANAGE_EXTENSIONS,

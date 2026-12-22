@@ -12,7 +12,7 @@ import type { ApiRoute } from "#api/routes.ts";
 import { getPublicEnv, trustedOrigins } from "#config";
 import { appLogger } from "#observability/logger.ts";
 import { setHttpRoute, UNMATCHED_ROUTE } from "#observability/metrics.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { type CompiledRoute, compileRoute, matchRoute, sortRoutes } from "./matcher.ts";
 import type { ApiContext, ApiRouteMethod, ApiRouteModule } from "./types.ts";
@@ -55,7 +55,7 @@ async function hydrateRequestContext(c: ApiContext): Promise<string | undefined>
   }
 
   const { user, session, setCookie, bearer } =
-    await c.var.platform.identity.resolve(headers);
+    await c.var.services.identity.resolve(headers);
 
   c.set("publicEnv", getPublicEnv());
   c.set("requestHeaders", headers);
@@ -128,14 +128,14 @@ function rateLimitedResponse(limit: RateLimitCheck): Response {
 }
 
 export function createApiRouter(
-  platform: Platform,
+  services: Services,
   routes: ApiRoute[],
 ): (c: ApiContext, next: Next) => Promise<Response | undefined> {
   const compiledRoutes = sortRoutes(
     routes.map(({ pattern, module }) => compileRoute(pattern, module)),
   );
   return (c, next) => {
-    c.set("platform", platform);
+    c.set("services", services);
     return routeApiRequest(compiledRoutes, c, next);
   };
 }

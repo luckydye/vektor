@@ -7,12 +7,12 @@ import { config, isNoAuthMode, LOCAL_SESSION, LOCAL_USER, trustedOrigins } from 
 import { type CoreHost, connectCore, invoke } from "#core/client.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { deleteCachedTransforms } from "#files/imageTransform.ts";
-import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
+import { localJobsExtension } from "#jobs/localJobs.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { LocalJobFile, Platform } from "#platform/platform.ts";
 import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
 import { sendSyncEvent, setAuthorizationChangeHandler } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import type { Services } from "#services/services.ts";
 import { warmSpeechVoices } from "#speech/piper.ts";
 import { createTranscriber } from "#transcribe/engine.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
@@ -26,7 +26,7 @@ import { poolDocSerializer } from "./serializationPool.ts";
 import { createLibsqlSpaceDatabase } from "./spaceDatabase.ts";
 import { createTimerSpaceHost } from "./spaceHost.ts";
 
-function localJobFiles(): LocalJobFile[] {
+function localJobFiles() {
   const directory = join(process.cwd(), "jobs");
   let names: string[];
   try {
@@ -37,12 +37,12 @@ function localJobFiles(): LocalJobFile[] {
   return names.map((name) => ({ name, data: readFileSync(join(directory, name)) }));
 }
 
-export function createBunPlatform(): Platform {
+export function createBunServices(): Services {
   const authDb = createDatabase(getAuthDatabaseUrl());
 
-  const platform: Platform = {
+  const services: Services = {
     authDb,
-    spaceDatabase: createLibsqlSpaceDatabase(() => platform),
+    spaceDatabase: createLibsqlSpaceDatabase(authDb),
     identity: createIdentity({
       db: () => authDb,
       config: {
@@ -59,12 +59,12 @@ export function createBunPlatform(): Platform {
 
     imageTransformer: {
       async transform(input, options) {
-        assertOutsideTransaction("platform.imageTransformer.transform");
+        assertOutsideTransaction("services.imageTransformer.transform");
         const native = await getNativeImage();
         return native && Buffer.from(native.transform(input, options));
       },
       async metadata(input) {
-        assertOutsideTransaction("platform.imageTransformer.metadata");
+        assertOutsideTransaction("services.imageTransformer.metadata");
         const native = await getNativeImage();
         if (!native) throw new Error("image.metadata: the image addon is unavailable");
         return native.metadata(input);
@@ -85,21 +85,16 @@ export function createBunPlatform(): Platform {
 
     mailer: smtpMailer,
 
-    spaceHost: createTimerSpaceHost(() => platform),
+    spaceHost: createTimerSpaceHost(() => services),
 
     fetch: createBunFetch(),
 
     git: { routes: gitRoutes },
-
-    localJobFiles,
   };
 
   void warmSpeechVoices();
 
-  setLocalExtensionProvider({
-    getExtension: getLocalExtension,
-    getPackage: getLocalExtensionPackage,
-  });
+  setLocalExtensionProvider(localJobsExtension(localJobFiles));
   setAuthorizationChangeHandler(publishAuthorizationChange);
 
   const deliverChanges: CoreHost["onChanges"] = ({ spaceId, changes }) => {
@@ -126,7 +121,7 @@ export function createBunPlatform(): Platform {
           };
       switch (change.kind) {
         case "wake":
-          platform.spaceHost.at(spaceId, new Date());
+          services.spaceHost.at(spaceId, new Date());
           break;
         case "searchRefresh":
           void invoke(spaceId, "search.updateDocumentEmbedding", {
@@ -173,9 +168,9 @@ export function createBunPlatform(): Platform {
   };
 
   connectCore({
-    locateSpace: (spaceId) => platform.spaceDatabase.locate(spaceId),
+    locateSpace: (spaceId) => services.spaceDatabase.locate(spaceId),
     onChanges: deliverChanges,
   });
 
-  return platform;
+  return services;
 }

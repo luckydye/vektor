@@ -25,7 +25,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     const tokenId = requireParam(context.var.params, "tokenId");
 
     const spaceId = await requirePersonalTokenSpace(context, user.id, tokenId);
-    await revokeAccessToken(context.var.platform, spaceId, tokenId, user.id);
+    await revokeAccessToken(spaceId, tokenId, user.id);
 
     return successResponse({ message: "Token revoked successfully" });
   }, "Failed to revoke access token");
@@ -44,7 +44,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const tokenId = requireParam(context.var.params, "tokenId");
 
     const spaceId = await requirePersonalTokenSpace(context, user.id, tokenId);
-    await deleteAccessToken(context.var.platform, spaceId, tokenId, user.id);
+    await deleteAccessToken(spaceId, tokenId, user.id);
 
     return successResponse({ message: "Token deleted successfully" });
   }, "Failed to delete access token");

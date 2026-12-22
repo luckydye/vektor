@@ -3,8 +3,8 @@ import { listUserSpaces } from "#acl/spaceAccess.ts";
 import { corePlatform } from "#core/client.ts";
 import type { PropertyFilter, SearchResult } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { searchDocuments } from "#search/documents.ts";
+import type { AccessServices } from "#services/services.ts";
 import type { Space } from "#spaces/spaces.ts";
 
 const MAX_RESULTS = 5;
@@ -23,13 +23,12 @@ interface CrossSpaceSearchOptions {
 }
 
 async function searchSpace(
-  platform: Platform,
   space: Space,
   query: string,
   queryEmbedding: number[] | undefined,
   filters: PropertyFilter[],
 ): Promise<CrossSpaceSearchResult[]> {
-  const { results } = await searchDocuments(platform, space.id, null, query, {
+  const { results } = await searchDocuments(space.id, null, query, {
     limit: MAX_PER_SPACE,
     filters,
     strict: true,
@@ -45,14 +44,14 @@ async function searchSpace(
 }
 
 export async function searchOtherSpaces(
-  platform: Platform,
+  services: AccessServices,
   userId: string,
   query: string,
   options: CrossSpaceSearchOptions = {},
 ): Promise<CrossSpaceSearchResult[]> {
   if (!query.trim()) return [];
 
-  const spaces = (await listUserSpaces(platform, userId)).filter(
+  const spaces = (await listUserSpaces(services, userId)).filter(
     (space) => space.id !== options.excludeSpaceId && canView(space.userRole),
   );
   if (spaces.length === 0) return [];
@@ -67,13 +66,7 @@ export async function searchOtherSpaces(
       const space = spaces[nextSpace++];
       try {
         found.push(
-          ...(await searchSpace(
-            platform,
-            space,
-            query,
-            queryEmbedding,
-            options.filters ?? [],
-          )),
+          ...(await searchSpace(space, query, queryEmbedding, options.filters ?? [])),
         );
       } catch (error) {
         appLogger.warn("Cross-space search skipped a space", {

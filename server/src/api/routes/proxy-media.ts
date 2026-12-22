@@ -72,7 +72,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     let upstream: Response;
     try {
-      upstream = await context.var.platform.fetch(url, {
+      upstream = await context.var.services.fetch(url, {
         method: "GET",
         signal: controller.signal,
         headers: upstreamHeaders,

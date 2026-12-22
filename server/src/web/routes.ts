@@ -27,7 +27,7 @@ import { resolvePublishedDocumentContent } from "#documents/publishedContent.ts"
 import { documentTitle } from "#documents/title.ts";
 import { getUploadImageAspectRatio } from "#files/imageDimensions.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
@@ -89,7 +89,7 @@ function requestInfo(c: ApiContext) {
     user: c.var.user,
     session: c.var.session,
     publicEnv: c.var.publicEnv,
-    platform: c.var.platform,
+    services: c.var.services,
   };
 }
 
@@ -97,12 +97,12 @@ type RequestInfo = ReturnType<typeof requestInfo>;
 
 export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void {
   app.use("*", async (c, next) => {
-    const platform: Platform = c.var.platform;
+    const services: Services = c.var.services;
     const {
       user,
       session,
       setCookie: renewedCookie,
-    } = await platform.identity.resolve(c.req.raw.headers);
+    } = await services.identity.resolve(c.req.raw.headers);
     c.set("publicEnv", getPublicEnv());
     c.set("user", user);
     c.set("session", session);
@@ -125,11 +125,11 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   app.notFound(async (c) => notFoundPage(requestInfo(c)));
 
   app.get("/", async (c) => {
-    const { session, user, platform } = requestInfo(c);
+    const { session, user, services } = requestInfo(c);
     if (!session) return c.redirect("/login");
 
     const activeSpaceSlug = await resolveActiveSpaceSlug(
-      platform,
+      services,
       user?.id,
       getCookie(c, LAST_VISITED_SPACE_KEY),
     );
@@ -137,11 +137,11 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   });
 
   app.get("/new/document", async (c) => {
-    const { session, user, platform } = requestInfo(c);
+    const { session, user, services } = requestInfo(c);
     if (!session) return c.redirect("/login");
 
     const activeSpaceSlug = await resolveActiveSpaceSlug(
-      platform,
+      services,
       user?.id,
       getCookie(c, LAST_VISITED_SPACE_KEY),
     );
@@ -149,7 +149,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   });
 
   app.get("/login", async (c) => {
-    const { url, lang, publicEnv, platform } = requestInfo(c);
+    const { url, lang, publicEnv, services } = requestInfo(c);
     const next = url.searchParams.get("next");
     let nextUrl: URL | null = null;
     try {
@@ -157,7 +157,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     } catch {}
     const callbackURL =
       nextUrl && nextUrl.origin === url.origin ? nextUrl.pathname + nextUrl.search : "/";
-    const signInPath = platform.identity.signInPath(callbackURL);
+    const signInPath = services.identity.signInPath(callbackURL);
     if (signInPath) return c.redirect(signInPath);
     const loginHint = url.searchParams.get("login_hint") ?? undefined;
 
@@ -247,7 +247,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
   async function sharePage(c: ApiContext, requestedDocumentId: string | undefined) {
     const info = requestInfo(c);
-    const { platform, lang } = info;
+    const { services, lang } = info;
     const spaceSlug = c.req.param("spaceSlug") ?? "";
     const linkId = c.req.param("linkId") ?? "";
 
@@ -275,7 +275,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     let link: Awaited<ReturnType<typeof authenticateShareLink>>;
     try {
       link = await authenticateShareLink(
-        platform,
+        services,
         spaceSlug,
         linkId,
         basicAuthPassword(c.req.header("Authorization") ?? null),
@@ -303,7 +303,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
     try {
       await verifyAccess(
-        platform,
+        services,
         link.spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         link.aclUserId,
@@ -332,7 +332,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         ? (
             await invoke(link.spaceId, "documents.children", {
               parentId: documentId,
-              readable: await readableDocumentIds(platform, link.spaceId, {
+              readable: await readableDocumentIds(services.identity, link.spaceId, {
                 userId: link.aclUserId,
                 userGroups: [],
               }),
@@ -376,7 +376,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
   async function spacePage(c: ApiContext) {
     const info = requestInfo(c);
-    const { platform, url, lang, user, session } = info;
+    const { services, url, lang, user, session } = info;
 
     const spaceSlug = c.req.param("spaceSlug");
     if (!spaceSlug) return c.redirect("/");
@@ -389,7 +389,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       return new Response(null, { status: 403, statusText: "Forbidden" });
     }
 
-    const space = await getSpaceBySlug(platform, spaceSlug);
+    const space = await getSpaceBySlug(services, spaceSlug);
     if (!space) return spaceUnavailableResponse();
 
     const docSlugMatch = url.pathname.match(/\/doc\/(.+)$/);
@@ -402,7 +402,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
       try {
         await verifyAccess(
-          platform,
+          services,
           space.id,
           { type: ResourceType.SPACE, id: space.id },
           user?.id ?? "",
@@ -421,7 +421,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     async function holdsDocumentViewerRole(documentId: string): Promise<boolean> {
       try {
         await verifyAccess(
-          platform,
+          services,
           space!.id,
           { type: ResourceType.DOCUMENT, id: documentId },
           user?.id ?? null,
@@ -442,7 +442,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     if (!readableDocumentRecord) {
       try {
         await verifyAccess(
-          platform,
+          services,
           space.id,
           { type: ResourceType.SPACE, id: space.id, anyGrantInSpace: true },
           user?.id ?? null,
@@ -464,7 +464,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     }
 
     const documentRecord = readableDocumentRecord
-      ? await resolvePublishedDocumentContent(platform, space.id, {
+      ? await resolvePublishedDocumentContent(space.id, {
           ...readableDocumentRecord,
           content:
             (await invoke(space.id, "documents.content", {
@@ -478,7 +478,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
     if (initialDocument) {
       initialDocument.headerImageAspectRatio = await getUploadImageAspectRatio(
-        platform,
+        services.authDb,
         space.id,
         initialDocument.properties.headerImage,
       );
@@ -493,7 +493,9 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       });
     }
 
-    const userRole = user ? await getUserSpaceRole(platform, space, user.id) : undefined;
+    const userRole = user
+      ? await getUserSpaceRole(services.identity, space, user.id)
+      : undefined;
     const initialSpace = JSON.parse(JSON.stringify({ ...space, userRole }));
 
     const initialSidebarWidth = parseSidebarWidth(getCookie(c, SIDEBAR_WIDTH_KEY));

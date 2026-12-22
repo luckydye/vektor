@@ -30,9 +30,7 @@ export const POST: ApiRouteHandler = (context) =>
       const body = await parseJsonBody<{ points?: unknown }>(context.req.raw);
       if (!Array.isArray(body.points))
         return badRequestResponse("points must be an array");
-      return jsonResponse(
-        await ingestPoints(context.var.platform, spaceId, series.name, body.points),
-      );
+      return jsonResponse(await ingestPoints(spaceId, series.name, body.points));
     },
     { fallbackMessage: "Failed to append points", onError: seriesErrorResponse },
   );
@@ -71,7 +69,7 @@ export const GET: ApiRouteHandler = (context) =>
       } catch {
         throw new SeriesInputError("where must be JSON");
       }
-      const page = await readSeriesPoints(context.var.platform, spaceId, series.name, {
+      const page = await readSeriesPoints(spaceId, series.name, {
         from,
         to,
         where,

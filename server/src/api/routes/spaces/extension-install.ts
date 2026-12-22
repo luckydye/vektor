@@ -63,7 +63,7 @@ export const POST: ApiRouteHandler = (context) =>
     let resolved: Awaited<ReturnType<typeof downloadRegistryPackage>>;
     try {
       resolved = await downloadRegistryPackage(
-        context.var.platform.fetch,
+        context.var.services.fetch,
         extensionId.trim(),
         body.version,
       );
@@ -73,7 +73,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     const { detail, version, buffer } = resolved;
 
-    const existing = await getExtension(context.var.platform, spaceId, detail.id, {
+    const existing = await getExtension(spaceId, detail.id, {
       includeDisabled: true,
     });
 
@@ -86,15 +86,8 @@ export const POST: ApiRouteHandler = (context) =>
     let ext: Awaited<ReturnType<typeof createExtension>> | null;
     try {
       ext = existing
-        ? await updateExtension(context.var.platform, spaceId, detail.id, buffer, source)
-        : await createExtension(
-            context.var.platform,
-            spaceId,
-            detail.id,
-            buffer,
-            installedBy,
-            source,
-          );
+        ? await updateExtension(spaceId, detail.id, buffer, source)
+        : await createExtension(spaceId, detail.id, buffer, installedBy, source);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Invalid package";
       appLogger.warn("Store extension failed validation", {

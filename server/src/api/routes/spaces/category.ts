@@ -16,21 +16,20 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-
 import { parseCoreError } from "#core/errors.ts";
 import { parseCategoryDocumentListing } from "#documents/categorySort.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { isCategoryColor } from "#utils/color.ts";
 
 async function verifyCategoryRead(
-  platform: Platform,
+  services: AccessServices,
   context: Parameters<ApiRouteHandler>[0],
   spaceId: string,
   id: string,
 ) {
   if (context.req.raw.headers.get("X-Job-Token")) {
     await authenticateSpaceAccess(
-      platform,
+      services,
       context.var.credentials,
       spaceId,
       Permission.VIEWER,
@@ -38,10 +37,14 @@ async function verifyCategoryRead(
     return;
   }
 
-  const auth = await tryAuthenticateRequest(platform, context.var.credentials, spaceId);
+  const auth = await tryAuthenticateRequest(
+    services.identity,
+    context.var.credentials,
+    spaceId,
+  );
   if (auth?.type === "user") {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.CATEGORY, id: id },
       auth.user.id,
@@ -51,7 +54,7 @@ async function verifyCategoryRead(
   }
   if (auth?.type === "token") {
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.CATEGORY, id: id },
       auth.token.tokenId,
@@ -61,7 +64,7 @@ async function verifyCategoryRead(
   }
 
   await verifyAccess(
-    platform,
+    services,
     spaceId,
     { type: ResourceType.CATEGORY, id: id },
     null,
@@ -81,7 +84,7 @@ export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const id = requireParam(context.var.params, "id");
-    await verifyCategoryRead(context.var.platform, context, spaceId, id);
+    await verifyCategoryRead(context.var.services, context, spaceId, id);
 
     const categoryData = await invoke(spaceId, "categories.get", { id });
     if (!categoryData) {
@@ -105,7 +108,7 @@ export const PUT: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
       const id = requireParam(context.var.params, "id");
       await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.EDITOR,
@@ -173,7 +176,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const id = requireParam(context.var.params, "id");
     await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,

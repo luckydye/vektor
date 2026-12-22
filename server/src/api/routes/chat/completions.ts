@@ -36,7 +36,7 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       await authenticateJobTokenOrSpaceRole(
-        context.var.platform,
+        context.var.services,
         context.var.credentials,
         spaceId,
         Permission.VIEWER,
@@ -45,11 +45,11 @@ export const POST: ApiRouteHandler = (context) =>
       const provider = getAIProvider();
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
-      const settle = await reserveAITokens(context.var.platform, spaceId, inputTokens);
+      const settle = await reserveAITokens(spaceId, inputTokens);
 
       try {
         const response = await proxyChatCompletion({
-          fetch: providerFetch(context.var.platform.fetch, provider),
+          fetch: providerFetch(context.var.services.fetch, provider),
           provider,
           body: bodyJson,
           signal: context.req.raw.signal,

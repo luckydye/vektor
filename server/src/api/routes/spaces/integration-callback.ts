@@ -17,7 +17,7 @@ import {
   getOAuthRedirectUri,
 } from "#integrations/oauthProviders.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { getSpace } from "#spaces/spaces.ts";
 import { appendQueryParams, normalizeRedirectPath } from "#utils/url.ts";
 
@@ -29,8 +29,11 @@ function defaultSettingsPath(spaceSlug: string): string {
   return `/${spaceSlug}`;
 }
 
-async function resolveFallbackPath(platform: Platform, spaceId: string): Promise<string> {
-  const space = await getSpace(platform, spaceId);
+async function resolveFallbackPath(
+  services: AccessServices,
+  spaceId: string,
+): Promise<string> {
+  const space = await getSpace(services, spaceId);
   if (!space) {
     return "/";
   }
@@ -49,14 +52,14 @@ export const GET: ApiRouteHandler = (context) =>
 
     const user = requireUser(context);
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       Permission.VIEWER,
     );
 
-    const fallbackPath = await resolveFallbackPath(context.var.platform, spaceId);
+    const fallbackPath = await resolveFallbackPath(context.var.services, spaceId);
 
     const redirectWithResult = (
       params: Record<string, string>,
@@ -103,11 +106,7 @@ export const GET: ApiRouteHandler = (context) =>
         });
       }
 
-      const configured = await getOAuthProviderConfiguration(
-        context.var.platform,
-        spaceId,
-        providerParam,
-      );
+      const configured = await getOAuthProviderConfiguration(spaceId, providerParam);
       if (!configured) {
         return badRequestResponse("Unsupported integration provider");
       }
@@ -137,7 +136,7 @@ export const GET: ApiRouteHandler = (context) =>
       }
 
       const tokenSet = await exchangeOAuthCode({
-        fetch: context.var.platform.fetch,
+        fetch: context.var.services.fetch,
         providerConfig: configured.config,
         clientId: getOAuthClientId(configured.config, { clientId }),
         code,
@@ -146,7 +145,7 @@ export const GET: ApiRouteHandler = (context) =>
       });
 
       const externalUser = await fetchOAuthExternalUser(
-        context.var.platform.fetch,
+        context.var.services.fetch,
         configured.config,
         tokenSet,
       );

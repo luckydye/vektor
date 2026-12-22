@@ -12,7 +12,7 @@ import { readScreen, type ScreenContext } from "#agent/tools/readScreen.ts";
 import { recipes } from "#agent/tools/recipes.ts";
 import { webSearch } from "#agent/tools/webSearch.ts";
 import type { ImageProvider } from "#integrations/aiConfig.ts";
-import { getNativeExec } from "#platform/bun/native.ts";
+import { getNativeExec } from "#services/bun/native.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import systemPromptRaw from "./system-prompt.txt" with { type: "text" };
 

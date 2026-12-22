@@ -19,10 +19,10 @@ export async function requirePersonalTokenSpace(
   tokenId: string,
 ): Promise<string> {
   const spaceId = requireSpaceQuery(context);
-  if (!(await isActiveSpace(context.var.platform, spaceId))) {
+  if (!(await isActiveSpace(context.var.services.authDb, spaceId))) {
     throw notFoundResponse("Access token");
   }
-  if (!(await isPersonalToken(context.var.platform, spaceId, userId, tokenId))) {
+  if (!(await isPersonalToken(spaceId, userId, tokenId))) {
     throw notFoundResponse("Access token");
   }
   return spaceId;

@@ -1,7 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { Revision } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import {
   type CanvasDocumentHandle,
   canvasWorkingSet,
@@ -52,7 +51,7 @@ export function canvasRoom(spaceId: string, documentId: string): CanvasRoom {
   return room;
 }
 
-function attachFlushListener(platform: Platform, room: CanvasRoom): void {
+function attachFlushListener(room: CanvasRoom): void {
   if (room.unsubscribeFlush) return;
   room.unsubscribeFlush = onCanvasFlushed(room.spaceId, room.documentId, (flushed) => {
     broadcast(
@@ -66,7 +65,7 @@ function attachFlushListener(platform: Platform, room: CanvasRoom): void {
         } satisfies CanvasFlushedPayload),
       ),
     );
-    void checkpointIfDue(platform, room).catch((error) => {
+    void checkpointIfDue(room).catch((error) => {
       appLogger.warn("Failed to create a canvas checkpoint", {
         error,
         spaceId: room.spaceId,
@@ -76,12 +75,9 @@ function attachFlushListener(platform: Platform, room: CanvasRoom): void {
   });
 }
 
-export async function roomWorkingSet(
-  platform: Platform,
-  room: CanvasRoom,
-): Promise<CanvasDocumentHandle> {
-  attachFlushListener(platform, room);
-  return canvasWorkingSet(platform, room.spaceId, room.documentId);
+export async function roomWorkingSet(room: CanvasRoom): Promise<CanvasDocumentHandle> {
+  attachFlushListener(room);
+  return canvasWorkingSet(room.spaceId, room.documentId);
 }
 
 function frame(room: CanvasRoom, type: WsMsgType, payload: Uint8Array): Uint8Array {
@@ -117,7 +113,6 @@ export function setCanvasRoomWriteBlocked(
 }
 
 export function submitCanvasOps(
-  platform: Platform,
   room: CanvasRoom,
   ops: {
     epoch: string | null;
@@ -129,7 +124,7 @@ export function submitCanvasOps(
 ): Promise<{ seq: number; dropped: number } | null> {
   const run = room.ordering.then(async () => {
     if (room.writeBlocked) throw new Error("Cannot edit readonly document");
-    const ws = await roomWorkingSet(platform, room);
+    const ws = await roomWorkingSet(room);
     if (ops.epoch !== null && ops.epoch !== ws.epoch) return null;
     const accepted = await ws.append(ops.records);
     if (ops.editorId && accepted.length > 0) room.lastEditorId = ops.editorId;
@@ -147,8 +142,8 @@ export function submitCanvasOps(
   return run;
 }
 
-async function flushCanvasRoom(platform: Platform, room: CanvasRoom): Promise<number> {
-  const ws = await roomWorkingSet(platform, room);
+async function flushCanvasRoom(room: CanvasRoom): Promise<number> {
+  const ws = await roomWorkingSet(room);
   return ws.flush();
 }
 
@@ -158,7 +153,6 @@ async function flushCanvasRoom(platform: Platform, room: CanvasRoom): Promise<nu
  * compacts them); restores always add one.
  */
 export function createCanvasRevision(
-  platform: Platform,
   spaceId: string,
   documentId: string,
   userId: string,
@@ -166,7 +160,7 @@ export function createCanvasRevision(
 ): Promise<Revision> {
   const room = canvasRoom(spaceId, documentId);
   const run = room.ordering.then(async () => {
-    const ws = await roomWorkingSet(platform, room);
+    const ws = await roomWorkingSet(room);
     const canvasBaseKey = await ws.createRevisionBase();
     return invoke(
       spaceId,
@@ -190,7 +184,7 @@ const CHECKPOINT_INTERVAL_MS = 3 * 60 * 60 * 1000;
 const CHECKPOINT_CHECK_MS = 60 * 1000;
 
 /** Like collaborative text documents: a checkpoint once the latest revision is 3h old. */
-async function checkpointIfDue(platform: Platform, room: CanvasRoom): Promise<void> {
+async function checkpointIfDue(room: CanvasRoom): Promise<void> {
   const editorId = room.lastEditorId;
   const now = Date.now();
   if (!editorId || now - room.checkpointCheckedAt < CHECKPOINT_CHECK_MS) return;
@@ -199,30 +193,25 @@ async function checkpointIfDue(platform: Platform, room: CanvasRoom): Promise<vo
     documentId: room.documentId,
   });
   if (latest && now - latest.getTime() < CHECKPOINT_INTERVAL_MS) return;
-  await createCanvasRevision(platform, room.spaceId, room.documentId, editorId, {
+  await createCanvasRevision(room.spaceId, room.documentId, editorId, {
     kind: "checkpoint",
     message: "Collaboration checkpoint",
   });
 }
 
-export async function waitForCanvasFlush(
-  platform: Platform,
-  room: CanvasRoom,
-  seq: number,
-): Promise<void> {
-  const flushed = await flushCanvasRoom(platform, room);
+export async function waitForCanvasFlush(room: CanvasRoom, seq: number): Promise<void> {
+  const flushed = await flushCanvasRoom(room);
   if (flushed < seq) throw new Error(`Canvas flush stopped at ${flushed}, before ${seq}`);
 }
 
 export async function settleCanvasRoom(
-  platform: Platform,
   spaceId: string,
   documentId: string,
 ): Promise<void> {
   if (!openCanvasWorkingSetKeys().includes(`${spaceId}:${documentId}`)) return;
   const room = canvasRoom(spaceId, documentId);
   await room.ordering;
-  await flushCanvasRoom(platform, room);
+  await flushCanvasRoom(room);
 }
 
 function broadcastCanvasReload(room: CanvasRoom, ws: CanvasDocumentHandle): void {
@@ -237,14 +226,13 @@ function broadcastCanvasReload(room: CanvasRoom, ws: CanvasDocumentHandle): void
 }
 
 export async function restoreCanvasRevision(
-  platform: Platform,
   spaceId: string,
   documentId: string,
   baseKey: string,
 ): Promise<void> {
   const room = canvasRoom(spaceId, documentId);
   const run = room.ordering.then(async () => {
-    const ws = await roomWorkingSet(platform, room);
+    const ws = await roomWorkingSet(room);
     await ws.restoreBase(baseKey);
     broadcastCanvasReload(room, ws);
   });
@@ -252,21 +240,17 @@ export async function restoreCanvasRevision(
   await run;
 }
 
-export function leaveCanvasRoom(
-  platform: Platform,
-  room: CanvasRoom,
-  socket: RealtimeSocket,
-): void {
+export function leaveCanvasRoom(room: CanvasRoom, socket: RealtimeSocket): void {
   room.clients.delete(socket);
   if (room.clients.size > 0) return;
   room.idleSince = Date.now();
-  void flushCanvasRoom(platform, room).catch(() => undefined);
+  void flushCanvasRoom(room).catch(() => undefined);
 }
 
 const ROOM_GRACE_MS = 10 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
-async function sweepCanvasRooms(platform: Platform, now = Date.now()): Promise<void> {
+async function sweepCanvasRooms(now = Date.now()): Promise<void> {
   for (const key of openCanvasWorkingSetKeys()) {
     const separator = key.indexOf(":");
     const spaceId = key.slice(0, separator);
@@ -279,7 +263,7 @@ async function sweepCanvasRooms(platform: Platform, now = Date.now()): Promise<v
     room.idleSince ??= now;
     if (now - room.idleSince < ROOM_GRACE_MS) continue;
     try {
-      const ws = await roomWorkingSet(platform, room);
+      const ws = await roomWorkingSet(room);
       const clean = await ws.settle();
       if (room.clients.size > 0 || !clean) continue;
       room.unsubscribeFlush?.();
@@ -297,22 +281,22 @@ async function sweepCanvasRooms(platform: Platform, now = Date.now()): Promise<v
   }
 }
 
-export function startCanvasRoomSweep(platform: Platform): () => void {
+export function startCanvasRoomSweep(): () => void {
   let sweeping = false;
   return every(SWEEP_INTERVAL_MS, () => {
     if (sweeping) return;
     sweeping = true;
-    void sweepCanvasRooms(platform).finally(() => {
+    void sweepCanvasRooms().finally(() => {
       sweeping = false;
     });
   });
 }
 
-export async function flushAllCanvasRooms(platform: Platform): Promise<void> {
+export async function flushAllCanvasRooms(): Promise<void> {
   for (const key of openCanvasWorkingSetKeys()) {
     const separator = key.indexOf(":");
     const room = canvasRoom(key.slice(0, separator), key.slice(separator + 1));
-    await flushCanvasRoom(platform, room).catch((error) => {
+    await flushCanvasRoom(room).catch((error) => {
       appLogger.error("Failed to flush a canvas at shutdown", {
         error,
         spaceId: room.spaceId,

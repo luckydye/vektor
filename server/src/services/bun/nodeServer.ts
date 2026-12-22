@@ -5,7 +5,6 @@ import { authenticateWithToken, isAccessDenied, verifyAccess } from "#acl/guards
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { isNoAuthMode } from "#config";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
 import { openAgentScreen } from "#runners/agents.ts";
 import {
   isScreenInputEvent,
@@ -16,6 +15,7 @@ import {
   parseFrame,
 } from "#runners/nodes/protocol.ts";
 import { nodeRegistry } from "#runners/nodes/registry.ts";
+import type { AccessServices } from "#services/services.ts";
 
 const NODE_PATH = /^\/nodes\/([^/]+)$/;
 const SCREEN_PATH = /^\/screens\/([^/]+)\/([^/]+)$/;
@@ -30,21 +30,25 @@ export function isNodeUpgradePath(pathname: string): boolean {
 }
 
 async function authenticateNode(
-  platform: Platform,
+  services: AccessServices,
   headers: Headers,
   spaceId: string,
 ): Promise<{ userId: string; recheck: () => Promise<boolean> } | null> {
   if (isNoAuthMode()) {
-    const { user } = await platform.identity.resolve(headers);
+    const { user } = await services.identity.resolve(headers);
     return user ? { userId: user.id, recheck: async () => true } : null;
   }
 
   const authorization = headers.get("authorization");
   const check = async () => {
-    const result = await authenticateWithToken(platform, { authorization }, spaceId);
+    const result = await authenticateWithToken(
+      services.identity,
+      { authorization },
+      spaceId,
+    );
     if (!result) return null;
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       result.tokenId,
@@ -72,7 +76,7 @@ async function authenticateNode(
   };
 }
 
-export function attachNodeWebSocketServer(platform: Platform, server: Server) {
+export function attachNodeWebSocketServer(services: AccessServices, server: Server) {
   const websocketServer = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_FRAME_BYTES,
@@ -104,7 +108,7 @@ export function attachNodeWebSocketServer(platform: Platform, server: Server) {
       websocketServer.handleUpgrade(request, socket, head, (websocket: WebSocket) => {
         lastSeenAt.set(websocket, Date.now());
         void acceptScreenViewer(
-          platform,
+          services,
           websocket,
           request.headers,
           {
@@ -125,7 +129,7 @@ export function attachNodeWebSocketServer(platform: Platform, server: Server) {
 
     websocketServer.handleUpgrade(request, socket, head, (websocket: WebSocket) => {
       lastSeenAt.set(websocket, Date.now());
-      void acceptNode(platform, websocket, request.headers, spaceId, {
+      void acceptNode(services, websocket, request.headers, spaceId, {
         touch: () => lastSeenAt.set(websocket, Date.now()),
         setRecheck: (recheck) => rechecks.set(websocket, recheck),
       }).catch((error: unknown) => {
@@ -145,7 +149,7 @@ export function attachNodeWebSocketServer(platform: Platform, server: Server) {
 }
 
 async function acceptNode(
-  platform: Platform,
+  services: AccessServices,
   websocket: WebSocket,
   rawHeaders: IncomingHttpHeaders,
   spaceId: string,
@@ -172,7 +176,7 @@ async function acceptNode(
     disconnect?.();
   });
 
-  const identity = await authenticateNode(platform, headers, spaceId);
+  const identity = await authenticateNode(services, headers, spaceId);
   if (!identity) {
     websocket.close(
       isNoAuthMode() ? WS_CLOSE_UNAUTHORIZED : WS_CLOSE_FORBIDDEN,
@@ -222,7 +226,7 @@ function headersOf(rawHeaders: IncomingHttpHeaders) {
 }
 
 async function acceptScreenViewer(
-  platform: Platform,
+  services: AccessServices,
   websocket: WebSocket,
   rawHeaders: IncomingHttpHeaders,
   scope: { spaceId: string; sessionId: string },
@@ -243,14 +247,14 @@ async function acceptScreenViewer(
     if (Array.isArray(events) && events.every(isScreenInputEvent)) screen.input(events);
   });
 
-  const { user } = await platform.identity.resolve(headersOf(rawHeaders));
+  const { user } = await services.identity.resolve(headersOf(rawHeaders));
   if (!user) {
     websocket.close(WS_CLOSE_UNAUTHORIZED, "Unauthorized");
     return;
   }
   try {
     await verifyAccess(
-      platform,
+      services,
       scope.spaceId,
       { type: ResourceType.SPACE, id: scope.spaceId },
       user.id,

@@ -91,7 +91,7 @@ export const GET: ApiRouteHandler = (context) =>
     const pinned = new URL(context.req.url).searchParams.get("pinned") === "true";
 
     const access = await authenticateSpaceAccess(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       archived ? Permission.EDITOR : Permission.VIEWER,
@@ -133,7 +133,7 @@ export const GET: ApiRouteHandler = (context) =>
       : [];
 
     const readable = await readableDocumentIds(
-      context.var.platform,
+      context.var.services.identity,
       spaceId,
       viewer,
       archived ? Permission.EDITOR : Permission.VIEWER,
@@ -233,7 +233,7 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
     const auth = await authenticateJobTokenOrSpaceRole(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       Permission.EDITOR,
@@ -314,7 +314,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     if (type === "workflow" || type === repositoryDocumentType) {
-      const space = await getSpace(context.var.platform, spaceId);
+      const space = await getSpace(context.var.services, spaceId);
       if (type === "workflow" && !isWorkflowCreationEnabled(space?.preferences)) {
         throw forbiddenResponse("Workflow creation is disabled for this space");
       }
@@ -343,7 +343,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
     try {
       await authorizeTriggerWrites(
-        context.var.platform,
+        context.var.services,
         spaceId,
         null,
         Object.fromEntries(triggers),

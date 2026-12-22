@@ -12,7 +12,6 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 
 import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /** Read this space's current UTC-week estimated token usage and limits.
  * @tag AI
@@ -22,7 +21,7 @@ export const GET: ApiRouteHandler = (context) =>
     const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
@@ -39,7 +38,7 @@ export const PUT: ApiRouteHandler = (context) =>
     const user = requireUser(context);
     const spaceId = requireParam(context.var.params, "spaceId");
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,

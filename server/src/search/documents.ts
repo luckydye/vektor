@@ -1,7 +1,6 @@
 import { invoke } from "#core/client.ts";
 import type { PropertyFilter, SearchResult } from "#core/types.ts";
 import { recordSearchDuration } from "#observability/metrics.ts";
-import type { Platform } from "#platform/platform.ts";
 
 interface SearchDocumentsOptions {
   limit?: number;
@@ -13,7 +12,6 @@ interface SearchDocumentsOptions {
 }
 
 export async function searchDocuments(
-  platform: Platform,
   spaceId: string,
   docIds: string[] | null,
   query: string,

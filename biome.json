@@ -119,7 +119,7 @@
                     "importNames": [
                       "createIdentity"
                     ],
-                    "message": "Sign-in is reached through platform.identity."
+                    "message": "Sign-in is reached through services.identity."
                   }
                 },
                 "patterns": [
@@ -133,14 +133,14 @@
                     "group": [
                       "#db/schema/**"
                     ],
-                    "message": "Tables belong to the data layer: use platform.identity.users for accounts and db/spaceIndex.ts for spaces."
+                    "message": "Tables belong to the data layer: use services.identity.users for accounts and db/spaceIndex.ts for spaces."
                   },
                   {
                     "group": [
                       "@vektorapp/identity/**",
                       "!@vektorapp/identity/groups"
                     ],
-                    "message": "Sign-in is reached through platform.identity; only its types and group names may be imported."
+                    "message": "Sign-in is reached through services.identity; only its types and group names may be imported."
                   }
                 ]
               }

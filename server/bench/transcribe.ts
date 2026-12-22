@@ -1,4 +1,7 @@
 #!/usr/bin/env bun
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import type { ApiContext } from "#api/server/types.ts";
 /**
  * Measures the transcription pipeline that the editor actually uses:
  * decode -> resample -> trim -> worker IPC -> Parakeet -> text.
@@ -9,10 +12,7 @@
  * Add `--http` to also go through the `POST /api/v1/transcribe` handler, which
  * adds body buffering and JSON serialisation on top of the engine.
  */
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
-import type { ApiContext } from "#api/server/types.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 import { decodeRecording } from "#transcribe/audio.ts";
 import { createTranscriber } from "#transcribe/engine.ts";
 
@@ -48,7 +48,7 @@ function numberOption(name: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
 }
 
-/** Feed one file through the platform transcriber (no HTTP). */
+/** Feed one file through the transcriber service (no HTTP). */
 async function measureEngine(path: string, run: number) {
   const decoded = decodeFile(path);
   const started = performance.now();
@@ -73,14 +73,14 @@ async function measureHttp(path: string, run: number) {
   // exists in a built checkout, while the engine path works anywhere.
   const { POST: transcribeRoute } = await import("#api/routes/transcribe.ts");
   const bytes = new Uint8Array(readFileSync(path));
-  const platform = { transcriber } as Platform;
+  const services = { transcriber } as Services;
   const context = {
     req: new Request("http://localhost/api/v1/transcribe?sampleRate=16000", {
       method: "POST",
       body: bytes,
       headers: { "Content-Type": "audio/pcm" },
     }),
-    var: { user: { id: "bench" }, platform },
+    var: { user: { id: "bench" }, services },
   } as unknown as ApiContext;
 
   const started = performance.now();

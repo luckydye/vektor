@@ -7,23 +7,23 @@ import { invoke } from "#core/client.ts";
 import type { WorkflowSchedule } from "#core/types.ts";
 import { agentPrompt } from "#jobs/runtime/agentCapability.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
-import type { SpaceWork } from "#platform/spaceWorkType.ts";
+import type { Services } from "#services/services.ts";
+import type { SpaceWork } from "#services/spaceWorkType.ts";
 import { startWorkflowRun } from "./workflowRuns.ts";
 import { parseWorkflowScheduleInputs } from "./workflowSchedules.ts";
 
 export const workflowScheduleWork: SpaceWork = {
   name: "workflow schedules",
-  async run(platform, spaceId) {
+  async run(services, spaceId) {
     for (const schedule of await invoke(spaceId, "schedules.claimDue")) {
-      void runScheduledWorkflow(platform, spaceId, schedule);
+      void runScheduledWorkflow(services, spaceId, schedule);
     }
   },
   nextAt: (_platform, spaceId) => invoke(spaceId, "schedules.nextAt"),
 };
 
 async function runScheduledWorkflow(
-  platform: Platform,
+  services: Services,
   spaceId: string,
   schedule: WorkflowSchedule,
 ): Promise<void> {
@@ -35,7 +35,7 @@ async function runScheduledWorkflow(
 
   try {
     if (schedule.prompt !== null) {
-      await runAgentSchedule(platform, spaceId, { ...schedule, prompt: schedule.prompt });
+      await runAgentSchedule(spaceId, { ...schedule, prompt: schedule.prompt });
       return;
     }
     const { documentId } = schedule;
@@ -67,9 +67,9 @@ async function runScheduledWorkflow(
     }
 
     if (schedule.sourceDocumentId) {
-      await assertTriggersEnabled(platform, spaceId);
+      await assertTriggersEnabled(services, spaceId);
       await verifyAccess(
-        platform,
+        services,
         spaceId,
         { type: ResourceType.DOCUMENT, id: documentId },
         schedule.createdBy,
@@ -77,7 +77,7 @@ async function runScheduledWorkflow(
       );
     }
 
-    await startWorkflowRun(platform, spaceId, documentId, {
+    await startWorkflowRun(services, spaceId, documentId, {
       initiatedByUserId: schedule.createdBy,
       sourceExtensionId: null,
       runtimeInputs: parseWorkflowScheduleInputs(schedule),
@@ -93,7 +93,6 @@ async function runScheduledWorkflow(
 }
 
 async function runAgentSchedule(
-  platform: Platform,
   spaceId: string,
   schedule: WorkflowSchedule & { prompt: string },
 ): Promise<void> {

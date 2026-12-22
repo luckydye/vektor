@@ -15,7 +15,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import type { Platform } from "#platform/platform.ts";
 
 /**
  * Read one space access token
@@ -32,19 +31,19 @@ export const GET: ApiRouteHandler = (context) =>
     const tokenId = requireParam(context.var.params, "tokenId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       Permission.EDITOR,
     );
 
-    const token = await getAccessToken(context.var.platform, spaceId, tokenId);
+    const token = await getAccessToken(spaceId, tokenId);
     if (!token) {
       throw notFoundResponse("Access token");
     }
 
-    const resources = await listTokenResources(context.var.platform, spaceId, tokenId);
+    const resources = await listTokenResources(spaceId, tokenId);
 
     return jsonResponse({ token: { ...token, resources } });
   }, "Failed to get access token");
@@ -65,19 +64,14 @@ export const PATCH: ApiRouteHandler = (context) =>
     const tokenId = requireParam(context.var.params, "tokenId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       Permission.OWNER,
     );
 
-    const success = await revokeAccessToken(
-      context.var.platform,
-      spaceId,
-      tokenId,
-      user.id,
-    );
+    const success = await revokeAccessToken(spaceId, tokenId, user.id);
     if (!success) {
       throw notFoundResponse("Access token");
     }
@@ -100,19 +94,14 @@ export const DELETE: ApiRouteHandler = (context) =>
     const tokenId = requireParam(context.var.params, "tokenId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,
       Permission.OWNER,
     );
 
-    const success = await deleteAccessToken(
-      context.var.platform,
-      spaceId,
-      tokenId,
-      user.id,
-    );
+    const success = await deleteAccessToken(spaceId, tokenId, user.id);
     if (!success) {
       throw notFoundResponse("Access token");
     }

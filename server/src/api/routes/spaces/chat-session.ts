@@ -29,7 +29,7 @@ export const GET: ApiRouteHandler = (context) =>
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session } = await requireChatSession(
-      context.var.platform,
+      context.var.services,
       context.var.credentials,
       spaceId,
       sessionId,
@@ -66,11 +66,11 @@ function assertMayManage(callerId: string, session: StoredChatSession): void {
  */
 export const PATCH: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session, userId } = await requireChatSession(
-      platform,
+      services,
       credentials,
       spaceId,
       sessionId,
@@ -133,11 +133,11 @@ export const PATCH: ApiRouteHandler = (context) =>
  */
 export const DELETE: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const { platform, credentials } = context.var;
+    const { services, credentials } = context.var;
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session, userId } = await requireChatSession(
-      platform,
+      services,
       credentials,
       spaceId,
       sessionId,

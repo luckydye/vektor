@@ -87,7 +87,7 @@ const connectPinned: ConnectValidated = async (target, init) => {
 
 export function createBunFetch(): SafeFetch {
   return (url, init, validate) => {
-    assertOutsideTransaction("platform.fetch");
+    assertOutsideTransaction("services.fetch");
     return safeFetch(connectPinned, url, init, validate);
   };
 }

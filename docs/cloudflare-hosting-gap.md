@@ -2,7 +2,7 @@
 
 Gap analysis from reading the code; nothing was built or run. Cloudflare limits (bundle size, DO storage caps, row size) were not re-verified and should be checked before committing to a design.
 
-No Cloudflare code exists yet. The only traces are comments in `platform.ts`, `transactionScope.ts` and `connection.ts` that already assume "one Durable Object per space". What is missing is a second `Platform` implementation, a Workers entry point, and a few features that need a different design.
+No Cloudflare code exists yet. The only traces are comments in `services.ts`, `transactionScope.ts` and `connection.ts` that already assume "one Durable Object per space". What is missing is a second `Services` implementation, a Workers entry point, and a few features that need a different design.
 
 ## Target infrastructure
 
@@ -35,7 +35,7 @@ Out of scope for a first cut, each needing its own design (see Gaps §5–6): th
 
 ## Already in place
 
-- **`Platform` interface** (`server/src/platform/platform.ts`) puts every host-specific concern behind one interface per concern. Only `platform/bun/*` implements it.
+- **`Services` interface** (`server/src/services/services.ts`) puts every host-specific concern behind one interface per concern. Only `services/bun/*` implements it.
 - **`SpaceDatabase`** is addressed by space ID, with `open/allocate/archive/purge`. `transaction` is documented as "as atomic as this storage allows".
 - **`SpaceHost.at(spaceId, time)`** is documented as "one process, or one DO each". On Workers it maps to `ctx.storage.setAlarm`. `runSpaceWork` is already a single pass that reports when it is next due.
 - **`SpaceStore`** is the only data-layer entry point. `assertOutsideTransaction` already enforces that no external I/O runs inside a transaction.

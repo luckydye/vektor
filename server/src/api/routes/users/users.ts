@@ -99,7 +99,7 @@ export const GET: ApiRouteHandler = (context) =>
     });
 
     if (id) {
-      const result = await context.var.platform.identity.users.get(id);
+      const result = await context.var.services.identity.users.get(id);
       if (!result) {
         throw notFoundResponse("User");
       }
@@ -108,19 +108,21 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (spaceId) {
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         caller.id,
         Permission.VIEWER,
       );
 
-      const memberIds = [...(await getSpaceMemberIds(context.var.platform, spaceId))];
+      const memberIds = [
+        ...(await getSpaceMemberIds(context.var.services.identity, spaceId)),
+      ];
       if (!memberIds.includes(caller.id)) {
         memberIds.push(caller.id);
       }
 
-      const members = await context.var.platform.identity.users.getMany(memberIds);
+      const members = await context.var.services.identity.users.getMany(memberIds);
       return jsonResponse(members.map(toPublicProfile));
     }
 
@@ -129,12 +131,12 @@ export const GET: ApiRouteHandler = (context) =>
       maxLimit: REGISTER_MAX_LIMIT,
     });
 
-    if (!(await isInstanceAdmin(context.var.platform, caller.id))) {
+    if (!(await isInstanceAdmin(context.var.services.identity, caller.id))) {
       return jsonResponse({ users: [], limit, nextCursor: null });
     }
 
     const pos = cursor ? decodeCursor(cursor) : null;
-    const rows = await context.var.platform.identity.users.list(
+    const rows = await context.var.services.identity.users.list(
       limit + 1,
       pos ?? undefined,
     );

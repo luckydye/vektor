@@ -22,7 +22,7 @@ export const GET: ApiRouteHandler = (context) =>
     const blobId = requireParam(context.var.params, "blobId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,

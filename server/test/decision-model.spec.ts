@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
-import { nativePdfReader } from "#platform/bun/pdf.ts";
-import { platform } from "./helpers/platform.ts";
+import { nativePdfReader } from "#services/bun/pdf.ts";
+import { services } from "./helpers/services.ts";
 
 function jobTokenFor(principal: string): string {
   const payload = Buffer.from(JSON.stringify({ user_id: principal })).toString(
@@ -12,7 +12,7 @@ function jobTokenFor(principal: string): string {
 }
 
 const botConfig: ToolConfig = {
-  fetch: platform.fetch,
+  fetch: services.fetch,
   pdf: nativePdfReader,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",
@@ -20,7 +20,7 @@ const botConfig: ToolConfig = {
 };
 
 const userConfig: ToolConfig = {
-  fetch: platform.fetch,
+  fetch: services.fetch,
   pdf: nativePdfReader,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",

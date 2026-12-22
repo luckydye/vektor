@@ -10,7 +10,7 @@ import {
   parseTriggerSpec,
   TRIGGER_PROPERTY_TYPE,
 } from "#documents/properties.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { AccessServices } from "#services/services.ts";
 import { getSpace } from "#spaces/spaces.ts";
 import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
 
@@ -24,16 +24,16 @@ function writerOf(key: string, userId: string | undefined): string {
 }
 
 export async function assertTriggersEnabled(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
 ): Promise<void> {
-  if (!isWorkflowCreationEnabled((await getSpace(platform, spaceId))?.preferences)) {
+  if (!isWorkflowCreationEnabled((await getSpace(services, spaceId))?.preferences)) {
     throw new PermissionDeniedError("Workflows are disabled for this space");
   }
 }
 
 export async function authorizeTriggerWrites(
-  platform: Platform,
+  services: AccessServices,
   spaceId: string,
   documentId: string | null,
   patch: DocumentPropertyPatch,
@@ -51,7 +51,7 @@ export async function authorizeTriggerWrites(
       (operation.type === undefined &&
         existingTriggerKeys.has(canonicalPropertyKey(operation.key)));
     if (!writesTrigger) continue;
-    await assertTriggersEnabled(platform, spaceId);
+    await assertTriggersEnabled(services, spaceId);
     if (operation.value === "") continue;
 
     const writer = writerOf(operation.key, userId);
@@ -65,7 +65,7 @@ export async function authorizeTriggerWrites(
       );
     }
     await verifyAccess(
-      platform,
+      services,
       spaceId,
       { type: ResourceType.DOCUMENT, id: workflow },
       writer,

@@ -48,7 +48,7 @@
   },
   "imports": {
     "#config": "./src/config.ts",
-    "#platform/*": "./src/platform/*",
+    "#services/*": "./src/services/*",
     "#acl/*": "./src/acl/*",
     "#agent/*": "./src/agent/*",
     "#chat/*": "./src/chat/*",

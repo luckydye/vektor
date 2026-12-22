@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { CallerCredentials } from "#acl/guards.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Services } from "#services/services.ts";
 
 export type ApiBindings = {
   Bindings: {
@@ -9,7 +9,7 @@ export type ApiBindings = {
   Variables: {
     credentials: CallerCredentials;
     params: Record<string, string | undefined>;
-    platform: Platform;
+    services: Services;
     publicEnv: App.Locals["publicEnv"];
     requestHeaders: Headers;
     session: App.Locals["session"];

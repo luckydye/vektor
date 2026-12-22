@@ -9,7 +9,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
 /**
@@ -24,7 +23,7 @@ export const GET: ApiRouteHandler = (context) =>
       const spaceId = requireParam(context.var.params, "spaceId");
 
       await verifyAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
@@ -32,37 +31,31 @@ export const GET: ApiRouteHandler = (context) =>
       );
 
       const canSeeEmails = await canAccess(
-        context.var.platform,
+        context.var.services,
         spaceId,
         { type: ResourceType.SPACE, id: spaceId },
         user.id,
         Permission.EDITOR,
       );
 
-      const permissions = await listPermissions(
-        context.var.platform,
-        spaceId,
-        ResourceType.SPACE,
-        spaceId,
-      );
+      const permissions = await listPermissions(spaceId, ResourceType.SPACE, spaceId);
       const { directUserIds, groupMembers } = await getSpaceMembersWithGroups(
-        context.var.platform,
+        context.var.services.identity,
         spaceId,
       );
 
-      const resourceScoped = await getResourceScopedGrantees(
-        context.var.platform,
-        spaceId,
-      );
+      const resourceScoped = await getResourceScopedGrantees(spaceId);
       const resourceScopedUserIds = new Set([
         ...resourceScoped.userIds,
-        ...(await getGroupMemberIds(context.var.platform, [...resourceScoped.groupIds])),
+        ...(await getGroupMemberIds(context.var.services.identity, [
+          ...resourceScoped.groupIds,
+        ])),
       ]);
 
       const allUserIds = [
         ...new Set([...directUserIds, ...groupMembers.keys(), ...resourceScopedUserIds]),
       ];
-      const users = await context.var.platform.identity.users.getMany(allUserIds);
+      const users = await context.var.services.identity.users.getMany(allUserIds);
 
       const userMap = new Map(users.map((u) => [u.id, u]));
 

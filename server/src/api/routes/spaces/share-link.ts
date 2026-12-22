@@ -22,7 +22,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const linkId = requireParam(context.var.params, "linkId");
 
     await verifyAccess(
-      context.var.platform,
+      context.var.services,
       spaceId,
       { type: ResourceType.SPACE, id: spaceId },
       user.id,

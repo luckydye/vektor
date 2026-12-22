@@ -1,4 +1,5 @@
 import { invoke } from "#core/client.ts";
+import type { Services } from "#services/services.ts";
 import "./canvas/platform-node.ts";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -7,12 +8,11 @@ import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { shutdownCore } from "#core/client.ts";
-import { createEmbeddedClientAssetMiddleware } from "#platform/bun/clientAssets.ts";
-import { createBunPlatform } from "#platform/bun/index.ts";
-import { attachNodeWebSocketServer } from "#platform/bun/nodeServer.ts";
-import { attachRealtimeWebSocketServer } from "#platform/bun/realtimeServer.ts";
-import { stopSerializationPool } from "#platform/bun/serializationPool.ts";
-import type { Platform } from "#platform/platform.ts";
+import { createEmbeddedClientAssetMiddleware } from "#services/bun/clientAssets.ts";
+import { createBunServices } from "#services/bun/index.ts";
+import { attachNodeWebSocketServer } from "#services/bun/nodeServer.ts";
+import { attachRealtimeWebSocketServer } from "#services/bun/realtimeServer.ts";
+import { stopSerializationPool } from "#services/bun/serializationPool.ts";
 import { purgeExpiredSpaces } from "#spaces/spaces.ts";
 import { stopAgentWorker } from "./agent/agent.ts";
 import { apiRoutes } from "./api/routes.ts";
@@ -100,8 +100,10 @@ const VITE_MODULE_PATH = /^\/(?:src|node_modules|@id|@fs|@vite)\//;
 
 const SPACE_RETENTION_SWEEP_MS = 60 * 60 * 1000;
 
-function purgeExpiredSpacesLogged(platform: Platform): void {
-  void purgeExpiredSpaces(platform, new Date()).then(
+function purgeExpiredSpacesLogged(
+  services: Pick<Services, "authDb" | "spaceDatabase">,
+): void {
+  void purgeExpiredSpaces(services, new Date()).then(
     (purged) => {
       if (purged.length > 0) {
         appLogger.info("Reclaimed deleted spaces", { spaces: purged.length });
@@ -166,7 +168,7 @@ function isBenignConnectionError(reason: unknown): boolean {
   );
 }
 
-export async function startServer(platform: Platform): Promise<void> {
+export async function startServer(services: Services): Promise<void> {
   startErrorReporting();
 
   const app = new Hono<ApiBindings>({ strict: false });
@@ -182,10 +184,10 @@ export async function startServer(platform: Platform): Promise<void> {
 
   app.use("*", compress());
 
-  await initializeDatabases(platform);
+  await initializeDatabases(services);
 
   const interruptedTurns = new Map<string, string[]>();
-  for (const spaceId of await listActiveSpaceIds(platform)) {
+  for (const spaceId of await listActiveSpaceIds(services.authDb)) {
     interruptedTurns.set(
       spaceId,
       await invoke(spaceId, "chat.restoreInterrupted", {
@@ -203,7 +205,7 @@ export async function startServer(platform: Platform): Promise<void> {
 
   app.get("/metrics", async (c) => {
     setHttpRoute(c.req.raw, "/metrics");
-    return c.body(await renderPrometheusMetrics(platform), 200, {
+    return c.body(await renderPrometheusMetrics(services), 200, {
       "Content-Type": METRICS_CONTENT_TYPE,
     });
   });
@@ -211,8 +213,8 @@ export async function startServer(platform: Platform): Promise<void> {
   app.use(
     "*",
     createApiRouter(
-      platform,
-      platform.git ? [...apiRoutes, ...platform.git.routes] : apiRoutes,
+      services,
+      services.git ? [...apiRoutes, ...services.git.routes] : apiRoutes,
     ),
   );
 
@@ -292,34 +294,34 @@ export async function startServer(platform: Platform): Promise<void> {
     });
   });
 
-  const realtimeWebSocketServer = attachRealtimeWebSocketServer(platform, server);
-  const nodeWebSocketServer = attachNodeWebSocketServer(platform, server);
+  const realtimeWebSocketServer = attachRealtimeWebSocketServer(services, server);
+  const nodeWebSocketServer = attachNodeWebSocketServer(services, server);
 
   server.listen(port, host, () => {
     appLogger.info("Server listening", { host, port });
     for (const [spaceId, sessionIds] of interruptedTurns) {
-      resumeChatTurns(platform, spaceId, sessionIds).catch((error) => {
+      resumeChatTurns(services, spaceId, sessionIds).catch((error) => {
         appLogger.error("Resuming chat rounds failed", { spaceId, error });
       });
     }
   });
 
-  for (const spaceId of await listActiveSpaceIds(platform)) {
-    platform.spaceHost.at(spaceId, new Date());
+  for (const spaceId of await listActiveSpaceIds(services.authDb)) {
+    services.spaceHost.at(spaceId, new Date());
   }
-  if (!isEmailDeliveryAvailable(platform)) {
+  if (!isEmailDeliveryAvailable(services.mailer)) {
     appLogger.warn(
       "Email notification delivery is disabled; configure VEKTOR_EMAIL_FROM and VEKTOR_SMTP_HOST",
     );
   }
-  startDiscordBots(platform);
-  startEventTriggers(platform);
+  startDiscordBots(services);
+  startEventTriggers(services);
   const stopMetricsMonitor = startMetricsMonitor();
   const stopYRoomSweep = startYRoomSweep();
-  const stopCanvasRoomSweep = startCanvasRoomSweep(platform);
-  purgeExpiredSpacesLogged(platform);
+  const stopCanvasRoomSweep = startCanvasRoomSweep();
+  purgeExpiredSpacesLogged(services);
   const stopRetentionSweep = every(SPACE_RETENTION_SWEEP_MS, () =>
-    purgeExpiredSpacesLogged(platform),
+    purgeExpiredSpacesLogged(services),
   );
 
   let isShuttingDown = false;
@@ -340,7 +342,7 @@ export async function startServer(platform: Platform): Promise<void> {
     stopDiscordBots();
     stopEventTriggers();
     stopSerializationPool();
-    stopAgentWorker(platform);
+    stopAgentWorker(services);
 
     forcedShutdownTimer = setTimeout(() => {
       appLogger.error("Forced shutdown timeout reached", { reason, timeoutMs: 10_000 });
@@ -356,7 +358,7 @@ export async function startServer(platform: Platform): Promise<void> {
       realtimeWebSocketServer.close();
       nodeWebSocketServer.close();
       await shutdownCore();
-      await flushAllCanvasRooms(platform);
+      await flushAllCanvasRooms();
 
       await new Promise<void>((resolve, reject) => {
         server.close((error: unknown) => {
@@ -411,7 +413,7 @@ export async function startServer(platform: Platform): Promise<void> {
 if (import.meta.main) {
   startErrorReporting();
   try {
-    await startServer(createBunPlatform());
+    await startServer(createBunServices());
   } catch (error) {
     appLogger.error("Server failed to start", { error });
     await appLogger.flush();
