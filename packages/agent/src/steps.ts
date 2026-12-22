@@ -205,6 +205,7 @@ const askModel: Step = {
       onText: (text) => turn.say(text),
       onThinking: (text) => turn.emit({ type: "thinking", text }),
       onToolCallDelta,
+      onStatus: (text) => turn.emit({ type: "status", text }),
     });
     turn.messages.push(message);
     turn.stopReason = finishReason;

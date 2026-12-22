@@ -195,7 +195,7 @@ export async function callAnthropic(options: {
   if (!response.ok || !response.body) {
     throw new ProviderHttpError(
       options.provider.provider,
-      response.status,
+      response,
       await response.text(),
     );
   }

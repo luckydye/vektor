@@ -8,14 +8,28 @@ export type ToolCallDelta = {
 };
 
 export class ProviderHttpError extends Error {
+  readonly status: number;
+  /** How long the provider asked to be left alone. */
+  readonly retryAfterMs?: number;
+
   constructor(
-    label: string,
-    readonly status: number,
+    readonly label: string,
+    response: Response,
     body: string,
   ) {
-    super(`${label} ${status}: ${body}`);
+    super(`${label} ${response.status}: ${body}`);
     this.name = "ProviderHttpError";
+    this.status = response.status;
+    this.retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
   }
+}
+
+/** The header holds either seconds or a date. */
+function parseRetryAfter(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  const ms = Number.isNaN(seconds) ? Date.parse(value) - Date.now() : seconds * 1000;
+  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
 
 export async function* parseSSE(

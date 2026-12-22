@@ -28,7 +28,7 @@ type ModelRequest = {
   // biome-ignore lint/suspicious/noExplicitAny: the body has the shape of whichever provider is called
   body: any;
 };
-type Script = Reply | number | ((request: ModelRequest) => Reply | Promise<Reply>);
+type Script = Reply | number | Response | ((request: ModelRequest) => Reply | Promise<Reply>);
 
 /** What the model answers, one entry per request; a number is an HTTP failure. */
 let script: Script[] = [];
@@ -110,6 +110,7 @@ const server = Bun.serve({
     const next = script.shift();
     if (next === undefined) throw new Error("The model was asked once too often");
     if (typeof next === "number") return new Response("no", { status: next });
+    if (next instanceof Response) return next;
     const reply = typeof next === "function" ? await next(request) : next;
     if (path.endsWith("/messages")) return anthropicReply(reply);
     if (path.endsWith("/chat/completions")) {
@@ -277,6 +278,34 @@ describe("a turn", () => {
     const poor = await refused.session();
     await expect(poor.prompt(say("Hello"))).rejects.toThrow("No tokens left");
     expect(requests).toHaveLength(2);
+  });
+});
+
+describe("a rate limit", () => {
+  const limited = (retryAfter: string) =>
+    new Response("slow down", { status: 429, headers: { "Retry-After": retryAfter } });
+
+  it("waits as long as the provider asks and says so", async () => {
+    script = [limited("2"), { text: "Back." }];
+    const events: AgentEvent[] = [];
+    const session = await agentWith().session();
+    const started = Date.now();
+    const { content } = await session.prompt(say("Hello"), {
+      onEvent: (event) => void events.push(event),
+    });
+    expect(content).toBe("Back.");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_900);
+    expect(events[0]).toEqual({
+      type: "status",
+      text: "Ollama is limiting requests, trying again in 2s.",
+    });
+  });
+
+  it("fails at once when the wait is too long", async () => {
+    script = [limited("7200")];
+    const session = await agentWith().session();
+    await expect(session.prompt(say("Hello"))).rejects.toThrow("Try again in 2 hours.");
+    expect(requests).toHaveLength(1);
   });
 });
 

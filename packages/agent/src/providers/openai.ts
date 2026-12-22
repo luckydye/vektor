@@ -154,7 +154,7 @@ export async function callOpenAICompatible(options: {
   if (!response.ok || !response.body) {
     throw new ProviderHttpError(
       options.provider.provider,
-      response.status,
+      response,
       await response.text(),
     );
   }
@@ -280,7 +280,7 @@ export async function callOpenAIResponses(options: {
   });
 
   if (!response.ok || !response.body) {
-    throw new ProviderHttpError(options.label, response.status, await response.text());
+    throw new ProviderHttpError(options.label, response, await response.text());
   }
 
   let content = "";

@@ -158,11 +158,16 @@ export function useAIChat(options: {
     thinkingMessageIndex: MessageIndex,
   ) {
     if (event.type === "text") {
+      clearTransientStatusMessages();
       removeThinkingMessages();
       appendAssistantMessageChunk(event.text, assistantMessageIndex);
     } else if (event.type === "thinking") {
+      clearTransientStatusMessages();
       appendThinkingMessageChunk(event.text, thinkingMessageIndex);
     } else if (event.type === "status") {
+      // Later chunks start new rows, so that removing the status moves none of them.
+      assistantMessageIndex.value = null;
+      thinkingMessageIndex.value = null;
       appendStatusMessage(event.text);
     } else if (event.type === "screen") {
       pushMessage({

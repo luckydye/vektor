@@ -32,11 +32,19 @@ export type ModelCall = {
   onText?: (text: string) => void | Promise<void>;
   onThinking?: (text: string) => void | Promise<void>;
   onToolCallDelta?: (delta: ToolCallDelta) => void | Promise<void>;
+  /** Told why and for how long a request waits before it is repeated. */
+  onStatus?: (text: string) => void | Promise<void>;
   /** Not asked for an `integration` provider, whose usage belongs to the connected account. */
   reserveTokens?: ReserveTokens;
 };
 
 const PROVIDER_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
+
+// Limits are often counted per minute, so these go on for longer.
+const RATE_LIMIT_DELAYS_MS = [...PROVIDER_RETRY_DELAYS_MS, 30_000, 60_000, 60_000];
+
+// A provider that asks for more than this fails the request instead.
+const MAX_RETRY_WAIT_MS = 5 * 60_000;
 
 // Rate limited, overloaded or temporarily unavailable upstream.
 const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504, 529]);
@@ -123,24 +131,48 @@ async function callProviderWithRetry(
   options: ModelCall,
   streamed: () => boolean,
 ): Promise<ModelReply> {
+  let waited = 0;
   for (let attempt = 0; ; attempt++) {
     try {
       return await callModelProvider(options);
     } catch (error) {
-      const transientHttp =
-        error instanceof ProviderHttpError && TRANSIENT_HTTP_STATUSES.has(error.status);
-      if (!transientHttp && !isNetworkError(error)) throw error;
+      const http =
+        error instanceof ProviderHttpError && TRANSIENT_HTTP_STATUSES.has(error.status)
+          ? error
+          : undefined;
+      if (!http && !isNetworkError(error)) throw error;
       if (streamed()) throw error;
-      if (attempt >= PROVIDER_RETRY_DELAYS_MS.length) {
-        if (transientHttp) throw error;
+
+      const rateLimited = http?.status === 429;
+      const delays = rateLimited ? RATE_LIMIT_DELAYS_MS : PROVIDER_RETRY_DELAYS_MS;
+      const delay = Math.max(delays[attempt] ?? 0, http?.retryAfterMs ?? 0);
+      if (http?.retryAfterMs && waited + delay > MAX_RETRY_WAIT_MS) {
+        throw new Error(
+          `${http.label} ${rateLimited ? "is limiting requests" : "is unavailable"}. Try again in ${formatWait(http.retryAfterMs)}.`,
+          { cause: error },
+        );
+      }
+      if (attempt >= delays.length) {
+        if (http) throw error;
         throw new Error(
           "The AI provider could not be reached after several attempts. Check the connection and try again.",
           { cause: error },
         );
       }
-      await sleep(PROVIDER_RETRY_DELAYS_MS[attempt]!, options.signal);
+      await options.onStatus?.(
+        `${http?.label ?? "The AI provider"} ${rateLimited ? "is limiting requests" : "is unavailable"}, trying again in ${formatWait(delay)}.`,
+      );
+      await sleep(delay, options.signal);
+      waited += delay;
     }
   }
+}
+
+function formatWait(ms: number): string {
+  const seconds = Math.ceil(ms / 1000);
+  if (seconds < 120) return `${seconds}s`;
+  const minutes = Math.ceil(seconds / 60);
+  return minutes < 120 ? `${minutes} minutes` : `${Math.ceil(minutes / 60)} hours`;
 }
 
 async function callModelProvider(options: ModelCall): Promise<ModelReply> {

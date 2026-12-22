@@ -120,7 +120,7 @@ export async function callOllama(options: {
   });
 
   if (!response.ok || !response.body) {
-    throw new ProviderHttpError("Ollama", response.status, await response.text());
+    throw new ProviderHttpError("Ollama", response, await response.text());
   }
 
   const pendingCalls = new Map<number, PartialToolCall>();
