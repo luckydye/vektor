@@ -3,6 +3,10 @@ import path from "node:path";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { isInMemoryDb } from "#config";
 import { corePlatform } from "#core/client.ts";
+import { getAuthDb } from "#db/client/connection.ts";
+import { many, one } from "#db/client/query.ts";
+import { spaceIndex } from "#db/schema/spaceIndex.ts";
+import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
 import {
   type ActiveSpaceIndexRecord,
   forgetSpaceDatabase,
@@ -14,11 +18,7 @@ import {
   resolveLocalSpaceSlugCollision,
   type SpaceIndexRecord,
   upsertSpaceIndex,
-} from "#db/auth/spaceIndex.ts";
-import { getAuthDb } from "#db/client/connection.ts";
-import { many, one } from "#db/client/query.ts";
-import { spaceIndex } from "#db/schema/auth.ts";
-import { decryptSecret, encryptSecret } from "#db/secretsCrypto.ts";
+} from "#db/spaceIndex.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform, SpaceDatabase } from "#platform/platform.ts";
 import {

@@ -11,16 +11,14 @@ import {
   verifyAccess,
   withShareLink,
 } from "#acl/guards.ts";
-import { SIGN_IN_PATH } from "#acl/oidcSession.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { resolveRequestIdentity } from "#acl/session.ts";
 import { getUserSpaceRole } from "#acl/spaceAccess.ts";
 import { readableDocumentIds } from "#acl/store.ts";
 import { resolveClientIp } from "#api/clientIp.ts";
 import { withSetCookie } from "#api/http.ts";
 import { checkRateLimit, SHARE_LINK_ROUTE_PATTERN } from "#api/rateLimit.ts";
 import type { ApiBindings, ApiContext } from "#api/server/types.ts";
-import { getPublicEnv, isHeadlessAuth, isHttpsSite } from "#config";
+import { getPublicEnv, isHttpsSite } from "#config";
 import { invoke } from "#core/client.ts";
 import apiMd from "#docs/api.md" with { type: "text" };
 import extensionsMd from "#docs/extensions.md" with { type: "text" };
@@ -104,7 +102,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       user,
       session,
       setCookie: renewedCookie,
-    } = await resolveRequestIdentity(platform, c.req.raw.headers);
+    } = await platform.identity.resolve(c.req.raw.headers);
     c.set("publicEnv", getPublicEnv());
     c.set("user", user);
     c.set("session", session);
@@ -151,7 +149,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   });
 
   app.get("/login", async (c) => {
-    const { url, lang, publicEnv } = requestInfo(c);
+    const { url, lang, publicEnv, platform } = requestInfo(c);
     const next = url.searchParams.get("next");
     let nextUrl: URL | null = null;
     try {
@@ -159,9 +157,8 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     } catch {}
     const callbackURL =
       nextUrl && nextUrl.origin === url.origin ? nextUrl.pathname + nextUrl.search : "/";
-    if (isHeadlessAuth()) {
-      return c.redirect(`${SIGN_IN_PATH}?callbackURL=${encodeURIComponent(callbackURL)}`);
-    }
+    const signInPath = platform.identity.signInPath(callbackURL);
+    if (signInPath) return c.redirect(signInPath);
     const loginHint = url.searchParams.get("login_hint") ?? undefined;
 
     return web.html(

@@ -40,8 +40,8 @@ import {
   listAccessibleResources,
 } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
-import { isActiveSpace } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
+import { isActiveSpace } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export { isAccessDenied } from "#acl/errors.ts";

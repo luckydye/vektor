@@ -3,7 +3,6 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { CredentialRejectedError } from "#acl/errors.ts";
 import { authenticateWithToken, isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { resolveRequestIdentity } from "#acl/session.ts";
 import { isNoAuthMode } from "#config";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -36,7 +35,7 @@ async function authenticateNode(
   spaceId: string,
 ): Promise<{ userId: string; recheck: () => Promise<boolean> } | null> {
   if (isNoAuthMode()) {
-    const { user } = await resolveRequestIdentity(platform, headers);
+    const { user } = await platform.identity.resolve(headers);
     return user ? { userId: user.id, recheck: async () => true } : null;
   }
 
@@ -244,24 +243,22 @@ async function acceptScreenViewer(
     if (Array.isArray(events) && events.every(isScreenInputEvent)) screen.input(events);
   });
 
-  const { user } = await resolveRequestIdentity(platform, headersOf(rawHeaders));
+  const { user } = await platform.identity.resolve(headersOf(rawHeaders));
   if (!user) {
     websocket.close(WS_CLOSE_UNAUTHORIZED, "Unauthorized");
     return;
   }
-  if (!isNoAuthMode()) {
-    try {
-      await verifyAccess(
-        platform,
-        scope.spaceId,
-        { type: ResourceType.SPACE, id: scope.spaceId },
-        user.id,
-        Permission.VIEWER,
-      );
-    } catch {
-      websocket.close(WS_CLOSE_FORBIDDEN, "Forbidden");
-      return;
-    }
+  try {
+    await verifyAccess(
+      platform,
+      scope.spaceId,
+      { type: ResourceType.SPACE, id: scope.spaceId },
+      user.id,
+      Permission.VIEWER,
+    );
+  } catch {
+    websocket.close(WS_CLOSE_FORBIDDEN, "Forbidden");
+    return;
   }
   if (closed) return;
   try {

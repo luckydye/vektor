@@ -5,11 +5,8 @@ import { verifyJwsAccessToken } from "better-auth/oauth2";
 import { jwt, signJWT } from "better-auth/plugins";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { and, eq, notInArray } from "drizzle-orm";
-import type { config } from "./config.ts";
-import type { Database } from "./db/client/connection.ts";
-import { oauthClient } from "./db/schema/auth.ts";
-
-type AppConfig = ReturnType<typeof config>;
+import { oauthClient } from "./schema.ts";
+import type { Database, IdentityConfig } from "./types.ts";
 
 interface Peer {
   origin: string;
@@ -49,15 +46,15 @@ function peerAt(raw: string, setting: string): Peer {
   };
 }
 
-export function federationOf(appConfig: AppConfig): Federation | undefined {
-  const listed = (appConfig.PEERS ?? "")
+export function federationOf(config: IdentityConfig): Federation | undefined {
+  const listed = (config.PEERS ?? "")
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
   if (listed.length === 0) return undefined;
-  if (!appConfig.SITE_URL) throw new Error("VEKTOR_PEERS requires VEKTOR_SITE_URL");
+  if (!config.SITE_URL) throw new Error("VEKTOR_PEERS requires VEKTOR_SITE_URL");
 
-  const self = peerAt(appConfig.SITE_URL, "VEKTOR_SITE_URL");
+  const self = peerAt(config.SITE_URL, "VEKTOR_SITE_URL");
   const peers = listed.map((entry) => peerAt(entry, "VEKTOR_PEERS"));
   if (peers.some((peer) => peer.origin === self.origin)) {
     throw new Error("VEKTOR_PEERS must not list this instance itself");

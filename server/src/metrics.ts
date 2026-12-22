@@ -1,8 +1,5 @@
-import { eq, sql } from "drizzle-orm";
 import { corePlatform } from "#core/client.ts";
-import { getAuthDb } from "#db/client/connection.ts";
-import { one } from "#db/client/query.ts";
-import { spaceIndex, user } from "#db/schema/auth.ts";
+import { countActiveSpaces } from "#db/spaceIndex.ts";
 import { liveRunCount } from "#jobs/workflowRuns.ts";
 import {
   collectProcessMetrics,
@@ -11,27 +8,10 @@ import {
 } from "#observability/metrics.ts";
 import type { Platform } from "#platform/platform.ts";
 
-async function activeSpaceCount(platform: Platform): Promise<number> {
-  const row = await one(
-    getAuthDb(platform)
-      .select({ total: sql<number>`count(*)` })
-      .from(spaceIndex)
-      .where(eq(spaceIndex.status, "active")),
-  );
-  return row?.total ?? 0;
-}
-
-async function userCount(platform: Platform): Promise<number> {
-  const row = await one(
-    getAuthDb(platform).select({ total: sql<number>`count(*)` }).from(user),
-  );
-  return row?.total ?? 0;
-}
-
 async function collectAppMetrics(platform: Platform): Promise<MetricLine[]> {
   const [spaces, users, core, jobQueue] = await Promise.all([
-    activeSpaceCount(platform),
-    userCount(platform),
+    countActiveSpaces(platform),
+    platform.identity.users.count(),
     corePlatform(),
     platform.jobs.stats(),
   ]);

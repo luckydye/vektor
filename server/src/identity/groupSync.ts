@@ -1,22 +1,17 @@
 import { and, eq } from "drizzle-orm";
-import { publishAuthorizationChange } from "#acl/events.ts";
-import { sanitizeOAuthGroups } from "#acl/oauthGroups.ts";
-import { type Auth, getAuth } from "#auth";
-import { config, isHeadlessAuth, isNoAuthMode } from "#config";
-import { type Database, getAuthDb } from "#db/client/connection.ts";
-import { one } from "#db/client/query.ts";
-import { account, user } from "#db/schema/auth.ts";
-import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
+import type { Auth } from "./betterAuth.ts";
+import { sanitizeOAuthGroups } from "./groups.ts";
+import { account, user } from "./schema.ts";
+import type { Database, IdentityDeps } from "./types.ts";
 
 const GROUPS_CLAIM = "wiki_groups";
 
 const USERINFO_TIMEOUT_MS = 5_000;
 
-interface IdpSyncDeps {
+interface IdpSyncDeps
+  extends Pick<IdentityDeps, "config" | "logger" | "onGroupsChanged"> {
   auth: Pick<Auth, "api">;
   authDb: Database;
-  appConfig: ReturnType<typeof config>;
 }
 
 type UserSyncState = {
@@ -25,14 +20,20 @@ type UserSyncState = {
   notFederated?: boolean;
 };
 
-export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
-  const configured = Number.parseInt(appConfig.OAUTH_GROUP_SYNC_INTERVAL ?? "", 10);
+export function createIdpGroupSync({
+  auth,
+  authDb,
+  config,
+  logger,
+  onGroupsChanged,
+}: IdpSyncDeps) {
+  const configured = Number.parseInt(config.OAUTH_GROUP_SYNC_INTERVAL ?? "", 10);
   const intervalMs =
     (Number.isFinite(configured) && configured >= 0 ? configured : 60) * 1000;
-  const providerId = appConfig.OAUTH_PROVIDER_ID as string;
-  const userInfoUrl = appConfig.OAUTH_USERINFO_URL as string;
+  const providerId = config.OAUTH_PROVIDER_ID as string;
+  const userInfoUrl = config.OAUTH_USERINFO_URL as string;
 
-  const enabled = !isNoAuthMode() && !!providerId && !!userInfoUrl && intervalMs > 0;
+  const enabled = !!providerId && !!userInfoUrl && intervalMs > 0;
 
   const states = new Map<string, UserSyncState>();
 
@@ -59,30 +60,26 @@ export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
 
   async function reread(userId: string): Promise<boolean> {
     try {
-      const federated = await one(
-        authDb
-          .select({ id: account.id })
-          .from(account)
-          .where(and(eq(account.userId, userId), eq(account.providerId, providerId))),
-      );
+      const [federated] = await authDb
+        .select({ id: account.id })
+        .from(account)
+        .where(and(eq(account.userId, userId), eq(account.providerId, providerId)));
       if (!federated) return false;
 
       const claims = await fetchClaims(userId);
       const groups = sanitizeOAuthGroups(claims[GROUPS_CLAIM]);
       const image = typeof claims.picture === "string" ? claims.picture : undefined;
       if (groups === undefined) {
-        appLogger.warn("IdP userinfo carried no group claim; keeping stored groups", {
+        logger.warn("IdP userinfo carried no group claim; keeping stored groups", {
           userId,
           claim: GROUPS_CLAIM,
         });
       }
 
-      const stored = await one(
-        authDb
-          .select({ groups: user.groups, image: user.image })
-          .from(user)
-          .where(eq(user.id, userId)),
-      );
+      const [stored] = await authDb
+        .select({ groups: user.groups, image: user.image })
+        .from(user)
+        .where(eq(user.id, userId));
       if (!stored) return true;
 
       const changes = {
@@ -96,15 +93,15 @@ export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
         .set({ ...changes, updatedAt: new Date() })
         .where(eq(user.id, userId));
       if (changes.groups) {
-        publishAuthorizationChange({ userId });
-        appLogger.info("Refreshed OAuth groups from IdP", {
+        onGroupsChanged(userId);
+        logger.info("Refreshed OAuth groups from IdP", {
           userId,
           groups: changes.groups,
           previous: stored.groups,
         });
       }
     } catch (error) {
-      appLogger.warn("Could not re-read OAuth groups from IdP", {
+      logger.warn("Could not re-read OAuth groups from IdP", {
         userId,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -138,16 +135,3 @@ export function createIdpGroupSync({ auth, authDb, appConfig }: IdpSyncDeps) {
 }
 
 export type IdpGroupSync = ReturnType<typeof createIdpGroupSync>;
-
-export async function ensureFreshGroups(
-  platform: Platform,
-  userId: string,
-): Promise<void> {
-  if (isHeadlessAuth()) return;
-  platform.state.idpSync ??= createIdpGroupSync({
-    auth: getAuth(platform),
-    authDb: getAuthDb(platform),
-    appConfig: config(),
-  });
-  await platform.state.idpSync.ensureFresh(userId);
-}

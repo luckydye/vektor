@@ -1,4 +1,4 @@
-import type { LoginTarget } from "#peerFederation";
+import type { LoginTarget } from "#identity/peerFederation.ts";
 import { authClient } from "./auth-client.ts";
 
 export type { LoginTarget };

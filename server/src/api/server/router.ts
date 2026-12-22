@@ -1,7 +1,6 @@
 import type { Next } from "hono";
 import { withAttributionScope } from "#acl/attribution.ts";
 import { AclFailure } from "#acl/errors.ts";
-import { resolveRequestIdentity } from "#acl/session.ts";
 import { resolveClientIp } from "#api/clientIp.ts";
 import { aclFailureResponse, withSetCookie } from "#api/http.ts";
 import {
@@ -10,8 +9,7 @@ import {
   type RateLimitCheck,
 } from "#api/rateLimit.ts";
 import type { ApiRoute } from "#api/routes.ts";
-import { authTrustedOrigins } from "#auth";
-import { getPublicEnv } from "#config";
+import { getPublicEnv, trustedOrigins } from "#config";
 import { appLogger } from "#observability/logger.ts";
 import { setHttpRoute, UNMATCHED_ROUTE } from "#observability/metrics.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -21,8 +19,8 @@ import type { ApiContext, ApiRouteMethod, ApiRouteModule } from "./types.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-const trustedOrigins = new Set(
-  authTrustedOrigins().flatMap((value) => {
+const allowedOrigins = new Set(
+  trustedOrigins().flatMap((value) => {
     try {
       return [new URL(value).origin];
     } catch {
@@ -35,7 +33,7 @@ function isCrossSiteForgery(c: ApiContext, method: string): boolean {
   if (SAFE_METHODS.has(method)) return false;
   const origin = c.req.header("origin");
   if (!origin) return false;
-  if (trustedOrigins.has(origin)) return false;
+  if (allowedOrigins.has(origin)) return false;
   try {
     return new URL(origin).host !== c.req.header("host");
   } catch {
@@ -56,10 +54,8 @@ async function hydrateRequestContext(c: ApiContext): Promise<string | undefined>
     headers.delete("x-forwarded-for");
   }
 
-  const { user, session, setCookie, bearer } = await resolveRequestIdentity(
-    c.var.platform,
-    headers,
-  );
+  const { user, session, setCookie, bearer } =
+    await c.var.platform.identity.resolve(headers);
 
   c.set("publicEnv", getPublicEnv());
   c.set("requestHeaders", headers);

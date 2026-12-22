@@ -11,7 +11,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { FileIndexEntry } from "#core/types.ts";
-import { isActiveSpace } from "#db/auth/spaceIndex.ts";
+import { isActiveSpace } from "#db/spaceIndex.ts";
 import {
   isMediaExtension,
   mimeTypeForExtension,

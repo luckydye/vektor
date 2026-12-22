@@ -1,4 +1,3 @@
-import { inArray } from "drizzle-orm";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
@@ -9,10 +8,6 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { many } from "#db/client/query.ts";
-
-import { user } from "#db/schema/auth.ts";
 
 /**
  * The accounts that have revised this document
@@ -38,21 +33,12 @@ export const GET: ApiRouteHandler = (context) =>
       ...new Set(await invoke(store, "audit.contributorIds", { documentId })),
     ];
 
-    if (userIdsArray.length === 0) {
-      return jsonResponse({ contributors: [] });
-    }
-
-    const authDb = getAuthDb(context.var.platform);
-    const contributors = await many(
-      authDb
-        .select({
-          userId: user.id,
-          name: user.name,
-          image: user.image,
-        })
-        .from(user)
-        .where(inArray(user.id, userIdsArray)),
-    );
+    const users = await context.var.platform.identity.users.getMany(userIdsArray);
+    const contributors = users.map(({ id, name, image }) => ({
+      userId: id,
+      name,
+      image,
+    }));
 
     return jsonResponse({ contributors });
   }, "Failed to list contributors");

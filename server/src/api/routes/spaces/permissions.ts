@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import { PermissionDeniedError } from "#acl/errors.ts";
 import { verifyAccess } from "#acl/guards.ts";
 import {
@@ -30,10 +29,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { one } from "#db/client/query.ts";
-
-import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /**
@@ -173,17 +168,11 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     if (!userId && !groupId && email) {
-      const authDb = getAuthDb(context.var.platform);
-      const match = await one(
-        authDb
-          .select({ id: userTable.id })
-          .from(userTable)
-          .where(sql`lower(${userTable.email}) = ${email.toLowerCase()}`),
-      );
+      const [match] = await context.var.platform.identity.users.idsByEmail([email]);
       if (!match) {
         throw errorResponse(`No user found with email "${email}"`, 404);
       }
-      userId = match.id;
+      userId = match;
     }
 
     const grantee = { userId, groupId };

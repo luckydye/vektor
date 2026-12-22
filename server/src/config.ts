@@ -333,6 +333,23 @@ export function isNoAuthMode(): boolean {
   return config().NO_AUTH === "1";
 }
 
+/** The one user of no-auth mode, who may do everything. */
+export function isNoAuthUser(userId: string): boolean {
+  return isNoAuthMode() && userId === LOCAL_USER_ID;
+}
+
+/** Origins a browser may send authenticated requests from. */
+export function trustedOrigins(): string[] {
+  const { SITE_URL } = config();
+  return [
+    "http://127.0.0.1:8080",
+    "http://localhost:8080",
+    "http://127.0.0.1:4321",
+    "http://localhost:4321",
+    ...(SITE_URL ? [SITE_URL] : []),
+  ];
+}
+
 export function isHeadlessAuth(): boolean {
   return !!config().AUTH_ISSUER?.trim();
 }

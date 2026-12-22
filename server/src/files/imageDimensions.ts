@@ -1,6 +1,6 @@
 import { invoke } from "#core/client.ts";
 import { uploadKeyFromUrl } from "#core/native/addon.ts";
-import { isActiveSpace } from "#db/auth/spaceIndex.ts";
+import { isActiveSpace } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 
 export async function getUploadImageDimensions(

@@ -3,9 +3,9 @@ import { Permission, type ResourceType } from "#acl/permissions.ts";
 import { config } from "#config";
 import { invoke } from "#core/client.ts";
 import type { CredentialRow, ShareLinkSummary } from "#core/types.ts";
-import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import type { SpaceStore } from "#db/client/store.ts";
+import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 
 interface CreateShareLinkOptions {

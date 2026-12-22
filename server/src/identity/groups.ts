@@ -1,4 +1,7 @@
-import { GROUP_NAME_PATTERN } from "#acl/permissions.ts";
+/** The group every visitor is in; no issuer can hand it out. */
+export const PUBLIC_GROUP = "public";
+
+export const GROUP_NAME_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 export const NO_GROUPS = "[]";
 

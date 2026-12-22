@@ -1,69 +1,4 @@
-import {
-  beginSignIn,
-  CALLBACK_PATH,
-  completeSignIn,
-  SIGN_IN_PATH,
-  signOut,
-} from "#acl/oidcSession.ts";
-import { badRequestResponse, notFoundResponse, withApiErrorHandling } from "#api/http.ts";
-import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
-import { getAuth } from "#auth";
-import { isHeadlessAuth } from "#config";
-
-function redirect(location: string, setCookies: string[]): Response {
-  const headers = new Headers({ Location: location });
-  for (const value of setCookies) headers.append("Set-Cookie", value);
-  return new Response(null, { status: 302, headers });
-}
-
-function sameOriginPath(raw: string | null, base: URL): string {
-  if (!raw) return "/";
-  const target = new URL(raw, base);
-  return target.origin === base.origin ? target.pathname + target.search : "/";
-}
-
-async function headlessAuth(ctx: ApiContext): Promise<Response> {
-  const url = new URL(ctx.req.url);
-  const route = `${ctx.req.method} ${url.pathname}`;
-
-  if (route === `GET ${SIGN_IN_PATH}`) {
-    const started = await beginSignIn(
-      sameOriginPath(url.searchParams.get("callbackURL"), url),
-    );
-    return redirect(started.location, [started.setCookie]);
-  }
-
-  if (route === `GET ${CALLBACK_PATH}`) {
-    const code = url.searchParams.get("code");
-    const state = url.searchParams.get("state");
-    if (!code || !state) {
-      const reason =
-        url.searchParams.get("error_description") ?? url.searchParams.get("error");
-      throw badRequestResponse(`Sign-in failed${reason ? `: ${reason}` : ""}`);
-    }
-    const signedIn = await completeSignIn(ctx.var.platform, ctx.req.raw.headers, {
-      code,
-      state,
-    });
-    if (!signedIn) throw badRequestResponse("Sign-in failed: start again from /login");
-    return redirect(signedIn.callbackURL, signedIn.setCookies);
-  }
-
-  if (route === "GET /api/auth/get-session") {
-    const { user, session } = ctx.var;
-    return Response.json(user && session ? { user, session } : null);
-  }
-
-  if (route === "POST /api/auth/sign-out") {
-    const ended = await signOut();
-    return Response.json(
-      { success: true, ...(ended.url ? { url: ended.url } : {}) },
-      { headers: { "Set-Cookie": ended.setCookie } },
-    );
-  }
-
-  throw notFoundResponse("Auth endpoint");
-}
+import type { ApiRouteHandler } from "#api/server/types.ts";
 
 /**
  * Auth endpoint.
@@ -80,18 +15,18 @@ async function headlessAuth(ctx: ApiContext): Promise<Response> {
  * @method POST
  * @tag Auth
  */
-export const ALL: ApiRouteHandler = async (ctx) => {
-  if (isHeadlessAuth()) return withApiErrorHandling(() => headlessAuth(ctx));
-
+export const ALL: ApiRouteHandler = (ctx) => {
   const { raw } = ctx.req;
-  return getAuth(ctx.var.platform).handler(
+  const { platform, requestHeaders, user, session } = ctx.var;
+  return platform.identity.handle(
     new Request(raw.url, {
       method: raw.method,
-      headers: ctx.var.requestHeaders,
+      headers: requestHeaders,
       body: raw.body,
       duplex: "half",
       redirect: raw.redirect,
       signal: raw.signal,
     } as RequestInit & { duplex: "half" }),
+    { user, session },
   );
 };

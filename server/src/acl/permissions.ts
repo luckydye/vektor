@@ -36,7 +36,7 @@ export type Feature = (typeof Feature)[keyof typeof Feature];
 
 type FeatureOverrides = Partial<Record<FeatureName, boolean>>;
 
-export const PUBLIC_GROUP = "public";
+export { PUBLIC_GROUP } from "#identity/groups.ts";
 
 export const AclKind = {
   TOKEN: "token",
@@ -63,8 +63,6 @@ export function sourceOfEventAuthor(author: string): string | null {
 }
 
 export const EVENT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
-
-export const GROUP_NAME_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 export function needsDocumentFilter(viewer: AclViewer | null): viewer is AclViewer {
   return (

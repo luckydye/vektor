@@ -1,12 +1,8 @@
-import { eq } from "drizzle-orm";
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
 import type { EmailNotificationOutbox } from "#core/types.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { one } from "#db/client/query.ts";
-import { user } from "#db/schema/auth.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -70,20 +66,9 @@ async function deliver(
     return;
   }
 
-  const authDb = getAuthDb(platform);
   const [recipient, actor, doc, space] = await Promise.all([
-    one(
-      authDb
-        .select({ email: user.email, emailVerified: user.emailVerified })
-        .from(user)
-        .where(eq(user.id, notification.recipientUserId)),
-    ),
-    one(
-      authDb
-        .select({ name: user.name, email: user.email, image: user.image })
-        .from(user)
-        .where(eq(user.id, notification.actorId)),
-    ),
+    platform.identity.users.get(notification.recipientUserId),
+    platform.identity.users.get(notification.actorId),
     invoke({ platform, spaceId }, "documents.get", { id: notification.documentId }),
     getSpace(platform, spaceId),
   ]);

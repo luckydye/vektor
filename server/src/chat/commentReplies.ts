@@ -1,5 +1,4 @@
 import { describeCanvas } from "@vektorapp/canvas/server";
-import { inArray } from "drizzle-orm";
 import { ResourceType } from "#acl/permissions.ts";
 import {
   CANVAS_COMMENT_ASSISTANT,
@@ -14,9 +13,6 @@ import { cancelChatRound, postChatMessage } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { ChatSessionSource, Comment } from "#core/types.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { many } from "#db/client/query.ts";
-import { user as userTable } from "#db/schema/auth.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { readLiveCanvasSnapshot } from "#realtime/canvasStore.ts";
@@ -109,15 +105,8 @@ async function authorNames(
     ),
   ];
   const names = new Map<string, string>();
-  if (ids.length > 0) {
-    const users = await many(
-      getAuthDb(platform)
-        .select({ id: userTable.id, name: userTable.name })
-        .from(userTable)
-        .where(inArray(userTable.id, ids)),
-    );
-    for (const user of users) names.set(user.id, user.name);
-  }
+  for (const user of await platform.identity.users.getMany(ids))
+    names.set(user.id, user.name);
   names.set(CANVAS_COMMENT_ASSISTANT, "Assistant");
   return names;
 }

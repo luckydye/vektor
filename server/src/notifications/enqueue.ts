@@ -2,7 +2,6 @@ import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
 import { config } from "#config";
 import { invoke } from "#core/client.ts";
 import type { EmailNotificationInit } from "#core/types.ts";
-import { getUserIdsByEmail } from "#db/auth/users.ts";
 
 import { getUniqueMentionedEmails } from "#documents/mentions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
@@ -14,7 +13,7 @@ async function mentionedUserIds(
   html: string | null,
 ): Promise<string[]> {
   if (!html) return [];
-  return getUserIdsByEmail(platform, getUniqueMentionedEmails(html));
+  return platform.identity.users.idsByEmail(getUniqueMentionedEmails(html));
 }
 
 async function enqueueRecipients(

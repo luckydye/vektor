@@ -1,8 +1,8 @@
-import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
+import type { Database } from "#identity/types.ts";
 import type { Platform } from "#platform/platform.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 
-export type Database = BaseSQLiteDatabase<"async" | "sync", unknown>;
+export type { Database };
 
 export function getAuthDb(platform: Platform): Database {
   assertOutsideTransaction("The global database");

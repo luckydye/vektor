@@ -2,12 +2,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
+import { config, isNoAuthMode, LOCAL_SESSION, LOCAL_USER, trustedOrigins } from "#config";
 import { invoke, setCoreChangeHandler } from "#core/client.ts";
-import { createPlatformState } from "#db/client/db.ts";
+import { createPlatformState, getAuthDb } from "#db/client/db.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#files/coreBlobStore.ts";
 import { deleteCachedTransforms } from "#files/imageTransform.ts";
 import type { BlobStore } from "#files/storage.ts";
+import { createIdentity } from "#identity/index.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
@@ -45,6 +47,19 @@ export function createBunPlatform(): Platform {
   const platform: Platform = {
     globalDatabase: { open: () => createDatabase(getAuthDatabaseUrl()) },
     spaceDatabase: createLibsqlSpaceDatabase(() => platform),
+    identity: createIdentity({
+      db: () => getAuthDb(platform),
+      config: {
+        ...config(),
+        ...(import.meta.env.DEV ? { EMAIL_AUTH: "1" } : {}),
+        trustedOrigins: trustedOrigins(),
+      },
+      everyoneIs: isNoAuthMode()
+        ? { user: LOCAL_USER, session: LOCAL_SESSION }
+        : undefined,
+      logger: appLogger,
+      onGroupsChanged: (userId) => publishAuthorizationChange({ userId }),
+    }),
     blobStore,
     transformCache,
     jobCache: createCoreJobCacheStore(),

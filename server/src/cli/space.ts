@@ -1,10 +1,10 @@
 import { corePlatform } from "#core/client.ts";
+import { initializeDatabases } from "#db/client/db.ts";
 import {
   getAssignedSpaceDatabase,
   listActiveSpaceIds,
   listSpaceDatabaseRecords,
-} from "#db/auth/spaceIndex.ts";
-import { initializeDatabases } from "#db/client/db.ts";
+} from "#db/spaceIndex.ts";
 import { resolveSpaceLocation } from "#platform/bun/database.ts";
 import {
   attachExistingSpaceDatabase,

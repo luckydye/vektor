@@ -15,7 +15,7 @@ import {
   strongestGrant,
   weakerPermission,
 } from "#acl/permissions.ts";
-import { isNoAuthMode, LOCAL_USER_ID } from "#config";
+import { isNoAuthUser } from "#config";
 import { type CoreActor, invoke } from "#core/client.ts";
 import type { AclEntry, AclGrantee, AclRow, DocumentAccessGrant } from "#core/types.ts";
 import type { SpaceStore } from "#db/client/store.ts";
@@ -445,7 +445,7 @@ export async function hasPermission(
   requiredPermission: Permission,
   userGroups?: string[],
 ): Promise<boolean> {
-  if (isNoAuthMode() && userId === LOCAL_USER_ID) {
+  if (isNoAuthUser(userId)) {
     return true;
   }
 
@@ -524,7 +524,7 @@ export async function hasFeature(
   documentId?: string,
 ): Promise<boolean> {
   const userId = principalOf(identity);
-  if (isNoAuthMode() && userId === LOCAL_USER_ID) {
+  if (isNoAuthUser(userId)) {
     return true;
   }
 
@@ -646,7 +646,7 @@ async function resolveAccessibleResources(
   minPermission?: Permission,
 ): Promise<string[] | null> {
   const userId = principalOf(identity);
-  if (isNoAuthMode() && userId === LOCAL_USER_ID) {
+  if (isNoAuthUser(userId)) {
     return null;
   }
 
@@ -748,7 +748,7 @@ async function resolveReadableResources(
   spaceFallback = true,
 ): Promise<Set<string>> {
   const { userId, userGroups } = viewer;
-  if (isNoAuthMode() && userId === LOCAL_USER_ID) {
+  if (isNoAuthUser(userId)) {
     return new Set(resourceIds);
   }
 

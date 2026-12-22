@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import * as authSchema from "#db/schema/auth.ts";
+import { spaceIndex } from "#db/schema/spaceIndex.ts";
+import * as authSchema from "#identity/schema.ts";
 import type { Database } from "./connection.ts";
 import { exec } from "./query.ts";
 import {
@@ -8,19 +9,12 @@ import {
   renameColumnIfNeeded,
 } from "./schemaUtils.ts";
 
-export async function prepareAuthDb(authDb: Database) {
-  const userSQL = generateCreateTableSQL(authSchema.user);
-  const sessionSQL = generateCreateTableSQL(authSchema.session);
-  const accountSQL = generateCreateTableSQL(authSchema.account);
-  const verificationSQL = generateCreateTableSQL(authSchema.verification);
-  const spaceIndexSQL = generateCreateTableSQL(authSchema.spaceIndex);
-
-  await exec(authDb, sql.raw(userSQL));
-  await exec(authDb, sql.raw(sessionSQL));
-  await exec(authDb, sql.raw(accountSQL));
-  await exec(authDb, sql.raw(verificationSQL));
-  await exec(authDb, sql.raw(spaceIndexSQL));
+async function prepareIdentityTables(authDb: Database) {
   for (const table of [
+    authSchema.user,
+    authSchema.session,
+    authSchema.account,
+    authSchema.verification,
     authSchema.jwks,
     authSchema.oauthClient,
     authSchema.oauthRefreshToken,
@@ -29,11 +23,15 @@ export async function prepareAuthDb(authDb: Database) {
   ]) {
     await exec(authDb, sql.raw(generateCreateTableSQL(table)));
   }
-  await renameColumnIfNeeded(authDb, authSchema.spaceIndex.location, "database_url");
-  await addColumnIfMissing(authDb, authSchema.spaceIndex.authTokenCiphertext);
-  await addColumnIfMissing(authDb, authSchema.spaceIndex.authTokenIv);
-  await addColumnIfMissing(authDb, authSchema.spaceIndex.authTokenAuthTag);
-  await addColumnIfMissing(authDb, authSchema.spaceIndex.deletedAt);
+}
+
+async function prepareSpaceIndex(authDb: Database) {
+  await exec(authDb, sql.raw(generateCreateTableSQL(spaceIndex)));
+  await renameColumnIfNeeded(authDb, spaceIndex.location, "database_url");
+  await addColumnIfMissing(authDb, spaceIndex.authTokenCiphertext);
+  await addColumnIfMissing(authDb, spaceIndex.authTokenIv);
+  await addColumnIfMissing(authDb, spaceIndex.authTokenAuthTag);
+  await addColumnIfMissing(authDb, spaceIndex.deletedAt);
   await exec(
     authDb,
     sql.raw(
@@ -44,4 +42,9 @@ export async function prepareAuthDb(authDb: Database) {
     authDb,
     sql.raw("CREATE INDEX IF NOT EXISTS space_index_slug ON space_index (slug)"),
   );
+}
+
+export async function prepareAuthDb(authDb: Database) {
+  await prepareIdentityTables(authDb);
+  await prepareSpaceIndex(authDb);
 }

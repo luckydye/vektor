@@ -14,7 +14,7 @@ import mouthThree from "#assets/avatars/parts/mouth/mouth-3.svg?raw";
 import mouthFour from "#assets/avatars/parts/mouth/mouth-4.svg?raw";
 import avatarRobot from "#assets/avatars/robot.svg?raw";
 import extensionIcon from "#assets/icons/extension.svg?raw";
-import { isNoAuthMode, LOCAL_USER, LOCAL_USER_ID } from "#config";
+import { isNoAuthUser, LOCAL_USER } from "#config";
 import { createCosmeticElement } from "#cosmetics/CosmeticElement.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import { avatarColorFromHash, hashAvatarSeed } from "#utils/avatarColor.ts";
@@ -190,7 +190,7 @@ function resolveAvatarUser(
 }
 
 function loadUser(userId: string): Promise<AvatarUser | undefined> {
-  if (isNoAuthMode() && userId === LOCAL_USER_ID) {
+  if (isNoAuthUser(userId)) {
     return Promise.resolve(LOCAL_USER);
   }
 

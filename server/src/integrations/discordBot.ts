@@ -5,7 +5,7 @@ import { runAgentInWorker } from "#agent/agent.ts";
 import type { AgentSpace } from "#agent/toolkit/config.ts";
 import { getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
-import { listActiveSpaceIds } from "#db/auth/spaceIndex.ts";
+import { listActiveSpaceIds } from "#db/spaceIndex.ts";
 import { getExtension } from "#extensions/store.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import {

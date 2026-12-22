@@ -96,11 +96,13 @@
       "includes": [
         "server/src/agent/**",
         "server/src/api/**",
+        "server/src/chat/**",
         "server/src/cli/**",
         "server/src/components/**",
         "server/src/editor/**",
         "server/src/extensions/**",
         "server/src/integrations/**",
+        "server/src/metrics.ts",
         "server/src/notifications/**",
         "server/src/realtime/**",
         "server/src/runners/**",
@@ -121,9 +123,17 @@
                   },
                   {
                     "group": [
-                      "#db/schema/space.ts"
+                      "#db/schema/**"
                     ],
-                    "message": "Space tables are the data layer's (db/space, acl/store, series, jobs/runStore): call its functions, the seam vektor-core plugs into."
+                    "message": "Tables belong to the data layer: use platform.identity.users for accounts and db/spaceIndex.ts for spaces."
+                  },
+                  {
+                    "group": [
+                      "#identity/**",
+                      "!#identity/types.ts",
+                      "!#identity/groups.ts"
+                    ],
+                    "message": "Sign-in is reached through platform.identity; only its types and group names may be imported."
                   }
                 ]
               }

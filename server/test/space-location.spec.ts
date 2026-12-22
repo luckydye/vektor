@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { resolveSpaceLocation } from "#platform/bun/database.ts";
 import { prepareAuthDb } from "#db/client/init.ts";
 import { many, one } from "#db/client/query.ts";
-import { spaceIndex } from "#db/schema/auth.ts";
+import { spaceIndex } from "#db/schema/spaceIndex.ts";
 
 const LEGACY_SPACE_INDEX = `CREATE TABLE space_index (
   "id" TEXT PRIMARY KEY NOT NULL,

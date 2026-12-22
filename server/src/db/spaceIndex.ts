@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { type Database, getAuthDb } from "#db/client/connection.ts";
 import { many, one } from "#db/client/query.ts";
-import { spaceIndex } from "#db/schema/auth.ts";
+import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
@@ -210,6 +210,16 @@ export async function countSpacesCreatedBy(
           inArray(spaceIndex.status, ["active", "disabled"]),
         ),
       ),
+  );
+  return counted?.spaces ?? 0;
+}
+
+export async function countActiveSpaces(platform: Platform): Promise<number> {
+  const counted = await one(
+    getAuthDb(platform)
+      .select({ spaces: sql<number>`count(*)` })
+      .from(spaceIndex)
+      .where(eq(spaceIndex.status, "active")),
   );
   return counted?.spaces ?? 0;
 }

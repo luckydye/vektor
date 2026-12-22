@@ -4,7 +4,8 @@ import { canCreateSpace, isInstanceAdmin, userAdminGroups } from "#acl/identity.
 import { adminGroups } from "#acl/instanceGroups.ts";
 import { LOCAL_USER_ID } from "#config";
 import { getAuthDb, initializeDatabases } from "#db/client/db.ts";
-import { spaceIndex, user } from "#db/schema/auth.ts";
+import { spaceIndex } from "#db/schema/spaceIndex.ts";
+import { user } from "#identity/schema.ts";
 import { platform } from "./helpers/platform.ts";
 
 function setAdmins(value: string | undefined) {

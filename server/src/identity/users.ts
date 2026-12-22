@@ -1,0 +1,98 @@
+import { and, desc, eq, inArray, like, lt, or, sql } from "drizzle-orm";
+import { GROUP_NAME_PATTERN, PUBLIC_GROUP } from "./groups.ts";
+import { user } from "./schema.ts";
+import type { Database, UserAccount, UserDirectory } from "./types.ts";
+
+function parseGroups(stored: string | null): string[] {
+  if (!stored) return [];
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (group): group is string =>
+        typeof group === "string" &&
+        group !== PUBLIC_GROUP &&
+        GROUP_NAME_PATTERN.test(group),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function toAccount(row: typeof user.$inferSelect): UserAccount {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    emailVerified: row.emailVerified,
+    image: row.image,
+    groups: parseGroups(row.groups),
+    createdAt: row.createdAt,
+  };
+}
+
+export function createUserDirectory(db: () => Database): UserDirectory {
+  return {
+    async get(userId) {
+      const [row] = await db().select().from(user).where(eq(user.id, userId));
+      return row ? toAccount(row) : null;
+    },
+
+    async getMany(userIds) {
+      if (userIds.length === 0) return [];
+      const rows = await db()
+        .select()
+        .from(user)
+        .where(inArray(user.id, [...userIds]));
+      return rows.map(toAccount);
+    },
+
+    async idsByEmail(emails) {
+      if (emails.length === 0) return [];
+      const normalized = emails.map((email) => email.trim().toLowerCase());
+      const rows = await db()
+        .select({ id: user.id })
+        .from(user)
+        .where(inArray(sql<string>`lower(${user.email})`, normalized));
+      return rows.map(({ id }) => id);
+    },
+
+    async inGroups(groupIds) {
+      if (groupIds.length === 0) return [];
+      const rows = await db()
+        .select()
+        .from(user)
+        .where(or(...groupIds.map((groupId) => like(user.groups, `%"${groupId}"%`))));
+      const wanted = new Set(groupIds);
+      return rows
+        .map(toAccount)
+        .map((account) => ({
+          ...account,
+          groups: account.groups.filter((group) => wanted.has(group)),
+        }))
+        .filter((account) => account.groups.length > 0);
+    },
+
+    async list(limit, after) {
+      const rows = await db()
+        .select()
+        .from(user)
+        .where(
+          after
+            ? or(
+                lt(user.createdAt, after.createdAt),
+                and(eq(user.createdAt, after.createdAt), lt(user.id, after.id)),
+              )
+            : undefined,
+        )
+        .orderBy(desc(user.createdAt), desc(user.id))
+        .limit(limit);
+      return rows.map(toAccount);
+    },
+
+    async count() {
+      const [row] = await db().select({ total: sql<number>`count(*)` }).from(user);
+      return row?.total ?? 0;
+    },
+  };
+}

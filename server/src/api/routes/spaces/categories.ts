@@ -11,7 +11,7 @@ import {
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import { isActiveSpace } from "#db/auth/spaceIndex.ts";
+import { isActiveSpace } from "#db/spaceIndex.ts";
 import { parseCategoryDocumentListing } from "#documents/categorySort.ts";
 import type { Platform } from "#platform/platform.ts";
 import { isCategoryColor } from "#utils/color.ts";

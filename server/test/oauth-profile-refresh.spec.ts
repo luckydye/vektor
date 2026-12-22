@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { subscribeToAuthorizationChanges } from "#acl/events.ts";
-import { createIdpGroupSync } from "#acl/idpSync.ts";
-import { sanitizeOAuthGroups } from "#acl/oauthGroups.ts";
-import { createAuth } from "#auth";
+import { createIdpGroupSync } from "#identity/groupSync.ts";
+import { sanitizeOAuthGroups } from "#identity/groups.ts";
+import { createAuth } from "#identity/betterAuth.ts";
 import { config } from "#config";
+import { appLogger } from "#observability/logger.ts";
 import { createDatabase } from "#platform/bun/database.ts";
 import { prepareAuthDb } from "#db/client/init.ts";
-import { user as userTable } from "#db/schema/auth.ts";
+import { user as userTable } from "#identity/schema.ts";
 
 const PROVIDER_ID = "test-idp";
 const SITE_URL = "http://localhost:8080";
@@ -83,6 +83,7 @@ function testConfig(overrides: Partial<ReturnType<typeof config>> = {}) {
   return {
     ...config(),
     SITE_URL,
+    trustedOrigins: [SITE_URL],
     AUTH_SECRET: "test-secret-for-oauth-refresh-spec",
     NODE_ENV: "test",
     OAUTH_PROVIDER_ID: PROVIDER_ID,
@@ -258,11 +259,16 @@ describe("mid-session group sync", () => {
   const SYNC_SUBJECT = "idp-subject-sync";
   let userId: string;
 
-  function syncer(overrides: Partial<ReturnType<typeof config>> = {}) {
+  function syncer(
+    overrides: Partial<ReturnType<typeof config>> = {},
+    onGroupsChanged: (userId: string) => void = () => {},
+  ) {
     return createIdpGroupSync({
       auth,
       authDb,
-      appConfig: testConfig(overrides),
+      config: testConfig(overrides),
+      logger: appLogger,
+      onGroupsChanged,
     });
   }
 
@@ -302,15 +308,8 @@ describe("mid-session group sync", () => {
   it("announces group changes to active authorization consumers", async () => {
     profile = idpProfile(["engineering"]);
     const changedUsers: string[] = [];
-    const unsubscribe = subscribeToAuthorizationChanges((change) => {
-      if (change.userId) changedUsers.push(change.userId);
-    });
 
-    try {
-      await syncer().ensureFresh(userId);
-    } finally {
-      unsubscribe();
-    }
+    await syncer({}, (changed) => changedUsers.push(changed)).ensureFresh(userId);
 
     expect(changedUsers).toEqual([userId]);
   });

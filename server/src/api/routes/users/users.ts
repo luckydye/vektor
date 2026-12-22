@@ -1,13 +1,7 @@
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { getSpaceMemberIds } from "#acl/directory.ts";
 import { verifyAccess } from "#acl/guards.ts";
 import { isInstanceAdmin } from "#acl/identity.ts";
-import {
-  GROUP_NAME_PATTERN,
-  Permission,
-  PUBLIC_GROUP,
-  ResourceType,
-} from "#acl/permissions.ts";
+import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -17,9 +11,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { one } from "#db/client/query.ts";
-import { user } from "#db/schema/auth.ts";
+import type { UserAccount } from "#identity/types.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
 const KNOWN_PARAMS = new Set(["id", "spaceId", "limit", "cursor"]);
@@ -41,22 +33,6 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } {
     }
   } catch {}
   throw badRequestResponse("Invalid cursor");
-}
-
-function storedGroups(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (group): group is string =>
-        typeof group === "string" &&
-        group !== PUBLIC_GROUP &&
-        GROUP_NAME_PATTERN.test(group),
-    );
-  } catch {
-    return [];
-  }
 }
 
 /**
@@ -93,7 +69,6 @@ function storedGroups(raw: string | null): string[] {
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const caller = requireUser(context);
-    const db = getAuthDb(context.var.platform);
 
     const params = new URL(context.req.url).searchParams;
     for (const name of params.keys()) {
@@ -117,28 +92,14 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    const profileFields = {
-      id: user.id,
-      name: user.name,
-      image: user.image,
-      email: user.email,
-    } as const;
-
-    const toPublicProfile = (row: {
-      id: string;
-      name: string;
-      image: string | null;
-      email: string;
-    }) => ({
+    const toPublicProfile = (row: UserAccount) => ({
       id: row.id,
       name: row.name,
       image: resolveProfileImage(row),
     });
 
     if (id) {
-      const result = await one(
-        db.select(profileFields).from(user).where(eq(user.id, id)),
-      );
+      const result = await context.var.platform.identity.users.get(id);
       if (!result) {
         throw notFoundResponse("User");
       }
@@ -158,14 +119,8 @@ export const GET: ApiRouteHandler = (context) =>
       if (!memberIds.includes(caller.id)) {
         memberIds.push(caller.id);
       }
-      if (memberIds.length === 0) {
-        return jsonResponse([]);
-      }
 
-      const members = await db
-        .select(profileFields)
-        .from(user)
-        .where(inArray(user.id, memberIds));
+      const members = await context.var.platform.identity.users.getMany(memberIds);
       return jsonResponse(members.map(toPublicProfile));
     }
 
@@ -179,26 +134,10 @@ export const GET: ApiRouteHandler = (context) =>
     }
 
     const pos = cursor ? decodeCursor(cursor) : null;
-    const rows = await db
-      .select({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        image: user.image,
-        groups: user.groups,
-        createdAt: user.createdAt,
-      })
-      .from(user)
-      .where(
-        pos
-          ? or(
-              lt(user.createdAt, pos.createdAt),
-              and(eq(user.createdAt, pos.createdAt), lt(user.id, pos.id)),
-            )
-          : undefined,
-      )
-      .orderBy(desc(user.createdAt), desc(user.id))
-      .limit(limit + 1);
+    const rows = await context.var.platform.identity.users.list(
+      limit + 1,
+      pos ?? undefined,
+    );
 
     const accounts = rows.length > limit ? rows.slice(0, -1) : rows;
     const last = rows.length > limit ? accounts[accounts.length - 1] : undefined;
@@ -209,7 +148,7 @@ export const GET: ApiRouteHandler = (context) =>
         name: row.name,
         email: row.email,
         image: resolveProfileImage(row),
-        groups: storedGroups(row.groups),
+        groups: row.groups,
         createdAt: row.createdAt,
       })),
       limit,

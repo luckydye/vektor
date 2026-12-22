@@ -3,6 +3,8 @@ import { Permission } from "#acl/permissions.ts";
 import { config } from "#config";
 import { corePlatform, invoke } from "#core/client.ts";
 import type { StoredSpace } from "#core/types.ts";
+import { initializeDatabases } from "#db/client/db.ts";
+import type { SpaceStore } from "#db/client/store.ts";
 import {
   deletionTime,
   disableSpaceDatabase,
@@ -16,9 +18,7 @@ import {
   markSpaceDeleted,
   updateIndexedSpaceMetadata,
   upsertSpaceIndex,
-} from "#db/auth/spaceIndex.ts";
-import { initializeDatabases } from "#db/client/db.ts";
-import type { SpaceStore } from "#db/client/store.ts";
+} from "#db/spaceIndex.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";

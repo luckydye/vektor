@@ -1,4 +1,3 @@
-import { inArray } from "drizzle-orm";
 import { currentAttribution } from "#acl/attribution.ts";
 import {
   authenticateDocumentAccess,
@@ -31,9 +30,6 @@ import {
   stopCanvasCommentReply,
 } from "#chat/commentReplies.ts";
 import { invoke } from "#core/client.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { many } from "#db/client/query.ts";
-import { user as userTable } from "#db/schema/auth.ts";
 import { enqueueCommentCreatedEmails } from "#notifications/enqueue.ts";
 import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
@@ -68,14 +64,8 @@ export const GET: ApiRouteHandler = (context) =>
       resourceId: documentId,
     });
 
-    const authDb = getAuthDb(context.var.platform);
     const userIds = [...new Set(comments.map((c) => c.createdBy))];
-    const users = await many(
-      authDb
-        .select({ id: userTable.id, name: userTable.name, image: userTable.image })
-        .from(userTable)
-        .where(inArray(userTable.id, userIds)),
-    );
+    const users = await context.var.platform.identity.users.getMany(userIds);
 
     const userMap = new Map(users.map((u) => [u.id, u]));
 

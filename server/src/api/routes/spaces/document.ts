@@ -33,8 +33,8 @@ import {
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx, invoke } from "#core/client.ts";
 import type { DocumentMeta, Revision } from "#core/types.ts";
-import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/auth/spaceIndex.ts";
 import type { SpaceStore } from "#db/client/store.ts";
+import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
 import { getMimeType, prepareDocumentContent } from "#documents/content.ts";
 import {
   type DocumentPropertyPatch,

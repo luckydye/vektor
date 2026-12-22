@@ -1,8 +1,6 @@
 import { subscribeToAuthorizationChanges } from "#acl/events.ts";
 import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { resolveRequestIdentity } from "#acl/session.ts";
-import { isNoAuthMode } from "#config";
 import { getExtension } from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -41,7 +39,6 @@ async function authorizePresenceRoom(
     try {
       const store = { platform, spaceId };
       if (!(await getExtension(store, extensionId))) return "denied";
-      if (isNoAuthMode()) return "allowed";
       await verifyAccess(
         platform,
         spaceId,
@@ -96,7 +93,7 @@ async function authenticateConnection(
   headers: Headers,
   spaceId: string,
 ): Promise<RealtimeIdentity | null> {
-  const { user } = await resolveRequestIdentity(platform, headers);
+  const { user } = await platform.identity.resolve(headers);
 
   if (!user) {
     try {
@@ -118,8 +115,6 @@ async function authenticateConnection(
     }
     return { userId: null };
   }
-
-  if (isNoAuthMode()) return { userId: user.id };
 
   try {
     await verifyAccess(

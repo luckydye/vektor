@@ -6,8 +6,8 @@ import {
 } from "#acl/instanceGroups.ts";
 import { PUBLIC_GROUP } from "#acl/permissions.ts";
 import { getUserGroups } from "#acl/userGroups.ts";
-import { isNoAuthMode, LOCAL_USER_ID } from "#config";
-import { countSpacesCreatedBy } from "#db/auth/spaceIndex.ts";
+import { isNoAuthUser } from "#config";
+import { countSpacesCreatedBy } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
@@ -57,8 +57,7 @@ async function resolveUncached(
   return {
     userId,
     groups,
-    isInstanceAdmin:
-      (isNoAuthMode() && userId === LOCAL_USER_ID) || adminGroupsIn(groups).length > 0,
+    isInstanceAdmin: isNoAuthUser(userId) || adminGroupsIn(groups).length > 0,
   };
 }
 
@@ -67,7 +66,7 @@ export async function isInstanceAdmin(
   userId: string | null | undefined,
 ): Promise<boolean> {
   if (!userId) return false;
-  if (isNoAuthMode() && userId === LOCAL_USER_ID) return true;
+  if (isNoAuthUser(userId)) return true;
   if (adminGroups().length === 0) return false;
 
   return (await resolveIdentity(platform, userId)).isInstanceAdmin;
@@ -92,7 +91,7 @@ export async function spaceCreationRejection(
   platform: Platform,
   userId: string,
 ): Promise<string | null> {
-  if (isNoAuthMode() && userId === LOCAL_USER_ID) return null;
+  if (isNoAuthUser(userId)) return null;
 
   const identity = await resolveIdentity(platform, userId);
   if (identity.isInstanceAdmin) return null;

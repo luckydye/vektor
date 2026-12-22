@@ -1,4 +1,3 @@
-import { inArray } from "drizzle-orm";
 import { getGroupMemberIds, getSpaceMembersWithGroups } from "#acl/directory.ts";
 import { canAccess, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
@@ -10,10 +9,6 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { many } from "#db/client/query.ts";
-
-import { user as userTable } from "#db/schema/auth.ts";
 import type { Platform } from "#platform/platform.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
@@ -60,13 +55,10 @@ export const GET: ApiRouteHandler = (context) =>
         ...(await getGroupMemberIds(store.platform, [...resourceScoped.groupIds])),
       ]);
 
-      const authDb = getAuthDb(context.var.platform);
       const allUserIds = [
         ...new Set([...directUserIds, ...groupMembers.keys(), ...resourceScopedUserIds]),
       ];
-      const users = await many(
-        authDb.select().from(userTable).where(inArray(userTable.id, allUserIds)),
-      );
+      const users = await context.var.platform.identity.users.getMany(allUserIds);
 
       const userMap = new Map(users.map((u) => [u.id, u]));
 

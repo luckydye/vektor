@@ -1,13 +1,7 @@
-import { eq } from "drizzle-orm";
-import type { ApiContext } from "#api/server/types.ts";
-import { isNoAuthMode, LOCAL_USER, LOCAL_USER_ID } from "#config";
-import { isActiveSpace } from "#db/auth/spaceIndex.ts";
-import { getAuthDb } from "#db/client/db.ts";
-import { one } from "#db/client/query.ts";
-
-import { user } from "#db/schema/auth.ts";
 import { type ValidateTokenResult, validateAccessToken } from "#acl/accessTokens.ts";
 import { parseJobToken } from "#acl/jobToken.ts";
+import type { ApiContext } from "#api/server/types.ts";
+import { isActiveSpace } from "#db/spaceIndex.ts";
 import type { Platform } from "#platform/platform.ts";
 
 interface BasicAuthToken {
@@ -43,10 +37,6 @@ async function verifyBasicAuth(
   const email = decoded.slice(0, colonIdx);
   const token = decoded.slice(colonIdx + 1);
 
-  if (isNoAuthMode() && email === LOCAL_USER.email) {
-    return { id: LOCAL_USER_ID, email: LOCAL_USER.email, name: LOCAL_USER.name };
-  }
-
   if (!(await isActiveSpace(platform, spaceId))) return null;
 
   const job = parseJobToken(token, spaceId);
@@ -59,12 +49,11 @@ async function verifyBasicAuth(
     };
   }
 
-  const authDb = getAuthDb(platform);
-  const foundUser = await one(authDb.select().from(user).where(eq(user.email, email)));
-  if (!foundUser) return null;
-
   const result = await validateAccessToken({ platform, spaceId }, token);
-  if (!result || result.token.createdBy !== foundUser.id) return null;
+  if (!result) return null;
+
+  const foundUser = await platform.identity.users.get(result.token.createdBy);
+  if (!foundUser || foundUser.email.toLowerCase() !== email.toLowerCase()) return null;
 
   return {
     id: foundUser.id,

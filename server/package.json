@@ -47,8 +47,7 @@
   },
   "imports": {
     "#config": "./src/config.ts",
-    "#auth": "./src/auth.ts",
-    "#peerFederation": "./src/peerFederation.ts",
+    "#identity/*": "./src/identity/*",
     "#platform/*": "./src/platform/*",
     "#acl/*": "./src/acl/*",
     "#agent/*": "./src/agent/*",
