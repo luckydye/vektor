@@ -48,6 +48,13 @@ chrono-tz = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 # port jobs: Ed25519 (EdDSA) signed JWT job tokens; already in the tree via rustls
 ring = "0.17"
+# local-embeddings: the search model compiled in, run by ONNX Runtime
+fastembed = { version = "5.17.2", default-features = false, optional = true }
+ort = { version = "2.0.0-rc.12", default-features = false, features = ["download-binaries", "tls-rustls"], optional = true }
+
+[features]
+# `search::local::LocalEmbedder`. Run `scripts/fetch-model.sh` before the first build.
+local-embeddings = ["dep:fastembed", "dep:ort"]
 
 [dev-dependencies]
 tempfile = "3"

@@ -46,11 +46,6 @@ interface ImageTransformer {
   metadata(input: Buffer): Promise<ImageMetadata>;
 }
 
-interface Embedder {
-  readonly model: string;
-  embed(texts: string[]): Promise<number[][]>;
-}
-
 /** What a run may ask of the server while it goes. */
 export interface JobHost {
   /** Answers a function the engine does not provide itself. */
@@ -164,7 +159,6 @@ export interface Platform {
   jobCache: JobCacheStore;
   imageTransformer: ImageTransformer;
   pdf: PdfReader;
-  embedder: Embedder;
   transcriber: Transcriber;
   jobs: JobEngine;
   docSerializer: DocSerializer;

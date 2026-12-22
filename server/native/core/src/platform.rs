@@ -1,7 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use async_trait::async_trait;
-use napi::bindgen_prelude::{Promise, *};
+use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
@@ -20,7 +19,7 @@ use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::{
     configured_blob_store, configured_locator, Platform, SpaceInspection,
 };
-use vektor_core::search::embedding::Embedder;
+use vektor_core::search::local::{LocalEmbedder, LOCAL_MODEL_LICENSES};
 use vektor_core::search::stats::search_stats;
 
 use crate::body::{body_from, BodySource, CoreBody};
@@ -73,7 +72,6 @@ pub struct PlatformOptions {
     max_open_space_dbs: Option<String>,
     job_cache_max_bytes: Option<String>,
     s3: Option<S3Options>,
-    embedding_model: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -102,55 +100,6 @@ impl S3Options {
             prefix: self.prefix,
         }
     }
-}
-
-struct JsEmbedder {
-    callback: Mutex<Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>>,
-    model: String,
-}
-
-impl JsEmbedder {
-    fn abort(&self) {
-        if let Some(callback) = self.callback.lock().expect("embedder poisoned").take() {
-            let _ = callback.abort();
-        }
-    }
-}
-
-#[async_trait]
-impl Embedder for JsEmbedder {
-    fn model(&self) -> &str {
-        &self.model
-    }
-
-    async fn embed(&self, texts: &[String]) -> vektor_core::Result<Vec<Vec<f32>>> {
-        let callback = self
-            .callback
-            .lock()
-            .expect("embedder poisoned")
-            .as_ref()
-            .cloned()
-            .ok_or_else(|| vektor_core::Error::other("embedding callback closed"))?;
-        let promise = callback
-            .call_async::<Promise<Vec<Vec<f64>>>>(texts.to_vec())
-            .await
-            .map_err(|error| vektor_core::Error::other(format!("embedding callback: {error}")))?;
-        let embeddings = promise
-            .await
-            .map_err(|error| vektor_core::Error::other(format!("embedding callback: {error}")))?;
-        Ok(embeddings
-            .into_iter()
-            .map(|row| row.into_iter().map(|value| value as f32).collect())
-            .collect())
-    }
-}
-
-fn embedding_model(options: &Option<String>) -> Option<String> {
-    let raw = options.as_deref()?.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    serde_json::from_str::<PlatformOptions>(raw).ok()?.embedding_model
 }
 
 fn config_from(options: Option<String>) -> Result<Config> {
@@ -232,7 +181,6 @@ fn actor_from(raw: Option<String>) -> Result<Actor> {
 pub struct CorePlatform {
     pub(crate) inner: Platform,
     sink: Arc<JsSink>,
-    embedder: Option<Arc<JsEmbedder>>,
     transform_cache: Arc<dyn BlobStore>,
     reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
@@ -244,20 +192,11 @@ impl CorePlatform {
     pub async fn open(
         on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
         options: Option<String>,
-        on_embed: Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>,
     ) -> Result<Self> {
-        let model = embedding_model(&options);
         let config = config_from(options)?;
-        let mut deps = SpaceDeps::from_config(&config).map_err(napi_err)?;
-        let mut embedder: Option<Arc<JsEmbedder>> = None;
-        if let Some(callback) = on_embed {
-            let js_embedder = Arc::new(JsEmbedder {
-                callback: Mutex::new(Some(callback)),
-                model: model.unwrap_or_else(|| "vektor-core".to_owned()),
-            });
-            deps = deps.with_embedder(js_embedder.clone());
-            embedder = Some(js_embedder);
-        }
+        let deps = SpaceDeps::from_config(&config)
+            .map_err(napi_err)?
+            .with_embedder(Arc::new(LocalEmbedder::default()));
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config).map_err(napi_err)?;
         let transform_cache: Arc<dyn BlobStore> =
@@ -267,7 +206,6 @@ impl CorePlatform {
             inner: Platform::open_with(deps, config, locator, sink.clone(), blobs),
             transform_cache,
             sink,
-            embedder,
             reservations: Arc::new(Reservations::default()),
             transactions: Arc::new(Transactions::default()),
         })
@@ -276,9 +214,6 @@ impl CorePlatform {
     #[napi]
     pub fn shutdown(&self) {
         self.sink.abort();
-        if let Some(embedder) = &self.embedder {
-            embedder.abort();
-        }
     }
 
     #[napi]
@@ -415,12 +350,24 @@ impl CorePlatform {
         self.inner.open_space_count() as u32
     }
 
+    /// Embeds a query once for a search over several spaces.
+    #[napi]
+    pub async fn embed_query(&self, query: String) -> Result<Option<Vec<f64>>> {
+        self.inner.embed_query(&query).await.map_err(napi_err)
+    }
+
+    #[napi]
+    pub fn embedding_model_licenses(&self) -> Vec<String> {
+        LOCAL_MODEL_LICENSES.map(str::to_owned).to_vec()
+    }
+
     #[napi]
     pub fn search_stats(&self) -> CoreSearchStats {
         let stats = search_stats();
         CoreSearchStats {
             candidates: stats.candidates as f64,
             embedding_bytes: stats.embedding_bytes as f64,
+            pending_embeddings: stats.pending_embeddings as f64,
         }
     }
 
@@ -657,9 +604,10 @@ impl CorePlatform {
     }
 }
 
-/// Process-wide totals of the work query searches did.
+/// Process-wide search work.
 #[napi(object)]
 pub struct CoreSearchStats {
     pub candidates: f64,
     pub embedding_bytes: f64,
+    pub pending_embeddings: f64,
 }

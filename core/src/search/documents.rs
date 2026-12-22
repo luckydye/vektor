@@ -265,7 +265,8 @@ pub struct SearchDocumentsOptions {
     pub filters: Vec<PropertyFilter>,
     pub parent_id: Option<String>,
     pub strict: bool,
-    pub query_embedding: Option<Option<Vec<f64>>>,
+    /// The query's vector from `Platform::embed_query`; without it the search embeds the query itself.
+    pub query_embedding: Option<Vec<f64>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -761,8 +762,8 @@ pub(crate) async fn search_documents(
 
     let embedder = s.deps().embedder.as_deref();
     let query_embedding = match (&options.query_embedding, embedder) {
-        (Some(given), _) => given.clone(),
-        (None, Some(embedder)) => embed_search_query(embedder, query).await,
+        (Some(given), _) => Some(given.clone()),
+        (None, Some(embedder)) => Some(embed_search_query(embedder, query).await?),
         (None, None) => None,
     };
 

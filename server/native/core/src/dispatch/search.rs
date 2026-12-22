@@ -54,11 +54,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 filters: filters(args)?,
                 parent_id: args.opt_string("parentId"),
                 strict: args.bool("strict"),
-                query_embedding: match args.0.get("queryEmbedding") {
-                    Some(Value::Array(_)) => Some(args.opt_json("queryEmbedding")?),
-                    Some(Value::Null) => Some(None),
-                    _ => None,
-                },
+                query_embedding: args.opt_json("queryEmbedding")?,
             };
             to_value(
                 space

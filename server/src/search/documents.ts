@@ -9,7 +9,7 @@ interface SearchDocumentsOptions {
   filters?: PropertyFilter[];
   parentId?: string;
   strict?: boolean;
-  queryEmbedding?: number[] | null;
+  queryEmbedding?: number[];
 }
 
 export async function searchDocuments(

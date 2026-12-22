@@ -142,3 +142,55 @@ async fn rebuilding_needs_an_embedder() {
     let space = TestSpace::new().await;
     assert!(space.search().rebuild().await.is_err());
 }
+
+#[tokio::test]
+async fn one_query_vector_serves_several_searches() {
+    let space = TestSpace::with_deps(deps().with_embedder(Arc::new(Synonyms))).await;
+    let kitten = write(&space, "Pets", "<p>Our kitten</p>", json!({})).await;
+    write(&space, "Soup", "<p>Tomatoes</p>", json!({})).await;
+    space.search().index_stale_documents().await.unwrap();
+    let query_embedding = space.platform.embed_query("feline").await.unwrap();
+    assert_eq!(query_embedding, Some(vec![1.0, 0.0]));
+    let options = SearchDocumentsOptions { query_embedding, ..Default::default() };
+    let page = space.search().query(None, "unknown", &options).await.unwrap();
+    assert_eq!(ids(&page), [kitten.as_str()]);
+
+    let keywords_only = TestSpace::new().await;
+    assert_eq!(keywords_only.platform.embed_query("feline").await.unwrap(), None);
+}
+
+struct Broken;
+
+#[async_trait]
+impl Embedder for Broken {
+    fn model(&self) -> &str {
+        "broken"
+    }
+
+    async fn embed(&self, _texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        Err(Error::other("the model is gone"))
+    }
+}
+
+#[tokio::test]
+async fn a_failing_embedder_fails_the_search() {
+    let space = TestSpace::with_deps(deps().with_embedder(Arc::new(Broken))).await;
+    write(&space, "Pets", "<p>Our kitten</p>", json!({})).await;
+    let error = space.search().query(None, "kitten", &Default::default()).await.unwrap_err();
+    assert!(error.to_string().contains("the model is gone"));
+}
+
+#[cfg(feature = "local-embeddings")]
+#[tokio::test]
+async fn the_local_model_finds_documents_by_meaning() {
+    use vektor_core::search::local::LocalEmbedder;
+
+    let space = TestSpace::with_deps(deps().with_embedder(Arc::new(LocalEmbedder::default()))).await;
+    let kitten = write(&space, "Pets", "<p>The kitten sleeps on the sofa</p>", json!({})).await;
+    write(&space, "Taxes", "<p>Quarterly revenue report</p>", json!({})).await;
+    write(&space, "Servers", "<p>Restart the database after the upgrade</p>", json!({})).await;
+    write(&space, "Soup", "<p>Simmer tomatoes and basil</p>", json!({})).await;
+    space.search().index_stale_documents().await.unwrap();
+    let page = space.search().query(None, "cat napping", &Default::default()).await.unwrap();
+    assert_eq!(ids(&page), [kitten.as_str()]);
+}

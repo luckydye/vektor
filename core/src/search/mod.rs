@@ -1,6 +1,8 @@
 pub mod documents;
 pub mod embedding;
 pub mod indexing;
+#[cfg(feature = "local-embeddings")]
+pub mod local;
 pub mod query;
 pub mod ranking;
 pub mod stats;

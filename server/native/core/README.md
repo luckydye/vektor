@@ -18,6 +18,9 @@ the generated `.node`, `addon.ts` and `index.d.ts` are git-ignored.
 
 ## API
 
+The build downloads the search embedding model once (`core/scripts/fetch-model.sh`)
+and compiles it in.
+
 The generated `index.d.ts` is authoritative. Two classes:
 
 - `CorePlatform.open(onChange, optionsJson?)` — one per process.

@@ -46,7 +46,6 @@ const requestMetrics = new WeakMap<Request, HttpRequestMetric>();
 let httpInFlightRequests = 0;
 let httpAbortedRequestsTotal = 0;
 let activeWebSocketConnections = 0;
-let embeddingQueueDepth = 0;
 const searchDurations = createHistogram();
 
 export function startHttpRequest(method: string): HttpRequestMetric {
@@ -89,19 +88,6 @@ export function incrementWebSocketConnections(): void {
 
 export function decrementWebSocketConnections(): void {
   activeWebSocketConnections = Math.max(0, activeWebSocketConnections - 1);
-}
-
-/** Counts texts waiting for or inside the embedding model while `embed` runs. */
-export async function trackEmbedding<T>(
-  texts: number,
-  embed: () => Promise<T>,
-): Promise<T> {
-  embeddingQueueDepth += texts;
-  try {
-    return await embed();
-  } finally {
-    embeddingQueueDepth -= texts;
-  }
 }
 
 export function recordSearchDuration(seconds: number): void {
@@ -312,12 +298,6 @@ export async function collectProcessMetrics(): Promise<MetricLine[]> {
       "Time to answer a document search in one space.",
       searchDurations,
     ),
-    {
-      name: "vektor_embedding_queue_depth",
-      help: "Texts waiting for or being embedded by the embedding model.",
-      type: "gauge",
-      value: embeddingQueueDepth,
-    },
     {
       name: "vektor_event_loop_delay_seconds",
       help: "Most recent event loop delay sample, in seconds (time a scheduled timer fired late).",

@@ -10,6 +10,7 @@ use crate::db::{ChangeSink, Db, NoopSink, SharedState, SpaceState, SpaceStore};
 use crate::params;
 use crate::platform::config::Config;
 use crate::platform::deps::SpaceDeps;
+use crate::search::embedding::embed_search_query;
 use crate::platform::job_cache_store::{DiskJobCacheStore, JobCacheStore};
 use crate::platform::locator::{ConnectionKind, LocalSpaces, MemorySpaces, SpaceLocation, SpaceLocator};
 use crate::platform::s3_blob_store::{create_s3_blob_store, S3StorageOptions};
@@ -311,6 +312,14 @@ impl Platform {
         let state = Arc::new(SpaceState::new(self.shared.clone()));
         inner.states.insert(space_id.to_owned(), Arc::downgrade(&state));
         state
+    }
+
+    /// Embeds a query once for a search over several spaces; `None` without an embedder.
+    pub async fn embed_query(&self, query: &str) -> Result<Option<Vec<f64>>> {
+        match self.deps().embedder.as_deref() {
+            Some(embedder) => Ok(Some(embed_search_query(embedder, query).await?)),
+            None => Ok(None),
+        }
     }
 
     pub fn deps(&self) -> &SpaceDeps {

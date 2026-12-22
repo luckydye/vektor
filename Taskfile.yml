@@ -12,7 +12,6 @@ tasks:
       - cd server && bun i
       - task: native:image
       - task: native:exec
-      - task: native:embedding
       - task: native:core
       - task: native:pdf
 
@@ -73,26 +72,11 @@ tasks:
       - src/**/*.rs
       - ../../../core/Cargo.toml
       - ../../../core/src/**/*.rs
+      - ../../../core/scripts/fetch-model.sh
+      - ../../../core/licenses/*.txt
       - ../../src/core/native/index.d.ts
     generates:
       - ../../src/core/native/core-*.node
-    cmds:
-      - bun i
-      - bun run build
-
-  native:embedding:
-    desc: Build the native local embedding runtime (Rust → .node) for the host platform.
-    dir: ./server/native/embedding
-    sources:
-      - Cargo.toml
-      - Cargo.lock
-      - build.rs
-      - build.ts
-      - src/**/*.rs
-      - licenses/**/*.txt
-      - models/**/*
-    generates:
-      - ../../src/search/native/embedding-*.node
     cmds:
       - bun i
       - bun run build
@@ -196,7 +180,7 @@ tasks:
   compile:
     dir: ./server
     desc: Compile full app with server into a single executable using bun.
-    deps: [native:image, native:exec, native:embedding, native:core]
+    deps: [native:image, native:exec, native:core]
     dotenv:
       - ../.env
     cmds:
@@ -270,7 +254,8 @@ tasks:
   test:crates:
     desc: The Rust crates that have tests (core, jobs, desktop/lfs).
     cmds:
-      - cd core && cargo test
+      - core/scripts/fetch-model.sh
+      - cd core && cargo test --features local-embeddings
       - cd jobs && cargo test
 
   test:api:
@@ -282,7 +267,7 @@ tasks:
 
   test:server:
     desc: Server suite (Vitest). Each spec starts its own server from source.
-    deps: [native:image, native:exec, native:embedding, native:core, native:pdf]
+    deps: [native:image, native:exec, native:core, native:pdf]
     dir: ./server
     dotenv:
       - ../.env

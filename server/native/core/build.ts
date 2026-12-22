@@ -18,6 +18,8 @@ const rustTarget = flagValue("--target");
 const destPlatform = flagValue("--dest-platform") ?? process.platform;
 const destArch = flagValue("--dest-arch") ?? process.arch;
 
+await $`bash ${join(here, "../../../core/scripts/fetch-model.sh")}`;
+
 const buildDirName = "generated";
 const buildDir = join(here, buildDirName);
 await mkdir(buildDir, { recursive: true });

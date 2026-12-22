@@ -2,11 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
-import {
-  invoke,
-  setCoreChangeHandler,
-  setCoreEmbedder,
-} from "#core/client.ts";
+import { invoke, setCoreChangeHandler } from "#core/client.ts";
 import { createPlatformState } from "#db/client/db.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#files/coreBlobStore.ts";
@@ -14,12 +10,10 @@ import { deleteCachedTransforms } from "#files/imageTransform.ts";
 import type { BlobStore } from "#files/storage.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
 import { appLogger } from "#observability/logger.ts";
-import { trackEmbedding } from "#observability/metrics.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
 import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
 import { sendSyncEvent, setAuthorizationChangeHandler } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import { EMBEDDING_MODEL } from "#search/model.ts";
 import { warmSpeechVoices } from "#speech/piper.ts";
 import { createTranscriber } from "#transcribe/engine.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
@@ -27,7 +21,7 @@ import { createDatabase, getAuthDatabaseUrl } from "./database.ts";
 import { createBunFetch } from "./fetch.ts";
 import { createJobEngine } from "./jobEngine.ts";
 import { smtpMailer } from "./mailer.ts";
-import { getNativeEmbedding, getNativeImage } from "./native.ts";
+import { getNativeImage } from "./native.ts";
 import { nativePdfReader } from "./pdf.ts";
 import { poolDocSerializer } from "./serializationPool.ts";
 import { createLibsqlSpaceDatabase } from "./spaceDatabase.ts";
@@ -71,17 +65,6 @@ export function createBunPlatform(): Platform {
 
     pdf: nativePdfReader,
 
-    embedder: {
-      model: EMBEDDING_MODEL,
-      async embed(texts) {
-        assertOutsideTransaction("platform.embedder.embed");
-        if (texts.length === 0) return [];
-        return trackEmbedding(texts.length, async () =>
-          (await getNativeEmbedding()).embed(texts),
-        );
-      },
-    },
-
     transcriber: createTranscriber(),
 
     jobs: createJobEngine({ maxConcurrentJobs: 5 }),
@@ -106,7 +89,6 @@ export function createBunPlatform(): Platform {
 
   void warmSpeechVoices();
 
-  setCoreEmbedder(platform.embedder);
   setLocalExtensionProvider({
     getExtension: getLocalExtension,
     getPackage: getLocalExtensionPackage,
@@ -142,7 +124,13 @@ export function createBunPlatform(): Platform {
         case "searchRefresh":
           void invoke(spaceId, "search.updateDocumentEmbedding", {
             id: change.documentId,
-          }).catch(() => undefined);
+          }).catch((error: unknown) => {
+            appLogger.error("Indexing a document for search failed", {
+              spaceId,
+              documentId: change.documentId,
+              error,
+            });
+          });
           break;
         case "fileDeleted":
           void deleteCachedTransforms(transformCache, spaceId, change.path).catch(

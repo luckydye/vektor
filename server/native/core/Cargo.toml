@@ -15,7 +15,7 @@ napi = { version = "2", default-features = false, features = ["napi4", "tokio_rt
 napi-derive = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-vektor-core = { path = "../../../core" }
+vektor-core = { path = "../../../core", features = ["local-embeddings"] }
 
 [build-dependencies]
 napi-build = "2"

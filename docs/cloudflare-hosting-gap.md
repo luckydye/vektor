@@ -85,7 +85,7 @@ Out of scope for a first cut, each needing its own design (see Gaps §5–6): th
 | `transformCache` | local disk | R2 or Cache API |
 | `jobCache` | disk LRU | DO storage or R2 with TTL eviction |
 | `imageTransformer` | napi Rust | Cloudflare Images, or return `null` (already supported: originals are served) |
-| `embedder` | napi ONNX | Workers AI model. A model change invalidates stored vectors; the model string is stored beside each, so staleness is detected. `.node` files cannot load. |
+| `Embedder` (core trait) | `LocalEmbedder`, ONNX compiled into the core | Workers AI model; build the core without `local-embeddings`. A model change invalidates stored vectors; the model string is stored beside each, so staleness is detected. `.node` files cannot load. |
 | `jobs` | the `vektor-jobs` library (Boa) via napi + `exec` | Worker Loader isolates or Containers. Needs a new capability host. `exec` of `pandoc`/`htmlq`/`rsvg-convert` needs Containers or is dropped. |
 | `docSerializer` | worker pool | In-DO (no `worker_threads`) |
 | `passwordHasher` | `Bun.password` | WebCrypto PBKDF2/scrypt. Existing hashes are incompatible, so `verify` needs a format switch. |

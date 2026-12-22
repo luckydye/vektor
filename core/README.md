@@ -65,7 +65,7 @@ matched except `data-style` key order (risk 2 below).
 
 ```rust
 let config = Config::from_env();
-let deps = SpaceDeps::from_config(&config)?.with_embedder(embedder);
+let deps = SpaceDeps::from_config(&config)?.with_embedder(Arc::new(LocalEmbedder::default()));
 let platform = Platform::open(deps, config).await?;        // locator from config
 let space = platform.space("space_…").await?.with_actor(Actor::user("user_…"));
 let doc = space.documents().get("doc_…").await?;
@@ -86,7 +86,11 @@ them one per line; the functions behind them are crate-private.
 run-log settings, manifest reader) and its settings (upload URLs, series limits,
 the weekly AI token cap, raw content types) are a `platform::deps::SpaceDeps`
 handed to `Platform::open`; store code reads them as `s.deps()`, so operations take
-only data. Without an embedder, search ranks by keywords.
+only data. Without an embedder, search ranks by keywords; with one, a failed
+embedding is an error. `search::local::LocalEmbedder` (feature
+`local-embeddings`) compiles a 66 MB model in, which `scripts/fetch-model.sh`
+downloads before the first build; any other model implements `Embedder`.
+`Platform::embed_query` embeds once for a search over several spaces.
 
 **Writes carry an actor.** `space.with_actor(Actor { user_id, attribution })`
 binds the acting user, and the app acting for them, to the handle. Every write

@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 
 use crate::{Error, Result};
 use crate::documents::properties::json_property_text;
+use crate::search::stats::PendingEmbedding;
 use crate::wire;
 
 #[async_trait]
@@ -41,6 +42,7 @@ pub fn build_document_search_text(
 }
 
 pub async fn embed_text(embedder: &dyn Embedder, text: &str) -> Result<Vec<f64>> {
+    let _pending = PendingEmbedding::start();
     let texts = vec![text.to_string()];
     let embeddings = embedder.embed(&texts).await?;
     match embeddings.into_iter().next() {
@@ -49,8 +51,8 @@ pub async fn embed_text(embedder: &dyn Embedder, text: &str) -> Result<Vec<f64>>
     }
 }
 
-pub async fn embed_search_query(embedder: &dyn Embedder, query: &str) -> Option<Vec<f64>> {
-    embed_text(embedder, query.trim()).await.ok()
+pub async fn embed_search_query(embedder: &dyn Embedder, query: &str) -> Result<Vec<f64>> {
+    embed_text(embedder, query.trim()).await
 }
 
 fn embedding_item(item: &Value) -> f64 {

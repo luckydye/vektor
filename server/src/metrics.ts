@@ -51,6 +51,12 @@ async function collectAppMetrics(platform: Platform): Promise<MetricLine[]> {
       value: search.embeddingBytes,
     },
     {
+      name: "vektor_embedding_queue_depth",
+      help: "Texts waiting for or being embedded by the embedding model.",
+      type: "gauge",
+      value: search.pendingEmbeddings,
+    },
+    {
       name: "vektor_spaces_total",
       help: "Number of active spaces.",
       type: "gauge",

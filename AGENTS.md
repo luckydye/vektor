@@ -8,7 +8,7 @@
 - **Collaboration:** Yjs + y-prosemirror
 - **Backend:** Hono (API routes), better-auth (auth)
 - **Database:** Drizzle ORM (SQLite via libsql)
-- **Native modules:** Rust → `.node` via napi-rs (`server/native/`: image processing, JS runtime, local embeddings)
+- **Native modules:** Rust → `.node` via napi-rs (`server/native/`: image processing, PDF, JS runtime, core bindings)
 - **Tests:** Vitest (`server` + `frontend` projects, happy-dom), Playwright (e2e)
 - **Linter/formatter:** Biome and TypeScript
 - **Package manager:** Bun (monorepo workspace: `server/`)

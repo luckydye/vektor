@@ -1,10 +1,10 @@
 import { canView } from "#acl/permissions.ts";
 import { listUserSpaces } from "#acl/spaceAccess.ts";
+import { corePlatform } from "#core/client.ts";
 import type { PropertyFilter, SearchResult } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { searchDocuments } from "#search/documents.ts";
-import { embedSearchQuery } from "#search/embedding.ts";
 import type { Space } from "#spaces/spaces.ts";
 
 const MAX_RESULTS = 5;
@@ -26,7 +26,7 @@ async function searchSpace(
   platform: Platform,
   space: Space,
   query: string,
-  queryEmbedding: number[] | null,
+  queryEmbedding: number[] | undefined,
   filters: PropertyFilter[],
 ): Promise<CrossSpaceSearchResult[]> {
   const store = { platform, spaceId: space.id };
@@ -58,7 +58,7 @@ export async function searchOtherSpaces(
   );
   if (spaces.length === 0) return [];
 
-  const queryEmbedding = await embedSearchQuery(platform, query);
+  const queryEmbedding = (await (await corePlatform()).embedQuery(query)) ?? undefined;
 
   const found: CrossSpaceSearchResult[] = [];
   let nextSpace = 0;

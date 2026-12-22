@@ -152,23 +152,6 @@ if (!existsSync(execShimPath)) {
 }
 console.log(`[native-exec] embedding ${execAddonFilename}`);
 
-const embeddingAddonFilename = `embedding-${process.platform}-${process.arch}.node`;
-const embeddingAddonPath = `${import.meta.dir}/src/search/native/${embeddingAddonFilename}`;
-if (!existsSync(embeddingAddonPath)) {
-  throw new Error(
-    `[native-embedding] addon not found at ${embeddingAddonPath}\n` +
-      `Build it first:  cd native/embedding && bun run build`,
-  );
-}
-const embeddingShimPath = `${import.meta.dir}/src/search/native/addon.ts`;
-if (!existsSync(embeddingShimPath)) {
-  throw new Error(
-    `[native-embedding] shim not found at ${embeddingShimPath}\n` +
-      `Build it first:  cd native/embedding && bun run build`,
-  );
-}
-console.log(`[native-embedding] embedding ${embeddingAddonFilename}`);
-
 const coreAddonFilename = `core-${process.platform}-${process.arch}.node`;
 const coreAddonPath = `${import.meta.dir}/src/core/native/${coreAddonFilename}`;
 if (!existsSync(coreAddonPath)) {

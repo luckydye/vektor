@@ -36,10 +36,7 @@ graphify-out
 
 *.log
 
-# Downloaded at native-embedding build time and compiled into the addon.
-/server/native/embedding/models/
-
-# Generated platform-specific native embedding addon and its loader.
-/server/src/search/native/
+# Downloaded by core/scripts/fetch-model.sh and compiled in.
+/core/models/
 
 feature-showcase

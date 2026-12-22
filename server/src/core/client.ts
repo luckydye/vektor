@@ -19,17 +19,6 @@ export interface CoreActor {
   attribution?: { app: string; onBehalfOf?: { userId?: string; name: string } };
 }
 
-export interface CoreEmbedder {
-  readonly model: string;
-  embed(texts: string[]): Promise<number[][]>;
-}
-
-let coreEmbedder: CoreEmbedder | undefined;
-
-export function setCoreEmbedder(embedder: CoreEmbedder): void {
-  coreEmbedder = embedder;
-}
-
 let platformLoading: Promise<CorePlatformHandle> | undefined;
 
 function platformOptions(): string {
@@ -55,7 +44,6 @@ function platformOptions(): string {
     maxOpenSpaceDbs: env.MAX_OPEN_SPACE_DBS,
     jobCacheMaxBytes: env.JOB_CACHE_MAX_BYTES,
     s3,
-    embeddingModel: coreEmbedder?.model,
   });
 }
 
@@ -83,11 +71,7 @@ function onChanges(payload: string): void {
 export function corePlatform(): Promise<CorePlatformHandle> {
   const loading =
     platformLoading ??
-    (async () => {
-      const embedder = coreEmbedder;
-      const onEmbed = embedder ? (texts: string[]) => embedder.embed(texts) : undefined;
-      return CorePlatform.open(onChanges, platformOptions(), onEmbed);
-    })().catch((error: unknown) => {
+    CorePlatform.open(onChanges, platformOptions()).catch((error: unknown) => {
       platformLoading = undefined;
       throw error;
     });

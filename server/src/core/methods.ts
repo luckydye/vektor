@@ -756,7 +756,7 @@ export const coreMethods = {
       filters?: PropertyFilter[];
       parentId?: string;
       strict?: boolean;
-      queryEmbedding?: number[] | null;
+      queryEmbedding?: number[];
     },
     { results: SearchResult[]; nextCursor: string | null }
   >((page) => ({
