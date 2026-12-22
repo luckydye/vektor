@@ -8,6 +8,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 async-trait = "0.1"
+boa_engine = "0.22"
 napi = { version = "3", default-features = false, features = ["napi8", "serde-json", "tokio_rt"] }
 napi-derive = "3"
 serde_json = { version = "1", features = ["preserve_order"] }

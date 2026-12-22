@@ -1851,6 +1851,7 @@ name = "vektor-exec"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "boa_engine",
  "napi",
  "napi-build",
  "napi-derive",

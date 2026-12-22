@@ -193,7 +193,8 @@ class Grid extends KitElement {
 
 /** The buttons that end a form or a dialog. */
 class Actions extends KitElement {
-  static styles = `:host { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }`;
+  static styles =
+    `:host { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }`;
 }
 
 class Board extends KitElement {
@@ -516,8 +517,7 @@ class Field extends KitElement {
     const control = this.root.querySelector(".control");
     this.internals.setFormValue(this.formValue);
     this.validate(control);
-    const problem =
-      this.error || (this.reported ? this.internals.validationMessage : "");
+    const problem = this.error || (this.reported ? this.internals.validationMessage : "");
     control.setAttribute("aria-invalid", String(problem !== ""));
     if (problem === this.problem) return;
     this.problem = problem;

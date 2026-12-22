@@ -1,6 +1,7 @@
 #![deny(clippy::all)]
 
 mod engine;
+mod module;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};

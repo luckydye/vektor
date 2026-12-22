@@ -5,6 +5,7 @@ import type { Database } from "#db/client/connection.ts";
 import type { SpaceIndexRecord } from "#db/spaceIndex.ts";
 import type { CollaborationContentFormat } from "#documents/serialization.ts";
 import type { PdfReader } from "#files/pdf.ts";
+import type { JsModule } from "#native/exec/index.d.ts";
 import type { EmailMessage } from "#notifications/email.ts";
 import type { Transcriber } from "#transcribe/types.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
@@ -118,6 +119,13 @@ export interface DocSerializer {
   deserialize(format: CollaborationContentFormat, content: string): Promise<Y.Doc>;
 }
 
+export type { JsModule };
+
+/** Reads JavaScript without running it. */
+export interface ModuleParser {
+  parse(source: string): Promise<JsModule | { error: string }>;
+}
+
 export interface PasswordHasher {
   hash(password: string): Promise<string>;
   verify(password: string, hash: string): Promise<boolean>;
@@ -147,6 +155,7 @@ export interface Services {
   transcriber: Transcriber;
   jobs: JobEngine;
   docSerializer: DocSerializer;
+  moduleParser: ModuleParser;
   passwordHasher: PasswordHasher;
   mailer: Mailer;
   spaceHost: SpaceHost;

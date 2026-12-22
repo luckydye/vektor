@@ -117,7 +117,9 @@ An app's own CSS and elements can use the design tokens: colours (`--color-ink`,
 ### Drafts
 
 `POST /api/v1/spaces/:spaceId/extension-drafts` saves a zipped app for review. Any editor
-can, and so can an agent on their behalf, because a draft changes nothing. There is one
+can, and so can an agent on their behalf, because a draft changes nothing. Code that cannot
+work is refused with the lines to fix: syntax errors, imports that do not exist, unclosed
+elements, and elements, attributes or values the UI kit does not have. There is one
 draft per app. Everyone who edits the space sees it in a docked panel, opened from **Apps** in
 the sidebar and by itself while the bot building it is at work, and every save shows up there at
 once. The preview shows real data it cannot change. Members who manage extensions apply it,

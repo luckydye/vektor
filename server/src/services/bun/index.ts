@@ -20,7 +20,7 @@ import { createDatabase, getAuthDatabaseUrl } from "./database.ts";
 import { createBunFetch } from "./fetch.ts";
 import { createJobEngine } from "./jobEngine.ts";
 import { smtpMailer } from "./mailer.ts";
-import { getNativeImage } from "./native.ts";
+import { getNativeExec, getNativeImage } from "./native.ts";
 import { nativePdfReader } from "./pdf.ts";
 import { poolDocSerializer } from "./serializationPool.ts";
 import { createLibsqlSpaceDatabase } from "./spaceDatabase.ts";
@@ -69,6 +69,18 @@ export function createBunServices(): Services {
 
     jobs: createJobEngine({ maxConcurrentJobs: 5 }),
     docSerializer: poolDocSerializer,
+
+    moduleParser: {
+      async parse(source) {
+        const native = await getNativeExec();
+        try {
+          return native.parseJsModule(source);
+        } catch (error) {
+          if (!(error instanceof Error)) throw error;
+          return { error: error.message };
+        }
+      },
+    },
 
     passwordHasher: {
       hash: (password) => Bun.password.hash(password),

@@ -23,6 +23,28 @@ export function evalJsSync(
   options?: JsExecOptions,
 ): JsExecResult;
 
+export interface JsModuleImport {
+  specifier: string;
+  /** What is imported by name, `default` included; empty for a namespace. */
+  names: string[];
+}
+
+/** A tagged template; `lines` has the source line on which each of its strings starts. */
+export interface JsModuleTemplate {
+  tag: string;
+  strings: string[];
+  lines: number[];
+}
+
+export interface JsModule {
+  imports: JsModuleImport[];
+  exports: string[];
+  templates: JsModuleTemplate[];
+}
+
+/** Reads a module without running it. Throws on a syntax error. */
+export function parseJsModule(source: string): JsModule;
+
 export interface VmOptions {
   timeoutMs?: number;
   loopIterationLimit?: number;

@@ -11,6 +11,8 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
+import { readAppBundle } from "#extensions/app/bundle.ts";
+import { lintApp } from "#extensions/app/lint.ts";
 import { extractManifest } from "#extensions/manifest.ts";
 import { MAX_PACKAGE_ARCHIVE_BYTES } from "#extensions/packageCache.ts";
 import { serializeExtensionDraft } from "#extensions/serialize.ts";
@@ -44,6 +46,7 @@ export const GET: ApiRouteHandler = (context) =>
  * Stores a zipped app for review, replacing its earlier draft. Any editor may save one, because
  * nothing runs until somebody who manages extensions applies it. Only sandboxed apps
  * (`entries.app`) can be drafts: other extensions run in the page of whoever previews them.
+ * A mistake in its code or its use of the UI kit refuses the draft, with the lines to fix.
  *
  * @tag Extensions
  * @jobToken
@@ -84,8 +87,17 @@ export const POST: ApiRouteHandler = (context) =>
         `Invalid extension package: ${error instanceof Error ? error.message : error}`,
       );
     }
-    if (!manifest.entries.app) {
-      return badRequestResponse("Only sandboxed apps (entries.app) can be saved as drafts");
+    const bundle = readAppBundle(buffer);
+    if (!bundle) {
+      return badRequestResponse(
+        "Only sandboxed apps (entries.app) can be saved as drafts",
+      );
+    }
+    const problems = await lintApp(bundle, context.var.services.moduleParser);
+    if (problems.length > 0) {
+      return badRequestResponse(
+        `The draft was not saved. Fix this first:\n${problems.join("\n")}`,
+      );
     }
 
     const draft = await invoke(

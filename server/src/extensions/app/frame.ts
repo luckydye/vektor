@@ -1,8 +1,8 @@
-import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import litHtmlSource from "lit-html?raw";
+import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import { api } from "#api/client.ts";
-import { callAppBridge, PreviewRefusal } from "#extensions/app/bridge.ts";
 import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
+import { callAppBridge, PreviewRefusal } from "#extensions/app/bridge.ts";
 import type { AppBundle } from "#extensions/app/bundle.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import kitSource from "./kit.js?raw";

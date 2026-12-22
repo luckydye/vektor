@@ -18,7 +18,8 @@ presence) build an in-page extension (recipe `extension`).
    its id, then `vektor extension pull <id>`, or `pull <id> --draft` when a
    draft is waiting. Read its source and change only what was asked for. Raise
    `version` in manifest.json.
-4. Write the files, then `vektor extension draft <directory>`.
+4. Write the files, then `vektor extension draft <directory>`. It refuses code
+   with mistakes and names the lines: fix them and run it again.
 5. Tell the user what to look at. The draft opens in a panel beside this chat,
    and stays under Apps in the sidebar; there is no link to give. It shows real
    data but cannot change it, and jobs do not run in it. Somebody who manages

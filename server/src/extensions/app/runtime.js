@@ -98,8 +98,7 @@ function receive({ data: message }) {
     if ("error" in message) {
       const { error, refusedInPreview } = message;
       reject(Object.assign(new Error(error), { refusedInPreview }));
-    }
-    else resolve(message.result);
+    } else resolve(message.result);
   } else if (message.type === "theme") {
     applyTheme(message.theme);
   } else if (message.type === "document") {

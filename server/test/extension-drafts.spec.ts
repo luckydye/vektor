@@ -19,7 +19,11 @@ let owner: TestUserSession;
 let editor: TestUserSession;
 let spaceId: string;
 
-function appZip(version: string, manifest: Record<string, unknown> = {}): Uint8Array {
+function appZip(
+  version: string,
+  manifest: Record<string, unknown> = {},
+  source = `// ${version}`,
+): Uint8Array {
   return createZipBuffer(
     Object.entries({
       "manifest.json": JSON.stringify({
@@ -31,7 +35,7 @@ function appZip(version: string, manifest: Record<string, unknown> = {}): Uint8A
         routes: [{ path: "board", title: "Board", placements: ["standalone", "home"] }],
         ...manifest,
       }),
-      "app/main.js": `// ${version}`,
+      "app/main.js": source,
     }).map(([name, content]) => ({ name, data: Buffer.from(content) })),
   );
 }
@@ -149,5 +153,44 @@ describe("app drafts", () => {
       appZip("3.0.0", { entries: { view: "app/main.js" }, permissions: undefined }),
     );
     expect(response.status).toBe(400);
+  });
+
+  it("names what is wrong in the code instead of saving it", async () => {
+    const save = async (source: string) => {
+      const response = await saveDraft(owner, appZip("9.0.0", {}, source));
+      return { status: response.status, body: await response.text() };
+    };
+    const refused = await save(
+      `import { html, view, nope } from "vektor";
+import { x } from "./other.js";
+view("board", () => html` +
+        '`<v-page heading="Board">\n${[1].map(\n  () => html`<b></b>`,\n)}' +
+        `
+  <v-stack gap="small" colour="red"></v-stack>
+  <v-chart></v-chart>
+  <v-stat label="Won" />
+</v-page>\`);`,
+    );
+    expect(refused.status).toBe(400);
+    for (const problem of [
+      'does not export \\"nope\\"',
+      'cannot import \\"./other.js\\"',
+      "app/main.js:7: <v-stack> takes gap=",
+      'app/main.js:7: <v-stack> has no attribute \\"colour\\"',
+      "app/main.js:8: The UI kit has no <v-chart>",
+      "app/main.js:9: <v-stat> is never closed",
+    ]) {
+      expect(refused.body).toContain(problem);
+    }
+
+    const broken = await save("const = 1;");
+    expect(broken.status).toBe(400);
+    expect(broken.body).toContain("line 1");
+
+    const fine = await save(`import { html, view } from "vektor";
+view("board", () => html\`<v-page heading="Board">
+  <v-stat label="Won" tone=\${undefined} .value=\${1} grow></v-stat><br />
+</v-page>\`);`);
+    expect(fine.status).toBe(201);
   });
 });
