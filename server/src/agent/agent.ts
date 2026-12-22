@@ -7,10 +7,18 @@ import {
   type SettleTokens,
 } from "@vektorapp/agent";
 import type { AgentSpace } from "#agent/toolkit/config.ts";
+import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import { reserveAITokens } from "#ai/usage.ts";
+import {
+  type ApprovalDecision,
+  type ApprovalRequest,
+  describeDecision,
+  requestApproval,
+} from "#chat/approvals.ts";
 import { invoke } from "#core/client.ts";
 import { getExtensionPackage, listExtensions } from "#extensions/store.ts";
+import { type McpToolRef, mcpSurface, runMcpTool } from "#integrations/mcp/servers.ts";
 import { runJob } from "#jobs/run.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Services } from "#services/services.ts";
@@ -23,7 +31,11 @@ import type {
 } from "./worker.ts";
 
 /** `screen` comes from agents on a runner that work on a remote desktop. */
-export type AgentEvent = AgentTurnEvent | ScreenEvent;
+export type AgentEvent =
+  | AgentTurnEvent
+  | ScreenEvent
+  | ApprovalRequest
+  | ApprovalDecision;
 
 export type ScreenEvent = {
   type: "screen";
@@ -42,6 +54,9 @@ export async function runAgentInWorker(
     documentId?: string;
     skipDocumentContext?: boolean;
     connectedProviders: string[];
+    connectOffers: ConnectOffer[];
+    /** Somebody sees the conversation while it runs, and can approve things. */
+    canApprove: boolean;
     userProfile?: string;
     timeZone?: string;
     sessionSections?: string;
@@ -61,8 +76,14 @@ export async function runAgentInWorker(
   },
 ): Promise<AgentTurnResult> {
   const { signal, onEvent, onStep, provider, ...request } = options;
-  const [integrationSurface, spaceSystemPrompt] = await Promise.all([
+  const caller = {
+    spaceId: options.spaceId,
+    userId: options.userId ?? null,
+    connected: options.connectedProviders,
+  };
+  const [integrationSurface, mcp, spaceSystemPrompt] = await Promise.all([
     getIntegrationAgentSurface(options.spaceId, options.connectedProviders),
+    mcpSurface(services.fetch, caller),
     invoke(options.spaceId, "preferences.get", {
       key: spacePreferenceKeys.aiSystemPrompt,
     }).then((value) => value?.trim() || undefined),
@@ -75,13 +96,23 @@ export async function runAgentInWorker(
   signal?.addEventListener("abort", abort, { once: true });
   try {
     return await new Promise<AgentTurnResult>((resolve, reject) => {
-      turns.set(turnId, { resolve, reject, onEvent, onStep, provider });
+      turns.set(turnId, {
+        resolve,
+        reject,
+        onEvent,
+        onStep,
+        provider,
+        signal,
+        chatId: options.chatId,
+        caller,
+      });
       const message: AgentWorkerRequest = {
         type: "run",
         turnId,
         request: {
           ...request,
           integrationSurface,
+          mcp,
           spaceSystemPrompt,
           provider: toWorkerProvider(provider),
         },
@@ -103,6 +134,9 @@ type PendingTurn = {
   onEvent?: (event: AgentEvent) => void | Promise<void>;
   onStep?: (step: AgentStep) => void;
   provider?: AIProvider;
+  signal?: AbortSignal;
+  chatId: string;
+  caller: { spaceId: string; userId: string | null; connected: string[] };
 };
 
 const workers = new WeakMap<Services, Worker>();
@@ -198,6 +232,12 @@ async function answerHostCall(
   source.postMessage(request);
 }
 
+function runningTurn(turnId: number): PendingTurn {
+  const turn = turns.get(turnId);
+  if (!turn) throw new Error(`Turn ${turnId} is over`);
+  return turn;
+}
+
 async function callHost(host: AgentHost, call: AgentHostCall): Promise<unknown> {
   switch (call.method) {
     case "reserveAITokens": {
@@ -216,6 +256,21 @@ async function callHost(host: AgentHost, call: AgentHostCall): Promise<unknown> 
     }
     case "runIntegrationCommand":
       return host.runIntegrationCommand(...call.args);
+    case "callMcpTool": {
+      const [turnId, ref, args] = call.args;
+      return host.callMcpTool(runningTurn(turnId), ref, args);
+    }
+    case "askApproval": {
+      const [turnId, request] = call.args;
+      const { caller, chatId, signal, onEvent } = runningTurn(turnId);
+      const decision = await requestApproval(
+        { spaceId: caller.spaceId, sessionId: chatId },
+        request,
+        signal,
+        (event) => void onEvent?.(event),
+      );
+      return describeDecision(decision);
+    }
     case "integrationAccessToken": {
       const provider = turns.get(call.args[0])?.provider;
       if (provider?.provider !== "integration") {
@@ -234,6 +289,11 @@ function toWorkerProvider(provider?: AIProvider): AgentWorkerProvider | undefine
 
 /** What the agent worker asks the server's main thread to do. */
 export interface AgentHost {
+  callMcpTool(
+    turn: Pick<PendingTurn, "caller" | "signal">,
+    ref: McpToolRef,
+    args: Record<string, unknown>,
+  ): Promise<string>;
   reserveAITokens(spaceId: string, inputTokens: number): Promise<SettleTokens>;
   runIntegrationCommand(request: {
     command: IntegrationAgentCommand;
@@ -256,6 +316,10 @@ export function createAgentHost(
   services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
 ): AgentHost {
   return {
+    callMcpTool({ caller, signal }, ref, args) {
+      return runMcpTool(services.fetch, caller, ref, args, signal);
+    },
+
     async reserveAITokens(spaceId, inputTokens) {
       return reserveAITokens(spaceId, inputTokens);
     },

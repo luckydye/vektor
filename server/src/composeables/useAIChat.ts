@@ -4,6 +4,8 @@ import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
 import type { AgentEvent, ScreenEvent } from "#agent/agent.ts";
 import { type AIChatMessage, api } from "#api/client.ts";
+import type { ApprovalDecision, ApprovalRequest } from "#chat/approvals.ts";
+import { connectRequestIn } from "#utils/connectRequest.ts";
 
 type MessageIndex = { value: number | null };
 
@@ -90,8 +92,13 @@ export function useAIChat(options: {
   function appendToolEventMessage(
     event: Extract<AgentEvent, { type: "tool_call" | "tool_result" }>,
   ) {
+    const connect =
+      event.type === "tool_result" && !event.isError
+        ? connectRequestIn(event.toolName, event.content)
+        : null;
     pushMessage({
-      role: "tool",
+      role: connect ? "connect" : "tool",
+      ...(connect ? { connect } : {}),
       content: event.type === "tool_call" ? event.toolArguments : event.content,
       timestamp: Date.now(),
       toolName: event.toolName,
@@ -140,6 +147,11 @@ export function useAIChat(options: {
     );
   }
 
+  /** They only matter while the turn waits; the transcript keeps what was decided. */
+  function removeApprovals() {
+    options.setMessages((list) => list.filter((message) => message.role !== "approval"));
+  }
+
   function applyStreamEvent(
     event: AgentEvent,
     assistantMessageIndex: MessageIndex,
@@ -163,6 +175,23 @@ export function useAIChat(options: {
           runner: event.runner,
         },
       });
+    } else if (event.type === "approval_request") {
+      const { id, action, details, expiresAt } = event;
+      assistantMessageIndex.value = null;
+      pushMessage({
+        role: "approval",
+        content: action,
+        timestamp: Date.now(),
+        approval: { id, action, details, expiresAt },
+      });
+    } else if (event.type === "approval_decision") {
+      const { id, decision, by } = event;
+      options.setMessages(
+        (message) => message.approval?.id === id,
+        produce((message) => {
+          if (message.approval) message.approval.outcome = { decision, by };
+        }),
+      );
     } else {
       removeThinkingMessages();
       assistantMessageIndex.value = null;
@@ -282,6 +311,7 @@ export function useAIChat(options: {
       if (options.currentSessionId() !== sessionId) return;
       clearTransientStatusMessages();
       removeThinkingMessages();
+      removeApprovals();
       options.scrollToBottomIfFollowing();
     };
     const settleGenerating = () => {
@@ -300,6 +330,9 @@ export function useAIChat(options: {
         onUpdate: (update) => onEvent(readUpdate(update)),
         onNotification: (method, params) => {
           if (method === "vektor/screen") onEvent(params as ScreenEvent);
+          if (method === "vektor/approval") {
+            onEvent(params as ApprovalRequest | ApprovalDecision);
+          }
         },
       });
       // The turn is over as far as the reader is concerned. Stop "generating"
@@ -356,6 +389,7 @@ export function useAIChat(options: {
     // rows: some transports can keep the body open for a while.
     removeThinkingMessages();
     clearTransientStatusMessages();
+    removeApprovals();
   }
 
   function cancelGeneration() {

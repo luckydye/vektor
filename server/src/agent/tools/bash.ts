@@ -27,7 +27,7 @@ export const bash = bashTool(
 export function bashCommands(
   configRef: { current: ToolConfig },
   options: {
-    host: AgentHost;
+    host: Pick<AgentHost, "runIntegrationCommand">;
     userId: string | null;
     integrationCommands: IntegrationAgentCommand[];
   },

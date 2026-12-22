@@ -26,6 +26,7 @@ import {
   useChatPeople,
   useChatThreads,
 } from "#composeables/useBotChannels.ts";
+import { useChatConnections } from "#composeables/useChatConnections.ts";
 import {
   lastCommittedRepository,
   roleChanges,
@@ -109,6 +110,8 @@ export function BotChannelView() {
     queued: () => thread()?.queued,
     currentUserId: people.currentUserId,
   });
+  const channelConnections = useChatConnections(channelChat, people.currentUserId);
+  const threadConnections = useChatConnections(threadChat, people.currentUserId);
   const threadRoot = createMemo(() => {
     const seq = thread()?.threadRootSeq;
     return channelChat.messages.find((message) => message.seq === seq) ?? null;
@@ -151,6 +154,11 @@ export function BotChannelView() {
       },
     ),
   );
+
+  const decideApproval = (sessionId: string | undefined) =>
+    mayEdit() && sessionId
+      ? (id: string, approved: boolean) => actions.decideApproval(sessionId, id, approved)
+      : undefined;
 
   const roleProposals = (sessionId: string | undefined): RoleProposals => ({
     changes: (proposal) =>
@@ -465,6 +473,8 @@ export function BotChannelView() {
                       onOpenThread={(seq) => void openThread(seq)}
                       onOpenDocument={openDocument}
                       roleProposals={roleProposals(channelId)}
+                      onDecideApproval={decideApproval(channelId)}
+                      connections={channelConnections}
                     />
                   )}
                 </Show>
@@ -506,6 +516,8 @@ export function BotChannelView() {
                             authorOf={people.authorOf}
                             onOpenDocument={openDocument}
                             roleProposals={roleProposals(threadId)}
+                            onDecideApproval={decideApproval(threadId)}
+                            connections={threadConnections}
                           />
                         )}
                       </Show>

@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { ChatDocumentRef } from "#api/client.ts";
 import type { ChatAuthor } from "#composeables/useBotChannels.ts";
+import type { ChatConnections } from "#composeables/useChatConnections.ts";
 import type { ChatSessionHandle } from "#composeables/useChatSession.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { usePersistedState } from "#composeables/usePersistedState.ts";
@@ -32,6 +33,8 @@ interface Props {
   onOpenDocument?: (document: ChatDocumentRef) => void;
   typing?: string;
   roleProposals?: RoleProposals;
+  onDecideApproval?: (id: string, approved: boolean) => Promise<void>;
+  connections?: ChatConnections;
 }
 
 type PinnedScreen = {
@@ -229,6 +232,8 @@ export function ChatConversation(props: Props) {
         onRevert={(seq) => void revert(seq)}
         onLoadOlder={chat().hasMore() ? chat().loadOlder : undefined}
         roleProposals={props.roleProposals}
+        onDecideApproval={props.onDecideApproval}
+        connections={props.connections}
       />
 
       <div class="chat-composer-slot mx-auto w-full max-w-[56rem] shrink-0 px-4 pb-[calc(1rem+var(--safe-area-bottom))] max-md:pb-[var(--mobile-dock-space)]">

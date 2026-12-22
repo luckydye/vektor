@@ -21,6 +21,7 @@ import {
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSync } from "#composeables/useSync.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import { connectRequestIn } from "#utils/connectRequest.ts";
 import { formatFileSize } from "#utils/utils.ts";
 
 const PAGE_SIZE = 200;
@@ -278,9 +279,13 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
         return [];
       }
       const documents = changed.get(row);
+      const connect = metadata.isError
+        ? null
+        : connectRequestIn(metadata.toolName, row.content);
       return [
         {
-          role: "tool",
+          role: connect ? "connect" : "tool",
+          ...(connect ? { connect } : {}),
           content: row.content,
           timestamp,
           seq: row.seq,

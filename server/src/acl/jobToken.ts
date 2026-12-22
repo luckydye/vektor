@@ -27,11 +27,14 @@ interface JobTokenClaims {
   jti: string;
   space_id: string;
   user_id?: string;
+  /** Whose connected accounts the token may use, when that is not the acting user. */
+  accounts_of?: string;
   attribution: Attribution;
 }
 
 type ParsedJobToken = {
   userId: string | null;
+  accountsOf: string | null;
   attribution: Attribution;
 };
 
@@ -81,6 +84,7 @@ export function createJobToken(
   spaceId: string,
   userId: string | null,
   attribution: Attribution,
+  options: { accountsOf?: string } = {},
 ): string {
   const { privateKey, kid } = currentSigningKey();
   const iat = Math.floor(Date.now() / 1000);
@@ -93,6 +97,7 @@ export function createJobToken(
     jti: randomUUID(),
     space_id: spaceId,
     ...(userId ? { user_id: userId } : {}),
+    ...(options.accountsOf ? { accounts_of: options.accountsOf } : {}),
     attribution,
   };
   const input = `${encodeSegment({ alg: "EdDSA", typ: "JWT", kid })}.${encodeSegment(claims)}`;
@@ -156,5 +161,9 @@ export function parseJobToken(token: string, spaceId: string): ParsedJobToken | 
   const claims = verifiedClaims(token, spaceId);
   if (!claims) return null;
   noteRequestAttribution(claims.attribution);
-  return { userId: claims.user_id ?? null, attribution: claims.attribution };
+  return {
+    userId: claims.user_id ?? null,
+    accountsOf: claims.accounts_of ?? claims.user_id ?? null,
+    attribution: claims.attribution,
+  };
 }

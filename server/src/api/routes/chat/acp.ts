@@ -141,6 +141,9 @@ function streamRound(
 
     const onEvent = (event: AgentEvent) => {
       if (event.type === "screen") return notify("vektor/screen", event);
+      if (event.type === "approval_request" || event.type === "approval_decision") {
+        return notify("vektor/approval", event);
+      }
       if (event.type === "text") speaker?.text(event.text);
       if (event.type === "tool_call") speaker?.tool(toolKind(event.toolName));
       if (

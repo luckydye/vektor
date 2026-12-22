@@ -654,7 +654,21 @@ export interface AIChatMessage {
     | "status"
     | "thinking"
     | "screen"
-    | "proposal";
+    | "proposal"
+    | "approval"
+    | "connect";
+  /** Whose account the bot asked to be connected. */
+  connect?: { provider: string; label: string; userId: string };
+  approval?: {
+    id: string;
+    action: string;
+    details: string;
+    expiresAt: number;
+    outcome?: {
+      decision: "approved" | "denied" | "timed_out" | "cancelled";
+      by: string | null;
+    };
+  };
   proposal?: {
     callId: string;
     rolePrompt: string;
@@ -2453,6 +2467,10 @@ export class ApiClient {
       );
     },
 
+    /** A page that leads to the provider, for opening in a tab of its own. */
+    startUrl: (spaceId: string, provider: OAuthIntegrationProvider): string =>
+      `${this.baseUrl}/api/v1/spaces/${spaceId}/integrations/${encodeURIComponent(provider)}/start`,
+
     pastedCallbackUrl: (
       spaceId: string,
       provider: OAuthIntegrationProvider,
@@ -3245,6 +3263,19 @@ export class ApiClient {
       await this.apiDelete(
         this.baseUrl,
         `/api/v1/spaces/${encodeURIComponent(spaceId)}/chat/sessions/${encodeURIComponent(sessionId)}`,
+      );
+    },
+
+    decideApproval: async (
+      spaceId: string,
+      sessionId: string,
+      id: string,
+      approved: boolean,
+    ): Promise<void> => {
+      await this.apiPost(
+        this.baseUrl,
+        `/api/v1/spaces/${encodeURIComponent(spaceId)}/chat/sessions/${encodeURIComponent(sessionId)}/approvals`,
+        { id, approved },
       );
     },
 

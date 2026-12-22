@@ -1341,6 +1341,49 @@ const response = await apiFetch(
 The command is registered only for users who have that provider connected, as
 are the `agent.instructions` appended to the system prompt.
 
+### Connecting from a chat
+
+In a bot's channel, the agent uses the accounts of the person it is answering, never those of others in the channel. When a task needs an integration they have not connected, the chat shows them a **Connect** button. It opens `/api/v1/spaces/:spaceId/integrations/:provider/start` in a new tab, which asks for a Vektor sign-in if there is none and goes on to the provider. Back in the chat, a message that the account is connected is sent in their name, and the bot continues.
+
+If several people wrote before the bot answered, or a bot, an event or a schedule did, no personal accounts are used in that turn. Private chats get the address as a link instead of the button. Bots on a runner and the Discord bot use nobody's accounts.
+
+Integrations with a `redirectUri` are connected under Settings → Integrations only.
+
+## MCP servers
+
+An extension can give the agent the tools of an MCP server that is reachable over HTTP:
+
+```json
+"mcpServers": [
+  {
+    "id": "tracker",
+    "label": "Tracker",
+    "url": "https://mcp.tracker.example/mcp",
+    "headers": { "Authorization": "Bearer ${TRACKER_TOKEN}" }
+  },
+  {
+    "id": "gitlab",
+    "label": "GitLab",
+    "url": "{instance}/api/v4/mcp",
+    "integration": "gitlab"
+  }
+]
+```
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `id` | Yes | Lowercase alphanumeric and hyphens. The tools are named `mcp_<id>_<tool>` |
+| `label` | Yes | What the server is called towards the agent |
+| `url` | Yes | The server's Streamable HTTP endpoint. `{instance}` is the instance URL of `integration` |
+| `integration` | No | Signs in with each person's own connection of this OAuth integration. The tools exist only where that connection may be used |
+| `headers` | No | Sent with every request. `${NAME}` is replaced with the space secret of that name |
+
+Without `integration`, everyone who can talk to the agent uses the server with the same credentials. Tokens and secrets stay on the server; neither the model nor the agent's shell sees them. If a secret is missing or the server does not answer, the agent is told so and can say what is wrong. Addresses in a private network need `VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1`.
+
+## Approvals
+
+The agent asks before irreversible or externally visible actions with `request_approval`. A bot's channel then shows **Approve** and **Deny**, any editor can decide, and the agent waits up to 10 minutes; no answer counts as no. The agent has this tool only in bots' channels, not in private chats or in Discord.
+
 ## Discord bot
 
 With the `discord` extension enabled and a `DISCORD_BOT_TOKEN` space secret set, the server itself connects to Discord and answers @mentions and DMs with the agent. No process outside the server and no access token is involved.

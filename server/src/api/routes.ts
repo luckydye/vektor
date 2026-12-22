@@ -21,6 +21,7 @@ import * as availableRunners from "./routes/spaces/available-runners.ts";
 import * as categories from "./routes/spaces/categories.ts";
 import * as category from "./routes/spaces/category.ts";
 import * as chatSession from "./routes/spaces/chat-session.ts";
+import * as chatSessionApprovals from "./routes/spaces/chat-session-approvals.ts";
 import * as chatSessionDirectMessage from "./routes/spaces/chat-session-direct-message.ts";
 import * as chatSessionEvents from "./routes/spaces/chat-session-events.ts";
 import * as chatSessionMessages from "./routes/spaces/chat-session-messages.ts";
@@ -55,6 +56,7 @@ import * as integration from "./routes/spaces/integration.ts";
 import * as integrationCallback from "./routes/spaces/integration-callback.ts";
 import * as integrationConnect from "./routes/spaces/integration-connect.ts";
 import * as integrationProxy from "./routes/spaces/integration-proxy.ts";
+import * as integrationStart from "./routes/spaces/integration-start.ts";
 import * as integrations from "./routes/spaces/integrations.ts";
 import * as jobBlob from "./routes/spaces/job-blob.ts";
 import * as jobsRun from "./routes/spaces/jobs-run.ts";
@@ -150,6 +152,10 @@ export const apiRoutes: ApiRoute[] = [
   {
     pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/events",
     module: chatSessionEvents,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/approvals",
+    module: chatSessionApprovals,
   },
   {
     pattern: "/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/role-proposals",
@@ -248,6 +254,10 @@ export const apiRoutes: ApiRoute[] = [
   {
     pattern: "/api/v1/spaces/[spaceId]/integrations/[provider]/connect",
     module: integrationConnect,
+  },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/integrations/[provider]/start",
+    module: integrationStart,
   },
   {
     pattern: "/api/v1/spaces/[spaceId]/integrations/[provider]/callback",

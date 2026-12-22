@@ -36,17 +36,19 @@ async function resolveUserId(context: ApiContext, spaceId: string): Promise<stri
   const jobToken = context.req.raw.headers.get("X-Job-Token");
   if (jobToken) {
     const parsed = parseJobToken(jobToken, spaceId);
-    if (!parsed?.userId) {
+    if (!parsed?.userId || !parsed.accountsOf) {
       throw unauthorizedResponse();
     }
-    await verifyAccess(
-      context.var.services,
-      spaceId,
-      { type: ResourceType.SPACE, id: spaceId },
-      parsed.userId,
-      Permission.VIEWER,
-    );
-    return parsed.userId;
+    for (const userId of new Set([parsed.userId, parsed.accountsOf])) {
+      await verifyAccess(
+        context.var.services,
+        spaceId,
+        { type: ResourceType.SPACE, id: spaceId },
+        userId,
+        Permission.VIEWER,
+      );
+    }
+    return parsed.accountsOf;
   }
 
   const user = requireUser(context);

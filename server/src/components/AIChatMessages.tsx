@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import type { AIChatMessage, ChatDocumentRef } from "#api/client.ts";
 import type { ChatAuthor } from "#composeables/useBotChannels.ts";
+import type { ChatConnections } from "#composeables/useChatConnections.ts";
 import type { RoleChange, RoleProposalStatus } from "#composeables/useChatSession.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { highlightStaticCodeBlocks } from "#editor/prism.ts";
@@ -20,7 +21,9 @@ import { formatTime } from "#utils/dateFormat.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
 import { splitMessageSegments } from "#utils/uiMarkup.ts";
 import { formatFileSize } from "#utils/utils.ts";
+import { ApprovalCard } from "./ApprovalCard.tsx";
 import { ChatUiBlock } from "./ChatUiBlock.tsx";
+import { ConnectCard } from "./ConnectCard.tsx";
 import { ContextMenu, type ContextMenuHandle } from "./ContextMenu.tsx";
 import { ContextMenuItem } from "./ContextMenuItem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -51,6 +54,8 @@ interface Props {
   onOpenDocument?: (document: ChatDocumentRef) => void;
   onLoadOlder?: () => Promise<void>;
   roleProposals?: RoleProposals;
+  onDecideApproval?: (id: string, approved: boolean) => Promise<void>;
+  connections?: ChatConnections;
 }
 
 function attachmentPreviewUrl(attachment: { url: string }): string {
@@ -1871,6 +1876,41 @@ export function AIChatMessages(props: Props) {
                         nameOf={(id) =>
                           (id ? props.authorOf?.(id)?.name : undefined) ?? "Someone"
                         }
+                      />,
+                      false,
+                    )
+                  }
+                </Show>
+
+                <Show when={message.role === "approval" && message.approval}>
+                  {(approval) =>
+                    renderRow(
+                      message,
+                      <ApprovalCard
+                        approval={approval()}
+                        onDecide={props.onDecideApproval}
+                      />,
+                      false,
+                    )
+                  }
+                </Show>
+
+                <Show
+                  when={
+                    message.role === "connect" && props.connections && message.connect
+                      ? { request: message.connect, connections: props.connections }
+                      : undefined
+                  }
+                >
+                  {(shown) =>
+                    renderRow(
+                      message,
+                      <ConnectCard
+                        label={shown().request.label}
+                        person={props.authorOf?.(shown().request.userId)?.name ?? "Someone"}
+                        status={shown().connections.status(shown().request)}
+                        error={shown().connections.error(shown().request)}
+                        onConnect={() => shown().connections.connect(shown().request)}
                       />,
                       false,
                     )

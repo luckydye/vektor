@@ -84,6 +84,9 @@ async function runTurn(options: {
   const turn = await prepareVektorTurn({
     config: { ...config, documentId: options.documentId },
     imageProvider: null,
+    mcpTools: [],
+    connectOffers: [],
+    askApproval: null,
     messages,
   });
   const session = options.session ?? (await openSession());

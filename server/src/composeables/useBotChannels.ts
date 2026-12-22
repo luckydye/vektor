@@ -141,6 +141,13 @@ export function useBotActions() {
       });
       refresh();
     },
+    async decideApproval(
+      sessionId: string,
+      id: string,
+      approved: boolean,
+    ): Promise<void> {
+      await api.chatSessions.decideApproval(spaceId(), sessionId, id, approved);
+    },
     async applyRoleProposal(sessionId: string, callId: string): Promise<void> {
       await api.chatSessions.applyRoleProposal(spaceId(), sessionId, callId);
       refresh();

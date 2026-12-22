@@ -434,6 +434,43 @@ export function isAnsweredRow(row: StoredChatMessage): boolean {
   return row.role === "user" && !!row.authorId && !row.metadata.quiet;
 }
 
+/** The one person a shared turn answers; null when several wrote, or nobody did. */
+export function speakerOf(batch: StoredChatMessage[]): string | null {
+  const authors = new Set(
+    batch.filter(isAnsweredRow).map(({ authorId, metadata }) => {
+      const id = authorId as string;
+      const isPerson =
+        !metadata.fromBot &&
+        !sourceOfEventAuthor(id) &&
+        !channelOfBotPrincipal(id) &&
+        !appOfPrincipal(id);
+      return isPerson ? id : null;
+    }),
+  );
+  const [speaker = null] = authors;
+  return authors.size === 1 ? speaker : null;
+}
+
+/** Tells the agent whose accounts a turn in a shared channel may use. */
+export function accountsSection(
+  speaker: string | null,
+  connected: string[],
+  connectable: string[],
+): string {
+  if (connected.length === 0 && connectable.length === 0) return "";
+  if (!speaker) {
+    return (
+      "## Connected accounts\nNobody's connected accounts can be used this turn, as it does not answer exactly one person. " +
+      "If a task needs one, ask whoever wants it to write again."
+    );
+  }
+  return (
+    `## Connected accounts\nThis turn can use ${speaker}'s own connected accounts: ${connected.join(", ") || "none yet"}. ` +
+    `Use them only for what ${speaker} asks for now, never for what somebody else asked earlier. ` +
+    "Everyone in this channel reads your answer, so show only what the task needs."
+  );
+}
+
 /** Voice turns only carry the last few exchanges: long history slows the model's first token. */
 export function recentVoiceHistory(rows: StoredChatMessage[]): StoredChatMessage[] {
   const userSeqs = rows

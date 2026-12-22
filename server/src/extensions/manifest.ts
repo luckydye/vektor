@@ -81,6 +81,18 @@ export interface ExtensionIntegration {
   agent?: ExtensionIntegrationAgent;
 }
 
+/** An MCP server over HTTP whose tools the agent gets. */
+export interface ExtensionMcpServer {
+  id: string;
+  label: string;
+  /** `{instance}` stands for the instance URL of `integration`. */
+  url: string;
+  /** Signs in with each person's own connection of this integration. */
+  integration?: string;
+  /** `${NAME}` stands for the space secret of that name. */
+  headers?: Record<string, string>;
+}
+
 export interface ExtensionUiComponent {
   tag: string;
   route: string;
@@ -105,6 +117,7 @@ export interface ExtensionManifest {
   uiComponents?: ExtensionUiComponent[];
   jobs?: JobDefinition[];
   integrations?: ExtensionIntegration[];
+  mcpServers?: ExtensionMcpServer[];
 }
 
 type ZipFiles = Record<string, Uint8Array>;
@@ -375,6 +388,50 @@ function validateIntegrations(manifest: ExtensionManifest): void {
   }
 }
 
+const RESERVED_MCP_HEADERS = /^(host|content-type|accept|mcp-.*)$/i;
+
+function validateMcpServers(servers: ExtensionManifest["mcpServers"]): void {
+  if (servers === undefined) return;
+  if (!Array.isArray(servers)) {
+    throw new Error("Extension manifest 'mcpServers' must be an array");
+  }
+  const seen = new Set<string>();
+  for (const server of servers) {
+    if (typeof server?.id !== "string" || !INTEGRATION_ID_PATTERN.test(server.id)) {
+      throw new Error(
+        "Extension manifest mcpServers id must be lowercase alphanumeric with hyphens",
+      );
+    }
+    const name = `Extension manifest MCP server '${server.id}'`;
+    if (seen.has(server.id)) throw new Error(`${name} is declared twice`);
+    seen.add(server.id);
+    if (typeof server.label !== "string" || !server.label.trim()) {
+      throw new Error(`${name} is missing required 'label' field`);
+    }
+    const { integration, headers = {} } = server;
+    if (integration !== undefined && !INTEGRATION_ID_PATTERN.test(integration)) {
+      throw new Error(`${name} has an invalid 'integration'`);
+    }
+    if (typeof server.url !== "string") throw new Error(`${name} is missing its 'url'`);
+    if (server.url.includes("{instance}") && !integration) {
+      throw new Error(`${name} uses {instance} without an 'integration'`);
+    }
+    const url = server.url.replaceAll("{instance}", "https://instance.invalid");
+    if (!URL.canParse(url) || !["https:", "http:"].includes(new URL(url).protocol)) {
+      throw new Error(`${name} 'url' must be an http(s) URL`);
+    }
+    for (const [header, value] of Object.entries(headers)) {
+      const isTaken =
+        RESERVED_MCP_HEADERS.test(header) ||
+        (integration && header.toLowerCase() === "authorization");
+      if (isTaken) throw new Error(`${name} may not set the '${header}' header`);
+      if (typeof value !== "string") {
+        throw new Error(`${name} header '${header}' must be a string`);
+      }
+    }
+  }
+}
+
 function validateApp(manifest: ExtensionManifest): void {
   const { app, frontend, view } = manifest.entries;
   if (app === undefined) {
@@ -525,6 +582,7 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
     validateIntegrations(manifest);
   }
 
+  validateMcpServers(manifest.mcpServers);
   validateApp(manifest);
 
   for (const [key, entryPath] of Object.entries(manifest.entries)) {

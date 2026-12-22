@@ -9,6 +9,7 @@ import {
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
 } from "#canvas/comments.ts";
 import {
+  accountsSection,
   authorNames,
   compactMemory,
   hydrateMessageImages,
@@ -19,6 +20,7 @@ import {
   rowsFromEvents,
   rowsFromMessages,
   sessionSections,
+  speakerOf,
   toModelMessage,
 } from "#chat/history.ts";
 import { scheduleProfileUpdate } from "#chat/profileUpdater.ts";
@@ -31,6 +33,7 @@ import type {
   StoredChatSession,
 } from "#core/types.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
+import { listConnectOffers } from "#integrations/oauthFlow.ts";
 import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
@@ -582,6 +585,8 @@ async function runRound(
     (row) => row.seq > round.target && (row.metadata.interrupted || row.metadata.restart),
   );
   const restartNote = restored.findLast((row) => row.metadata.restart);
+  const screen = loop.screens.get(round.target);
+  loop.screens.delete(round.target);
   const voiceTurn = loop.voiceTurns.delete(round.target);
   const voiceContext = loop.voiceContexts.get(round.target);
   loop.voiceContexts.delete(round.target);
@@ -589,8 +594,6 @@ async function runRound(
     (row) => row.seq <= round.target || restored.includes(row),
   );
   const history = voiceTurn ? recentVoiceHistory(allHistory) : allHistory;
-  const screen = loop.screens.get(round.target);
-  loop.screens.delete(round.target);
 
   const steps: NewChatMessage[] = [];
   let written = { messages: 0, events: 0 };
@@ -668,19 +671,35 @@ async function runRound(
     } else {
       const isPrivate = session.visibility === "private";
       const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
+      const accountsOf = isPrivate ? context.ownerId : speakerOf(batch);
       const [userProfile, integrations, provider, sections] = await Promise.all([
         isPrivate
           ? invoke(spaceId, "preferences.profile", {
               userId: context.ownerId,
             })
           : null,
-        isPrivate ? invoke(spaceId, "oauth.list", { userId: context.ownerId }) : [],
+        accountsOf ? invoke(spaceId, "oauth.list", { userId: accountsOf }) : [],
         resolveUserAIProvider(services.fetch, spaceId, context.ownerId),
         sessionSections(services.identity, spaceId, session, context, names),
       ]);
-      const sectionText = canvasComment
-        ? [sections, CANVAS_COMMENT_SYSTEM_INSTRUCTIONS].filter(Boolean).join("\n\n")
-        : sections;
+      const connectedProviders = integrations.map((integration) => integration.provider);
+      const connectable = canvasComment
+        ? []
+        : await listConnectOffers(spaceId, connectedProviders);
+      const speaker = accountsOf && (names.get(accountsOf) ?? accountsOf);
+      const sectionText = [
+        sections,
+        canvasComment ? CANVAS_COMMENT_SYSTEM_INSTRUCTIONS : "",
+        isPrivate
+          ? ""
+          : accountsSection(
+              speaker,
+              connectedProviders,
+              connectable.map((offer) => offer.label),
+            ),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
       const messages = await hydrateMessageImages(
         spaceId,
         history.map((row) =>
@@ -696,14 +715,28 @@ async function runRound(
         userProfile: userProfile ?? undefined,
         sessionSections: sectionText || undefined,
         timeZone: latest.metadata.timeZone,
-        connectedProviders: integrations.map((integration) => integration.provider),
+        connectedProviders,
+        connectOffers: accountsOf
+          ? connectable.map((offer) =>
+              isPrivate ? offer : { ...offer, userId: accountsOf },
+            )
+          : [],
+        canApprove: !isPrivate,
         provider,
-        userId: isPrivate ? context.ownerId : null,
+        userId: isPrivate || connectedProviders.length ? accountsOf : null,
         apiUrl: getLocalOrigin(),
         spaceId,
         documentId: latest.metadata.documentId,
         skipDocumentContext: canvasComment,
-        jobToken: context.jobToken,
+        jobToken:
+          accountsOf && !isPrivate
+            ? createJobToken(
+                spaceId,
+                context.principal,
+                { app: "agent" },
+                { accountsOf },
+              )
+            : context.jobToken,
         shellSnapshot,
         idAliases: latest.metadata.idAliases,
         screen,

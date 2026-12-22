@@ -347,6 +347,8 @@ function connectDiscordBot(
         apiUrl: getLocalOrigin(),
         spaceId: primary.id,
         connectedProviders: [],
+        connectOffers: [],
+        canApprove: false,
         userId: DISCORD_BOT_PRINCIPAL,
         jobToken: primary.jobToken,
         ...(provider ? { provider } : {}),

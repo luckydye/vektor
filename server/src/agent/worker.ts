@@ -11,8 +11,11 @@ import {
 import type { AgentEvent } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
 import type { AgentSpace, ToolConfig } from "#agent/toolkit/config.ts";
+import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
+import type { AskApproval } from "#agent/tools/requestApproval.ts";
 import { getAIProvider, getImageProvider } from "#integrations/aiConfig.ts";
+import type { McpSurface, McpToolRef } from "#integrations/mcp/servers.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { createBunFetch } from "#services/bun/fetch.ts";
 import { nativePdfReader } from "#services/bun/pdf.ts";
@@ -31,6 +34,9 @@ type AgentTurnRequest = {
   skipDocumentContext?: boolean;
   connectedProviders: string[];
   integrationSurface: IntegrationAgentSurface;
+  mcp: McpSurface;
+  connectOffers: ConnectOffer[];
+  canApprove: boolean;
   userProfile?: string;
   timeZone?: string;
   sessionSections?: string;
@@ -57,7 +63,15 @@ export type AgentHostCall =
       method: "runIntegrationCommand";
       args: [Parameters<AgentHost["runIntegrationCommand"]>[0]];
     }
-  | { method: "integrationAccessToken"; args: [turnId: number] };
+  | { method: "integrationAccessToken"; args: [turnId: number] }
+  | {
+      method: "callMcpTool";
+      args: [turnId: number, ref: McpToolRef, args: Record<string, unknown>];
+    }
+  | {
+      method: "askApproval";
+      args: [turnId: number, request: Parameters<AskApproval>[0]];
+    };
 
 export type AgentWorkerRequest =
   | { type: "run"; turnId: number; request: AgentTurnRequest }
@@ -97,6 +111,8 @@ type ChatWorkspace = {
   session: AgentSession;
   configRef: { current: ToolConfig };
   integrationSurface: IntegrationAgentSurface;
+  /** Whose accounts its commands use; another person's turn needs a workspace of its own. */
+  accounts: string;
   updatedAt: number;
 };
 
@@ -128,7 +144,7 @@ function callHost<T>(call: AgentHostCall): Promise<T> {
 
 const workerFetch = createBunFetch();
 
-const workerHost: AgentHost = {
+const workerHost: Pick<AgentHost, "reserveAITokens" | "runIntegrationCommand"> = {
   async reserveAITokens(spaceId, inputTokens) {
     const reservationId = await callHost<number>({
       method: "reserveAITokens",
@@ -142,12 +158,24 @@ const workerHost: AgentHost = {
   },
 };
 
-/** A chat keeps its workspace while it is in use, and the integrations it was opened with. */
+/** A chat keeps its workspace while the same person uses it with the same integrations. */
 async function openTurn(turnId: number, request: AgentTurnRequest) {
   const now = Date.now();
   dropIdleChats(now);
   const key = `${request.spaceId}:${request.documentId ?? ""}:${request.chatId}`;
-  const existing = chats.get(key);
+  const accounts = JSON.stringify([
+    request.userId ?? null,
+    [...request.connectedProviders].sort(),
+  ]);
+  const cached = chats.get(key);
+  const existing = cached?.accounts === accounts ? cached : undefined;
+  if (cached && !existing) {
+    cached.session.dispose();
+    chats.delete(key);
+  }
+  const askApproval: AskApproval | null = request.canApprove
+    ? (approval) => callHost({ method: "askApproval", args: [turnId, approval] })
+    : null;
   const config = {
     fetch: workerFetch,
     pdf: nativePdfReader,
@@ -155,8 +183,7 @@ async function openTurn(turnId: number, request: AgentTurnRequest) {
     spaceId: request.spaceId,
     jobToken: request.jobToken,
     documentId: request.documentId,
-    connectedProviders:
-      existing?.configRef.current.connectedProviders ?? request.connectedProviders,
+    connectedProviders: request.connectedProviders,
     spaces: request.spaces,
     allowedTools: request.allowedTools,
     idAliases: request.idAliases,
@@ -175,7 +202,16 @@ async function openTurn(turnId: number, request: AgentTurnRequest) {
       ...request,
       config,
       imageProvider: getImageProvider(provider),
-      integrationInstructions: integrationSurface.instructions,
+      integrationInstructions: [
+        ...integrationSurface.instructions,
+        ...request.mcp.instructions,
+      ],
+      mcpTools: request.mcp.tools.map(({ ref, ...tool }) => ({
+        ...tool,
+        run: (args: Record<string, unknown>) =>
+          callHost({ method: "callMcpTool", args: [turnId, ref, args] }),
+      })),
+      askApproval,
     })),
     provider,
     fetch: providerFetch(workerFetch, provider),
@@ -202,7 +238,7 @@ async function openTurn(turnId: number, request: AgentTurnRequest) {
     id: request.chatId,
     snapshot: request.shellSnapshot,
   });
-  const chat = { session, configRef, integrationSurface, updatedAt: now };
+  const chat = { session, configRef, integrationSurface, accounts, updatedAt: now };
   chats.set(key, chat);
   return { chat, settings };
 }
