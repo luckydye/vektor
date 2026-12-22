@@ -3,7 +3,13 @@ export const SPACE_SETTINGS_TABS = [
     id: "general",
     label: "General",
     icon: "preferences",
-    description: "Space profile, document features, members and sharing.",
+    description: "Space profile, layout and document features.",
+  },
+  {
+    id: "access",
+    label: "Access",
+    icon: "users",
+    description: "Who can reach this space, and the links shared from it.",
   },
   {
     id: "integrations",
@@ -62,13 +68,13 @@ export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = 
   },
   {
     id: "access",
-    tab: "general",
+    tab: "access",
     title: "Members & Access",
     description: "Members, groups and tokens with access to the space",
   },
   {
     id: "share-links",
-    tab: "general",
+    tab: "access",
     title: "Share Links",
     description: "Read-only links created for pages in the space",
   },

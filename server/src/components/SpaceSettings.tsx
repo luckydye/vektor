@@ -3,6 +3,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { Permission } from "#acl/permissions.ts";
 import { useRunners } from "#composeables/useRunners.ts";
 import { useSpace } from "#composeables/useSpace.ts";
+import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
 import { ArchivedBots } from "./ArchivedBots.tsx";
 import { ArchivedDocuments } from "./ArchivedDocuments.tsx";
 import { Button } from "./Button.tsx";
@@ -14,8 +15,10 @@ import { SpaceAISystemPrompt } from "./SpaceAISystemPrompt.tsx";
 import { SpaceAIUsage } from "./SpaceAIUsage.tsx";
 import { SpaceGeneralSettings } from "./SpaceGeneralSettings.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
+import { SpaceMembers } from "./SpaceMembers.tsx";
 import { SpaceRunners } from "./SpaceRunners.tsx";
 import { SpaceSecretsSettings } from "./SpaceSecretsSettings.tsx";
+import { SpaceShareLinks } from "./SpaceShareLinks.tsx";
 import {
   resolveSpaceSettingsHash,
   SPACE_SETTINGS_TABS,
@@ -24,6 +27,9 @@ import {
 export function SpaceSettings() {
   const { currentSpace } = useSpace();
   const isOwner = createMemo(() => currentSpace()?.userRole === Permission.OWNER);
+  const workflowsEnabled = createMemo(() =>
+    isWorkflowCreationEnabled(currentSpace()?.preferences),
+  );
   const runners = useRunners(isOwner);
   const location = useLocation();
   const navigate = useNavigate();
@@ -74,6 +80,7 @@ export function SpaceSettings() {
       tabs={SPACE_SETTINGS_TABS}
       activeTab={target().tab}
       activeSection={target().section}
+      disabledTabs={workflowsEnabled() ? [] : ["jobs"]}
       header={header()}
       actions={actions()}
       onTabChange={(id) =>
@@ -82,6 +89,26 @@ export function SpaceSettings() {
       panels={{
         general: () => (
           <SpaceGeneralSettings onSavingChange={setSavingGeneral} />
+        ),
+        access: () => (
+          <>
+            <SettingsSection
+              id="members"
+              title="Members & access"
+              description="Members, groups and tokens with access to this space."
+              icon="users"
+            >
+              <SpaceMembers />
+            </SettingsSection>
+            <SettingsSection
+              id="share-links"
+              title="Share links"
+              description="Review every read-only link created for pages in this space."
+              icon="link"
+            >
+              <SpaceShareLinks />
+            </SettingsSection>
+          </>
         ),
         integrations: () => (
           <>
@@ -125,7 +152,18 @@ export function SpaceSettings() {
             </SettingsSection>
           </Show>
         ),
-        jobs: () => <JobsSettings />,
+        jobs: () => (
+          <Show
+            when={workflowsEnabled()}
+            fallback={
+              <p class="text-ink-subtle text-ui">
+                Workflows are disabled in this space. Enable them under General.
+              </p>
+            }
+          >
+            <JobsSettings />
+          </Show>
+        ),
         archive: () => (
           <>
             <SettingsSection

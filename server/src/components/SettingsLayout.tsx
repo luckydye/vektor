@@ -16,6 +16,7 @@ interface Props {
   activeTab?: string;
   initialTab?: string;
   activeSection?: string;
+  disabledTabs?: readonly string[];
   panels: Record<string, () => JSX.Element>;
   header?: JSX.Element;
   actions?: JSX.Element;
@@ -33,6 +34,7 @@ const SETTINGS_TAB_CLASS = cn(
   "hover:text-ink [&[selected]]:text-ink",
   "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:content-['']",
   "[&[selected]]:after:bg-accent",
+  "[&[inert]]:opacity-40",
 );
 
 export function SettingsLayout(props: Props) {
@@ -165,6 +167,7 @@ export function SettingsLayout(props: Props) {
                   {(tab, index) => (
                     <a-tabs-tab
                       attr:selected={index() === initialIndex ? "" : undefined}
+                      prop:inert={props.disabledTabs?.includes(tab.id) ?? false}
                       class={SETTINGS_TAB_CLASS}
                     >
                       <span class="inline-flex items-center gap-1.5">

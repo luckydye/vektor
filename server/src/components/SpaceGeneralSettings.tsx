@@ -10,10 +10,8 @@ import {
 import { Button } from "./Button.tsx";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
-import { SpaceMembers } from "./SpaceMembers.tsx";
 import { SpaceAppearance } from "./SpaceAppearance.tsx";
 import { SpaceLayoutSettings } from "./SpaceLayoutSettings.tsx";
-import { SpaceShareLinks } from "./SpaceShareLinks.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 
 interface Props {
@@ -231,24 +229,6 @@ export function SpaceGeneralSettings(props: Props) {
               />
             </div>
           </div>
-        </SettingsSection>
-
-        <SettingsSection
-          id="access"
-          title="Members & access"
-          description="Members, groups and tokens with access to this space."
-          icon="users"
-        >
-          <SpaceMembers />
-        </SettingsSection>
-
-        <SettingsSection
-          id="share-links"
-          title="Share links"
-          description="Review every read-only link created for pages in this space."
-          icon="link"
-        >
-          <SpaceShareLinks />
         </SettingsSection>
 
         <SettingsSection
