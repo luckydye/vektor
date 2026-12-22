@@ -251,6 +251,7 @@ async function prepareAgentTurn(options: {
   timeZone?: string;
   jobToken: string;
   spaces?: AgentSpace[];
+  fetch: SafeFetch;
   pdf: PdfReader;
   integrationSurface: IntegrationAgentSurface;
   subagentTools?: object[];
@@ -292,6 +293,7 @@ async function prepareAgentTurn(options: {
   }
 
   const mcpConfig: VektorMcpConfig = {
+    fetch: options.fetch,
     pdf: options.pdf,
     apiUrl,
     spaceId,

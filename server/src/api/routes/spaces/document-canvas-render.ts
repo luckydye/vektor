@@ -20,7 +20,10 @@ async function loadImageBytes(
   }
   if (!/^https?:\/\//i.test(src)) return null;
   try {
-    const response = await fetch(src, { signal: AbortSignal.timeout(5_000) });
+    const response = await platform.fetch(src, {
+      method: "GET",
+      signal: AbortSignal.timeout(5_000),
+    });
     if (!response.ok) return null;
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.byteLength === 0 || bytes.byteLength > MAX_FETCHED_IMAGE_BYTES) return null;

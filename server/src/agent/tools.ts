@@ -22,6 +22,7 @@ import type { JobDefinition } from "#extensions/manifest.ts";
 import { mimeTypeForExtension } from "#files/fileTypes.ts";
 import type { PdfReader } from "#files/pdf.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 import { readWorkflowRunLogLines } from "#utils/workflowRunLogs.ts";
 
 type McpTool = {
@@ -94,6 +95,7 @@ type VektorApiConfig = {
 };
 
 export type VektorMcpConfig = VektorApiConfig & {
+  fetch: SafeFetch;
   pdf: PdfReader;
   documentId?: string;
   connectedProviders?: string[];
@@ -2400,7 +2402,10 @@ export async function callTool(
         );
         modelBytes = new Uint8Array(await res.arrayBuffer());
       } else if (/^https?:\/\//i.test(src)) {
-        const res = await fetch(src, { signal: AbortSignal.timeout(10_000) });
+        const res = await config.fetch(src, {
+          method: "GET",
+          signal: AbortSignal.timeout(10_000),
+        });
         if (!res.ok) throw new Error(`Failed to fetch model (${res.status})`);
         modelBytes = new Uint8Array(await res.arrayBuffer());
       } else {

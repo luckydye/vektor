@@ -318,7 +318,8 @@ async function main(): Promise<void> {
 
   if (command === "mcp") {
     const { nativePdfReader } = await import("./src/platform/bun/pdf.ts");
-    await commandMcp(nativePdfReader);
+    const { createBunFetch } = await import("./src/platform/bun/fetch.ts");
+    await commandMcp(createBunFetch(), nativePdfReader);
     return;
   }
 

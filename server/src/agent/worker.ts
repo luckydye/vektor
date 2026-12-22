@@ -271,6 +271,7 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
   const existing = sessionStore.get(key);
   if (existing) {
     existing.mcpConfigRef.current = {
+      fetch: workerFetch,
       pdf: nativePdfReader,
       apiUrl: options.apiUrl,
       spaceId: options.spaceId,
@@ -289,6 +290,7 @@ async function getOrCreateSession(options: AgentTurnRequest): Promise<AgentSessi
     : null;
   const mcpConfigRef = {
     current: {
+      fetch: workerFetch,
       pdf: nativePdfReader,
       apiUrl: options.apiUrl,
       spaceId: options.spaceId,

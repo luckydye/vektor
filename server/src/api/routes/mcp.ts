@@ -91,6 +91,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const mcpConfig: VektorMcpConfig = {
+      fetch: context.var.platform.fetch,
       pdf: context.var.platform.pdf,
       apiUrl: getLocalOrigin(),
       spaceId,

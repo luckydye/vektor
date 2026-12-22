@@ -8,6 +8,7 @@ import {
 } from "#agent/tools.ts";
 import { config } from "#config";
 import type { PdfReader } from "#files/pdf.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
 import { resolveConfig } from "./resolve.ts";
 
 const PROTOCOL_VERSION = "2026-07-28";
@@ -342,9 +343,10 @@ async function handleLine(
   }
 }
 
-export async function commandMcp(pdf: PdfReader): Promise<void> {
+export async function commandMcp(fetch: SafeFetch, pdf: PdfReader): Promise<void> {
   const { host, token, spaceId } = await resolveConfig();
   const mcpConfig: VektorMcpConfig = {
+    fetch,
     pdf,
     apiUrl: host,
     spaceId,
