@@ -236,7 +236,7 @@ export const DELETE: ApiRouteHandler = (context) =>
         documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
       );
 
-      await invoke({ platform: context.var.platform, spaceId }, "files.delete", { path });
+      await invoke(spaceId, "files.delete", { path });
 
       return new Response(null, { status: 204 });
     },

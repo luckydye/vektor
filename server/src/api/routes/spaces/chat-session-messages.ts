@@ -45,7 +45,7 @@ export const GET: ApiRouteHandler = (context) =>
 
     const url = new URL(context.req.url);
     const limit = Math.min(intParam(url, "limit") ?? DEFAULT_LIMIT, MAX_LIMIT);
-    const messages = await invoke({ platform, spaceId }, "chat.messages", {
+    const messages = await invoke(spaceId, "chat.messages", {
       sessionId,
       beforeSeq: intParam(url, "before"),
       limit,

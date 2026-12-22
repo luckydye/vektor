@@ -1,11 +1,6 @@
 import { corePlatform } from "#core/client.ts";
 import { initializeDatabases } from "#db/client/db.ts";
-import {
-  getAssignedSpaceDatabase,
-  listActiveSpaceIds,
-  listSpaceDatabaseRecords,
-} from "#db/spaceIndex.ts";
-import { resolveSpaceLocation } from "#platform/bun/database.ts";
+import { listActiveSpaceIds, listSpaceDatabaseRecords } from "#db/spaceIndex.ts";
 import {
   attachExistingSpaceDatabase,
   enableSpaceDatabase,
@@ -89,25 +84,8 @@ export async function commandSpaceMigrate(
 
   let failed = 0;
   for (const id of spaceIds) {
-    const record = await getAssignedSpaceDatabase(platform, id);
-    if (!record) {
-      failed++;
-      process.stdout.write(`${id}\terror\tspace database not found\n`);
-      continue;
-    }
-
-    const location = resolveSpaceLocation(record.location);
-    if (location.url.startsWith("file::memory:")) {
-      process.stdout.write(`${id}\tskipped\tin-memory\n`);
-      continue;
-    }
-    const target = location.filePath
-      ? { kind: "file", path: location.filePath }
-      : { kind: "remote", url: location.url, authToken: "" };
-
     try {
-      const handle = await core.spaceAt(id, JSON.stringify(target));
-      const space = await handle.read();
+      const space = await (await core.space(id)).read();
       if (!space) throw new Error("space metadata is missing");
       process.stdout.write(`${id}\tcurrent\t-\n`);
       core.closeSpace(id);

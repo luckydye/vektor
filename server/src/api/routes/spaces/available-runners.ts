@@ -21,7 +21,7 @@ async function scopeUser(
   if (!auth.userId) return null;
   const channelId = channelOfBotPrincipal(auth.userId);
   if (!channelId) return auth.userId;
-  const channel = await invoke({ platform, spaceId }, "chat.get", {
+  const channel = await invoke(spaceId, "chat.get", {
     sessionId: channelId,
   });
   return channel?.createdBy ?? null;

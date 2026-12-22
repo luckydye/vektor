@@ -14,6 +14,7 @@ function assert(condition: unknown, message: string): asserts condition {
 
 try {
   const platform: CorePlatformHandle = await CorePlatform.open(
+    async () => null,
     (payload: string) => changes.push(JSON.parse(payload)),
     JSON.stringify({ dataDir, inMemoryDb: true }),
   );

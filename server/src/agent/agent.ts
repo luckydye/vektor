@@ -63,7 +63,7 @@ export async function runAgentInWorker(
   const { signal, onEvent, onStep, provider, ...request } = options;
   const [integrationSurface, spaceSystemPrompt] = await Promise.all([
     getIntegrationAgentSurface(platform, options.spaceId, options.connectedProviders),
-    invoke({ platform, spaceId: options.spaceId }, "preferences.get", {
+    invoke(options.spaceId, "preferences.get", {
       key: spacePreferenceKeys.aiSystemPrompt,
     }).then((value) => value?.trim() || undefined),
   ]);

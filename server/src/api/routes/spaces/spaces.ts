@@ -99,7 +99,7 @@ export const POST: ApiRouteHandler = (context) =>
         validated.preferences === undefined ? undefined : spacePreferences,
       );
       await invoke(
-        { platform: context.var.platform, spaceId: space.id },
+        space.id,
         "preferences.setUser",
         { userId: user.id, preferences: userPreferences },
         { userId: user.id },

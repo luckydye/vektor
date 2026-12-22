@@ -188,11 +188,11 @@ export async function startServer(platform: Platform): Promise<void> {
   for (const spaceId of await listActiveSpaceIds(platform)) {
     interruptedTurns.set(
       spaceId,
-      await invoke({ platform, spaceId }, "chat.restoreInterrupted", {
+      await invoke(spaceId, "chat.restoreInterrupted", {
         note: RESUME_NOTE,
       }),
     );
-    await invoke({ platform, spaceId }, "canvas.migrate");
+    await invoke(spaceId, "canvas.migrate");
   }
 
   const generateOpenApiScript = join(import.meta.dir, "../scripts/generate-openapi.ts");

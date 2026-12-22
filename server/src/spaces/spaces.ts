@@ -89,7 +89,7 @@ export async function createSpace(
   const allocation = await platform.spaceDatabase.allocate(id);
 
   try {
-    const location = await platform.spaceDatabase.coreLocation?.(id);
+    const location = await platform.spaceDatabase.locate(id);
     if (!location) {
       throw new Error(`Space ${id} has no database location`);
     }

@@ -34,7 +34,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
       null,
     );
-    const rows = await invoke({ platform: context.var.platform, spaceId }, "series.list");
+    const rows = await invoke(spaceId, "series.list");
     const documentIds = rows.flatMap((row) => (row.documentId ? [row.documentId] : []));
     const readable = aclUserId
       ? await filterReadableResources(

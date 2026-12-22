@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { invoke } from "#core/client.ts";
-import { deleteSpace } from "#spaces/spaces.ts";
 import {
   aggregateStoredProperties,
   canonicalPropertyKey,
@@ -9,6 +8,8 @@ import {
   readDocumentProperty,
   storedPropertyKey,
 } from "#documents/properties.ts";
+import { deleteSpace } from "#spaces/spaces.ts";
+import { platform } from "./helpers/platform.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -16,7 +17,6 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
-import { platform } from "./helpers/platform.ts";
 
 describe("canonicalPropertyKey", () => {
   it("folds case and surrounding space", () => {
@@ -253,7 +253,7 @@ describe("a document holds one property per key, whatever the case", () => {
 
   it("collapses a pair an older release stored, on the next write", async () => {
     const documentId = await createDocument({ title: "Legacy pair", date: "old" });
-    await invoke({ platform, spaceId }, "properties.insertUnique", {
+    await invoke(spaceId, "properties.insertUnique", {
       documentId,
       key: "Date",
       value: "older",

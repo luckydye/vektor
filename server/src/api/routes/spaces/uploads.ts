@@ -83,13 +83,9 @@ export const GET: ApiRouteHandler = (context) =>
       });
       const files = listing.files;
 
-      const index = await invoke(
-        { platform: context.var.platform, spaceId },
-        "files.getMany",
-        {
-          paths: files.map((f) => f.key),
-        },
-      );
+      const index = await invoke(spaceId, "files.getMany", {
+        paths: files.map((f) => f.key),
+      });
       const visible = await filterAccessibleFiles(
         context.var.platform,
         spaceId,
@@ -165,7 +161,7 @@ export const POST: ApiRouteHandler = (context) =>
         documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
       );
 
-      const space = await coreSpace({ platform: context.var.platform, spaceId });
+      const space = await coreSpace(spaceId);
       const stored = await withBodySource(body, (source) =>
         space.storeUpload(
           originalName,

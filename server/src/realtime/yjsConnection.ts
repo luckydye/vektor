@@ -81,7 +81,7 @@ async function documentRoomAccess(
   if (asEditor === "unknown") return "unknown";
   if (asEditor === "held") {
     try {
-      return (await invoke({ platform, spaceId }, "documents.isReadonly", {
+      return (await invoke(spaceId, "documents.isReadonly", {
         id: documentId,
       }))
         ? "view"

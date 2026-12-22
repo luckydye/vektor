@@ -59,7 +59,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const draft = await invoke({ platform, spaceId }, "extensions.draftPackage", {
+    const draft = await invoke(spaceId, "extensions.draftPackage", {
       id: extensionId,
     });
     const bundle = draft && readAppBundle(draft);

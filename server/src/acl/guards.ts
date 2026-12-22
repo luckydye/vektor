@@ -455,7 +455,7 @@ async function requiredRoleForDocument(
   documentId: string,
   requiredRole: Permission,
 ): Promise<{ exists: boolean; requiredRole: Permission }> {
-  const archived = await invoke({ platform, spaceId }, "documents.authState", {
+  const archived = await invoke(spaceId, "documents.authState", {
     id: documentId,
   });
   if (!archived) {
@@ -507,7 +507,7 @@ export async function verifyRevisionAccess(
 
   let publishedRev: number | null = null;
   if (requested.length > 0) {
-    const document = await invoke({ platform, spaceId }, "documents.get", {
+    const document = await invoke(spaceId, "documents.get", {
       id: documentId,
     });
     if (!document) {
@@ -689,7 +689,7 @@ export async function authenticateShareLink(
     }
   }
 
-  await invoke({ platform, spaceId: found.spaceId }, "access.markShareLinkUsed", {
+  await invoke(found.spaceId, "access.markShareLinkUsed", {
     linkId: found.link.userId,
   });
 

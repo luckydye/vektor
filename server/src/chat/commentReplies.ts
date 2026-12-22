@@ -38,7 +38,7 @@ async function threadInfo(
   documentId: string,
   selector: string,
 ): Promise<ThreadInfo> {
-  const comments = await invoke({ platform, spaceId }, "comments.list", {
+  const comments = await invoke(spaceId, "comments.list", {
     resourceType: ResourceType.DOCUMENT,
     resourceId: documentId,
   });

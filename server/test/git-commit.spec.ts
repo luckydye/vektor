@@ -16,6 +16,7 @@ import { parseCoreError } from "#core/errors.ts";
 import { serveGit } from "#git/http.ts";
 import { bodyToStream } from "#core/streams.ts";
 import type { BlobStore } from "#files/storage.ts";
+import "#test/helpers/platform.ts";
 import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
 
 const SPACE = "space_commit";

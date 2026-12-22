@@ -69,7 +69,7 @@ async function deliver(
   const [recipient, actor, doc, space] = await Promise.all([
     platform.identity.users.get(notification.recipientUserId),
     platform.identity.users.get(notification.actorId),
-    invoke({ platform, spaceId }, "documents.get", { id: notification.documentId }),
+    invoke(spaceId, "documents.get", { id: notification.documentId }),
     getSpace(platform, spaceId),
   ]);
 

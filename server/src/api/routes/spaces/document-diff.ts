@@ -17,7 +17,7 @@ import { escapeHtml, prettyPrintHtml } from "#utils/html.ts";
 import { inlineHtmlDiff } from "#utils/inlineHtmlDiff.ts";
 
 async function getRevision(platform: Platform, rev: number, spaceId: string, id: string) {
-  const metadata = await invoke({ platform, spaceId }, "revisions.getMetadata", {
+  const metadata = await invoke(spaceId, "revisions.getMetadata", {
     documentId: id,
     rev,
   });
@@ -25,7 +25,7 @@ async function getRevision(platform: Platform, rev: number, spaceId: string, id:
     throw notFoundResponse("Revision");
   }
 
-  const content = await invoke({ platform, spaceId }, "revisions.getContent", {
+  const content = await invoke(spaceId, "revisions.getContent", {
     documentId: id,
     rev,
   });

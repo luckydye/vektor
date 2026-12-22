@@ -169,7 +169,7 @@ export function createCanvasRevision(
     const ws = await roomWorkingSet(platform, room);
     const canvasBaseKey = await ws.createRevisionBase();
     return invoke(
-      { platform, spaceId },
+      spaceId,
       "revisions.create",
       {
         documentId,
@@ -195,11 +195,9 @@ async function checkpointIfDue(platform: Platform, room: CanvasRoom): Promise<vo
   const now = Date.now();
   if (!editorId || now - room.checkpointCheckedAt < CHECKPOINT_CHECK_MS) return;
   room.checkpointCheckedAt = now;
-  const latest = await invoke(
-    { platform, spaceId: room.spaceId },
-    "revisions.latestCreatedAt",
-    { documentId: room.documentId },
-  );
+  const latest = await invoke(room.spaceId, "revisions.latestCreatedAt", {
+    documentId: room.documentId,
+  });
   if (latest && now - latest.getTime() < CHECKPOINT_INTERVAL_MS) return;
   await createCanvasRevision(platform, room.spaceId, room.documentId, editorId, {
     kind: "checkpoint",
@@ -288,7 +286,7 @@ async function sweepCanvasRooms(platform: Platform, now = Date.now()): Promise<v
       room.unsubscribeFlush = null;
       dropCanvasWorkingSet(spaceId, documentId);
       findSpaceSync(spaceId)?.canvasRooms.delete(documentId);
-      await invoke({ platform, spaceId }, "canvas.garbage", { documentId });
+      await invoke(spaceId, "canvas.garbage", { documentId });
     } catch (error) {
       appLogger.warn("Failed to evict a canvas working set", {
         error,

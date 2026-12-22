@@ -10,9 +10,7 @@ import type {
   CorePlatform as CorePlatformHandle,
   CoreSpace as CoreSpaceHandle,
 } from "#core/native/index.d.ts";
-import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
-import { isInTransaction } from "#utils/transactionScope.ts";
 
 export interface CoreActor {
   userId?: string;
@@ -52,29 +50,49 @@ interface CoreChangeEvent {
   changes: unknown[];
 }
 
-let changeHandler: ((event: CoreChangeEvent) => void) | undefined;
+/** What core needs from the server around it. */
+export interface CoreHost {
+  /** Where a space's database is, as location JSON; null when it has none. */
+  locateSpace(spaceId: string): Promise<string | null>;
+  onChanges(event: CoreChangeEvent): void;
+}
 
-export function setCoreChangeHandler(handler: (event: CoreChangeEvent) => void): void {
-  changeHandler = handler;
+let connectedHost: CoreHost | undefined;
+
+/** Has to happen before anything uses core. */
+export function connectCore(host: CoreHost): void {
+  connectedHost = host;
+}
+
+function coreHost(): CoreHost {
+  if (!connectedHost) throw new Error("connectCore was not called before using core");
+  return connectedHost;
+}
+
+async function locateSpace(spaceId: string): Promise<string | null> {
+  return coreHost().locateSpace(spaceId);
 }
 
 function onChanges(payload: string): void {
   try {
     const event = JSON.parse(payload) as CoreChangeEvent;
     if (event.changes.length === 0) return;
-    changeHandler?.(event);
+    coreHost().onChanges(event);
   } catch (error) {
     appLogger.error("A vektor-core change set could not be delivered", { error });
   }
 }
 
-export function corePlatform(): Promise<CorePlatformHandle> {
+export async function corePlatform(): Promise<CorePlatformHandle> {
+  coreHost();
   const loading =
     platformLoading ??
-    CorePlatform.open(onChanges, platformOptions()).catch((error: unknown) => {
-      platformLoading = undefined;
-      throw error;
-    });
+    CorePlatform.open(locateSpace, onChanges, platformOptions()).catch(
+      (error: unknown) => {
+        platformLoading = undefined;
+        throw error;
+      },
+    );
   platformLoading = loading;
   return loading;
 }
@@ -101,22 +119,17 @@ function encodeValue(value: unknown): unknown {
   return value;
 }
 
-type CoreSpaceTarget = string | SpaceStore;
+type CoreSpaceTarget = string | { readonly spaceId: string };
 
 export async function coreSpace(
   target: CoreSpaceTarget,
   actor?: CoreActor,
 ): Promise<CoreSpaceHandle> {
   const platform = await corePlatform();
-  const actorJson = actor ? JSON.stringify(actor) : undefined;
-  if (typeof target === "string") return platform.space(target, actorJson);
-
-  if (isInTransaction()) return platform.space(target.spaceId, actorJson);
-
-  const location = await target.platform.spaceDatabase.coreLocation?.(target.spaceId);
-  return location
-    ? platform.spaceAt(target.spaceId, location, actorJson)
-    : platform.space(target.spaceId, actorJson);
+  return platform.space(
+    typeof target === "string" ? target : target.spaceId,
+    actor ? JSON.stringify(actor) : undefined,
+  );
 }
 
 type Args<M extends CoreMethodName> =

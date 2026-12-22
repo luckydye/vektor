@@ -17,7 +17,8 @@ interface GlobalDatabase {
 
 export interface SpaceDatabase {
   reconcile(): Promise<void>;
-  coreLocation?(spaceId: string): Promise<string | null>;
+  /** Where the space's database is, as core's location JSON; null when it has none. */
+  locate(spaceId: string): Promise<string | null>;
   allocate(spaceId: string): Promise<SpaceIndexRecord>;
   archive(spaceId: string): Promise<boolean>;
   purge(spaceId: string): Promise<void>;

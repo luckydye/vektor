@@ -1,11 +1,18 @@
+import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createClient } from "@libsql/client";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import { describe, expect, it } from "vitest";
-import { resolveSpaceLocation } from "#platform/bun/database.ts";
+import { corePlatform, invoke } from "#core/client.ts";
+import { getAuthDb, initializeDatabases } from "#db/client/db.ts";
 import { prepareAuthDb } from "#db/client/init.ts";
 import { many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
+import { resolveSpaceLocation } from "#platform/bun/database.ts";
+import { createSpace } from "#spaces/spaces.ts";
+import { platform } from "#test/helpers/platform.ts";
 
 const LEGACY_SPACE_INDEX = `CREATE TABLE space_index (
   "id" TEXT PRIMARY KEY NOT NULL,
@@ -102,5 +109,43 @@ describe("resolveSpaceLocation", () => {
     expect(resolved.url).toBe("libsql://space-1.example.com");
     expect(resolved.filePath).toBeNull();
     expect(resolved.localFile).toBe(false);
+  });
+});
+
+describe("opening a space by its id alone", () => {
+  it("finds the database where the space index says it is", async () => {
+    await initializeDatabases(platform);
+    const space = await createSpace(platform, "mover", "Moved", `moved-${Date.now()}`);
+    const directory = mkdtempSync(join(tmpdir(), "vektor-moved-space-"));
+    try {
+      const core = await corePlatform();
+      core.closeSpace(space.id);
+      const byId = eq(spaceIndex.spaceId, space.id);
+      const record = await one(getAuthDb(platform).select().from(spaceIndex).where(byId));
+      const from = resolveSpaceLocation(record!.location).filePath!;
+      const to = join(directory, "elsewhere.db");
+      for (const suffix of ["", "-wal", "-shm"]) {
+        if (existsSync(from + suffix)) renameSync(from + suffix, to + suffix);
+      }
+      await getAuthDb(platform)
+        .update(spaceIndex)
+        .set({ location: `file:${to}` })
+        .where(byId);
+
+      const grantees = await invoke(space.id, "acl.spaceGrantees");
+      expect(JSON.stringify(grantees)).toContain("mover");
+      core.closeSpace(space.id);
+    } finally {
+      await getAuthDb(platform)
+        .delete(spaceIndex)
+        .where(eq(spaceIndex.spaceId, space.id));
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a space that has no database", async () => {
+    await expect(invoke("space_nowhere", "acl.spaceGrantees")).rejects.toThrow(
+      "Space database not found",
+    );
   });
 });

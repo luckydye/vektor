@@ -109,7 +109,7 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("quiet must be a boolean");
       }
       const trigger = await invoke(
-        { platform: context.var.platform, spaceId },
+        spaceId,
         "schedules.createEventTrigger",
         { sessionId, topic, prompt, match, quiet: quiet === true },
         { userId },

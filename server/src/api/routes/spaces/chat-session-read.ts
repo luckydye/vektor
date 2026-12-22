@@ -35,7 +35,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("seq must be a non-negative integer");
     }
 
-    const lastReadSeq = await invoke({ platform, spaceId }, "chat.markRead", {
+    const lastReadSeq = await invoke(spaceId, "chat.markRead", {
       sessionId: session.id,
       viewerId: userId,
       throughSeq: body.seq,

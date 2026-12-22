@@ -4,7 +4,7 @@ import { createIdentity } from "@vektorapp/identity";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { config, isNoAuthMode, LOCAL_SESSION, LOCAL_USER, trustedOrigins } from "#config";
-import { invoke, setCoreChangeHandler } from "#core/client.ts";
+import { type CoreHost, connectCore, invoke } from "#core/client.ts";
 import { createPlatformState, getAuthDb } from "#db/client/db.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#files/coreBlobStore.ts";
@@ -110,7 +110,7 @@ export function createBunPlatform(): Platform {
   });
   setAuthorizationChangeHandler(publishAuthorizationChange);
 
-  setCoreChangeHandler(({ spaceId, changes }) => {
+  const deliverChanges: CoreHost["onChanges"] = ({ spaceId, changes }) => {
     for (const raw of changes) {
       const change = raw as
         | SpaceChange
@@ -180,6 +180,11 @@ export function createBunPlatform(): Platform {
           sendSyncEvent(spaceId, ...changeToEvents(change));
       }
     }
+  };
+
+  connectCore({
+    locateSpace: (spaceId) => platform.spaceDatabase.locate(spaceId),
+    onChanges: deliverChanges,
   });
 
   return platform;

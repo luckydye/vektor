@@ -115,13 +115,7 @@ export async function describeRunner(
 }
 
 async function httpRunners(platform: Platform, spaceId: string): Promise<Runner[]> {
-  const runners = await invoke(
-    {
-      platform,
-      spaceId,
-    },
-    "runners.listWithSecrets",
-  );
+  const runners = await invoke(spaceId, "runners.listWithSecrets");
   return runners.map((runner) => ({
     key: `http:${spaceId}:${runner.id}`,
     name: runner.name,

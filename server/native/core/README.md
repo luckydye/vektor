@@ -23,7 +23,8 @@ and compiles it in.
 
 The generated `index.d.ts` is authoritative. Two classes:
 
-- `CorePlatform.open(onChange, optionsJson?)` — one per process.
+- `CorePlatform.open(locate, onChange, optionsJson?)` — one per process.
+  `locate(spaceId)` says where a space's database is.
   `space(id, actorJson?)`, `spaceAt(id, locationJson, actorJson?)`,
   `createSpace(…)`, `getSpace`, `purgeSpace`, `closeSpace`, `invalidate`,
   `checkForeignWrites`, `evictIdleSpaces`.

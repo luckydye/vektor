@@ -61,11 +61,7 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse({
       ...space,
       userRole: await getUserSpaceRole(context.var.platform, space, user.id),
-      userPreferences: await invoke(
-        { platform: context.var.platform, spaceId },
-        "preferences.user",
-        { userId: user.id },
-      ),
+      userPreferences: await invoke(spaceId, "preferences.user", { userId: user.id }),
     });
   }, "Failed to get space");
 

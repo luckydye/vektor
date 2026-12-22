@@ -28,9 +28,7 @@ export const GET: ApiRouteHandler = (context) =>
       user.id,
       Permission.OWNER,
     );
-    return jsonResponse(
-      await invoke({ platform: context.var.platform, spaceId }, "ai.usage"),
-    );
+    return jsonResponse(await invoke(spaceId, "ai.usage"));
   }, "Failed to read AI usage");
 
 /** Set a space budget up to the operator's maximum.

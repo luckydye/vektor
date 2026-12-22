@@ -58,7 +58,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     if (
-      await invoke({ platform, spaceId }, "chat.isArchived", {
+      await invoke(spaceId, "chat.isArchived", {
         archived: session.archived,
         parentSessionId: session.parentSessionId,
       })

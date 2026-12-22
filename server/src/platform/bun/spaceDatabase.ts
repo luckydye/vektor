@@ -622,7 +622,7 @@ export function createLibsqlSpaceDatabase(platform: () => Platform): SpaceDataba
     reconcile: () => reconcileLocalSpaceIndex(platform()),
     allocate: (spaceId) => allocateSpaceDatabase(platform(), spaceId),
 
-    async coreLocation(spaceId) {
+    async locate(spaceId) {
       const record = await getAssignedSpaceDatabase(platform(), spaceId);
       if (!record) return null;
       const location = resolveSpaceLocation(record.location);

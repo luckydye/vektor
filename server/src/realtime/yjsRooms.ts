@@ -127,10 +127,10 @@ async function loadYDoc(
   spaceId: string,
   documentId: string,
 ): Promise<Y.Doc> {
-  const meta = await invoke({ platform, spaceId }, "documents.get", { id: documentId });
+  const meta = await invoke(spaceId, "documents.get", { id: documentId });
   if (!meta) return new Y.Doc();
   if (meta.type === "canvas") throw new Error("A canvas has no Yjs room");
-  const content = await invoke({ platform, spaceId }, "documents.content", {
+  const content = await invoke(spaceId, "documents.content", {
     id: documentId,
   });
   if (!content) return new Y.Doc();
@@ -282,7 +282,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
 
   room.lastPersistAt = Date.now();
 
-  const meta = await invoke({ platform, spaceId: ids.spaceId }, "documents.get", {
+  const meta = await invoke(ids.spaceId, "documents.get", {
     id: ids.documentId,
   });
   if (!meta) return;
@@ -325,7 +325,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   if (format !== "html" || !room.lastEditorId) return;
 
   const latestRevisionCreatedAt = await invoke(
-    { platform, spaceId: ids.spaceId },
+    ids.spaceId,
     "revisions.latestCreatedAt",
     { documentId: ids.documentId },
   );
@@ -335,7 +335,7 @@ export async function persistYRoomDraft(platform: Platform, key: string): Promis
   if (!revisionIsDue) return;
 
   await invoke(
-    { platform, spaceId: ids.spaceId },
+    ids.spaceId,
     "revisions.create",
     {
       documentId: ids.documentId,
@@ -688,7 +688,7 @@ export async function transformDocumentContent(
   transform: (content: string) => string,
   operations?: EditOperation[],
 ): Promise<{ content: string; live: boolean } | null> {
-  const dbDoc = await invoke({ platform, spaceId }, "documents.get", { id: documentId });
+  const dbDoc = await invoke(spaceId, "documents.get", { id: documentId });
   if (!dbDoc) {
     return null;
   }
@@ -724,7 +724,7 @@ export async function transformDocumentContent(
   const room = yRooms.get(roomKey(spaceId, documentId));
   if (!room?.doc) {
     const persisted =
-      (await invoke({ platform, spaceId }, "documents.content", { id: documentId })) ??
+      (await invoke(spaceId, "documents.content", { id: documentId })) ??
       "";
     const skipNormalize =
       format !== "html" ||

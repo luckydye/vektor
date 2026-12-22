@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex};
 
+use async_trait::async_trait;
 use napi::bindgen_prelude::*;
 use napi::threadsafe_function::{ErrorStrategy, ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
@@ -13,12 +14,10 @@ use vektor_core::blob::{
 use vektor_core::db::{ChangeSink, SpaceChange};
 use vektor_core::platform::config::{resolve_path, Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
-use vektor_core::platform::locator::SpaceLocation;
+use vektor_core::platform::locator::{SpaceLocation, SpaceLocator};
 use vektor_core::db::{create_id, IdType};
 use vektor_core::platform::spaces::NewSpace;
-use vektor_core::platform::state::{
-    configured_blob_store, configured_locator, Platform, SpaceInspection,
-};
+use vektor_core::platform::state::{configured_blob_store, Platform, SpaceInspection};
 use vektor_core::search::local::{LocalEmbedder, LOCAL_MODEL_LICENSES};
 use vektor_core::search::stats::search_stats;
 
@@ -59,6 +58,40 @@ impl ChangeSink for JsSink {
         let payload =
             serde_json::to_string(&Payload { space_id, changes }).expect("change set serializes");
         let _ = on_change.call(payload, ThreadsafeFunctionCallMode::NonBlocking);
+    }
+}
+
+/// Asks JavaScript where a space's database is.
+struct JsLocator {
+    locate: Mutex<Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>>,
+}
+
+impl JsLocator {
+    fn abort(&self) {
+        if let Some(callback) = self.locate.lock().expect("locator poisoned").take() {
+            let _ = callback.abort();
+        }
+    }
+}
+
+#[async_trait]
+impl SpaceLocator for JsLocator {
+    async fn locate(&self, space_id: &str) -> vektor_core::Result<Option<SpaceLocation>> {
+        let locate = self.locate.lock().expect("locator poisoned").clone();
+        let locate = locate.ok_or_else(|| vektor_core::Error::other("vektor-core is shut down"))?;
+        let found = async {
+            locate.call_async::<Promise<Option<String>>>(space_id.to_owned()).await?.await
+        }
+        .await
+        .map_err(|error| vektor_core::Error::other(error.reason))?;
+        found
+            .map(|raw| match serde_json::from_str::<LocationInput>(&raw) {
+                Ok(location) => Ok(location.into_location()),
+                Err(error) => {
+                    Err(vektor_core::Error::invalid(format!("invalid space location: {error}")))
+                }
+            })
+            .transpose()
     }
 }
 
@@ -181,6 +214,7 @@ fn actor_from(raw: Option<String>) -> Result<Actor> {
 pub struct CorePlatform {
     pub(crate) inner: Platform,
     sink: Arc<JsSink>,
+    locator: Arc<JsLocator>,
     transform_cache: Arc<dyn BlobStore>,
     reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
@@ -188,8 +222,11 @@ pub struct CorePlatform {
 
 #[napi]
 impl CorePlatform {
+    /// `locate` resolves to a space's location as JSON, or null when it has no database.
     #[napi(factory)]
     pub async fn open(
+        #[napi(ts_arg_type = "(spaceId: string) => Promise<string | null>")]
+        locate: ThreadsafeFunction<String, ErrorStrategy::Fatal>,
         on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
         options: Option<String>,
     ) -> Result<Self> {
@@ -197,15 +234,16 @@ impl CorePlatform {
         let deps = SpaceDeps::from_config(&config)
             .map_err(napi_err)?
             .with_embedder(Arc::new(LocalEmbedder::default()));
-        let locator = configured_locator(&config);
+        let locator = Arc::new(JsLocator { locate: Mutex::new(Some(locate)) });
         let blobs = configured_blob_store(&config).map_err(napi_err)?;
         let transform_cache: Arc<dyn BlobStore> =
             Arc::new(LocalBlobStore::new(resolve_path("data/transforms")));
         let sink = Arc::new(JsSink { on_change: Mutex::new(on_change) });
         Ok(Self {
-            inner: Platform::open_with(deps, config, locator, sink.clone(), blobs),
+            inner: Platform::open_with(deps, config, locator.clone(), sink.clone(), blobs),
             transform_cache,
             sink,
+            locator,
             reservations: Arc::new(Reservations::default()),
             transactions: Arc::new(Transactions::default()),
         })
@@ -214,6 +252,7 @@ impl CorePlatform {
     #[napi]
     pub fn shutdown(&self) {
         self.sink.abort();
+        self.locator.abort();
     }
 
     #[napi]

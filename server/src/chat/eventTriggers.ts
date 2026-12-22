@@ -55,7 +55,7 @@ function matchesTriggerPattern(value: unknown, pattern: unknown): boolean {
 async function triggersOf(platform: Platform, spaceId: string): Promise<LoadedTrigger[]> {
   const cached = triggersBySpace.get(spaceId);
   if (cached) return cached;
-  const rows = await invoke({ platform, spaceId }, "schedules.listEventTriggers");
+  const rows = await invoke(spaceId, "schedules.listEventTriggers");
   const triggers = rows.map((trigger) => ({
     ...trigger,
     match: trigger.eventMatch === null ? null : JSON.parse(trigger.eventMatch),
@@ -127,7 +127,7 @@ async function flush(platform: Platform, spaceId: string, key: string): Promise<
   if (pendingBatches.get(key) !== batch) return;
   pendingBatches.delete(key);
 
-  const session = await invoke({ platform, spaceId }, "chat.get", {
+  const session = await invoke(spaceId, "chat.get", {
     sessionId: batch.sessionId,
   });
   if (!session || session.visibility !== "space" || session.archived) {

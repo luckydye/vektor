@@ -144,12 +144,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     );
     assertMayManage(userId, session);
 
-    const deleted = await invoke(
-      { platform, spaceId },
-      "chat.delete",
-      { sessionId },
-      { userId },
-    );
+    const deleted = await invoke(spaceId, "chat.delete", { sessionId }, { userId });
     invalidateEventTriggers(spaceId);
     for (const id of deleted) {
       cancelChatRound(spaceId, id);

@@ -515,7 +515,7 @@ export const POST: ApiRouteHandler = (context) =>
         );
         let voiceRequest = parsedVoice;
         if (parsedVoice) {
-          const preferences = await invoke({ platform, spaceId }, "preferences.user", {
+          const preferences = await invoke(spaceId, "preferences.user", {
             userId,
           });
           const preferred = assistantVoiceSpec(
@@ -529,7 +529,7 @@ export const POST: ApiRouteHandler = (context) =>
           return badRequestResponse("Chats on a node take no image attachments");
         }
         if (
-          await invoke({ platform, spaceId }, "chat.isArchived", {
+          await invoke(spaceId, "chat.isArchived", {
             archived: session.archived,
             parentSessionId: session.parentSessionId,
           })

@@ -8,6 +8,7 @@ import { config } from "#config";
 import { createCoreBlobStore } from "#files/coreBlobStore.ts";
 import { receiveGit, serveGit } from "#git/http.ts";
 import type { BlobStore } from "#files/storage.ts";
+import "#test/helpers/platform.ts";
 import {
   startTestServer,
   type TestServerProcess,
