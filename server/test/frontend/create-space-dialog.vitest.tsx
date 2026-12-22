@@ -30,15 +30,22 @@ async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function fill(id: string, value: string) {
-  const input = document.body.querySelector<HTMLInputElement>(`#${id}`);
-  if (!input) throw new Error(`no #${id}`);
+function field(name: string): HTMLInputElement {
+  const input = document.body.querySelector<HTMLInputElement>(
+    `form[id^="create-space-"] input[id$="-${name}"]`,
+  );
+  if (!input) throw new Error(`no ${name} field`);
+  return input;
+}
+
+function fill(name: string, value: string) {
+  const input = field(name);
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 async function submit() {
-  const form = document.body.querySelector<HTMLFormElement>("#create-space-form");
+  const form = document.body.querySelector<HTMLFormElement>('form[id^="create-space-"]');
   if (!form) throw new Error("no form");
   form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   await settle();
@@ -53,7 +60,7 @@ describe("CreateSpaceDialog", () => {
     mount({ show: true, onUpdateShow, onCreate });
     await settle();
 
-    fill("space-name", "Trav Space");
+    fill("name", "Trav Space");
     await submit();
 
     expect(onCreate).toHaveBeenCalledWith(
@@ -63,7 +70,7 @@ describe("CreateSpaceDialog", () => {
     expect(
       queryByText(document.body, 'Space with slug "trav-space" already exists'),
     ).toBeTruthy();
-    expect(document.body.querySelector<HTMLInputElement>("#space-name")?.value).toBe(
+    expect(field("name").value).toBe(
       "Trav Space",
     );
   });
@@ -74,7 +81,7 @@ describe("CreateSpaceDialog", () => {
     mount({ show: true, onUpdateShow, onCreate });
     await settle();
 
-    fill("space-name", "Fresh Space");
+    fill("name", "Fresh Space");
     await submit();
 
     expect(onCreate).toHaveBeenCalled();
@@ -86,8 +93,8 @@ describe("CreateSpaceDialog", () => {
     mount({ show: true, onCreate });
     await settle();
 
-    fill("space-name", "Trav Space");
-    fill("space-slug", "Not A Slug");
+    fill("name", "Trav Space");
+    fill("slug", "Not A Slug");
     await submit();
 
     expect(onCreate).not.toHaveBeenCalled();
@@ -104,8 +111,8 @@ describe("CreateSpaceDialog", () => {
     mount({ show: true, onCreate });
     await settle();
 
-    fill("space-name", "Docs Space");
-    fill("space-slug", "docs");
+    fill("name", "Docs Space");
+    fill("slug", "docs");
     await submit();
 
     expect(onCreate).not.toHaveBeenCalled();

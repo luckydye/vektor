@@ -1,3 +1,4 @@
+import { For, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionInfo } from "#api/ApiClient.ts";
 import { renderWithLocale } from "./renderWithLocale.tsx";
@@ -59,45 +60,21 @@ vi.mock("#composeables/useSpace.ts", () => ({
 }));
 
 vi.mock("#components/ExtensionView.tsx", () => ({
-  ExtensionView: (props: { data?: Record<string, unknown> | null }) => {
-    const wrapper = document.createElement("div");
-    const data = props.data ?? {};
-
-    if (typeof data.html === "string" && data.html) {
-      const content = document.createElement("div");
-      content.className = "p-2";
-      content.innerHTML = data.html;
-      wrapper.append(content);
-    }
-
-    if (data.data) {
-      const content = document.createElement("div");
-      content.className = "p-2";
-      content.textContent = JSON.stringify(data.data);
-      wrapper.append(content);
-    }
-
-    if (typeof data.resultUrl === "string") {
-      const link = document.createElement("a");
-      link.href = data.resultUrl;
-      link.textContent = "Result JSON";
-      wrapper.append(link);
-    }
-
-    if (typeof data.documentHref === "string") {
-      const link = document.createElement("a");
-      link.href = data.documentHref;
-      wrapper.append(link);
-    }
-
-    if (typeof data.fileUrl === "string") {
-      const link = document.createElement("a");
-      link.href = data.fileUrl;
-      wrapper.append(link);
-    }
-
-    return wrapper;
-  },
+  ExtensionView: (props: { data?: Record<string, string | null> | null }) => (
+    <div>
+      <Show when={props.data?.html}>
+        {(html) => <div class="p-2" innerHTML={html()} />}
+      </Show>
+      <Show when={props.data?.data}>
+        {(data) => <div class="p-2">{JSON.stringify(data())}</div>}
+      </Show>
+      <For each={["resultUrl", "documentHref", "fileUrl"]}>
+        {(key) => (
+          <Show when={props.data?.[key]}>{(href) => <a href={href()}>{key}</a>}</Show>
+        )}
+      </For>
+    </div>
+  ),
 }));
 
 vi.mock("#api/client.ts", () => ({

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const SCANNED_DIRS = [
   "src/api",
   "src/agent",
+  "src/ai",
   "src/jobs",
   "src/integrations",
   "src/platform",
@@ -26,16 +27,21 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   },
   "src/ai/anthropic.ts": { calls: 2, why: "the Anthropic API" },
   "src/agent/webSearch.ts": { calls: 1, why: "the fixed Exa MCP endpoint" },
+  "src/integrations/discordAttachments.ts": { calls: 1, why: "the injected SafeFetch" },
+  "src/agent/imageGeneration.ts": {
+    calls: 1,
+    why: "the image provider's configured Responses URL, with redirect: manual",
+  },
   "src/integrations/discordBot.ts": {
     calls: 1,
     why: "the fixed Discord API; attachment downloads use platform.fetch",
   },
 
   "src/agent/core.ts": {
-    calls: 1,
+    calls: 2,
     why: "own API by configured apiUrl, with a job token",
   },
-  "src/agent/tools.ts": { calls: 1, why: "own API by configured apiUrl" },
+  "src/agent/tools.ts": { calls: 2, why: "own API by configured apiUrl" },
   "src/jobs/runtime/capabilities.ts": {
     calls: 2,
     why: "own API for the space and job-token capabilities; the job `fetch` capability uses platform.fetch",
@@ -47,16 +53,11 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     why: "JOB_RUNNER's capability calls and guest fetch, run by external job runners",
   },
 
-  "src/api/routes/spaces/integration-proxy.ts": {
-    calls: 1,
-    why: "URL asserted to match the provider origin, and redirect: manual so the bearer token cannot follow a 3xx (#52)",
-  },
-
   "src/api/ApiClient.ts": { calls: 7, why: "browser-side client for our own API" },
 
   "src/ai/openaiCompatible.ts": {
-    calls: 2,
-    why: "fixed CHAT_COMPLETIONS_URLS table, no user input in the URL; the Responses URL is Zen's or an integration's, built by buildIntegrationApiUrl against the provider origin, with redirect: manual",
+    calls: 1,
+    why: "fixed CHAT_COMPLETIONS_URLS table, no user input in the URL",
   },
   "src/api/routes/chat/completions.ts": {
     calls: 1,
@@ -66,6 +67,8 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
 
 const MUST_USE_PLATFORM_FETCH = [
   "src/api/routes/proxy-media.ts",
+  "src/api/routes/spaces/document-canvas-render.ts",
+  "src/api/routes/spaces/integration-proxy.ts",
   "src/agent/commands/sandboxFetch.ts",
   "src/ai/ollama.ts",
   "src/api/routes/url-metadata.ts",
@@ -120,7 +123,9 @@ describe("server-side fetch call sites", () => {
     expect(stale).toEqual([]);
   });
 
-  it.each(MUST_USE_PLATFORM_FETCH)("%s fetches only through the platform fetch", (file) => {
+  it.each(
+    MUST_USE_PLATFORM_FETCH,
+  )("%s fetches only through the platform fetch", (file) => {
     expect(readFileSync(file, "utf8")).toMatch(/platform\.fetch\(|fetch: SafeFetch/);
     expect(countBareFetches(file)).toBe(ALLOWED[file]?.calls ?? 0);
   });

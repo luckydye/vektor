@@ -1,6 +1,8 @@
+import { Database } from "bun:sqlite";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { invoke } from "#core/client.ts";
 import { deleteSpace } from "#spaces/spaces.ts";
+import { platform } from "./helpers/platform.ts";
 import {
   createSessionApiRequest,
   createTestUser,
@@ -10,7 +12,6 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
-import { platform } from "./helpers/platform.ts";
 
 const PORT = 7498;
 const BASE_URL = testBaseUrl(PORT);
@@ -29,8 +30,16 @@ interface OutboxRow {
   recipientUserId: string;
 }
 
-async function outbox(): Promise<OutboxRow[]> {
-  return invoke<OutboxRow[]>(spaceId, "email.outboxForDocument", { documentId });
+/** Read from the file, as the server's own email worker claims the rows at any moment. */
+function outbox(): OutboxRow[] {
+  const file = path.join(process.env.VEKTOR_DATA_DIR ?? "", "spaces", `${spaceId}.db`);
+  using database = new Database(file, { readonly: true });
+  return database
+    .query<OutboxRow, []>(
+      `SELECT kind, source_id AS sourceId, recipient_user_id AS recipientUserId
+       FROM email_notification_outbox ORDER BY rowid`,
+    )
+    .all();
 }
 
 function kindsFor(rows: OutboxRow[], recipient: TestUserSession): string[] {
@@ -142,7 +151,7 @@ describe("Mention notifications", () => {
       "block-1",
     );
 
-    const rows = (await outbox()).filter((row) => row.sourceId === commentId);
+    const rows = outbox().filter((row) => row.sourceId === commentId);
 
     expect(kindsFor(rows, commentReader)).toEqual(["comment_mention"]);
     expect(kindsFor(rows, author)).toEqual([]);
@@ -153,13 +162,13 @@ describe("Mention notifications", () => {
       `<p>The locale is request-scoped.</p><p>Owner: ${mentionHtml(documentReader)} signs off.</p>`,
     );
 
-    expect(kindsFor(await outbox(), documentReader)).toEqual(["document_mention"]);
+    expect(kindsFor(outbox(), documentReader)).toEqual(["document_mention"]);
 
     await publish(
       `<p>The locale is request-scoped, finally.</p><p>Owner: ${mentionHtml(documentReader)} signs off.</p>`,
     );
 
-    expect(kindsFor(await outbox(), documentReader)).toEqual([
+    expect(kindsFor(outbox(), documentReader)).toEqual([
       "document_mention",
       "document_published",
     ]);
@@ -168,7 +177,7 @@ describe("Mention notifications", () => {
   it("keeps a document mention out of the fan-out for unrelated comments", async () => {
     const commentId = await comment("No mention in this one.", "block-2");
 
-    const rows = (await outbox()).filter((row) => row.sourceId === commentId);
+    const rows = outbox().filter((row) => row.sourceId === commentId);
 
     expect(kindsFor(rows, documentReader)).toEqual([]);
   });

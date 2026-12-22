@@ -42,6 +42,4 @@ graphify-out
 # Generated platform-specific native embedding addon and its loader.
 /server/src/search/native/
 
-/server/test
-
 feature-showcase

@@ -238,32 +238,30 @@ describe("fetchOAuthExternalUser", () => {
     idToken: null,
   };
 
-  function stubProfile(profile: Record<string, unknown>) {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response(JSON.stringify(profile), { status: 200 })),
+  function externalUser(profile: Record<string, unknown>) {
+    return fetchOAuthExternalUser(
+      async () => Response.json(profile),
+      providerConfig,
+      tokenSet,
     );
   }
 
   it("maps the fields the manifest names, numbers included", async () => {
-    stubProfile({ id: 42, name: "Ada" });
-    await expect(fetchOAuthExternalUser(providerConfig, tokenSet)).resolves.toEqual({
+    await expect(externalUser({ id: 42, name: "Ada" })).resolves.toEqual({
       accountId: "42",
       username: "Ada",
     });
   });
 
   it("falls through to the next field in order", async () => {
-    stubProfile({ ringId: "ring-1", login: "ada" });
-    await expect(fetchOAuthExternalUser(providerConfig, tokenSet)).resolves.toEqual({
+    await expect(externalUser({ ringId: "ring-1", login: "ada" })).resolves.toEqual({
       accountId: "ring-1",
       username: "ada",
     });
   });
 
   it("fails when no field yields an account id", async () => {
-    stubProfile({ name: "Ada" });
-    await expect(fetchOAuthExternalUser(providerConfig, tokenSet)).rejects.toThrow(
+    await expect(externalUser({ name: "Ada" })).rejects.toThrow(
       /missing id \/ ringId/,
     );
   });

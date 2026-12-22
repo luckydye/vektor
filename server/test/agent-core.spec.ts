@@ -1,5 +1,5 @@
 import type { Bash } from "just-bash";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgentShell, runAgentPrompt } from "#agent/core.ts";
 import {
   isOpenCodeZenClaudeModel,
@@ -14,8 +14,8 @@ import {
 } from "#ai/anthropic.ts";
 import { toOpenAIResponsesInput } from "#ai/openaiCompatible.ts";
 import type { ChatMessage } from "#ai/types.ts";
-import { platform } from "./helpers/platform.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
+import { platform } from "./helpers/platform.ts";
 
 const provider = {
   provider: "ollama" as const,
@@ -23,7 +23,25 @@ const provider = {
   model: "test",
 };
 
+type Respond = (url: string, init?: RequestInit) => Response | Promise<Response>;
+
+/** Every turn first lists the space's databases; `respond` sees the other requests. */
+function stubApi(respond: Respond): void {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    return new URL(url).searchParams.get("type") === "database"
+      ? Response.json({ documents: [] })
+      : respond(url, init);
+  });
+}
+
 describe("agent model loop", () => {
+  beforeEach(() => {
+    stubApi((url) => {
+      throw new Error(`Unexpected request: ${url}`);
+    });
+  });
+
   it("routes Zen Claude models through the Anthropic-compatible endpoint", () => {
     expect(isOpenCodeZenClaudeModel("claude-sonnet-4-6")).toBe(true);
     expect(isOpenCodeZenClaudeModel("CLAUDE-OPUS-4-6")).toBe(true);
@@ -239,13 +257,16 @@ describe("agent model loop", () => {
   });
 
   it("writes and appends files through bash with quoted heredocs", async () => {
-    const bash = createAgentShell({
-      current: {
-        apiUrl: "http://unused.invalid",
-        spaceId: "space",
-        jobToken: "token",
+    const bash = createAgentShell(
+      {
+        current: {
+          apiUrl: "http://unused.invalid",
+          spaceId: "space",
+          jobToken: "token",
+        },
       },
-    }, platform.fetch);
+      platform.fetch,
+    );
     const initialContent = 'ablausd "aslnads"\n$HOME `oops`\n';
     const call = (id: string, command: string) => ({
       id,
@@ -369,10 +390,9 @@ describe("agent model loop", () => {
   });
 
   it("advertises and directly executes Vektor MCP tools", async () => {
-    const originalFetch = globalThis.fetch;
     const requests: Array<{ url: string; init?: RequestInit }> = [];
-    globalThis.fetch = async (input, init) => {
-      requests.push({ url: String(input), init });
+    stubApi((url, init) => {
+      requests.push({ url, init });
       const document = {
         id: "doc-1",
         slug: "doc-1",
@@ -386,7 +406,7 @@ describe("agent model loop", () => {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
-    };
+    });
     const shellCommands: string[] = [];
     const bash = {
       exec: async (command: string) => {
@@ -419,57 +439,53 @@ describe("agent model loop", () => {
     ];
     let callCount = 0;
 
-    try {
-      await runAgentPrompt({
-        fetch: platform.fetch,
-        pdf: platform.pdf,
-        messages: [{ role: "user", content: "List documents" }],
-        apiUrl: "http://vektor.test",
-        spaceId: "space",
-        documentId: "doc-1",
-        documentType: "html",
-        documentReadonly: false,
-        connectedProviders: [],
-        jobToken: "token",
-        provider,
-        bash,
-        modelCaller: async (options) => {
-          const toolNames = (options.tools as Array<{ function: { name: string } }>).map(
-            (tool) => tool.function.name,
+    await runAgentPrompt({
+      fetch: platform.fetch,
+      pdf: platform.pdf,
+      messages: [{ role: "user", content: "List documents" }],
+      apiUrl: "http://vektor.test",
+      spaceId: "space",
+      documentId: "doc-1",
+      documentType: "html",
+      documentReadonly: false,
+      connectedProviders: [],
+      jobToken: "token",
+      provider,
+      bash,
+      modelCaller: async (options) => {
+        const toolNames = (options.tools as Array<{ function: { name: string } }>).map(
+          (tool) => tool.function.name,
+        );
+        if (callCount === 0) {
+          expect(toolNames).toContain("get_current_document");
+          expect(toolNames).toContain("run_workflow");
+          expect(toolNames).not.toContain("upload_artifact");
+          expect(toolNames).not.toContain("install_extension");
+          expect(toolNames).not.toContain("integration_api_request");
+        } else {
+          expect(options.messages.at(-1)?.content).toBe(
+            JSON.stringify({
+              results: [
+                {
+                  id: "doc-1",
+                  type: "document",
+                  updatedAt: "2026-10-01T00:00:00.000Z",
+                  properties: { title: "Doc" },
+                },
+              ],
+              nextCursor: null,
+            }),
           );
-          if (callCount === 0) {
-            expect(toolNames).toContain("get_current_document");
-            expect(toolNames).toContain("run_workflow");
-            expect(toolNames).not.toContain("upload_artifact");
-            expect(toolNames).not.toContain("install_extension");
-            expect(toolNames).not.toContain("integration_api_request");
-          } else {
-            expect(options.messages.at(-1)?.content).toBe(
-              JSON.stringify({
-                results: [
-                  {
-                    id: "doc-1",
-                    type: "document",
-                    updatedAt: "2026-10-01T00:00:00.000Z",
-                    properties: { title: "Doc" },
-                  },
-                ],
-                nextCursor: null,
-              }),
-            );
-          }
-          callCount += 1;
-          const response = responses.shift();
-          if (!response) throw new Error("No mock model response remaining");
-          if (response.message.content) {
-            await options.onText?.(response.message.content);
-          }
-          return response;
-        },
-      });
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+        }
+        callCount += 1;
+        const response = responses.shift();
+        if (!response) throw new Error("No mock model response remaining");
+        if (response.message.content) {
+          await options.onText?.(response.message.content);
+        }
+        return response;
+      },
+    });
 
     expect(shellCommands).toEqual([]);
     expect(requests).toHaveLength(1);
@@ -540,13 +556,16 @@ describe("agent model loop", () => {
   });
 
   it("preserves the beginning and tail of truncated tool results", async () => {
-    const bash = createAgentShell({
-      current: {
-        apiUrl: "http://unused.invalid",
-        spaceId: "space",
-        jobToken: "token",
+    const bash = createAgentShell(
+      {
+        current: {
+          apiUrl: "http://unused.invalid",
+          spaceId: "space",
+          jobToken: "token",
+        },
       },
-    }, platform.fetch);
+      platform.fetch,
+    );
     const filePath = bash.fs.resolvePath(bash.getCwd(), "large.txt");
     await bash.fs.writeFile(filePath, `BEGIN\n${"x".repeat(8_000)}\nEND`, "utf8");
     const responses: Array<{ message: ChatMessage; finishReason: string }> = [
@@ -602,13 +621,16 @@ describe("agent model loop", () => {
   });
 
   it("does not register the removed ai shell command", async () => {
-    const bash = createAgentShell({
-      current: {
-        apiUrl: "http://unused.invalid",
-        spaceId: "space",
-        jobToken: "token",
+    const bash = createAgentShell(
+      {
+        current: {
+          apiUrl: "http://unused.invalid",
+          spaceId: "space",
+          jobToken: "token",
+        },
       },
-    }, platform.fetch);
+      platform.fetch,
+    );
 
     expect((await bash.exec("ai hello")).exitCode).toBe(127);
   });
@@ -623,18 +645,23 @@ describe("agent model loop", () => {
         headers: { "Content-Type": "application/json" },
       });
     };
-    const bash = createAgentShell({
-      current: {
-        apiUrl: "http://vektor.test",
-        spaceId: "space",
-        jobToken: "token",
+    const bash = createAgentShell(
+      {
+        current: {
+          apiUrl: "http://vektor.test",
+          spaceId: "space",
+          jobToken: "token",
+        },
       },
-    }, platform.fetch);
+      platform.fetch,
+    );
     const filePath = bash.fs.resolvePath(bash.getCwd(), "report.txt");
     await bash.fs.writeFile(filePath, "report body", "utf8");
 
     try {
-      const result = await bash.exec("vektor upload report.txt -t text/plain -d document-1");
+      const result = await bash.exec(
+        "vektor upload report.txt -t text/plain -d document-1",
+      );
       expect(result.exitCode).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ url: "/uploads/report.txt" });
     } finally {
@@ -652,15 +679,14 @@ describe("agent model loop", () => {
   });
 
   it("reads an uploaded file into the workspace through the read_file tool", async () => {
-    const originalFetch = globalThis.fetch;
     const requests: Array<{ url: string; init?: RequestInit }> = [];
-    globalThis.fetch = async (input, init) => {
-      requests.push({ url: String(input), init });
+    stubApi((url, init) => {
+      requests.push({ url, init });
       return new Response("# Resume\n\nresume body", {
         status: 200,
         headers: { "Content-Type": "text/markdown" },
       });
-    };
+    });
     const bash = createAgentShell(
       {
         current: {
@@ -696,31 +722,27 @@ describe("agent model loop", () => {
     ];
     const toolResults: Array<{ content: string; isError: boolean }> = [];
 
-    try {
-      await runAgentPrompt({
-        fetch: platform.fetch,
-        pdf: platform.pdf,
-        messages: [{ role: "user", content: "Review the uploaded resume" }],
-        apiUrl: "http://vektor.test",
-        spaceId: "space",
-        jobToken: "token",
-        provider,
-        bash,
-        modelCaller: async (options) => {
-          const response = responses.shift();
-          if (!response) throw new Error("No mock model response remaining");
-          if (response.message.content) {
-            await options.onText?.(response.message.content);
-          }
-          return response;
-        },
-        onEvent: (event) => {
-          if (event.type === "tool_result") toolResults.push(event);
-        },
-      });
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    await runAgentPrompt({
+      fetch: platform.fetch,
+      pdf: platform.pdf,
+      messages: [{ role: "user", content: "Review the uploaded resume" }],
+      apiUrl: "http://vektor.test",
+      spaceId: "space",
+      jobToken: "token",
+      provider,
+      bash,
+      modelCaller: async (options) => {
+        const response = responses.shift();
+        if (!response) throw new Error("No mock model response remaining");
+        if (response.message.content) {
+          await options.onText?.(response.message.content);
+        }
+        return response;
+      },
+      onEvent: (event) => {
+        if (event.type === "tool_result") toolResults.push(event);
+      },
+    });
 
     expect(toolResults[0]?.isError).toBe(false);
     const result = JSON.parse(toolResults[0]?.content ?? "{}") as {
@@ -737,9 +759,7 @@ describe("agent model loop", () => {
     expect(result.preview).toContain("resume body");
     expect(requests).toHaveLength(1);
     const requested = new URL(String(requests[0]?.url));
-    expect(requested.pathname).toBe(
-      "/api/v1/spaces/space/uploads/44/44c9cc9f8c3f.md",
-    );
+    expect(requested.pathname).toBe("/api/v1/spaces/space/uploads/44/44c9cc9f8c3f.md");
     expect(new Headers(requests[0]?.init?.headers).get("X-Job-Token")).toBe("token");
 
     const stored = await bash.fs.readFileBuffer(
@@ -786,16 +806,15 @@ describe("agent model loop", () => {
   });
 
   it("reads a PDF as an image result with extracted text in the workspace", async () => {
-    const originalFetch = globalThis.fetch;
     const pdfBytes = minimalPdf([
       "BT /F1 24 Tf 72 720 Td (Resume of Max) Tj ET",
       "BT /F1 14 Tf 72 680 Td (Rust developer) Tj ET",
     ]);
     const requests: Array<{ url: string; init?: RequestInit }> = [];
-    globalThis.fetch = async (input, init) => {
-      requests.push({ url: String(input), init });
-      const url = new URL(String(input));
-      if (url.pathname.endsWith("/uploads") && (init?.method ?? "GET") === "POST") {
+    stubApi((url, init) => {
+      requests.push({ url, init });
+      const { pathname } = new URL(url);
+      if (pathname.endsWith("/uploads") && (init?.method ?? "GET") === "POST") {
         return Response.json({
           url: "/api/v1/spaces/space/uploads/aa/aabbccdd.png",
           key: "aa/aabbccdd.png",
@@ -805,7 +824,7 @@ describe("agent model loop", () => {
         status: 200,
         headers: { "Content-Type": "application/pdf" },
       });
-    };
+    });
     const bash = createAgentShell(
       {
         current: {
@@ -842,41 +861,35 @@ describe("agent model loop", () => {
     const toolResults: Array<{ content: string; isError: boolean }> = [];
     let calls = 0;
 
-    try {
-      await runAgentPrompt({
-        fetch: platform.fetch,
-        pdf: platform.pdf,
-        messages: [{ role: "user", content: "Review the CV" }],
-        apiUrl: "http://vektor.test",
-        spaceId: "space",
-        jobToken: "token",
-        provider,
-        bash,
-        modelCaller: async (options) => {
-          if (calls === 1) {
-            const imageMessage = options.messages.find(
-              (message) => message.images?.length,
-            );
-            expect(imageMessage?.images?.[0]?.mediaType).toBe("image/png");
-            // The attachment key must point at the uploaded PNG render, not at
-            // the PDF — chat history re-hydrates images from that key.
-            expect(imageMessage?.imageAttachments?.[0]?.key).toBe("aa/aabbccdd.png");
-          }
-          calls += 1;
-          const response = responses.shift();
-          if (!response) throw new Error("No mock model response remaining");
-          if (response.message.content) {
-            await options.onText?.(response.message.content);
-          }
-          return response;
-        },
-        onEvent: (event) => {
-          if (event.type === "tool_result") toolResults.push(event);
-        },
-      });
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    await runAgentPrompt({
+      fetch: platform.fetch,
+      pdf: platform.pdf,
+      messages: [{ role: "user", content: "Review the CV" }],
+      apiUrl: "http://vektor.test",
+      spaceId: "space",
+      jobToken: "token",
+      provider,
+      bash,
+      modelCaller: async (options) => {
+        if (calls === 1) {
+          const imageMessage = options.messages.find((message) => message.images?.length);
+          expect(imageMessage?.images?.[0]?.mediaType).toBe("image/png");
+          // The attachment key must point at the uploaded PNG render, not at
+          // the PDF — chat history re-hydrates images from that key.
+          expect(imageMessage?.imageAttachments?.[0]?.key).toBe("aa/aabbccdd.png");
+        }
+        calls += 1;
+        const response = responses.shift();
+        if (!response) throw new Error("No mock model response remaining");
+        if (response.message.content) {
+          await options.onText?.(response.message.content);
+        }
+        return response;
+      },
+      onEvent: (event) => {
+        if (event.type === "tool_result") toolResults.push(event);
+      },
+    });
 
     expect(toolResults[0]?.isError).toBe(false);
     expect(toolResults[0]?.content).toContain("Page 1 of 1 of 44/abcd1234ef56.pdf");
@@ -944,13 +957,16 @@ describe("agent model loop", () => {
         headers: { "Content-Type": "application/json" },
       });
     };
-    const bash = createAgentShell({
-      current: {
-        apiUrl: "http://vektor.test",
-        spaceId: "space",
-        jobToken: "token",
+    const bash = createAgentShell(
+      {
+        current: {
+          apiUrl: "http://vektor.test",
+          spaceId: "space",
+          jobToken: "token",
+        },
       },
-    }, platform.fetch);
+      platform.fetch,
+    );
 
     try {
       expect((await bash.exec("vektor extension init test-extension")).exitCode).toBe(0);

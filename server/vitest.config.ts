@@ -48,6 +48,7 @@ export default defineConfig({
           exclude: ["**/node_modules/**"],
           setupFiles: ["./test/setup.ts"],
           restoreMocks: true,
+          unstubGlobals: true,
           fileParallelism: false,
           isolate: false,
           globalSetup: ["./test/helpers/dataDir.ts"],

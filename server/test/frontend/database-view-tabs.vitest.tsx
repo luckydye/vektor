@@ -49,6 +49,7 @@ function mount(views: () => DatabaseExtensionView[]) {
         databaseDocumentId={DOCUMENT_ID}
         spaceId="space_1"
         views={views()}
+        extensionsLoading={false}
         viewConfig={JSON.stringify({ viewIds: [BOARD_VIEW_ID] })}
       />
     ),
@@ -57,8 +58,15 @@ function mount(views: () => DatabaseExtensionView[]) {
   return host;
 }
 
-function selectedTab(root: HTMLElement) {
-  return root.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim();
+function selectedView(root: HTMLElement) {
+  return root.querySelector<HTMLElement>('[slot="trigger"]')?.title;
+}
+
+function pickView(title: string) {
+  const items = [...document.body.querySelectorAll("a-list-item button")];
+  const item = items.find((button) => button.textContent?.trim() === title);
+  if (!item) throw new Error(`no "${title}" in the view menu`);
+  (item as HTMLButtonElement).click();
 }
 
 function panel(root: HTMLElement) {
@@ -79,24 +87,24 @@ afterEach(() => {
   host = undefined;
 });
 
-describe("database view tab persistence", () => {
+describe("database view persistence", () => {
   it("starts on Table when nothing is stored", async () => {
     const root = mount(() => [boardView]);
     await settle();
 
-    expect(selectedTab(root)).toBe("Table");
+    expect(selectedView(root)).toBe("Table");
     expect(panel(root)).toBe("table panel");
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
-  it("stores the tab the user picks", async () => {
+  it("stores the view the user picks", async () => {
     const root = mount(() => [boardView]);
     await settle();
 
-    root.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]?.click();
+    pickView("Board");
     await settle();
 
-    expect(selectedTab(root)).toBe("Board");
+    expect(selectedView(root)).toBe("Board");
     expect(localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify(BOARD_VIEW_ID));
   });
 
@@ -106,7 +114,7 @@ describe("database view tab persistence", () => {
     const root = mount(() => [boardView]);
     await settle();
 
-    expect(selectedTab(root)).toBe("Board");
+    expect(selectedView(root)).toBe("Board");
     expect(panel(root)).toBe("extension panel");
   });
 
@@ -116,12 +124,12 @@ describe("database view tab persistence", () => {
 
     const root = mount(views);
     await settle();
-    expect(selectedTab(root)).toBe("Table");
+    expect(selectedView(root)).toBe("Table");
 
     setViews([boardView]);
     await settle();
 
-    expect(selectedTab(root)).toBe("Board");
+    expect(selectedView(root)).toBe("Board");
     expect(panel(root)).toBe("extension panel");
   });
 
@@ -131,7 +139,7 @@ describe("database view tab persistence", () => {
     const root = mount(() => [boardView]);
     await settle();
 
-    expect(selectedTab(root)).toBe("Table");
+    expect(selectedView(root)).toBe("Table");
     expect(panel(root)).toBe("table panel");
   });
 });

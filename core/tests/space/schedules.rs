@@ -4,7 +4,7 @@ use vektor_core::jobs::agent_schedules::{CreateAgentSchedule, CreateEventTrigger
 use vektor_core::jobs::workflow_schedules::{CreateWorkflowSchedule, UpdateWorkflowSchedule};
 use vektor_core::Error;
 
-use crate::{object, TestSpace, DAY, HOUR, START};
+use crate::{object, TestSpace, DAY, HOUR, MINUTE, START};
 
 async fn workflow(space: &TestSpace) -> String {
     let options = CreateDocumentOptions { document_type: Some("workflow".into()), ..Default::default() };
@@ -76,6 +76,31 @@ async fn schedules_follow_their_time_zone_and_can_be_paused() {
         CreateWorkflowSchedule { cron_expression: "often".into(), ..every_day_at_nine(&workflow) };
     assert!(matches!(space.schedules().create(invalid).await, Err(Error::Invalid(_))));
     assert_eq!(space.schedules().list().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn the_wall_clock_time_holds_across_time_zones_and_dst() {
+    let space = TestSpace::new().await;
+    let workflow = workflow(&space).await;
+    let next = |zone: &'static str, cron: &'static str| {
+        let (space, workflow) = (&space, &workflow);
+        async move {
+            let schedule = CreateWorkflowSchedule {
+                timezone: Some(zone.into()),
+                cron_expression: cron.into(),
+                ..every_day_at_nine(workflow)
+            };
+            space.schedules().create(schedule).await.unwrap().next_run_at.unwrap()
+        }
+    };
+    assert_eq!(next("Asia/Kolkata", "0 9 * * *").await, START + 15 * HOUR + 30 * MINUTE);
+    assert_eq!(next("Pacific/Auckland", "0 9 * * *").await, START + 8 * HOUR);
+    assert_eq!(next("UTC", "30 * * * * *").await, START + 30);
+
+    space.advance(82 * DAY);
+    assert_eq!(next("Europe/Berlin", "0 9 * * *").await, START + 82 * DAY + 19 * HOUR, "spring forward");
+    space.advance(210 * DAY);
+    assert_eq!(next("Europe/Berlin", "0 9 * * *").await, START + 292 * DAY + 20 * HOUR, "fall back");
 }
 
 #[tokio::test]
