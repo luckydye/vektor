@@ -92,6 +92,16 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             space.runs().write_result(args.str("runId")?, &output).await?;
             Value::Null
         }
+        "runs.writeResumeState" => {
+            let Some(Value::Object(state)) = args.get("state") else {
+                return Err(vektor_core::Error::invalid("state must be an object"));
+            };
+            space.runs().write_resume_state(args.str("runId")?, state).await?;
+            Value::Null
+        }
+        "runs.readResumeState" => {
+            to_value(space.runs().read_resume_state(args.str("runId")?).await?)?
+        }
         _ => return Ok(None),
     };
     Ok(Some(value))

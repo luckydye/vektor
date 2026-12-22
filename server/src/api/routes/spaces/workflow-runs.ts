@@ -22,7 +22,7 @@ import {
   listRuns,
 } from "#jobs/runStore.ts";
 import { startWorkflowRun } from "#jobs/workflowRuns.ts";
-import { readRunResumeState, type WorkflowStepCache } from "#jobs/workflowStepCache.ts";
+import type { WorkflowStepCache } from "#jobs/workflowStepCache.ts";
 import { appLogger } from "#observability/logger.ts";
 
 /**
@@ -167,11 +167,9 @@ export const POST: ApiRouteHandler = (context) =>
         if (priorRun.status === "pending" || priorRun.status === "running") {
           return badRequestResponse("Cannot resume a run that is still in progress");
         }
-        const resumeState = await readRunResumeState(
-          store.platform,
-          spaceId,
-          resumeFromRunId,
-        );
+        const resumeState = await invoke(store, "runs.readResumeState", {
+          runId: resumeFromRunId,
+        });
         if (!resumeState) {
           return badRequestResponse(
             "This run has no resume state; start a new run instead",

@@ -1,4 +1,6 @@
+import { invoke } from "#core/client.ts";
 import { getExtension, getExtensionPackage } from "#extensions/store.ts";
+import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import {
   appendRunLog,
@@ -16,7 +18,6 @@ import {
   createStepCacheWriter,
   stepCacheKey,
   type WorkflowStepCache,
-  writeRunResumeState,
 } from "./workflowStepCache.ts";
 
 export async function executeWorkflowScript(
@@ -55,10 +56,14 @@ export async function executeWorkflowScript(
         `resume: ${dropped} step result(s) exceeded the cache budget and will re-run on retry`,
       );
     }
-    await writeRunResumeState(platform, spaceId, runId, {
-      inputs: runtimeInputs,
-      steps: stepCache.snapshot(),
-    });
+    try {
+      await invoke({ platform, spaceId }, "runs.writeResumeState", {
+        runId,
+        state: { inputs: runtimeInputs, steps: stepCache.snapshot() },
+      });
+    } catch (error) {
+      appLogger.warn("Failed to persist workflow resume state", { runId, error });
+    }
   };
   await persistResumeState();
 

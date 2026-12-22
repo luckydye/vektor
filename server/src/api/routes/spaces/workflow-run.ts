@@ -18,7 +18,6 @@ import {
   getRunForRead,
   waitForRunSettled,
 } from "#jobs/runStore.ts";
-import { workflowArtifactUrl } from "#jobs/workflowArtifacts.ts";
 import type { Platform } from "#platform/platform.ts";
 
 /**
@@ -85,7 +84,7 @@ export const GET: ApiRouteHandler = (context) =>
       resultArtifact: run.resultArtifactPath
         ? {
             key: run.resultArtifactPath,
-            url: workflowArtifactUrl(store.platform, spaceId, run.resultArtifactPath),
+            url: store.platform.blobStore.url(spaceId, run.resultArtifactPath),
           }
         : null,
     });

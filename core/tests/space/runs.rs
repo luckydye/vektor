@@ -53,6 +53,25 @@ async fn a_run_goes_from_pending_to_its_result() {
 }
 
 #[tokio::test]
+async fn resume_state_survives_a_restart_and_is_encrypted_at_rest() {
+    let space = TestSpace::new().await;
+    let id = run(&space, &workflow(&space).await).await;
+    assert_eq!(space.runs().read_resume_state(&id).await.unwrap(), None);
+
+    let state = object(json!({ "inputs": { "apiKey": "hunter2" }, "steps": { "a": { "out": 1 } } }));
+    space.runs().write_resume_state(&id, &state).await.unwrap();
+    let key = format!("artifacts/workflow/{id}/resume.json");
+    let stored = space.platform.blobs.read(space.id(), &key).await.unwrap().unwrap();
+    assert!(!String::from_utf8_lossy(&stored).contains("hunter2"));
+
+    let space = space.restart(deps()).await;
+    assert_eq!(space.runs().read_resume_state(&id).await.unwrap(), Some(state));
+
+    space.platform.blobs.put(space.id(), &key, "{}".into()).await.unwrap();
+    assert!(space.runs().read_resume_state(&id).await.is_err());
+}
+
+#[tokio::test]
 async fn a_cancelled_run_stays_cancelled() {
     let space = TestSpace::new().await;
     let id = run(&space, &workflow(&space).await).await;

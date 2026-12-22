@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  coerceStepCache,
   createStepCacheWriter,
-  openResumeState,
-  sealResumeState,
   stepCacheKey,
   type WorkflowStepCache,
 } from "#jobs/workflowStepCache.ts";
@@ -38,28 +35,6 @@ describe("workflow step cache key", () => {
   });
 });
 
-describe("coerceStepCache", () => {
-  it("keeps well-formed entries and drops non-object ones", () => {
-    const input = {
-      good: { file: "http://x/y.zip", count: "3" },
-      alsoGood: {},
-      badArray: [1, 2],
-      badScalar: "nope",
-      badNull: null,
-    };
-    const out: WorkflowStepCache = coerceStepCache(input);
-    expect(Object.keys(out).sort()).toEqual(["alsoGood", "good"]);
-    expect(out.good).toEqual({ file: "http://x/y.zip", count: "3" });
-  });
-
-  it("returns an empty object for non-object payloads", () => {
-    expect(coerceStepCache(null)).toEqual({});
-    expect(coerceStepCache("x")).toEqual({});
-    expect(coerceStepCache([1, 2])).toEqual({});
-    expect(coerceStepCache(undefined)).toEqual({});
-  });
-});
-
 describe("step cache writer", () => {
   it("carries the seed forward and keeps the first value for a key", () => {
     const writer = createStepCacheWriter({ a: { v: 1 } });
@@ -91,27 +66,5 @@ describe("step cache writer", () => {
     const writer = createStepCacheWriter(seed);
     expect(Object.keys(writer.snapshot()).length).toBeLessThan(60);
     expect(writer.droppedSteps()).toBeGreaterThan(0);
-  });
-});
-
-describe("resume state sealing", () => {
-  process.env.AUTH_SECRET ??= "workflow-step-cache-test-secret-do-not-use";
-
-  it("round-trips inputs and steps through encryption", () => {
-    const state = {
-      inputs: { token: "s3cret", prompt: "x".repeat(5000) },
-      steps: { key: { out: "value" } },
-    };
-    const sealed = sealResumeState(state);
-    expect(JSON.stringify(sealed)).not.toContain("s3cret");
-    expect(openResumeState(sealed)).toEqual(state);
-  });
-
-  it("returns null for payloads it cannot open", () => {
-    expect(openResumeState(null)).toBe(null);
-    expect(openResumeState({ inputs: {}, steps: {} })).toBe(null);
-    expect(
-      openResumeState({ v: 1, ciphertext: "bogus", iv: "bogus", authTag: "bogus" }),
-    ).toBe(null);
   });
 });

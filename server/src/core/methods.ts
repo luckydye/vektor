@@ -1,5 +1,6 @@
 import type { CanvasSnapshot } from "@vektorapp/canvas/server";
 import type { DocumentPropertyPatch, SpaceProperty } from "#documents/properties.ts";
+import type { WorkflowResumeState } from "#jobs/workflowStepCache.ts";
 import type { RunnerDescription } from "#runners/contract.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesQueryResult } from "#series/query.ts";
@@ -695,7 +696,9 @@ export const coreMethods = {
     runs: page.runs.map((entry) => ({ id: entry.id, run: run(entry.run) })),
   })),
   "runs.log": method<{ runId: string; message: string; level: "info" | "error" }, null>(),
+  "runs.readResumeState": method<{ runId: string }, WorkflowResumeState | null>(),
   "runs.status": method<{ runId: string; status: RunStatus }, null>(),
+  "runs.writeResumeState": method<{ runId: string; state: WorkflowResumeState }, null>(),
   "runs.writeResult": method<{ runId: string; output: Record<string, unknown> }, null>(),
 
   "schedules.claimDue": method<NoArgs, WorkflowSchedule[]>(

@@ -15,7 +15,8 @@ use crate::documents::{
 };
 use crate::files::{image_dimensions, ingest, store as file_store};
 use crate::jobs::{
-    agent_schedules as agents, run_store, runners as runner_store, workflow_schedules as workflows,
+    agent_schedules as agents, run_store, runners as runner_store, workflow_artifacts,
+    workflow_schedules as workflows,
 };
 use crate::search::{documents as search_documents, indexing};
 use crate::series::{catalog, events, maintenance, query as series_query, store as series_store};
@@ -225,6 +226,9 @@ facade! {
         log(run_id: &str, message: &str, level: run_store::RunLogLevel) -> () = run_store::append_run_log;
         drain_logs(run_id: &str) -> () = run_store::drain_run_logs;
         write_result(run_id: &str, output: &Map<String, Value>) -> () = run_store::write_run_result;
+        /// Kept encrypted, as a run's inputs and step results can hold secrets.
+        write_resume_state(run_id: &str, state: &Map<String, Value>) -> () = workflow_artifacts::write_resume_state;
+        read_resume_state(run_id: &str) -> Option<Map<String, Value>> = workflow_artifacts::read_resume_state;
         finalize(run_id: &str) -> () = run_store::finalize_run;
         cancel(run_id: &str) -> () = run_store::cancel_run;
         /// Fails the runs a previous process left unfinished.
