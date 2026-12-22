@@ -15,7 +15,8 @@ const PORT = 7489;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createApiRequest(BASE_URL);
 
-const MAX = 20;
+// Keeps the burst below the 128 connections macOS queues; past that it resets some.
+const MAX = 8;
 
 const BUDGET = MAX * AUTHENTICATED_WINDOW_FACTOR;
 
