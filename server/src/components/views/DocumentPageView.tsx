@@ -230,7 +230,9 @@ export function DocumentPageView(props: Props) {
         (key) => key === templatePropertyKey || !isHiddenDocumentPropertyKey(key),
       ),
   );
-  const isFullHeightView = createMemo(() => isDatabase() || isWorkflow());
+  const isFullHeightView = createMemo(
+    () => isDatabase() || isWorkflow() || documentType() === "repository",
+  );
   const isPaddedDocument = createMemo(
     () => !isCanvas() && !isWorkflow() && !isDatabase(),
   );

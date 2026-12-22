@@ -3,7 +3,6 @@ import {
   createMemo,
   createSignal,
   For,
-  onCleanup,
   onMount,
   Show,
 } from "solid-js";
@@ -326,18 +325,8 @@ export function RepositoryView(props: Props) {
     setTimeout(() => setCopyState("idle"), 2000);
   }
 
-  let panes: HTMLDivElement | undefined;
-  const [panesHeight, setPanesHeight] = createSignal("32rem");
   onMount(() => {
-    const update = () => {
-      if (!panes) return;
-      const top = panes.getBoundingClientRect().top;
-      setPanesHeight(`${Math.max(320, window.innerHeight - top - 8)}px`);
-    };
-    update();
     if (window.innerWidth < 768) setTreeOpen(false);
-    window.addEventListener("resize", update);
-    onCleanup(() => window.removeEventListener("resize", update));
   });
 
   function toggle(path: string) {
@@ -371,9 +360,9 @@ export function RepositoryView(props: Props) {
   }
 
   return (
-    <div class="flex w-full min-w-0 flex-col">
+    <div class="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-y-auto">
       {}
-      <div class="mt-4xs mb-2xs flex flex-col gap-2">
+      <div class="mt-4xs mb-2xs flex shrink-0 flex-col gap-2">
         {}
         <div class="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-2 text-label text-neutral-500">
           <span class="flex h-8 items-center rounded-md bg-neutral-500/10 px-2.5">
@@ -437,11 +426,7 @@ export function RepositoryView(props: Props) {
           </div>
         }
       >
-        <div
-          ref={panes}
-          class="flex items-stretch overflow-hidden rounded-lg border border-neutral-500/15"
-          style={{ height: panesHeight() }}
-        >
+        <div class="flex min-h-80 flex-1 items-stretch overflow-hidden rounded-lg border border-neutral-500/15">
           <Show when={treeOpen()}>
             {}
             <div class="order-2 flex w-64 shrink-0 flex-col border-neutral-500/15 border-l">
