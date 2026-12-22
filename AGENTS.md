@@ -39,11 +39,14 @@
 
 ## Running Tests
 
-- `task test` — server suite; starts the compiled `./vektor` binary, so run `task compile` first
+- `task test` — every suite below, one after the other; stops at the first that fails
+- `task test:crates` — Rust crates (`core`, `jobs`, `desktop/lfs`)
+- `task test:api` — `packages/api`
+- `task test:server` — server suite; each spec starts its own server from source. One file: `task test:server -- test/jobs.spec.ts`
 - `task test:frontend` — frontend component suite, no server needed
 - `task test:e2e` — Playwright browser tests
 
-Always run vitest as `bunx --bun vitest`, never `bun test`.
+Always run vitest as `bunx --bun vitest`, never `bun test` (only `packages/api` uses Bun's own runner).
 
 ## Logs
 

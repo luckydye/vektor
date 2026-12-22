@@ -259,6 +259,30 @@ tasks:
       - bun scripts/check-styles.ts {{.CLI_ARGS}}
 
   test:
+    desc: Every test suite in the repo, one after the other. Stops at the first that fails.
+    cmds:
+      - task: test:crates
+      - task: test:api
+      - task: test:server
+      - task: test:frontend
+      - task: test:e2e
+
+  test:crates:
+    desc: The Rust crates that have tests (core, jobs, desktop/lfs).
+    cmds:
+      - cd core && cargo test
+      - cd jobs && cargo test
+
+  test:api:
+    desc: The API client package.
+    dir: ./packages/api
+    cmds:
+      - bun i
+      - bun run test
+
+  test:server:
+    desc: Server suite (Vitest). Each spec starts its own server from source.
+    deps: [native:image, native:exec, native:embedding, native:core, native:pdf]
     dir: ./server
     dotenv:
       - ../.env
@@ -273,16 +297,12 @@ tasks:
       VEKTOR_TEST_S3_ACCESS_KEY_ID: vektor
       VEKTOR_TEST_S3_SECRET_ACCESS_KEY: vektorsecret
     cmds:
-      # VEKTOR_TEST_BASE_URL points the suite at a server that is already running.
-      - bash -c '[ -n "$VEKTOR_TEST_BASE_URL" ] || { ./vektor serve --email-auth --port 4321 --host 127.0.0.1 & echo $! > /tmp/vektor-test-server.pid; }'
-      - defer: bash -c '[ -n "$VEKTOR_TEST_BASE_URL" ] || kill $(cat /tmp/vektor-test-server.pid) 2>/dev/null || true'
-      - bash -c '[ -n "$VEKTOR_TEST_BASE_URL" ] || until curl -sf http://127.0.0.1:4321/ > /dev/null 2>&1; do sleep 0.1; done'
       - bunx --bun vitest run --project server {{.CLI_ARGS}}
 
   s3:up:
     desc: >
       RustFS (S3-compatible) on :9010 for the S3 storage suite, with the test
-      bucket created. `task test -- test/s3-storage.spec.ts` skips without it.
+      bucket created. `task test:server -- test/s3-storage.spec.ts` skips without it.
     cmds:
       - docker rm -f vektor-rustfs 2>/dev/null || true
       - >
