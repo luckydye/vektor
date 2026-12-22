@@ -35,6 +35,7 @@ import {
 } from "./src/cli/space.ts";
 import { commandUploadFile } from "./src/cli/upload.ts";
 import { commandLogs, parseArgs, runWorkflow } from "./src/cli/workflow.ts";
+import type { Services } from "./src/services/services.ts";
 
 function parseFlags(args: string[]): {
   positional: string[];
@@ -253,6 +254,58 @@ async function verifyNativeAddons(): Promise<void> {
   await getNativeExec();
 
   console.log("[native-self-test] core, image, pdf, and exec loaded");
+}
+
+async function runSpaceCommand(services: Services, args: string[]): Promise<void> {
+  const [subcommand, ...subArgs] = args;
+  const { positional, flags } = parseFlags(subArgs);
+  const value = positional[0];
+
+  if (subcommand === "register") {
+    if (!value) throw new Error("space register requires a <libsql-url>");
+    await commandSpaceRegister(services.authDb, value, flags.token);
+    return;
+  }
+
+  if (subcommand === "attach") {
+    if (!value) throw new Error("space attach requires a <libsql-url>");
+    await commandSpaceAttach(services.authDb, value, flags.token);
+    return;
+  }
+
+  if (subcommand === "enable") {
+    if (!value) throw new Error("space enable requires a <database-id>");
+    await commandSpaceEnable(services.authDb, value);
+    return;
+  }
+
+  if (subcommand === "token") {
+    const token = positional[1];
+    if (!value || !token) {
+      throw new Error("space token requires a <database-id> and an <auth-token>");
+    }
+    await commandSpaceToken(services.authDb, value, token);
+    return;
+  }
+
+  if (subcommand === "migrate") {
+    await commandSpaceMigrate(services.authDb, value);
+    return;
+  }
+
+  if (subcommand === "purge") {
+    await commandSpacePurge(services, value);
+    return;
+  }
+
+  if (subcommand === "ls" || subcommand === "list") {
+    await commandSpaceList(services.authDb);
+    return;
+  }
+
+  throw new Error(
+    `Unknown space subcommand: ${subcommand}\n\nTry: register, attach, enable, token, migrate, purge, ls`,
+  );
 }
 
 async function main(): Promise<void> {
@@ -532,58 +585,12 @@ async function main(): Promise<void> {
   if (command === "space") {
     const { createBunServices } = await import("./src/services/bun/index.ts");
     const { initializeDatabases } = await import("./src/db/client/db.ts");
+    const { shutdownCore } = await import("./src/core/client.ts");
     const services = createBunServices();
     await initializeDatabases(services);
-
-    const [subcommand, ...subArgs] = rest;
-    const { positional, flags } = parseFlags(subArgs);
-    const value = positional[0];
-
-    if (subcommand === "register") {
-      if (!value) throw new Error("space register requires a <libsql-url>");
-      await commandSpaceRegister(services.authDb, value, flags.token);
-      return;
-    }
-
-    if (subcommand === "attach") {
-      if (!value) throw new Error("space attach requires a <libsql-url>");
-      await commandSpaceAttach(services.authDb, value, flags.token);
-      return;
-    }
-
-    if (subcommand === "enable") {
-      if (!value) throw new Error("space enable requires a <database-id>");
-      await commandSpaceEnable(services.authDb, value);
-      return;
-    }
-
-    if (subcommand === "token") {
-      const token = positional[1];
-      if (!value || !token) {
-        throw new Error("space token requires a <database-id> and an <auth-token>");
-      }
-      await commandSpaceToken(services.authDb, value, token);
-      return;
-    }
-
-    if (subcommand === "migrate") {
-      await commandSpaceMigrate(services.authDb, value);
-      return;
-    }
-
-    if (subcommand === "purge") {
-      await commandSpacePurge(services, value);
-      return;
-    }
-
-    if (subcommand === "ls" || subcommand === "list") {
-      await commandSpaceList(services.authDb);
-      return;
-    }
-
-    throw new Error(
-      `Unknown space subcommand: ${subcommand}\n\nTry: register, attach, enable, token, migrate, purge, ls`,
-    );
+    await runSpaceCommand(services, rest);
+    await shutdownCore();
+    return;
   }
 
   throw new Error(
