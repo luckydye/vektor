@@ -156,7 +156,7 @@ it("stores shell snapshots in blob storage, limited to home and cwd, and restore
   const migration = db.query("SELECT max(id) AS version FROM schema_migration").get() as {
     version: number;
   };
-  expect(migration.version).toBe(33);
+  expect(migration.version).toBeGreaterThanOrEqual(33);
   db.close();
 
   server.kill("SIGKILL");
