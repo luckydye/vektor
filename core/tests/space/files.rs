@@ -84,3 +84,25 @@ async fn deleting_removes_the_file_and_its_index() {
     }
     assert!(space.files().get_many(&strings(&[&loose, &owned])).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn text_the_core_cannot_read_is_left_to_the_consumer() {
+    let space = TestSpace::new().await;
+    let id = space.document("page").await;
+    store(&space, "notes.txt", Some(&id), b"plain").await;
+    assert!(space.files().claim_text().await.unwrap().is_none(), "plain text is read on upload");
+
+    let scan = png_header(1, 1);
+    let upload = || NewUpload { mime_type: None, ..upload("scan.png", Some(&id)) };
+    let key = space.files().store_upload(upload(), bytes_stream(scan.clone())).await.unwrap().key;
+    assert_eq!(space.files().claim_text().await.unwrap().unwrap().path, key);
+    assert!(space.files().claim_text().await.unwrap().is_none(), "a claimed file is not handed out twice");
+
+    space.advance(10 * 60);
+    assert_eq!(space.files().claim_text().await.unwrap().unwrap().path, key, "an abandoned claim returns");
+    space.files().finish_text(&key, Some("scanned words")).await.unwrap();
+    assert!(space.files().next_text_at().await.unwrap().is_none());
+
+    space.files().store_upload(upload(), bytes_stream(scan)).await.unwrap();
+    assert!(space.files().next_text_at().await.unwrap().is_none(), "the same content keeps its text");
+}

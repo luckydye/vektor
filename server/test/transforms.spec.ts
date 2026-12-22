@@ -220,6 +220,16 @@ describe("image transforms — integration", () => {
     expect(res.headers.get("Accept-Ranges")).toBeNull();
   });
 
+  it("stops serving a cached transform once the original is deleted", async () => {
+    const image = Buffer.from(native.encodeSolid(30, 30, 10, 20, 30, "png", 80));
+    const key = await uploadFile(spaceId, "deleted.png", image, "image/png");
+    const url = `${BASE_URL}/api/v1/spaces/${spaceId}/uploads/${key}`;
+
+    expect((await fetch(`${url}?format=webp`)).status).toBe(200);
+    expect((await fetch(url, { method: "DELETE" })).status).toBe(204);
+    expect((await fetch(`${url}?format=webp`)).status).toBe(404);
+  });
+
   it("ignores transform params for non-image files and serves them as-is", async () => {
     const txtBuffer = Buffer.from("hello world");
     const txtKey = await uploadFile(spaceId, "readme.txt", txtBuffer, "text/plain");

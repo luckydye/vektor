@@ -2,13 +2,6 @@ import { invoke } from "#core/client.ts";
 import type { SpaceStore } from "#db/client/store.ts";
 import { appLogger } from "#observability/logger.ts";
 
-export async function updateDocumentEmbedding(
-  s: SpaceStore,
-  documentId: string,
-): Promise<void> {
-  await invoke(s, "search.updateDocumentEmbedding", { id: documentId });
-}
-
 export async function rebuildSearchIndex(s: SpaceStore): Promise<void> {
   await invoke(s, "search.rebuild");
 }

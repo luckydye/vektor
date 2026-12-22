@@ -8,7 +8,7 @@ import { Permission, ResourceType } from "#acl/permissions.ts";
 import { matchesWeak } from "#api/conditional.ts";
 import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { corePlatform, invoke } from "#core/client.ts";
+import { invoke } from "#core/client.ts";
 import { isSafeUploadPath } from "#core/native/addon.ts";
 import type { FileIndexEntry } from "#core/types.ts";
 import { isActiveSpace } from "#db/auth/spaceIndex.ts";
@@ -17,6 +17,7 @@ import {
   mimeTypeForExtension,
   webMimeTypeForPath,
 } from "#files/fileTypes.ts";
+import { serveTransformed } from "#files/imageTransform.ts";
 import { isModelPreviewRequest, serveModelPreview } from "#files/modelPreview.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
@@ -35,38 +36,6 @@ async function getFileIndexEntry(
 function withMediaCors(response: Response): Response {
   response.headers.set("Access-Control-Allow-Origin", "*");
   return response;
-}
-
-async function serveTransformed(
-  spaceId: string,
-  path: string,
-  searchParams: URLSearchParams,
-): Promise<Response | null> {
-  if (searchParams.size === 0) return null;
-  const platform = await corePlatform();
-  const served = await platform.serveTransformed(spaceId, path, searchParams.toString());
-  if (!served) return null;
-  switch (served.outcome) {
-    case "invalidPath":
-      return new Response("Invalid path", { status: 400 });
-    case "notFound":
-      return new Response("File not found", { status: 404 });
-    case "failed":
-      return new Response("Image could not be transformed", { status: 502 });
-  }
-  const { body, contentType, extension, cacheControl } = served;
-  if (!body || !contentType || !extension || !cacheControl) {
-    throw new Error("The core served a transform without its file");
-  }
-  return new Response(new Uint8Array(body), {
-    status: 200,
-    headers: {
-      "Content-Type": contentType,
-      "Content-Length": String(body.byteLength),
-      "Cache-Control": cacheControl,
-      ...servedFileSecurityHeaders(extension),
-    },
-  });
 }
 
 /**
@@ -123,7 +92,13 @@ export const GET: ApiRouteHandler = (context) =>
         return serveModelPreview(context.var.platform, spaceId, path, extension, storage);
       }
 
-      const transformed = await serveTransformed(spaceId, path, searchParams);
+      const transformed = await serveTransformed(
+        context.var.platform,
+        spaceId,
+        path,
+        extension,
+        searchParams,
+      );
       if (transformed) return transformed;
 
       // Served from here rather than redirected, so the sandbox policy always applies.

@@ -39,6 +39,8 @@ pub enum SpaceChange {
     },
     #[serde(rename_all = "camelCase")]
     GitRefs { document_id: String, refs: Vec<RefUpdate> },
+    /// An upload is gone; whoever derived files from it drops them.
+    FileDeleted { path: String },
     Reloaded,
 }
 

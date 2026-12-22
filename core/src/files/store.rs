@@ -100,19 +100,26 @@ pub struct FileIndexWrite {
     pub height: Option<i64>,
     pub url: String,
     pub extracted_text: Option<String>,
+    /// Asks the consumer for the text, unless the same content already has one.
+    pub needs_text: bool,
 }
 
-pub(crate) async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> Result<()> {
-    s.db
-        .execute(
+/// Writes the entry and returns whether its text is still to come.
+pub(crate) async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrite) -> Result<bool> {
+    let now = s.now_secs();
+    let text_due: Vec<Option<i64>> = s
+        .db
+        .query_all(
             "INSERT INTO file (path, document_id, original_name, mime_type, size, width, height, \
-             url, updated_at, extracted_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+             url, updated_at, extracted_text, text_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT(path) DO UPDATE SET \
              document_id = COALESCE(file.document_id, excluded.document_id), \
              original_name = excluded.original_name, mime_type = excluded.mime_type, \
              size = excluded.size, width = excluded.width, height = excluded.height, \
              url = excluded.url, updated_at = excluded.updated_at, \
-             extracted_text = excluded.extracted_text",
+             extracted_text = COALESCE(excluded.extracted_text, file.extracted_text), \
+             text_due = CASE WHEN file.extracted_text IS NULL THEN excluded.text_due END \
+             RETURNING text_due",
             params![
                 entry.path,
                 entry.document_id,
@@ -122,12 +129,69 @@ pub(crate) async fn upsert_file_index_entry(s: &SpaceStore, entry: FileIndexWrit
                 entry.width,
                 entry.height,
                 entry.url,
-                s.now_secs(),
-                entry.extracted_text
+                now,
+                entry.extracted_text,
+                entry.needs_text.then_some(now)
             ],
+            |r| r.opt_i64(0),
         )
         .await?;
+    Ok(text_due.into_iter().flatten().next().is_some())
+}
+
+/// How long a claimed file stays with its claimer before it is handed out again.
+const TEXT_CLAIM_SECS: i64 = 10 * 60;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingFileText {
+    pub path: String,
+    pub original_name: String,
+    pub mime_type: Option<String>,
+}
+
+pub(crate) async fn claim_file_text(s: &SpaceStore) -> Result<Option<PendingFileText>> {
+    let now = s.now_secs();
+    let claimed = s
+        .db
+        .query_all(
+            "UPDATE file SET text_due = ? WHERE path = \
+             (SELECT path FROM file WHERE text_due <= ? ORDER BY text_due LIMIT 1) \
+             RETURNING path, original_name, mime_type",
+            params![now + TEXT_CLAIM_SECS, now],
+            |r| {
+                Ok(PendingFileText {
+                    path: r.string(0)?,
+                    original_name: r.string(1)?,
+                    mime_type: r.opt_string(2)?,
+                })
+            },
+        )
+        .await?;
+    Ok(claimed.into_iter().next())
+}
+
+/// Stores the text of a claimed file, `None` when it has none, and indexes its document.
+pub(crate) async fn finish_file_text(s: &SpaceStore, path: &str, text: Option<&str>) -> Result<()> {
+    let documents = s
+        .db
+        .query_all(
+            "UPDATE file SET extracted_text = ?, text_due = NULL \
+             WHERE path = ? AND text_due IS NOT NULL RETURNING document_id",
+            params![text, path],
+            |r| r.opt_string(0),
+        )
+        .await?;
+    for document_id in documents.into_iter().flatten() {
+        s.schedule_search_refresh(&document_id);
+    }
     Ok(())
+}
+
+pub(crate) async fn next_file_text_at(s: &SpaceStore) -> Result<Option<i64>> {
+    s.db
+        .query_scalar_i64("SELECT min(text_due) FROM file WHERE text_due IS NOT NULL", params![])
+        .await
 }
 
 pub(crate) async fn delete_file_index_entry(s: &SpaceStore, path: &str) -> Result<bool> {

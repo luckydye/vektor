@@ -321,6 +321,12 @@ export interface FileIndexEntry {
   mimeType: string | null;
 }
 
+export interface PendingFileText {
+  path: string;
+  originalName: string;
+  mimeType: string | null;
+}
+
 export interface AiUsage {
   weekStart: string;
   used: number;

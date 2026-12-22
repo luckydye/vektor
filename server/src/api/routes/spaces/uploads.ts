@@ -19,7 +19,6 @@ import { withBodySource } from "#core/streams.ts";
 import type { StoredUpload } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
-import { updateDocumentEmbedding } from "#search/indexing.ts";
 
 async function filterAccessibleFiles<T extends { documentId: string | null }>(
   platform: Platform,
@@ -166,8 +165,7 @@ export const POST: ApiRouteHandler = (context) =>
         documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
       );
 
-      const store = { platform: context.var.platform, spaceId };
-      const space = await coreSpace(store);
+      const space = await coreSpace({ platform: context.var.platform, spaceId });
       const stored = await withBodySource(body, (source) =>
         space.storeUpload(
           originalName,
@@ -177,12 +175,6 @@ export const POST: ApiRouteHandler = (context) =>
         ),
       );
       const { key, url } = JSON.parse(stored) as StoredUpload;
-
-      if (documentId) {
-        updateDocumentEmbedding(store, documentId).catch((err) => {
-          appLogger.warn("Failed to re-index document after upload", { error: err });
-        });
-      }
 
       return jsonResponse({ url, key }, 200);
     },

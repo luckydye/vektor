@@ -1,3 +1,4 @@
+import { textExtractionWork } from "#files/textExtraction.ts";
 import { workflowScheduleWork } from "#jobs/cronScheduler.ts";
 import { emailNotificationWork } from "#notifications/worker.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -11,6 +12,7 @@ const work: SpaceWork[] = [
   workflowScheduleWork,
   seriesMaintenanceWork,
   emailNotificationWork,
+  textExtractionWork,
 ];
 
 export async function runSpaceWork(

@@ -94,10 +94,6 @@ impl Config {
         self.data_directory().join("uploads")
     }
 
-    pub fn transform_cache_directory(&self) -> PathBuf {
-        resolve_path("data").join("transforms")
-    }
-
     pub fn s3_staging_directory(&self) -> PathBuf {
         self.data_directory().join("s3-staging")
     }

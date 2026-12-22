@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use vektor_core::acl::actor::Actor;
 use vektor_core::acl::store::AclGrantee;
-use vektor_core::blob::{BlobStore, ByteRange, ConditionalPut, ListOptions, PutCondition};
+use vektor_core::blob::{
+    BlobStore, ByteRange, ConditionalPut, ListOptions, LocalBlobStore, PutCondition,
+};
 use vektor_core::db::{ChangeSink, SpaceChange};
-use vektor_core::platform::config::{Config, S3Config};
+use vektor_core::platform::config::{resolve_path, Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::db::{create_id, IdType};
@@ -22,7 +24,6 @@ use vektor_core::search::embedding::Embedder;
 use vektor_core::search::stats::search_stats;
 
 use crate::body::{body_from, BodySource, CoreBody};
-use crate::files::{ImageCallback, JsFiles, PdfCallback};
 use crate::napi_err;
 use crate::reservations::{Reservations, Transactions};
 use crate::space::CoreSpace;
@@ -232,7 +233,7 @@ pub struct CorePlatform {
     pub(crate) inner: Platform,
     sink: Arc<JsSink>,
     embedder: Option<Arc<JsEmbedder>>,
-    files: Option<Arc<JsFiles>>,
+    transform_cache: Arc<dyn BlobStore>,
     reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
 }
@@ -244,12 +245,6 @@ impl CorePlatform {
         on_change: Option<ThreadsafeFunction<String, ErrorStrategy::Fatal>>,
         options: Option<String>,
         on_embed: Option<ThreadsafeFunction<Vec<String>, ErrorStrategy::Fatal>>,
-        #[napi(ts_arg_type = "((pdf: Buffer) => Promise<string | null>) | undefined | null")]
-        on_pdf: Option<PdfCallback>,
-        #[napi(
-            ts_arg_type = "((input: Buffer, options: string) => Promise<Buffer | null>) | undefined | null"
-        )]
-        on_image: Option<ImageCallback>,
     ) -> Result<Self> {
         let model = embedding_model(&options);
         let config = config_from(options)?;
@@ -263,21 +258,16 @@ impl CorePlatform {
             deps = deps.with_embedder(js_embedder.clone());
             embedder = Some(js_embedder);
         }
-        let files = on_pdf.zip(on_image).map(|(pdf, image)| Arc::new(JsFiles::new(pdf, image)));
-        if let Some(files) = &files {
-            deps = deps.with_pdf(files.clone()).with_images(files.clone());
-        }
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config).map_err(napi_err)?;
-        let transform_cache: Arc<dyn vektor_core::blob::BlobStore> = Arc::new(
-            vektor_core::blob::LocalBlobStore::new(config.transform_cache_directory()),
-        );
+        let transform_cache: Arc<dyn BlobStore> =
+            Arc::new(LocalBlobStore::new(resolve_path("data/transforms")));
         let sink = Arc::new(JsSink { on_change: Mutex::new(on_change) });
         Ok(Self {
-            inner: Platform::open_with(deps, config, locator, sink.clone(), blobs, transform_cache),
+            inner: Platform::open_with(deps, config, locator, sink.clone(), blobs),
+            transform_cache,
             sink,
             embedder,
-            files,
             reservations: Arc::new(Reservations::default()),
             transactions: Arc::new(Transactions::default()),
         })
@@ -288,9 +278,6 @@ impl CorePlatform {
         self.sink.abort();
         if let Some(embedder) = &self.embedder {
             embedder.abort();
-        }
-        if let Some(files) = &self.files {
-            files.abort();
         }
     }
 
@@ -440,7 +427,7 @@ impl CorePlatform {
     fn select_blob_store(&self, store: &str) -> Result<Arc<dyn BlobStore>> {
         match store {
             "blobs" => Ok(self.inner.blobs.clone()),
-            "transforms" => Ok(self.inner.transform_cache.clone()),
+            "transforms" => Ok(self.transform_cache.clone()),
             other => Err(Error::from_reason(format!("unknown blob store: {other}"))),
         }
     }

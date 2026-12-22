@@ -38,7 +38,6 @@ fn now_ms() -> i64 {
 #[tokio::test]
 async fn space_lifecycle_hooks_and_run_logs() {
     let blobs_dir = tempfile::tempdir().unwrap();
-    let cache_dir = tempfile::tempdir().unwrap();
     let sink = Arc::new(RecordingSink::default());
     let platform = Platform::open_with(
         SpaceDeps::default(),
@@ -46,7 +45,6 @@ async fn space_lifecycle_hooks_and_run_logs() {
         Arc::new(MemorySpaces),
         sink.clone(),
         Arc::new(LocalBlobStore::new(blobs_dir.path())),
-        Arc::new(LocalBlobStore::new(cache_dir.path())),
     );
 
     let id = "space_wiring".to_owned();

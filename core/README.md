@@ -54,7 +54,7 @@ matched except `data-style` key order (risk 2 below).
 - **Headless.** Writes `emit` `SpaceChange`s to a `ChangeSink`; the consumer maps
   them to topics. Every committed document write is a `Document` change. No HTTP,
   sessions or job VM. After-commit work is a change as well: `Wake` (something
-  is due: schedules, emails, series maintenance), `SearchRefresh`
+  is due: schedules, emails, series maintenance, file text), `SearchRefresh`
   (`search().index_document`), `Series` (points ingested).
 - **TS owns migrations** until cutover. `db/migrate.rs` creates the final schema
   on an empty database and otherwise requires exactly `LATEST_SPACE_MIGRATION`. Data from
@@ -135,7 +135,7 @@ platform's `db::SharedState`.
 | `documents` | document rows, content, revisions, properties and triggers, filters, categories, comments; the editor schema and HTML <-> Y.Doc codec (`yrs`) |
 | `canvas` | canvas base format, working set, snapshot JSON |
 | `search` | query language, ranking, embeddings, search index, document search |
-| `files` | file rows, storing and deleting uploads, image transforms, text extraction |
+| `files` | file rows, storing and deleting uploads, text extraction |
 | `git` | repositories stored as blobs with a local bare cache: smart HTTP, server-side commits, browsing, LFS (runs the system `git`) |
 | `jobs` | runs and logs, workflow/agent schedules, runners, job tokens, step caches, artifacts |
 | `series` | time series storage, queries, maintenance |
@@ -181,6 +181,7 @@ platform's `db::SharedState`.
 - The global database: users, groups, sessions, the space index and slug
   uniqueness, allocating and reclaiming space databases, retention.
 - Access decisions (`acl/guards.ts` and the listings built on them).
-- Running what is due: workflow schedules, email delivery and series maintenance
+- Running what is due: workflow schedules, email delivery, series maintenance and the
+  text of files the core cannot read, such as PDFs (`files().claim_text`)
   (`next_at`, `claim_due` and `maintain` on the handle).
 - Realtime fan-out of `SpaceChange`s, and the canvas room reload after a revision restore.

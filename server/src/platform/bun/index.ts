@@ -6,13 +6,14 @@ import {
   invoke,
   setCoreChangeHandler,
   setCoreEmbedder,
-  setCoreFileProcessor,
 } from "#core/client.ts";
 import { createPlatformState } from "#db/client/db.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { createCoreBlobStore, createCoreJobCacheStore } from "#files/coreBlobStore.ts";
+import { deleteCachedTransforms } from "#files/imageTransform.ts";
 import type { BlobStore } from "#files/storage.ts";
 import { getLocalExtension, getLocalExtensionPackage } from "#jobs/localJobs.ts";
+import { appLogger } from "#observability/logger.ts";
 import { trackEmbedding } from "#observability/metrics.ts";
 import type { LocalJobFile, Platform } from "#platform/platform.ts";
 import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
@@ -106,11 +107,6 @@ export function createBunPlatform(): Platform {
   void warmSpeechVoices();
 
   setCoreEmbedder(platform.embedder);
-  setCoreFileProcessor({
-    pdfText: async (pdf) => (await platform.pdf.inspect(pdf))?.markdown ?? null,
-    transformImage: (input, options) =>
-      platform.imageTransformer.transform(input, options),
-  });
   setLocalExtensionProvider({
     getExtension: getLocalExtension,
     getPackage: getLocalExtensionPackage,
@@ -123,6 +119,7 @@ export function createBunPlatform(): Platform {
         | SpaceChange
         | { kind: "wake" }
         | { kind: "searchRefresh"; documentId: string }
+        | { kind: "fileDeleted"; path: string }
         | { kind: "reloaded" }
         | {
             kind: "document";
@@ -146,6 +143,17 @@ export function createBunPlatform(): Platform {
           void invoke(spaceId, "search.updateDocumentEmbedding", {
             id: change.documentId,
           }).catch(() => undefined);
+          break;
+        case "fileDeleted":
+          void deleteCachedTransforms(transformCache, spaceId, change.path).catch(
+            (error: unknown) => {
+              appLogger.error("Failed to delete cached transforms", {
+                spaceId,
+                path: change.path,
+                error,
+              });
+            },
+          );
           break;
         case "series": {
           const data = {

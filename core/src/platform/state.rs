@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use crate::blob::{BlobStore, LocalBlobStore};
 use crate::db::migrate::ensure_space_schema;
-use crate::files::transforms::{parse_transform_query, serve_transformed, ServeTransformed};
 use crate::git::GitRepos;
 use crate::space::spaces::Space;
 use crate::db::{ChangeSink, Db, NoopSink, SharedState, SpaceState, SpaceStore};
@@ -119,7 +118,6 @@ pub enum SpaceInspection {
 pub struct Platform {
     pub config: Arc<Config>,
     pub blobs: Arc<dyn BlobStore>,
-    pub transform_cache: Arc<dyn BlobStore>,
     pub job_cache: Arc<dyn JobCacheStore>,
     pub git: Arc<GitRepos>,
     pub sink: Arc<dyn ChangeSink>,
@@ -132,9 +130,7 @@ impl Platform {
     pub async fn open(deps: SpaceDeps, config: Config) -> Result<Self> {
         let locator = configured_locator(&config);
         let blobs = configured_blob_store(&config)?;
-        let transform_cache: Arc<dyn BlobStore> =
-            Arc::new(LocalBlobStore::new(config.transform_cache_directory()));
-        Ok(Self::open_with(deps, config, locator, Arc::new(NoopSink), blobs, transform_cache))
+        Ok(Self::open_with(deps, config, locator, Arc::new(NoopSink), blobs))
     }
 
     pub fn open_with(
@@ -143,18 +139,15 @@ impl Platform {
         locator: Arc<dyn SpaceLocator>,
         sink: Arc<dyn ChangeSink>,
         blobs: Arc<dyn BlobStore>,
-        transform_cache: Arc<dyn BlobStore>,
     ) -> Self {
         let config = Arc::new(config);
         let job_cache: Arc<dyn JobCacheStore> = Arc::new(DiskJobCacheStore::new(&config));
         let git =
             Arc::new(GitRepos::new(blobs.clone(), sink.clone(), config.git_cache_directory()));
-        deps.transform_cache = Some(transform_cache.clone());
         deps.git = Some(git.clone());
         Self {
             config,
             blobs,
-            transform_cache,
             job_cache,
             git,
             sink,
@@ -318,31 +311,6 @@ impl Platform {
         let state = Arc::new(SpaceState::new(self.shared.clone()));
         inner.states.insert(space_id.to_owned(), Arc::downgrade(&state));
         state
-    }
-
-    /// Serves a resized or converted image; `None` when the query asks for no transform.
-    pub async fn serve_transformed(
-        &self,
-        space_id: &str,
-        path: &str,
-        query: &str,
-    ) -> Result<Option<ServeTransformed>> {
-        let Some(params) = parse_transform_query(query, path) else { return Ok(None) };
-        let images = self
-            .deps()
-            .images
-            .as_ref()
-            .ok_or_else(|| Error::other("no image transformer is configured"))?;
-        serve_transformed(
-            images.as_ref(),
-            self.transform_cache.as_ref(),
-            self.blobs.as_ref(),
-            space_id,
-            path,
-            &params,
-        )
-        .await
-        .map(Some)
     }
 
     pub fn deps(&self) -> &SpaceDeps {

@@ -4,9 +4,6 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::ai::config::max_weekly_ai_tokens_from;
-use crate::blob::BlobStore;
-use crate::files::ingest::PdfText;
-use crate::files::transforms::ImageTransformer;
 use crate::files::uploads::UploadUrls;
 use crate::git::GitRepos;
 use crate::platform::config::Config;
@@ -85,9 +82,6 @@ pub struct SpaceDeps {
     pub embedder: Option<Arc<dyn Embedder>>,
     pub run_logs: RunStoreConfig,
     pub manifests: ManifestExtractor,
-    pub pdf: Option<Arc<dyn PdfText>>,
-    pub images: Option<Arc<dyn ImageTransformer>>,
-    pub transform_cache: Option<Arc<dyn BlobStore>>,
     pub git: Option<Arc<GitRepos>>,
     pub upload_urls: UploadUrls,
     pub series: SeriesLimits,
@@ -103,9 +97,6 @@ impl Default for SpaceDeps {
             embedder: None,
             run_logs: RunStoreConfig::default(),
             manifests: Arc::new(extract_manifest),
-            pdf: None,
-            images: None,
-            transform_cache: None,
             git: None,
             upload_urls: UploadUrls::default(),
             series: SeriesLimits::default(),
@@ -133,16 +124,6 @@ impl SpaceDeps {
 
     pub fn with_embedder(mut self, embedder: Arc<dyn Embedder>) -> Self {
         self.embedder = Some(embedder);
-        self
-    }
-
-    pub fn with_pdf(mut self, pdf: Arc<dyn PdfText>) -> Self {
-        self.pdf = Some(pdf);
-        self
-    }
-
-    pub fn with_images(mut self, images: Arc<dyn ImageTransformer>) -> Self {
-        self.images = Some(images);
         self
     }
 

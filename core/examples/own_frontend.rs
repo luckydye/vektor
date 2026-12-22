@@ -82,7 +82,6 @@ pub async fn run() -> Result<()> {
         Arc::new(MemorySpaces),
         feed.clone(),
         Arc::new(LocalBlobStore::new(files.path().join("uploads"))),
-        Arc::new(LocalBlobStore::new(files.path().join("transforms"))),
     );
     let new = NewSpace { id: SPACE, name: "Guild", slug: "guild", ..Default::default() };
     platform.create_space(Actor::user("ann"), &SpaceLocation::Memory, new).await?;

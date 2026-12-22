@@ -205,6 +205,10 @@ facade! {
         image_dimensions(url: Option<&str>) -> Option<image_dimensions::ImageDimensions> = file_store::get_upload_image_dimensions;
         store_upload(upload: ingest::NewUpload, body: ByteStream) -> ingest::IndexedUpload = ingest::store_upload;
         delete(path: &str) -> bool = ingest::delete_upload;
+        /// Hands out one file whose text the core cannot read; it returns to the queue if never finished.
+        claim_text() -> Option<file_store::PendingFileText> = file_store::claim_file_text;
+        finish_text(path: &str, text: Option<&str>) -> () = file_store::finish_file_text;
+        next_text_at() -> Option<i64> = file_store::next_file_text_at;
     }
 
     search: Search {

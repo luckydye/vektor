@@ -41,6 +41,7 @@ import type {
   OAuthIntegrationConnection,
   OAuthIntegrationCredential,
   OAuthIntegrationTokenSet,
+  PendingFileText,
   PropertyFilter,
   PropertyInit,
   PropertyPatchResult,
@@ -552,13 +553,16 @@ export const coreMethods = {
   ),
   "extensions.update": method<ExtensionPackage, Extension | null>(optional(extension)),
 
+  "files.claimText": method<NoArgs, PendingFileText | null>(),
   "files.delete": method<{ path: string }, boolean>(),
+  "files.finishText": method<{ path: string; text: string | null }, null>(),
   "files.get": method<{ path: string }, FileIndexEntry | null>(),
   "files.getMany": method<{ paths: string[] }, Record<string, FileIndexEntry>>(),
   "files.imageDimensions": method<
     { url?: string },
     { width: number; height: number } | null
   >(),
+  "files.nextTextAt": method<NoArgs, Date | null>(optional(seconds)),
 
   "oauth.consumeState": method<
     { userId: string; provider: string; state: string },

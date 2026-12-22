@@ -17,6 +17,11 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             to_value(files().get_many(&paths).await?)?
         }
         "files.delete" => serde_json::json!(files().delete(args.str("path")?).await?),
+        "files.claimText" => to_value(files().claim_text().await?)?,
+        "files.finishText" => {
+            to_value(files().finish_text(args.str("path")?, args.opt_str("text")).await?)?
+        }
+        "files.nextTextAt" => to_value(files().next_text_at().await?)?,
         "files.imageDimensions" => {
             match space.files().image_dimensions(args.opt_str("url"),
             )

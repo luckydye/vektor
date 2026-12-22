@@ -1,23 +1,15 @@
-use async_trait::async_trait;
 use bytes::Bytes;
 
 use super::extract_text::extract_file_text_from_buffer;
 use super::file_types::extension_of;
 use super::image_dimensions::{read_image_dimensions, read_stored_image_dimensions};
 use super::store::{delete_file_index_entry, upsert_file_index_entry, FileIndexWrite};
-use super::transforms::delete_transform_variants;
 use super::uploads::is_safe_upload_id_part;
 use crate::blob::ByteStream;
-use crate::db::SpaceStore;
+use crate::db::{SpaceChange, SpaceStore};
 use crate::{Error, Result};
 
 const MAX_TEXT_EXTRACTION_SIZE: u64 = 25 * 1024 * 1024;
-
-/// Reads the text layer of a PDF; `None` when it cannot be read.
-#[async_trait]
-pub trait PdfText: Send + Sync {
-    async fn markdown(&self, pdf: &[u8]) -> Result<Option<String>>;
-}
 
 #[derive(Debug, Clone)]
 pub struct NewUpload {
@@ -40,19 +32,7 @@ fn safe_extension(original_name: &str) -> String {
     if safe { extension } else { "bin".to_owned() }
 }
 
-async fn extract_text(s: &SpaceStore, data: Bytes, upload: &NewUpload) -> Result<Option<String>> {
-    let is_pdf = extension_of(&upload.original_name) == "pdf"
-        || upload.mime_type.as_deref() == Some("application/pdf");
-    if is_pdf {
-        let Some(pdf) = &s.deps().pdf else { return Ok(None) };
-        return Ok(match pdf.markdown(&data).await {
-            Ok(markdown) => markdown,
-            Err(error) => {
-                eprintln!("warn: failed to extract text from {}: {error}", upload.original_name);
-                None
-            }
-        });
-    }
+async fn extract_text(data: Bytes, upload: &NewUpload) -> Result<Option<String>> {
     let (name, mime_type) = (upload.original_name.clone(), upload.mime_type.clone());
     tokio::task::spawn_blocking(move || {
         extract_file_text_from_buffer(&data, &name, mime_type.as_deref())
@@ -61,7 +41,7 @@ async fn extract_text(s: &SpaceStore, data: Bytes, upload: &NewUpload) -> Result
     .map_err(|error| Error::other(format!("text extraction task failed: {error}")))
 }
 
-/// Stores a file under its content hash and indexes its text and dimensions.
+/// Stores a file under its content hash and indexes it; text the core cannot read is left to the consumer.
 pub(crate) async fn store_upload(
     s: &SpaceStore,
     upload: NewUpload,
@@ -82,11 +62,13 @@ pub(crate) async fn store_upload(
             .read(&s.space_id, &stored.key)
             .await?
             .ok_or_else(|| Error::NotFound(format!("stored upload {}", stored.key)))?;
-        (read_image_dimensions(&data), extract_text(s, data, &upload).await?)
+        (read_image_dimensions(&data), extract_text(data, &upload).await?)
     };
 
     let url = s.deps().upload_urls.url(&s.space_id, &stored.key);
-    upsert_file_index_entry(
+    let document_id = upload.document_id.clone();
+    let needs_text = extracted_text.is_none() && stored.size <= MAX_TEXT_EXTRACTION_SIZE;
+    let text_pending = upsert_file_index_entry(
         s,
         FileIndexWrite {
             path: stored.key.clone(),
@@ -98,18 +80,22 @@ pub(crate) async fn store_upload(
             height: dimensions.map(|d| i64::from(d.height)),
             url: url.clone(),
             extracted_text,
+            needs_text,
         },
     )
     .await?;
+    if text_pending {
+        s.wake_after_commit();
+    } else if let Some(document_id) = document_id {
+        s.schedule_search_refresh(&document_id);
+    }
     Ok(IndexedUpload { key: stored.key, url, size: stored.size })
 }
 
-/// Removes a file with its index entry and cached transforms.
+/// Removes a file with its index entry.
 pub(crate) async fn delete_upload(s: &SpaceStore, path: &str) -> Result<bool> {
     s.blobs.delete(&s.space_id, path).await?;
     let indexed = delete_file_index_entry(s, path).await?;
-    if let Some(cache) = &s.deps().transform_cache {
-        delete_transform_variants(cache.as_ref(), &s.space_id, path).await?;
-    }
+    s.emit([SpaceChange::FileDeleted { path: path.to_owned() }]);
     Ok(indexed)
 }

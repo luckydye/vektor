@@ -137,7 +137,6 @@ pub fn open_platform(dir: &TempDir, clock: &Arc<TestClock>, deps: SpaceDeps) -> 
         Arc::new(LocalSpaces::new(dir.path().join("spaces"))),
         Arc::new(NoopSink),
         Arc::new(LocalBlobStore::new(dir.path().join("blobs"))),
-        Arc::new(LocalBlobStore::new(dir.path().join("transforms"))),
     );
     platform.set_clock(clock.clone());
     platform
