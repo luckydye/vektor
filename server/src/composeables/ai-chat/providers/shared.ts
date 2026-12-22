@@ -1,5 +1,5 @@
-import { parseAcpUpdate } from "#agent/acpUpdates.ts";
-import type { AgentEvent } from "#agent/core.ts";
+import type { AgentEvent } from "#agent/events.ts";
+import { parseAcpUpdate } from "#runners/acpUpdates.ts";
 
 async function* parseSSEStream(
   body: ReadableStream<Uint8Array>,

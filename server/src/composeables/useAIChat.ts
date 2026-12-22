@@ -1,7 +1,7 @@
 import type { Accessor } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
-import type { AgentEvent } from "#agent/core.ts";
+import type { AgentEvent } from "#agent/events.ts";
 import { type AIChatMessage, api } from "#api/client.ts";
 import {
   type AcpStream,

@@ -1,5 +1,4 @@
 import { createHmac } from "node:crypto";
-import { resolveProviderUrl } from "#ai/ollama.ts";
 import { config, integrationOAuthEnv } from "#config";
 import { invoke } from "#core/client.ts";
 import type {
@@ -8,6 +7,7 @@ import type {
 } from "#core/types.ts";
 import type { ExtensionIntegration } from "#extensions/manifest.ts";
 import { listExtensions } from "#extensions/store.ts";
+import { resolveProviderUrl } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";

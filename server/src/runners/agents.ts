@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { ScreenInputEvent } from "#agent/nodes/protocol.ts";
-import { nodeRegistry, type ScreenViewer } from "#agent/nodes/registry.ts";
 import type { Platform } from "#platform/platform.ts";
+import type { ScreenInputEvent } from "#runners/nodes/protocol.ts";
+import { nodeRegistry, type ScreenViewer } from "#runners/nodes/registry.ts";
 import type { AgentRequest, PromptResult } from "./contract.ts";
 import { agentRunners, callbackOrigin, type Runner, runnerLink } from "./runners.ts";
 

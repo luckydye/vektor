@@ -1,10 +1,11 @@
+import { callModel, InvalidBaseUrlError, proxyChatCompletion } from "@vektorapp/agent";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { callOllama, ollamaChatUrl, proxyToOllama } from "#ai/ollama.ts";
 import {
   buildIntegrationApiUrl,
   InvalidIntegrationUrlError,
 } from "#integrations/apiUrl.ts";
 import type { OAuthProviderConfiguration } from "#integrations/oauthProviders.ts";
+import { providerFetch } from "#integrations/providerFetch.ts";
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
 import {
   isPrivateOrBlockedIp,
@@ -447,21 +448,37 @@ async function withPrivateEgress<T>(body: () => Promise<T>): Promise<T> {
   }
 }
 
-describe("ollamaChatUrl", () => {
+function complete(baseUrl: string): Promise<Response> {
+  const provider = { provider: "ollama" as const, baseUrl, model: "llama" };
+  return proxyChatCompletion({
+    fetch: providerFetch(platform.fetch, provider),
+    provider,
+    body: { messages: [] },
+    signal: new AbortController().signal,
+  });
+}
+
+describe("Ollama base URL", () => {
   it.each([
     ["http://93.184.216.34:11434", "http://93.184.216.34:11434/api/chat"],
-    ["http://93.184.216.34:11434/", "http://93.184.216.34:11434/api/chat"],
     ["http://93.184.216.34:11434///", "http://93.184.216.34:11434/api/chat"],
     ["http://93.184.216.34:11434?", "http://93.184.216.34:11434/api/chat"],
     ["http://93.184.216.34:11434/#", "http://93.184.216.34:11434/api/chat"],
-    ["https://ollama.example.com/proxy", "https://ollama.example.com/proxy/api/chat"],
-    ["https://ollama.example.com/proxy/", "https://ollama.example.com/proxy/api/chat"],
+    ["http://93.184.216.34/proxy", "http://93.184.216.34/proxy/api/chat"],
+    ["http://93.184.216.34/proxy/", "http://93.184.216.34/proxy/api/chat"],
     [
       "http://[2606:4700:4700::1111]:11434",
       "http://[2606:4700:4700::1111]:11434/api/chat",
     ],
-  ])("resolves %s to %s", (baseUrl, expected) => {
-    expect(ollamaChatUrl(baseUrl)).toBe(expected);
+  ])("requests %s at %s", async (baseUrl, expected) => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      calls.push(String(input));
+      return Response.json({ message: { content: "hello" }, done_reason: "stop" });
+    });
+    const response = await complete(baseUrl);
+    expect((await response.json()).choices[0].message.content).toBe("hello");
+    expect(calls).toEqual([expected]);
   });
 
   it.each([
@@ -472,14 +489,12 @@ describe("ollamaChatUrl", () => {
     "file:///etc/passwd",
     "127.0.0.1:11434",
     "",
-  ])("refuses %j as a base URL", (baseUrl) => {
-    expect(() => ollamaChatUrl(baseUrl)).toThrow(SsrfError);
+  ])("refuses %j", async (baseUrl) => {
+    await expect((async () => complete(baseUrl))()).rejects.toThrow(InvalidBaseUrlError);
   });
 });
 
 describe("AI provider base URL at fetch time", () => {
-  const signal = () => new AbortController().signal;
-
   it.each([
     "http://127.0.0.1:9097",
     "http://169.254.169.254",
@@ -491,9 +506,7 @@ describe("AI provider base URL at fetch time", () => {
     }) as typeof fetch);
 
     try {
-      await expect(
-        proxyToOllama(platform.fetch, baseUrl, "llama", { messages: [] }, signal()),
-      ).rejects.toBeInstanceOf(SsrfError);
+      await expect(complete(baseUrl)).rejects.toBeInstanceOf(SsrfError);
       expect(stub).not.toHaveBeenCalled();
     } finally {
       stub.mockRestore();
@@ -501,55 +514,23 @@ describe("AI provider base URL at fetch time", () => {
   });
 
   it("refuses it on the agent path as well", async () => {
+    const provider = {
+      provider: "ollama" as const,
+      baseUrl: "http://127.0.0.1:9097",
+      model: "llama",
+    };
     await expect(
-      callOllama({
-        fetch: platform.fetch,
-        provider: {
-          provider: "ollama",
-          baseUrl: "http://127.0.0.1:9097",
-          model: "llama",
-        },
+      callModel({
+        fetch: providerFetch(platform.fetch, provider),
+        provider,
         messages: [],
         tools: [],
       }),
     ).rejects.toBeInstanceOf(SsrfError);
   });
 
-  it("still calls a public baseUrl, at the resolved chat URL", async () => {
-    const calls: string[] = [];
-    const stub = vi.spyOn(globalThis, "fetch").mockImplementation(((
-      input: string | URL | Request,
-    ) => {
-      calls.push(String(input));
-      return Promise.resolve(
-        Response.json({ message: { content: "hello" }, done_reason: "stop" }),
-      );
-    }) as typeof fetch);
-
-    try {
-      const response = await proxyToOllama(
-        platform.fetch,
-        "http://93.184.216.34:11434/",
-        "llama",
-        { messages: [] },
-        signal(),
-      );
-      expect(response.status).toBe(200);
-      const completion = (await response.json()) as {
-        choices: Array<{ message: { content: string } }>;
-      };
-      expect(completion.choices[0]?.message.content).toBe("hello");
-    } finally {
-      stub.mockRestore();
-    }
-
-    expect(calls).toEqual(["http://93.184.216.34:11434/api/chat"]);
-  });
-
   it("reaches a private baseUrl under the private-egress opt-in", async () => {
-    const response = await withPrivateEgress(() =>
-      proxyToOllama(platform.fetch, upstreamOrigin, "llama", { messages: [] }, signal()),
-    );
+    const response = await withPrivateEgress(() => complete(upstreamOrigin));
     expect(response.status).toBe(200);
     const completion = (await response.json()) as {
       choices: Array<{ message: { content: string } }>;

@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import type { CommandContext, ExecResult, IFileSystem } from "just-bash";
-import { commitFiles, type VektorMcpConfig } from "#agent/tools.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
+import { callTool } from "#agent/tools/index.ts";
 
 const USAGE =
   "usage: vektor commit <repository-id> <path...> -m <message> [-b branch] [--replace]\n" +
@@ -30,7 +31,7 @@ async function collect(
 export async function handleCommit(
   args: string[],
   ctx: CommandContext,
-  config: VektorMcpConfig,
+  config: ToolConfig,
 ): Promise<ExecResult> {
   if (args[0] === "--help") return { stdout: USAGE, stderr: "", exitCode: 0 };
 
@@ -71,7 +72,7 @@ export async function handleCommit(
     })),
   );
   try {
-    const result = await commitFiles(config, {
+    const result = await callTool(config, "commit_files", {
       documentId,
       message,
       branch,

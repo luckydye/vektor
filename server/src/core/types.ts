@@ -1,4 +1,4 @@
-import type { ChatImage, ChatImageAttachment } from "#ai/types.ts";
+import type { ChatImage, ChatImageAttachment } from "@vektorapp/agent";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";
 import type { ExtensionManifest } from "#extensions/manifest.ts";

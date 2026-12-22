@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
-import type { NodeSummary } from "#agent/nodes/protocol.ts";
 import type { RunnerSummary } from "#api/client.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
+import type { NodeSummary } from "#runners/nodes/protocol.ts";
 
 interface Props {
   nodes: NodeSummary[] | undefined;
@@ -53,14 +53,12 @@ export function SpaceRunners(props: Props) {
   return (
     <div class="space-y-3">
       <Show when={props.nodes?.length || props.runners?.length}>
-        <ul class="divide-line divide-y">
+        <ul class="divide-y divide-line">
           <For each={props.nodes}>
             {(node) => (
               <li class="flex items-center justify-between gap-4 py-3.5 first:pt-0">
                 <div class="min-w-0">
-                  <p class="truncate font-medium text-ink text-ui-lg">
-                    {node.name}
-                  </p>
+                  <p class="truncate font-medium text-ink text-ui-lg">{node.name}</p>
                   <p class="truncate text-ink-subtle text-ui-sm">
                     Node · {node.os} · {node.workdir}
                   </p>
@@ -76,13 +74,9 @@ export function SpaceRunners(props: Props) {
             {(runner) => (
               <li class="flex items-center justify-between gap-4 py-3.5">
                 <div class="min-w-0">
-                  <p class="truncate font-medium text-ink text-ui-lg">
-                    {runner.name}
-                  </p>
+                  <p class="truncate font-medium text-ink text-ui-lg">{runner.name}</p>
                   <p class="truncate text-ink-subtle text-ui-sm">{runner.url}</p>
-                  <p class="truncate text-ink-subtle text-ui-sm">
-                    {offers(runner)}
-                  </p>
+                  <p class="truncate text-ink-subtle text-ui-sm">{offers(runner)}</p>
                 </div>
                 <div class="flex shrink-0 gap-3">
                   <button

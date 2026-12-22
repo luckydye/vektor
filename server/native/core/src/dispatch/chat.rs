@@ -128,6 +128,15 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
         "chat.threads" => to_value(chat().threads(args.str("parentSessionId")?).await?)?,
         "chat.create" => to_value(chat().create(session(args)?).await?)?,
         "chat.delete" => to_value(chat().delete(args.str("sessionId")?).await?)?,
+        "chat.shellSnapshot" => match chat().shell_snapshot(args.str("sessionId")?).await? {
+            Some(snapshot) => Value::String(vektor_core::wire::encode_base64(&snapshot)),
+            None => Value::Null,
+        },
+        "chat.saveShellSnapshot" => {
+            let snapshot = vektor_core::wire::decode_base64(args.str("snapshot")?)
+                .ok_or_else(|| Error::invalid("shell snapshot is not base64"))?;
+            to_value(chat().save_shell_snapshot(args.str("sessionId")?, snapshot).await?)?
+        }
         "chat.append" => {
             let messages = messages(args)?;
             to_value(chat().append(args.str("sessionId")?, messages).await?)?

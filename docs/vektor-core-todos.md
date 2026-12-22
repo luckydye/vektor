@@ -70,17 +70,7 @@ Retire the remaining parallel TS implementations that duplicate `core/` and sit 
 
 ## 4. Extract "Agent" into Its Own Library Consumed by Vektor
 
-Move `server/src/agent/` (~32 files, ~9.3k lines) into a workspace package (e.g. `packages/agent`, matching `packages/canvas` in root `package.json`).
-
-- [ ] **Inventory and invert `server/` dependencies:**
-  - `server/src/agent/` currently reaches directly into `#db/` (20), `#api/` (13), `#platform/` (10), `#runners/` (9), `#acl/` (8), `#utils/` (7), `#realtime/` (6), `#jobs/` (6), `#observability/` (5), `#files/` (4), `#core/` (3), `#integrations/` (2), `#extensions/` (2), `#canvas/` (2).
-  - Define an explicit host/context interface injected by `server/` (chat-session & document/canvas ports, LLM provider client, realtime event emitter, runner/job execution port, file/blob access, logger/tracer).
-- [ ] **Break the `agent` ↔ `jobs`/`runners` circular dependency:**
-  - `agent/` imports `jobs/` & `runners/`, while `jobs/` & `runners/` import `agent/` (`agentCapability.ts`, `runners/agents.ts`, `runners/chat.ts`).
-  - Extract shared contracts or inject capabilities so neither package depends on `server/` internals or forms a cycle.
-- [ ] **Package setup & wiring:**
-  - Create the package under `packages/` and register it in root `package.json` `workspaces`.
-  - Move the agent loop, chat turn orchestration, tools, subagents/ACP, comment replies, event triggers, and shell snapshot logic into the package; keep thin route adapters and host wiring in `server/`.
+- [x] Done as the package `packages/agent` (`@vektorapp/agent`), used through `server/src/agent/`: model providers, agent loop and its steps, sub-agents, bash and script VM, workspace snapshots. `server/src/agent/` keeps what is Vektor's: its tools, prompts and recipes, chats, comments and triggers. The core stores the workspace snapshots.
 
 ---
 

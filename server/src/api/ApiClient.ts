@@ -7,7 +7,6 @@ import {
 } from "@vektorapp/canvas";
 import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
 import type { Attribution } from "#acl/apps.ts";
-import type { NodeSummary } from "#agent/nodes/protocol.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";
@@ -45,6 +44,7 @@ import {
   type YjsRoomGenerationPayload,
 } from "#realtime/protocol.ts";
 import type { RunnerDescription, RunnerTarget } from "#runners/contract.ts";
+import type { NodeSummary } from "#runners/nodes/protocol.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesPredicate } from "#series/predicates.ts";
 import type { SeriesQuery, SeriesQueryResult } from "#series/query.ts";
@@ -4007,9 +4007,8 @@ export class ApiClient {
 
   /** Same as drainText, for a canvas: a headless sync that leaves once drained. */
   drainCanvas(spaceId: string, documentId: string): void {
-    drainCanvasTransport(
-      this.canvasTransport(spaceId, documentId),
-      (error) => console.error("Could not sync unsaved canvas changes", error),
+    drainCanvasTransport(this.canvasTransport(spaceId, documentId), (error) =>
+      console.error("Could not sync unsaved canvas changes", error),
     );
   }
 

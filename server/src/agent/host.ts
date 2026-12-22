@@ -1,9 +1,20 @@
-import type { AgentHost } from "#agent/core.ts";
-
+import type { SettleTokens } from "@vektorapp/agent";
+import type { IntegrationAgentCommand } from "#agent/integrations.ts";
 import { reserveAITokens } from "#ai/usage.ts";
 import { getExtensionPackage } from "#extensions/store.ts";
 import { runJob } from "#jobs/run.ts";
 import type { Platform } from "#platform/platform.ts";
+
+/** What the agent worker asks the server's main thread to do. */
+export interface AgentHost {
+  reserveAITokens(spaceId: string, inputTokens: number): Promise<SettleTokens>;
+  runIntegrationCommand(request: {
+    command: IntegrationAgentCommand;
+    spaceId: string;
+    userId: string | null;
+    args: string[];
+  }): Promise<{ stdout: string; stderr: string; exitCode: number }>;
+}
 
 function textOutput(outputs: Record<string, unknown>, key: string): string {
   const value = outputs[key];

@@ -1,11 +1,10 @@
 import { canAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { type NodeScreens, nodeRegistry } from "#agent/nodes/registry.ts";
 import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
-
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
 import type { Platform, RunnerLink } from "#platform/platform.ts";
+import { type NodeScreens, nodeRegistry } from "#runners/nodes/registry.ts";
 import {
   NO_AGENTS,
   type RunnerDescription,

@@ -1,7 +1,7 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { channelOfBotPrincipal, Permission, ResourceType } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chatAccess.ts";
-import { revertChat } from "#agent/chatTurns.ts";
+import { requireChatSession } from "#agent/chat/access.ts";
+import { revertChat } from "#agent/chat/turns.ts";
 import {
   badRequestResponse,
   errorResponse,

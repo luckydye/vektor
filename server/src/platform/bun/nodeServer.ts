@@ -4,6 +4,10 @@ import { CredentialRejectedError } from "#acl/errors.ts";
 import { authenticateWithToken, isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { resolveRequestIdentity } from "#acl/session.ts";
+import { isNoAuthMode } from "#config";
+import { appLogger } from "#observability/logger.ts";
+import type { Platform } from "#platform/platform.ts";
+import { openAgentScreen } from "#runners/agents.ts";
 import {
   isScreenInputEvent,
   NODE_OFFLINE_AFTER_MS,
@@ -11,12 +15,8 @@ import {
   type NodeHelloFrame,
   type NodeToServerFrame,
   parseFrame,
-} from "#agent/nodes/protocol.ts";
-import { nodeRegistry } from "#agent/nodes/registry.ts";
-import { isNoAuthMode } from "#config";
-import { appLogger } from "#observability/logger.ts";
-import type { Platform } from "#platform/platform.ts";
-import { openAgentScreen } from "#runners/agents.ts";
+} from "#runners/nodes/protocol.ts";
+import { nodeRegistry } from "#runners/nodes/registry.ts";
 
 const NODE_PATH = /^\/nodes\/([^/]+)$/;
 const SCREEN_PATH = /^\/screens\/([^/]+)\/([^/]+)$/;

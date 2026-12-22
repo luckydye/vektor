@@ -8,6 +8,18 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/agent": {
+      "name": "@vektorapp/agent",
+      "version": "0.0.1",
+      "dependencies": {
+        "fflate": "^0.8.2",
+        "just-bash": "^3.6.1",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "vitest": "4.1.10",
+      },
+    },
     "packages/canvas": {
       "name": "@vektorapp/canvas",
       "version": "0.0.1",
@@ -21,7 +33,7 @@
     },
     "server": {
       "name": "@vektorapp/server",
-      "version": "0.0.301",
+      "version": "0.0.308",
       "dependencies": {
         "@atrium-ui/elements": "4.13.0",
         "@better-auth/oauth-provider": "1.6.20",
@@ -34,6 +46,7 @@
         "@tiptap/extension-table": "3.9.1",
         "@tiptap/html": "^3.13.0",
         "@tiptap/pm": "3.9.1",
+        "@vektorapp/agent": "workspace:*",
         "@vektorapp/canvas": "workspace:*",
         "@vektorapp/spreadsheet": "git+https://github.com/luckydye/sheets.git#9a54783",
         "better-auth": "^1.3.28",
@@ -438,6 +451,8 @@
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.3.2", "", {}, "sha512-5jsZFwgR5rTdKwidH9Qmat75RKwqfpKlWWB1frDkljN127mwqBu8K0PYo7/hFpF03IEJpfVPpCQDY/eDx3iHvA=="],
+
+    "@vektorapp/agent": ["@vektorapp/agent@workspace:packages/agent"],
 
     "@vektorapp/canvas": ["@vektorapp/canvas@workspace:packages/canvas"],
 

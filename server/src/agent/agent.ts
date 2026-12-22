@@ -1,15 +1,19 @@
-import type { AgentSpace, ScreenContext } from "#agent/tools.ts";
-import type { AIProvider, ChatMessage } from "#ai/types.ts";
+import {
+  type AgentResult,
+  AgentTurnError,
+  type AIProvider,
+  type ChatMessage,
+  type SettleTokens,
+} from "@vektorapp/agent";
+import type { AgentEvent } from "#agent/events.ts";
+import type { AgentSpace } from "#agent/toolkit/config.ts";
+import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import { invoke } from "#core/client.ts";
-
 import { appLogger } from "#observability/logger.ts";
 import type { Platform } from "#platform/platform.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
-import type { AgentEvent, AgentHost, AgentResult, AgentTurnSetup } from "./core.ts";
-import { createAgentHost } from "./host.ts";
+import { type AgentHost, createAgentHost } from "./host.ts";
 import { getIntegrationAgentSurface } from "./integrations.ts";
-import type { SettleAITokens } from "./model.ts";
-import { AgentTurnError } from "./turnError.ts";
 import type {
   AgentHostCall,
   AgentWorkerProvider,
@@ -17,19 +21,15 @@ import type {
   AgentWorkerResponse,
 } from "./worker.ts";
 
-export type { AgentEvent, AgentResult, AgentTurnSetup, ChatMessage };
-
-type AgentStepHandler = (step: {
-  messages: ChatMessage[];
-  shellSnapshot?: string;
-}) => void;
+/** `shellSnapshot` is null while the workspace is as it was last time. */
+type AgentStep = { messages: ChatMessage[]; shellSnapshot: Uint8Array | null };
+type AgentTurnResult = AgentResult & { shellSnapshot: Uint8Array | null };
 
 type PendingTurn = {
-  resolve: (result: AgentResult) => void;
+  resolve: (result: AgentTurnResult) => void;
   reject: (error: Error) => void;
   onEvent?: (event: AgentEvent) => void | Promise<void>;
-  onSetup?: (setup: AgentTurnSetup) => void;
-  onStep?: AgentStepHandler;
+  onStep?: (step: AgentStep) => void;
   provider?: AIProvider;
 };
 
@@ -37,7 +37,7 @@ const workers = new WeakMap<Platform, Worker>();
 let nextTurnId = 1;
 let nextReservationId = 1;
 const turns = new Map<number, PendingTurn>();
-const reservations = new Map<number, SettleAITokens>();
+const reservations = new Map<number, SettleTokens>();
 
 function getWorker(platform: Platform): Worker {
   const existing = workers.get(platform);
@@ -90,13 +90,11 @@ function handleWorkerMessage(
 
   if (message.type === "event") {
     void turn.onEvent?.(message.event);
-  } else if (message.type === "setup") {
-    turn.onSetup?.(message.setup);
   } else if (message.type === "step") {
     turn.onStep?.({ messages: message.messages, shellSnapshot: message.shellSnapshot });
   } else if (message.type === "done") {
     turns.delete(message.turnId);
-    turn.resolve(message.result);
+    turn.resolve({ ...message.result, shellSnapshot: message.shellSnapshot });
   } else {
     turns.delete(message.turnId);
     if (message.aborted) {
@@ -179,7 +177,7 @@ export async function runAgentInWorker(
     provider?: AIProvider;
     jobToken: string;
     spaces?: AgentSpace[];
-    shellSnapshot?: string | null;
+    shellSnapshot?: Uint8Array | null;
     allowedTools?: readonly string[];
     idAliases?: Record<string, string>;
     screen?: ScreenContext;
@@ -187,11 +185,10 @@ export async function runAgentInWorker(
     voiceContext?: string;
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
-    onSetup?: (setup: AgentTurnSetup) => void;
-    onStep?: AgentStepHandler;
+    onStep?: (step: AgentStep) => void;
   },
-): Promise<AgentResult> {
-  const { signal, onEvent, onSetup, onStep, provider, ...request } = options;
+): Promise<AgentTurnResult> {
+  const { signal, onEvent, onStep, provider, ...request } = options;
   const [integrationSurface, spaceSystemPrompt] = await Promise.all([
     getIntegrationAgentSurface(platform, options.spaceId, options.connectedProviders),
     invoke({ platform, spaceId: options.spaceId }, "preferences.get", {
@@ -205,8 +202,8 @@ export async function runAgentInWorker(
   const abort = () => target.postMessage({ type: "abort", turnId });
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    return await new Promise<AgentResult>((resolve, reject) => {
-      turns.set(turnId, { resolve, reject, onEvent, onSetup, onStep, provider });
+    return await new Promise<AgentTurnResult>((resolve, reject) => {
+      turns.set(turnId, { resolve, reject, onEvent, onStep, provider });
       const message: AgentWorkerRequest = {
         type: "run",
         turnId,

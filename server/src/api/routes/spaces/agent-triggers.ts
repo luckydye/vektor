@@ -1,7 +1,7 @@
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chatAccess.ts";
-import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
+import { requireChatSession } from "#agent/chat/access.ts";
+import { invalidateEventTriggers } from "#agent/chat/eventTriggers.ts";
 import {
   badRequestResponse,
   forbiddenResponse,

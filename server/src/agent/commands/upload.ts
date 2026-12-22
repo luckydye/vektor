@@ -1,13 +1,14 @@
 import { posix } from "node:path";
 import type { CommandContext, ExecResult } from "just-bash";
-import { uploadFile, type VektorMcpConfig } from "#agent/tools.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
+import { uploadFile } from "#agent/toolkit/uploads.ts";
 
 const USAGE = "usage: vektor upload <file> [-t content-type] [-d document-id]\n";
 
 export async function handleUpload(
   args: string[],
   ctx: CommandContext,
-  config: VektorMcpConfig,
+  config: ToolConfig,
 ): Promise<ExecResult> {
   if (args[0] === "--help") {
     return { stdout: USAGE, stderr: "", exitCode: 0 };
@@ -44,18 +45,17 @@ export async function handleUpload(
   }
 
   const bytes = await ctx.fs.readFileBuffer(filePath);
-  const content = Buffer.from(bytes).toString("base64");
   const filename = posix.basename(filePath);
 
   const result = await uploadFile(config, {
     filename,
-    contentBase64: content,
-    ...(contentType ? { contentType } : {}),
-    ...(documentId ? { documentId } : {}),
+    bytes: Buffer.from(bytes),
+    contentType,
+    documentId,
   });
 
   return {
-    stdout: `${typeof result === "string" ? result : JSON.stringify(result, null, 2)}\n`,
+    stdout: `${JSON.stringify(result, null, 2)}\n`,
     stderr: "",
     exitCode: 0,
   };

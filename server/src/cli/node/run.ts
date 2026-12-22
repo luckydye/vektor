@@ -1,13 +1,5 @@
 import { hostname, platform } from "node:os";
 import { resolve } from "node:path";
-import {
-  encodeScreenMedia,
-  NODE_OFFLINE_AFTER_MS,
-  NODE_PING_INTERVAL_MS,
-  type NodeToServerFrame,
-  parseFrame,
-  type ServerToNodeFrame,
-} from "#agent/nodes/protocol.ts";
 import { resolveConfig } from "#cli/resolve.ts";
 import { createPortableCapabilities } from "#jobs/runtime/portable.ts";
 import { createJobEngine } from "#platform/bun/jobEngine.ts";
@@ -17,6 +9,14 @@ import type {
   PromptResult,
   RunnerHost,
 } from "#runners/contract.ts";
+import {
+  encodeScreenMedia,
+  NODE_OFFLINE_AFTER_MS,
+  NODE_PING_INTERVAL_MS,
+  type NodeToServerFrame,
+  parseFrame,
+  type ServerToNodeFrame,
+} from "#runners/nodes/protocol.ts";
 import { commandAdapter, vektorAdapter } from "./adapters.ts";
 import { environments, forgetEnvironment } from "./environments.ts";
 import {

@@ -5,8 +5,8 @@ import {
   authenticateChatCaller,
   requireChatSession,
   toChatSessionSummary,
-} from "#agent/chatAccess.ts";
-import { postChatMessage, withRunning } from "#agent/chatTurns.ts";
+} from "#agent/chat/access.ts";
+import { postChatMessage, withRunning } from "#agent/chat/turns.ts";
 import {
   badRequestResponse,
   jsonResponse,

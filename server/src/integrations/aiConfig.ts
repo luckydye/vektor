@@ -1,4 +1,4 @@
-import type { InstanceAIProvider } from "#ai/types.ts";
+import type { InstanceAIProvider } from "@vektorapp/agent";
 
 export function getAIProvider(): InstanceAIProvider {
   const provider = process.env.VEKTOR_AI_PROVIDER?.trim();

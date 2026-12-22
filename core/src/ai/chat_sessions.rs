@@ -642,10 +642,33 @@ pub(crate) async fn update_channel(
     .await
 }
 
-pub(crate) async fn delete_chat_session(
-    s: &SpaceStore,
-    session_id: &str,
-) -> Result<Vec<String>> {
+fn shell_snapshot_key(session_id: &str) -> String {
+    format!("shell-snapshots/{session_id}.gz")
+}
+
+/// The files the session's agent left behind, as last saved; opaque to the core.
+pub(crate) async fn read_shell_snapshot(s: &SpaceStore, session_id: &str) -> Result<Option<Vec<u8>>> {
+    let data = s.blobs.read(&s.space_id, &shell_snapshot_key(session_id)).await?;
+    Ok(data.map(|data| data.to_vec()))
+}
+
+pub(crate) async fn save_shell_snapshot(s: &SpaceStore, session_id: &str, snapshot: Vec<u8>) -> Result<()> {
+    if get_chat_session(s, session_id).await?.is_none() {
+        return Err(Error::NotFound(format!("chat session {session_id}")));
+    }
+    s.blobs.put(&s.space_id, &shell_snapshot_key(session_id), snapshot.into()).await
+}
+
+/// Deletes the session with its threads, managed bots and shell snapshots; returns the deleted ids.
+pub(crate) async fn delete_chat_session(s: &SpaceStore, session_id: &str) -> Result<Vec<String>> {
+    let deleted = delete_session_rows(s, session_id).await?;
+    for id in &deleted {
+        s.blobs.delete(&s.space_id, &shell_snapshot_key(id)).await?;
+    }
+    Ok(deleted)
+}
+
+async fn delete_session_rows(s: &SpaceStore, session_id: &str) -> Result<Vec<String>> {
     let session_id = session_id.to_owned();
     s.tx(|tx| async move {
         let mut all: Vec<String> = Vec::new();

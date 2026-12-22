@@ -1,11 +1,7 @@
-import {
-  assertObject,
-  callTool,
-  expectString,
-  isToolImage,
-  listTools,
-  type VektorMcpConfig,
-} from "#agent/tools.ts";
+import { isToolImage } from "@vektorapp/agent";
+import { assertObject, expectString } from "#agent/toolkit/arguments.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
+import { callTool, listTools } from "#agent/tools/index.ts";
 import { config } from "#config";
 import type { PdfReader } from "#files/pdf.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
@@ -171,7 +167,7 @@ function createDiscoveryResult() {
 }
 
 export async function handleMcpRequest(
-  config: VektorMcpConfig,
+  config: ToolConfig,
   request: JsonRpcRequest,
 ): Promise<JsonRpcResponse> {
   if (request.jsonrpc !== "2.0" || typeof request.method !== "string") {
@@ -212,7 +208,7 @@ export async function handleMcpRequest(
         }
         return createInvalidParamsError(request.id, "Invalid tools/list cursor");
       }
-      const tools = await listTools(config);
+      const tools = listTools(config);
       tools.sort((left, right) => left.name.localeCompare(right.name));
       return createResult(request.id, {
         tools,
@@ -250,7 +246,7 @@ export async function handleMcpRequest(
         );
       }
 
-      const tools = await listTools(config);
+      const tools = listTools(config);
       if (!tools.some((tool) => tool.name === name)) {
         return createInvalidParamsError(request.id, `Unknown tool: ${name}`);
       }
@@ -296,7 +292,7 @@ function handleCancelledNotification(
 
 async function handleLine(
   line: string,
-  mcpConfig: VektorMcpConfig,
+  mcpConfig: ToolConfig,
   requestState: McpRequestState,
 ): Promise<void> {
   const trimmed = line.trim();
@@ -345,7 +341,7 @@ async function handleLine(
 
 export async function commandMcp(fetch: SafeFetch, pdf: PdfReader): Promise<void> {
   const { host, token, spaceId } = await resolveConfig();
-  const mcpConfig: VektorMcpConfig = {
+  const mcpConfig: ToolConfig = {
     fetch,
     pdf,
     apiUrl: host,

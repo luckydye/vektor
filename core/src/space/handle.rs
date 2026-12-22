@@ -325,6 +325,8 @@ facade! {
         update_channel(channel_id: &str, patch: chats::ChannelPatch) -> () = chats::update_channel;
         update_state(session_id: &str, state: &chats::ChatSessionState) -> () = chats::update_chat_session_state;
         delete(session_id: &str) -> Vec<String> = chats::delete_chat_session;
+        shell_snapshot(session_id: &str) -> Option<Vec<u8>> = chats::read_shell_snapshot;
+        save_shell_snapshot(session_id: &str, snapshot: Vec<u8>) -> () = chats::save_shell_snapshot;
         is_archived(archived: bool, parent_session_id: Option<&str>) -> bool = chats::is_chat_session_archived;
         messages(session_id: &str, before_seq: Option<i64>, limit: usize) -> Vec<chats::StoredChatMessage> = chats::list_visible_chat_messages;
         messages_after(session_id: &str, after_seq: i64) -> Vec<chats::StoredChatMessage> = chats::list_chat_messages_after;

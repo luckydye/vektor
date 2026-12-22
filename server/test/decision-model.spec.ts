@@ -1,14 +1,17 @@
 import { describe, expect, test } from "vitest";
-import { callTool, listTools, type VektorMcpConfig } from "#agent/tools.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
+import { callTool, listTools } from "#agent/tools/index.ts";
 import { nativePdfReader } from "#platform/bun/pdf.ts";
 import { platform } from "./helpers/platform.ts";
 
 function jobTokenFor(principal: string): string {
-  const payload = Buffer.from(JSON.stringify({ user_id: principal })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ user_id: principal })).toString(
+    "base64url",
+  );
   return `header.${payload}.signature`;
 }
 
-const botConfig: VektorMcpConfig = {
+const botConfig: ToolConfig = {
   fetch: platform.fetch,
   pdf: nativePdfReader,
   apiUrl: "https://vektor.example.test",
@@ -16,7 +19,7 @@ const botConfig: VektorMcpConfig = {
   jobToken: jobTokenFor("bot:channel-1"),
 };
 
-const userConfig: VektorMcpConfig = {
+const userConfig: ToolConfig = {
   fetch: platform.fetch,
   pdf: nativePdfReader,
   apiUrl: "https://vektor.example.test",
@@ -98,7 +101,12 @@ const cases: Case[] = [
     name: "ranks a job it cannot check, flagging the unverified constraint",
     candidate: {
       id: "unknown-location",
-      attributes: { salary: 80_000, remote: "remote", relocation: 0, position: "engineering" },
+      attributes: {
+        salary: 80_000,
+        remote: "remote",
+        relocation: 0,
+        position: "engineering",
+      },
     },
     expected: "rank",
     unverified: ["location"],
@@ -144,16 +152,21 @@ async function score(candidates: unknown) {
 
 describe("score_candidates", () => {
   test("is offered to bots but not to other agents", async () => {
-    const botTools = await listTools(botConfig);
+    const botTools = listTools(botConfig);
     expect(botTools.map((tool) => tool.name)).toContain("score_candidates");
-    const userTools = await listTools(userConfig);
+    const userTools = listTools(userConfig);
     expect(userTools.map((tool) => tool.name)).not.toContain("score_candidates");
   });
 
   test("applies each case to the model", async () => {
     for (const entry of cases) {
       const result = (await score([entry.candidate])) as {
-        ranked: Array<{ id: string; score: number; assumed: string[]; unverified: string[] }>;
+        ranked: Array<{
+          id: string;
+          score: number;
+          assumed: string[];
+          unverified: string[];
+        }>;
         rejected: Array<{ id: string; reasons: string[] }>;
       };
       if (entry.expected === "reject") {
@@ -185,7 +198,11 @@ describe("score_candidates", () => {
       "unknown-location",
       "hybrid",
     ]);
-    expect(result.rejected.map((entry) => entry.id)).toEqual(["cheap", "relocate", "sales"]);
+    expect(result.rejected.map((entry) => entry.id)).toEqual([
+      "cheap",
+      "relocate",
+      "sales",
+    ]);
 
     const [top] = result.ranked;
     const hybrid = result.ranked.find((entry) => entry.id === "hybrid");
@@ -204,7 +221,12 @@ describe("score_candidates", () => {
   test("rejects a missing constraint value only when the constraint is strict", async () => {
     const candidate = {
       id: "no-salary",
-      attributes: { remote: "remote", location: "remote", relocation: 0, position: "engineering" },
+      attributes: {
+        remote: "remote",
+        location: "remote",
+        relocation: 0,
+        position: "engineering",
+      },
     };
     const model = {
       criteria: [{ key: "remote", weight: 1, values: { onsite: 0, remote: 1 } }],

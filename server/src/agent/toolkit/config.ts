@@ -1,0 +1,23 @@
+import type { PdfReader } from "#files/pdf.ts";
+import type { SafeFetch } from "#utils/ssrf.ts";
+
+export type AgentSpace = { id: string; name: string; jobToken: string };
+
+export type ApiConfig = {
+  apiUrl: string;
+  spaceId: string;
+  jobToken?: string;
+  accessToken?: string;
+};
+
+/** Who the tools act for, and what they may reach. */
+export type ToolConfig = ApiConfig & {
+  fetch: SafeFetch;
+  pdf: PdfReader;
+  documentId?: string;
+  connectedProviders?: string[];
+  spaces?: AgentSpace[];
+  localFiles?: boolean;
+  allowedTools?: readonly string[];
+  idAliases?: Record<string, string>;
+};

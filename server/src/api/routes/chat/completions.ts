@@ -1,12 +1,11 @@
+import {
+  estimateProxyInput,
+  InvalidBaseUrlError,
+  proxyChatCompletion,
+} from "@vektorapp/agent";
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
-import { proxyToAnthropic } from "#ai/anthropic.ts";
-import { proxyToOllama } from "#ai/ollama.ts";
-import {
-  getOpenAICompatibleChatCompletionsUrl,
-  getOpenAICompatibleHeaders,
-} from "#ai/openaiCompatible.ts";
-import { AIWeeklyLimitError, estimateProxyInput, reserveAITokens } from "#ai/usage.ts";
+import { AIWeeklyLimitError, reserveAITokens } from "#ai/usage.ts";
 import {
   badRequestResponse,
   errorResponse,
@@ -15,6 +14,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
+import { providerFetch } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
 import { SsrfError } from "#utils/ssrf.ts";
 
@@ -51,38 +51,17 @@ export const POST: ApiRouteHandler = (context) =>
       );
 
       try {
-        let response: Response;
-
-        if (provider.provider === "anthropic") {
-          response = await proxyToAnthropic(
-            provider.apiKey,
-            provider.model,
-            bodyJson,
-            context.req.raw.signal,
-          );
-        } else if (provider.provider === "ollama") {
-          response = await proxyToOllama(
-            context.var.platform.fetch,
-            provider.baseUrl,
-            provider.model,
-            bodyJson,
-            context.req.raw.signal,
-          );
-        } else {
-          bodyJson.model = provider.model;
-          response = await fetch(getOpenAICompatibleChatCompletionsUrl(provider), {
-            method: "POST",
-            headers: getOpenAICompatibleHeaders(provider),
-            body: JSON.stringify(bodyJson),
-            signal: context.req.raw.signal,
-          });
-
-          await logChatCompletionUpstreamFailure(
-            provider.provider,
-            provider.model,
-            response,
-          );
-        }
+        const response = await proxyChatCompletion({
+          fetch: providerFetch(context.var.platform.fetch, provider),
+          provider,
+          body: bodyJson,
+          signal: context.req.raw.signal,
+        });
+        await logChatCompletionUpstreamFailure(
+          provider.provider,
+          provider.model,
+          response,
+        );
 
         if (!response.ok || !response.body) {
           await settle(0);
@@ -133,7 +112,7 @@ export const POST: ApiRouteHandler = (context) =>
         appLogger.error("Chat completions proxy failed", {
           error,
         });
-        if (error instanceof SsrfError) {
+        if (error instanceof SsrfError || error instanceof InvalidBaseUrlError) {
           return errorResponse(
             `AI provider base URL is not allowed: ${error.message}. Update VEKTOR_AI_BASE_URL, or start the server with VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1 to reach a private host.`,
             502,

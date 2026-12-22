@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import type { CommandContext, ExecResult } from "just-bash";
-import { installExtension, type VektorMcpConfig } from "#agent/tools.ts";
+import { apiRequest, spacePath } from "#agent/toolkit/api.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { extractManifest } from "#extensions/manifest.ts";
 
 const USAGE =
@@ -9,7 +10,7 @@ const USAGE =
 async function handleInstall(
   args: string[],
   ctx: CommandContext,
-  mcpConfig: VektorMcpConfig,
+  config: ToolConfig,
 ): Promise<ExecResult> {
   const [fileArg] = args;
   if (!fileArg) {
@@ -38,16 +39,19 @@ async function handleInstall(
     };
   }
 
-  const content = zipBuffer.toString("base64");
-  const filename = posix.basename(filePath);
-
-  const result = await installExtension(mcpConfig, {
-    filename,
-    contentBase64: content,
+  const form = new FormData();
+  form.set(
+    "file",
+    new Blob([zipBuffer], { type: "application/zip" }),
+    posix.basename(filePath),
+  );
+  const result = await apiRequest(config, spacePath(config, "/extensions"), {
+    method: "POST",
+    body: form,
   });
 
   return {
-    stdout: `${typeof result === "string" ? result : JSON.stringify(result, null, 2)}\n`,
+    stdout: `${JSON.stringify(result, null, 2)}\n`,
     stderr: "",
     exitCode: 0,
   };
@@ -115,7 +119,7 @@ export function deactivate(ctx) {
 export async function handleExtension(
   args: string[],
   ctx: CommandContext,
-  config: VektorMcpConfig,
+  config: ToolConfig,
 ): Promise<ExecResult> {
   const [subcommand, ...rest] = args;
 

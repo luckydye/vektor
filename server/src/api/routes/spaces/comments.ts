@@ -14,7 +14,7 @@ import {
   queueCanvasCommentReply,
   replyToCanvasComment,
   stopCanvasCommentReply,
-} from "#agent/commentReplies.ts";
+} from "#agent/chat/commentReplies.ts";
 import {
   badRequestResponse,
   forbiddenResponse,

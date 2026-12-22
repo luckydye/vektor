@@ -6,6 +6,7 @@
 	},
 	"workspaces": [
 		"server",
+		"packages/agent",
 		"packages/canvas"
 	]
 }

@@ -1,11 +1,8 @@
+import { isToolImage } from "@vektorapp/agent";
 import { defineCommand } from "just-bash";
-import {
-  callTool,
-  isToolImage,
-  toolWorkspace,
-  listTools,
-  type VektorMcpConfig,
-} from "#agent/tools.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
+import { toolWorkspace } from "#agent/toolkit/workspace.ts";
+import { callTool, listTools } from "#agent/tools/index.ts";
 import { handleCommit } from "./commit.ts";
 import { handleExtension } from "./extension.ts";
 import { handleUpload } from "./upload.ts";
@@ -18,27 +15,27 @@ const usage =
   "       vektor extension install <zip-file>\n" +
   "       vektor extension init <name>\n";
 
-export function vektorCommand(mcpConfigRef: { current: VektorMcpConfig }) {
+export function vektorCommand(configRef: { current: ToolConfig }) {
   return defineCommand("vektor", async (args, ctx) => {
     const [name, ...rest] = args;
 
     if (name === "upload") {
-      return handleUpload(rest, ctx, mcpConfigRef.current);
+      return handleUpload(rest, ctx, configRef.current);
     }
     if (name === "commit") {
-      return handleCommit(rest, ctx, mcpConfigRef.current);
+      return handleCommit(rest, ctx, configRef.current);
     }
     if (name === "extension") {
-      return handleExtension(rest, ctx, mcpConfigRef.current);
+      return handleExtension(rest, ctx, configRef.current);
     }
 
     if (!name || name === "--help") {
-      const tools = await listTools(mcpConfigRef.current);
+      const tools = listTools(configRef.current);
       const list = tools.map((tool) => `  ${tool.name}  ${tool.description}\n`).join("");
       return { stdout: `${usage}\n${list}`, stderr: "", exitCode: name ? 0 : 2 };
     }
 
-    const tools = await listTools(mcpConfigRef.current);
+    const tools = listTools(configRef.current);
     const tool = tools.find((candidate) => candidate.name === name);
     if (!tool) {
       return {
@@ -60,7 +57,7 @@ export function vektorCommand(mcpConfigRef: { current: VektorMcpConfig }) {
     const json = (rawArguments ?? ctx.stdin).trim() || "{}";
     try {
       const result = await callTool(
-        mcpConfigRef.current,
+        configRef.current,
         name,
         JSON.parse(json),
         toolWorkspace(ctx.fs, () => ctx.cwd),

@@ -1,0 +1,32 @@
+import type { AgentTool } from "@vektorapp/agent";
+import { queryRecipes } from "#agent/recipes/recipes.ts";
+
+export const recipes: AgentTool = {
+  name: "recipes",
+  description:
+    "List, search, or fetch a step-by-step playbook for a common task (editing " +
+    "documents, canvases, workflows, uploads, etc). Call with no arguments to list " +
+    "all recipes.",
+  parameters: {
+    type: "object",
+    properties: {
+      name: {
+        type: "string",
+        description: 'Exact recipe name to fetch, e.g. "canvas".',
+      },
+      search: {
+        type: "string",
+        description: "Search terms to find a recipe by keyword.",
+      },
+    },
+  },
+  run({ name, search }) {
+    if (name !== undefined && typeof name !== "string") {
+      throw new Error('recipes "name" must be a string.');
+    }
+    if (search !== undefined && typeof search !== "string") {
+      throw new Error('recipes "search" must be a string.');
+    }
+    return queryRecipes({ name, search });
+  },
+};

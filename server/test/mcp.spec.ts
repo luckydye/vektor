@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import type { VektorMcpConfig } from "#agent/tools.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { handleMcpRequest } from "#cli/mcp.ts";
 import { nativePdfReader } from "#platform/bun/pdf.ts";
 import { platform } from "./helpers/platform.ts";
 
-const config: VektorMcpConfig = {
+const config: ToolConfig = {
   fetch: platform.fetch,
   pdf: nativePdfReader,
   apiUrl: "https://vektor.example.test",

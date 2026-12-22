@@ -1,6 +1,6 @@
 import { EVENT_SOURCE_PATTERN } from "#acl/permissions.ts";
-import { requireChatSession } from "#agent/chatAccess.ts";
-import { postChatEvent } from "#agent/chatTurns.ts";
+import { requireChatSession } from "#agent/chat/access.ts";
+import { postChatEvent } from "#agent/chat/turns.ts";
 import {
   badRequestResponse,
   jsonResponse,

@@ -1,5 +1,5 @@
-import type { ScreenInputEvent } from "#agent/nodes/protocol.ts";
 import type { PromptResult } from "#runners/contract.ts";
+import type { ScreenInputEvent } from "#runners/nodes/protocol.ts";
 
 export type McpLaunch = {
   command: string;

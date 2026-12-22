@@ -157,6 +157,28 @@ async fn deleting_a_channel_takes_its_threads_and_bots() {
 }
 
 #[tokio::test]
+async fn a_shell_snapshot_lives_as_long_as_its_chat() {
+    let space = TestSpace::new().await;
+    let parent = space.chat().create(channel("Parent")).await.unwrap().id;
+    let managed = NewChatSession { managed_by: Some(parent.clone()), ..channel("Managed") };
+    let managed = space.chat().create(managed).await.unwrap().id;
+    assert_eq!(space.chat().shell_snapshot(&parent).await.unwrap(), None);
+
+    for id in [&parent, &managed] {
+        space.chat().save_shell_snapshot(id, b"first".to_vec()).await.unwrap();
+        space.chat().save_shell_snapshot(id, id.as_bytes().to_vec()).await.unwrap();
+        assert_eq!(space.chat().shell_snapshot(id).await.unwrap().as_deref(), Some(id.as_bytes()));
+    }
+
+    space.chat().delete(&parent).await.unwrap();
+    for id in [&parent, &managed] {
+        assert_eq!(space.chat().shell_snapshot(id).await.unwrap(), None);
+        let late = space.chat().save_shell_snapshot(id, b"late".to_vec()).await;
+        assert!(matches!(late, Err(Error::NotFound(_))));
+    }
+}
+
+#[tokio::test]
 async fn an_interrupted_answer_is_resumed_twice_and_then_given_up() {
     let space = TestSpace::new().await;
     let id = space.chat().create(channel("Agent")).await.unwrap().id;

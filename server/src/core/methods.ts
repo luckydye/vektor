@@ -369,7 +369,11 @@ export const coreMethods = {
   >(),
   "chat.restoreInterrupted": method<{ note: string }, string[]>(),
   "chat.revert": method<{ sessionId: string; seq: number }, unknown>(),
+  "chat.saveShellSnapshot": method<{ sessionId: string; snapshot: string }, void>(),
   "chat.settlePending": method<{ sessionId: string }, unknown>(),
+  "chat.shellSnapshot": method<{ sessionId: string }, Buffer | null>(
+    optional((value: string) => Buffer.from(value, "base64")),
+  ),
   "chat.threads": method<
     { parentSessionId: string },
     Array<StoredChatSession & { messageCount: number }>

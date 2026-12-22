@@ -1,6 +1,5 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { nodeRegistry } from "#agent/nodes/registry.ts";
 import {
   badRequestResponse,
   createdResponse,
@@ -12,6 +11,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
+import { nodeRegistry } from "#runners/nodes/registry.ts";
 
 /**
  * List the space's runners and the caller's nodes

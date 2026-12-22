@@ -1,5 +1,6 @@
-import { uploadFile, type AgentSpace } from "#agent/tools.ts";
-import type { ChatImage } from "#ai/types.ts";
+import type { ChatImage } from "@vektorapp/agent";
+import type { AgentSpace } from "#agent/toolkit/config.ts";
+import { uploadFile } from "#agent/toolkit/uploads.ts";
 import { getLocalOrigin } from "#config";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
@@ -47,8 +48,7 @@ export function classifyAttachments(message: {
   }
   const attachments = message.attachments ?? [];
   const images = attachments.filter(
-    (attachment) =>
-      isImageAttachment(attachment) && attachment.size <= MAX_IMAGE_BYTES,
+    (attachment) => isImageAttachment(attachment) && attachment.size <= MAX_IMAGE_BYTES,
   );
   const files = attachments.filter(
     (attachment) =>
@@ -92,7 +92,10 @@ export async function attachmentInputs(
   };
 }
 
-async function download(fetch: SafeFetch, attachment: DiscordAttachment): Promise<Buffer> {
+async function download(
+  fetch: SafeFetch,
+  attachment: DiscordAttachment,
+): Promise<Buffer<ArrayBuffer>> {
   const res = await fetch(attachment.url, { method: "GET" });
   if (!res.ok) {
     throw new Error(
@@ -105,12 +108,12 @@ async function download(fetch: SafeFetch, attachment: DiscordAttachment): Promis
 async function upload(
   space: AgentSpace,
   filename: string,
-  bytes: Buffer,
+  bytes: Buffer<ArrayBuffer>,
   contentType: string,
 ): Promise<string> {
-  const upload = (await uploadFile(
+  const { url } = await uploadFile(
     { apiUrl: getLocalOrigin(), spaceId: space.id, jobToken: space.jobToken },
-    { filename, contentBase64: bytes.toString("base64"), contentType },
-  )) as { url: string };
-  return upload.url;
+    { filename, bytes, contentType },
+  );
+  return url;
 }

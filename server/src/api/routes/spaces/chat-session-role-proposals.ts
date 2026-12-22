@@ -1,4 +1,4 @@
-import { requireChatSession } from "#agent/chatAccess.ts";
+import { requireChatSession } from "#agent/chat/access.ts";
 import {
   badRequestResponse,
   errorResponse,

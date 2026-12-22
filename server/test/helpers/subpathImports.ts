@@ -29,11 +29,15 @@ function aliasEntries(
 }
 
 function workspacePackageAliases(): ViteAlias[] {
-  const packageDir = resolve(APP_ROOT, "..", "packages", "canvas");
-  const pkg = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
-  return Object.entries(pkg.imports ?? {})
-    .sort(([a], [b]) => b.length - a.length)
-    .map(([specifier, target]) => aliasEntries(specifier, resolve(packageDir, String(target))));
+  return ["agent", "canvas"].flatMap((name) => {
+    const packageDir = resolve(APP_ROOT, "..", "packages", name);
+    const pkg = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+    return Object.entries(pkg.imports ?? {})
+      .sort(([a], [b]) => b.length - a.length)
+      .map(([specifier, target]) =>
+        aliasEntries(specifier, resolve(packageDir, String(target))),
+      );
+  });
 }
 
 export function viteAliases(): ViteAlias[] {

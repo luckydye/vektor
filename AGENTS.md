@@ -19,6 +19,7 @@
 - `jobs/` — Rust library that runs jobs and workflows; knows nothing of Vektor, used through `server/native/exec`
 - `desktop/` — native macOS app (Rust), the web UI in native webviews (`task app`)
 - `mobile/` — native iOS/Android app (`task mobile:dev`, `task ios:sim`, `task android:run`)
+- `packages/agent/` — TypeScript library that runs the AI agent (model loop, tools, shell); knows nothing of Vektor, used through `server/src/agent`
 - `packages/api/` — API client package
 - `extensions/` — first-party extensions
 
@@ -41,6 +42,7 @@
 
 - `task test` — every suite below, one after the other; stops at the first that fails
 - `task test:crates` — Rust crates (`core`, `jobs`, `desktop/lfs`)
+- `task test:agent` — `packages/agent`, against a fake model server
 - `task test:api` — `packages/api`
 - `task test:server` — server suite; each spec starts its own server from source. One file: `task test:server -- test/jobs.spec.ts`
 - `task test:frontend` — frontend component suite, no server needed

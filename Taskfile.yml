@@ -246,6 +246,7 @@ tasks:
     desc: Every test suite in the repo, one after the other. Stops at the first that fails.
     cmds:
       - task: test:crates
+      - task: test:agent
       - task: test:api
       - task: test:server
       - task: test:frontend
@@ -257,6 +258,13 @@ tasks:
       - core/scripts/fetch-model.sh
       - cd core && cargo test --features local-embeddings
       - cd jobs && cargo test
+
+  test:agent:
+    desc: The agent library, against a fake model server.
+    dir: ./packages/agent
+    cmds:
+      - bun i
+      - bun run test
 
   test:api:
     desc: The API client package.

@@ -1,4 +1,4 @@
-import type { AIProvider } from "#ai/types.ts";
+import type { AIProvider } from "@vektorapp/agent";
 import { invoke } from "#core/client.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
 import { buildIntegrationApiUrl } from "#integrations/apiUrl.ts";

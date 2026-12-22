@@ -1,5 +1,5 @@
 import { createSignal, onCleanup } from "solid-js";
-import type { ScreenInputEvent } from "#agent/nodes/protocol.ts";
+import type { ScreenInputEvent } from "#runners/nodes/protocol.ts";
 
 const AUDIO_LATENCY = 0.08;
 const AUDIO_MAX_AHEAD = 0.3;

@@ -13,9 +13,9 @@ fast and inspectable.
    points.
 2. The agent calls `edit_canvas` with an `operations` array.
 3. While the model writes that array, `CanvasArgsParser`
-   (`server/src/agent/canvasArgs.ts`) extracts each complete operation object as
+   (`server/src/agent/canvas/argsParser.ts`) extracts each complete operation object as
    soon as its closing brace arrives. `StreamedCanvasEdit`
-   (`server/src/agent/canvasEditStream.ts`) sends it to the canvas line endpoint
+   (`server/src/agent/canvas/streamedEdit.ts`) sends it to the canvas line endpoint
    immediately.
 4. `POST /documents/:id/canvas/lines` (`server/src/api/routes/spaces/document-canvas-lines.ts`)
    is an NDJSON duplex stream:

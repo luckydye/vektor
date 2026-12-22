@@ -1,5 +1,5 @@
 import { defineCommand } from "just-bash";
-import type { AgentHost } from "#agent/core.ts";
+import type { AgentHost } from "#agent/host.ts";
 import type { IntegrationAgentCommand } from "#agent/integrations.ts";
 
 export function integrationCommand(

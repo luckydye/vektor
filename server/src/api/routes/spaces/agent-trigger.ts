@@ -1,4 +1,4 @@
-import { invalidateEventTriggers } from "#agent/eventTriggers.ts";
+import { invalidateEventTriggers } from "#agent/chat/eventTriggers.ts";
 import {
   jsonResponse,
   notFoundResponse,

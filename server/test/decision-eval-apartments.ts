@@ -7,7 +7,7 @@
  * direction "min", the budget is a max constraint, and one attribute is
  * boolean. Nothing in the engine knows about jobs.
  */
-import { callTool } from "#agent/tools.ts";
+import { callTool } from "#agent/tools/index.ts";
 
 const config = {
   apiUrl: "https://vektor.example.test",
@@ -107,7 +107,10 @@ const postings: Posting[] = [
   {
     id: "fixed-term",
     attributes: { ...base, rent: 1200, commute: 20, size: 60, contract: "12 months" },
-    expected: { verdict: "reject", reason: 'contract is "12 months", not one of unlimited' },
+    expected: {
+      verdict: "reject",
+      reason: 'contract is "12 months", not one of unlimited',
+    },
   },
   {
     id: "studio",
@@ -118,7 +121,13 @@ const postings: Posting[] = [
 
 const clean = postings.filter((posting) => posting.expected.verdict === "rank");
 
-type Ranked = { id: string; score: number; coverage: number; assumed: string[]; unverified: string[] };
+type Ranked = {
+  id: string;
+  score: number;
+  coverage: number;
+  assumed: string[];
+  unverified: string[];
+};
 type Result = { ranked: Ranked[]; rejected: Array<{ id: string; reasons: string[] }> };
 
 async function score(candidates: unknown, override: object = model): Promise<Result> {
@@ -183,14 +192,19 @@ async function main(): Promise<void> {
       unverified: entry.unverified.join(", ") || "—",
     })),
   );
-  check("cheapest flat with a doorstep train wins", field.ranked[0]?.id === "kreuzberg-cheap");
+  check(
+    "cheapest flat with a doorstep train wins",
+    field.ranked[0]?.id === "kreuzberg-cheap",
+  );
   check(
     "the 1800 cap is inclusive, the 1801 listing is out",
     field.ranked.some((entry) => entry.id === "rent-at-cap"),
   );
   check(
     "a flat with no rent stated still ranks, flagged",
-    field.ranked.find((entry) => entry.id === "rent-unknown")?.unverified.includes("rent") === true,
+    field.ranked
+      .find((entry) => entry.id === "rent-unknown")
+      ?.unverified.includes("rent") === true,
   );
 
   console.log("\n## Direction (lower is better)\n");
@@ -200,7 +214,13 @@ async function main(): Promise<void> {
     { id: "same-flat-950", attributes: { ...kreuzberg.attributes, rent: 950 } },
     { id: "same-flat-1050", attributes: { ...kreuzberg.attributes, rent: 1050 } },
   ]);
-  table(cheaper.ranked.map((entry, index) => ({ rank: index + 1, flat: entry.id, score: entry.score })));
+  table(
+    cheaper.ranked.map((entry, index) => ({
+      rank: index + 1,
+      flat: entry.id,
+      score: entry.score,
+    })),
+  );
   check(
     "cheaper rent ranks higher with direction min",
     cheaper.ranked.map((entry) => entry.id).join() ===
@@ -239,7 +259,9 @@ async function main(): Promise<void> {
       : `ranked with ${booleanPets.ranked[0]?.unverified.join(",")} unverified`,
   );
 
-  console.log(`\n${failures === 0 ? "OK" : "FAILED"}: ${checks - failures}/${checks} checks passed\n`);
+  console.log(
+    `\n${failures === 0 ? "OK" : "FAILED"}: ${checks - failures}/${checks} checks passed\n`,
+  );
   if (failures > 0) process.exitCode = 1;
 }
 

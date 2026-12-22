@@ -1,0 +1,11 @@
+{
+  "extends": "../../server/tsconfig.json",
+  "include": [
+    "src/**/*",
+    "example/**/*"
+  ],
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["bun"]
+  }
+}

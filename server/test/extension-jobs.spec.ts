@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { callTool, listTools } from "#agent/tools.ts";
+import { callTool, listTools } from "#agent/tools/index.ts";
 import { createZipBuffer } from "#utils/zip.ts";
 import {
   createApiRequest,
@@ -150,7 +150,7 @@ describe("POST /api/v1/spaces/:spaceId/jobs/run extensionId", () => {
 
 describe("run_extension_job agent tool", () => {
   it("is advertised with the direct extension job contract", async () => {
-    const tools = await listTools({
+    const tools = listTools({
       apiUrl: "http://vektor.test",
       spaceId: "space",
       jobToken: "token",

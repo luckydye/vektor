@@ -1,7 +1,7 @@
 import { authenticateJobTokenOrSpaceRole, type CallerCredentials } from "#acl/guards.ts";
 import { createJobToken, parseJobToken } from "#acl/jobToken.ts";
 import { Permission } from "#acl/permissions.ts";
-import type { VektorMcpConfig } from "#agent/tools.ts";
+import type { ToolConfig } from "#agent/toolkit/config.ts";
 import {
   badRequestResponse,
   parseJsonBody,
@@ -53,7 +53,7 @@ async function resolveMcpAuth(
  *
  * The protocol layer is the CLI's: `#cli/mcp.ts` speaks it over stdio for the
  * `vektor mcp` command, and `handleMcpRequest` is the transport-agnostic core
- * both wrap around the same tool surface (`#agent/tools.ts`).
+ * both wrap around the same tool surface (`#agent/tools/index.ts`).
  *
  * The space is named by the `X-Space-Id` header, the same one
  * `chat/completions` and `chat/acp` read, since every tool this surface
@@ -90,7 +90,7 @@ export const POST: ApiRouteHandler = (context) =>
       return new Response(null, { status: 202 });
     }
 
-    const mcpConfig: VektorMcpConfig = {
+    const mcpConfig: ToolConfig = {
       fetch: context.var.platform.fetch,
       pdf: context.var.platform.pdf,
       apiUrl: getLocalOrigin(),

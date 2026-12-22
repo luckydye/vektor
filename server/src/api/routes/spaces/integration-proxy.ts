@@ -1,7 +1,6 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { parseJobToken } from "#acl/jobToken.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { resolveProviderUrl } from "#ai/ollama.ts";
 import {
   badRequestResponse,
   forbiddenResponse,
@@ -21,6 +20,7 @@ import {
   getOAuthProviderConfiguration,
   resolveIntegrationAccessToken,
 } from "#integrations/oauthProviders.ts";
+import { resolveProviderUrl } from "#integrations/providerFetch.ts";
 
 type IntegrationProxyRequest = {
   method?: string;

@@ -1,0 +1,25 @@
+{
+  "name": "@vektorapp/agent",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "imports": {
+    "#agent-lib/*": "./src/*",
+    "#agent-example/*": "./example/*"
+  },
+  "scripts": {
+    "test": "bunx --bun vitest run",
+    "typecheck": "../../node_modules/.bin/tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "just-bash": "^3.6.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14",
+    "vitest": "4.1.10"
+  }
+}

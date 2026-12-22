@@ -7,7 +7,7 @@
  * step would hand them over. Expected verdicts come from the model, not from the
  * tool, so a change in scoring behaviour shows up as a failure here.
  */
-import { callTool } from "#agent/tools.ts";
+import { callTool } from "#agent/tools/index.ts";
 
 const config = {
   apiUrl: "https://vektor.example.test",
@@ -108,7 +108,10 @@ const postings: Posting[] = [
   {
     id: "sales-role",
     attributes: { ...base, salary: 100_000, remote: "remote", position: "sales" },
-    expected: { verdict: "reject", reason: 'position is "sales", not one of engineering' },
+    expected: {
+      verdict: "reject",
+      reason: 'position is "sales", not one of engineering',
+    },
   },
   {
     // The posting never names a salary: it ranks, but the salary floor is unverified.
@@ -119,7 +122,10 @@ const postings: Posting[] = [
   {
     id: "location-variant",
     attributes: { ...base, salary: 80_000, remote: "remote", location: "Remote (EU)" },
-    expected: { verdict: "reject", reason: "location is \"Remote (EU)\", not one of Germany, Remote" },
+    expected: {
+      verdict: "reject",
+      reason: 'location is "Remote (EU)", not one of Germany, Remote',
+    },
   },
 ];
 
@@ -173,16 +179,24 @@ async function main(): Promise<void> {
         posting.expected.reason === undefined ||
         rejection?.reasons.includes(posting.expected.reason) === true);
     check(`${posting.id}: ${actual}`, ok, detail);
-    rows.push({ posting: posting.id, expected: posting.expected.verdict, actual, detail });
+    rows.push({
+      posting: posting.id,
+      expected: posting.expected.verdict,
+      actual,
+      detail,
+    });
   }
 
   const undisclosed = postings.find((posting) => posting.id === "salary-undisclosed");
-  const strict = await score([{ id: "salary-undisclosed", attributes: undisclosed?.attributes }], {
-    ...model,
-    constraints: model.constraints.map((constraint) =>
-      constraint.key === "salary" ? { ...constraint, mode: "strict" } : constraint,
-    ),
-  });
+  const strict = await score(
+    [{ id: "salary-undisclosed", attributes: undisclosed?.attributes }],
+    {
+      ...model,
+      constraints: model.constraints.map((constraint) =>
+        constraint.key === "salary" ? { ...constraint, mode: "strict" } : constraint,
+      ),
+    },
+  );
   check(
     'mode "strict" restores rejection of an unverifiable hard constraint',
     strict.rejected[0]?.reasons.includes("salary is unknown") === true,
@@ -212,13 +226,14 @@ async function main(): Promise<void> {
   );
   check(
     "a posting with no soft evidence lands mid-field, not last",
-    (field.ranked.findIndex((entry) => entry.id === "salary-and-location-only") ?? -1) > 0 &&
-      field.ranked.at(-1)?.id !== "salary-and-location-only",
+    (field.ranked.findIndex((entry) => entry.id === "salary-and-location-only") ?? -1) >
+      0 && field.ranked.at(-1)?.id !== "salary-and-location-only",
   );
   check(
     "under-measured posting reports what it assumed",
-    field.ranked.find((entry) => entry.id === "salary-and-location-only")?.assumed.join(",") ===
-      "challenge,culture,growth",
+    field.ranked
+      .find((entry) => entry.id === "salary-and-location-only")
+      ?.assumed.join(",") === "challenge,culture,growth",
   );
   check(
     "a posting without a salary ranks, with the salary floor unverified",
@@ -229,10 +244,15 @@ async function main(): Promise<void> {
   );
 
   console.log("\n## Invariance\n");
-  const reversed = await score([...clean].reverse().map((posting) => ({ id: posting.id, attributes: posting.attributes })));
+  const reversed = await score(
+    [...clean]
+      .reverse()
+      .map((posting) => ({ id: posting.id, attributes: posting.attributes })),
+  );
   check(
     "candidate order does not change the ranking",
-    reversed.ranked.map((entry) => entry.id).join() === field.ranked.map((entry) => entry.id).join(),
+    reversed.ranked.map((entry) => entry.id).join() ===
+      field.ranked.map((entry) => entry.id).join(),
   );
   const duplicated = await score([
     { id: "copy-a", attributes: clean[1]?.attributes },
@@ -302,10 +322,15 @@ async function main(): Promise<void> {
   ): Record<string, unknown> | null {
     if ("normalize" in criterion) {
       const range = criterion.normalize.max - criterion.normalize.min;
-      return { ...attributes, [criterion.key]: Number(attributes[criterion.key]) - range * 0.05 };
+      return {
+        ...attributes,
+        [criterion.key]: Number(attributes[criterion.key]) - range * 0.05,
+      };
     }
     const labels = Object.entries(criterion.values).sort((a, b) => a[1] - b[1]);
-    const index = labels.findIndex(([label]) => label === String(attributes[criterion.key]));
+    const index = labels.findIndex(
+      ([label]) => label === String(attributes[criterion.key]),
+    );
     if (index <= 0) return null;
     return { ...attributes, [criterion.key]: labels[index - 1]?.[0] };
   }
@@ -322,7 +347,10 @@ async function main(): Promise<void> {
     tried += 1;
     const compared = await score([
       { id: winnerPosting?.id ?? "winner", attributes: weakened },
-      { id: runnerUp?.id ?? "runner-up", attributes: clean.find((p) => p.id === runnerUp?.id)?.attributes },
+      {
+        id: runnerUp?.id ?? "runner-up",
+        attributes: clean.find((p) => p.id === runnerUp?.id)?.attributes,
+      },
     ]);
     const survivor = compared.ranked[0]?.id ?? "";
     const flipped = survivor !== winnerPosting?.id;
@@ -375,7 +403,11 @@ async function main(): Promise<void> {
     ],
     [
       "repeated candidate id",
-      () => score([{ id: "x", attributes: base }, { id: "x", attributes: base }]),
+      () =>
+        score([
+          { id: "x", attributes: base },
+          { id: "x", attributes: base },
+        ]),
       'candidate id "x" is repeated',
     ],
     [
@@ -383,7 +415,9 @@ async function main(): Promise<void> {
       () =>
         score([{ id: "x", attributes: base }], {
           ...model,
-          criteria: [{ key: "salary", weight: 25, normalize: { min: 100_000, max: 50_000 } }],
+          criteria: [
+            { key: "salary", weight: 25, normalize: { min: 100_000, max: 50_000 } },
+          ],
         }),
       "normalize.max must exceed normalize.min",
     ],
@@ -392,7 +426,9 @@ async function main(): Promise<void> {
       () =>
         score([{ id: "x", attributes: base }], {
           ...model,
-          criteria: [{ key: "salary", weight: 0, normalize: { min: 50_000, max: 100_000 } }],
+          criteria: [
+            { key: "salary", weight: 0, normalize: { min: 50_000, max: 100_000 } },
+          ],
         }),
       "weights must add up to more than zero",
     ],
@@ -416,7 +452,9 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log(`\n${failures === 0 ? "OK" : "FAILED"}: ${checks - failures}/${checks} checks passed\n`);
+  console.log(
+    `\n${failures === 0 ? "OK" : "FAILED"}: ${checks - failures}/${checks} checks passed\n`,
+  );
   if (failures > 0) process.exitCode = 1;
 }
 

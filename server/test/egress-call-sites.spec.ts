@@ -6,6 +6,7 @@ const SCANNED_DIRS = [
   "src/api",
   "src/agent",
   "src/ai",
+  "../packages/agent/src",
   "src/jobs",
   "src/integrations",
   "src/platform",
@@ -18,17 +19,35 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     why: "the platform fetch's connection on Bun: the plain and the pinned call, after validation",
   },
 
-  "src/ai/ollama.ts": { calls: 1, why: "the injected SafeFetch" },
-  "src/agent/commands/sandboxFetch.ts": { calls: 1, why: "the injected SafeFetch" },
+  "src/integrations/providerFetch.ts": { calls: 1, why: "the injected SafeFetch" },
+  "../packages/agent/src/providers/ollama.ts": {
+    calls: 1,
+    why: "the fetch the host passes in",
+  },
+  "../packages/agent/src/providers/anthropic.ts": {
+    calls: 1,
+    why: "the fetch the host passes in",
+  },
+  "../packages/agent/src/providers/openai.ts": {
+    calls: 1,
+    why: "the fetch the host passes in",
+  },
+  "../packages/agent/src/workspace/javascript.ts": {
+    calls: 1,
+    why: "the fetch the host passes in",
+  },
+  "../packages/agent/src/workspace/fetch.ts": {
+    calls: 1,
+    why: "the fetch the host passes in",
+  },
 
   "src/integrations/oauthProviders.ts": {
     calls: 3,
     why: "OAuth token and userinfo endpoints from the provider config",
   },
-  "src/ai/anthropic.ts": { calls: 2, why: "the Anthropic API" },
-  "src/agent/webSearch.ts": { calls: 1, why: "the fixed Exa MCP endpoint" },
+  "src/agent/tools/webSearch.ts": { calls: 1, why: "the fixed Exa MCP endpoint" },
   "src/integrations/discordAttachments.ts": { calls: 1, why: "the injected SafeFetch" },
-  "src/agent/imageGeneration.ts": {
+  "src/agent/tools/generateImage.ts": {
     calls: 1,
     why: "the image provider's configured Responses URL, with redirect: manual",
   },
@@ -37,11 +56,12 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     why: "the fixed Discord API; attachment downloads use platform.fetch",
   },
 
-  "src/agent/core.ts": {
+  "src/agent/turn.ts": {
     calls: 2,
     why: "own API by configured apiUrl, with a job token",
   },
-  "src/agent/tools.ts": { calls: 2, why: "own API by configured apiUrl" },
+  "src/agent/toolkit/api.ts": { calls: 1, why: "own API by configured apiUrl" },
+  "src/agent/canvas/lineStream.ts": { calls: 1, why: "own API by configured apiUrl" },
   "src/jobs/runtime/capabilities.ts": {
     calls: 2,
     why: "own API for the space and job-token capabilities; the job `fetch` capability uses platform.fetch",
@@ -49,23 +69,13 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   "src/jobs/runtime/agentCapability.ts": { calls: 1, why: "own API, /api/v1/chat/acp" },
 
   "src/api/ApiClient.ts": { calls: 7, why: "browser-side client for our own API" },
-
-  "src/ai/openaiCompatible.ts": {
-    calls: 1,
-    why: "fixed CHAT_COMPLETIONS_URLS table, no user input in the URL",
-  },
-  "src/api/routes/chat/completions.ts": {
-    calls: 1,
-    why: "openai-compatible branch only, at that same fixed table URL",
-  },
 };
 
 const MUST_USE_PLATFORM_FETCH = [
   "src/api/routes/proxy-media.ts",
   "src/api/routes/spaces/document-canvas-render.ts",
   "src/api/routes/spaces/integration-proxy.ts",
-  "src/agent/commands/sandboxFetch.ts",
-  "src/ai/ollama.ts",
+  "src/integrations/providerFetch.ts",
   "src/api/routes/url-metadata.ts",
 ];
 
