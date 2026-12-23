@@ -4593,17 +4593,18 @@ export function createCanvasController(
 
     resize: {
       move(drag, { event, world }) {
+        const fontSized = drag.target.store === "shape" && drag.target.mode === "font";
+        const stretch = event.metaKey && !fontSized;
         const resize = {
           initial: drag.initial,
           handle: drag.handle,
           pointer: world,
           minSize: drag.minSize,
-          aspect: drag.aspect,
+          aspect: stretch ? undefined : drag.aspect,
         };
         // Guides are axis-aligned, and font-sized text only approximates its box.
         const cannotSnap =
-          normalizeRotation(drag.initial.rotation) !== 0 ||
-          (drag.target.store === "shape" && drag.target.mode === "font");
+          normalizeRotation(drag.initial.rotation) !== 0 || fontSized;
         const box = resizeRotatedShape({
           ...resize,
           pointer: snapResize(resize, drag.snapTargets, event.metaKey || cannotSnap),
