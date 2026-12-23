@@ -158,6 +158,24 @@ function multisampleTarget(
   return target;
 }
 
+export function multisampleFramebuffer(gpu: CanvasGpu): WebGLFramebuffer {
+  return (gpu.resources.named.get("multisample") as MultisampleTarget).framebuffer;
+}
+
+/** Paints into the current pass again, after drawing into another framebuffer. */
+export function resumePass(gpu: CanvasGpu) {
+  const { gl } = gpu;
+  const { screen, dpr } = gpu.view;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, multisampleFramebuffer(gpu));
+  gl.viewport(
+    0,
+    gpu.originY,
+    Math.max(1, Math.round(screen.width * dpr)),
+    Math.max(1, Math.round(screen.height * dpr)),
+  );
+  if (gpu.scissor) gl.enable(gl.SCISSOR_TEST);
+}
+
 export function beginPass(gpu: CanvasGpu, view: CanvasView) {
   const { gl, canvas } = gpu;
   flushPending(gpu);

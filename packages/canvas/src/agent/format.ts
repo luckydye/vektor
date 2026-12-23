@@ -125,6 +125,7 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
     }
     if (style.dash !== "solid") element.dash = style.dash;
     if (style.radius) element.radius = style.radius;
+    if (style.blur) element.blur = style.blur;
     if (style.fontSize !== (type === "text" ? TEXT_DEFAULT_SIZE : 18))
       element.fontSize = style.fontSize;
     if (style.padding !== (type === "text" ? 0 : 12)) element.padding = style.padding;
@@ -272,6 +273,7 @@ const GEO_FIELDS = [
   "align",
   "valign",
   "padding",
+  "blur",
 ];
 const ARROW_FIELDS = [
   "id",
@@ -311,6 +313,7 @@ const FIELDS: Record<string, readonly string[]> = {
     "dash",
     "radius",
     "padding",
+    "blur",
   ],
   frame: [...COMMON, "title", "fill", "background", "clip"],
   slide: [...COMMON, "title", "fill", "background", "clip"],
@@ -387,6 +390,7 @@ function checkFields(spec: Record<string, unknown>, type: string, at: string) {
         "radius",
         "fontSize",
         "padding",
+        "blur",
         "labelAt",
       ].includes(key) &&
       typeof value !== "number"
@@ -688,6 +692,7 @@ function geoData(spec: Record<string, unknown>, data: Record<string, unknown>) {
     "align",
     "valign",
     "padding",
+    "blur",
   ]) {
     if (key in spec) data[key] = spec[key];
   }

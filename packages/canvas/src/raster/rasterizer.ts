@@ -145,7 +145,7 @@ interface Coverage {
 }
 
 function ringCoverage(
-  raster: Raster,
+  raster: Pick<Raster, "width" | "height">,
   rings: readonly (readonly CanvasPoint[])[],
   union: boolean,
 ): Coverage | null {
@@ -210,6 +210,19 @@ function ringCoverage(
   return { left, top, width, height, values: coverage };
 }
 
+function blendPixel(raster: Raster, x: number, y: number, color: Rgba, alpha: number) {
+  if (alpha <= 0.002) return;
+  const { data } = raster;
+  const index = (y * raster.width + x) * 4;
+  const under = data[index + 3] / 255;
+  const outA = alpha + under * (1 - alpha);
+  for (let c = 0; c < 3; c++) {
+    data[index + c] =
+      (color[c] * 255 * alpha + data[index + c] * under * (1 - alpha)) / outA;
+  }
+  data[index + 3] = outA * 255;
+}
+
 function fillPixelRings(
   raster: Raster,
   rings: readonly (readonly CanvasPoint[])[],
@@ -219,20 +232,9 @@ function fillPixelRings(
   const coverage = ringCoverage(raster, rings, union);
   if (!coverage) return;
   const { left, top, width, height, values } = coverage;
-  const { data } = raster;
-  const alpha = color[3];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const value = values[y * width + x] * alpha;
-      if (value <= 0.002) continue;
-      const index = ((top + y) * raster.width + left + x) * 4;
-      const under = data[index + 3] / 255;
-      const outA = value + under * (1 - value);
-      for (let c = 0; c < 3; c++) {
-        data[index + c] =
-          (color[c] * 255 * value + data[index + c] * under * (1 - value)) / outA;
-      }
-      data[index + 3] = outA * 255;
+      blendPixel(raster, left + x, top + y, color, values[y * width + x] * color[3]);
     }
   }
 }
@@ -257,6 +259,89 @@ export function fillWorldPath(
   const rings = pixelRings(view, path);
   if (rings.length > 0 && color[3] > 0)
     fillPixelRings(raster, rings, color, path.rule === "union");
+}
+
+function averageLines(
+  from: Float32Array,
+  to: Float32Array,
+  lines: { count: number; step: number; total: number; next: number },
+  channels: number,
+  radius: number,
+) {
+  const { count, step, total, next } = lines;
+  const size = radius * 2 + 1;
+  for (let line = 0; line < total; line++) {
+    for (let channel = 0; channel < channels; channel++) {
+      const at = (i: number) =>
+        (line * next + Math.min(count - 1, Math.max(0, i)) * step) * channels +
+        channel;
+      let sum = 0;
+      for (let i = -radius; i <= radius; i++) sum += from[at(i)];
+      for (let i = 0; i < count; i++) {
+        to[at(i)] = sum / size;
+        sum += from[at(i + radius + 1)] - from[at(i - radius)];
+      }
+    }
+  }
+}
+
+/** The radius at which three moving averages come close to a gaussian. */
+function averageRadius(raster: Raster, sigma: number) {
+  const deviation = Math.min(sigma, Math.max(raster.width, raster.height) / 4);
+  return Math.round((Math.sqrt(4 * deviation * deviation + 1) - 1) / 2);
+}
+
+function blurred(
+  values: Float32Array,
+  width: number,
+  height: number,
+  channels: number,
+  radius: number,
+): Float32Array {
+  let from = values;
+  let to = new Float32Array(values.length);
+  const rows = { count: width, step: 1, total: height, next: width };
+  const columns = { count: height, step: width, total: width, next: 1 };
+  for (const lines of [rows, rows, rows, columns, columns, columns]) {
+    averageLines(from, to, lines, channels, radius);
+    [from, to] = [to, from];
+  }
+  return from;
+}
+
+/** Blurs what is already painted inside the path; `sigma` is in world units, as in CSS `blur()`. */
+export function blurWorldPath(
+  raster: Raster,
+  view: RasterView,
+  path: FillPath,
+  sigma: number,
+) {
+  const coverage = ringCoverage(raster, pixelRings(view, path), path.rule === "union");
+  if (!coverage) return;
+  const radius = averageRadius(raster, sigma * view.scale);
+  if (radius < 1) return;
+  const margin = radius * 3;
+  const left = Math.max(0, coverage.left - margin);
+  const top = Math.max(0, coverage.top - margin);
+  const width = Math.min(raster.width, coverage.left + coverage.width + margin) - left;
+  const height = Math.min(raster.height, coverage.top + coverage.height + margin) - top;
+  const source = new Float32Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const start = ((top + y) * raster.width + left) * 4;
+    source.set(raster.data.subarray(start, start + width * 4), y * width * 4);
+  }
+  const pixels = blurred(source, width, height, 4, radius);
+  for (let y = 0; y < coverage.height; y++) {
+    for (let x = 0; x < coverage.width; x++) {
+      const covered = coverage.values[y * coverage.width + x];
+      if (covered <= 0) continue;
+      const to = ((coverage.top + y) * raster.width + coverage.left + x) * 4;
+      const from = ((coverage.top + y - top) * width + coverage.left + x - left) * 4;
+      for (let c = 0; c < 4; c++) {
+        raster.data[to + c] += (pixels[from + c] - raster.data[to + c]) * covered;
+      }
+    }
+  }
 }
 
 interface RasterTextPlacement {

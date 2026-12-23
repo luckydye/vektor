@@ -17,11 +17,17 @@ import {
   type ShapeLike,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
-import { type FillPath, flattenPath, strokePath } from "#canvas-lib/render/vector.ts";
+import {
+  type FillPath,
+  flattenPath,
+  strokePath,
+  type VectorNode,
+} from "#canvas-lib/render/vector.ts";
 import { parseColor, type Rgba } from "#canvas-lib/render/webgl.ts";
 import { pointOnRotatedShape } from "#canvas-lib/geometry.ts";
 import {
   blitRaster,
+  blurWorldPath,
   createRaster,
   drawRasterText,
   fillWorldPath,
@@ -127,41 +133,22 @@ function outlineWorld(view: RasterView, shape: ShapeLike) {
   const style = outlineStyle(shape);
   const outline = geoOutline(style.kind, shape.frame, shape.data);
   const tolerance = 0.3 / view.scale;
-  const body = flattenPath(
-    nodesToWorld(shape.frame, outline.nodes),
-    outline.closed,
-    tolerance,
-  );
-  return { style, outline, tolerance, body };
-}
-
-function strokeOutline(
-  raster: Raster,
-  view: RasterView,
-  shape: ShapeLike,
-  { style, outline, tolerance, body }: ReturnType<typeof outlineWorld>,
-) {
-  if (style.strokeWidth > 0 && style.stroke !== "transparent") {
-    const details = outline.details.map((detail) => ({
-      points: flattenPath(
-        nodesToWorld(shape.frame, detail.nodes),
-        detail.closed,
-        tolerance,
-      ),
-      closed: detail.closed,
-    }));
-    fillWorldPath(
-      raster,
-      view,
-      strokePath([{ points: body, closed: outline.closed }, ...details], {
-        width: style.strokeWidth,
-        join: style.kind === "ellipse" ? "round" : "miter",
-        pattern: dashPattern(style.dash, style.strokeWidth),
-        tolerance,
-      }),
-      rgba(style.stroke),
-    );
-  }
+  const flat = (line: { nodes: VectorNode[]; closed: boolean }) => ({
+    points: flattenPath(nodesToWorld(shape.frame, line.nodes), line.closed, tolerance),
+    closed: line.closed,
+  });
+  const body = flat(outline);
+  const fill: FillPath = { rings: [body.points], rule: "nonzero" };
+  const stroke =
+    style.strokeWidth > 0 && style.stroke !== "transparent"
+      ? strokePath([body, ...outline.details.map(flat)], {
+          width: style.strokeWidth,
+          join: style.kind === "ellipse" ? "round" : "miter",
+          pattern: dashPattern(style.dash, style.strokeWidth),
+          tolerance,
+        })
+      : null;
+  return { style, closed: outline.closed, fill, stroke };
 }
 
 function paintGeo(
@@ -171,23 +158,21 @@ function paintGeo(
   faces: ReadonlyMap<FontFace, Font>,
 ) {
   const outlined = outlineWorld(view, shape);
-  const { style, outline, body } = outlined;
-  if (outline.closed && shape.style.color !== "transparent") {
-    fillWorldPath(
-      raster,
-      view,
-      { rings: [body], rule: "nonzero" },
-      rgba(shape.style.color),
-    );
+  const { style } = outlined;
+  const color = rgba(shape.style.color);
+  if (outlined.closed) {
+    if (style.blur > 0 && color[3] < 1)
+      blurWorldPath(raster, view, outlined.fill, style.blur);
+    fillWorldPath(raster, view, outlined.fill, color);
   }
-  strokeOutline(raster, view, shape, outlined);
+  if (outlined.stroke) fillWorldPath(raster, view, outlined.stroke, rgba(style.stroke));
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
   if (!text.trim()) return;
   const box = geoLabelBox(style, shape.frame);
-  const color = style.textColor || contrastText(shape.style.color, THEME.text);
+  const textColor = style.textColor || contrastText(shape.style.color, THEME.text);
   const layout = layoutMarkdown(
     text,
-    { size: style.fontSize, color, align: style.align, paragraphGap: GEO_PARAGRAPH_GAP },
+    { size: style.fontSize, color: textColor, align: style.align, paragraphGap: GEO_PARAGRAPH_GAP },
     box.width,
     faces,
   );
@@ -415,9 +400,9 @@ function paintImage(
     return;
   }
   const outlined = outlineWorld(view, shape);
-  const clip: FillPath = { rings: [outlined.body], rule: "nonzero" };
-  blitRaster(raster, image, view, rect, clip, imageCrop(shape.data));
-  strokeOutline(raster, view, shape, outlined);
+  const { style, fill, stroke } = outlined;
+  blitRaster(raster, image, view, rect, fill, imageCrop(shape.data));
+  if (stroke) fillWorldPath(raster, view, stroke, rgba(style.stroke));
 }
 
 export async function renderScene(options: {

@@ -43,6 +43,8 @@ export interface GeoStyle {
   textColor: string;
   align: "start" | "center" | "end";
   valign: "top" | "middle" | "bottom";
+  /** How far what lies behind a translucent fill is blurred, as in CSS `blur()`. */
+  blur: number;
 }
 
 function oneOf<T extends string>(value: unknown, options: readonly T[], fallback: T): T {
@@ -67,6 +69,7 @@ export function geoStyle(data: Record<string, unknown>): GeoStyle {
     textColor: typeof data.textColor === "string" ? data.textColor : "",
     align: oneOf(data.align, ["start", "center", "end"] as const, "center"),
     valign: oneOf(data.valign, ["top", "middle", "bottom"] as const, "middle"),
+    blur: positive(data.blur, 0),
   };
 }
 

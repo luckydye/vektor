@@ -117,6 +117,11 @@ export const CANVAS_OPERATION_SCHEMA = {
         "image: the part of the picture shown, [x, y, w, h] in fractions of it. It fills the element's w and h, so set those to match.",
     },
     radius: { type: "number", description: "rect or image corner radius." },
+    blur: {
+      type: "number",
+      description:
+        "shapes and text: blurs what lies behind a translucent fill, like CSS backdrop-filter blur in px (0).",
+    },
     fontSize: {
       type: "number",
       description:

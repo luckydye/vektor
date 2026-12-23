@@ -85,6 +85,32 @@ test("an image takes the shape and outline of a shape", async ({ page }) => {
   expect(isRed(await scenePixel(page, centre))).toBe(true);
 });
 
+test("a see-through shape blurs what lies behind it", async ({ page }) => {
+  await openCanvas(page);
+  const image = await box(page, IMAGE);
+  const middle = image.y + image.height / 2;
+  const edge = { x: image.x + 4, y: middle };
+
+  await page.keyboard.press("s");
+  await page.mouse.move(image.x - 60, middle - 40);
+  await page.mouse.down();
+  await page.mouse.move(image.x + 60, middle + 40, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.mouse.dblclick(image.x + 20, middle);
+  await page.getByRole("button", { name: "Color", exact: true }).click();
+  await page.getByRole("button", { name: "Color transparent" }).click();
+  await expect.poll(async () => isRed(await scenePixel(page, edge))).toBe(true);
+
+  await page.getByRole("spinbutton", { name: "Background blur" }).fill("24");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => isRed(await scenePixel(page, edge)), {
+      message: "the edge of the image has to blend with its surroundings",
+    })
+    .toBe(false);
+});
+
 test("cropping an image narrows it, and undoes in one step", async ({ page }) => {
   await openCanvas(page);
   const before = await box(page, IMAGE);

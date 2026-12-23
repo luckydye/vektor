@@ -1,5 +1,6 @@
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
+import { blurBackdrop } from "#canvas-lib/render/backdrop.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
 import type { RichTextTheme } from "#canvas-lib/render/richText.ts";
@@ -36,8 +37,11 @@ import { editorTheme, shapePlacement, shapeTextLayout } from "./shapePaint.ts";
 
 function paintGeo(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
   const outline = shapeOutline(shape, helpers.scale);
+  const fill = parseColor(shape.style.color);
   if (outline.closed) {
-    fillPath(gpu, outline.fill, shape.frame, parseColor(shape.style.color));
+    const { blur } = outline.style;
+    if (blur > 0 && fill[3] < 1) blurBackdrop(gpu, outline.fill, shape.frame, blur);
+    fillPath(gpu, outline.fill, shape.frame, fill);
   }
   strokeOutline(gpu, shape, outline);
   if (helpers.editing(shape.id)) return;
@@ -207,6 +211,17 @@ export const CanvasGeo = CanvasElement.create({
   addProperties() {
     return [
       ...outlineProperties("#334155"),
+      {
+        kind: "number",
+        id: "blur",
+        label: "Background blur",
+        icon: iconMarkup("blur"),
+        min: 0,
+        max: 200,
+        unit: "px",
+        default: 0,
+        when: (shape: CanvasShape) => parseColor(shape.style.color)[3] < 1,
+      },
       {
         kind: "number",
         id: "fontSize",
