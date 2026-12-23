@@ -257,7 +257,6 @@ vektor-canvas {
   height: 28px;
   flex-shrink: 0;
   align-items: center;
-  border-radius: 6px;
 }
 
 .canvas-layer:hover {
@@ -305,7 +304,6 @@ vektor-canvas {
   flex: 1;
   align-items: center;
   gap: 10px;
-  border-radius: 6px;
   padding: 0 0 0 8px;
   text-align: start;
 }
