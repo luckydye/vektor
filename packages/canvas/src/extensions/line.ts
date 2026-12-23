@@ -32,7 +32,7 @@ import type {
   CanvasShape,
 } from "#canvas-lib/runtime/extensionApi.ts";
 import { CanvasElement, CanvasTool } from "#canvas-lib/runtime/extensionApi.ts";
-import { STROKE_COLORS } from "./geo.ts";
+import { STROKE_COLORS } from "./outline.ts";
 
 const HIT_SLOP = 6;
 const END_SLOP = 9;

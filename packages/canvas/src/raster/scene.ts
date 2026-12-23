@@ -6,12 +6,12 @@ import {
   GEO_PARAGRAPH_GAP,
   geoLabelBox,
   geoOutline,
-  geoStyle,
   insetPolyline,
   lineHead,
   lineLabelCenter,
   lineStyle,
   nodesToWorld,
+  outlineStyle,
   resolveLine,
   type ShapeLike,
 } from "#canvas-lib/render/shapeGeometry.ts";
@@ -122,13 +122,8 @@ function drawLabel(
   drawRasterText(raster, layout, faces, at);
 }
 
-function paintGeo(
-  raster: Raster,
-  view: RasterView,
-  shape: SceneShape,
-  faces: ReadonlyMap<FontFace, Font>,
-) {
-  const style = geoStyle(shape.data);
+function outlineWorld(view: RasterView, shape: ShapeLike) {
+  const style = outlineStyle(shape);
   const outline = geoOutline(style.kind, shape.frame, shape.data);
   const tolerance = 0.3 / view.scale;
   const body = flattenPath(
@@ -136,14 +131,15 @@ function paintGeo(
     outline.closed,
     tolerance,
   );
-  if (outline.closed && shape.style.color !== "transparent") {
-    fillWorldPath(
-      raster,
-      view,
-      { rings: [body], rule: "nonzero" },
-      rgba(shape.style.color),
-    );
-  }
+  return { style, outline, tolerance, body };
+}
+
+function strokeOutline(
+  raster: Raster,
+  view: RasterView,
+  shape: ShapeLike,
+  { style, outline, tolerance, body }: ReturnType<typeof outlineWorld>,
+) {
   if (style.strokeWidth > 0 && style.stroke !== "transparent") {
     const details = outline.details.map((detail) => ({
       points: flattenPath(
@@ -165,6 +161,25 @@ function paintGeo(
       rgba(style.stroke),
     );
   }
+}
+
+function paintGeo(
+  raster: Raster,
+  view: RasterView,
+  shape: SceneShape,
+  faces: ReadonlyMap<FontFace, Font>,
+) {
+  const outlined = outlineWorld(view, shape);
+  const { style, outline, body } = outlined;
+  if (outline.closed && shape.style.color !== "transparent") {
+    fillWorldPath(
+      raster,
+      view,
+      { rings: [body], rule: "nonzero" },
+      rgba(shape.style.color),
+    );
+  }
+  strokeOutline(raster, view, shape, outlined);
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
   if (!text.trim()) return;
   const box = geoLabelBox(style, shape.frame);
@@ -392,16 +407,15 @@ function paintImage(
     paintCard(raster, view, shape, faces);
     return;
   }
-  const { frame } = shape;
-  blitRaster(
-    raster,
-    image,
-    frame.x * view.scale + view.dx,
-    frame.y * view.scale + view.dy,
-    frame.width * view.scale,
-    frame.height * view.scale,
-    frame.rotation ?? 0,
-  );
+  const rotation = ((shape.frame.rotation ?? 0) * Math.PI) / 180;
+  const rect = { ...shape.frame, rotation };
+  if (shape.type !== "image") {
+    blitRaster(raster, image, view, rect, rectPath(shape));
+    return;
+  }
+  const outlined = outlineWorld(view, shape);
+  blitRaster(raster, image, view, rect, { rings: [outlined.body], rule: "nonzero" });
+  strokeOutline(raster, view, shape, outlined);
 }
 
 export async function renderScene(options: {

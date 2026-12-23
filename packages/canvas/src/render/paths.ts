@@ -45,12 +45,13 @@ function pathBuffer(gpu: CanvasGpu): PathBuffer {
   return created;
 }
 
-export function fillPath(gpu: CanvasGpu, path: FillPath, color: Rgba, alpha = 1) {
+/** Marks the path in the stencil, and returns where its covering quad starts in the bound buffer. */
+function stencilPath(gpu: CanvasGpu, path: FillPath): number | null {
   const rings = path.rings.filter((ring) => ring.length >= 3);
-  if (rings.length === 0 || color[3] * alpha <= 0) return;
+  if (rings.length === 0) return null;
   const { gl } = gpu;
   flushPending(gpu);
-  const program = useProgram(gpu, "vectorPath", PATH_VERTEX, PATH_FRAGMENT);
+  useProgram(gpu, "vectorPath", PATH_VERTEX, PATH_FRAGMENT);
   const target = pathBuffer(gpu);
 
   let floats = 0;
@@ -96,13 +97,41 @@ export function fillPath(gpu: CanvasGpu, path: FillPath, color: Rgba, alpha = 1)
     gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP);
   }
   gl.drawArrays(gl.TRIANGLES, 0, fanVertices);
-
   gl.colorMask(true, true, true, true);
   gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
+  return fanVertices;
+}
+
+export function fillPath(gpu: CanvasGpu, path: FillPath, color: Rgba, alpha = 1) {
+  if (color[3] * alpha <= 0) return;
+  const cover = stencilPath(gpu, path);
+  if (cover === null) return;
+  const { gl } = gpu;
+  const program = useProgram(gpu, "vectorPath", PATH_VERTEX, PATH_FRAGMENT);
   gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
   setColor(gpu, program.uniform("u_color"), color, alpha);
-  gl.drawArrays(gl.TRIANGLES, fanVertices, 6);
+  gl.drawArrays(gl.TRIANGLES, cover, 6);
 
+  gl.disable(gl.STENCIL_TEST);
+  gl.bindVertexArray(null);
+}
+
+/** Shows only what `draw` paints inside the path; `draw` must not fill paths itself. */
+export function clipToPath(gpu: CanvasGpu, path: FillPath, draw: () => void) {
+  const cover = stencilPath(gpu, path);
+  if (cover === null) return;
+  const { gl } = gpu;
+  gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+  gl.bindVertexArray(null);
+  draw();
+  flushPending(gpu);
+
+  useProgram(gpu, "vectorPath", PATH_VERTEX, PATH_FRAGMENT);
+  gl.bindVertexArray(pathBuffer(gpu).vao);
+  gl.colorMask(false, false, false, false);
+  gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
+  gl.drawArrays(gl.TRIANGLES, cover, 6);
+  gl.colorMask(true, true, true, true);
   gl.disable(gl.STENCIL_TEST);
   gl.bindVertexArray(null);
 }

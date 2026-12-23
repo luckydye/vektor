@@ -10,11 +10,13 @@ import {
   type GeoStyle,
   geoLabelBox,
   geoStyle,
+  IMAGE_SHAPES,
   type LineEnd,
   lineEnd,
   lineLabelCenter,
   lineStyle,
   lineVia,
+  outlineStyle,
   resolveLine,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import { parseColor } from "#canvas-lib/render/webgl.ts";
@@ -131,6 +133,16 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
     if (style.valign !== (type === "text" ? "top" : "middle"))
       element.valign = style.valign;
     return element;
+  }
+  if (shape.type === "image") {
+    const style = outlineStyle(shape);
+    if (style.kind !== "rect") element.shape = style.kind;
+    if (style.stroke !== "transparent") {
+      element.stroke = style.stroke;
+      element.strokeWidth = style.strokeWidth;
+    }
+    if (style.dash !== "solid") element.dash = style.dash;
+    if (style.radius) element.radius = style.radius;
   }
   if (shape.type === "text" && Number(data.fontScale) && Number(data.fontScale) !== 1) {
     element.fontSize = round(15 * Number(data.fontScale));
@@ -299,12 +311,22 @@ const FIELDS: Record<string, readonly string[]> = {
   slide: [...COMMON, "title", "fill", "background", "clip"],
   line: ARROW_FIELDS,
   arrow: ARROW_FIELDS,
-  image: [...COMMON, "src", "alt"],
+  image: [
+    ...COMMON,
+    "src",
+    "alt",
+    "shape",
+    "stroke",
+    "strokeWidth",
+    "dash",
+    "radius",
+  ],
   model: [...COMMON, "src", "filename", "yaw", "pitch"],
   page: [...COMMON, "documentId", "commit", "path", "src", "title"],
 };
 const OPTIONS: Record<string, readonly (string | number)[]> = {
   dash: ["solid", "dashed", "dotted"],
+  shape: IMAGE_SHAPES,
   align: ["start", "center", "end"],
   valign: ["top", "middle", "bottom"],
   route: ["straight", "elbow", "curve"],
@@ -660,6 +682,17 @@ function geoData(spec: Record<string, unknown>, data: Record<string, unknown>) {
   return data;
 }
 
+function imageData(spec: Record<string, unknown>, data: Record<string, unknown>) {
+  for (const key of ["src", "alt"]) {
+    if (typeof spec[key] === "string") data[key] = spec[key];
+  }
+  for (const key of ["stroke", "strokeWidth", "dash", "radius"]) {
+    if (key in spec) data[key] = spec[key];
+  }
+  if ("shape" in spec) data.kind = spec.shape;
+  return data;
+}
+
 function fitHeight(state: EditState, shape: StoredShape, spec: Record<string, unknown>) {
   if ("h" in spec) return;
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
@@ -796,7 +829,7 @@ function addElement(state: EditState, spec: Record<string, unknown>, at: string)
     shape = base(
       "image",
       "transparent",
-      { text: "", src: spec.src, alt: spec.alt ?? "" },
+      imageData(spec, { text: "", alt: "" }),
       { width: 400, height: 300 },
     );
   } else if (type === "model") {
@@ -1100,8 +1133,7 @@ function updateElement(state: EditState, rawSpec: Record<string, unknown>, at: s
       shape.data.text = entry.text;
     }
     if (shape.type === "image") {
-      if (typeof entry.src === "string") shape.data.src = entry.src;
-      if (typeof entry.alt === "string") shape.data.alt = entry.alt;
+      imageData(entry, shape.data);
     }
     if (shape.type === "page") {
       for (const key of ["documentId", "commit", "path", "src", "title"]) {

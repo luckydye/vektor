@@ -25,6 +25,9 @@ export const GEO_KINDS = [
 ] as const;
 export type GeoKind = (typeof GEO_KINDS)[number];
 
+/** The shapes an image can take: all but a free path. */
+export const IMAGE_SHAPES = GEO_KINDS.filter((kind) => kind !== "path");
+
 type StrokeDash = "solid" | "dashed" | "dotted";
 
 export const GEO_PARAGRAPH_GAP = 0.6;
@@ -65,6 +68,13 @@ export function geoStyle(data: Record<string, unknown>): GeoStyle {
     align: oneOf(data.align, ["start", "center", "end"] as const, "center"),
     valign: oneOf(data.valign, ["top", "middle", "bottom"] as const, "middle"),
   };
+}
+
+/** An image is a shape filled with its picture, outlined only once it has a stroke colour. */
+export function outlineStyle(shape: Pick<ShapeLike, "type" | "data">): GeoStyle {
+  return geoStyle(
+    shape.type === "image" ? { stroke: "transparent", ...shape.data } : shape.data,
+  );
 }
 
 const KAPPA = 0.5522847498;
@@ -364,8 +374,8 @@ export interface LineGeometry {
 }
 
 function shapeOutline(shape: ShapeLike, tolerance: number): CanvasPoint[] {
-  if (shape.type === "geo") {
-    const style = geoStyle(shape.data);
+  if (shape.type === "geo" || shape.type === "image") {
+    const style = outlineStyle(shape);
     const outline = geoOutline(style.kind, shape.frame, shape.data);
     if (outline.closed && outline.nodes.length > 2) {
       return flattenPath(nodesToWorld(shape.frame, outline.nodes), true, tolerance);

@@ -67,6 +67,24 @@ test("an extension inspector edits the image through its processor", async ({ pa
   await expect(invert).not.toBeChecked();
 });
 
+test("an image takes the shape and outline of a shape", async ({ page }) => {
+  await openCanvas(page);
+  const image = await box(page, IMAGE);
+  const corner = { x: image.x + 4, y: image.y + 4 };
+  const centre = await imageCentre(page);
+  await expect.poll(async () => isRed(await scenePixel(page, corner))).toBe(true);
+
+  await page.mouse.dblclick(centre.x, centre.y);
+  await page.getByRole("button", { name: "Shape: Rectangle" }).click();
+  await page.locator(".canvas-edit-menu").getByText("Ellipse", { exact: true }).click();
+  await expect
+    .poll(async () => isRed(await scenePixel(page, corner)), {
+      message: "the ellipse has to cut the corner off the image",
+    })
+    .toBe(false);
+  expect(isRed(await scenePixel(page, centre))).toBe(true);
+});
+
 test("a clipping section cuts its contents and their hit area", async ({ page }) => {
   await openCanvas(page);
   const section = await box(page, SECTION);

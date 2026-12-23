@@ -136,12 +136,19 @@ function unionCoverage(
   }
 }
 
-function fillPixelRings(
+interface Coverage {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  values: Float32Array;
+}
+
+function ringCoverage(
   raster: Raster,
   rings: readonly (readonly CanvasPoint[])[],
-  color: Rgba,
   union: boolean,
-) {
+): Coverage | null {
   let x0 = Number.POSITIVE_INFINITY;
   let y0 = Number.POSITIVE_INFINITY;
   let x1 = Number.NEGATIVE_INFINITY;
@@ -158,7 +165,7 @@ function fillPixelRings(
   const top = Math.max(0, Math.floor(y0));
   const right = Math.min(raster.width, Math.ceil(x1) + 1);
   const bottom = Math.min(raster.height, Math.ceil(y1) + 1);
-  if (right <= left || bottom <= top) return;
+  if (right <= left || bottom <= top) return null;
   const width = right - left;
   const height = bottom - top;
   const stride = width + 2;
@@ -200,11 +207,23 @@ function fillPixelRings(
     for (const ring of rings) accumulate(ring);
     resolve(coverage, (_old, next) => next);
   }
+  return { left, top, width, height, values: coverage };
+}
+
+function fillPixelRings(
+  raster: Raster,
+  rings: readonly (readonly CanvasPoint[])[],
+  color: Rgba,
+  union: boolean,
+) {
+  const coverage = ringCoverage(raster, rings, union);
+  if (!coverage) return;
+  const { left, top, width, height, values } = coverage;
   const { data } = raster;
   const alpha = color[3];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const value = coverage[y * width + x] * alpha;
+      const value = values[y * width + x] * alpha;
       if (value <= 0.002) continue;
       const index = ((top + y) * raster.width + left + x) * 4;
       const under = data[index + 3] / 255;
@@ -218,13 +237,8 @@ function fillPixelRings(
   }
 }
 
-export function fillWorldPath(
-  raster: Raster,
-  view: RasterView,
-  path: FillPath,
-  color: Rgba,
-) {
-  const rings = path.rings
+function pixelRings(view: RasterView, path: FillPath): CanvasPoint[][] {
+  return path.rings
     .filter((ring) => ring.length >= 3)
     .map((ring) =>
       ring.map((point) => ({
@@ -232,6 +246,15 @@ export function fillWorldPath(
         y: point.y * view.scale + view.dy,
       })),
     );
+}
+
+export function fillWorldPath(
+  raster: Raster,
+  view: RasterView,
+  path: FillPath,
+  color: Rgba,
+) {
+  const rings = pixelRings(view, path);
   if (rings.length > 0 && color[3] > 0)
     fillPixelRings(raster, rings, color, path.rule === "union");
 }
@@ -505,15 +528,21 @@ export function decodePng(bytes: Uint8Array): Raster | null {
   return { width, height, data };
 }
 
+/** Draws `src` into a rectangle, `rotation` in radians, showing only what lies inside `clip`. */
 export function blitRaster(
   dst: Raster,
   src: Raster,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  rotation = 0,
+  view: RasterView,
+  rect: { x: number; y: number; width: number; height: number; rotation: number },
+  clip: FillPath,
 ): void {
+  const x = rect.x * view.scale + view.dx;
+  const y = rect.y * view.scale + view.dy;
+  const width = rect.width * view.scale;
+  const height = rect.height * view.scale;
+  const { rotation } = rect;
+  const coverage = ringCoverage(dst, pixelRings(view, clip), clip.rule === "union");
+  if (!coverage) return;
   if (width <= 0 || height <= 0 || src.width <= 0 || src.height <= 0) return;
   const cx = x + width / 2;
   const cy = y + height / 2;
@@ -523,10 +552,10 @@ export function blitRaster(
   const hh = height / 2;
   const rx = Math.abs(hw * cos) + Math.abs(hh * sin);
   const ry = Math.abs(hw * sin) + Math.abs(hh * cos);
-  const x0 = Math.max(0, Math.floor(cx - rx));
-  const x1 = Math.min(dst.width - 1, Math.ceil(cx + rx));
-  const y0 = Math.max(0, Math.floor(cy - ry));
-  const y1 = Math.min(dst.height - 1, Math.ceil(cy + ry));
+  const x0 = Math.max(coverage.left, Math.floor(cx - rx));
+  const x1 = Math.min(coverage.left + coverage.width - 1, Math.ceil(cx + rx));
+  const y0 = Math.max(coverage.top, Math.floor(cy - ry));
+  const y1 = Math.min(coverage.top + coverage.height - 1, Math.ceil(cy + ry));
   if (x1 < x0 || y1 < y0) return;
 
   const invW = (src.width - 1) / Math.max(1, width - 1);
@@ -537,10 +566,12 @@ export function blitRaster(
   for (let py = y0; py <= y1; py++) {
     const dy = py + 0.5 - cy;
     for (let px = x0; px <= x1; px++) {
+      const covered =
+        coverage.values[(py - coverage.top) * coverage.width + px - coverage.left];
+      if (covered <= 0) continue;
       const dx = px + 0.5 - cx;
       const lx = rotation === 0 ? dx + hw : dx * cos - dy * sin + hw;
       const ly = rotation === 0 ? dy + hh : dx * sin + dy * cos + hh;
-      if (lx < 0 || ly < 0 || lx >= width || ly >= height) continue;
 
       const fx = Math.min(sxMax, Math.max(0, lx * invW));
       const fy = Math.min(syMax, Math.max(0, ly * invH));
@@ -576,10 +607,11 @@ export function blitRaster(
         src.data[i01 + 2] * w01 +
         src.data[i11 + 2] * w11;
       const sa =
-        (src.data[i00 + 3] * w00 +
-          src.data[i10 + 3] * w10 +
-          src.data[i01 + 3] * w01 +
-          src.data[i11 + 3] * w11) /
+        (covered *
+          (src.data[i00 + 3] * w00 +
+            src.data[i10 + 3] * w10 +
+            src.data[i01 + 3] * w01 +
+            src.data[i11 + 3] * w11)) /
         255;
       if (sa <= 0) continue;
 

@@ -1,4 +1,9 @@
-import { GEO_KINDS, LINE_HEADS, LINE_ROUTES } from "#canvas-lib/render/shapeGeometry.ts";
+import {
+  GEO_KINDS,
+  IMAGE_SHAPES,
+  LINE_HEADS,
+  LINE_ROUTES,
+} from "#canvas-lib/render/shapeGeometry.ts";
 
 const ELEMENT_TYPES = [
   ...GEO_KINDS,
@@ -92,7 +97,7 @@ export const CANVAS_OPERATION_SCHEMA = {
     stroke: {
       type: "string",
       description:
-        "Outline or line colour, #334155 by default. Ink drawings use it as their colour.",
+        "Outline or line colour, #334155 by default; an image has no outline until this is set. Ink drawings use it as their colour.",
     },
     strokeWidth: {
       type: "number",
@@ -100,7 +105,12 @@ export const CANVAS_OPERATION_SCHEMA = {
     },
     opacity: { type: "number", description: "ink: 0 to 1 (default 1)." },
     dash: { type: "string", enum: ["solid", "dashed", "dotted"] },
-    radius: { type: "number", description: "rect corner radius." },
+    shape: {
+      type: "string",
+      enum: [...IMAGE_SHAPES],
+      description: "image: the shape it fills (rect).",
+    },
+    radius: { type: "number", description: "rect or image corner radius." },
     fontSize: {
       type: "number",
       description:

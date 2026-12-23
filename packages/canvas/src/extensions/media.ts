@@ -2,6 +2,7 @@ import { canvasPlatform } from "#canvas-lib/platform.ts";
 import { animatesImages, drawAnimatedImage } from "#canvas-lib/render/animatedImage.ts";
 import { sameOriginMediaUrl } from "#canvas-lib/render/imageSource.ts";
 import { cachedImage, loadedImage } from "#canvas-lib/render/images.ts";
+import { clipToPath } from "#canvas-lib/render/paths.ts";
 import { drawImage, drawRoundedRect, rectQuad } from "#canvas-lib/render/primitives.ts";
 import { svgImage } from "#canvas-lib/render/svgImage.ts";
 import { drawTextLayout, lineLayout } from "#canvas-lib/render/text.ts";
@@ -14,6 +15,13 @@ import type {
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
 import type { CanvasPoint } from "#canvas-lib/geometry.ts";
 import { localPointInShape, pointInRotatedShape } from "#canvas-lib/geometry.ts";
+import {
+  hitTestOutline,
+  outlineHandles,
+  outlineProperties,
+  outlineWorld,
+  strokeOutline,
+} from "./outline.ts";
 import { shapePlacement, shapeQuad } from "./shapePaint.ts";
 
 const mediaMinSize = { width: 80, height: 60 };
@@ -141,6 +149,19 @@ export function paintedImageUrl(
 function paintImage(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
   const src = mediaSource(shape);
   if (!src || shape.frame.width <= 0 || shape.frame.height <= 0) return;
+  const outline = outlineWorld(shape, 0.25 / helpers.scale);
+  const fill = () => paintImageFill(gpu, shape, src, helpers);
+  if (outline.style.kind === "rect" && outline.style.radius === 0) fill();
+  else clipToPath(gpu, { rings: [outline.body.points], rule: "nonzero" }, fill);
+  strokeOutline(gpu, outline);
+}
+
+function paintImageFill(
+  gpu: CanvasGpu,
+  shape: CanvasShape,
+  src: string,
+  helpers: CanvasPaintHelpers,
+) {
   const quad = shapeQuad(shape, helpers, 0, 0, shape.frame.width, shape.frame.height);
   if (animatesImages && isGifSrc(src)) {
     if (!drawAnimatedImage(gpu, src, quad, helpers.requestFrame)) {
@@ -186,13 +207,21 @@ export const CanvasImage = CanvasElement.create({
   },
 
   addRender() {
-    return { paint: paintImage, hitTest: hitBody, cursor: () => null };
+    return { paint: paintImage, hitTest: hitTestOutline, cursor: () => null };
   },
 
   addBehavior() {
     return {
       transform: { move: true, resize: "box" as const, rotate: true, aspectLocked: true },
     };
+  },
+
+  addEditing() {
+    return { handles: outlineHandles };
+  },
+
+  addProperties() {
+    return outlineProperties("transparent");
   },
 
   parseData: parseMediaData,
