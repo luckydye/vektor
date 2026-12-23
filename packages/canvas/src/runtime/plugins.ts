@@ -31,6 +31,8 @@ export interface CanvasEditModeSession {
 }
 
 export interface CanvasEditMode {
+  /** Runs alongside the element's properties: they open with the mode, and leaving one leaves both. */
+  withProperties?: boolean;
   onPointerDown: (input: CanvasEditPointer, session: CanvasEditModeSession) => void;
   onPointerMove: (input: CanvasEditPointer, session: CanvasEditModeSession) => void;
   onPointerUp: (input: CanvasEditPointer, session: CanvasEditModeSession) => void;

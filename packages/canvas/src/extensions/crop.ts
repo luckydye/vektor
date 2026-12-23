@@ -49,9 +49,10 @@ function gripAt(session: CanvasEditModeSession, at: CanvasPoint): Grip | null {
   return x === null || y === null ? null : { x, y };
 }
 
-function gripCursor(grip: Grip | null): string {
+function gripCursor(grip: Grip | null, crop: ImageCrop): string {
   if (!grip) return "default";
-  if (grip.x === 0 && grip.y === 0) return "move";
+  if (grip.x === 0 && grip.y === 0)
+    return crop.width < 1 || crop.height < 1 ? "move" : "default";
   if (grip.x === 0) return "ns-resize";
   if (grip.y === 0) return "ew-resize";
   return grip.x === grip.y ? "nwse-resize" : "nesw-resize";
@@ -108,7 +109,6 @@ export function beginCrop(shape: CanvasShape, host: CanvasExtensionHost) {
         height: 1 / crop.height,
         stroke: "rgba(37, 99, 235, 0.45)",
       },
-      { kind: "rect", x: 0, y: 0, width: 1, height: 1, stroke: ACCENT, strokeWidth: 1.5 },
       ...HANDLES.map(
         (center): CanvasOverlayItem => ({
           kind: "circle",
@@ -125,6 +125,7 @@ export function beginCrop(shape: CanvasShape, host: CanvasExtensionHost) {
   };
 
   const mode: CanvasEditMode = {
+    withProperties: true,
     onPointerDown(input, session) {
       const grip = gripAt(session, input.local);
       if (!grip) {
@@ -168,10 +169,12 @@ export function beginCrop(shape: CanvasShape, host: CanvasExtensionHost) {
       if (host.shape(shape.id)) overlay(session);
     },
     onHover(input, session) {
-      session.setCursor(input && gripCursor(gripAt(session, input.local)));
+      const crop = imageCrop(session.shape().data);
+      session.setCursor(input && gripCursor(gripAt(session, input.local), crop));
     },
     onKey(event, session) {
-      if (event.key !== "Enter") return false;
+      const onButton = event.composedPath()[0] instanceof HTMLButtonElement;
+      if (event.key !== "Enter" || onButton) return false;
       session.exit();
       return true;
     },

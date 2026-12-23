@@ -800,6 +800,7 @@ export function createCanvasController(
   function exitElementEdit() {
     if (!state.propertyEdit) return;
     state.propertyEdit = null;
+    if (state.editMode?.mode.withProperties) exitEditMode();
     state.editMenu = null;
     state.editInput = null;
     stopActiveEdit();
@@ -1110,7 +1111,6 @@ export function createCanvasController(
     state.editInput = null;
     state.editMenu = null;
     if (chip.run) {
-      exitElementEdit();
       chip.run();
       return;
     }
@@ -4007,12 +4007,13 @@ export function createCanvasController(
 
   function beginEditMode(shapeId: string, mode: CanvasEditMode) {
     if (shapesById().get(shapeId)?.locked) return null;
-    exitEditMode();
+    leaveEditMode();
     const shape = () => {
       const found = shapesById().get(shapeId);
       if (!found) throw new Error(`Edited shape ${shapeId} is gone`);
       return found;
     };
+    if (mode.withProperties && !enterElementEdit(shape())) return null;
     const current = () => (state.editMode?.session === session ? state.editMode : null);
     const session: CanvasEditModeSession = {
       shape,
@@ -4043,6 +4044,13 @@ export function createCanvasController(
   }
 
   function exitEditMode() {
+    const active = state.editMode;
+    leaveEditMode();
+    if (active?.mode.withProperties) exitElementEdit();
+  }
+
+  /** Ends the mode but keeps the element's properties open, for another mode to take over. */
+  function leaveEditMode() {
     const active = state.editMode;
     if (!active) return;
     state.editMode = null;
@@ -4211,8 +4219,11 @@ export function createCanvasController(
     }
 
     if (state.editMode) {
+      const { withProperties } = state.editMode.mode;
+      if (withProperties) state.editMenu = null;
       startEditGesture(event);
-      return;
+      // A press outside ends the properties and then acts on what it hit, as without a mode.
+      if (state.editMode || !withProperties) return;
     }
 
     if (state.activeTool === "select") {
@@ -4988,7 +4999,7 @@ export function createCanvasController(
     }
     if (handlePresentingKey(event)) return;
     const editing = state.editMode;
-    if (editing && event.key === "Escape") {
+    if (editing && !editing.mode.withProperties && event.key === "Escape") {
       exitEditMode();
       event.preventDefault();
       return;
@@ -5115,7 +5126,9 @@ export function createCanvasController(
       if (state.textEdit && !shapesById().has(state.textEdit.shapeId)) {
         finishTextEdit(false);
       }
-      if (state.editMode && !shapesById().has(state.editMode.shapeId)) exitEditMode();
+      const active = state.editMode;
+      if (active && !shapesById().has(active.shapeId)) exitEditMode();
+      else active?.mode.onView?.(active.session);
       const propertyEdit = state.propertyEdit;
       if (propertyEdit?.kind === "shape" && !shapesById().has(propertyEdit.shapeId)) {
         exitElementEdit();

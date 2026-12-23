@@ -90,7 +90,6 @@ test("cropping an image narrows it, and undoes in one step", async ({ page }) =>
   const before = await box(page, IMAGE);
   const centre = await imageCentre(page);
   await page.mouse.dblclick(centre.x, centre.y);
-  await page.getByRole("button", { name: "Crop", exact: true }).click();
 
   await page.mouse.move(before.x, centre.y);
   await page.mouse.down();

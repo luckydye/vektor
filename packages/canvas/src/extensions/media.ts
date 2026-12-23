@@ -247,6 +247,10 @@ export const CanvasImage = CanvasElement.create({
     };
   },
 
+  addEvents() {
+    return { doubleClick: (shape, host) => beginCrop(shape, host) };
+  },
+
   addEditing() {
     return { handles: outlineHandles };
   },
@@ -260,7 +264,6 @@ export const CanvasImage = CanvasElement.create({
       id: "crop",
       label: "Crop",
       icon: iconMarkup("crop"),
-      inEditor: true,
       run: () => beginCrop(shape, host),
     };
     const { width, height } = imageCrop(shape.data);
