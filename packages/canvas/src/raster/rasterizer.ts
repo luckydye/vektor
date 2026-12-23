@@ -528,13 +528,14 @@ export function decodePng(bytes: Uint8Array): Raster | null {
   return { width, height, data };
 }
 
-/** Draws `src` into a rectangle, `rotation` in radians, showing only what lies inside `clip`. */
+/** Draws `src` into a rectangle, `rotation` in radians, showing only what lies inside `clip`. `crop` is the part of `src` it shows, in fractions. */
 export function blitRaster(
   dst: Raster,
   src: Raster,
   view: RasterView,
   rect: { x: number; y: number; width: number; height: number; rotation: number },
   clip: FillPath,
+  crop = { x: 0, y: 0, width: 1, height: 1 },
 ): void {
   const x = rect.x * view.scale + view.dx;
   const y = rect.y * view.scale + view.dy;
@@ -558,8 +559,8 @@ export function blitRaster(
   const y1 = Math.min(coverage.top + coverage.height - 1, Math.ceil(cy + ry));
   if (x1 < x0 || y1 < y0) return;
 
-  const invW = (src.width - 1) / Math.max(1, width - 1);
-  const invH = (src.height - 1) / Math.max(1, height - 1);
+  const invW = (crop.width * (src.width - 1)) / Math.max(1, width - 1);
+  const invH = (crop.height * (src.height - 1)) / Math.max(1, height - 1);
   const sxMax = src.width - 1;
   const syMax = src.height - 1;
 
@@ -573,8 +574,8 @@ export function blitRaster(
       const lx = rotation === 0 ? dx + hw : dx * cos - dy * sin + hw;
       const ly = rotation === 0 ? dy + hh : dx * sin + dy * cos + hh;
 
-      const fx = Math.min(sxMax, Math.max(0, lx * invW));
-      const fy = Math.min(syMax, Math.max(0, ly * invH));
+      const fx = Math.min(sxMax, Math.max(0, crop.x * sxMax + lx * invW));
+      const fy = Math.min(syMax, Math.max(0, crop.y * syMax + ly * invH));
       const ix0 = Math.floor(fx);
       const iy0 = Math.floor(fy);
       const ix1 = Math.min(sxMax, ix0 + 1);

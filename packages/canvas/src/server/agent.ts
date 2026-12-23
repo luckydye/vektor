@@ -13,6 +13,7 @@ import { renderModelPng } from "#canvas-lib/model/render.ts";
 import { decodePng, encodePng, type Raster } from "#canvas-lib/raster/rasterizer.ts";
 import { renderScene, type SceneShape } from "#canvas-lib/raster/scene.ts";
 import { serverFonts } from "#canvas-lib/raster/text.ts";
+import { imageCrop } from "#canvas-lib/render/shapeGeometry.ts";
 import type { CanvasSnapshot } from "./snapshot.ts";
 
 export { CANVAS_OPERATION_SCHEMA, CanvasEditError };
@@ -187,8 +188,9 @@ export async function renderCanvasPng(
       ) {
         continue;
       }
-      const width = Math.max(1, Math.ceil(frame.width * scale));
-      const height = Math.max(1, Math.ceil(frame.height * scale));
+      const crop = imageCrop(shape.data);
+      const width = Math.max(1, Math.ceil((frame.width / crop.width) * scale));
+      const height = Math.max(1, Math.ceil((frame.height / crop.height) * scale));
       const existing = targets.get(src);
       const yaw = typeof shape.data.yaw === "number" ? shape.data.yaw : undefined;
       const pitch = typeof shape.data.pitch === "number" ? shape.data.pitch : undefined;

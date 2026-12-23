@@ -38,6 +38,7 @@ import {
   rectQuad,
 } from "#canvas-lib/render/primitives.ts";
 import { drawCanvasSelections } from "#canvas-lib/render/selectionLayer.ts";
+import { imageCrop } from "#canvas-lib/render/shapeGeometry.ts";
 import { drawSnapGuides } from "#canvas-lib/render/snapGuides.ts";
 import { drawTextLayout, lineLayout, middlePlacement } from "#canvas-lib/render/text.ts";
 import {
@@ -199,7 +200,7 @@ export interface CanvasEditHandleView {
 
 export interface CanvasEditChipView {
   id: string;
-  kind: "palette" | "select" | "toggle" | "inspector";
+  kind: "palette" | "select" | "toggle" | "inspector" | "action";
   label: string;
   color?: string;
   value?: string;
@@ -212,6 +213,7 @@ export interface CanvasEditChipView {
   showLabel?: boolean;
   showValue?: boolean;
   ring?: boolean;
+  run?: () => void;
 }
 
 export type CanvasEditMenuView = { chipId: string; x: number } | null;
@@ -951,6 +953,16 @@ export function createCanvasController(
         });
       }
     }
+    for (const entry of extension.contextMenu?.(shape, extHost) ?? []) {
+      if (!entry.inEditor) continue;
+      chips.push({
+        id: `action:${entry.id}`,
+        kind: "action",
+        label: t(entry.label),
+        icon: entry.icon,
+        run: entry.run,
+      });
+    }
     for (const inspector of selectedInspectors()) {
       chips.push({
         id: `inspector:${inspector.id}`,
@@ -1097,6 +1109,11 @@ export function createCanvasController(
     stopActiveEdit();
     state.editInput = null;
     state.editMenu = null;
+    if (chip.run) {
+      exitElementEdit();
+      chip.run();
+      return;
+    }
     if (chip.kind === "toggle") {
       applyEditChipValue(chip, !chip.checked);
       return;
@@ -1953,7 +1970,7 @@ export function createCanvasController(
       if (typeof src !== "string" || !src) continue;
       const rendered = paintedImageUrl(
         src,
-        shape.frame.width ?? 0,
+        (shape.frame.width ?? 0) / imageCrop(shape.data).width,
         transform().scale,
         dpr,
       );
@@ -4064,9 +4081,18 @@ export function createCanvasController(
     const input = (gesture: CanvasPointerGestureEvent) =>
       editPointer(session.shape(), gesture.world, gesture.samples, gesture.event);
     beginPointerGesture(event, {
-      onMove: (gesture) => mode.onPointerMove(input(gesture), session),
-      onEnd: (gesture) => mode.onPointerUp(input(gesture), session),
-      onCancel: (reason) => mode.onCancel?.(reason, session),
+      onMove: (gesture) => {
+        doc.store.beginGesture();
+        mode.onPointerMove(input(gesture), session);
+      },
+      onEnd: (gesture) => {
+        mode.onPointerUp(input(gesture), session);
+        doc.store.endGesture(true);
+      },
+      onCancel: (reason) => {
+        doc.store.endGesture(false);
+        mode.onCancel?.(reason, session);
+      },
     });
     mode.onPointerDown(input(pointerGestureEvent(event)), session);
     event.preventDefault();

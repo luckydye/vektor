@@ -6,6 +6,7 @@ import {
   GEO_PARAGRAPH_GAP,
   geoLabelBox,
   geoOutline,
+  imageCrop,
   insetPolyline,
   lineHead,
   lineLabelCenter,
@@ -414,7 +415,8 @@ function paintImage(
     return;
   }
   const outlined = outlineWorld(view, shape);
-  blitRaster(raster, image, view, rect, { rings: [outlined.body], rule: "nonzero" });
+  const clip: FillPath = { rings: [outlined.body], rule: "nonzero" };
+  blitRaster(raster, image, view, rect, clip, imageCrop(shape.data));
   strokeOutline(raster, view, shape, outlined);
 }
 

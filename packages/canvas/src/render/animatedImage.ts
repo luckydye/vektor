@@ -1,5 +1,5 @@
 import { sameOriginMediaUrl } from "./imageSource.ts";
-import { drawTexture, type ScreenQuad } from "./primitives.ts";
+import { drawTexture, type ScreenQuad, type TextureCrop } from "./primitives.ts";
 import { streamTexture } from "./video.ts";
 import type { CanvasGpu } from "./webgl.ts";
 
@@ -74,6 +74,8 @@ export function drawAnimatedImage(
   src: string,
   quad: ScreenQuad,
   invalidate: () => void,
+  alpha = 1,
+  crop?: TextureCrop,
 ): boolean {
   const animation = animationFor(src, invalidate);
   const { decoder } = animation;
@@ -101,6 +103,8 @@ export function drawAnimatedImage(
     gpu,
     streamTexture(gpu, animation, animation.shown, animation.revision),
     quad,
+    alpha,
+    crop,
   );
   return true;
 }

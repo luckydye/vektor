@@ -2,6 +2,7 @@ export type CanvasIconName =
   | "arrow-tool"
   | "chevron-right-thin"
   | "copy"
+  | "crop"
   | "cut"
   | "delete-element"
   | "document"
@@ -11,6 +12,7 @@ export type CanvasIconName =
   | "lock-element"
   | "paste"
   | "pen-tool"
+  | "reset-crop"
   | "select-tool"
   | "geo-rect"
   | "geo-ellipse"
@@ -64,6 +66,8 @@ function headGlyph(line: string, head: string): string {
 }
 
 const icons: Record<string, string> = {
+  "crop": glyph('<path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2" />'),
+  "reset-crop": glyph('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />'),
   "export-pdf": glyph('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M12 11.5v6M9.5 15l2.5 2.5 2.5-2.5" />'),
   "geo-rect": shapeGlyph("M4.5 5h15a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5Z"),
   "geo-ellipse": shapeGlyph("M2 12a10 7 0 1 0 20 0a10 7 0 1 0-20 0Z"),

@@ -743,6 +743,8 @@
   "Export as PDF": "Exportar como PDF",
   "Exporting PDF…": "Exportando PDF…",
   "Sections": "Secciones",
+  "Crop": "Recortar",
+  "Reset crop": "Restablecer recorte",
   "Tidy up": "Ordenar",
   "Clear selection": "Borrar selección",
   "Selection": "Selección",

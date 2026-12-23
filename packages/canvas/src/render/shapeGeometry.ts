@@ -77,6 +77,30 @@ export function outlineStyle(shape: Pick<ShapeLike, "type" | "data">): GeoStyle 
   );
 }
 
+/** The part of its picture an image shows, as fractions of the picture's size. */
+export interface ImageCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export const FULL_CROP: ImageCrop = { x: 0, y: 0, width: 1, height: 1 };
+
+export function imageCrop(data: Record<string, unknown>): ImageCrop {
+  if (!data.crop) return FULL_CROP;
+  const { x, y, width, height } = data.crop as ImageCrop;
+  const valid =
+    x >= 0 &&
+    y >= 0 &&
+    width > 0 &&
+    height > 0 &&
+    x + width <= 1.001 &&
+    y + height <= 1.001;
+  if (!valid) throw new Error(`Invalid image crop ${JSON.stringify(data.crop)}`);
+  return { x, y, width, height };
+}
+
 const KAPPA = 0.5522847498;
 
 function ellipseNodes(x: number, y: number, w: number, h: number): VectorNode[] {

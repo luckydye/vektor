@@ -10,7 +10,7 @@ edit_document. A new canvas: write_document {"type":"canvas","title":"…","cont
    rotation, text, fill, stroke, strokeWidth, dash, radius, fontSize, textColor,
    align, valign, padding; arrows have from, to, via, route, label; frames/slides
    have title, background, clip; images have src, alt, shape, stroke, strokeWidth,
-   dash, radius (no outline until stroke is set); ink has stroke, strokeWidth, opacity, pointCount.
+   dash, radius, crop (no outline until stroke is set); ink has stroke, strokeWidth, opacity, pointCount.
    Elements inside a frame name it as `in`; their coordinates are relative to it.
 2. edit_canvas operations stream into the canvas in order as you write them, and
    each operation is independent: a failure is reported with its line number and

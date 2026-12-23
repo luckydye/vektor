@@ -288,6 +288,8 @@ interface CanvasContextMenuEntry {
   label: TranslationKey;
   icon: string;
   danger?: boolean;
+  /** Also offered beside the element's properties while it is edited. */
+  inEditor?: boolean;
   run: () => void;
 }
 

@@ -85,6 +85,29 @@ test("an image takes the shape and outline of a shape", async ({ page }) => {
   expect(isRed(await scenePixel(page, centre))).toBe(true);
 });
 
+test("cropping an image narrows it, and undoes in one step", async ({ page }) => {
+  await openCanvas(page);
+  const before = await box(page, IMAGE);
+  const centre = await imageCentre(page);
+  await page.mouse.dblclick(centre.x, centre.y);
+  await page.getByRole("button", { name: "Crop", exact: true }).click();
+
+  await page.mouse.move(before.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 60, centre.y, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.press("Enter");
+
+  const width = async () => Math.round((await box(page, IMAGE)).width);
+  await expect.poll(width).toBe(Math.round(before.width - 60));
+  const after = await box(page, IMAGE);
+  expect(Math.round(after.x + after.width), "the other side stays put").toBe(
+    Math.round(before.x + before.width),
+  );
+  await page.locator('.canvas-toolbar button[aria-label="Undo"]').click();
+  await expect.poll(width).toBe(Math.round(before.width));
+});
+
 test("a clipping section cuts its contents and their hit area", async ({ page }) => {
   await openCanvas(page);
   const section = await box(page, SECTION);

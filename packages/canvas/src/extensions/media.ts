@@ -1,9 +1,17 @@
+import { iconMarkup } from "#canvas-lib/icons.ts";
 import { canvasPlatform } from "#canvas-lib/platform.ts";
 import { animatesImages, drawAnimatedImage } from "#canvas-lib/render/animatedImage.ts";
 import { sameOriginMediaUrl } from "#canvas-lib/render/imageSource.ts";
 import { cachedImage, loadedImage } from "#canvas-lib/render/images.ts";
 import { clipToPath } from "#canvas-lib/render/paths.ts";
-import { drawImage, drawRoundedRect, rectQuad } from "#canvas-lib/render/primitives.ts";
+import {
+  drawImage,
+  drawRoundedRect,
+  rectQuad,
+  type ScreenQuad,
+  type TextureCrop,
+} from "#canvas-lib/render/primitives.ts";
+import { FULL_CROP, imageCrop } from "#canvas-lib/render/shapeGeometry.ts";
 import { svgImage } from "#canvas-lib/render/svgImage.ts";
 import { drawTextLayout, lineLayout } from "#canvas-lib/render/text.ts";
 import { drawVideo } from "#canvas-lib/render/video.ts";
@@ -15,6 +23,7 @@ import type {
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
 import type { CanvasPoint } from "#canvas-lib/geometry.ts";
 import { localPointInShape, pointInRotatedShape } from "#canvas-lib/geometry.ts";
+import { beginCrop, cropImage, isCropping } from "./crop.ts";
 import {
   hitTestOutline,
   outlineHandles,
@@ -150,31 +159,53 @@ function paintImage(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
   const src = mediaSource(shape);
   if (!src || shape.frame.width <= 0 || shape.frame.height <= 0) return;
   const outline = shapeOutline(shape, helpers.scale);
-  const fill = () => paintImageFill(gpu, shape, src, helpers);
+  const { width, height } = shape.frame;
+  const crop = imageCrop(shape.data);
+  const picture = { width: width / crop.width, height: height / crop.height };
+  if (isCropping(shape, helpers.host)) {
+    const x = -crop.x * picture.width;
+    const y = -crop.y * picture.height;
+    const whole = shapeQuad(shape, helpers, x, y, picture.width, picture.height);
+    drawPicture(gpu, shape, helpers, picture.width, whole, 0.35);
+  }
+  const fill = () =>
+    drawPicture(
+      gpu,
+      shape,
+      helpers,
+      picture.width,
+      shapeQuad(shape, helpers, 0, 0, width, height),
+      1,
+      { x0: crop.x, y0: crop.y, x1: crop.x + crop.width, y1: crop.y + crop.height },
+    );
   if (outline.style.kind === "rect" && outline.style.radius === 0) fill();
   else clipToPath(gpu, outline.fill, shape.frame, fill);
   strokeOutline(gpu, shape, outline);
 }
 
-function paintImageFill(
+/** Draws an image's picture, or the cropped part of it; `width` is that of the whole picture. */
+function drawPicture(
   gpu: CanvasGpu,
   shape: CanvasShape,
-  src: string,
   helpers: CanvasPaintHelpers,
+  width: number,
+  quad: ScreenQuad,
+  alpha: number,
+  crop?: TextureCrop,
 ) {
-  const quad = shapeQuad(shape, helpers, 0, 0, shape.frame.width, shape.frame.height);
+  const src = mediaSource(shape);
   if (animatesImages && isGifSrc(src)) {
-    if (!drawAnimatedImage(gpu, src, quad, helpers.requestFrame)) {
+    if (!drawAnimatedImage(gpu, src, quad, helpers.requestFrame, alpha, crop)) {
       drawRoundedRect(gpu, quad, { fill: [0.5, 0.5, 0.5, 0.15] });
     }
     return;
   }
 
-  const tieredSrc = renderedImageUrl(src, shape.frame.width, helpers.scale, helpers.dpr);
+  const tieredSrc = renderedImageUrl(src, width, helpers.scale, helpers.dpr);
   const processed = helpers.host.processedImage(shape, tieredSrc, helpers.invalidate);
   const displayImage =
     processed ?? loadedImage(tieredSrc, helpers.invalidate) ?? cachedImageFallback(src);
-  if (displayImage) drawImage(gpu, displayImage, quad);
+  if (displayImage) drawImage(gpu, displayImage, quad, alpha, crop);
   else drawRoundedRect(gpu, quad, { fill: [0.5, 0.5, 0.5, 0.15] });
 }
 
@@ -222,6 +253,28 @@ export const CanvasImage = CanvasElement.create({
 
   addProperties() {
     return outlineProperties("transparent");
+  },
+
+  contextMenu(shape, host) {
+    const crop = {
+      id: "crop",
+      label: "Crop",
+      icon: iconMarkup("crop"),
+      inEditor: true,
+      run: () => beginCrop(shape, host),
+    };
+    const { width, height } = imageCrop(shape.data);
+    if (width === 1 && height === 1) return [crop];
+    return [
+      crop,
+      {
+        id: "reset-crop",
+        label: "Reset crop",
+        icon: iconMarkup("reset-crop"),
+        inEditor: true,
+        run: () => cropImage(shape, FULL_CROP, host),
+      },
+    ];
   },
 
   parseData: parseMediaData,

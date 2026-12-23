@@ -743,6 +743,8 @@
   "Export as PDF": "PDF로 내보내기",
   "Exporting PDF…": "PDF 내보내는 중…",
   "Sections": "섹션",
+  "Crop": "자르기",
+  "Reset crop": "자르기 초기화",
   "Tidy up": "정리",
   "Clear selection": "선택 해제",
   "Selection": "선택",

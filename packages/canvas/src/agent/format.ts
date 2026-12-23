@@ -11,6 +11,7 @@ import {
   geoLabelBox,
   geoStyle,
   IMAGE_SHAPES,
+  imageCrop,
   type LineEnd,
   lineEnd,
   lineLabelCenter,
@@ -143,6 +144,10 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
     }
     if (style.dash !== "solid") element.dash = style.dash;
     if (style.radius) element.radius = style.radius;
+    if (data.crop) {
+      const { x, y, width, height } = imageCrop(data);
+      element.crop = [x, y, width, height].map((value) => Math.round(value * 1e4) / 1e4);
+    }
   }
   if (shape.type === "text" && Number(data.fontScale) && Number(data.fontScale) !== 1) {
     element.fontSize = round(15 * Number(data.fontScale));
@@ -320,6 +325,7 @@ const FIELDS: Record<string, readonly string[]> = {
     "strokeWidth",
     "dash",
     "radius",
+    "crop",
   ],
   model: [...COMMON, "src", "filename", "yaw", "pitch"],
   page: [...COMMON, "documentId", "commit", "path", "src", "title"],
@@ -352,6 +358,12 @@ function checkFields(spec: Record<string, unknown>, type: string, at: string) {
       fail(`${at}: "${type}" has no field "${key}". Fields: ${allowed.join(", ")}.`);
     if (OPTIONS[key] && !OPTIONS[key].includes(value as string)) {
       fail(`${at}: ${key} must be one of ${OPTIONS[key].join(", ")}.`);
+    }
+    if (key === "crop") {
+      const [x, y, width, height] = Array.isArray(value) ? value : [];
+      const inside = x >= 0 && y >= 0 && x + width <= 1.001 && y + height <= 1.001;
+      if (!inside || !(width > 0) || !(height > 0))
+        fail(`${at}: crop must be [x, y, w, h] in fractions of the picture, 0 to 1.`);
     }
     if (["fill", "stroke", "textColor", "background"].includes(key)) {
       if (typeof value !== "string") fail(`${at}: ${key} must be a colour string.`);
@@ -690,6 +702,10 @@ function imageData(spec: Record<string, unknown>, data: Record<string, unknown>)
     if (key in spec) data[key] = spec[key];
   }
   if ("shape" in spec) data.kind = spec.shape;
+  if ("crop" in spec) {
+    const [x, y, width, height] = spec.crop as number[];
+    data.crop = { x, y, width, height };
+  }
   return data;
 }
 

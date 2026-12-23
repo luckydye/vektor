@@ -222,7 +222,7 @@ void main() {
 }
 `;
 
-interface TextureCrop {
+export interface TextureCrop {
   x0: number;
   y0: number;
   x1: number;
@@ -234,9 +234,10 @@ export function drawImage(
   source: TexImageSource,
   quad: ScreenQuad,
   alpha = 1,
+  crop?: TextureCrop,
 ) {
   const texture = textureFor(gpu, source);
-  if (texture) drawTexture(gpu, texture, quad, alpha);
+  if (texture) drawTexture(gpu, texture, quad, alpha, crop);
 }
 
 export function drawTexture(

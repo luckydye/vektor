@@ -376,6 +376,9 @@ function EditChip(props: {
       <Show when={props.chip.kind === "inspector"}>
         <Icon class="canvas-edit-chip-icon" name="settings" />
       </Show>
+      <Show when={props.chip.kind === "action"}>
+        <Icon class="canvas-edit-chip-icon" svg={props.chip.icon ?? ""} />
+      </Show>
       <Show when={props.chip.kind === "select"}>
         <Show when={props.chip.showLabel}>
           <span class="canvas-edit-chip-label">{props.chip.label}</span>

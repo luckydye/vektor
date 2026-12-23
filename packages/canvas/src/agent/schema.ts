@@ -110,6 +110,12 @@ export const CANVAS_OPERATION_SCHEMA = {
       enum: [...IMAGE_SHAPES],
       description: "image: the shape it fills (rect).",
     },
+    crop: {
+      type: "array",
+      items: { type: "number" },
+      description:
+        "image: the part of the picture shown, [x, y, w, h] in fractions of it. It fills the element's w and h, so set those to match.",
+    },
     radius: { type: "number", description: "rect or image corner radius." },
     fontSize: {
       type: "number",
