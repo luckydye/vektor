@@ -233,6 +233,40 @@ test("a marquee over a whole section selects only the section", async ({ page })
   await expect(page.locator(IMAGE), "the contents go with their section").toHaveCount(0);
 });
 
+test("elements reorder with the bracket keys and in the layer panel", async ({ page }) => {
+  await openCanvas(page);
+  const centre = await imageCentre(page);
+  const covered = async () => !isRed(await scenePixel(page, centre));
+
+  await page.keyboard.press("s");
+  await page.mouse.move(centre.x - 30, centre.y - 20);
+  await page.mouse.down();
+  await page.mouse.move(centre.x + 30, centre.y + 20, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(centre.x, centre.y);
+  await expect.poll(covered, { message: "a new shape lies on top" }).toBe(true);
+
+  await page.keyboard.press("[");
+  await expect.poll(covered, { message: "[ sends it to the back" }).toBe(false);
+  await page.keyboard.press("]");
+  await expect.poll(covered, { message: "] brings it to the front" }).toBe(true);
+
+  const layers = page.getByRole("region", { name: "Layers" }).getByRole("listitem");
+  await expect(layers.first(), "an element shows its section's layers").toContainText(
+    "Rectangle",
+  );
+  const section = await box(page, SECTION);
+  await page.keyboard.press("Escape");
+  await expect(layers).toHaveCount(0);
+  await page.mouse.click(section.x + 10, section.y - 15);
+  await expect(layers.first()).toContainText("Rectangle");
+  await layers.last().dragTo(layers.first(), { targetPosition: { x: 40, y: 4 } });
+  await expect(layers.first()).not.toContainText("Rectangle");
+  await layers.first().getByRole("button").first().click();
+  await expect(layers.first(), "the panel stays open for its own layers").toBeVisible();
+});
+
 test("a section exports its contents at the chosen scale", async ({ page }) => {
   await openCanvas(page);
   // A section only shows its export controls when it is wide enough on screen for them.

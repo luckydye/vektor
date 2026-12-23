@@ -40,6 +40,7 @@ import {
 import { drawCanvasSelections } from "#canvas-lib/render/selectionLayer.ts";
 import {
   DEFAULT_SHADOW,
+  geoStyle,
   imageCrop,
   type ShapeShadow,
   shapeShadow,
@@ -231,6 +232,23 @@ export interface CanvasEditChipView {
   showValue?: boolean;
   ring?: boolean;
   run?: () => void;
+}
+
+/** A row of the layer panel: an element, or all drawings at once, which always lie on top. */
+export interface CanvasLayer {
+  id: string;
+  ids: readonly string[];
+  name: string;
+  icon: string;
+  locked: boolean;
+  /** Whether it can be renamed, locked and moved among the other layers. */
+  editable: boolean;
+}
+
+export interface CanvasLayerPanel {
+  sectionId: string;
+  /** Topmost first. */
+  layers: readonly CanvasLayer[];
 }
 
 export type CanvasEditMenuView = { chipId: string; x: number } | null;
@@ -434,6 +452,8 @@ export function createCanvasController(
     hoverRegion: null as { shapeId: string; region: string } | null,
     draftRect: null as Rect | null,
     targetHighlight: null as string | null,
+    /** The section whose layers are listed. */
+    layerSection: null as string | null,
     presenting: null as { index: number } | null,
     editMode: null as {
       shapeId: string;
@@ -3301,6 +3321,226 @@ export function createCanvasController(
     doc.setLocked(id, locked);
   }
 
+  /** Gives the moved shapes a `z` that puts them where `order`, bottom to top, has them. */
+  function restack(order: readonly CanvasShape[], moved: ReadonlySet<string>) {
+    let below: { id: string; z: number } | null = null;
+    for (let i = 0; i < order.length; i++) {
+      const { id, z = 0 } = order[i];
+      let next = z;
+      if (moved.has(id)) {
+        let end = i;
+        while (end < order.length && moved.has(order[end].id)) end++;
+        const above = order[end]?.z;
+        if (above === undefined) next = below ? below.z + 1 : z;
+        else if (below) next = below.z + (above - below.z) / (end - i + 1);
+        else next = above - (end - i);
+      }
+      // Without room between two neighbours, everything above makes way.
+      const misplaced =
+        below &&
+        (next < below.z || (next === below.z && id.localeCompare(below.id) < 0));
+      if (below && misplaced) next = below.z + 1;
+      if (next !== z) doc.setZ(id, next);
+      below = { id, z: next };
+    }
+  }
+
+  /** Moves each shape past the next one it overlaps, so that every step shows. */
+  function raised(stack: readonly CanvasShape[], moved: ReadonlySet<string>) {
+    const order = [...stack];
+    let limit = order.length;
+    for (let i = order.length - 1; i >= 0; i--) {
+      const shape = order[i];
+      if (!moved.has(shape.id)) continue;
+      const bounds = shapeAabb(shape);
+      const passed = order.findIndex(
+        (other, at) =>
+          at > i &&
+          at < limit &&
+          !moved.has(other.id) &&
+          rectsIntersect(bounds, shapeAabb(other)),
+      );
+      limit = passed === -1 ? i : passed;
+      if (passed === -1) continue;
+      order.splice(i, 1);
+      order.splice(passed, 0, shape);
+    }
+    return order;
+  }
+
+  /** Shapes that stack among each other, bottom to top; sections always lie below the rest. */
+  const stackOf = (type: CanvasShapeType) =>
+    state.shapes.filter(
+      (shape) => extensionManager.zOrder(shape.type) === extensionManager.zOrder(type),
+    );
+
+  function reorderSelection(to: "front" | "back" | "forward" | "backward") {
+    if (!host.canEdit) return;
+    const shapes = state.shapes.filter(
+      (shape) => state.selectedIds.has(shape.id) && canMoveShape(shape),
+    );
+    const moved = new Set(shapes.map((shape) => shape.id));
+    const stacks = new Map(
+      shapes.map(({ type }) => [extensionManager.zOrder(type), stackOf(type)]),
+    );
+    doc.transact(() => {
+      for (const stack of stacks.values()) {
+        const rest = stack.filter((shape) => !moved.has(shape.id));
+        const own = stack.filter((shape) => moved.has(shape.id));
+        const order = {
+          front: () => [...rest, ...own],
+          back: () => [...own, ...rest],
+          forward: () => raised(stack, moved),
+          backward: () => raised([...stack].reverse(), moved).reverse(),
+        }[to]();
+        if (!sameItems(order, stack)) restack(order, moved);
+      }
+    });
+  }
+
+  const layerPanel = memo(
+    () => [...contentKey(), state.layerSection, state.presenting],
+    (): CanvasLayerPanel | null => {
+      const section = state.layerSection && shapesById().get(state.layerSection);
+      if (!section || state.presenting) return null;
+      const inside = elementsInside(section);
+      const ids = [...inside.shapes, ...inside.strokes].map((element) => element.id);
+      const outer = withoutContainedIds(new Set(ids));
+      const layers = inside.shapes
+        .filter((shape) => outer.has(shape.id))
+        .reverse()
+        .map(shapeLayer);
+      const strokes = inside.strokes.filter((stroke) => outer.has(stroke.id));
+      if (strokes.length > 0) {
+        layers.unshift({
+          id: "drawings",
+          ids: strokes.map((stroke) => stroke.id),
+          name: `${t("Drawings")} (${strokes.length})`,
+          icon: iconMarkup("pen-tool"),
+          locked: false,
+          editable: false,
+        });
+      }
+      return { sectionId: section.id, layers };
+    },
+  );
+
+  function shapeLayer(shape: CanvasShape): CanvasLayer {
+    const { data } = shape;
+    const { creation, properties } = extensionManager.get(shape.type);
+    const kind = properties
+      ?.filter((property) => property.kind === "select")
+      .find((property) => property.id === "kind")
+      ?.options.find((option) => option.value === (data.kind ?? "rect"));
+    const named = [
+      data.layerName,
+      data.title,
+      data.text,
+      data.alt,
+      data.filename,
+      data.name,
+    ]
+      .map((value) =>
+        typeof value === "string"
+          ? value.replace(/\\(.)|[*_`#[\]]/g, "$1").trim().split("\n")[0].slice(0, 80)
+          : "",
+      )
+      .find((value) => value !== "");
+    const isGeo = shape.type === "geo";
+    const isTextBox =
+      isGeo &&
+      parseColor(shape.style.color)[3] === 0 &&
+      geoStyle(data).strokeWidth === 0;
+    const type = t(shape.type[0].toUpperCase() + shape.type.slice(1));
+    return {
+      id: shape.id,
+      ids: [shape.id],
+      name: named ?? (isTextBox ? t("Text") : isGeo && kind ? t(kind.label) : type),
+      icon: isTextBox
+        ? iconMarkup("text-tool")
+        : shape.type === "line"
+          ? iconMarkup("arrow-tool")
+          : shape.type === "image"
+            ? iconMarkup("image")
+            : (kind?.icon ?? creation?.tool?.icon ?? iconMarkup("file")),
+      locked: shape.locked === true,
+      editable: canMoveUserScopedElement(shape.authorId),
+    };
+  }
+
+  /** The selected section, or else the innermost one around everything selected. */
+  function layerSectionFor(ids: ReadonlySet<string>): string | null {
+    if (ids.size === 0) return null;
+    if (ids.size === 1) {
+      const shape = shapesById().get([...ids][0]);
+      if (shape && isContainerShape(shape)) return shape.id;
+    }
+    const area = ({ frame }: CanvasShape) => frame.width * frame.height;
+    const around = state.shapes
+      .filter((shape) => {
+        if (!isContainerShape(shape) || ids.has(shape.id)) return false;
+        const { shapes, strokes } = elementsInside(shape);
+        const inside = new Set([...shapes, ...strokes].map((element) => element.id));
+        return [...ids].every((id) => inside.has(id));
+      })
+      .sort((a, b) => area(a) - area(b));
+    return around[0]?.id ?? null;
+  }
+
+  function selectLayer(ids: readonly string[], additive: boolean) {
+    const free = ids.filter((id) => !isElementLocked(id));
+    if (free.length === 0) return;
+    if (!additive) {
+      setSelection(new Set(free));
+      return;
+    }
+    const next = new Set(state.selectedIds);
+    if (state.layerSection) next.delete(state.layerSection);
+    const selected = free.every((id) => next.has(id));
+    for (const id of free) {
+      if (selected) next.delete(id);
+      else next.add(id);
+    }
+    if (next.size === 0 && state.layerSection) next.add(state.layerSection);
+    setSelection(next);
+  }
+
+  /** Moves a layer directly above or below another one. */
+  function moveLayer(id: string, targetId: string, side: "above" | "below") {
+    const shape = shapesById().get(id);
+    const target = shapesById().get(targetId);
+    if (!host.canEdit || !shape || !target || id === targetId) return;
+    if (!canMoveShape(shape)) return;
+    const stack = stackOf(shape.type);
+    if (!stack.includes(target)) return;
+    const order = stack.filter((other) => other !== shape);
+    order.splice(order.indexOf(target) + (side === "above" ? 1 : 0), 0, shape);
+    if (sameItems(order, stack)) return;
+    doc.transact(() => restack(order, new Set([id])));
+  }
+
+  /** An empty name brings back the one taken from the content. */
+  function renameLayer(id: string, name: string) {
+    const shape = shapesById().get(id);
+    if (!host.canEdit || !shape) return;
+    const field = isContainerShape(shape) ? "text" : "layerName";
+    doc.transact(() =>
+      hostContext.updateData(id, {
+        [field]: name.trim() || (field === "text" ? "" : null),
+      }),
+    );
+  }
+
+  function setLayerLocked(id: string, locked: boolean) {
+    if (!host.canEdit) return;
+    // A locked element cannot stay selected, and the panel closes without a selection.
+    if (locked && state.selectedIds.has(id) && state.layerSection) {
+      const rest = [...state.selectedIds].filter((other) => other !== id);
+      setSelection(new Set(rest.length > 0 ? rest : [state.layerSection]));
+    }
+    setElementLocked(id, locked);
+  }
+
   function lockSelectedElements() {
     if (state.selectedIds.size === 0) return;
     const ids = selectionWithContents();
@@ -5188,6 +5428,10 @@ export function createCanvasController(
       updatePresence();
     });
 
+    watch("selection:layers", state.selectedIds, (ids) => {
+      state.layerSection = layerSectionFor(ids);
+    });
+
     watch("selection:edit", state.selectedIds, (ids) => {
       const editing = state.activeEditSession;
       if (editing && (ids.size !== 1 || !ids.has(editing.shapeId))) stopActiveEdit();
@@ -5333,6 +5577,22 @@ export function createCanvasController(
       tidySelection,
       ["shift-t"],
     );
+    // By character and by key, so that it works where typing a bracket needs a modifier.
+    const orders = [
+      ["front", t("Bring to front"), "]", "bracketright", ""],
+      ["back", t("Send to back"), "[", "bracketleft", ""],
+      ["forward", t("Bring forward"), "]", "bracketright", "mod-"],
+      ["backward", t("Send backward"), "[", "bracketleft", "mod-"],
+    ] as const;
+    for (const [to, title, character, key, modifier] of orders) {
+      registerAction(
+        `canvas:${to}`,
+        title,
+        t("Change what the selected elements cover"),
+        () => reorderSelection(to),
+        [`${modifier}${character}`, `${modifier}${key}`, `${modifier}alt-${character}`],
+      );
+    }
     registerAction("canvas:fit", t("Fit view"), t("Frame all content"), () => fitView(), [
       "f",
     ]);
@@ -5540,6 +5800,12 @@ export function createCanvasController(
     requestSelectionComment,
     requestCommentAtContextMenu,
     clearSelection,
+    layerPanel,
+    selectLayer,
+    moveLayer,
+    renameLayer,
+    setLayerLocked,
+    highlightElement: (id: string | null) => extHost.setTargetHighlight(id),
     elementsBounds,
     worldToScreen,
     viewportElement: () => dom.viewport,

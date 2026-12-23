@@ -19,6 +19,7 @@ export { localCanvasTransport } from "./runtime/canvasDocument.ts";
 export type {
   CanvasCommentDraft,
   CanvasEditChipView,
+  CanvasLayer,
   CanvasView,
 } from "./runtime/controller.ts";
 export type {

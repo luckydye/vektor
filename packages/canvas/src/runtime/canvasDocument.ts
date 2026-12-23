@@ -157,6 +157,13 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     ]);
   }
 
+  function setZ(id: string, z: number): void {
+    store.write(id, [
+      ["z", z],
+      ["updatedAt", Date.now()],
+    ]);
+  }
+
   function setStrokePoints(id: string, points: FreehandPoint[], rotation?: number): void {
     store.write(id, [
       ["points", encodePoints(points)],
@@ -199,6 +206,7 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     patchShape,
     setText,
     setLocked,
+    setZ,
     setStrokePoints,
     setStrokeStyle,
     remove: (id: string) => store.remove(id),

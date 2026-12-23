@@ -160,6 +160,218 @@ vektor-canvas {
   box-shadow: var(--canvas-surface-shadow);
 }
 
+/* On the root, so that what the page lays over the canvas can make room for the panel. */
+:root:has(.canvas-layers) {
+  --canvas-layers-width: 240px;
+}
+
+.canvas-layers {
+  position: absolute;
+  top: var(--content-gutter, 0px);
+  left: var(--inset-left, 0px);
+  z-index: 11;
+  display: flex;
+  width: var(--canvas-layers-width);
+  max-height: calc(100% - var(--content-gutter, 0px) * 2);
+  flex-direction: column;
+  border: 1px solid var(--canvas-panel-border);
+  border-radius: var(--radius-card, 12px);
+  background: var(--canvas-panel-bg);
+  padding: 6px;
+  color: var(--canvas-text);
+  font-size: 12px;
+}
+
+.canvas-layers.is-open {
+  height: 100%;
+}
+
+@media (max-width: 767px) {
+  .canvas-layers {
+    display: none;
+  }
+}
+
+.canvas-layers button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.canvas-layers button:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: -2px;
+}
+
+.canvas-layers-header {
+  display: flex;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 6px;
+  padding: 0 8px;
+}
+
+.canvas-layers .canvas-layers-header {
+  color: var(--canvas-muted);
+  font-weight: 500;
+}
+
+.canvas-layers-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--canvas-muted);
+  transition: rotate 120ms ease;
+}
+
+.canvas-layers-header[aria-expanded="false"] .canvas-layers-chevron {
+  rotate: -90deg;
+}
+
+.canvas-layers-empty {
+  margin: 0;
+  padding: 4px 8px 8px;
+  color: var(--canvas-muted);
+}
+
+.canvas-layers-list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The last rows can scroll clear of the toolbar, which reaches over the panel in narrow windows. */
+  padding: 2px 0 76px;
+  scroll-padding-bottom: 76px;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.canvas-layer {
+  position: relative;
+  display: flex;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 6px;
+}
+
+.canvas-layer:hover {
+  background: color-mix(in srgb, var(--canvas-text) 10%, transparent);
+}
+
+.canvas-layer.is-selected {
+  background: color-mix(in srgb, var(--canvas-accent) 45%, var(--canvas-panel-bg));
+}
+
+.canvas-layer.is-selected .canvas-layer-name,
+.canvas-layer.is-selected .canvas-layer-icon {
+  color: var(--canvas-text);
+}
+
+.canvas-layer.is-dragged {
+  opacity: 0.4;
+}
+
+.canvas-layer.is-drop-above::before,
+.canvas-layer.is-drop-below::after {
+  position: absolute;
+  right: 4px;
+  left: 4px;
+  z-index: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--canvas-accent);
+  content: "";
+  pointer-events: none;
+}
+
+.canvas-layer.is-drop-above::before {
+  top: -1px;
+}
+
+.canvas-layer.is-drop-below::after {
+  bottom: -1px;
+}
+
+.canvas-layer-main {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  border-radius: 6px;
+  padding: 0 0 0 8px;
+  text-align: start;
+}
+
+.canvas-layer.is-locked .canvas-layer-main {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.canvas-layer-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--canvas-text) 70%, transparent);
+}
+
+.canvas-layer-icon svg {
+  stroke-width: 1.5;
+}
+
+/* Shape icons carry a faint fill, too heavy at this size. */
+.canvas-layer-icon path[fill-opacity] {
+  fill: none;
+}
+
+.canvas-layer-name {
+  flex: 1;
+  color: color-mix(in srgb, var(--canvas-text) 75%, transparent);
+  overflow: hidden;
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+  white-space: nowrap;
+}
+
+.canvas-layer-lock {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+}
+
+/* Out of the way but focusable, so that the name has the whole row. */
+.canvas-layer:not(:hover, .is-locked, :has(:focus-visible)) .canvas-layer-lock {
+  position: absolute;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.canvas-layer-lock:hover .canvas-layer-icon {
+  color: var(--canvas-text);
+}
+
+.canvas-layer-input {
+  width: 100%;
+  height: 24px;
+  margin: 0 2px;
+  border: 1px solid var(--canvas-accent);
+  border-radius: 4px;
+  background: var(--canvas-panel-bg);
+  padding: 0 6px;
+  color: var(--canvas-text);
+  font: inherit;
+  outline: none;
+}
+
 .canvas-properties-bar {
   position: absolute;
   bottom: 74px;

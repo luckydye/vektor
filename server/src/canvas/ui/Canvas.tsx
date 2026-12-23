@@ -21,6 +21,7 @@ import type {
 import { getAvatarColor } from "#utils/avatarColor.ts";
 import { CanvasComments } from "./CanvasComments.tsx";
 import { CanvasElementEditor } from "./CanvasElementEditor.tsx";
+import { CanvasLayers } from "./CanvasLayers.tsx";
 import { CanvasToolbar } from "./CanvasToolbar.tsx";
 import { CanvasToolProperties } from "./CanvasToolProperties.tsx";
 import "#canvasPlatform";
@@ -224,6 +225,7 @@ export function Canvas(props: Props) {
         )}
       </Show>
       <CanvasElementEditor chrome={chrome} />
+      <CanvasLayers chrome={chrome} />
     </div>
   );
 }
