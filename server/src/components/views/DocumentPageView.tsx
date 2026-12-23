@@ -733,7 +733,7 @@ export function DocumentPageView(props: Props) {
                 </Show>
 
                 <Show when={isCanvas()}>
-                  <div class="pointer-events-none absolute top-0 right-0 left-0 z-20 block md:right-(--inset-right) md:left-(--inset-left)">
+                  <div class="pointer-events-none absolute top-0 right-0 left-0 z-20 block md:top-(--content-gutter) md:right-(--inset-right) md:left-(--inset-left)">
                     {documentToolbar(true)}
                   </div>
                 </Show>
