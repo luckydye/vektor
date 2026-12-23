@@ -107,6 +107,37 @@ test("cropping an image narrows it, and undoes in one step", async ({ page }) =>
   await expect.poll(width).toBe(Math.round(before.width));
 });
 
+test("undoing several crops restores the whole image", async ({ page }) => {
+  await openCanvas(page);
+  const before = await box(page, IMAGE);
+  const centre = await imageCentre(page);
+  const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+    await page.mouse.up();
+  };
+  const size = async () => {
+    const { width, height } = await box(page, IMAGE);
+    return [Math.round(width), Math.round(height)];
+  };
+  await page.mouse.dblclick(centre.x, centre.y);
+  await drag(before, { x: before.x + 40, y: before.y + 30 });
+  await drag({ x: before.x + 40, y: centre.y }, { x: before.x + 80, y: centre.y });
+  await page.keyboard.press("Enter");
+  const cropped = [Math.round(before.width - 80), Math.round(before.height - 30)];
+  await expect.poll(size).toEqual(cropped);
+
+  const undo = page.locator('.canvas-toolbar button[aria-label="Undo"]');
+  const redo = page.locator('.canvas-toolbar button[aria-label="Redo"]');
+  await undo.click();
+  await undo.click();
+  await expect.poll(size).toEqual([Math.round(before.width), Math.round(before.height)]);
+  await redo.click();
+  await redo.click();
+  await expect.poll(size).toEqual(cropped);
+});
+
 test("a clipping section cuts its contents and their hit area", async ({ page }) => {
   await openCanvas(page);
   const section = await box(page, SECTION);

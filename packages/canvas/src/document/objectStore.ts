@@ -36,6 +36,8 @@ interface CanvasStoreOptions {
 interface UndoKey {
   previous: PropertyValue | undefined;
   stamp: Timestamp;
+  /** The write that set `previous`, if the property was set before. */
+  previousStamp?: Timestamp;
 }
 
 type UndoEntry = Map<string, Map<string, UndoKey>>;
@@ -213,10 +215,23 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
         group = { ...stamp, entries };
         const keys = new Map<string, UndoKey>(
           change.full
-            ? [["deleted", { previous: true, stamp }]]
+            ? [
+                [
+                  "deleted",
+                  {
+                    previous: true,
+                    stamp,
+                    previousStamp: object.properties.get("deleted"),
+                  },
+                ],
+              ]
             : entries.map(([key]) => [
                 key,
-                { previous: readProperty(object.properties, key), stamp },
+                {
+                  previous: readProperty(object.properties, key),
+                  stamp,
+                  previousStamp: object.properties.get(key),
+                },
               ]),
         );
         undo.set(id, keys);
@@ -312,7 +327,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     records: readonly ObjectRecord[],
     source: "user" | "ai" = "user",
   ): void {
-    const previous = new Map<string, Map<string, PropertyValue | undefined>>();
+    const previous = new Map<string, Map<string, Omit<UndoKey, "stamp">>>();
     if (source === "ai") {
       for (const record of records) {
         const object = objects.get(record.id);
@@ -324,11 +339,14 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
           for (const key of object?.properties.keys() ?? []) keys.add(key);
           keys.add("deleted");
         }
-        const values = new Map<string, PropertyValue | undefined>();
+        const values = new Map<string, Omit<UndoKey, "stamp">>();
         for (const key of keys) {
-          values.set(key, object ? readProperty(object.properties, key) : undefined);
+          values.set(key, {
+            previous: object ? readProperty(object.properties, key) : undefined,
+            previousStamp: object?.properties.get(key),
+          });
         }
-        if (record.full && !object) values.set("deleted", true);
+        if (record.full && !object) values.set("deleted", { previous: true });
         previous.set(record.id, values);
       }
     }
@@ -358,11 +376,11 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
         const values = previous.get(record.id);
         if (!object || !values) continue;
         const keys = new Map<string, UndoKey>();
-        for (const [key, value] of values) {
+        for (const [key, before] of values) {
           const current = object.properties.get(key);
           if (!current) continue;
           keys.set(key, {
-            previous: value,
+            ...before,
             stamp: { counter: current.counter, writer: current.writer },
           });
         }
@@ -388,7 +406,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
         const earlier = merged.get(key);
         merged.set(
           key,
-          earlier ? { previous: earlier.previous, stamp: undoKey.stamp } : undoKey,
+          earlier ? { ...earlier, stamp: undoKey.stamp } : undoKey,
         );
       }
     }
@@ -420,6 +438,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
 
   function revert(entry: UndoEntry, into: UndoEntry[]): void {
     pendingUndoTarget = into;
+    const reverted: [id: string, key: string, undoKey: UndoKey][] = [];
     try {
       transact(() => {
         for (const [id, keys] of entry) {
@@ -430,12 +449,27 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
             const current = object.properties.get(key);
             if (!current || compareTimestamps(current, undoKey.stamp) !== 0) continue;
             entries.push([key, undoKey.previous ?? (key === "deleted" ? false : null)]);
+            reverted.push([id, key, undoKey]);
           }
           if (entries.length > 0) write(id, entries);
         }
       }, "undo");
     } finally {
       pendingUndoTarget = null;
+    }
+    for (const [id, key, { previousStamp }] of reverted) {
+      if (previousStamp) restamp(id, key, previousStamp);
+    }
+  }
+
+  /** Makes the steps that set a value recognise it again after a revert has rewritten it. */
+  function restamp(id: string, key: string, from: Timestamp): void {
+    const current = objects.get(id)?.properties.get(key);
+    if (!current) throw new Error(`Reverted property ${key} of ${id} is gone`);
+    const stamp = { counter: current.counter, writer: current.writer };
+    for (const entry of [...undoStack, ...redoStack]) {
+      const undoKey = entry.get(id)?.get(key);
+      if (undoKey && compareTimestamps(undoKey.stamp, from) === 0) undoKey.stamp = stamp;
     }
   }
 
