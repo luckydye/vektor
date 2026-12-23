@@ -29,6 +29,13 @@ import {
   strokePointBounds,
 } from "#canvas-lib/render/freehand.ts";
 import { loadedFontCount } from "#canvas-lib/render/fonts.ts";
+import {
+  DEFAULT_GRADIENT,
+  fillOpacity,
+  type ShapeGradient,
+  shapeFill,
+  shapeGradient,
+} from "#canvas-lib/render/gradient.ts";
 import { drawWorldDots, drawWorldGrid } from "#canvas-lib/render/grid.ts";
 import { pendingImageLoads } from "#canvas-lib/render/images.ts";
 import { drawActiveStroke, drawStrokes, type InkOffset } from "#canvas-lib/render/ink.ts";
@@ -225,6 +232,8 @@ export interface CanvasEditChipView {
   min?: number;
   max?: number;
   unit?: string;
+  /** The second colour of the fill, null while it is plain; left out where it cannot have one. */
+  gradient?: ShapeGradient | null;
   /** The element's shadow, or null while it casts none. */
   shadow?: ShapeShadow | null;
   inspectorId?: string;
@@ -954,6 +963,7 @@ export function createCanvasController(
         label: t("Color"),
         color: shape.style.color,
         palette,
+        gradient: extension.creation?.gradient ? shapeGradient(shape.data) : undefined,
       });
     }
     for (const property of extension.properties ?? []) {
@@ -1201,6 +1211,22 @@ export function createCanvasController(
     const { current, min, max } = chip as { current: number; min: number; max: number };
     const next = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : current;
     if (next !== current) applyEditChipValue(chip, next);
+    return next;
+  }
+
+  /** Changes parts of the edited element's gradient, adding one if needed; null removes it. Returns the gradient now in effect. */
+  function setEditGradient(change: Partial<ShapeGradient> | null): ShapeGradient | null {
+    const shape = editingShape();
+    if (!shape || !extensionManager.get(shape.type).creation?.gradient)
+      throw new Error("The edited element cannot have a gradient");
+    const current = shapeGradient(shape.data) ?? DEFAULT_GRADIENT;
+    const next = change && { ...current, ...change };
+    if (next)
+      next.angle = Number.isFinite(next.angle)
+        ? ((next.angle % 360) + 360) % 360
+        : current.angle;
+    updateShapeData(shape.id, { gradient: next });
+    invalidate();
     return next;
   }
 
@@ -3451,7 +3477,7 @@ export function createCanvasController(
     const isGeo = shape.type === "geo";
     const isTextBox =
       isGeo &&
-      parseColor(shape.style.color)[3] === 0 &&
+      fillOpacity(shapeFill(shape)).max === 0 &&
       geoStyle(data).strokeWidth === 0;
     const type = t(shape.type[0].toUpperCase() + shape.type.slice(1));
     return {
@@ -5771,6 +5797,7 @@ export function createCanvasController(
     applyEditOption,
     chooseEditOption,
     setEditChipNumber,
+    setEditGradient,
     setEditShadow,
     closeEditMenu,
     setEditInputValue,

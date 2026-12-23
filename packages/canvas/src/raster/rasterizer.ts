@@ -2,6 +2,12 @@ import { unzlibSync, zlibSync } from "fflate";
 import type { Font } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
+import {
+  type FillPaint,
+  fillOpacity,
+  gradientColorAt,
+  isGradient,
+} from "#canvas-lib/render/gradient.ts";
 import type { FillPath } from "#canvas-lib/render/vector.ts";
 import type { Rgba } from "#canvas-lib/render/webgl.ts";
 import type { CanvasPoint } from "#canvas-lib/geometry.ts";
@@ -250,15 +256,36 @@ function pixelRings(view: RasterView, path: FillPath): CanvasPoint[][] {
     );
 }
 
+/** Fills the path; a gradient lies relative to `at`, in world units. */
 export function fillWorldPath(
   raster: Raster,
   view: RasterView,
   path: FillPath,
-  color: Rgba,
+  paint: FillPaint,
+  at: CanvasPoint = { x: 0, y: 0 },
 ) {
   const rings = pixelRings(view, path);
-  if (rings.length > 0 && color[3] > 0)
-    fillPixelRings(raster, rings, color, path.rule === "union");
+  if (rings.length === 0 || fillOpacity(paint).max <= 0) return;
+  const union = path.rule === "union";
+  if (!isGradient(paint)) {
+    fillPixelRings(raster, rings, paint, union);
+    return;
+  }
+  const coverage = ringCoverage(raster, rings, union);
+  if (!coverage) return;
+  const { left, top, width, height, values } = coverage;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const covered = values[y * width + x];
+      if (covered <= 0) continue;
+      const color = gradientColorAt(
+        paint,
+        (left + x + 0.5 - view.dx) / view.scale - at.x,
+        (top + y + 0.5 - view.dy) / view.scale - at.y,
+      );
+      blendPixel(raster, left + x, top + y, color, covered * color[3]);
+    }
+  }
 }
 
 function averageLines(

@@ -3,12 +3,14 @@ import {
   type CanvasEditMode,
   type CanvasInspectorHandle,
   createInspectorHandle,
+  type ShapeGradient,
   type ShapeShadow,
   slotDisabled,
 } from "@vektorapp/canvas";
 import {
   createEffect,
   createMemo,
+  createSignal,
   For,
   Index,
   Match,
@@ -24,7 +26,7 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 import type { CanvasChrome } from "./chrome.ts";
 
 const CHIP_ROW_HEIGHT = 30;
-const COLOR_MENU_HEIGHT = 315;
+const COLOR_MENU_HEIGHT = 395;
 const SHADOW_MENU_HEIGHT = 390;
 
 export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
@@ -207,37 +209,18 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                           </span>
                           <Switch>
                             <Match when={currentChip().kind === "palette"}>
-                              <div class="canvas-edit-swatches">
-                                <For each={currentChip().palette ?? []}>
-                                  {(color) => (
-                                    <button
-                                      type="button"
-                                      classList={{
-                                        "canvas-color-swatch": true,
-                                        "canvas-color-swatch-none":
-                                          color === "transparent",
-                                        active: currentChip().color === color,
-                                      }}
-                                      style={{ background: color }}
-                                      aria-label={`${currentChip().label} ${color}`}
-                                      aria-pressed={currentChip().color === color}
-                                      onClick={() =>
-                                        run((canvas) => canvas.chooseEditOption(color))
-                                      }
-                                    />
-                                  )}
-                                </For>
-                              </div>
-                              {/* Keyed because the picker only reads its value on mount. */}
-                              <Show when={currentChip().id} keyed>
-                                <MenuColorPicker
-                                  value={currentChip().color as string}
-                                  alpha={currentChip().id === "fill"}
-                                  onChange={(color) =>
-                                    run((canvas) => canvas.applyEditOption(color))
-                                  }
-                                />
-                              </Show>
+                              <PaletteMenu
+                                chip={currentChip()}
+                                onChoose={(color) =>
+                                  run((canvas) => canvas.chooseEditOption(color))
+                                }
+                                onChange={(color) =>
+                                  run((canvas) => canvas.applyEditOption(color))
+                                }
+                                onGradient={(change) =>
+                                  run((canvas) => canvas.setEditGradient(change))
+                                }
+                              />
                             </Match>
                             <Match when={currentChip().kind === "select"}>
                               <div class="canvas-edit-options">
@@ -400,6 +383,131 @@ function NumberInput(props: {
   );
 }
 
+const FILL_KINDS = [
+  { type: null, label: "Solid fill" },
+  { type: "linear", label: "Linear" },
+  { type: "radial", label: "Radial" },
+] as const;
+
+function PaletteMenu(props: {
+  chip: CanvasEditChipView;
+  /** Picks a preset and closes the menu. */
+  onChoose: (color: string) => void;
+  onChange: (color: string) => void;
+  /** Null removes the gradient. Returns the gradient now in effect. */
+  onGradient: (change: Partial<ShapeGradient> | null) => ShapeGradient | null | undefined;
+}) {
+  const t = useTranslation();
+  const [stop, setStop] = createSignal<"start" | "end">("start");
+  const [presetsPicked, setPresetsPicked] = createSignal(0);
+
+  const end = () => (stop() === "end" ? props.chip.gradient : null);
+  const color = () => end()?.color ?? (props.chip.color as string);
+
+  function change(next: string) {
+    if (end()) props.onGradient({ color: next });
+    else props.onChange(next);
+  }
+
+  function pickPreset(preset: string) {
+    if (!props.chip.gradient) return props.onChoose(preset);
+    change(preset);
+    setPresetsPicked(presetsPicked() + 1);
+  }
+
+  return (
+    <>
+      <Show when={props.chip.gradient !== undefined}>
+        <div class="canvas-edit-segments" role="group" aria-label={props.chip.label}>
+          <For each={FILL_KINDS}>
+            {(kind) => {
+              const active = () => (props.chip.gradient?.type ?? null) === kind.type;
+              return (
+                <button
+                  type="button"
+                  class="canvas-edit-segment"
+                  classList={{ active: active() }}
+                  aria-pressed={active()}
+                  onClick={() => props.onGradient(kind.type && { type: kind.type })}
+                >
+                  {t(kind.label)}
+                </button>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
+      <Show when={props.chip.gradient}>
+        {(gradient) => (
+          <div class="canvas-edit-gradient">
+            <For
+              each={[
+                { id: "start", label: "Start color" } as const,
+                { id: "end", label: "End color" } as const,
+              ]}
+            >
+              {(entry) => (
+                <button
+                  type="button"
+                  class="canvas-edit-gradient-stop"
+                  classList={{ active: stop() === entry.id }}
+                  style={{
+                    "--stop-color":
+                      entry.id === "end" ? gradient().color : props.chip.color,
+                  }}
+                  aria-label={t(entry.label)}
+                  aria-pressed={stop() === entry.id}
+                  data-tooltip={t(entry.label)}
+                  onClick={() => setStop(entry.id)}
+                />
+              )}
+            </For>
+            <Show when={gradient().type === "linear"}>
+              <label class="canvas-edit-shadow-field" data-tooltip={t("Angle")}>
+                <NumberInput
+                  label={t("Angle")}
+                  value={gradient().angle}
+                  onChange={(angle) => props.onGradient({ angle })?.angle}
+                />
+                <span>°</span>
+              </label>
+            </Show>
+          </div>
+        )}
+      </Show>
+      <div class="canvas-edit-swatches">
+        <For each={props.chip.palette ?? []}>
+          {(preset) => (
+            <button
+              type="button"
+              classList={{
+                "canvas-color-swatch": true,
+                "canvas-color-swatch-none": preset === "transparent",
+                active: color() === preset,
+              }}
+              style={{ background: preset }}
+              aria-label={`${props.chip.label} ${preset}`}
+              aria-pressed={color() === preset}
+              onClick={() => pickPreset(preset)}
+            />
+          )}
+        </For>
+      </div>
+      {/* Keyed because the picker only reads its value on mount. */}
+      <Show
+        when={`${props.chip.id}|${end() ? "end" : "start"}|${presetsPicked()}`}
+        keyed
+      >
+        <MenuColorPicker
+          value={color()}
+          alpha={props.chip.id === "fill"}
+          onChange={change}
+        />
+      </Show>
+    </>
+  );
+}
+
 /** Keeps the picker's keys and clipboard from reaching the canvas. */
 function MenuColorPicker(props: {
   value: string;
@@ -479,6 +587,13 @@ function ShadowPanel(props: {
   );
 }
 
+function swatchFill({ color, gradient }: CanvasEditChipView) {
+  if (!gradient) return color;
+  return gradient.type === "linear"
+    ? `linear-gradient(${gradient.angle}deg in oklab, ${color}, ${gradient.color})`
+    : `radial-gradient(closest-side in oklab, ${color}, ${gradient.color})`;
+}
+
 function EditChip(props: {
   chip: CanvasEditChipView;
   active: boolean;
@@ -522,9 +637,10 @@ function EditChip(props: {
           classList={{
             "canvas-edit-chip-swatch": true,
             "is-ring": props.chip.ring === true && props.chip.color !== "transparent",
-            "canvas-color-swatch-none": props.chip.color === "transparent",
+            "canvas-color-swatch-none":
+              props.chip.color === "transparent" && !props.chip.gradient,
           }}
-          style={{ "--swatch-color": props.chip.color }}
+          style={{ "--swatch-color": swatchFill(props.chip) }}
         />
       </Show>
       <Show when={props.chip.kind === "inspector"}>

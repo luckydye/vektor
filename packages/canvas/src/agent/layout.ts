@@ -12,6 +12,7 @@ const NODE_FIELDS = [
   "text",
   "type",
   "fill",
+  "gradient",
   "stroke",
   "strokeWidth",
   "dash",

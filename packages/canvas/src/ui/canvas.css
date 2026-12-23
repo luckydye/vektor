@@ -743,6 +743,59 @@ vektor-canvas {
   color: var(--canvas-text);
 }
 
+.canvas-edit-segments {
+  display: flex;
+  gap: 2px;
+  border-radius: 7px;
+  background: var(--canvas-tool-hover-bg);
+  padding: 2px;
+}
+
+.canvas-edit-segment {
+  flex: 1;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 4px 6px;
+  color: var(--canvas-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canvas-edit-segment:hover {
+  color: var(--canvas-text);
+}
+
+.canvas-edit-segment.active {
+  background: var(--canvas-panel-bg);
+  color: var(--canvas-text);
+}
+
+.canvas-edit-gradient {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvas-edit-gradient-stop {
+  height: 26px;
+  flex: 1;
+  border: 1px solid var(--canvas-line-strong);
+  border-radius: 6px;
+  /* The checks show through a translucent colour. */
+  background:
+    linear-gradient(var(--stop-color), var(--stop-color)),
+    repeating-conic-gradient(#d4d4d8 0% 25%, #ffffff 0% 50%) 0 0 / 10px 10px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.canvas-edit-gradient-stop.active {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 1px;
+}
+
 .canvas-edit-options {
   display: flex;
   flex-direction: column;

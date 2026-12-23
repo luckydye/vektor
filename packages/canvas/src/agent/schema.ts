@@ -93,6 +93,16 @@ export const CANVAS_OPERATION_SCHEMA = {
       description:
         'Colour (#rrggbb, rgba(), "transparent"). Shapes default to white; on a frame it is an accent tint.',
     },
+    gradient: {
+      type: ["object", "null"],
+      properties: {
+        type: { type: "string", enum: ["linear", "radial"] },
+        color: { type: "string" },
+        angle: { type: "number" },
+      },
+      description:
+        "shapes: runs from fill to this colour. {type: \"linear\", color, angle: 180}, angle as in CSS linear-gradient (180 is top to bottom, 90 left to right); radial runs from the centre to the edges. null removes it.",
+    },
     background: { type: "string", description: "frame/slide: opaque background colour." },
     stroke: {
       type: "string",

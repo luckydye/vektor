@@ -411,6 +411,8 @@ export interface CanvasElementExtension {
     doubleClick?: boolean;
     dragToSize?: boolean;
     palette?: readonly string[];
+    /** Whether the fill can turn into a second colour. */
+    gradient?: boolean;
   };
   render: {
     dom?: (shape: CanvasShape) => boolean;

@@ -111,6 +111,39 @@ test("a see-through shape blurs what lies behind it", async ({ page }) => {
     .toBe(false);
 });
 
+test("a fill turns into a second colour along its angle", async ({ page }) => {
+  await openCanvas(page);
+  const centre = await imageCentre(page);
+  const left = { x: centre.x - 24, y: centre.y + 14 };
+  const right = { x: centre.x + 24, y: centre.y + 14 };
+  const blueness = async (point: { x: number; y: number }) => {
+    const [red, , blue] = await scenePixel(page, point);
+    return blue - red;
+  };
+
+  await page.keyboard.press("s");
+  await page.mouse.move(centre.x - 30, centre.y - 20);
+  await page.mouse.down();
+  await page.mouse.move(centre.x + 30, centre.y + 20, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.mouse.dblclick(centre.x, centre.y);
+  await page.getByRole("button", { name: "Color", exact: true }).click();
+  await page.getByRole("button", { name: "Linear", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Angle" }).fill("90");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await blueness(right)) - (await blueness(left)), {
+      message: "white has to turn blue from left to right",
+    })
+    .toBeGreaterThan(80);
+
+  await page.getByRole("button", { name: "Solid fill" }).click();
+  await expect
+    .poll(async () => Math.abs((await blueness(right)) - (await blueness(left))))
+    .toBeLessThan(5);
+});
+
 test("an image casts a shadow, and stops when it is switched off", async ({ page }) => {
   await openCanvas(page);
   const image = await box(page, IMAGE);

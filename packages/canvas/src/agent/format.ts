@@ -4,6 +4,11 @@ import type { Font } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
 import { FREEHAND_STYLE } from "#canvas-lib/render/freehand.ts";
 import {
+  DEFAULT_GRADIENT,
+  type ShapeGradient,
+  shapeGradient,
+} from "#canvas-lib/render/gradient.ts";
+import {
   DEFAULT_SHADOW,
   GEO_KINDS,
   GEO_PARAGRAPH_GAP,
@@ -56,6 +61,7 @@ function agentType(shape: SceneShape): string {
   if (
     style.kind === "rect" &&
     shape.style.color === "transparent" &&
+    !shape.data.gradient &&
     style.strokeWidth === 0
   )
     return "text";
@@ -116,6 +122,7 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
     const style = geoStyle(data);
     if (type !== "text") {
       element.fill = shape.style.color;
+      if (data.gradient) element.gradient = shapeGradient(data);
       if (style.stroke !== "#334155") element.stroke = style.stroke;
       if (style.strokeWidth !== 2) element.strokeWidth = style.strokeWidth;
       if (data.shadow) element.shadow = shapeShadow(data);
@@ -280,6 +287,7 @@ const GEO_FIELDS = [
   "padding",
   "blur",
   "shadow",
+  "gradient",
 ];
 const ARROW_FIELDS = [
   "id",
@@ -386,6 +394,19 @@ function checkFields(spec: Record<string, unknown>, type: string, at: string) {
         parseColor(color);
       } catch {
         fail(`${at}: shadow color must be a colour like #00000059.`);
+      }
+    }
+    if (key === "gradient" && value !== null) {
+      const { type: kind = "linear", color = "", angle = 0, ...rest } = Object(value);
+      const unknown = Object.keys(rest);
+      if (typeof value !== "object" || Array.isArray(value) || unknown.length > 0)
+        fail(`${at}: gradient must be {type, color, angle}, or null for none.`);
+      if ((kind !== "linear" && kind !== "radial") || !Number.isFinite(angle))
+        fail(`${at}: gradient type must be linear or radial, angle a number.`);
+      try {
+        if ("color" in Object(value)) parseColor(color);
+      } catch {
+        fail(`${at}: gradient color must be a colour like #2563eb.`);
       }
     }
     if (["fill", "stroke", "textColor", "background"].includes(key)) {
@@ -715,6 +736,12 @@ function geoData(spec: Record<string, unknown>, data: Record<string, unknown>) {
     "blur",
   ]) {
     if (key in spec) data[key] = spec[key];
+  }
+  if ("gradient" in spec) {
+    data.gradient = spec.gradient && {
+      ...(shapeGradient(data) ?? DEFAULT_GRADIENT),
+      ...(spec.gradient as Partial<ShapeGradient>),
+    };
   }
   shadowData(spec, data);
   return data;
@@ -1077,6 +1104,7 @@ function updateElement(state: EditState, rawSpec: Record<string, unknown>, at: s
     if (entry.type === "text" && !wasText) {
       shape.data.kind = "rect";
       shape.style.color = "transparent";
+      shape.data.gradient = null;
       if (!("strokeWidth" in entry)) shape.data.strokeWidth = 0;
       if (!("padding" in entry)) shape.data.padding = 0;
       if (!("align" in entry)) shape.data.align = "start";
@@ -1151,6 +1179,7 @@ function updateElement(state: EditState, rawSpec: Record<string, unknown>, at: s
       const isText =
         style.kind === "rect" &&
         shape.style.color === "transparent" &&
+        !shape.data.gradient &&
         style.strokeWidth === 0;
       if (isText) {
         if ("w" in entry) delete shape.data.autoWidth;

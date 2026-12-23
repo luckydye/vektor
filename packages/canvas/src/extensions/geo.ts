@@ -1,6 +1,7 @@
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
 import { blurBackdrop } from "#canvas-lib/render/backdrop.ts";
+import { averageFill, fillOpacity, shapeFill } from "#canvas-lib/render/gradient.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
 import type { RichTextTheme } from "#canvas-lib/render/richText.ts";
@@ -14,7 +15,7 @@ import {
   shadowReach,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import { drawTextLayout } from "#canvas-lib/render/text.ts";
-import { type CanvasGpu, parseColor } from "#canvas-lib/render/webgl.ts";
+import type { CanvasGpu } from "#canvas-lib/render/webgl.ts";
 import { CanvasRichTextElement } from "#canvas-lib/runtime/elementBase.ts";
 import type {
   CanvasClientPoint,
@@ -39,11 +40,12 @@ import { editorTheme, shapePlacement, shapeTextLayout } from "./shapePaint.ts";
 
 function paintGeo(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
   const outline = shapeOutline(shape, helpers.scale);
-  const fill = parseColor(shape.style.color);
-  shadowOutline(gpu, shape, outline, fill[3] > 0);
+  const fill = shapeFill(shape);
+  const opacity = fillOpacity(fill);
+  shadowOutline(gpu, shape, outline, opacity.max > 0);
   if (outline.closed) {
     const { blur } = outline.style;
-    if (blur > 0 && fill[3] < 1) blurBackdrop(gpu, outline.fill, shape.frame, blur);
+    if (blur > 0 && opacity.min < 1) blurBackdrop(gpu, outline.fill, shape.frame, blur);
     fillPath(gpu, outline.fill, shape.frame, fill);
   }
   strokeOutline(gpu, shape, outline);
@@ -55,7 +57,7 @@ function paintGeo(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelper
 
 function labelColor(shape: CanvasShape, themeText: string) {
   const { textColor } = geoStyle(shape.data);
-  return textColor || contrastText(shape.style.color, themeText);
+  return textColor || contrastText(averageFill(shape), themeText);
 }
 
 const labelThemes = new Map<string, RichTextTheme>();
@@ -123,6 +125,7 @@ export const CanvasGeo = CanvasElement.create({
     const { colors, size } = this.options;
     return {
       palette: colors,
+      gradient: true,
       tool: {
         id: "shape",
         label: "Shape" as const,
@@ -224,7 +227,7 @@ export const CanvasGeo = CanvasElement.create({
         max: 200,
         unit: "px",
         default: 0,
-        when: (shape: CanvasShape) => parseColor(shape.style.color)[3] < 1,
+        when: (shape: CanvasShape) => fillOpacity(shapeFill(shape)).min < 1,
       },
       {
         kind: "number",

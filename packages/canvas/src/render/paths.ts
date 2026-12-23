@@ -1,9 +1,14 @@
 import type { CanvasPoint } from "#canvas-lib/geometry.ts";
+import {
+  type FillPaint,
+  fillOpacity,
+  type GradientPaint,
+  isGradient,
+} from "./gradient.ts";
 import { type FillPath, isConvex, polygonBounds } from "./vector.ts";
 import {
   type CanvasGpu,
   flushPending,
-  type Rgba,
   setColor,
   useProgram,
 } from "./webgl.ts";
@@ -11,7 +16,9 @@ import {
 const PATH_VERTEX = `
 layout(location = 0) in vec2 a_world;
 uniform vec2 u_offset;
+out vec2 v_at;
 void main() {
+  v_at = a_world;
   gl_Position = screenToClip(worldToScreen(a_world + u_offset));
 }
 `;
@@ -21,6 +28,39 @@ uniform vec4 u_color;
 out vec4 outColor;
 void main() {
   outColor = u_color;
+}
+`;
+
+const GRADIENT_FRAGMENT = `
+uniform vec2 u_center;
+// The rows that map an offset from the centre to gradient space.
+uniform vec4 u_matrix;
+uniform bool u_radial;
+// OKLab, premultiplied.
+uniform vec4 u_from;
+uniform vec4 u_to;
+in vec2 v_at;
+out vec4 outColor;
+vec3 oklabToSrgb(vec3 lab) {
+  vec3 lms = vec3(
+    lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+    lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+    lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z
+  );
+  lms = lms * lms * lms;
+  vec3 rgb = clamp(vec3(
+    4.0767416621 * lms.x - 3.3077115913 * lms.y + 0.2309699292 * lms.z,
+    -1.2684380046 * lms.x + 2.6097574011 * lms.y - 0.3413193965 * lms.z,
+    -0.0041960863 * lms.x - 0.7034186147 * lms.y + 1.7076147010 * lms.z
+  ), 0.0, 1.0);
+  return mix(1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, rgb * 12.92, lessThanEqual(rgb, vec3(0.0031308)));
+}
+void main() {
+  vec2 offset = v_at - u_center;
+  vec2 p = vec2(dot(u_matrix.xy, offset), dot(u_matrix.zw, offset));
+  float t = u_radial ? length(p) : p.x + 0.5;
+  vec4 lab = mix(u_from, u_to, clamp(t, 0.0, 1.0));
+  outColor = lab.a > 0.0 ? vec4(oklabToSrgb(lab.rgb / lab.a) * lab.a, lab.a) : vec4(0.0);
 }
 `;
 
@@ -71,9 +111,16 @@ function pathMesh(gpu: CanvasGpu, path: FillPath): PathMesh | null {
   return mesh;
 }
 
-function bindPath(gpu: CanvasGpu, mesh: PathMesh, at: CanvasPoint) {
+function bindPath(
+  gpu: CanvasGpu,
+  mesh: PathMesh,
+  at: CanvasPoint,
+  gradient: GradientPaint | null = null,
+) {
   flushPending(gpu);
-  const program = useProgram(gpu, "vectorPath", PATH_VERTEX, PATH_FRAGMENT);
+  const program = gradient
+    ? useProgram(gpu, "gradientPath", PATH_VERTEX, GRADIENT_FRAGMENT)
+    : useProgram(gpu, "vectorPath", PATH_VERTEX, PATH_FRAGMENT);
   gpu.gl.uniform2f(program.uniform("u_offset"), at.x, at.y);
   gpu.gl.bindVertexArray(mesh.vao);
   return program;
@@ -97,15 +144,29 @@ function stencilPath(gpu: CanvasGpu, path: FillPath, mesh: PathMesh) {
 }
 
 /** Fills the path moved by `at`. Its mesh stays on the GPU as long as the path object lives, so reuse the object. */
-export function fillPath(gpu: CanvasGpu, path: FillPath, at: CanvasPoint, color: Rgba) {
-  if (color[3] <= 0) return;
+export function fillPath(
+  gpu: CanvasGpu,
+  path: FillPath,
+  at: CanvasPoint,
+  paint: FillPaint,
+) {
+  const opacity = fillOpacity(paint);
+  if (opacity.max <= 0) return;
   const mesh = pathMesh(gpu, path);
   if (!mesh) return;
   const { gl } = gpu;
-  const program = bindPath(gpu, mesh, at);
-  setColor(gpu, program.uniform("u_color"), color);
+  if (isGradient(paint)) {
+    const program = bindPath(gpu, mesh, at, paint);
+    gl.uniform2f(program.uniform("u_center"), paint.center.x, paint.center.y);
+    gl.uniform4f(program.uniform("u_matrix"), ...paint.matrix);
+    gl.uniform1i(program.uniform("u_radial"), paint.radial ? 1 : 0);
+    setColor(gpu, program.uniform("u_from"), paint.from);
+    setColor(gpu, program.uniform("u_to"), paint.to);
+  } else {
+    setColor(gpu, bindPath(gpu, mesh, at).uniform("u_color"), paint);
+  }
   // Without the stencil overlapping pieces are painted twice, which only shows when translucent.
-  if (mesh.convex || (path.rule === "union" && color[3] >= 1)) {
+  if (mesh.convex || (path.rule === "union" && opacity.min >= 1)) {
     gl.drawArrays(gl.TRIANGLES, 0, mesh.fanVertices);
   } else {
     stencilPath(gpu, path, mesh);

@@ -1,5 +1,6 @@
 import type { Font } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
+import { averageFill, fillOpacity, shapeFill } from "#canvas-lib/render/gradient.ts";
 import {
   contrastText,
   dashPattern,
@@ -181,18 +182,19 @@ function paintGeo(
 ) {
   const outlined = outlineWorld(view, shape);
   const { style } = outlined;
-  const color = rgba(shape.style.color);
-  shadowOutline(raster, view, shape, outlined, color[3] > 0);
+  const fill = shapeFill(shape);
+  const opacity = fillOpacity(fill);
+  shadowOutline(raster, view, shape, outlined, opacity.max > 0);
   if (outlined.closed) {
-    if (style.blur > 0 && color[3] < 1)
+    if (style.blur > 0 && opacity.min < 1)
       blurWorldPath(raster, view, outlined.fill, style.blur);
-    fillWorldPath(raster, view, outlined.fill, color);
+    fillWorldPath(raster, view, outlined.fill, fill, shape.frame);
   }
   if (outlined.stroke) fillWorldPath(raster, view, outlined.stroke, rgba(style.stroke));
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
   if (!text.trim()) return;
   const box = geoLabelBox(style, shape.frame);
-  const textColor = style.textColor || contrastText(shape.style.color, THEME.text);
+  const textColor = style.textColor || contrastText(averageFill(shape), THEME.text);
   const layout = layoutMarkdown(
     text,
     { size: style.fontSize, color: textColor, align: style.align, paragraphGap: GEO_PARAGRAPH_GAP },
