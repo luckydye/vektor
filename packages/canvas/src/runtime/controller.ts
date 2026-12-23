@@ -854,8 +854,10 @@ export function createCanvasController(
     const bounds = shapeBounds(shape);
     const handles = extensionManager.get(shape.type).editing?.handles?.(shape) ?? [];
     const result: CanvasEditHandleView[] = [];
+    const displaySize = Math.min(bounds.width, bounds.height) * transform().scale;
     for (const handle of handles) {
       if (handle.show && !handle.show(shape)) continue;
+      if (handle.minDisplaySize && displaySize < handle.minDisplaySize) continue;
       const local = handle.at(shape);
       const at = worldToScreen(
         pointOnRotatedShape(bounds, {

@@ -262,6 +262,8 @@ export interface CanvasEditHandle {
   offset?: CanvasPoint;
   cursor?: string;
   show?: (shape: CanvasShape) => boolean;
+  /** Hidden while the shorter side of the element is displayed smaller, in screen pixels. */
+  minDisplaySize?: number;
   value: (shape: CanvasShape) => number;
   min?: number;
   max?: number | ((shape: CanvasShape) => number);

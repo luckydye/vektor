@@ -183,12 +183,16 @@ export const STROKE_COLORS = [
   "transparent",
 ] as const;
 
+/** Below this the handles cover the shape they belong to. */
+const MIN_HANDLE_DISPLAY_SIZE = 40;
+
 export function outlineHandles(shape: CanvasShape): CanvasEditHandle[] {
   const handles: CanvasEditHandle[] = [];
   if (outlineStyle(shape).kind === "rect") {
     handles.push({
       id: "radius",
       label: "Corner radius",
+      minDisplaySize: MIN_HANDLE_DISPLAY_SIZE,
       at: (current) => {
         const inset =
           Math.min(
@@ -217,6 +221,7 @@ export function outlineHandles(shape: CanvasShape): CanvasEditHandle[] {
   handles.push({
     id: "strokeWidth",
     label: "Outline width",
+    minDisplaySize: MIN_HANDLE_DISPLAY_SIZE,
     show: (current) => outlineStyle(current).stroke !== "transparent",
     at: () => ({ x: 1, y: 0.5 }),
     offset: { x: 16, y: 0 },
