@@ -200,7 +200,7 @@ export interface CanvasEditHandleView {
 
 export interface CanvasEditChipView {
   id: string;
-  kind: "palette" | "select" | "toggle" | "inspector" | "action";
+  kind: "palette" | "select" | "number" | "toggle" | "inspector" | "action";
   label: string;
   color?: string;
   value?: string;
@@ -209,6 +209,9 @@ export interface CanvasEditChipView {
   palette?: readonly string[];
   icon?: string;
   options?: readonly { value: string | number; label: string; icon?: string }[];
+  min?: number;
+  max?: number;
+  unit?: string;
   inspectorId?: string;
   showLabel?: boolean;
   showValue?: boolean;
@@ -799,6 +802,10 @@ export function createCanvasController(
 
   function exitElementEdit() {
     if (!state.propertyEdit) return;
+    // A number being typed commits on blur, which has to come before its element is let go.
+    const focused = document.activeElement;
+    if (focused instanceof HTMLInputElement && focused.closest(".canvas-edit-chips"))
+      focused.blur();
     state.propertyEdit = null;
     if (state.editMode?.mode.withProperties) exitEditMode();
     state.editMenu = null;
@@ -944,6 +951,17 @@ export function createCanvasController(
             label: t(option.label),
             icon: option.icon,
           })),
+        });
+      } else if (property.kind === "number") {
+        chips.push({
+          id: `property:${property.id}`,
+          kind: "number",
+          label: t(property.label),
+          icon: property.icon,
+          current: typeof value === "number" ? value : property.default,
+          min: property.min,
+          max: property.max,
+          unit: property.unit,
         });
       } else {
         chips.push({
@@ -1128,6 +1146,16 @@ export function createCanvasController(
     if (!menu) return;
     const chip = elementEditChips().find((entry) => entry.id === menu.chipId);
     if (chip) applyEditChipValue(chip, value);
+  }
+
+  /** Applies a number within its limits and returns the value now in effect, unchanged when `value` is not a number. */
+  function setEditChipNumber(chipId: string, value: number): number {
+    const chip = elementEditChips().find((entry) => entry.id === chipId);
+    if (chip?.kind !== "number") throw new Error(`No number to edit: ${chipId}`);
+    const { current, min, max } = chip as { current: number; min: number; max: number };
+    const next = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : current;
+    if (next !== current) applyEditChipValue(chip, next);
+    return next;
   }
 
   function chooseEditOption(value: unknown) {
@@ -5424,6 +5452,7 @@ export function createCanvasController(
     openEditChip,
     applyEditOption,
     chooseEditOption,
+    setEditChipNumber,
     closeEditMenu,
     setEditInputValue,
     commitEditInput,

@@ -208,17 +208,13 @@ export const CanvasGeo = CanvasElement.create({
     return [
       ...outlineProperties("#334155"),
       {
-        kind: "select",
+        kind: "number",
         id: "fontSize",
         label: "Text size",
         icon: iconMarkup("text-size"),
-        showValue: true,
-        options: [
-          { value: 14, label: "Small" },
-          { value: 18, label: "Medium" },
-          { value: 24, label: "Large" },
-          { value: 36, label: "Extra large" },
-        ],
+        min: 1,
+        max: 400,
+        unit: "px",
         default: 18,
       },
     ] as const;

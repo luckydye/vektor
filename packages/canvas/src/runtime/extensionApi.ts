@@ -207,6 +207,16 @@ export type CanvasElementProperty = (
       /** Stands in for the value when the options have no icons of their own. */
       icon?: string;
     }
+  | {
+      kind: "number";
+      id: string;
+      label: TranslationKey;
+      icon: string;
+      min: number;
+      max: number;
+      unit: string;
+      default: number;
+    }
 ) & {
   when?: (shape: CanvasShape) => boolean;
 };

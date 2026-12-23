@@ -140,13 +140,28 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                   {(chip) => (
                     <Show when={chip()}>
                       {(current) => (
-                        <EditChip
-                          chip={current()}
-                          active={menu()?.chipId === current().id}
-                          onOpen={(x) =>
-                            run((canvas) => canvas.openEditChip(current().id, x))
+                        <Show
+                          when={current().kind === "number"}
+                          fallback={
+                            <EditChip
+                              chip={current()}
+                              active={menu()?.chipId === current().id}
+                              onOpen={(x) =>
+                                run((canvas) => canvas.openEditChip(current().id, x))
+                              }
+                            />
                           }
-                        />
+                        >
+                          <NumberChip
+                            chip={current()}
+                            onFocus={() => run((canvas) => canvas.closeEditMenu())}
+                            onChange={(value) =>
+                              run((canvas) =>
+                                canvas.setEditChipNumber(current().id, value),
+                              )
+                            }
+                          />
+                        </Show>
                       )}
                     </Show>
                   )}
@@ -324,6 +339,59 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
         </Show>
       </div>
     </Show>
+  );
+}
+
+function NumberChip(props: {
+  chip: CanvasEditChipView;
+  onFocus: () => void;
+  /** Returns the value now in effect, which can differ from the one entered. */
+  onChange: (value: number) => number | undefined;
+}) {
+  return (
+    <label class="canvas-edit-chip is-number" data-tooltip={props.chip.label}>
+      <Icon class="canvas-edit-chip-icon" svg={props.chip.icon ?? ""} />
+      <NumberInput
+        label={props.chip.label}
+        value={props.chip.current as number}
+        onFocus={props.onFocus}
+        onChange={props.onChange}
+      />
+      <span class="canvas-edit-chip-unit">{props.chip.unit}</span>
+    </label>
+  );
+}
+
+function NumberInput(props: {
+  label: string;
+  value: number;
+  onFocus?: () => void;
+  /** Returns the value now in effect, which can differ from the one entered. */
+  onChange: (value: number) => number | undefined;
+}) {
+  return (
+    <input
+      class="canvas-edit-chip-number"
+      type="number"
+      aria-label={props.label}
+      value={props.value}
+      onFocus={(event) => {
+        event.currentTarget.select();
+        props.onFocus?.();
+      }}
+      onChange={(event) => {
+        const input = event.currentTarget;
+        input.value = String(props.onChange(input.valueAsNumber) ?? "");
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key !== "Enter" && event.key !== "Escape") return;
+        event.preventDefault();
+        const input = event.currentTarget;
+        if (event.key === "Escape") input.value = String(props.value);
+        input.blur();
+      }}
+    />
   );
 }
 

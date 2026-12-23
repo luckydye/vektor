@@ -335,6 +335,41 @@ vektor-canvas {
     color 120ms ease;
 }
 
+.canvas-edit-chip.is-number {
+  cursor: text;
+}
+
+.canvas-edit-chip.is-number:focus-within {
+  border-color: var(--canvas-accent);
+  color: var(--canvas-text);
+}
+
+.canvas-edit-chip-number {
+  field-sizing: content;
+  min-width: 2ch;
+  max-width: 6ch;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  appearance: textfield;
+  outline: none;
+}
+
+.canvas-edit-chip-number::-webkit-inner-spin-button,
+.canvas-edit-chip-number::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.canvas-edit-chip-unit {
+  margin-left: -3px;
+  color: var(--canvas-muted);
+}
+
 .canvas-edit-chip.is-icon {
   min-width: 24px;
   justify-content: center;
