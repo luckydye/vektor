@@ -23,7 +23,12 @@ import {
 } from "#canvas-lib/platform.ts";
 import { makeCanvasCursor } from "#canvas-lib/render/cursor.ts";
 import type { FreehandPoint, FreehandStroke } from "#canvas-lib/render/freehand.ts";
-import { FREEHAND_STYLE, maxStrokeWidth } from "#canvas-lib/render/freehand.ts";
+import {
+  FREEHAND_STYLE,
+  maxStrokeWidth,
+  strokePointBounds,
+} from "#canvas-lib/render/freehand.ts";
+import { loadedFontCount } from "#canvas-lib/render/fonts.ts";
 import { drawWorldDots, drawWorldGrid } from "#canvas-lib/render/grid.ts";
 import { pendingImageLoads } from "#canvas-lib/render/images.ts";
 import { drawActiveStroke, drawStrokes, type InkOffset } from "#canvas-lib/render/ink.ts";
@@ -157,7 +162,13 @@ import type {
   SelectionContext,
 } from "./selection.ts";
 import * as selection from "./selection.ts";
-import { createWatchers, indexById, registerCanvas } from "./state.ts";
+import {
+  createWatchers,
+  indexById,
+  memo,
+  registerCanvas,
+  sameItems,
+} from "./state.ts";
 
 interface CanvasToolDef {
   id: CanvasToolId;
@@ -449,7 +460,15 @@ export function createCanvasController(
     accessibleFocusId: null as string | null,
   };
 
-  const invalidate = () => host.requestRender();
+  let sceneDirty = true;
+
+  /** Renders the chrome again; the scene repaints only when something it shows changed. */
+  const refresh = () => host.requestRender();
+
+  const invalidate = () => {
+    sceneDirty = true;
+    refresh();
+  };
   const watch = createWatchers();
   const watchPost = createWatchers();
 
@@ -571,7 +590,7 @@ export function createCanvasController(
       if (shapesById().get(edit.shapeId)?.locked) return;
       selectOnly(edit.shapeId);
       state.textEdit = { ...edit, selectionStart: 0, selectionEnd: edit.value.length };
-      renderScene();
+      requestSceneFrame();
     },
     resizeShape: (id, size) => resizeShape(id, size),
     updateShape: (id, patch) =>
@@ -594,7 +613,7 @@ export function createCanvasController(
     setTargetHighlight: (id) => {
       if (state.targetHighlight === id) return;
       state.targetHighlight = id;
-      renderOverlay();
+      scheduleInkRender();
     },
     beginEditMode: (shapeId, mode) => beginEditMode(shapeId, mode),
   });
@@ -671,7 +690,7 @@ export function createCanvasController(
     const stored = strokesById().get(id);
     if (!stored) return null;
     const preview = strokePreview;
-    const previewed = preview?.strokes.find((item) => item.id === id);
+    const previewed = preview && previewIndex(preview.strokes).get(id);
     const stroke = previewed ?? stored;
     const bounds = strokeBounds(stroke);
     return {
@@ -702,8 +721,22 @@ export function createCanvasController(
     selection.selectedTransformElement(selectionModel);
   const selectedResizeOnlyElement = () =>
     selection.selectedResizeOnlyElement(selectionModel);
-  const selectedGroupBounds = () => selection.selectedGroupBounds(selectionModel);
-  const selectedScalableSelection = (): ScalableSelection | null => {
+  const contentKey = () => [
+    state.shapes,
+    state.strokes,
+    state.intrinsicShapeSizes,
+    loadedFontCount(),
+  ];
+  const selectionKey = () => [
+    ...contentKey(),
+    state.selectedIds,
+    strokePreview,
+    host.currentUserId,
+  ];
+  const selectedGroupBounds = memo(selectionKey, () =>
+    selection.selectedGroupBounds(selectionModel),
+  );
+  const selectedScalableSelection = memo(selectionKey, (): ScalableSelection | null => {
     const outer = selection.selectedScalableSelection(selectionModel);
     if (!outer) return null;
     const whole = selection.selectedScalableSelection({
@@ -711,7 +744,7 @@ export function createCanvasController(
       element: elementHandle,
     });
     return whole && { elements: whole.elements, bounds: outer.bounds };
-  };
+  });
 
   const selectedShape = () => {
     const element = selectedElement();
@@ -1234,12 +1267,15 @@ export function createCanvasController(
       (shape) => extensionManager.rendersInDom(shape) || isEditing(shape),
     );
 
-  const canvasShapes = () =>
-    state.shapes.filter(
-      (shape) =>
-        !extensionManager.rendersInDom(shape) &&
-        (!isEditing(shape) || extensionManager.get(shape.type).render.editorOverlay),
-    );
+  const canvasShapes = memo(
+    () => [state.shapes, state.activeEditSession],
+    () =>
+      state.shapes.filter(
+        (shape) =>
+          !extensionManager.rendersInDom(shape) &&
+          (!isEditing(shape) || extensionManager.get(shape.type).render.editorOverlay),
+      ),
+  );
 
   function elementChromePosition(shape: CanvasShape) {
     return (
@@ -1261,6 +1297,7 @@ export function createCanvasController(
 
   const shapeIndex = indexById<CanvasShape>();
   const strokeIndex = indexById<CanvasStroke>();
+  const previewIndex = indexById<CanvasStroke>();
   const shapesById = () => shapeIndex(state.shapes);
   const strokesById = () => strokeIndex(state.strokes);
   const hasLockedStrokes = () => state.strokes.some((stroke) => stroke.locked);
@@ -1315,9 +1352,11 @@ export function createCanvasController(
   }
 
   function setSelection(ids: Set<string>) {
-    state.selectedIds = ids;
-    renderInk();
-    invalidate();
+    const current = state.selectedIds;
+    if (ids.size !== current.size || [...ids].some((id) => !current.has(id))) {
+      state.selectedIds = ids;
+    }
+    refresh();
   }
 
   function deselect(id: string) {
@@ -1365,7 +1404,15 @@ export function createCanvasController(
   }
 
   function strokeBounds(stroke: Pick<CanvasStroke, "points">): Rect | null {
-    return boundsOfPoints(stroke.points);
+    const bounds = strokePointBounds(stroke);
+    return (
+      bounds && {
+        x: bounds.minX,
+        y: bounds.minY,
+        width: bounds.maxX - bounds.minX,
+        height: bounds.maxY - bounds.minY,
+      }
+    );
   }
 
   function summaryBounds(id: string): BBox | null {
@@ -1411,21 +1458,24 @@ export function createCanvasController(
     return toCanvasStroke(id, source);
   }
 
-  function syncShapesFromStore() {
-    state.shapes = resolveShapes(
-      doc
-        .shapeItems()
-        .map((item) => toShape(String(item.id), item))
-        .filter((shape): shape is CanvasShape =>
-          Boolean(shape && extensionManager.isValid(shape)),
-        )
-        .sort(
-          (a, b) =>
-            extensionManager.zOrder(a.type) - extensionManager.zOrder(b.type) ||
-            (a.z ?? 0) - (b.z ?? 0) ||
-            a.id.localeCompare(b.id),
-        ),
+  const storedShapes = new Map<string, CanvasShape>();
+
+  function syncShapesFromStore(changed: Iterable<string>) {
+    for (const id of changed) {
+      const item = doc.shapeItem(id);
+      const shape = item && toShape(id, item);
+      if (shape && extensionManager.isValid(shape)) storedShapes.set(id, shape);
+      else storedShapes.delete(id);
+    }
+    const shapes = resolveShapes(
+      [...storedShapes.values()].sort(
+        (a, b) =>
+          extensionManager.zOrder(a.type) - extensionManager.zOrder(b.type) ||
+          (a.z ?? 0) - (b.z ?? 0) ||
+          a.id.localeCompare(b.id),
+      ),
     );
+    if (!sameItems(shapes, state.shapes)) state.shapes = shapes;
 
     pruneSelection();
 
@@ -1443,15 +1493,39 @@ export function createCanvasController(
     }
   }
 
+  const resolvedShapes = new WeakMap<
+    CanvasShape,
+    {
+      shape: CanvasShape;
+      sizes: typeof state.intrinsicShapeSizes;
+      fonts: number;
+      links: ReadonlyMap<string, CanvasShape | undefined>;
+    }
+  >();
+
   function resolveShapes(shapes: CanvasShape[]): CanvasShape[] {
     const byId = new Map(shapes.map((shape) => [shape.id, shape]));
-    const lookup = (id: string) => {
-      const shape = byId.get(id);
-      return shape && { ...shape, frame: shapeBounds(shape) };
-    };
+    const sizes = state.intrinsicShapeSizes;
+    const fonts = loadedFontCount();
     return shapes.map((shape) => {
       const resolve = extensionManager.get(shape.type).behavior.resolve;
-      return resolve ? resolve(shape, lookup) : shape;
+      if (!resolve) return shape;
+      const known = resolvedShapes.get(shape);
+      if (
+        known?.sizes === sizes &&
+        known.fonts === fonts &&
+        [...known.links].every(([id, linked]) => byId.get(id) === linked)
+      ) {
+        return known.shape;
+      }
+      const links = new Map<string, CanvasShape | undefined>();
+      const resolved = resolve(shape, (id) => {
+        const linked = byId.get(id);
+        links.set(id, linked);
+        return linked && { ...linked, frame: shapeBounds(linked) };
+      });
+      resolvedShapes.set(shape, { shape: resolved, sizes, fonts, links });
+      return resolved;
     });
   }
 
@@ -1480,9 +1554,9 @@ export function createCanvasController(
       })
       .sort((a, b) => a.updatedAt - b.updatedAt || a.id.localeCompare(b.id));
 
-    state.strokes = next;
+    if (!sameItems(next, state.strokes)) state.strokes = next;
     pruneSelection();
-    renderInk();
+    scheduleInkRender();
   }
 
   function serializeSnapshot(): string {
@@ -2131,7 +2205,7 @@ export function createCanvasController(
 
   function renderThemeChanged() {
     refreshCssVars();
-    renderInk();
+    invalidate();
   }
 
   function applyGridType(value: unknown) {
@@ -2139,7 +2213,6 @@ export function createCanvasController(
       value === "clean" || value === "dots" || value === "grid" ? value : "dots";
     if (next === state.gridType) return;
     state.gridType = next;
-    renderScene();
   }
 
   function defaultInkColor() {
@@ -2159,10 +2232,12 @@ export function createCanvasController(
     };
   }
 
+  const renderedIndex = indexById<CanvasStroke>();
+
   const selectionSnapshot = () => {
     const ink = renderedInk();
     return {
-      strokes: new Map(ink.strokes.map((stroke) => [stroke.id, stroke])),
+      strokes: renderedIndex(ink.strokes),
       moved: ink.moved,
       selectedIds: state.selectedIds,
       remoteSelectedStrokeIds: remoteCanvasStrokeSelections(),
@@ -2188,25 +2263,45 @@ export function createCanvasController(
 
   let gpu: CanvasGpu | null = null;
   function gpuView() {
-    gpu ??= createCanvasGpu(renderInk, true);
+    gpu ??= createCanvasGpu(invalidate, true);
     return gpu.lost ? null : gpu;
   }
+
+  /** All state the scene is painted from; anything else has to call {@link invalidate}. */
+  const sceneInputs = () => [
+    state.shapes,
+    state.strokes,
+    strokePreview,
+    state.camera,
+    state.screen,
+    dpr,
+    state.gridType,
+    state.isDarkMode,
+    state.hoverRegion,
+    state.textEdit,
+    state.activeEditSession,
+    state.presenting,
+    state.intrinsicShapeSizes,
+  ];
+  let paintedScene: readonly unknown[] = [];
 
   function renderScene() {
     const canvas = dom.scene;
     const target = canvas ? gpuView() : null;
     if (!canvas || !target) return;
+    sceneDirty = false;
+    paintedScene = sceneInputs();
 
     const view = { transform: transform(), screen: state.screen, dpr };
     beginPass(target, view);
     renderGrid(target);
     const helpers = paintHelpers(view, {
-      invalidate: repaint,
+      invalidate,
       host: extHost,
       chrome: true,
     });
     const visible = worldViewportBounds(state.camera, state.screen, FIT_REFERENCE, 64);
-    renderContent(target, helpers, visible, renderScene);
+    renderContent(target, helpers, visible, requestSceneFrame);
     for (const shape of state.presenting ? [] : canvasShapes()) {
       const chrome = extensionManager.get(shape.type).render.chrome;
       if (chrome && rectsIntersect(visible, shapeAabb(shape)))
@@ -2438,6 +2533,7 @@ export function createCanvasController(
     const canvas = dom.overlay;
     const target = canvas ? gpuView() : null;
     if (!canvas || !target) return;
+    overlayDirty = false;
 
     const selection = selectionSnapshot();
     const empty =
@@ -2558,7 +2654,6 @@ export function createCanvasController(
       dpr: target.view.dpr,
       visibleWorld: visible,
     };
-    const containers = clippingContainers();
     for (const shape of state.shapes) {
       const source = extensionManager.get(shape.type).render.tiles;
       if (!source) continue;
@@ -2566,7 +2661,7 @@ export function createCanvasController(
       source.refresh?.(shape, view, refresh);
       const tiles = source.tiles(shape, view);
       if (!tiles?.length) continue;
-      clipped(target, shape, containers, () =>
+      clipped(target, shape, () =>
         compositeTiles(target, shape.frame, tiles, source.clip?.(shape) ?? null),
       );
     }
@@ -2603,18 +2698,9 @@ export function createCanvasController(
     return color;
   }
 
-  let sceneFrameId: number | null = null;
   function requestSceneFrame() {
-    if (sceneFrameId !== null) return;
-    sceneFrameId = requestAnimationFrame(() => {
-      sceneFrameId = null;
-      renderScene();
-    });
-  }
-
-  function repaint() {
-    renderInk();
-    invalidate();
+    sceneDirty = true;
+    schedulePaint();
   }
 
   function paintHelpers(
@@ -2652,21 +2738,15 @@ export function createCanvasController(
     visible: Rect,
     exclude?: string,
   ) {
-    const containers = clippingContainers();
     for (const shape of canvasShapes()) {
       if (shape.id === exclude || !rectsIntersect(visible, shapeAabb(shape))) continue;
       const paint = extensionManager.get(shape.type).render.paint;
-      if (paint) clipped(target, shape, containers, () => paint(target, shape, helpers));
+      if (paint) clipped(target, shape, () => paint(target, shape, helpers));
     }
   }
 
-  function clipped(
-    target: CanvasGpu,
-    shape: CanvasShape,
-    containers: readonly CanvasShape[],
-    paint: () => void,
-  ) {
-    const clip = clipRectFor(shape, containers);
+  function clipped(target: CanvasGpu, shape: CanvasShape, paint: () => void) {
+    const clip = clipRectFor(shape);
     if (!clip) {
       paint();
       return;
@@ -2684,18 +2764,25 @@ export function createCanvasController(
     );
   }
 
-  let inkRafId: number | null = null;
-  let inkDirty = false;
-  let paintedAt = 0;
-  function scheduleInkRender() {
-    inkDirty = true;
-    if (inkRafId !== null) return;
-    inkRafId = requestAnimationFrame((frameStart) => {
-      inkRafId = null;
-      if (!inkDirty) return;
-      if (paintedAt >= frameStart) scheduleInkRender();
-      else renderInk();
+  let paintRafId: number | null = null;
+  let overlayDirty = false;
+
+  function schedulePaint() {
+    if (paintRafId !== null) return;
+    paintRafId = requestAnimationFrame(() => {
+      paintRafId = null;
+      paint();
     });
+  }
+
+  function scheduleInkRender() {
+    overlayDirty = true;
+    schedulePaint();
+  }
+
+  function paint() {
+    if (sceneDirty || !sameItems(paintedScene, sceneInputs())) renderScene();
+    if (overlayDirty) renderOverlay();
   }
 
   let presenceRafId: number | null = null;
@@ -2705,13 +2792,6 @@ export function createCanvasController(
       presenceRafId = null;
       updatePresence();
     });
-  }
-
-  function renderInk() {
-    inkDirty = false;
-    paintedAt = performance.now();
-    renderScene();
-    renderOverlay();
   }
 
   function resize() {
@@ -2735,7 +2815,9 @@ export function createCanvasController(
       canvas.style.width = `${backing.width / dpr}px`;
       canvas.style.height = `${backing.height / dpr}px`;
     }
-    renderInk();
+    sceneDirty = true;
+    overlayDirty = true;
+    paint();
   }
 
   function presenceState(): CanvasPresenceState {
@@ -2787,7 +2869,7 @@ export function createCanvasController(
     clearSelection,
     setActiveStroke: (stroke) => {
       activeFreehandStroke = stroke;
-      renderOverlay();
+      scheduleInkRender();
     },
     insertStroke: insertCanvasStroke,
     selectStroke: selectOnly,
@@ -2799,7 +2881,7 @@ export function createCanvasController(
     host: extHost,
     setDraftRect: (rect) => {
       state.draftRect = rect;
-      renderOverlay();
+      scheduleInkRender();
     },
     setActiveTool: (tool) => {
       state.activeTool = tool;
@@ -2905,19 +2987,21 @@ export function createCanvasController(
     }
   }
 
-  function clippingContainers(): CanvasShape[] {
-    return state.shapes.filter((shape) =>
-      extensionManager.get(shape.type).behavior.container?.clips?.(shape),
-    );
-  }
+  const clippingContainers = memo(
+    () => [state.shapes],
+    () =>
+      state.shapes.filter((shape) =>
+        extensionManager.get(shape.type).behavior.container?.clips?.(shape),
+      ),
+  );
+  const clipRects = memo(contentKey, () => new Map<string, Rect | null>());
 
-  function clipRectFor(
-    shape: CanvasShape,
-    containers: readonly CanvasShape[] = clippingContainers(),
-  ): Rect | null {
+  function clipRectFor(shape: CanvasShape): Rect | null {
+    const known = clipRects().get(shape.id);
+    if (known !== undefined) return known;
     let clip: Rect | null = null;
     const bounds = shapeAabb(shape);
-    for (const container of containers) {
+    for (const container of clippingContainers()) {
       if (container.id === shape.id) continue;
       const behavior = extensionManager.get(container.type).behavior.container;
       if (!behavior?.containsBounds(container, bounds)) continue;
@@ -2931,34 +3015,48 @@ export function createCanvasController(
           })
         : frame;
     }
+    clipRects().set(shape.id, clip);
     return clip;
   }
 
+  const containedElements = memo(
+    contentKey,
+    () => new Map<string, { shapes: CanvasShape[]; strokes: CanvasStroke[] }>(),
+  );
+
+  function elementsInside(container: CanvasShape) {
+    const known = containedElements().get(container.id);
+    if (known) return known;
+    const behavior = extensionManager.get(container.type).behavior.container;
+    const elements = {
+      shapes: state.shapes.filter(
+        (shape) =>
+          shape.id !== container.id &&
+          behavior?.containsBounds(container, shapeAabb(shape)),
+      ),
+      strokes: state.strokes.filter(
+        (stroke) =>
+          stroke.points.length > 0 &&
+          stroke.points.every((point) => behavior?.containsPoint(container, point)),
+      ),
+    };
+    containedElements().set(container.id, elements);
+    return elements;
+  }
+
   function getContainerContents(container: CanvasShape, includeImmovable = false) {
-    const extension = extensionManager.get(container.type);
+    const inside = elementsInside(container);
     return {
-      shapes: state.shapes
-        .filter(
-          (shape) =>
-            shape.id !== container.id &&
-            (includeImmovable || canMoveShape(shape)) &&
-            extension.behavior.container?.containsBounds(container, shapeAabb(shape)),
-        )
+      shapes: inside.shapes
+        .filter((shape) => includeImmovable || canMoveShape(shape))
         .map((shape) => ({
           id: shape.id,
           x: shape.frame.x,
           y: shape.frame.y,
           original: shape,
         })),
-      strokes: state.strokes
-        .filter(
-          (stroke) =>
-            (includeImmovable || canMoveStroke(stroke)) &&
-            stroke.points.length > 0 &&
-            stroke.points.every((point) =>
-              extension.behavior.container?.containsPoint(container, point),
-            ),
-        )
+      strokes: inside.strokes
+        .filter((stroke) => includeImmovable || canMoveStroke(stroke))
         .map((stroke) => ({
           id: stroke.id,
           points: stroke.points.map(cloneFreehandPoint),
@@ -2972,8 +3070,9 @@ export function createCanvasController(
     for (const id of ids) {
       const container = shapesById().get(id);
       if (!outer.has(id) || !container || !isContainerShape(container)) continue;
-      const contents = getContainerContents(container, true);
-      for (const item of [...contents.shapes, ...contents.strokes]) outer.delete(item.id);
+      const { shapes, strokes } = elementsInside(container);
+      for (const item of shapes) outer.delete(item.id);
+      for (const item of strokes) outer.delete(item.id);
     }
     return outer;
   }
@@ -2984,8 +3083,11 @@ export function createCanvasController(
     for (const id of state.selectedIds) {
       const container = shapesById().get(id);
       if (!container || container.locked || !isContainerShape(container)) continue;
-      const contents = getContainerContents(container, includeImmovable);
-      for (const item of [...contents.shapes, ...contents.strokes]) ids.add(item.id);
+      const { shapes, strokes } = elementsInside(container);
+      for (const shape of shapes)
+        if (includeImmovable || canMoveShape(shape)) ids.add(shape.id);
+      for (const stroke of strokes)
+        if (includeImmovable || canMoveStroke(stroke)) ids.add(stroke.id);
     }
     return ids;
   }
@@ -3284,27 +3386,25 @@ export function createCanvasController(
   function startStrokeTransformInteraction(strokesToMove: CanvasStroke[]) {
     if (strokesToMove.length === 0) return;
     strokePreview = { strokes: strokesToMove, dx: 0, dy: 0, changed: false };
-    renderInk();
+    scheduleInkRender();
   }
 
   function updateStrokeTransformInteraction(transformedStrokes: CanvasStroke[]) {
     if (!strokePreview) return;
     strokePreview = { strokes: transformedStrokes, dx: 0, dy: 0, changed: true };
-    scheduleInkRender();
-    invalidate();
+    refresh();
   }
 
   function offsetStrokeTransformInteraction(dx: number, dy: number) {
     if (!strokePreview) return;
     strokePreview = { ...strokePreview, dx, dy, changed: true };
-    scheduleInkRender();
-    invalidate();
+    refresh();
   }
 
   function cancelStrokeTransformInteraction() {
     if (!strokePreview) return;
     strokePreview = null;
-    renderInk();
+    scheduleInkRender();
   }
 
   function beginDragStrokeTransform(drag: Extract<DragState, { type: "shape" }>) {
@@ -3592,10 +3692,9 @@ export function createCanvasController(
     };
 
     const ids = new Set(drag.additive ? drag.baseIds : []);
-    const containers = clippingContainers();
     for (const shape of state.shapes) {
       if (shape.locked) continue;
-      const clip = clipRectFor(shape, containers);
+      const clip = clipRectFor(shape);
       const bounds = clip ? rectIntersection(shapeAabb(shape), clip) : shapeAabb(shape);
       if (!bounds) continue;
       const hit = isContainerShape(shape)
@@ -3605,6 +3704,8 @@ export function createCanvasController(
     }
     for (const stroke of state.strokes) {
       if (stroke.locked) continue;
+      const bounds = strokeBounds(stroke);
+      if (!bounds || !rectsIntersect(worldRect, bounds)) continue;
       if (stroke.points.some((point) => isPointInRect(point, worldRect))) {
         ids.add(stroke.id);
       }
@@ -3631,10 +3732,9 @@ export function createCanvasController(
         .render.chrome?.hitTest?.(shape, worldPoint, hitTestHelpers);
       if (region) return { shape, region };
     }
-    const containers = clippingContainers();
     for (let i = shapes.length - 1; i >= 0; i--) {
       const shape = shapes[i];
-      const clip = clipRectFor(shape, containers);
+      const clip = clipRectFor(shape);
       if (clip && !isPointInRect(worldPoint, clip)) continue;
       const hitTest = extensionManager.get(shape.type).render.hitTest;
       const region = hitTest
@@ -3692,7 +3792,7 @@ export function createCanvasController(
         ...handlers,
         onMove: (input, ctx) => {
           handlers.onMove?.(input, ctx);
-          renderScene();
+          requestSceneFrame();
         },
       });
       return;
@@ -3715,10 +3815,13 @@ export function createCanvasController(
     const click = extensionManager.get(press.shape.type).events?.click;
     if (!click) return;
     click(press.shape, extHost, { region: press.region, local: press.local, event });
-    renderScene();
+    requestSceneFrame();
   }
 
-  function hoverAt(worldPoint: CanvasPoint): {
+  function hoverAt(
+    worldPoint: CanvasPoint,
+    hit: { shape: CanvasShape; region: string } | null,
+  ): {
     cursor: string | null;
     region: { shapeId: string; region: string } | null;
   } {
@@ -3726,7 +3829,6 @@ export function createCanvasController(
     if (hitTestCanvasStroke(state.strokes, worldPoint, transform().scale)) {
       return { cursor: "move", region: null };
     }
-    const hit = hitTestShape(worldPoint);
     if (!hit) return { cursor: null, region: null };
     const cursor = extensionManager.get(hit.shape.type).render.cursor;
     return {
@@ -3740,7 +3842,7 @@ export function createCanvasController(
     if (current?.shapeId === region?.shapeId && current?.region === region?.region)
       return;
     state.hoverRegion = region;
-    renderScene();
+    refresh();
   }
 
   function findableShapes() {
@@ -3761,14 +3863,7 @@ export function createCanvasController(
     });
   }
 
-  let accessibility: { key: readonly unknown[]; tree: CanvasAccessibleNode[] } | null =
-    null;
-
-  function accessibilityTree(): CanvasAccessibleNode[] {
-    const key = [state.shapes, state.strokes];
-    if (accessibility?.key.every((value, index) => value === key[index])) {
-      return accessibility.tree;
-    }
+  const accessibilityTree = memo(contentKey, (): CanvasAccessibleNode[] => {
     const shapes = state.shapes.map((shape): CanvasAccessibleElement => {
       const data = shape.data;
       const text = [data.title, data.text, data.alt, data.src]
@@ -3792,8 +3887,15 @@ export function createCanvasController(
         { id: stroke.id, label, locked: stroke.locked === true, bounds, contains: null },
       ];
     });
-    accessibility = { key, tree: buildAccessibilityTree([...shapes, ...strokes]) };
-    return accessibility.tree;
+    return buildAccessibilityTree([...shapes, ...strokes]);
+  });
+
+  let mirrored: readonly unknown[] = [];
+
+  /** What the hidden DOM mirrors of the elements depend on, held still during a drag. */
+  function mirroredContent(): readonly unknown[] {
+    if (!dragState) mirrored = [state.shapes, state.strokes, state.selectedIds];
+    return mirrored;
   }
 
   const accessibleIds = () =>
@@ -3912,7 +4014,7 @@ export function createCanvasController(
         const active = current();
         if (!active) return;
         state.editMode = { ...active, overlay };
-        renderOverlay();
+        scheduleInkRender();
       },
       exit: () => {
         if (current()) exitEditMode();
@@ -3930,7 +4032,6 @@ export function createCanvasController(
     if (activeToolPointerGesture) cancelToolPointerGesture("cancelled");
     active.mode.onExit?.();
     invalidate();
-    renderOverlay();
   }
 
   function editPointer(
@@ -4036,7 +4137,7 @@ export function createCanvasController(
     state.textEdit = null;
     if (commit) edit.commit(edit.value);
     returnAccessibleFocus(edit.shapeId);
-    renderScene();
+    requestSceneFrame();
   }
 
   function handleViewportPointerDown(event: PointerEvent) {
@@ -4268,7 +4369,10 @@ export function createCanvasController(
     return { dx: snap.dx, dy: snap.dy };
   }
 
-  function lockedElementAtPointer(event: PointerEvent): string | null {
+  function lockedElementAtPointer(
+    event: PointerEvent,
+    hit: CanvasShape | null,
+  ): string | null {
     const target = event.target;
     if (target instanceof Element) {
       const shapeElement = target.closest<HTMLElement>(".canvas-shape[data-shape-id]");
@@ -4295,15 +4399,14 @@ export function createCanvasController(
       if (strokeId && isElementLocked(strokeId)) return strokeId;
     }
 
-    const shape = hitTestShape(worldPoint)?.shape ?? null;
-    return shape?.locked ? shape.id : null;
+    return hit?.locked ? hit.id : null;
   }
 
-  function updateHoveredLockedElement(event: PointerEvent) {
+  function updateHoveredLockedElement(event: PointerEvent, hit: CanvasShape | null) {
     const target = event.target;
     if (target instanceof Element && target.closest(".canvas-unlock-button")) return;
 
-    const next = lockedElementAtPointer(event);
+    const next = lockedElementAtPointer(event, hit);
     if (state.hoveredLockedElement === next) return;
     state.hoveredLockedElement = next;
   }
@@ -4339,8 +4442,10 @@ export function createCanvasController(
       return;
     }
 
-    updateHoveredLockedElement(event);
-    const hover = hoverAt(localPointer);
+    const hit = dragState ? null : hitTestShape(localPointer);
+    if (dragState) state.hoveredLockedElement = null;
+    else updateHoveredLockedElement(event, hit?.shape ?? null);
+    const hover = hoverAt(localPointer, hit);
     state.hoverCursor = hover.cursor;
     setHoverRegion(hover.region);
 
@@ -4405,7 +4510,7 @@ export function createCanvasController(
       },
       end() {
         state.marqueeRect = null;
-        renderOverlay();
+        scheduleInkRender();
       },
     },
 
@@ -4680,7 +4785,7 @@ export function createCanvasController(
     dragState = null;
     if (activeSnapGuides.length > 0) {
       activeSnapGuides = [];
-      renderInk();
+      scheduleInkRender();
     }
   }
 
@@ -4924,7 +5029,7 @@ export function createCanvasController(
       cameraMoveTimer = setTimeout(() => {
         state.isCameraMoving = false;
         loadViewport();
-        invalidate();
+        refresh();
       }, 150);
     });
 
@@ -5040,7 +5145,8 @@ export function createCanvasController(
   ).map(([type, handler]) => {
     const draws = (event: Event) => {
       (handler as (event: never) => void)(event as never);
-      invalidate();
+      if (type === "pointermove" && !state.editMode) refresh();
+      else invalidate();
     };
     return [type, draws] as const;
   });
@@ -5142,8 +5248,8 @@ export function createCanvasController(
     void platform.documents.loadDocumentView();
     refreshCssVars();
 
-    unsubscribeStore = doc.store.listen((_ids, origin) => {
-      syncShapesFromStore();
+    unsubscribeStore = doc.store.listen((ids, origin) => {
+      syncShapesFromStore(ids);
       syncStrokesFromStore();
       invalidate();
       if (origin !== "remote") scheduleSave();
@@ -5151,7 +5257,7 @@ export function createCanvasController(
       fitInitialViewIfNeeded(origin === "remote");
     });
 
-    syncShapesFromStore();
+    syncShapesFromStore(doc.store.objects.keys());
     syncStrokesFromStore();
     resize();
     loadViewport();
@@ -5162,8 +5268,7 @@ export function createCanvasController(
       getCamera: () => state.camera,
       setCamera: (nextCamera) => {
         state.camera = nextCamera;
-        renderInk();
-        invalidate();
+        refresh();
       },
       getScreen: () => state.screen,
       getFit: () => FIT_REFERENCE,
@@ -5171,7 +5276,7 @@ export function createCanvasController(
         cancelToolPointerGesture("touch-gesture");
         dragState = null;
         state.isPanning = false;
-        renderInk();
+        scheduleInkRender();
       },
       onTwoFingerTap: undo,
       onWheel: (event) => {
@@ -5182,7 +5287,7 @@ export function createCanvasController(
         const wheel = extensionManager.get(hit.shape.type).events?.wheel;
         if (!wheel) return false;
         const handled = wheel(hit.shape, extHost, event);
-        if (handled) renderScene();
+        if (handled) requestSceneFrame();
         return handled;
       },
       minZoom: 0.15,
@@ -5236,9 +5341,8 @@ export function createCanvasController(
     if (saveTimer) clearTimeout(saveTimer);
     if (saveStateTimer) clearTimeout(saveStateTimer);
     if (cameraMoveTimer) clearTimeout(cameraMoveTimer);
-    if (inkRafId !== null) cancelAnimationFrame(inkRafId);
+    if (paintRafId !== null) cancelAnimationFrame(paintRafId);
     if (presenceRafId !== null) cancelAnimationFrame(presenceRafId);
-    if (sceneFrameId !== null) cancelAnimationFrame(sceneFrameId);
     if (gpu) destroyCanvasGpu(gpu);
     gpu = null;
   }
@@ -5294,6 +5398,7 @@ export function createCanvasController(
     articleStyle,
     findableShapes,
     accessibilityTree,
+    mirroredContent,
     accessibleTabStop,
     elementTagForShape,
     elementData,
@@ -5333,7 +5438,7 @@ export function createCanvasController(
       const edit = state.textEdit;
       if (!edit) return;
       state.textEdit = { ...edit, value, selectionStart, selectionEnd };
-      renderScene();
+      requestSceneFrame();
     },
     closeContextMenu: () => {
       state.contextMenuPos = null;

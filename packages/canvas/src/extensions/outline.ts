@@ -1,16 +1,22 @@
+import { rotatedShapeBounds } from "#canvas-lib/geometry.ts";
 import { iconMarkup } from "#canvas-lib/icons.ts";
+import { remembered } from "#canvas-lib/render/lru.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
 import {
   dashPattern,
+  type GeoStyle,
   geoOutline,
   nodesToWorld,
   outlineStyle,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import {
   distanceToSegment,
+  type FillPath,
   flattenPath,
+  flatteningTolerance,
   pointInPolygon,
   strokePath,
+  type VectorNode,
 } from "#canvas-lib/render/vector.ts";
 import { type CanvasGpu, parseColor } from "#canvas-lib/render/webgl.ts";
 import type {
@@ -25,38 +31,80 @@ const HIT_SLOP = 6;
 /** Distance from the corner to the 45° point of the corner arc, per radius px. */
 const RADIUS_HANDLE_INSET = 1 - Math.SQRT1_2;
 
-export function outlineWorld(shape: CanvasShape, tolerance: number) {
-  const style = outlineStyle(shape);
-  const outline = geoOutline(style.kind, shape.frame, shape.data);
-  const flat = (nodes: Parameters<typeof nodesToWorld>[1], closed: boolean) =>
-    flattenPath(nodesToWorld(shape.frame, nodes), closed, tolerance);
+interface OutlineGeometry {
+  points: CanvasPoint[];
+  closed: boolean;
+  fill: FillPath;
+  stroke: FillPath | null;
+}
+
+export interface ShapeOutline extends OutlineGeometry {
+  style: GeoStyle;
+  tolerance: number;
+}
+
+const geometries = new Map<string, OutlineGeometry>();
+const outlines = new WeakMap<CanvasShape, ShapeOutline>();
+
+function outlineGeometry(
+  shape: CanvasShape,
+  style: GeoStyle,
+  tolerance: number,
+): OutlineGeometry {
+  const frame = { ...shape.frame, x: 0, y: 0 };
+  const outline = geoOutline(style.kind, frame, shape.data);
+  const flat = (line: { nodes: VectorNode[]; closed: boolean }) => ({
+    points: flattenPath(nodesToWorld(frame, line.nodes), line.closed, tolerance),
+    closed: line.closed,
+  });
+  const body = flat(outline);
   return {
-    style,
-    tolerance,
-    body: { points: flat(outline.nodes, outline.closed), closed: outline.closed },
-    details: outline.details.map((detail) => ({
-      points: flat(detail.nodes, detail.closed),
-      closed: detail.closed,
-    })),
+    ...body,
+    fill: { rings: [body.points], rule: "nonzero" },
+    stroke:
+      style.strokeWidth > 0
+        ? strokePath([body, ...outline.details.map(flat)], {
+            width: style.strokeWidth,
+            join: style.kind === "ellipse" ? "round" : "miter",
+            pattern: dashPattern(style.dash, style.strokeWidth),
+            tolerance,
+          })
+        : null,
   };
+}
+
+/** The outline relative to the frame's position, shared by all shapes that look the same. */
+export function shapeOutline(shape: CanvasShape, scale: number): ShapeOutline {
+  const tolerance = flatteningTolerance(scale);
+  const known = outlines.get(shape);
+  if (known?.tolerance === tolerance) return known;
+  const style = outlineStyle(shape);
+  const { width, height, rotation } = shape.frame;
+  const key = JSON.stringify([
+    tolerance,
+    width,
+    height,
+    rotation,
+    style.kind,
+    style.radius,
+    style.strokeWidth,
+    style.dash,
+    style.kind === "path" ? [shape.data.points, shape.data.closed] : null,
+  ]);
+  const geometry = remembered(geometries, key, 4096, () =>
+    outlineGeometry(shape, style, tolerance),
+  );
+  const outline = { ...geometry, style, tolerance };
+  outlines.set(shape, outline);
+  return outline;
 }
 
 export function strokeOutline(
   gpu: CanvasGpu,
-  { style, body, details, tolerance }: ReturnType<typeof outlineWorld>,
+  shape: CanvasShape,
+  { style, stroke }: ShapeOutline,
 ) {
-  if (style.strokeWidth > 0 && style.stroke !== "transparent") {
-    fillPath(
-      gpu,
-      strokePath([body, ...details], {
-        width: style.strokeWidth,
-        join: style.kind === "ellipse" ? "round" : "miter",
-        pattern: dashPattern(style.dash, style.strokeWidth),
-        tolerance,
-      }),
-      parseColor(style.stroke),
-    );
-  }
+  if (stroke) fillPath(gpu, stroke, shape.frame, parseColor(style.stroke));
 }
 
 export function hitTestOutline(
@@ -64,17 +112,25 @@ export function hitTestOutline(
   world: CanvasPoint,
   helpers: CanvasHitTestHelpers,
 ) {
-  const screenTolerance =
+  const scale =
     helpers.worldToScreen({ x: 1, y: 0 }).x - helpers.worldToScreen({ x: 0, y: 0 }).x;
-  const tolerance = 0.5 / Math.max(screenTolerance, 1e-6);
-  const { style, body } = outlineWorld(shape, tolerance);
-  if (body.closed && pointInPolygon(world, body.points)) return "body";
-  const screen = helpers.worldToScreen(world);
-  const slop = HIT_SLOP + (style.strokeWidth * screenTolerance) / 2;
-  const points = body.points.map(helpers.worldToScreen);
-  const count = body.closed ? points.length : points.length - 1;
+  const { kind, strokeWidth } = outlineStyle(shape);
+  const slop = HIT_SLOP / scale + strokeWidth / 2;
+  if (kind !== "path") {
+    const box = rotatedShapeBounds(shape.frame);
+    const near =
+      world.x >= box.x - slop &&
+      world.y >= box.y - slop &&
+      world.x <= box.x + box.width + slop &&
+      world.y <= box.y + box.height + slop;
+    if (!near) return null;
+  }
+  const { points, closed } = shapeOutline(shape, scale);
+  const local = { x: world.x - shape.frame.x, y: world.y - shape.frame.y };
+  if (closed && pointInPolygon(local, points)) return "body";
+  const count = closed ? points.length : points.length - 1;
   for (let i = 0; i < count; i++) {
-    if (distanceToSegment(screen, points[i], points[(i + 1) % points.length]) <= slop) {
+    if (distanceToSegment(local, points[i], points[(i + 1) % points.length]) <= slop) {
       return "body";
     }
   }

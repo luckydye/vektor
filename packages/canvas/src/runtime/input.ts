@@ -377,47 +377,6 @@ export function createViewportControls({
     zoom: number;
   } | null = null;
 
-  let wheelRafId: number | null = null;
-  let pendingDx = 0;
-  let pendingDy = 0;
-  let pendingZoom = 1;
-  let pendingZoomX = 0;
-  let pendingZoomY = 0;
-
-  function flushWheel() {
-    wheelRafId = null;
-    const camera = getCamera();
-    const screen = getScreen();
-    const fit = getFit();
-
-    let result = camera;
-    if (pendingDx !== 0 || pendingDy !== 0) {
-      result = panCameraByScreenDelta({
-        camera: result,
-        screen,
-        fit,
-        dxPx: pendingDx,
-        dyPx: pendingDy,
-      });
-      pendingDx = 0;
-      pendingDy = 0;
-    }
-    if (pendingZoom !== 1) {
-      result = zoomCameraAtPoint({
-        camera: result,
-        screen,
-        fit,
-        screenX: pendingZoomX,
-        screenY: pendingZoomY,
-        zoom: result.zoom * pendingZoom,
-        minZoom,
-        maxZoom,
-      });
-      pendingZoom = 1;
-    }
-    setCamera(result);
-  }
-
   const WHEEL_GESTURE_GAP_MS = 180;
   let wheelGestureMode: "canvas" | "overlay" | null = null;
   let lastWheelAt = 0;
@@ -470,17 +429,30 @@ export function createViewportControls({
     if (e.ctrlKey || e.metaKey) {
       const speed =
         e.ctrlKey && Math.abs(e.deltaY) >= 100 ? wheelZoomSpeed : pinchZoomSpeed;
-      pendingZoom *= Math.exp(-e.deltaY * speed);
-      pendingZoomX = pointer.x;
-      pendingZoomY = pointer.y;
-    } else {
-      pendingDx += e.deltaX;
-      pendingDy += e.deltaY;
+      const camera = getCamera();
+      setCamera(
+        zoomCameraAtPoint({
+          camera,
+          screen: getScreen(),
+          fit: getFit(),
+          screenX: pointer.x,
+          screenY: pointer.y,
+          zoom: camera.zoom * Math.exp(-e.deltaY * speed),
+          minZoom,
+          maxZoom,
+        }),
+      );
+      return;
     }
-
-    if (wheelRafId === null) {
-      wheelRafId = requestAnimationFrame(flushWheel);
-    }
+    setCamera(
+      panCameraByScreenDelta({
+        camera: getCamera(),
+        screen: getScreen(),
+        fit: getFit(),
+        dxPx: e.deltaX,
+        dyPx: e.deltaY,
+      }),
+    );
   }
 
   function beginNativeGesture(e: Event) {
@@ -599,10 +571,6 @@ export function createViewportControls({
       touchGestureActive = false;
       lastTouchGesture = null;
       twoFingerTapCandidate = null;
-      if (wheelRafId !== null) {
-        cancelAnimationFrame(wheelRafId);
-        wheelRafId = null;
-      }
     },
   };
 }

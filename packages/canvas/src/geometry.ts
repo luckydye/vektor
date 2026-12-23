@@ -139,6 +139,7 @@ export function rotateVector(
   point: CanvasPoint,
   rotation: number | undefined,
 ): CanvasPoint {
+  if (!rotation) return { x: point.x, y: point.y };
   const angle = radians(rotation);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
@@ -165,12 +166,14 @@ export function rotatedShapeCorners(shape: CanvasRect): CanvasPoint[] {
 }
 
 export function rotatedShapeBounds(shape: CanvasRect): CanvasRect {
-  const corners = rotatedShapeCorners(shape);
-  const minX = Math.min(...corners.map((corner) => corner.x));
-  const minY = Math.min(...corners.map((corner) => corner.y));
-  const maxX = Math.max(...corners.map((corner) => corner.x));
-  const maxY = Math.max(...corners.map((corner) => corner.y));
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  const { x, y, width: w, height: h } = shape;
+  if (!shape.rotation) return { x, y, width: w, height: h };
+  const angle = radians(shape.rotation);
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  const width = w * cos + h * sin;
+  const height = w * sin + h * cos;
+  return { x: x + (w - width) / 2, y: y + (h - height) / 2, width, height };
 }
 
 export function pointInRotatedShape(point: CanvasPoint, shape: CanvasRect): boolean {

@@ -15,6 +15,32 @@ export interface FillPath {
   rule: "nonzero" | "union";
 }
 
+/** How far a flattened curve may stray, stepped by powers of two so that zooming rarely changes it. */
+export function flatteningTolerance(scale: number): number {
+  return 0.25 / 2 ** Math.ceil(Math.log2(scale));
+}
+
+/** Whether the ring turns one way only, and once around. */
+export function isConvex(ring: readonly CanvasPoint[]): boolean {
+  let total = 0;
+  let direction = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const c = ring[(i + 2) % ring.length];
+    const ux = b.x - a.x;
+    const uy = b.y - a.y;
+    const vx = c.x - b.x;
+    const vy = c.y - b.y;
+    const turn = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+    if (Math.abs(turn) < 1e-9) continue;
+    if (direction !== 0 && Math.sign(turn) !== direction) return false;
+    direction = Math.sign(turn);
+    total += turn;
+  }
+  return Math.abs(Math.abs(total) - Math.PI * 2) < 1e-3;
+}
+
 function flattenCubic(
   a: CanvasPoint,
   b: CanvasPoint,

@@ -15,6 +15,9 @@ const loaded = new Map<FontFace, Font>();
 const loading = new Map<FontFace, Promise<void>>();
 const waiting = new Set<() => void>();
 
+/** Grows with every loaded face, and text measures differently after each. */
+export const loadedFontCount = () => loaded.size;
+
 function load(face: FontFace) {
   const pending = FONT_URLS[face]()
     .then((module) => fetch(module.default))

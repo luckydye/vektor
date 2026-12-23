@@ -19,7 +19,7 @@ import {
   hitTestOutline,
   outlineHandles,
   outlineProperties,
-  outlineWorld,
+  shapeOutline,
   strokeOutline,
 } from "./outline.ts";
 import { shapePlacement, shapeQuad } from "./shapePaint.ts";
@@ -149,11 +149,11 @@ export function paintedImageUrl(
 function paintImage(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
   const src = mediaSource(shape);
   if (!src || shape.frame.width <= 0 || shape.frame.height <= 0) return;
-  const outline = outlineWorld(shape, 0.25 / helpers.scale);
+  const outline = shapeOutline(shape, helpers.scale);
   const fill = () => paintImageFill(gpu, shape, src, helpers);
   if (outline.style.kind === "rect" && outline.style.radius === 0) fill();
-  else clipToPath(gpu, { rings: [outline.body.points], rule: "nonzero" }, fill);
-  strokeOutline(gpu, outline);
+  else clipToPath(gpu, outline.fill, shape.frame, fill);
+  strokeOutline(gpu, shape, outline);
 }
 
 function paintImageFill(

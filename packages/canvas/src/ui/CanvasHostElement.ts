@@ -108,7 +108,7 @@ export class CanvasHostElement extends HostElement {
 
   set presence(value: CanvasPresenceProfile[] | undefined) {
     this.#presence = value ?? [];
-    this.hostPropertyChanged();
+    this.requestRender();
   }
 
   get presence(): CanvasPresenceProfile[] {
@@ -235,7 +235,10 @@ export class CanvasHostElement extends HostElement {
     }
   }
 
-  private readonly boundRequestRender = () => this.requestRender();
+  private readonly boundRequestRender = (event: Event) => {
+    if (event.type === "pointermove" || event.type === "wheel") this.requestRender();
+    else this.hostPropertyChanged();
+  };
 
   requestFrame(): void {
     this.requestRender();
@@ -769,11 +772,7 @@ function canvasTemplate(view: CanvasView, dom: CanvasDomRefs): TemplateResult {
           })}
         >
           ${guard(
-            [
-              view.accessibilityTree(),
-              view.state.selectedIds,
-              view.state.accessibleFocusId,
-            ],
+            [...view.mirroredContent(), view.state.accessibleFocusId],
             () => accessibilityTree(view),
           )}
         </canvas>
@@ -797,7 +796,7 @@ function canvasTemplate(view: CanvasView, dom: CanvasDomRefs): TemplateResult {
             (shape) => shapeArticle(view, shape),
           )}
           <ul class="canvas-text-mirror" aria-hidden="true">
-            ${guard([view.state.shapes, view.state.activeEditSession], () =>
+            ${guard([view.mirroredContent()[0], view.state.activeEditSession], () =>
               repeat(
                 view.findableShapes(),
                 (item) => item.id,

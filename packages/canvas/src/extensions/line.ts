@@ -1,4 +1,5 @@
 import { iconMarkup } from "#canvas-lib/icons.ts";
+import { remembered } from "#canvas-lib/render/lru.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
 import { drawRoundedRect, rectQuad } from "#canvas-lib/render/primitives.ts";
 import {
@@ -21,7 +22,12 @@ import {
   middlePlacement,
 } from "#canvas-lib/render/text.ts";
 import type { TextStyle } from "#canvas-lib/render/textLayout.ts";
-import { polygonBounds, strokePath } from "#canvas-lib/render/vector.ts";
+import {
+  type FillPath,
+  flatteningTolerance,
+  polygonBounds,
+  strokePath,
+} from "#canvas-lib/render/vector.ts";
 import { type CanvasGpu, parseColor } from "#canvas-lib/render/webgl.ts";
 import type {
   CanvasExtensionHost,
@@ -52,37 +58,57 @@ function labelText(shape: CanvasShape) {
   return typeof shape.data.text === "string" ? shape.data.text : "";
 }
 
-function paintLine(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
-  const style = lineStyle(shape.data);
-  const color = parseColor(style.color);
+const linePaths = new Map<string, FillPath>();
+const shapeLines = new WeakMap<CanvasShape, { tolerance: number; path: FillPath }>();
+
+/** The line with its heads relative to its first point, shared by all lines that look the same. */
+function linePath(shape: CanvasShape, scale: number): FillPath {
+  const tolerance = flatteningTolerance(scale);
+  const known = shapeLines.get(shape);
+  if (known?.tolerance === tolerance) return known.path;
   const { points, start, end } = geometry(shape);
-  const tolerance = 0.25 / helpers.scale;
-  const heads = [
-    lineHead(style.start, start, style.width),
-    lineHead(style.end, end, style.width),
-  ];
-  const stroke = (
-    lines: { points: CanvasPoint[]; closed: boolean }[],
-    pattern: [number, number] | null,
-  ) =>
-    fillPath(
-      gpu,
-      strokePath(lines, { width: style.width, join: "round", pattern, tolerance }),
-      color,
-    );
-  stroke(
-    [{ points: insetPolyline(points, heads[0].inset, heads[1].inset), closed: false }],
-    dashPattern(style.dash, style.width),
-  );
-  stroke(
-    heads.flatMap((head) =>
-      head.stroke ? [{ points: head.stroke, closed: false }] : [],
-    ),
-    null,
-  );
-  for (const head of heads) {
-    if (head.fill) fillPath(gpu, { rings: [head.fill], rule: "nonzero" }, color);
-  }
+  const { width, dash, start: startHead, end: endHead } = lineStyle(shape.data);
+  const local = points.map((point) => ({
+    x: Math.round((point.x - points[0].x) * 1000) / 1000,
+    y: Math.round((point.y - points[0].y) * 1000) / 1000,
+  }));
+  const key = JSON.stringify([tolerance, width, dash, startHead, endHead, local]);
+  const path = remembered(linePaths, key, 4096, () => {
+    const heads = [
+      lineHead(startHead, { at: local[0], direction: start.direction }, width),
+      lineHead(
+        endHead,
+        { at: local[local.length - 1], direction: end.direction },
+        width,
+      ),
+    ];
+    const stroke = (points: CanvasPoint[], pattern: [number, number] | null) =>
+      strokePath([{ points, closed: false }], {
+        width,
+        join: "round",
+        pattern,
+        tolerance,
+      }).rings;
+    return {
+      rings: [
+        ...stroke(
+          insetPolyline(local, heads[0].inset, heads[1].inset),
+          dashPattern(dash, width),
+        ),
+        ...heads.flatMap((head) => (head.stroke ? stroke(head.stroke, null) : [])),
+        ...heads.flatMap((head) => (head.fill ? [head.fill] : [])),
+      ],
+      rule: "union",
+    };
+  });
+  shapeLines.set(shape, { tolerance, path });
+  return path;
+}
+
+function paintLine(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
+  const { points } = geometry(shape);
+  const color = parseColor(lineStyle(shape.data).color);
+  fillPath(gpu, linePath(shape, helpers.scale), points[0], color);
 
   const text = labelText(shape);
   const edit = helpers.textEdit(shape.id);

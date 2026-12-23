@@ -16,6 +16,22 @@ export function createWatchers() {
   };
 }
 
+/** Keeps the computed value until one of the key's values changes identity. */
+export function memo<T>(key: () => readonly unknown[], compute: () => T): () => T {
+  let current: { key: readonly unknown[]; value: T } | null = null;
+  return () => {
+    const next = key();
+    if (!current || !sameItems(current.key, next)) {
+      current = { key: next, value: compute() };
+    }
+    return current.value;
+  };
+}
+
+export function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a.length === b.length && a.every((item, index) => Object.is(item, b[index]));
+}
+
 export function indexById<T extends { id: string }>(): (
   items: readonly T[],
 ) => ReadonlyMap<string, T> {

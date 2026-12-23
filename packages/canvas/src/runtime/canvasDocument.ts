@@ -61,16 +61,12 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     onError: options.onError,
   });
 
-  function shapeItems(): Record<string, unknown>[] {
-    const result: Record<string, unknown>[] = [];
-    for (const id of store.objects.keys()) {
-      const object = store.view(id);
-      if (!object || !store.live(id)) continue;
-      const type = objectType(object);
-      if (type === STROKE_TYPE || type === EXTENSION_STATE_TYPE) continue;
-      result.push(objectToItem(object, store.textOf(id)).item);
-    }
-    return result;
+  function shapeItem(id: string): Record<string, unknown> | null {
+    const object = store.view(id);
+    if (!object || !store.live(id)) return null;
+    const type = objectType(object);
+    if (type === STROKE_TYPE || type === EXTENSION_STATE_TYPE) return null;
+    return objectToItem(object, store.textOf(id)).item;
   }
 
   function strokeEntries(): {
@@ -195,7 +191,7 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     store,
     sync,
     extensionState,
-    shapeItems,
+    shapeItem,
     strokeEntries,
     has: (id: string) => store.live(id),
     putShape,

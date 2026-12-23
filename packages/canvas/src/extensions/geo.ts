@@ -1,10 +1,13 @@
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
+import { remembered } from "#canvas-lib/render/lru.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
+import type { RichTextTheme } from "#canvas-lib/render/richText.ts";
 import {
   contrastText,
   GEO_PARAGRAPH_GAP,
   type GeoKind,
+  type GeoStyle,
   geoLabelBox,
   geoStyle,
 } from "#canvas-lib/render/shapeGeometry.ts";
@@ -24,21 +27,19 @@ import {
   hitTestOutline,
   outlineHandles,
   outlineProperties,
-  outlineWorld,
   SHAPE_KINDS,
+  shapeOutline,
   strokeOutline,
 } from "./outline.ts";
 import { beginPointEdit } from "./pointEdit.ts";
 import { editorTheme, shapePlacement, shapeTextLayout } from "./shapePaint.ts";
 
 function paintGeo(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
-  const outline = outlineWorld(shape, 0.25 / helpers.scale);
-  const { body } = outline;
-  const fill = shape.style.color;
-  if (body.closed && fill !== "transparent") {
-    fillPath(gpu, { rings: [body.points], rule: "nonzero" }, parseColor(fill));
+  const outline = shapeOutline(shape, helpers.scale);
+  if (outline.closed) {
+    fillPath(gpu, outline.fill, shape.frame, parseColor(shape.style.color));
   }
-  strokeOutline(gpu, outline);
+  strokeOutline(gpu, shape, outline);
   if (helpers.editing(shape.id)) return;
   const layout = labelLayout(shape, helpers.color("--canvas-text"), helpers.invalidate);
   if (!layout) return;
@@ -50,15 +51,21 @@ function labelColor(shape: CanvasShape, themeText: string) {
   return textColor || contrastText(shape.style.color, themeText);
 }
 
+const labelThemes = new Map<string, RichTextTheme>();
+
+function labelTheme(size: number, color: string, align: GeoStyle["align"]) {
+  return remembered(labelThemes, `${size}|${color}|${align}`, 256, () => ({
+    ...editorTheme(size, color),
+    align,
+    paragraphGap: GEO_PARAGRAPH_GAP,
+  }));
+}
+
 function labelLayout(shape: CanvasShape, themeText: string, invalidate: () => void) {
   if (typeof shape.data.text !== "string" || !shape.data.text.trim()) return null;
   const style = geoStyle(shape.data);
   const box = geoLabelBox(style, shape.frame);
-  const theme = {
-    ...editorTheme(style.fontSize, labelColor(shape, themeText)),
-    align: style.align,
-    paragraphGap: GEO_PARAGRAPH_GAP,
-  };
+  const theme = labelTheme(style.fontSize, labelColor(shape, themeText), style.align);
   const text = shapeTextLayout(shape, theme, box.width, invalidate);
   if (!text) return null;
   const free = box.height - text.height;

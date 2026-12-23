@@ -405,6 +405,18 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
 }
 
 const layouts = new Map<string, Map<string, TextLayout | null>>();
+const themeIds = new WeakMap<RichTextTheme, number>();
+const themeIdsByContent = new Map<string, number>();
+let nextThemeId = 0;
+
+function themeId(theme: RichTextTheme): number {
+  let id = themeIds.get(theme);
+  if (id === undefined) {
+    id = remembered(themeIdsByContent, JSON.stringify(theme), 4096, () => nextThemeId++);
+    themeIds.set(theme, id);
+  }
+  return id;
+}
 
 export function richTextLayout(
   html: string,
@@ -413,7 +425,7 @@ export function richTextLayout(
   invalidate: () => void,
 ): TextLayout | null {
   const variants = remembered(layouts, html, 4096, () => new Map());
-  const key = `${JSON.stringify(theme)}|${width}|${imageRevision}`;
+  const key = `${themeId(theme)}|${width}|${imageRevision}`;
   const cached = variants.get(key);
   if (cached) return cached;
   const blocks = richTextBlocks(html, theme);
