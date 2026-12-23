@@ -7,6 +7,7 @@ import {
   type TextBlock,
   type TextLayout,
   type TextMarker,
+  type TextOrigin,
   type TextRun,
   type TextStyle,
 } from "./textLayout.ts";
@@ -34,6 +35,17 @@ export interface RichTextTheme {
   paragraphGap?: number;
 }
 
+/** The content of an editor at one moment, made anew for every change. */
+export interface LiveText {
+  root: HTMLElement;
+}
+
+/** Elements an editor adds that are not part of the text. */
+const isEditorArtifact = (element: Element) =>
+  element.classList.contains("ProseMirror-widget") ||
+  element.classList.contains("ProseMirror-separator") ||
+  element.classList.contains("ProseMirror-trailingBreak");
+
 interface InlineState {
   bold: boolean;
   italic: boolean;
@@ -47,6 +59,7 @@ interface BlockContext {
   preserve: boolean;
   item: boolean;
   marker: TextMarker | null;
+  listDepth: number;
 }
 
 const BLOCK_TAGS = new Set([
@@ -88,8 +101,12 @@ function isBlock(node: Node): node is Element {
   return node instanceof Element && BLOCK_TAGS.has(node.tagName);
 }
 
-function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
-  const root = new DOMParser().parseFromString(html, "text/html").body;
+/** Text read from an editor comes with the origins of its characters. */
+function richTextBlocks(source: string | LiveText, theme: RichTextTheme): TextBlock[] {
+  const live = typeof source !== "string";
+  const root = live
+    ? source.root
+    : new DOMParser().parseFromString(source, "text/html").body;
   const blocks: TextBlock[] = [];
   let taskIndex = 0;
 
@@ -114,14 +131,30 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
   const inline = (node: Node, state: InlineState, runs: TextRun[], preserve: boolean) => {
     if (node.nodeType === Node.TEXT_NODE) {
       const raw = node.textContent ?? "";
-      const text = preserve ? raw : raw.replace(/\s+/g, " ");
-      if (text) runs.push({ text, style: state.style });
+      if (!live) {
+        const text = preserve ? raw : raw.replace(/\s+/g, " ");
+        if (text) runs.push({ text, style: state.style });
+        return;
+      }
+      let text = "";
+      const offsets: number[] = [];
+      for (const { 0: part, index } of raw.matchAll(preserve ? /[^]/g : /\s+|\S/g)) {
+        text += preserve || part.trim() ? part : " ";
+        offsets.push(index);
+      }
+      offsets.push(raw.length);
+      const origin = (index: number) => ({ node, offset: offsets[index] });
+      if (text) runs.push({ text, style: state.style, origin });
       return;
     }
-    if (!(node instanceof Element)) return;
+    if (!(node instanceof Element) || isEditorArtifact(node)) return;
     const tag = node.tagName;
     if (tag === "BR") {
-      runs.push({ text: "\n", style: state.style });
+      const parent = node.parentNode;
+      if (!parent) throw new Error("A line break outside the text");
+      const at = [...parent.childNodes].indexOf(node);
+      const origin = (index: number) => ({ node: parent, offset: at + index });
+      runs.push({ text: "\n", style: state.style, origin: live ? origin : undefined });
       return;
     }
     if (tag === "INPUT" || tag === "IMG" || tag === "SCRIPT" || tag === "STYLE") return;
@@ -151,11 +184,15 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
     if (documentId) {
       next.style = { ...next.style, color: theme.link, href: `document:${documentId}` };
     }
-    if (tag === "U") next.style = { ...next.style, underline: true };
-    if (tag === "MARK") next.style = { ...next.style, highlight: "#fef08a" };
+    // Markdown, which shapes are painted from, has no underline and no highlight.
+    if (tag === "U" && !live) next.style = { ...next.style, underline: true };
+    if (tag === "MARK" && !live) next.style = { ...next.style, highlight: "#fef08a" };
     next.style = { ...next.style, face: faceOf(next) };
     for (const child of node.childNodes) inline(child, next, runs, preserve);
   };
+
+  const originOf = (element: Element): TextOrigin | undefined =>
+    live ? { node: element, offset: 0 } : undefined;
 
   const pushText = (
     runs: TextRun[],
@@ -191,6 +228,7 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
       pending = [];
     };
     for (const child of element.childNodes) {
+      if (child instanceof Element && isEditorArtifact(child)) continue;
       if (child instanceof Element && child.tagName === "IMG") {
         flush();
         const src = child.getAttribute("src");
@@ -241,6 +279,7 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
           lineHeight: theme.headingLineHeight,
         },
         marker: context.marker ?? undefined,
+        origin: originOf(element),
       });
       context.marker = null;
       return;
@@ -249,11 +288,16 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
       const runs: TextRun[] = [];
       for (const child of element.childNodes)
         inline(child, state, runs, context.preserve);
-      pushText(runs, context, {
-        size: state.style.size,
-        margin: theme.blockMargin,
-        lineHeight: theme.lineHeight,
-      });
+      pushText(
+        runs,
+        context,
+        {
+          size: state.style.size,
+          margin: theme.blockMargin,
+          lineHeight: theme.lineHeight,
+        },
+        { origin: originOf(element) },
+      );
       const pushed = blocks[blocks.length - 1];
       if (theme.paragraphGap && !context.item) {
         pushed.spacing = {
@@ -279,13 +323,14 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
         style: { ...state.style, face: "mono" as const },
       };
       for (const child of element.childNodes) inline(child, mono, runs, true);
-      const text = runs
-        .map((run) => run.text)
-        .join("")
-        .replace(/\n$/, "");
+      const style = { ...mono.style, size: state.style.size * 0.9 };
+      const last = runs.at(-1);
+      if (last && !live) last.text = last.text.replace(/\n$/, "");
       blocks.push({
         kind: "text",
-        runs: [{ text, style: { ...mono.style, size: state.style.size * 0.9 } }],
+        runs:
+          runs.length > 0 ? runs.map((run) => ({ ...run, style })) : [{ text: "", style }],
+        origin: originOf(element.querySelector("code") ?? element),
         spacing: spacing(
           state.style.size,
           theme.blockMargin,
@@ -298,14 +343,11 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
       return;
     }
     if (tag === "UL" || tag === "OL") {
-      const depth = Number(element.getAttribute("data-depth") ?? 0);
+      const depth = context.listDepth;
       const isTask = element.getAttribute("data-type") === "taskList";
       let number = Number(element.getAttribute("start") ?? 1);
       for (const item of element.children) {
         if (item.tagName !== "LI") continue;
-        for (const nested of item.querySelectorAll(":scope > ul, :scope > ol")) {
-          nested.setAttribute("data-depth", String(depth + 1));
-        }
         const checkbox = item.querySelector<HTMLInputElement>(
           ":scope input[type=checkbox]",
         );
@@ -330,6 +372,7 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
           indent: context.indent + theme.listIndent,
           item: true,
           marker,
+          listDepth: depth + 1,
         };
         walk(item, itemContext, state);
         if (itemContext.marker) {
@@ -398,6 +441,7 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
       preserve: theme.preserveWhitespace === true,
       item: false,
       marker: null,
+      listDepth: 0,
     },
     { bold: false, italic: false, mono: false, style: baseStyle },
   );
@@ -405,6 +449,7 @@ function richTextBlocks(html: string, theme: RichTextTheme): TextBlock[] {
 }
 
 const layouts = new Map<string, Map<string, TextLayout | null>>();
+const liveLayouts = new WeakMap<LiveText, Map<string, TextLayout | null>>();
 const themeIds = new WeakMap<RichTextTheme, number>();
 const themeIdsByContent = new Map<string, number>();
 let nextThemeId = 0;
@@ -419,16 +464,22 @@ function themeId(theme: RichTextTheme): number {
 }
 
 export function richTextLayout(
-  html: string,
+  source: string | LiveText,
   theme: RichTextTheme,
   width: number,
   invalidate: () => void,
 ): TextLayout | null {
-  const variants = remembered(layouts, html, 4096, () => new Map());
+  let variants: Map<string, TextLayout | null>;
+  if (typeof source === "string") {
+    variants = remembered(layouts, source, 4096, () => new Map());
+  } else {
+    variants = liveLayouts.get(source) ?? new Map();
+    liveLayouts.set(source, variants);
+  }
   const key = `${themeId(theme)}|${width}|${imageRevision}`;
   const cached = variants.get(key);
   if (cached) return cached;
-  const blocks = richTextBlocks(html, theme);
+  const blocks = richTextBlocks(source, theme);
   const faces = new Set<FontFace>(["regular"]);
   for (const block of blocks) {
     if (block.kind === "text") {

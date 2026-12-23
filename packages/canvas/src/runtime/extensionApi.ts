@@ -10,6 +10,7 @@ import type {
   CanvasTileClip,
   CanvasTileView,
 } from "#canvas-lib/render/tiles.ts";
+import type { LiveText } from "#canvas-lib/render/richText.ts";
 import type { CanvasGpu } from "#canvas-lib/render/webgl.ts";
 import type { CanvasEditMode, CanvasEditModeSession } from "./plugins.ts";
 
@@ -380,7 +381,10 @@ export interface CanvasPaintHelpers {
   selected: (shapeId: string) => boolean;
   chromePosition: (shape: CanvasShape) => CanvasPoint;
   chromeSize: (shape: CanvasShape) => CanvasSize;
+  /** Whether an editor of its own shows the element's text. */
   editing: (shapeId: string) => boolean;
+  /** The text while it is edited, to paint in place of the stored one. */
+  editedText: (shapeId: string) => LiveText | null;
 }
 
 type CanvasHitRegion = string;

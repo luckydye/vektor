@@ -1,5 +1,5 @@
 import { iconMarkup } from "#canvas-lib/icons.ts";
-import type { RichTextTheme } from "#canvas-lib/render/richText.ts";
+import type { LiveText, RichTextTheme } from "#canvas-lib/render/richText.ts";
 import { drawTextLayout } from "#canvas-lib/render/text.ts";
 import type { CanvasGpu } from "#canvas-lib/render/webgl.ts";
 import { CanvasRichTextElement } from "#canvas-lib/runtime/elementBase.ts";
@@ -17,7 +17,16 @@ function textEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEdi
   return { shapeId: shape.id, tag: "canvas-text", props: { caret: at } };
 }
 
-const INSET = 0;
+function textLayout(
+  shape: CanvasShape,
+  fontSize: number,
+  color: string,
+  invalidate: () => void,
+  live: LiveText | null = null,
+) {
+  const theme = textTheme(shape, fontSize, color);
+  return shapeTextLayout(shape, theme, Number.POSITIVE_INFINITY, invalidate, live);
+}
 
 function textTheme(shape: CanvasShape, fontSize: number, color: string): RichTextTheme {
   const theme = editorTheme(fontSize * (Number(shape.data.fontScale) || 1), color);
@@ -63,30 +72,32 @@ export const CanvasText = CanvasElement.create({
     const { fontSize, minSize } = this.options;
     return {
       paint: (gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) => {
-        const theme = textTheme(shape, fontSize, helpers.color("--canvas-text"));
-        const layout = shapeTextLayout(
+        if (helpers.editing(shape.id)) return;
+        const layout = textLayout(
           shape,
-          theme,
-          Number.POSITIVE_INFINITY,
+          fontSize,
+          helpers.color("--canvas-text"),
           helpers.invalidate,
+          helpers.editedText(shape.id),
         );
         if (layout) {
           const measured = {
             ...shape,
             frame: {
               ...shape.frame,
-              width: Math.max(minSize.width, Math.ceil(layout.width + INSET * 2)),
-              height: Math.max(minSize.height, Math.ceil(layout.height + INSET * 2)),
+              width: Math.max(minSize.width, Math.ceil(layout.width)),
+              height: Math.max(minSize.height, Math.ceil(layout.height)),
             },
           };
           drawTextLayout(
             gpu,
             layout,
-            shapePlacement(measured, helpers, { x: INSET, y: INSET }),
+            shapePlacement(measured, helpers, { x: 0, y: 0 }),
           );
         }
       },
       editor: textEditor,
+      editorOverlay: true,
       cursor: () => "move",
       article: {
         style: (shape: CanvasShape) => ({
@@ -127,16 +138,11 @@ export const CanvasText = CanvasElement.create({
       transform: { move: true, resize: "font" as const, rotate: true },
       measurement: {
         measure: (shape: CanvasShape) => {
-          const layout = shapeTextLayout(
-            shape,
-            textTheme(shape, this.options.fontSize, "#000"),
-            Number.POSITIVE_INFINITY,
-            () => {},
-          );
+          const layout = textLayout(shape, this.options.fontSize, "#000", () => {});
           if (!layout) return null;
           return {
-            width: Math.max(minSize.width, Math.ceil(layout.width + INSET * 2)),
-            height: Math.max(minSize.height, Math.ceil(layout.height + INSET * 2)),
+            width: Math.max(minSize.width, Math.ceil(layout.width)),
+            height: Math.max(minSize.height, Math.ceil(layout.height)),
           };
         },
         fallback: (shape: CanvasShape) => {
@@ -144,8 +150,8 @@ export const CanvasText = CanvasElement.create({
           const lines = (text || placeholder).split(/\n/);
           const longest = Math.max(1, ...lines.map((line) => line.length));
           return {
-            width: Math.max(minSize.width, Math.ceil(longest * 8.5 + INSET * 2)),
-            height: Math.max(minSize.height, Math.ceil(lines.length * 20.25 + INSET * 2)),
+            width: Math.max(minSize.width, Math.ceil(longest * 8.5)),
+            height: Math.max(minSize.height, Math.ceil(lines.length * 20.25)),
           };
         },
       },
@@ -189,6 +195,12 @@ class CanvasTextElement extends CanvasRichTextElement {
   protected readonly showHandle = false;
   protected readonly removeWhenEmpty = true;
   protected readonly tracksSize = true;
+
+  protected placeText(shape: CanvasShape, live: LiveText, invalidate: () => void) {
+    const { fontSize } = CanvasText.options;
+    const text = textLayout(shape, fontSize, "#000", invalidate, live);
+    return text && { text, at: { x: 0, y: 0 }, width: Math.max(text.width, 16) };
+  }
 }
 
 if (typeof customElements !== "undefined" && !customElements.get("canvas-text")) {

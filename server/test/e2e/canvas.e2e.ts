@@ -311,6 +311,74 @@ test("edits a text element in place", async ({ page }) => {
   await expect(fontSize.locator(".canvas-edit-handle-value")).toHaveText(/\d+ px/);
 });
 
+test("paints a text the same while it is edited as after", async ({ page }) => {
+  await openCanvas(page);
+  const text = page.locator('.canvas-text-mirror [data-shape-id="shape-fixture-text"]');
+  const box = await text.boundingBox();
+  if (!box) throw new Error("text fixture has no box");
+  const scene = () =>
+    page.evaluate(({ x, y, width, height }) => {
+      const canvas = document.querySelector<HTMLCanvasElement>("canvas.canvas-scene");
+      if (!canvas) throw new Error("no scene layer");
+      const bounds = canvas.getBoundingClientRect();
+      const ratio = canvas.width / bounds.width;
+      const copy = document.createElement("canvas");
+      copy.width = Math.ceil(width * 2 * ratio);
+      copy.height = Math.ceil(height * ratio);
+      copy
+        .getContext("2d")!
+        .drawImage(canvas, (bounds.x - x) * ratio, (bounds.y - y) * ratio);
+      return copy.toDataURL();
+    }, box);
+  const caret = page.locator(".canvas-text-caret");
+
+  const before = await scene();
+  await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
+  await expect(caret).toBeVisible();
+  expect(await scene(), "opening the editor must not move the text").toBe(before);
+
+  await page.keyboard.press("End");
+  await page.keyboard.type(" and more");
+  await expect.poll(scene, { message: "typing shows in the scene" }).not.toBe(before);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Last");
+  await page.waitForTimeout(200);
+  const edited = await scene();
+
+  await page.keyboard.press("Escape");
+  await expect(caret).toHaveCount(0);
+  await expect.poll(scene, { message: "closing the editor keeps the text" }).toBe(edited);
+});
+
+test("typed text is part of the undo history", async ({ page }) => {
+  await openCanvas(page);
+  const text = page.locator('.canvas-text-mirror [data-shape-id="shape-fixture-text"]');
+  const box = await text.boundingBox();
+  if (!box) throw new Error("text fixture has no box");
+  const caret = page.locator(".canvas-text-caret");
+  const write = async () => {
+    await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
+    await expect(caret).toBeVisible();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+  };
+
+  await write();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(caret, "undoing the text keeps it open").toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(text).toHaveText("Seeded text");
+
+  await write();
+  await page.keyboard.press("Escape");
+  await expect(text).toHaveText("Seeded text!");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(text, "undo reaches text that is no longer open").toHaveText("Seeded text");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(text).toHaveText("Seeded text!");
+});
+
 test("edits a drawing on the canvas", async ({ page }) => {
   await openCanvas(page);
   const note = await page.locator(NOTE).boundingBox();

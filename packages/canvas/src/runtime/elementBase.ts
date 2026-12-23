@@ -1,9 +1,21 @@
 import type * as Y from "yjs";
-import { writeBodyMarkdown } from "#canvas-lib/document/bodyText.ts";
+import { fragmentMarkdown, writeBodyMarkdown } from "#canvas-lib/document/bodyText.ts";
 import { BODY_FIELD } from "#canvas-lib/document/format/object.ts";
+import type { CanvasPoint } from "#canvas-lib/geometry.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
 import { canvasPlatform } from "#canvas-lib/platform.ts";
-import type { CanvasShape } from "./extensionApi.ts";
+import type { LiveText } from "#canvas-lib/render/richText.ts";
+import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
+import type { CanvasClientPoint, CanvasShape } from "./extensionApi.ts";
+import {
+  caretLines,
+  caretRect,
+  movedCaret,
+  paragraphAt,
+  positionAt,
+  selectionRects,
+  wordAt,
+} from "./textEditing.ts";
 
 export interface RichTextEditorElementApi extends HTMLElement {
   fragment: Y.XmlFragment | null;
@@ -19,11 +31,34 @@ export interface CanvasElementContext {
 
   updateData: (shapeId: string, patch: Record<string, unknown>) => void;
   body: (shapeId: string) => Y.Doc;
+  /** The history of the whole canvas, which edited text is part of. */
+  undo: () => void;
+  redo: () => void;
   removeShape: (shapeId: string) => void;
   selectShape: (shapeId: string) => void;
   setFormattingEditor: (editor: unknown | null) => void;
 
+  /** Repaints the scene. */
+  invalidate: () => void;
+  /** Where a pointer is, relative to the element's unrotated frame. */
+  localPoint: (shapeId: string, pointer: CanvasClientPoint) => CanvasPoint;
+
   reportSize: (shapeId: string, size: { width?: number; height?: number }) => void;
+}
+
+/** What the scene needs to know of the element that edits a shape. */
+export interface CanvasActiveEditor extends HTMLElement {
+  /** The text for the scene to paint, null until the editor holds it. */
+  liveText?: LiveText | null;
+  /** Whether the editor shows the text itself. */
+  showsText?: boolean;
+}
+
+interface PlacedText {
+  text: TextLayout;
+  at: CanvasPoint;
+  /** Room for a line, which can be wider than the text. */
+  width: number;
 }
 
 export const HostElement: typeof HTMLElement =
@@ -105,18 +140,44 @@ export abstract class CanvasElementBase extends HostElement {
   protected abstract update(): void;
 }
 
-export abstract class CanvasRichTextElement extends CanvasElementBase {
+export abstract class CanvasRichTextElement
+  extends CanvasElementBase
+  implements CanvasActiveEditor
+{
   protected abstract readonly showHandle: boolean;
   protected abstract readonly removeWhenEmpty: boolean;
   protected readonly tracksSize: boolean = false;
+  /** Lays the edited text out exactly as it is painted; null until its fonts are loaded. */
+  protected abstract placeText(
+    shape: CanvasShape,
+    live: LiveText,
+    invalidate: () => void,
+  ): PlacedText | null;
+
+  liveText: LiveText | null = null;
+  showsText = false;
 
   private editorEl: RichTextEditorElementApi | null = null;
   private plainEditorEl: HTMLDivElement | null = null;
-  private pendingCaret: { clientX: number; clientY: number } | null = null;
-  private sizeObserver: ResizeObserver | null = null;
+  private caretEl: HTMLDivElement | null = null;
+  private pendingCaret: CanvasClientPoint | null = null;
+  private caretFrame = 0;
+  private placed: PlacedText | null = null;
+  private lines: ReturnType<typeof caretLines> = [];
+  private goal: number | null = null;
 
-  set caret(value: { clientX: number; clientY: number } | null) {
+  set caret(value: CanvasClientPoint | null) {
     this.pendingCaret = value;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.caretFrame = requestAnimationFrame(() => this.placeCaret());
+  }
+
+  disconnectedCallback() {
+    cancelAnimationFrame(this.caretFrame);
+    this.liveText = null;
   }
 
   protected mount() {
@@ -170,16 +231,18 @@ export abstract class CanvasRichTextElement extends CanvasElementBase {
       editor.addEventListener("pointerdown", (event) => event.stopPropagation());
       this.appendChild(editor);
       this.plainEditorEl = editor;
+      this.showsText = true;
     } else {
       const editor = document.createElement(editorTag) as RichTextEditorElementApi;
-      editor.className = "canvas-shape-textwrap";
+      editor.className = "canvas-shape-textwrap canvas-text-input";
       editor.setAttribute("headings", "");
-      editor.fragment = this.services.body(id).getXmlFragment(BODY_FIELD);
+      const fragment = this.services.body(id).getXmlFragment(BODY_FIELD);
+      editor.fragment = fragment;
 
-      editor.addEventListener("content-change", (event) => {
+      editor.addEventListener("content-change", () => {
         const currentId = this.shapeData?.id;
         if (currentId)
-          this.services?.updateData(currentId, { text: (event as CustomEvent).detail });
+          this.services?.updateData(currentId, { text: fragmentMarkdown(fragment) });
       });
       editor.addEventListener("editor-focus", () => {
         const currentId = this.shapeData?.id;
@@ -196,44 +259,155 @@ export abstract class CanvasRichTextElement extends CanvasElementBase {
       });
       editor.addEventListener("editor-keydown", (event) => {
         const key = (event as CustomEvent<KeyboardEvent>).detail;
-        if (key.key === "Escape" && !editor.isMentionSuggestionOpen()) {
-          this.emit("exit-edit");
+        const name = key.key.toLowerCase();
+        if ((key.metaKey || key.ctrlKey) && !key.altKey && (name === "z" || name === "y")) {
+          key.preventDefault();
+          if (name === "y" || key.shiftKey) this.services?.redo();
+          else this.services?.undo();
+          return;
         }
+        if (editor.isMentionSuggestionOpen()) return;
+        if (key.key === "Escape") this.emit("exit-edit");
+        else this.moveCaret(key);
       });
-      editor.addEventListener("pointerdown", (event) => event.stopPropagation());
-      this.appendChild(editor);
+      const caret = document.createElement("div");
+      caret.className = "canvas-text-carets";
+      this.handlePointers(caret, editor);
+      this.append(editor, caret);
       this.editorEl = editor;
+      this.caretEl = caret;
     }
+  }
 
-    if (this.tracksSize && typeof ResizeObserver !== "undefined") {
-      this.sizeObserver = new ResizeObserver(() => this.reportBoxSize());
-      if (this.parentElement) this.sizeObserver.observe(this.parentElement);
-      this.reportBoxSize();
+  protected update() {
+    if (this.liveText) this.showText(this.liveText);
+  }
+
+  /** The canvas paints the text; this only adds the caret and the selection. */
+  private showText(live: LiveText) {
+    const { shapeData: shape, services, caretEl } = this;
+    const editor = this.editorEl?.editorInstance;
+    if (!shape || !services || !caretEl || !editor) return;
+    if (live !== this.liveText) {
+      this.liveText = live;
+      services.invalidate();
     }
-
-    requestAnimationFrame(() => {
-      if (this.isConnected) this.placeCaret();
+    this.placed = this.placeText(shape, live, () => {
+      if (this.isConnected) this.update();
     });
-  }
-
-  disconnectedCallback() {
-    this.sizeObserver?.disconnect();
-    this.sizeObserver = null;
-    super.disconnectedCallback();
-  }
-
-  private reportBoxSize() {
-    const id = this.shapeData?.id;
-    const box = this.parentElement;
-    if (!id || !box || !this.services) return;
-    if (box.offsetWidth === 0 || box.offsetHeight === 0) return;
-    this.services.reportSize(id, {
-      width: box.offsetWidth,
-      height: box.offsetHeight,
+    if (!this.placed) return;
+    const { text, at, width } = this.placed;
+    this.lines = caretLines(text.lines, editor);
+    if (this.tracksSize) {
+      const size = { width: Math.ceil(text.width), height: Math.ceil(text.height) };
+      services.reportSize(shape.id, size);
+    }
+    Object.assign(caretEl.style, {
+      left: `${at.x}px`,
+      top: `${at.y}px`,
+      width: `${width}px`,
+      height: `${text.height}px`,
     });
+    const { from, to, head, empty } = editor.state.selection;
+    const marks = selectionRects(this.lines, from, to).map((rect) => ({
+      rect,
+      name: "canvas-text-selection",
+    }));
+    if (empty && this.lines.length > 0)
+      marks.push({ rect: caretRect(this.lines, head), name: "canvas-text-caret" });
+    caretEl.replaceChildren(
+      ...marks.map(({ rect, name }) => {
+        const mark = document.createElement("div");
+        mark.className = name;
+        Object.assign(mark.style, {
+          left: `${rect.x}px`,
+          top: `${rect.y}px`,
+          width: empty ? "" : `${rect.width}px`,
+          height: `${rect.height}px`,
+        });
+        return mark;
+      }),
+    );
   }
 
-  protected update() {}
+  private select(anchor: number, head: number) {
+    const editor = this.editorEl?.editorInstance;
+    if (!editor) throw new Error("The rich-text editor did not mount");
+    editor.commands.setTextSelection({ from: anchor, to: head });
+  }
+
+  private textPoint(pointer: CanvasClientPoint) {
+    const { shapeData: shape, services, placed, lines } = this;
+    if (!shape || !services || !placed || lines.length === 0) return null;
+    const point = services.localPoint(shape.id, pointer);
+    return { x: point.x - placed.at.x, y: point.y - placed.at.y };
+  }
+
+  private handlePointers(caretEl: HTMLDivElement, editorEl: RichTextEditorElementApi) {
+    const position = (event: MouseEvent) => {
+      const point = this.textPoint(event);
+      return point && positionAt(this.lines, point);
+    };
+    const mounted = () => {
+      const editor = editorEl.editorInstance;
+      if (!editor) throw new Error("The rich-text editor did not mount");
+      return editor;
+    };
+    // Keeps the focus in the editor.
+    caretEl.addEventListener("mousedown", (event) => event.preventDefault());
+    caretEl.addEventListener("pointerdown", (event) => {
+      event.stopPropagation();
+      const point = this.textPoint(event);
+      if (event.button !== 0 || !point) return;
+      const editor = mounted();
+      if (!editor.isFocused) editor.view.focus();
+      const checkbox = this.placed?.text.checkboxes.find(
+        ({ x, y, size }) =>
+          point.x >= x && point.x <= x + size && point.y >= y && point.y <= y + size,
+      );
+      if (checkbox) {
+        const inputs = this.liveText?.root.querySelectorAll<HTMLInputElement>(
+          "input[type=checkbox]",
+        );
+        inputs?.[checkbox.index].click();
+        return;
+      }
+      this.goal = null;
+      const pos = positionAt(this.lines, point);
+      this.select(event.shiftKey ? editor.state.selection.anchor : pos, pos);
+      caretEl.setPointerCapture(event.pointerId);
+    });
+    caretEl.addEventListener("pointermove", (event) => {
+      if (!caretEl.hasPointerCapture(event.pointerId)) return;
+      event.stopPropagation();
+      const pos = position(event);
+      const { state } = mounted();
+      if (pos !== null && pos !== state.selection.head)
+        this.select(state.selection.anchor, pos);
+    });
+    caretEl.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const pos = position(event);
+      if (event.detail < 2 || pos === null) return;
+      const editor = mounted();
+      const { from, to } = (event.detail === 2 ? wordAt : paragraphAt)(editor, pos);
+      this.select(from, to);
+    });
+    caretEl.addEventListener("dblclick", (event) => event.stopPropagation());
+  }
+
+  /** Moves the caret by the painted lines, which the browser's own can differ from. */
+  private moveCaret(event: KeyboardEvent) {
+    const editor = this.editorEl?.editorInstance;
+    if (!editor || this.lines.length === 0) return;
+    const { anchor, head } = editor.state.selection;
+    const goal = this.goal ?? caretRect(this.lines, head).x;
+    const moved = movedCaret(this.lines, event, head, goal);
+    this.goal = moved?.vertical ? goal : null;
+    if (!moved) return;
+    event.preventDefault();
+    this.select(event.shiftKey ? anchor : moved.pos, moved.pos);
+  }
 
   focus(options?: FocusOptions) {
     (this.editorEl ?? this.plainEditorEl)?.focus(options);
@@ -254,14 +428,15 @@ export abstract class CanvasRichTextElement extends CanvasElementBase {
     }
     const editor = this.editorEl?.editorInstance;
     if (!editor) throw new Error("The rich-text editor did not mount");
+    const showCurrent = () => this.showText({ root: editor.view.dom });
+    editor.on("transaction", showCurrent);
+    showCurrent();
     const at = this.pendingCaret;
     this.pendingCaret = null;
-    const position = at
-      ? editor.view.posAtCoords({ left: at.clientX, top: at.clientY })?.pos
-      : undefined;
+    const point = at && this.textPoint(at);
     editor
       .chain()
-      .focus(position ?? "end")
+      .focus(point ? positionAt(this.lines, point) : "end")
       .run();
   }
 }

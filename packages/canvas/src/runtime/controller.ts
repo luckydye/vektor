@@ -85,7 +85,7 @@ import {
   formatEditHandleValue,
   normalizeEditValue,
 } from "./editHandles.ts";
-import type { CanvasElementContext } from "./elementBase.ts";
+import type { CanvasActiveEditor, CanvasElementContext } from "./elementBase.ts";
 import type {
   CanvasClientPoint,
   CanvasEditHandle,
@@ -198,7 +198,7 @@ export interface CanvasDomRefs {
   canvasToolbar:
     | (HTMLElement & { editor: unknown; dismiss: () => void; reposition: () => void })
     | null;
-  activeEditorElement: HTMLElement | null;
+  activeEditorElement: CanvasActiveEditor | null;
 }
 
 export interface CanvasEditHandleView {
@@ -1351,7 +1351,16 @@ export function createCanvasController(
       doc.remove(id);
       deselect(id);
     },
-    body: (id) => doc.store.editBody(id),
+    body: (id) => doc.store.editText(id),
+    undo,
+    redo,
+    invalidate,
+    localPoint: (id, event) => {
+      const shape = shapesById().get(id);
+      if (!shape) throw new Error(`No element ${id}`);
+      refreshViewportRect();
+      return localPointInShape(shapeBounds(shape), screenToWorld(screenPoint(event)));
+    },
     selectShape: (id) => selectOnly(id),
     setFormattingEditor: (editor) => {
       const toolbar = dom.canvasToolbar;
@@ -1773,7 +1782,7 @@ export function createCanvasController(
 
   let cachedViewportRect: DOMRect | null = null;
 
-  function screenPoint(event: MouseEvent) {
+  function screenPoint(event: CanvasClientPoint) {
     return screenPointIn(event, cachedViewportRect);
   }
 
@@ -2870,7 +2879,12 @@ export function createCanvasController(
       selected: (id) => options.chrome && state.selectedIds.has(id),
       chromePosition: elementChromePosition,
       chromeSize: elementChromeSize,
-      editing: (id) => state.activeEditSession?.shapeId === id,
+      editing: (id) =>
+        state.activeEditSession?.shapeId === id &&
+        dom.activeEditorElement?.showsText === true,
+      editedText: (id) =>
+        (state.activeEditSession?.shapeId === id && dom.activeEditorElement?.liveText) ||
+        null,
     };
   }
 
@@ -2999,7 +3013,7 @@ export function createCanvasController(
   }
 
   function setActiveEditorRef(instance: unknown) {
-    dom.activeEditorElement = (instance as HTMLElement | null) ?? null;
+    dom.activeEditorElement = (instance as CanvasActiveEditor | null) ?? null;
   }
 
   function stopActiveEdit() {
@@ -3470,7 +3484,7 @@ export function createCanvasController(
     ]
       .map((value) =>
         typeof value === "string"
-          ? value.replace(/\\(.)|[*_`#[\]]/g, "$1").trim().split("\n")[0].slice(0, 80)
+          ? value.replace(/\\(.)|[*_`#[\]\u200b]/g, "$1").trim().split("\n")[0].slice(0, 80)
           : "",
       )
       .find((value) => value !== "");
@@ -5335,13 +5349,21 @@ export function createCanvasController(
   }
 
   function undo() {
-    if (!host.canEdit) return;
+    if (!host.canEdit || !doc.store.canUndo()) return;
+    leaveTextFor(doc.store.nextBody("undo"));
     doc.store.undo();
   }
 
   function redo() {
-    if (!host.canEdit) return;
+    if (!host.canEdit || !doc.store.canRedo()) return;
+    leaveTextFor(doc.store.nextBody("redo"));
     doc.store.redo();
+  }
+
+  /** Text stays open only while the history moves through that same text. */
+  function leaveTextFor(id: string | null) {
+    if (state.activeEditSession && state.activeEditSession.shapeId !== id)
+      stopActiveEdit();
   }
 
   function handleKeydown(event: KeyboardEvent) {

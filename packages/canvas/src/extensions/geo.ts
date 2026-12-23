@@ -4,7 +4,7 @@ import { blurBackdrop } from "#canvas-lib/render/backdrop.ts";
 import { averageFill, fillOpacity, shapeFill } from "#canvas-lib/render/gradient.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
-import type { RichTextTheme } from "#canvas-lib/render/richText.ts";
+import type { LiveText, RichTextTheme } from "#canvas-lib/render/richText.ts";
 import {
   contrastText,
   GEO_PARAGRAPH_GAP,
@@ -50,7 +50,12 @@ function paintGeo(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelper
   }
   strokeOutline(gpu, shape, outline);
   if (helpers.editing(shape.id)) return;
-  const layout = labelLayout(shape, helpers.color("--canvas-text"), helpers.invalidate);
+  const layout = labelLayout(
+    shape,
+    helpers.color("--canvas-text"),
+    helpers.invalidate,
+    helpers.editedText(shape.id),
+  );
   if (!layout) return;
   drawTextLayout(gpu, layout.text, shapePlacement(shape, helpers, layout.at));
 }
@@ -70,12 +75,18 @@ function labelTheme(size: number, color: string, align: GeoStyle["align"]) {
   }));
 }
 
-function labelLayout(shape: CanvasShape, themeText: string, invalidate: () => void) {
-  if (typeof shape.data.text !== "string" || !shape.data.text.trim()) return null;
+function labelLayout(
+  shape: CanvasShape,
+  themeText: string,
+  invalidate: () => void,
+  live: LiveText | null,
+) {
+  if (!live && (typeof shape.data.text !== "string" || !shape.data.text.trim()))
+    return null;
   const style = geoStyle(shape.data);
   const box = geoLabelBox(style, shape.frame);
   const theme = labelTheme(style.fontSize, labelColor(shape, themeText), style.align);
-  const text = shapeTextLayout(shape, theme, box.width, invalidate);
+  const text = shapeTextLayout(shape, theme, box.width, invalidate, live);
   if (!text) return null;
   const free = box.height - text.height;
   const y =
@@ -84,7 +95,7 @@ function labelLayout(shape: CanvasShape, themeText: string, invalidate: () => vo
       : style.valign === "bottom"
         ? box.y + free
         : box.y + free / 2;
-  return { text, at: { x: box.x, y } };
+  return { text, at: { x: box.x, y }, width: box.width };
 }
 
 function geoEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEditSession {
@@ -257,6 +268,10 @@ export const CanvasGeo = CanvasElement.create({
 class CanvasGeoElement extends CanvasRichTextElement {
   protected readonly showHandle = false;
   protected readonly removeWhenEmpty = false;
+
+  protected placeText(shape: CanvasShape, live: LiveText, invalidate: () => void) {
+    return labelLayout(shape, "#000", invalidate, live);
+  }
 }
 
 if (typeof customElements !== "undefined" && !customElements.get("canvas-geo")) {

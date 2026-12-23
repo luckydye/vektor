@@ -42,6 +42,13 @@ interface UndoKey {
 
 type UndoEntry = Map<string, Map<string, UndoKey>>;
 
+/** A change of an element's text; the undo manager of its body knows what changed. */
+interface BodyStep {
+  body: string;
+}
+
+type UndoStep = UndoEntry | BodyStep;
+
 interface PendingObject {
   entries: Map<string, PropertyValue>;
   body: Uint8Array[];
@@ -56,8 +63,9 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
   const liveBodies = new Map<string, Y.Doc>();
   const listeners = new Set<(ids: ReadonlySet<string>, origin: ChangeOrigin) => void>();
   const clock: Clock = createClock();
-  const undoStack: UndoEntry[] = [];
-  const redoStack: UndoEntry[] = [];
+  const bodyHistories = new Map<string, Y.UndoManager>();
+  const undoStack: UndoStep[] = [];
+  const redoStack: UndoStep[] = [];
 
   let overlay: Map<string, Map<string, PropertyValue>> | null = null;
   let gestureUndo: UndoEntry | null = null;
@@ -251,11 +259,10 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       if (origin === "local" && gestureUndo) {
         mergeUndo(gestureUndo, undo);
         // On the stack before listeners run, so they read the right canUndo.
-        if (!undoStack.includes(gestureUndo)) undoStack.push(gestureUndo);
-        redoStack.length = 0;
+        if (undoStack.includes(gestureUndo)) clearRedo();
+        else pushStep(gestureUndo);
       } else if (origin === "local") {
-        undoStack.push(undo);
-        redoStack.length = 0;
+        pushStep(undo);
       } else if (origin === "undo") {
         pendingUndoTarget?.push(undo);
       }
@@ -386,13 +393,23 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
         }
         if (keys.size > 0) entry.set(record.id, keys);
       }
-      if (entry.size > 0) {
-        undoStack.push(entry);
-        redoStack.length = 0;
-      }
+      if (entry.size > 0) pushStep(entry);
     }
 
     notify(changed, "remote");
+  }
+
+  function clearRedo(): void {
+    redoStack.length = 0;
+    for (const history of bodyHistories.values()) history.clear(false, true);
+  }
+
+  function pushStep(step: UndoStep): void {
+    clearRedo();
+    // Typing that goes on after another step must not be merged into the one before it.
+    for (const [id, history] of bodyHistories)
+      if (!("body" in step) || step.body !== id) history.stopCapturing();
+    undoStack.push(step);
   }
 
   function mergeUndo(into: UndoEntry, next: UndoEntry): void {
@@ -434,9 +451,9 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     }
   }
 
-  let pendingUndoTarget: UndoEntry[] | null = null;
+  let pendingUndoTarget: UndoStep[] | null = null;
 
-  function revert(entry: UndoEntry, into: UndoEntry[]): void {
+  function revert(entry: UndoEntry, into: UndoStep[]): void {
     pendingUndoTarget = into;
     const reverted: [id: string, key: string, undoKey: UndoKey][] = [];
     try {
@@ -468,25 +485,60 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     if (!current) throw new Error(`Reverted property ${key} of ${id} is gone`);
     const stamp = { counter: current.counter, writer: current.writer };
     for (const entry of [...undoStack, ...redoStack]) {
+      if ("body" in entry) continue;
       const undoKey = entry.get(id)?.get(key);
       if (undoKey && compareTimestamps(undoKey.stamp, from) === 0) undoKey.stamp = stamp;
     }
   }
 
+  function bodyHistory(id: string): Y.UndoManager {
+    const history = bodyHistories.get(id);
+    if (!history) throw new Error(`The text of ${id} has no history`);
+    return history;
+  }
+
+  /** Yjs passes over steps that others have made void, so those have to go here too. */
+  function dropVoidSteps(stack: UndoStep[], id: string, left: number): void {
+    const own = stack.filter((step) => "body" in step && step.body === id);
+    for (const step of own.slice(left)) stack.splice(stack.indexOf(step), 1);
+  }
+
   function undo(): void {
-    const entry = undoStack.pop();
-    if (entry) revert(entry, redoStack);
+    const step = undoStack.pop();
+    if (!step) return;
+    if (!("body" in step)) {
+      revert(step, redoStack);
+      return;
+    }
+    const history = bodyHistory(step.body);
+    history.undo();
+    dropVoidSteps(undoStack, step.body, history.undoStack.length);
   }
 
   function redo(): void {
-    const entry = redoStack.pop();
-    if (entry) revert(entry, undoStack);
+    const step = redoStack.pop();
+    if (!step) return;
+    if (!("body" in step)) {
+      revert(step, undoStack);
+      return;
+    }
+    const history = bodyHistory(step.body);
+    history.redo();
+    dropVoidSteps(redoStack, step.body, history.redoStack.length);
+  }
+
+  /** The element whose text the next step changes, null if it changes something else. */
+  function nextBody(direction: "undo" | "redo"): string | null {
+    const step = (direction === "undo" ? undoStack : redoStack).at(-1);
+    return step && "body" in step ? step.body : null;
   }
 
   function undoIds(): Set<string> {
     const ids = new Set<string>();
-    for (const entry of [...undoStack, ...redoStack])
-      for (const id of entry.keys()) ids.add(id);
+    for (const step of [...undoStack, ...redoStack]) {
+      if ("body" in step) ids.add(step.body);
+      else for (const id of step.keys()) ids.add(id);
+    }
     return ids;
   }
 
@@ -499,6 +551,23 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       writeBody(id, update);
     });
     liveBodies.set(id, doc);
+    return doc;
+  }
+
+  /** The body for an editor: what is typed into it can be undone like any other change. */
+  function editText(id: string): Y.Doc {
+    const doc = editBody(id);
+    if (bodyHistories.has(id)) return doc;
+    const history = new Y.UndoManager(doc.getXmlFragment(BODY_FIELD));
+    doc.on("beforeTransaction", ({ origin }: Y.Transaction) => {
+      if (origin !== store) history.addTrackedOrigin(origin);
+    });
+    history.on("stack-item-added", ({ type, origin }) => {
+      if (origin !== history) pushStep({ body: id });
+      else (type === "redo" ? redoStack : undoStack).push({ body: id });
+    });
+    history.on("stack-item-updated", clearRedo);
+    bodyHistories.set(id, history);
     return doc;
   }
 
@@ -527,6 +596,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     texts.clear();
     for (const doc of liveBodies.values()) doc.destroy();
     liveBodies.clear();
+    bodyHistories.clear();
     undoStack.length = 0;
     redoStack.length = 0;
     overlay = null;
@@ -551,7 +621,9 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
     undoIds,
+    nextBody,
     editBody,
+    editText,
     releaseBody,
     editingBodies: () => new Set(liveBodies.keys()),
     evict,

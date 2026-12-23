@@ -787,6 +787,7 @@ function canvasTemplate(view: CanvasView, dom: CanvasDomRefs): TemplateResult {
           class="canvas-world"
           style=${styleMap({
             transform: `translate(${transform.dx}px, ${transform.dy}px) scale(${transform.scale})`,
+            "--canvas-scale": String(transform.scale),
           })}
           @beforematch=${(event: Event) => view.handleBrowserFindMatch(event)}
         >

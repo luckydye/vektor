@@ -12,9 +12,26 @@ export interface TextStyle {
   href?: string;
 }
 
+/** A place in the DOM that text was read from. */
+export interface TextOrigin {
+  node: Node;
+  offset: number;
+}
+
 export interface TextRun {
   text: string;
   style: TextStyle;
+  /** Where the character at an index of `text` was read from; its length gives the end. */
+  origin?: (index: number) => TextOrigin;
+}
+
+/** A line of text that came with its origins. */
+export interface LaidLine {
+  top: number;
+  height: number;
+  x: number;
+  chars: { x: number; advance: number; from: TextOrigin; to: TextOrigin }[];
+  start: TextOrigin;
 }
 
 export interface BlockSpacing {
@@ -32,6 +49,8 @@ export type TextBlock =
   | {
       kind: "text";
       runs: TextRun[];
+      /** Where a text without characters was read from. */
+      origin?: TextOrigin;
       spacing: BlockSpacing;
       marker?: TextMarker;
       box?: { color: string; padding: number; radius: number };
@@ -70,6 +89,8 @@ export interface TextLayout {
   images: { src: string; x: number; y: number; width: number; height: number }[];
   checkboxes: { index: number; x: number; y: number; size: number }[];
   links: { href: string; x: number; y: number; width: number; height: number }[];
+  /** Filled for text that is read from an editor. */
+  lines: LaidLine[];
 }
 
 interface LayoutOptions {
@@ -84,7 +105,12 @@ interface ShapedChar {
   glyph: number;
   advance: number;
   space: boolean;
+  from?: TextOrigin;
+  to?: TextOrigin;
 }
+
+/** Keeps an empty paragraph in Markdown, where it would vanish; it takes no space. */
+export const BLANK = "\u200b";
 
 function shape(
   runs: readonly TextRun[],
@@ -95,7 +121,11 @@ function shape(
   for (const run of runs) {
     const font = fonts.get(run.style.face);
     if (!font) throw new Error(`Font ${run.style.face} is not loaded`);
+    let index = 0;
     for (const char of run.text) {
+      const from = run.origin?.(index);
+      index += char.length;
+      if (char === BLANK) continue;
       const glyph = font.glyphIndex(char.codePointAt(0) ?? 0);
       const shaped: ShapedChar = {
         char,
@@ -103,6 +133,8 @@ function shape(
         glyph,
         advance: char === "\n" ? 0 : font.glyph(glyph).advance * run.style.size,
         space: char === " " || char === "\t",
+        from,
+        to: run.origin?.(index),
       };
       if (previous && previous.style === run.style && char !== "\n") {
         previous.advance += font.kerning(previous.glyph, glyph) * run.style.size;
@@ -117,6 +149,8 @@ function shape(
 interface Line {
   chars: ShapedChar[];
   width: number;
+  /** The place after the line break the line follows. */
+  start?: TextOrigin;
 }
 
 function breakLines(chars: ShapedChar[], width: number, preserve: boolean): Line[] {
@@ -124,6 +158,7 @@ function breakLines(chars: ShapedChar[], width: number, preserve: boolean): Line
   let line: ShapedChar[] = [];
   let lineWidth = 0;
   let breakAt = -1;
+  let start: TextOrigin | undefined;
 
   const visibleWidth = (items: ShapedChar[]) => {
     let end = items.length;
@@ -133,12 +168,13 @@ function breakLines(chars: ShapedChar[], width: number, preserve: boolean): Line
     return total;
   };
   const push = (items: ShapedChar[]) => {
-    lines.push({ chars: items, width: visibleWidth(items) });
+    lines.push({ chars: items, width: visibleWidth(items), start });
   };
 
   for (const char of chars) {
     if (char.char === "\n") {
       push(line);
+      start = char.to;
       line = [];
       lineWidth = 0;
       breakAt = -1;
@@ -198,6 +234,7 @@ export function layoutText(
     images: [],
     checkboxes: [],
     links: [],
+    lines: [],
   };
   let y = 0;
   let previousMargin = 0;
@@ -209,6 +246,7 @@ export function layoutText(
     width: number,
     spacing: BlockSpacing,
     preserve: boolean,
+    origin?: TextOrigin,
   ) => {
     const chars = shape(runs, fonts);
     const fallback = runs[0]?.style ?? {
@@ -228,6 +266,7 @@ export function layoutText(
       let pen = x + offset;
       let segmentStart = pen;
       let segmentStyle: TextStyle | null = null;
+      const laid: LaidLine["chars"] = [];
       const closeSegment = (end: number) => {
         const style = segmentStyle;
         if (!style || end <= segmentStart) return;
@@ -290,7 +329,14 @@ export function layoutText(
             color: parseColor(char.style.color),
           });
         }
+        if (char.from && char.to)
+          laid.push({ x: pen, advance: char.advance, from: char.from, to: char.to });
         pen += char.advance;
+      }
+      const start = laid[0]?.from ?? line.start ?? origin;
+      if (start) {
+        const height = ascent + descent;
+        layout.lines.push({ top: lineTop, height, x: x + offset, chars: laid, start });
       }
       closeSegment(x + offset + line.width);
       layout.width = Math.max(layout.width, x + offset + line.width);
@@ -356,6 +402,7 @@ export function layoutText(
         width - padding * 2,
         spacing,
         block.preserve === true,
+        block.origin,
       );
       const height = used.height + padding * 2;
       if (block.box) {

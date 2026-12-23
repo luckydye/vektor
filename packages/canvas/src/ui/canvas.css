@@ -1643,6 +1643,51 @@ svg.canvas-selection-icon {
   text-align: var(--canvas-geo-align, center);
 }
 
+/* The canvas paints the text itself, so these only take input and show the caret. */
+.canvas-shape.text,
+.canvas-shape.geo {
+  overflow: visible;
+  border: 0;
+  content-visibility: visible;
+}
+
+.canvas-text-input {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.canvas-text-carets {
+  position: absolute;
+  cursor: text;
+  touch-action: none;
+}
+
+.canvas-text-caret,
+.canvas-text-selection {
+  position: absolute;
+  pointer-events: none;
+}
+
+.canvas-text-caret {
+  width: calc(1.5px / var(--canvas-scale));
+  background: var(--canvas-geo-color, var(--canvas-text));
+  animation: canvas-text-caret 1.06s step-end infinite;
+}
+
+.canvas-text-selection {
+  background: color-mix(in srgb, var(--canvas-accent) 35%, transparent);
+}
+
+.canvas-text-input:not(:focus-within) + .canvas-text-carets > * {
+  display: none;
+}
+
+@keyframes canvas-text-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
 .canvas-shape-textwrap.canvas-plain-editor {
   display: block;
   width: 100%;

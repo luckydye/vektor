@@ -1,7 +1,7 @@
 import { canvasPlatform } from "#canvas-lib/platform.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
 import type { ScreenQuad } from "#canvas-lib/render/primitives.ts";
-import type { RichTextTheme } from "#canvas-lib/render/richText.ts";
+import type { LiveText, RichTextTheme } from "#canvas-lib/render/richText.ts";
 import { richTextLayout } from "#canvas-lib/render/richText.ts";
 import type { TextPlacement } from "#canvas-lib/render/text.ts";
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
@@ -46,8 +46,10 @@ export function shapeTextLayout(
   theme: RichTextTheme,
   width: number,
   invalidate: () => void,
+  /** The text as it is being edited, laid out just like the stored one. */
+  live: LiveText | null = null,
 ): TextLayout | null {
-  return richTextLayout(shapeMarkdownHtml(shape), theme, width, invalidate);
+  return richTextLayout(live ?? shapeMarkdownHtml(shape), theme, width, invalidate);
 }
 
 export function shapePlacement(
