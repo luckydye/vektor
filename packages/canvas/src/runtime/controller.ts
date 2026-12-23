@@ -2295,6 +2295,7 @@ export function createCanvasController(
     state.gridType,
     state.isDarkMode,
     state.hoverRegion,
+    state.selectedIds,
     state.textEdit,
     state.activeEditSession,
     state.presenting,
@@ -2743,6 +2744,7 @@ export function createCanvasController(
         options.chrome && state.hoverRegion?.shapeId === id
           ? state.hoverRegion.region
           : null,
+      selected: (id) => options.chrome && state.selectedIds.has(id),
       chromePosition: elementChromePosition,
       chromeSize: elementChromeSize,
       editing: (id) => state.activeEditSession?.shapeId === id,
@@ -3732,6 +3734,7 @@ export function createCanvasController(
   }
 
   const hitTestHelpers: CanvasHitTestHelpers = {
+    selected: (id) => state.selectedIds.has(id),
     worldToScreen: (point) => worldToScreen(point),
     t,
     chromePosition: elementChromePosition,

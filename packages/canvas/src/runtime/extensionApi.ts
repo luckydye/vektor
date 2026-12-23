@@ -364,6 +364,7 @@ export interface CanvasPaintHelpers {
   chromeTextColor: string;
   textEdit: (shapeId: string) => CanvasTextEditState | null;
   hoveredRegion: (shapeId: string) => string | null;
+  selected: (shapeId: string) => boolean;
   chromePosition: (shape: CanvasShape) => CanvasPoint;
   chromeSize: (shape: CanvasShape) => CanvasSize;
   editing: (shapeId: string) => boolean;
@@ -372,6 +373,7 @@ export interface CanvasPaintHelpers {
 type CanvasHitRegion = string;
 
 export interface CanvasHitTestHelpers {
+  selected: (shapeId: string) => boolean;
   worldToScreen: (point: CanvasPoint) => CanvasPoint;
   t: (key: TranslationKey) => string;
   chromePosition: (shape: CanvasShape) => CanvasPoint;

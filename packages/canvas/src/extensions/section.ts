@@ -85,6 +85,7 @@ function paintSectionChrome(
     });
   }
 
+  if (!helpers.selected(shape.id)) return;
   const controls = sectionControls(
     shape,
     position,
@@ -193,6 +194,7 @@ function sectionControls(
 }
 
 function sectionControlsAt(shape: CanvasShape, helpers: CanvasHitTestHelpers) {
+  if (!helpers.selected(shape.id)) return null;
   const row = helpers.chromePosition(shape);
   const chrome = helpers.chromeSize(shape);
   const right = helpers.worldToScreen({

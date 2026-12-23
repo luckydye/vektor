@@ -195,8 +195,12 @@ test("a section exports its contents at the chosen scale", async ({ page }) => {
   const row = section.y - 26 + 11;
   const right = section.x + section.width;
 
+  const scaleMenu = page.getByRole("menuitem", { name: "2×" });
   await page.mouse.click(right - 75, row);
-  await page.getByRole("menuitem", { name: "2×" }).click();
+  await expect(scaleMenu, "only a selected section has controls").toHaveCount(0);
+  await page.mouse.click(section.x + 10, row);
+  await page.mouse.click(right - 75, row);
+  await scaleMenu.click();
 
   const download = page.waitForEvent("download");
   await page.mouse.click(right - 8, row);
