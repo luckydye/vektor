@@ -39,6 +39,7 @@ export type CanvasIconName =
   | "start-circle"
   | "text-size"
   | "blur"
+  | "shadow"
   | "shapes-tool"
   | "text-tool"
   | "unlock-element"
@@ -95,6 +96,7 @@ const icons: Record<string, string> = {
   "start-circle": headGlyph("M21.5 12H12", "M2.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0Z"),
   "text-size": glyph('<path d="M2 19 7.5 5 13 19M4 14.5h7M22 11.5V19M15 15.25a3.5 3.75 0 1 0 7 0a3.5 3.75 0 1 0-7 0" />'),
   "blur": glyph('<path d="M12 3s6.5 6.6 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 9.6 12 3 12 3Z" /><path d="M12 17.5a3 3 0 0 0 3-3" />'),
+  "shadow": glyph('<rect x="3" y="3" width="13" height="13" rx="2" /><path d="M20 8v10a2 2 0 0 1-2 2H8" stroke-width="3" stroke-opacity="0.5" />'),
   "arrow-tool":
     '<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="1.8"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M5 19 19 5M10 5h9v9" />\n</svg>',
   "chevron-right-thin":

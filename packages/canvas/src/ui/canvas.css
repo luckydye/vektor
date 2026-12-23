@@ -497,6 +497,40 @@ vektor-canvas {
   aspect-ratio: 2;
 }
 
+.canvas-edit-shadow-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.canvas-edit-shadow-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.canvas-edit-shadow-field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border: 1px solid var(--canvas-panel-border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  color: var(--canvas-muted);
+  font-size: 11px;
+  cursor: text;
+}
+
+.canvas-edit-shadow-field:focus-within {
+  border-color: var(--canvas-accent);
+}
+
+.canvas-edit-shadow-field input {
+  color: var(--canvas-text);
+}
+
 .canvas-edit-options {
   display: flex;
   flex-direction: column;

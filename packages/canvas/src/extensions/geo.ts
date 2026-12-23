@@ -11,6 +11,7 @@ import {
   type GeoStyle,
   geoLabelBox,
   geoStyle,
+  shadowReach,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import { drawTextLayout } from "#canvas-lib/render/text.ts";
 import { type CanvasGpu, parseColor } from "#canvas-lib/render/webgl.ts";
@@ -29,6 +30,7 @@ import {
   outlineHandles,
   outlineProperties,
   SHAPE_KINDS,
+  shadowOutline,
   shapeOutline,
   strokeOutline,
 } from "./outline.ts";
@@ -38,6 +40,7 @@ import { editorTheme, shapePlacement, shapeTextLayout } from "./shapePaint.ts";
 function paintGeo(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
   const outline = shapeOutline(shape, helpers.scale);
   const fill = parseColor(shape.style.color);
+  shadowOutline(gpu, shape, outline, fill[3] > 0);
   if (outline.closed) {
     const { blur } = outline.style;
     if (blur > 0 && fill[3] < 1) blurBackdrop(gpu, outline.fill, shape.frame, blur);
@@ -164,6 +167,7 @@ export const CanvasGeo = CanvasElement.create({
   addRender() {
     return {
       paint: paintGeo,
+      overflow: shadowReach,
       hitTest: hitTestOutline,
       cursor: () => "move",
       editor: geoEditor,

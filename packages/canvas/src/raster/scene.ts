@@ -15,6 +15,7 @@ import {
   outlineStyle,
   resolveLine,
   type ShapeLike,
+  shapeShadow,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
 import {
@@ -33,6 +34,7 @@ import {
   fillWorldPath,
   type Raster,
   type RasterView,
+  shadowWorldPaths,
 } from "./rasterizer.ts";
 import { layoutLine, layoutMarkdown, serverFonts } from "./text.ts";
 
@@ -151,6 +153,26 @@ function outlineWorld(view: RasterView, shape: ShapeLike) {
   return { style, closed: outline.closed, fill, stroke };
 }
 
+function shadowOutline(
+  raster: Raster,
+  view: RasterView,
+  shape: ShapeLike,
+  { closed, fill, stroke }: ReturnType<typeof outlineWorld>,
+  filled: boolean,
+) {
+  const shadow = shapeShadow(shape.data);
+  if (!shadow) return;
+  const body = closed && filled ? fill : null;
+  const { x, y, blur, color } = shadow;
+  shadowWorldPaths(
+    raster,
+    view,
+    [body, stroke].filter((path) => path !== null),
+    body,
+    { x, y, sigma: blur / 2, color: rgba(color) },
+  );
+}
+
 function paintGeo(
   raster: Raster,
   view: RasterView,
@@ -160,6 +182,7 @@ function paintGeo(
   const outlined = outlineWorld(view, shape);
   const { style } = outlined;
   const color = rgba(shape.style.color);
+  shadowOutline(raster, view, shape, outlined, color[3] > 0);
   if (outlined.closed) {
     if (style.blur > 0 && color[3] < 1)
       blurWorldPath(raster, view, outlined.fill, style.blur);
@@ -401,6 +424,7 @@ function paintImage(
   }
   const outlined = outlineWorld(view, shape);
   const { style, fill, stroke } = outlined;
+  shadowOutline(raster, view, shape, outlined, true);
   blitRaster(raster, image, view, rect, fill, imageCrop(shape.data));
   if (stroke) fillWorldPath(raster, view, stroke, rgba(style.stroke));
 }

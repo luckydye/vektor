@@ -309,6 +309,72 @@ function blurred(
   return from;
 }
 
+/** Paints the shadow of `paths`, leaving out what lies under `body`; `sigma` and the offset are in world units. */
+export function shadowWorldPaths(
+  raster: Raster,
+  view: RasterView,
+  paths: readonly FillPath[],
+  body: FillPath | null,
+  shadow: { x: number; y: number; sigma: number; color: Rgba },
+) {
+  const { scale } = view;
+  const radius = averageRadius(raster, shadow.sigma * scale);
+  const margin = radius * 3;
+  const width = raster.width + margin * 2;
+  const height = raster.height + margin * 2;
+  const moved = {
+    scale,
+    dx: view.dx + shadow.x * scale + margin,
+    dy: view.dy + shadow.y * scale + margin,
+  };
+  const silhouettes = paths.flatMap((path) => {
+    const rings = pixelRings(moved, path);
+    const covered = ringCoverage({ width, height }, rings, path.rule === "union");
+    return covered ? [covered] : [];
+  });
+  if (silhouettes.length === 0) return;
+  const left = Math.max(0, Math.min(...silhouettes.map((part) => part.left)) - margin);
+  const top = Math.max(0, Math.min(...silhouettes.map((part) => part.top)) - margin);
+  const right = Math.min(
+    width,
+    Math.max(...silhouettes.map((part) => part.left + part.width)) + margin,
+  );
+  const bottom = Math.min(
+    height,
+    Math.max(...silhouettes.map((part) => part.top + part.height)) + margin,
+  );
+  const mask = new Float32Array((right - left) * (bottom - top));
+  for (const part of silhouettes) {
+    for (let y = 0; y < part.height; y++) {
+      for (let x = 0; x < part.width; x++) {
+        const at = (part.top + y - top) * (right - left) + part.left + x - left;
+        mask[at] = Math.max(mask[at], part.values[y * part.width + x]);
+      }
+    }
+  }
+  const values =
+    radius > 0 ? blurred(mask, right - left, bottom - top, 1, radius) : mask;
+  const hidden =
+    body && ringCoverage(raster, pixelRings(view, body), body.rule === "union");
+  const covers = (x: number, y: number) =>
+    hidden &&
+    x >= hidden.left &&
+    y >= hidden.top &&
+    x < hidden.left + hidden.width &&
+    y < hidden.top + hidden.height
+      ? hidden.values[(y - hidden.top) * hidden.width + x - hidden.left]
+      : 0;
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      const value = values[(y - top) * (right - left) + x - left] * shadow.color[3];
+      const px = x - margin;
+      const py = y - margin;
+      if (px < 0 || py < 0 || px >= raster.width || py >= raster.height) continue;
+      blendPixel(raster, px, py, shadow.color, value * (1 - covers(px, py)));
+    }
+  }
+}
+
 /** Blurs what is already painted inside the path; `sigma` is in world units, as in CSS `blur()`. */
 export function blurWorldPath(
   raster: Raster,

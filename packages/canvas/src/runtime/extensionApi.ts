@@ -217,6 +217,7 @@ export type CanvasElementProperty = (
       unit: string;
       default: number;
     }
+  | { kind: "shadow"; id: string; label: TranslationKey; icon: string }
 ) & {
   when?: (shape: CanvasShape) => boolean;
 };
@@ -417,6 +418,8 @@ export interface CanvasElementExtension {
     handles?: (shape: CanvasShape) => readonly CanvasPoint[];
     cursor?: (shape: CanvasShape, region: CanvasHitRegion) => string | null;
     paint?: (gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) => void;
+    /** World units `paint` can reach past the frame, 0 by default. */
+    overflow?: (shape: CanvasShape) => number;
     tiles?: {
       tiles: (
         shape: CanvasShape,

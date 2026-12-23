@@ -38,7 +38,12 @@ import {
   rectQuad,
 } from "#canvas-lib/render/primitives.ts";
 import { drawCanvasSelections } from "#canvas-lib/render/selectionLayer.ts";
-import { imageCrop } from "#canvas-lib/render/shapeGeometry.ts";
+import {
+  DEFAULT_SHADOW,
+  imageCrop,
+  type ShapeShadow,
+  shapeShadow,
+} from "#canvas-lib/render/shapeGeometry.ts";
 import { drawSnapGuides } from "#canvas-lib/render/snapGuides.ts";
 import { drawTextLayout, lineLayout, middlePlacement } from "#canvas-lib/render/text.ts";
 import {
@@ -200,7 +205,14 @@ export interface CanvasEditHandleView {
 
 export interface CanvasEditChipView {
   id: string;
-  kind: "palette" | "select" | "number" | "toggle" | "inspector" | "action";
+  kind:
+    | "palette"
+    | "select"
+    | "number"
+    | "shadow"
+    | "toggle"
+    | "inspector"
+    | "action";
   label: string;
   color?: string;
   value?: string;
@@ -212,6 +224,8 @@ export interface CanvasEditChipView {
   min?: number;
   max?: number;
   unit?: string;
+  /** The element's shadow, or null while it casts none. */
+  shadow?: ShapeShadow | null;
   inspectorId?: string;
   showLabel?: boolean;
   showValue?: boolean;
@@ -922,6 +936,16 @@ export function createCanvasController(
     }
     for (const property of extension.properties ?? []) {
       if (property.when && !property.when(shape)) continue;
+      if (property.kind === "shadow") {
+        chips.push({
+          id: `property:${property.id}`,
+          kind: "shadow",
+          label: t(property.label),
+          icon: property.icon,
+          shadow: shapeShadow(shape.data),
+        });
+        continue;
+      }
       const value = shape.data[property.id] ?? property.default;
       if (property.kind === "swatches") {
         chips.push({
@@ -1155,6 +1179,29 @@ export function createCanvasController(
     const { current, min, max } = chip as { current: number; min: number; max: number };
     const next = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : current;
     if (next !== current) applyEditChipValue(chip, next);
+    return next;
+  }
+
+  /** Changes parts of the edited element's shadow, adding one if needed; null removes it. Returns the shadow now in effect. */
+  function setEditShadow(change: Partial<ShapeShadow> | null): ShapeShadow | null {
+    const chip = elementEditChips().find((entry) => entry.kind === "shadow");
+    if (!chip) throw new Error("The edited element has no shadow property");
+    if (!change) {
+      applyEditChipValue(chip, null);
+      return null;
+    }
+    const current = chip.shadow ?? DEFAULT_SHADOW;
+    const number = (key: "x" | "y" | "blur", min: number) => {
+      const value = change[key] ?? current[key];
+      return Number.isFinite(value) ? Math.min(500, Math.max(min, value)) : current[key];
+    };
+    const next = {
+      x: number("x", -500),
+      y: number("y", -500),
+      blur: number("blur", 0),
+      color: change.color ?? current.color,
+    };
+    applyEditChipValue(chip, next);
     return next;
   }
 
@@ -2786,8 +2833,17 @@ export function createCanvasController(
     exclude?: string,
   ) {
     for (const shape of canvasShapes()) {
-      if (shape.id === exclude || !rectsIntersect(visible, shapeAabb(shape))) continue;
-      const paint = extensionManager.get(shape.type).render.paint;
+      if (shape.id === exclude) continue;
+      const { paint, overflow } = extensionManager.get(shape.type).render;
+      const reach = overflow?.(shape) ?? 0;
+      const bounds = shapeAabb(shape);
+      const painted = {
+        x: bounds.x - reach,
+        y: bounds.y - reach,
+        width: bounds.width + reach * 2,
+        height: bounds.height + reach * 2,
+      };
+      if (!rectsIntersect(visible, painted)) continue;
       if (paint) clipped(target, shape, () => paint(target, shape, helpers));
     }
   }
@@ -5453,6 +5509,7 @@ export function createCanvasController(
     applyEditOption,
     chooseEditOption,
     setEditChipNumber,
+    setEditShadow,
     closeEditMenu,
     setEditInputValue,
     commitEditInput,

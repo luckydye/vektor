@@ -14,6 +14,7 @@ export {
   type CanvasPlatformOptions,
   configureCanvasPlatform,
 } from "./platform.ts";
+export type { ShapeShadow } from "./render/shapeGeometry.ts";
 export { localCanvasTransport } from "./runtime/canvasDocument.ts";
 export type {
   CanvasCommentDraft,

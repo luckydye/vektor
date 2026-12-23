@@ -2,12 +2,14 @@ import { rotatedShapeBounds } from "#canvas-lib/geometry.ts";
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
+import { drawShadow } from "#canvas-lib/render/shadow.ts";
 import {
   dashPattern,
   type GeoStyle,
   geoOutline,
   nodesToWorld,
   outlineStyle,
+  shapeShadow,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import {
   distanceToSegment,
@@ -39,6 +41,8 @@ interface OutlineGeometry {
 }
 
 export interface ShapeOutline extends OutlineGeometry {
+  /** Equal for outlines of equal geometry. */
+  key: string;
   style: GeoStyle;
   tolerance: number;
 }
@@ -94,9 +98,25 @@ export function shapeOutline(shape: CanvasShape, scale: number): ShapeOutline {
   const geometry = remembered(geometries, key, 4096, () =>
     outlineGeometry(shape, style, tolerance),
   );
-  const outline = { ...geometry, style, tolerance };
+  const outline = { ...geometry, key, style, tolerance };
   outlines.set(shape, outline);
   return outline;
+}
+
+/** Paints the shape's shadow, which its outline casts alone when nothing fills it. */
+export function shadowOutline(
+  gpu: CanvasGpu,
+  shape: CanvasShape,
+  { key, closed, fill, stroke, style }: ShapeOutline,
+  filled: boolean,
+) {
+  const shadow = shapeShadow(shape.data);
+  if (!shadow) return;
+  const body = closed && filled ? fill : null;
+  const line = parseColor(style.stroke)[3] > 0 ? stroke : null;
+  const paths = [body, line].filter((path) => path !== null);
+  const parts = `${body ? "fill" : ""}${line ? "stroke" : ""}`;
+  drawShadow(gpu, `${key}|${parts}`, paths, body, shape.frame, shadow);
 }
 
 export function strokeOutline(
@@ -242,5 +262,6 @@ export function outlineProperties(stroke: string) {
       ],
       default: "solid",
     },
+    { kind: "shadow", id: "shadow", label: "Shadow", icon: iconMarkup("shadow") },
   ] as const;
 }

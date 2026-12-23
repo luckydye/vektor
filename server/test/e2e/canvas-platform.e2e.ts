@@ -111,6 +111,30 @@ test("a see-through shape blurs what lies behind it", async ({ page }) => {
     .toBe(false);
 });
 
+test("an image casts a shadow, and stops when it is switched off", async ({ page }) => {
+  await openCanvas(page);
+  const image = await box(page, IMAGE);
+  const centre = await imageCentre(page);
+  const below = { x: centre.x, y: image.y + image.height + 6 };
+  const before = await scenePixel(page, below);
+
+  await page.mouse.dblclick(centre.x, centre.y);
+  await page.getByRole("button", { name: "Shadow", exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "Shadow" });
+  await toggle.check({ force: true });
+  await expect
+    .poll(async () => (await scenePixel(page, below)).join(), {
+      message: "the shadow has to show below the image",
+    })
+    .not.toBe(before.join());
+  expect(isRed(await scenePixel(page, centre)), "the image covers its shadow").toBe(true);
+
+  await toggle.uncheck({ force: true });
+  await expect
+    .poll(async () => (await scenePixel(page, below)).join())
+    .toBe(before.join());
+});
+
 test("cropping an image narrows it, and undoes in one step", async ({ page }) => {
   await openCanvas(page);
   const before = await box(page, IMAGE);

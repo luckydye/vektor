@@ -80,6 +80,32 @@ export function outlineStyle(shape: Pick<ShapeLike, "type" | "data">): GeoStyle 
   );
 }
 
+/** A shadow in canvas pixels, with `blur` as in CSS `box-shadow`. */
+export interface ShapeShadow {
+  x: number;
+  y: number;
+  blur: number;
+  color: string;
+}
+
+export const DEFAULT_SHADOW: ShapeShadow = { x: 0, y: 8, blur: 24, color: "#00000059" };
+
+export function shapeShadow(data: Record<string, unknown>): ShapeShadow | null {
+  if (!data.shadow) return null;
+  const { x, y, blur, color } = data.shadow as ShapeShadow;
+  const valid =
+    Number.isFinite(x) && Number.isFinite(y) && blur >= 0 && typeof color === "string";
+  if (!valid) throw new Error(`Invalid shadow ${JSON.stringify(data.shadow)}`);
+  return { x, y, blur, color };
+}
+
+/** How far the shadow can reach past the shape. */
+export function shadowReach(shape: Pick<ShapeLike, "data">): number {
+  const shadow = shapeShadow(shape.data);
+  if (!shadow) return 0;
+  return Math.max(Math.abs(shadow.x), Math.abs(shadow.y)) + shadow.blur * 1.5;
+}
+
 /** The part of its picture an image shows, as fractions of the picture's size. */
 export interface ImageCrop {
   x: number;

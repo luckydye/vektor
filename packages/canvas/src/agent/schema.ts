@@ -117,6 +117,17 @@ export const CANVAS_OPERATION_SCHEMA = {
         "image: the part of the picture shown, [x, y, w, h] in fractions of it. It fills the element's w and h, so set those to match.",
     },
     radius: { type: "number", description: "rect or image corner radius." },
+    shadow: {
+      type: ["object", "null"],
+      properties: {
+        x: { type: "number" },
+        y: { type: "number" },
+        blur: { type: "number" },
+        color: { type: "string" },
+      },
+      description:
+        "shapes and images: like CSS box-shadow, {x: 0, y: 8, blur: 24, color: \"#00000059\"} for what is left out. null removes it.",
+    },
     blur: {
       type: "number",
       description:

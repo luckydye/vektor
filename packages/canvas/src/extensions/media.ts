@@ -11,7 +11,7 @@ import {
   type ScreenQuad,
   type TextureCrop,
 } from "#canvas-lib/render/primitives.ts";
-import { FULL_CROP, imageCrop } from "#canvas-lib/render/shapeGeometry.ts";
+import { FULL_CROP, imageCrop, shadowReach } from "#canvas-lib/render/shapeGeometry.ts";
 import { svgImage } from "#canvas-lib/render/svgImage.ts";
 import { drawTextLayout, lineLayout } from "#canvas-lib/render/text.ts";
 import { drawVideo } from "#canvas-lib/render/video.ts";
@@ -28,6 +28,7 @@ import {
   hitTestOutline,
   outlineHandles,
   outlineProperties,
+  shadowOutline,
   shapeOutline,
   strokeOutline,
 } from "./outline.ts";
@@ -168,6 +169,7 @@ function paintImage(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelp
     const whole = shapeQuad(shape, helpers, x, y, picture.width, picture.height);
     drawPicture(gpu, shape, helpers, picture.width, whole, 0.35);
   }
+  shadowOutline(gpu, shape, outline, true);
   const fill = () =>
     drawPicture(
       gpu,
@@ -238,7 +240,12 @@ export const CanvasImage = CanvasElement.create({
   },
 
   addRender() {
-    return { paint: paintImage, hitTest: hitTestOutline, cursor: () => null };
+    return {
+      paint: paintImage,
+      overflow: shadowReach,
+      hitTest: hitTestOutline,
+      cursor: () => null,
+    };
   },
 
   addBehavior() {

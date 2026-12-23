@@ -116,12 +116,13 @@ export function fillPath(gpu: CanvasGpu, path: FillPath, at: CanvasPoint, color:
   gl.bindVertexArray(null);
 }
 
-/** Shows only what `draw` paints inside the path moved by `at`; `draw` must not fill paths itself. */
+/** Shows only what `draw` paints inside the path moved by `at`, or outside it; `draw` must not fill paths itself. */
 export function clipToPath(
   gpu: CanvasGpu,
   path: FillPath,
   at: CanvasPoint,
   draw: () => void,
+  side: "inside" | "outside" = "inside",
 ) {
   const mesh = pathMesh(gpu, path);
   if (!mesh) return;
@@ -129,10 +130,12 @@ export function clipToPath(
   bindPath(gpu, mesh, at);
   stencilPath(gpu, path, mesh);
   gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+  if (side === "outside") gl.stencilFunc(gl.EQUAL, 0, 0xff);
   gl.bindVertexArray(null);
   draw();
 
   bindPath(gpu, mesh, at);
+  gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
   gl.colorMask(false, false, false, false);
   gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
   gl.drawArrays(gl.TRIANGLES, mesh.fanVertices, 6);

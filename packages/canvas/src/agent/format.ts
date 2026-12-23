@@ -4,6 +4,7 @@ import type { Font } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
 import { FREEHAND_STYLE } from "#canvas-lib/render/freehand.ts";
 import {
+  DEFAULT_SHADOW,
   GEO_KINDS,
   GEO_PARAGRAPH_GAP,
   type GeoKind,
@@ -19,6 +20,8 @@ import {
   lineVia,
   outlineStyle,
   resolveLine,
+  type ShapeShadow,
+  shapeShadow,
 } from "#canvas-lib/render/shapeGeometry.ts";
 import { parseColor } from "#canvas-lib/render/webgl.ts";
 import { layoutChart } from "./chart.ts";
@@ -115,6 +118,7 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
       element.fill = shape.style.color;
       if (style.stroke !== "#334155") element.stroke = style.stroke;
       if (style.strokeWidth !== 2) element.strokeWidth = style.strokeWidth;
+      if (data.shadow) element.shadow = shapeShadow(data);
     }
     if (style.kind === "path") {
       element.points = (Array.isArray(data.points) ? data.points : []).map((point) => {
@@ -145,6 +149,7 @@ function describeShape(shape: SceneShape, parent: SceneShape | undefined): Agent
     }
     if (style.dash !== "solid") element.dash = style.dash;
     if (style.radius) element.radius = style.radius;
+    if (data.shadow) element.shadow = shapeShadow(data);
     if (data.crop) {
       const { x, y, width, height } = imageCrop(data);
       element.crop = [x, y, width, height].map((value) => Math.round(value * 1e4) / 1e4);
@@ -274,6 +279,7 @@ const GEO_FIELDS = [
   "valign",
   "padding",
   "blur",
+  "shadow",
 ];
 const ARROW_FIELDS = [
   "id",
@@ -329,6 +335,7 @@ const FIELDS: Record<string, readonly string[]> = {
     "dash",
     "radius",
     "crop",
+    "shadow",
   ],
   model: [...COMMON, "src", "filename", "yaw", "pitch"],
   page: [...COMMON, "documentId", "commit", "path", "src", "title"],
@@ -367,6 +374,19 @@ function checkFields(spec: Record<string, unknown>, type: string, at: string) {
       const inside = x >= 0 && y >= 0 && x + width <= 1.001 && y + height <= 1.001;
       if (!inside || !(width > 0) || !(height > 0))
         fail(`${at}: crop must be [x, y, w, h] in fractions of the picture, 0 to 1.`);
+    }
+    if (key === "shadow" && value !== null) {
+      const { x = 0, y = 0, blur = 0, color = "#000", ...rest } = Object(value);
+      const unknown = Object.keys(rest);
+      if (typeof value !== "object" || Array.isArray(value) || unknown.length > 0)
+        fail(`${at}: shadow must be {x, y, blur, color}, or null for none.`);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !(blur >= 0))
+        fail(`${at}: shadow x, y and blur must be numbers, blur not negative.`);
+      try {
+        parseColor(color);
+      } catch {
+        fail(`${at}: shadow color must be a colour like #00000059.`);
+      }
     }
     if (["fill", "stroke", "textColor", "background"].includes(key)) {
       if (typeof value !== "string") fail(`${at}: ${key} must be a colour string.`);
@@ -696,7 +716,17 @@ function geoData(spec: Record<string, unknown>, data: Record<string, unknown>) {
   ]) {
     if (key in spec) data[key] = spec[key];
   }
+  shadowData(spec, data);
   return data;
+}
+
+/** Parts left out keep their value. */
+function shadowData(spec: Record<string, unknown>, data: Record<string, unknown>) {
+  if (!("shadow" in spec)) return;
+  data.shadow = spec.shadow && {
+    ...(shapeShadow(data) ?? DEFAULT_SHADOW),
+    ...(spec.shadow as Partial<ShapeShadow>),
+  };
 }
 
 function imageData(spec: Record<string, unknown>, data: Record<string, unknown>) {
@@ -711,6 +741,7 @@ function imageData(spec: Record<string, unknown>, data: Record<string, unknown>)
     const [x, y, width, height] = spec.crop as number[];
     data.crop = { x, y, width, height };
   }
+  shadowData(spec, data);
   return data;
 }
 

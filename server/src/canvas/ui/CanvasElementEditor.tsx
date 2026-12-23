@@ -3,6 +3,7 @@ import {
   type CanvasEditMode,
   type CanvasInspectorHandle,
   createInspectorHandle,
+  type ShapeShadow,
   slotDisabled,
 } from "@vektorapp/canvas";
 import {
@@ -18,11 +19,13 @@ import {
 } from "solid-js";
 import { ColorPickerPanel } from "#components/ColorPickerPanel.tsx";
 import { Icon } from "#components/Icon.tsx";
+import { SwitchToggle } from "#components/SwitchToggle.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import type { CanvasChrome } from "./chrome.ts";
 
 const CHIP_ROW_HEIGHT = 30;
 const COLOR_MENU_HEIGHT = 315;
+const SHADOW_MENU_HEIGHT = 390;
 
 export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
@@ -57,16 +60,18 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
     if (!current) return true;
     return current.y + current.height + 120 < screenHeight();
   };
-  // The colour menu opens away from the element when it fits, so the colour stays visible.
+  // Tall menus open away from the element when they fit, so the change stays visible.
   const popoverBelow = () => {
     const current = anchor();
-    if (!current || menuChip()?.kind !== "palette") return !chipsBelow();
+    const kind = menuChip()?.kind;
+    if (!current || (kind !== "palette" && kind !== "shadow")) return !chipsBelow();
     const roomAbove = chipsBelow()
       ? current.y + current.height + 10
       : current.y - 10 - CHIP_ROW_HEIGHT;
     const roomBelow = screenHeight() - roomAbove - CHIP_ROW_HEIGHT;
     const roomAway = chipsBelow() ? roomBelow : roomAbove;
-    return roomAway >= COLOR_MENU_HEIGHT ? chipsBelow() : roomBelow > roomAbove;
+    const height = kind === "shadow" ? SHADOW_MENU_HEIGHT : COLOR_MENU_HEIGHT;
+    return roomAway >= height ? chipsBelow() : roomBelow > roomAbove;
   };
   const close = () => run((canvas) => canvas.exitElementEdit());
 
@@ -225,23 +230,13 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                               </div>
                               {/* Keyed because the picker only reads its value on mount. */}
                               <Show when={currentChip().id} keyed>
-                                <div
-                                  on:keydown={(event) => {
-                                    if (event.defaultPrevented) event.stopPropagation();
-                                  }}
-                                  on:copy={(event) => event.stopPropagation()}
-                                  on:cut={(event) => event.stopPropagation()}
-                                  on:paste={(event) => event.stopPropagation()}
-                                >
-                                  <ColorPickerPanel
-                                    value={currentChip().color as string}
-                                    presets={[]}
-                                    alpha={currentChip().id === "fill"}
-                                    onUpdateValue={(color) =>
-                                      run((canvas) => canvas.applyEditOption(color))
-                                    }
-                                  />
-                                </div>
+                                <MenuColorPicker
+                                  value={currentChip().color as string}
+                                  alpha={currentChip().id === "fill"}
+                                  onChange={(color) =>
+                                    run((canvas) => canvas.applyEditOption(color))
+                                  }
+                                />
                               </Show>
                             </Match>
                             <Match when={currentChip().kind === "select"}>
@@ -280,6 +275,16 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                           </Switch>
                         </div>
                       )}
+                    </Show>
+
+                    <Show when={chip().kind === "shadow"}>
+                      <ShadowPanel
+                        label={chip().label}
+                        shadow={chip().shadow ?? null}
+                        onChange={(change) =>
+                          run((canvas) => canvas.setEditShadow(change))
+                        }
+                      />
                     </Show>
 
                     <Show when={chip().kind === "inspector" && chip().inspectorId}>
@@ -395,6 +400,85 @@ function NumberInput(props: {
   );
 }
 
+/** Keeps the picker's keys and clipboard from reaching the canvas. */
+function MenuColorPicker(props: {
+  value: string;
+  alpha: boolean;
+  onChange: (color: string) => void;
+}) {
+  return (
+    <div
+      on:keydown={(event) => {
+        if (event.defaultPrevented) event.stopPropagation();
+      }}
+      on:copy={(event) => event.stopPropagation()}
+      on:cut={(event) => event.stopPropagation()}
+      on:paste={(event) => event.stopPropagation()}
+    >
+      <ColorPickerPanel
+        value={props.value}
+        presets={[]}
+        alpha={props.alpha}
+        onUpdateValue={props.onChange}
+      />
+    </div>
+  );
+}
+
+function ShadowPanel(props: {
+  label: string;
+  shadow: ShapeShadow | null;
+  /** Null removes the shadow. Returns the shadow now in effect. */
+  onChange: (change: Partial<ShapeShadow> | null) => ShapeShadow | null | undefined;
+}) {
+  const t = useTranslation();
+  const fields = [
+    { key: "x", short: "X", label: "Horizontal offset" },
+    { key: "y", short: "Y", label: "Vertical offset" },
+    { key: "blur", short: "Blur", label: "Blur" },
+  ] as const;
+
+  return (
+    <div class="canvas-edit-menu">
+      <div class="canvas-edit-shadow-header">
+        <span class="canvas-edit-menu-title">{props.label}</span>
+        <SwitchToggle
+          value={props.shadow !== null}
+          ariaLabel={props.label}
+          onInput={(on) => props.onChange(on ? {} : null)}
+        />
+      </div>
+      <Show when={props.shadow}>
+        {(shadow) => (
+          <>
+            <div class="canvas-edit-shadow-fields">
+              <For each={fields}>
+                {(field) => (
+                  <label class="canvas-edit-shadow-field" data-tooltip={t(field.label)}>
+                    <span>{t(field.short)}</span>
+                    <NumberInput
+                      label={t(field.label)}
+                      value={shadow()[field.key]}
+                      onChange={(value) =>
+                        props.onChange({ [field.key]: value })?.[field.key]
+                      }
+                    />
+                  </label>
+                )}
+              </For>
+            </div>
+            <MenuColorPicker
+              value={shadow().color}
+              alpha
+              onChange={(color) => props.onChange({ color })}
+            />
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
+
 function EditChip(props: {
   chip: CanvasEditChipView;
   active: boolean;
@@ -413,6 +497,7 @@ function EditChip(props: {
         "is-icon":
           props.chip.kind === "palette" ||
           props.chip.kind === "inspector" ||
+          props.chip.kind === "shadow" ||
           (props.chip.icon !== undefined &&
             !props.chip.showLabel &&
             !props.chip.showValue),
@@ -445,7 +530,7 @@ function EditChip(props: {
       <Show when={props.chip.kind === "inspector"}>
         <Icon class="canvas-edit-chip-icon" name="settings" />
       </Show>
-      <Show when={props.chip.kind === "action"}>
+      <Show when={props.chip.kind === "action" || props.chip.kind === "shadow"}>
         <Icon class="canvas-edit-chip-icon" svg={props.chip.icon ?? ""} />
       </Show>
       <Show when={props.chip.kind === "select"}>
