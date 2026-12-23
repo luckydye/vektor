@@ -133,6 +133,7 @@ import {
   worldViewportBounds,
 } from "#canvas-lib/geometry.ts";
 import { createImageProcessing } from "./imageProcessing.ts";
+import { imagesToPdf, type PdfPage } from "./pdf.ts";
 import {
   createViewportControls,
   panCameraByScreenDelta,
@@ -442,6 +443,7 @@ export function createCanvasController(
     } | null,
     intrinsicShapeSizes: new Map<string, { width: number; height: number }>(),
     isCameraMoving: false,
+    exportingPdf: false,
     canUndo: false,
     canRedo: false,
     accessibleFocusId: null as string | null,
@@ -1589,9 +1591,7 @@ export function createCanvasController(
   }
 
   function slides(): CanvasShape[] {
-    const frames = state.shapes.filter(
-      (shape) => extensionManager.get(shape.type).behavior.container,
-    );
+    const frames = state.shapes.filter(isContainerShape);
     return frames.sort((a, b) => {
       const sameRow =
         Math.abs(a.frame.y - b.frame.y) < Math.min(a.frame.height, b.frame.height) / 2;
@@ -2301,6 +2301,46 @@ export function createCanvasController(
   async function exportRegion(options: CanvasExportOptions) {
     const blob = await captureRegion(options);
     platform.downloadBlob(blob, `${options.name}.${options.format}`);
+  }
+
+  const selectedSections = () =>
+    slides().filter((section) => state.selectedIds.has(section.id));
+
+  async function sectionsPdf(sections: readonly CanvasShape[]): Promise<Blob> {
+    await doc.sync.loadAll();
+    const elements = [...state.shapes, ...state.strokes].map((element) => element.id);
+    await doc.sync.complete(elements.filter((id) => doc.sync.isPartial(id)));
+    const pages: PdfPage[] = [];
+    for (const { frame } of sections) {
+      const scale = Math.min(2, 8192 / Math.max(frame.width, frame.height));
+      pages.push({
+        image: await captureRegion({ region: frame, scale, format: "jpg" }),
+        pixelWidth: Math.round(frame.width * scale),
+        pixelHeight: Math.round(frame.height * scale),
+        width: frame.width * 0.75,
+        height: frame.height * 0.75,
+      });
+    }
+    return imagesToPdf(pages);
+  }
+
+  /** Downloads the selected sections as one PDF, a page each, in presentation order. */
+  function exportSelectedSections() {
+    const sections = selectedSections();
+    if (sections.length === 0 || state.exportingPdf) return;
+    const title = sections.length === 1 ? sections[0].data.text : null;
+    const name = typeof title === "string" && title ? title : t("Sections");
+    state.exportingPdf = true;
+    invalidate();
+    sectionsPdf(sections)
+      .then((pdf) => platform.downloadBlob(pdf, `${name}.pdf`))
+      .catch((error: unknown) =>
+        host.error(error instanceof Error ? error.message : String(error)),
+      )
+      .finally(() => {
+        state.exportingPdf = false;
+        invalidate();
+      });
   }
 
   let commentRequestToken = 0;
@@ -5302,6 +5342,8 @@ export function createCanvasController(
     undo,
     redo,
     fitView: () => fitView(),
+    canExportSections: () => selectedSections().length > 0,
+    exportSelectedSections,
     lockSelectedElements,
     unlockHoveredElement,
     copySelectionToClipboard,

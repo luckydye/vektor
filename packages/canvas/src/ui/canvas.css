@@ -759,6 +759,11 @@ vektor-canvas {
   color: var(--canvas-text);
 }
 
+.canvas-selection-action:disabled {
+  opacity: 0.45;
+  cursor: progress;
+}
+
 .canvas-selection-action.danger {
   color: var(--canvas-danger-text);
 }

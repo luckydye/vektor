@@ -6,6 +6,7 @@ export type CanvasIconName =
   | "delete-element"
   | "document"
   | "edit-points"
+  | "export-pdf"
   | "frame-section-tool"
   | "lock-element"
   | "paste"
@@ -63,6 +64,7 @@ function headGlyph(line: string, head: string): string {
 }
 
 const icons: Record<string, string> = {
+  "export-pdf": glyph('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M12 11.5v6M9.5 15l2.5 2.5 2.5-2.5" />'),
   "geo-rect": shapeGlyph("M4.5 5h15a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11A1.5 1.5 0 0 1 4.5 5Z"),
   "geo-ellipse": shapeGlyph("M2 12a10 7 0 1 0 20 0a10 7 0 1 0-20 0Z"),
   "geo-diamond": shapeGlyph("M12 2.5 21.5 12 12 21.5 2.5 12Z"),

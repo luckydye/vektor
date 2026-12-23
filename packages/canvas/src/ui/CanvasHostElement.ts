@@ -434,10 +434,11 @@ function selectionToolbar(view: CanvasView) {
   if (view.state.editMode || view.state.propertyEdit) return nothing;
   const position = view.selectionToolbarPosition();
   if (!position) return nothing;
-  const action = (label: string, icon: unknown, run: () => void) => html`
+  const action = (label: string, icon: unknown, run: () => void, busy = false) => html`
     <button
       type="button"
       class="canvas-selection-action"
+      ?disabled=${busy}
       aria-label=${label}
       data-tooltip=${label}
       @click=${run}
@@ -472,6 +473,16 @@ function selectionToolbar(view: CanvasView) {
         html`<svg class="canvas-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8.5 7.5 11 8M8.5 16.5l11-8"/></svg>`,
         () => view.cutSelectionToClipboard(),
       )}
+      ${
+        view.canExportSections()
+          ? action(
+              view.state.exportingPdf ? t("Exporting PDF…") : t("Export as PDF"),
+              svgIcon(iconMarkup("export-pdf"), "svg-icon canvas-selection-icon"),
+              () => view.exportSelectedSections(),
+              view.state.exportingPdf,
+            )
+          : nothing
+      }
       ${action(
         t("Delete"),
         html`<svg class="canvas-selection-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7M6.5 7l.8 12.1A1.5 1.5 0 0 0 8.8 20.5h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7M10 11v6M14 11v6"/></svg>`,
@@ -640,6 +651,20 @@ function contextMenu(view: CanvasView) {
       >
         ${svgIcon(iconMarkup("paste"), "svg-icon canvas-selection-icon")}
       </button>
+      ${
+        view.canExportSections()
+          ? html`<button
+              type="button"
+              class="canvas-selection-action"
+              ?disabled=${view.state.exportingPdf}
+              aria-label=${t("Export as PDF")}
+              data-tooltip=${t("Export as PDF")}
+              @click=${run(() => view.exportSelectedSections())}
+            >
+              ${svgIcon(iconMarkup("export-pdf"), "svg-icon canvas-selection-icon")}
+            </button>`
+          : nothing
+      }
       ${
         extensionEntries.length > 0
           ? html`

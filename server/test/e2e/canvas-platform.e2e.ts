@@ -164,6 +164,31 @@ test("a section exports its contents at the chosen scale", async ({ page }) => {
   expect(isRed(pixel), `exported pixel ${pixel}`).toBe(true);
 });
 
+test("selected sections export into one PDF, a page each", async ({ page }) => {
+  await openCanvas(page);
+  const viewport = await box(page, "vektor-canvas .canvas-viewport");
+  const start = { x: viewport.x + 320, y: viewport.y + viewport.height - 260 };
+  await page.keyboard.press("t");
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 240, start.y + 160, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.mouse.move(viewport.x + viewport.width - 20, viewport.y + 20);
+  await page.keyboard.press("ControlOrMeta+a");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export as PDF" }).click();
+  const pdf = readFileSync(await (await download).path()).toString("latin1");
+  expect(pdf.startsWith("%PDF-")).toBe(true);
+  expect(pdf.match(/\/Type \/Page /g)).toHaveLength(2);
+  expect(pdf, "a 400×300 section is 300×225 points").toContain(
+    "/MediaBox [0 0 300.00 225.00]",
+  );
+  const table = Number(/startxref\n(\d+)/.exec(pdf)?.[1]);
+  expect(pdf.slice(table, table + 4)).toBe("xref");
+});
+
 test("the section tool sizes a new frame by dragging", async ({ page }) => {
   await openCanvas(page);
   const mirrors = page.locator("vektor-canvas .canvas-text-mirror > li");
