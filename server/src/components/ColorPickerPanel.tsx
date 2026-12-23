@@ -11,6 +11,8 @@ interface Props {
   value: string;
   presets?: readonly string[];
   allowTransparent?: boolean;
+  /** Offers opacity; translucent colors are reported as `#rrggbbaa`. */
+  alpha?: boolean;
   onUpdateValue?: (value: string) => void;
 }
 
@@ -23,9 +25,15 @@ export function ColorPickerPanel(props: Props) {
       <a-color-picker
         class={COLOR_PICKER_CLASS}
         attr:palette={(props.presets ?? PRESET_COLORS).join(",")}
+        attr:alpha={props.alpha ? "" : undefined}
         attr:value={isTransparent() ? PRESET_COLORS[0] : props.value}
         on:change={(event: Event) =>
-          props.onUpdateValue?.((event.target as HTMLElement & { value: string }).value)
+          props.onUpdateValue?.(
+            (event.target as HTMLElement & { value: string }).value.replace(
+              /^(#[0-9a-f]{6})ff$/i,
+              "$1",
+            ),
+          )
         }
       />
       <Show when={props.allowTransparent}>

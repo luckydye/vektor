@@ -22,7 +22,7 @@ import { useTranslation } from "#composeables/useTranslation.ts";
 import type { CanvasChrome } from "./chrome.ts";
 
 const CHIP_ROW_HEIGHT = 30;
-const COLOR_MENU_HEIGHT = 290;
+const COLOR_MENU_HEIGHT = 315;
 
 export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
   const t = useTranslation();
@@ -221,6 +221,7 @@ export function CanvasElementEditor(props: { chrome: CanvasChrome }) {
                                   <ColorPickerPanel
                                     value={currentChip().color as string}
                                     presets={[]}
+                                    alpha={currentChip().id === "fill"}
                                     onUpdateValue={(color) =>
                                       run((canvas) => canvas.applyEditOption(color))
                                     }
