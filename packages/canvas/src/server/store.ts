@@ -448,7 +448,7 @@ async function readLocations(
 }
 
 export interface CanvasLoadQuery {
-  view?: BBox;
+  views?: BBox[];
   ids?: string[];
   since?: number;
   epoch?: string;
@@ -476,7 +476,7 @@ export async function* loadCanvas(
     yield* catchUp(view, query.since);
     return;
   }
-  if (!query.view && !query.ids) {
+  if (!query.views && !query.ids) {
     yield* everything(view);
     return;
   }
@@ -492,11 +492,12 @@ export async function* loadCanvas(
     }
   };
 
-  if (query.view) {
-    const rect = query.view;
-    const hits = queryRTree(view.base.tree, rect).map(
-      (leaf) => view.base.tree.offsets[leaf],
-    );
+  if (query.views) {
+    const { views } = query;
+    const leaves = new Set(views.flatMap((rect) => queryRTree(view.base.tree, rect)));
+    const hits = [...leaves]
+      .sort((a, b) => a - b)
+      .map((leaf) => view.base.tree.offsets[leaf]);
     const records = await readSpans(
       view.store,
       view.base.key,
@@ -511,7 +512,9 @@ export async function* loadCanvas(
     }
     const mapHits = [...view.map]
       .filter(
-        ([, entry]) => !entry.summary.deleted && bboxIntersects(entry.summary.bbox, rect),
+        ([, entry]) =>
+          !entry.summary.deleted &&
+          views.some((rect) => bboxIntersects(entry.summary.bbox, rect)),
       )
       .map(([id]) => id);
     yield* sendBatch(await objectRecords(view, mapHits, false));

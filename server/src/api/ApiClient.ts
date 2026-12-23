@@ -4281,7 +4281,7 @@ export class ApiClient {
   async loadCanvas(
     spaceId: string,
     documentId: string,
-    query: { view?: number[]; ids?: string[]; since?: number; epoch?: string },
+    query: { views?: number[][]; ids?: string[]; since?: number; epoch?: string },
   ): Promise<ReadableStream<Uint8Array>> {
     const response = await fetch(
       `${this.baseUrl}/api/v1/spaces/${encodeURIComponent(spaceId)}/documents/${encodeURIComponent(documentId)}/canvas`,

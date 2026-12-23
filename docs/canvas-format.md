@@ -85,7 +85,7 @@ A client with write access that renders an object whose laid-out extent the summ
 
 ### Deletion
 
-Deleting writes `deleted: true`, so a delete merges like any edit. The summary flag mirrors it for the server: deleted objects are left out of `view` loads. A base rewrite drops an object only when its merged properties have `deleted` set, never on the summary flag alone, because a stale summary would otherwise drop a live object for good.
+Deleting writes `deleted: true`, so a delete merges like any edit. The summary flag mirrors it for the server: deleted objects are left out of `views` loads. A base rewrite drops an object only when its merged properties have `deleted` set, never on the summary flag alone, because a stale summary would otherwise drop a live object for good.
 
 Undoing a delete writes `deleted: false` and sends the object's full state (summary flag `full`), which the client still holds through its undo stack: the client cannot know whether a base rewrite has dropped the object since. The server drops records without `full` for ids it no longer has, so stale writes to a long-deleted object vanish.
 
@@ -243,14 +243,14 @@ The segment map, its reverse refs and the rewrite's object table are typed-array
 
 | Query | Returns |
 |---|---|
-| `{ view: [x0, y0, x1, y1] }` | objects whose bbox intersects the rect |
-| `{ ids: [a, b, …] }` | the named objects, via the `ids` table, deleted ones included; combined with `view`, the union |
+| `{ views: [[x0, y0, x1, y1], …] }` | objects whose bbox intersects any of the rects, each once |
+| `{ ids: [a, b, …] }` | the named objects, via the `ids` table, deleted ones included; combined with `views`, the union |
 | `{ since, epoch }` | every record after `since` (see Durability), or `409` when the epoch differs or a base rewrite covers past `since` |
 | `{}` | every object (export, agent, search indexing) |
 
 Matching uses the latest summary: the map's for objects with segment records, the base's otherwise. Deleted objects are skipped unless named in `ids`, so a client holding one receives its delete. A named id that no longer exists at all (a base rewrite dropped it) is answered with a summary-only record flagged `deleted`, so the client drops it too.
 
-Every `view` and `ids` response closes the matches over `refs` in two steps:
+Every `views` and `ids` response closes the matches over `refs` in two steps:
 
 1. **Referencing**, transitively: the objects that reference a returned object, via the `refs` table and the map's reverse refs, with a visited set. A client holding a shape holds the connectors attached to it, and the connectors attached to those.
 2. **Referenced**, one hop: the objects named in the `refs` of every object returned so far, via the `ids` table. A client holding a connector holds both its endpoints, which it needs to compute the connector's bbox when one of them moves. These are not closed again: following referencing objects from an endpoint would pull in every connected diagram.
@@ -319,7 +319,7 @@ The canvas controller replaces the room-wide Y.Doc and its `observeDeep` sync (`
 
 - **Object store**: for each held object, its properties as `key → (value, timestamp)`, and for a body its encoded state and decoded text. Incoming body updates are merged with `Y.mergeUpdates` and decoded through a short-lived Y.Doc. A Y.Doc costs about 8 KB in memory, so one is kept only for a body being edited or in the undo stack.
 - **Streaming decoder**: merges objects into the store as records arrive and requests a render per batch.
-- **Region loader**: on viewport change, it requests the part of the viewport, padded by 50%, that no loaded rect covers, and records the rect. Objects beyond 3× the viewport are evicted unless selected, being edited or in the undo stack, and evicting them shrinks the loaded rects to match. An object and the objects it references or that reference it are evicted together, so the store stays closed over `refs` as loads leave it.
+- **Region loader**: on viewport change, once the loaded rects no longer cover 1.2× the viewport, it requests the uncovered parts of 2× the viewport in one load and records the rect. While the client holds more than 5,000 objects, those beyond 3× the viewport are evicted unless selected, being edited or in the undo stack, and evicting them shrinks the loaded rects to match. An object and the objects it references or that reference it are evicted together, so the store stays closed over `refs` as loads leave it.
 - **Op writer**: sends each local transaction as a record, with the summary computed from the object's state. Editing a shape also sends summary-only records for the connectors that reference it, and for those referencing them in turn, so their bboxes stay true; the client holds them and their other endpoints, because every load returns referencing objects and the endpoints of what it returns, and a partial object is reloaded before it is edited (see Loading).
 - **Undo**: an app-level stack that groups the objects one user action touched. A property undo writes back the previous value of each key the action wrote, for keys whose winning value is still the action's write; a key another user has since overwritten keeps their value, as today. A body's undo is a `Y.UndoManager` on its doc, tracking local origins, grouped under the same stack.
 
@@ -338,7 +338,7 @@ Everything a client keeps beyond rendering, in one place:
 | State | Holds | Dropped |
 |---|---|---|
 | `writer`, counter | the session's write timestamps | never; the counter only grows |
-| Object store | properties of each held object, encoded state and decoded text of its body | on eviction (beyond 3× the viewport, unless selected, edited or in the undo stack, with its `refs` neighbours); all of it on `CanvasReload` |
+| Object store | properties of each held object, encoded state and decoded text of its body | on eviction (above 5,000 held objects, beyond 3× the viewport, unless selected, edited or in the undo stack, with its `refs` neighbours); all of it on `CanvasReload` |
 | Body docs | a Y.Doc, with a fresh Yjs `clientID`, for each body being edited or in the undo stack | when the edit ends and the body leaves the undo stack |
 | Loaded rects | the areas requested so far | shrunk on eviction; all on `CanvasReload` |
 | Kept records | live records for objects not held, while a request is outstanding | once every request outstanding when they arrived has finished |
@@ -365,7 +365,7 @@ A rich-text document maps onto the same model as one object with a body: the bod
   - A save within the 3-hour overwrite window swaps the row to the new base key, as it swaps a snapshot today. The replaced base is garbage once no row names it (see Storage), so there is no spilled snapshot to delete.
   - Reading a revision, including a published one (`resolvePublishedDocumentContent`), is a load from its base alone, with the same queries; segments never apply to it. Restore discards the pending buffer, copies the revision's base to a new `base-<uuid>.vcanvas` with the header's covered `seq` set to the last `seq` (see Storage), so every existing segment is covered, points `content_key` at it, starts a new epoch, rebuilds the segment map, and broadcasts `CanvasReload`. Clients drop their store, their body docs, their undo stacks, their resend buffers and body resend sets, then reload. Nothing is resent: the restore replaces the document, and edits built on the replaced state are discarded deliberately. GC keeps every base a revision names.
 - **Agent edits**: replace the JSON edit path in `#realtime/yjsRooms.ts` (`syncCanvasCollection`) with a load query and `CanvasOps` submitted by the server, as a writer with its own `writer` and counter. It has no echo, so it computes summaries from the state it loaded and leaves stale ones to the next base rewrite. A tool call returns once a `CanvasFlushed` covers its records, so a crash cannot lose an edit the agent was told succeeded. Agent edits no longer create a revision per call (`document-canvas.ts`). Agent presence is unchanged.
-- **Agent canvas API**: `document-canvas.ts` (describe, and operations applied to the parsed snapshot) and `document-canvas-render.ts` (PNG of a region) read the whole JSON snapshot through `canvasRequest`. Describe and render read a full or `view` load instead; operations go through the agent edit path. Describe and select-all hold every object they load; they are outside the goal of never holding a whole canvas, as they are today.
+- **Agent canvas API**: `document-canvas.ts` (describe, and operations applied to the parsed snapshot) and `document-canvas-render.ts` (PNG of a region) read the whole JSON snapshot through `canvasRequest`. Describe and render read a full or `views` load instead; operations go through the agent edit path. Describe and select-all hold every object they load; they are outside the goal of never holding a whole canvas, as they are today.
 - **Search, export, templates**: stream the full document through the decoder, decoding bodies to text.
 
 ## Tunables
@@ -381,7 +381,7 @@ Values marked *measured* come from the prototype (below); the others are still t
 | Fold chunk | 8 MB of input records | rewrite memory against passes over the segments |
 | GC age | 1 h | must exceed the longest base rewrite and the longest open read |
 | Range gap | 16 KB | *measured*: range reads per load against wasted bytes (4 ranges instead of 39, +15% bytes) |
-| Region padding, eviction | 50%, 3× | requests while panning against client memory |
+| Region span, covered span, eviction | 2×, 1.2×, 3× above 5,000 objects | requests while panning against client memory |
 | Index node size | 16 | *measured*: 8, 16 and 32 read the same bytes; with the index cached, node size only affects build time |
 | Point quantization | 1/64 world unit | error under 0.08 px at the maximum zoom, against bytes per stroke |
 
@@ -439,8 +439,8 @@ Integration level only, with browser clients against the server.
 - A client that edits a shape, pans until it is evicted before the next flush, pans back and edits it again: every client converges.
 
 **Summaries**
-- A concurrent move and resize of one shape, once with the resizing client connected and once with it gone before its echo: after its correction or the next base rewrite, a `view` query at the merged position returns the shape.
-- Two clients changing the two ends of one connector concurrently, by moving the endpoints and by reattaching them to other shapes, the later one connected or gone before its echo: after the correction or the next base rewrite, the connector loads with each endpoint and with a `view` over its merged route.
+- A concurrent move and resize of one shape, once with the resizing client connected and once with it gone before its echo: after its correction or the next base rewrite, a `views` query at the merged position returns the shape.
+- Two clients changing the two ends of one connector concurrently, by moving the endpoints and by reattaching them to other shapes, the later one connected or gone before its echo: after the correction or the next base rewrite, the connector loads with each endpoint and with a `views` load over its merged route.
 - Moving a shape reached only as a connector's endpoint, while another connector off-view references it: the other connector's bbox follows.
 
 **Loading**

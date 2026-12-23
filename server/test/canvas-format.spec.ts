@@ -357,7 +357,7 @@ describe("canvas object store", () => {
         line("c", "a", "b"),
         note("d", 10000, 10000),
       ]);
-      expect(await loadIds(server, id, { view: [-10, -10, 10, 10] })).toEqual(["a", "b", "c"]);
+      expect(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).toEqual(["a", "b", "c"]);
 
       const p = client(id);
       await until(() => ["a", "b", "c"].every((key) => p.store.objects.has(key)), "the region");
@@ -481,7 +481,7 @@ describe("canvas object store", () => {
         "both writes",
       );
       await eventually(
-        async () => (await loadIds(server, id, { view: [2300, 10, 2350, 50] })).includes("a"),
+        async () => (await loadIds(server, id, { views: [[2300, 10, 2350, 50]] })).includes("a"),
         "the corrected summary",
       );
     });
@@ -496,7 +496,7 @@ describe("canvas object store", () => {
         ["frame.y", 3000],
       ]);
       await eventually(
-        async () => (await loadIds(server, id, { view: [1500, 1500, 1510, 1510] })).includes("c"),
+        async () => (await loadIds(server, id, { views: [[1500, 1500, 1510, 1510]] })).includes("c"),
         "the connector's new route",
       );
     });
@@ -558,7 +558,7 @@ describe("canvas object store", () => {
       await until(() => q.store.live("fresh"), "the creation");
       p.store.undo();
       await until(() => !q.store.live("fresh"), "the undone creation");
-      expect(await loadIds(server, id, { view: [40, 40, 60, 60] })).not.toContain("fresh");
+      expect(await loadIds(server, id, { views: [[40, 40, 60, 60]] })).not.toContain("fresh");
       p.store.redo();
       await until(() => q.store.live("fresh"), "the redone creation");
     });
@@ -609,7 +609,7 @@ describe("canvas object store", () => {
         body: new Uint8Array(0),
       });
       await eventually(
-        async () => !(await loadIds(server, id, { view: [-10, -10, 10, 10] })).includes("a"),
+        async () => !(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).includes("a"),
         "the stale summary",
       );
       await saveRevision(server, id);
@@ -747,7 +747,7 @@ describe("canvas durability across a server crash", () => {
     expect(stored.shapes.map((shape) => shape.id).sort()).toEqual(["m1", "m2", "m3"]);
     expect(stored.shapes.find((shape) => shape.id === "m1")?.data.text).toBe("migrated **text**");
     expect(stored.strokes.map((stroke) => stroke.id)).toEqual(["ms"]);
-    expect(await loadIds(server, id, { view: [-10, -10, 10, 10] })).toEqual(["m1", "m2", "m3"]);
+    expect(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).toEqual(["m1", "m2", "m3"]);
     const revision = await server.api(
       `/api/v1/spaces/${server.spaceId}/documents/${id}?rev=1`,
     );

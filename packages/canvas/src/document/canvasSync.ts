@@ -26,7 +26,7 @@ export interface CanvasTransport {
     error(error: Error): void;
   }): { send(epoch: string, opId: string, records: Uint8Array[]): void; leave(): void };
   load(query: {
-    view?: BBox;
+    views?: BBox[];
     ids?: string[];
     since?: number;
     epoch?: string;
@@ -45,8 +45,12 @@ export interface CanvasOutbox {
 
 export class CanvasCatchUpRefused extends Error {}
 
-const REGION_PADDING = 0.5;
+/** A region this many viewports wide is loaded once less than {@link COVERED_SPAN} is. */
+const REGION_SPAN = 2;
+const COVERED_SPAN = 1.2;
 const EVICTION_SPAN = 3;
+/** Smaller canvases stay in memory whole, so that zooming back out loads nothing. */
+const EVICTION_THRESHOLD = 5000;
 
 function intersects(a: BBox, b: BBox): boolean {
   return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
@@ -215,11 +219,7 @@ export function createCanvasSync(options: CanvasSyncOptions) {
   async function resync(nextEpoch: string): Promise<void> {
     epoch = nextEpoch;
     const ids = [...store.objects.keys()];
-    const loads = [
-      ids.length > 0 ? request({ ids }) : null,
-      ...loadedRects.map((view) => request({ view })),
-    ];
-    await Promise.all(loads);
+    await request({ ids, views: loadedRects });
   }
 
   /**
@@ -429,7 +429,7 @@ export function createCanvasSync(options: CanvasSyncOptions) {
     return records;
   }
 
-  async function request(query: { view?: BBox; ids?: string[] }): Promise<void> {
+  async function request(query: { views?: BBox[]; ids?: string[] }): Promise<void> {
     const id = ++requestCounter;
     outstanding.add(id);
     try {
@@ -463,34 +463,41 @@ export function createCanvasSync(options: CanvasSyncOptions) {
 
   function markPartial(
     records: ObjectRecord[],
-    query: { view?: BBox; ids?: string[] },
+    query: { views?: BBox[]; ids?: string[] },
   ): void {
     const returned = new Set(records.map((record) => record.id));
     for (const record of records) {
       const matched =
-        (!query.ids && !query.view) ||
+        (!query.ids && !query.views) ||
         query.ids?.includes(record.id) ||
-        (query.view && intersects(query.view, record.bbox)) ||
+        query.views?.some((view) => intersects(view, record.bbox)) ||
         record.refs.some((ref) => returned.has(ref));
       if (matched) partial.delete(record.id);
       else partial.add(record.id);
     }
   }
 
-  function ensureRegion(rect: BBox): Promise<void> {
-    if (epoch === null) return Promise.resolve();
+  function missingIn(rect: BBox): BBox[] {
     let missing = [rect];
     for (const loaded of loadedRects)
       missing = missing.flatMap((piece) => subtract(piece, loaded));
-    loadedRects.push(...missing);
-    return Promise.all(missing.map((view) => request({ view }))).then(() => undefined);
+    return missing;
+  }
+
+  async function ensureRegion(rect: BBox): Promise<void> {
+    if (epoch === null) return;
+    const views = missingIn(rect);
+    if (views.length === 0) return;
+    loadedRects = [...loadedRects.filter((loaded) => !contains(rect, loaded)), rect];
+    await request({ views });
   }
 
   function setViewport(rect: BBox): void {
     viewport = rect;
     if (epoch === null) return;
-    void ensureRegion(expand(rect, 1 + REGION_PADDING)).catch(options.onError);
-    evict(expand(rect, EVICTION_SPAN));
+    if (missingIn(expand(rect, COVERED_SPAN)).length > 0)
+      void ensureRegion(expand(rect, REGION_SPAN)).catch(options.onError);
+    if (store.objects.size > EVICTION_THRESHOLD) evict(expand(rect, EVICTION_SPAN));
   }
 
   function evict(limit: BBox): void {

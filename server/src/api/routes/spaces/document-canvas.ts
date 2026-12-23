@@ -57,18 +57,21 @@ export const GET: ApiRouteHandler = (context) =>
     return jsonResponse(await describeCanvas(await snapshot()));
   }, "Failed to read canvas");
 
+function isBBox(value: unknown): value is BBox {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every((side) => typeof side === "number" && Number.isFinite(side))
+  );
+}
+
 function parseLoadQuery(body: Record<string, unknown>): CanvasLoadQuery {
   const query: CanvasLoadQuery = {};
-  if (body.view !== undefined) {
-    const view = body.view;
-    if (
-      !Array.isArray(view) ||
-      view.length !== 4 ||
-      !view.every((value) => typeof value === "number" && Number.isFinite(value))
-    ) {
-      throw badRequestResponse("view must be [x0, y0, x1, y1]");
+  if (body.views !== undefined) {
+    if (!Array.isArray(body.views) || !body.views.every(isBBox)) {
+      throw badRequestResponse("views must be a list of [x0, y0, x1, y1]");
     }
-    query.view = view as BBox;
+    query.views = body.views;
   }
   if (body.ids !== undefined) {
     if (!Array.isArray(body.ids) || !body.ids.every((id) => typeof id === "string")) {
@@ -89,7 +92,7 @@ function parseLoadQuery(body: Record<string, unknown>): CanvasLoadQuery {
 /**
  * Load canvas objects
  *
- * Streams `application/vnd.vektor.canvas` records: the objects in `view`, the
+ * Streams `application/vnd.vektor.canvas` records: the objects in `views`, the
  * named `ids`, every record after `since` in `epoch` (409 when that cannot be
  * answered), or everything for an empty query.
  *
