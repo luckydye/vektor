@@ -84,12 +84,25 @@ function serializeInline(node: JSONContent): string {
   return content;
 }
 
-function serializeNode(node: JSONContent, depth = 0): string {
+/** Lines that follow the first are indented to stay in the list item. */
+function serializeListItem(marker: string, item: JSONContent): string {
+  const content = serializeNode(item);
+  return marker + content.replace(/\n(?=[^\n])/g, `\n${" ".repeat(marker.length)}`);
+}
+
+function serializeCodeBlock(node: JSONContent): string {
+  const code = (node.content ?? []).map((child) => child.text ?? "").join("");
+  const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence}${node.attrs?.language ?? ""}\n${code}\n${fence}`;
+}
+
+function serializeNode(node: JSONContent): string {
   if (node.type === "text") return serializeInline(node);
   if (node.type === "hardBreak") return "  \n";
 
   const children = node.content ?? [];
-  const inline = () => children.map((child) => serializeNode(child, depth)).join("");
+  const inline = () => children.map(serializeNode).join("");
 
   switch (node.type) {
     case "mention": {
@@ -109,7 +122,13 @@ function serializeNode(node: JSONContent, depth = 0): string {
       return label && href ? `[@${escapeMarkdownText(label)}](${href})` : "";
     }
     case "doc":
-      return children.map((child) => serializeNode(child, depth)).join("\n\n");
+      return children.map(serializeNode).join("\n\n");
+    case "blockquote":
+      return `> ${children.map(serializeNode).join("\n\n").replace(/\n/g, "\n> ")}`;
+    case "codeBlock":
+      return serializeCodeBlock(node);
+    case "horizontalRule":
+      return "---";
     case "paragraph":
       return inline();
     case "heading": {
@@ -117,20 +136,18 @@ function serializeNode(node: JSONContent, depth = 0): string {
       return `${"#".repeat(level)} ${inline()}`;
     }
     case "bulletList":
-      return children
-        .map((child) => `${"  ".repeat(depth)}- ${serializeNode(child, depth + 1)}`)
-        .join("\n");
+    case "taskList":
+      return children.map((child) => serializeListItem("- ", child)).join("\n");
     case "orderedList": {
       const start = Number(node.attrs?.start ?? 1);
       return children
-        .map(
-          (child, index) =>
-            `${"  ".repeat(depth)}${start + index}. ${serializeNode(child, depth + 1)}`,
-        )
+        .map((child, index) => serializeListItem(`${start + index}. `, child))
         .join("\n");
     }
     case "listItem":
-      return children.map((child) => serializeNode(child, depth)).join("\n");
+      return children.map(serializeNode).join("\n");
+    case "taskItem":
+      return `[${node.attrs?.checked ? "x" : " "}] ${children.map(serializeNode).join("\n")}`;
     default:
       return inline();
   }
