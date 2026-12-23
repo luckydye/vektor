@@ -107,8 +107,6 @@
   "Start editing mode for current document": "現在のドキュメントの編集モードを開始",
   "Publish Document": "ドキュメントを公開",
   "Publish current document and exit edit mode": "現在のドキュメントを公開して編集モードを終了",
-  "Print": "印刷",
-  "Print current document": "現在のドキュメントを印刷",
   "Export": "エクスポート",
   "Export current document to markdown": "現在のドキュメントをMarkdownにエクスポート",
   "Archive Document": "ドキュメントをアーカイブ",

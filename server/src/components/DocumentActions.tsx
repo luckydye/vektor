@@ -193,17 +193,6 @@ export function DocumentActions(props: Props) {
     );
   }
 
-  registerScopedAction("document:print", {
-    title: t("Print"),
-    icon: () => "print",
-    description: t("Print current document"),
-    group: "document",
-    order: 40,
-    run: async () => {
-      window.print();
-    },
-  });
-
   registerScopedAction("document:dev:copy-document-id", {
     title: t("Copy Document ID"),
     icon: () => "copy",

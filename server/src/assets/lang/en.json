@@ -107,8 +107,6 @@
   "Start editing mode for current document": "Start editing mode for current document",
   "Publish Document": "Publish Document",
   "Publish current document and exit edit mode": "Publish current document and exit edit mode",
-  "Print": "Print",
-  "Print current document": "Print current document",
   "Export": "Export",
   "Export current document to markdown": "Export current document to markdown",
   "Archive Document": "Archive Document",

@@ -107,8 +107,6 @@
   "Start editing mode for current document": "현재 문서의 편집 모드 시작",
   "Publish Document": "문서 게시",
   "Publish current document and exit edit mode": "현재 문서를 게시하고 편집 모드 종료",
-  "Print": "인쇄",
-  "Print current document": "현재 문서 인쇄",
   "Export": "내보내기",
   "Export current document to markdown": "현재 문서를 마크다운으로 내보내기",
   "Archive Document": "문서 보관",

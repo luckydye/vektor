@@ -99,7 +99,6 @@ export { default as pinToHomeIcon } from "#assets/icons/pin-to-home.svg?raw";
 export { default as playCircleFilledIcon } from "./icons/play-circle-filled.svg?raw";
 export { default as preferencesIcon } from "#assets/icons/preferences.svg?raw";
 export { default as presentationIcon } from "./icons/presentation.svg?raw";
-export { default as printIcon } from "#assets/icons/print.svg?raw";
 export { default as publishIcon } from "./icons/publish.svg?raw";
 export { default as recordIcon } from "#assets/icons/record.svg?raw";
 export { default as redoIcon } from "#assets/icons/redo.svg?raw";

@@ -107,8 +107,6 @@
   "Start editing mode for current document": "Bearbeitungsmodus für das aktuelle Dokument starten",
   "Publish Document": "Dokument veröffentlichen",
   "Publish current document and exit edit mode": "Aktuelles Dokument veröffentlichen und Bearbeitungsmodus verlassen",
-  "Print": "Drucken",
-  "Print current document": "Aktuelles Dokument drucken",
   "Export": "Exportieren",
   "Export current document to markdown": "Aktuelles Dokument als Markdown exportieren",
   "Archive Document": "Dokument archivieren",
