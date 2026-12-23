@@ -466,7 +466,7 @@ export function createCanvasController(
     bounds: summaryBounds,
     pinned: () =>
       new Set([
-        ...state.selectedIds,
+        ...selectionWithContents(),
         ...(state.activeEditSession ? [state.activeEditSession.shapeId] : []),
       ]),
     onBounds: (bounds) => {
@@ -701,8 +701,15 @@ export function createCanvasController(
   const selectedResizeOnlyElement = () =>
     selection.selectedResizeOnlyElement(selectionModel);
   const selectedGroupBounds = () => selection.selectedGroupBounds(selectionModel);
-  const selectedScalableSelection = () =>
-    selection.selectedScalableSelection(selectionModel);
+  const selectedScalableSelection = (): ScalableSelection | null => {
+    const outer = selection.selectedScalableSelection(selectionModel);
+    if (!outer) return null;
+    const whole = selection.selectedScalableSelection({
+      selectedIds: selectionWithContents(false),
+      element: elementHandle,
+    });
+    return whole && { elements: whole.elements, bounds: outer.bounds };
+  };
 
   const selectedShape = () => {
     const element = selectedElement();
@@ -1844,11 +1851,12 @@ export function createCanvasController(
     shapes: CanvasSerializedShape[];
     strokes: CanvasStrokeSnapshot[];
   } {
+    const ids = selectionWithContents();
     const selShapes = state.shapes
-      .filter((shape) => state.selectedIds.has(shape.id) && !shape.locked)
+      .filter((shape) => ids.has(shape.id) && !shape.locked)
       .map((shape) => extensionManager.serialize(shape));
     const selStrokes = state.strokes
-      .filter((stroke) => state.selectedIds.has(stroke.id) && !stroke.locked)
+      .filter((stroke) => ids.has(stroke.id) && !stroke.locked)
       .map((stroke) => ({
         id: stroke.id,
         points: stroke.points.map(cloneFreehandPoint),
@@ -2026,7 +2034,7 @@ export function createCanvasController(
       }
     });
 
-    setSelection(new Set([...pastedShapeIds, ...pastedStrokeIds]));
+    setSelection(withoutContainedIds(new Set([...pastedShapeIds, ...pastedStrokeIds])));
     state.activeTool = "select";
   }
 
@@ -2918,6 +2926,30 @@ export function createCanvasController(
     };
   }
 
+  /** Drops ids that lie inside a container of the same set, since the container stands for them. */
+  function withoutContainedIds(ids: ReadonlySet<string>): Set<string> {
+    const outer = new Set(ids);
+    for (const id of ids) {
+      const container = shapesById().get(id);
+      if (!outer.has(id) || !container || !isContainerShape(container)) continue;
+      const contents = getContainerContents(container, true);
+      for (const item of [...contents.shapes, ...contents.strokes]) outer.delete(item.id);
+    }
+    return outer;
+  }
+
+  /** The selected ids plus everything inside the selected containers that are not locked. */
+  function selectionWithContents(includeImmovable = true): Set<string> {
+    const ids = new Set(state.selectedIds);
+    for (const id of state.selectedIds) {
+      const container = shapesById().get(id);
+      if (!container || container.locked || !isContainerShape(container)) continue;
+      const contents = getContainerContents(container, includeImmovable);
+      for (const item of [...contents.shapes, ...contents.strokes]) ids.add(item.id);
+    }
+    return ids;
+  }
+
   function translateStroke(id: string, points: FreehandPoint[], dx: number, dy: number) {
     updateStrokePoints(
       id,
@@ -3026,23 +3058,9 @@ export function createCanvasController(
 
   function lockSelectedElements() {
     if (state.selectedIds.size === 0) return;
-    const shapeIds = new Set<string>();
-    const strokeIds = new Set<string>();
-    for (const id of state.selectedIds) {
-      if (shapesById().has(id)) shapeIds.add(id);
-      else if (strokesById().has(id)) strokeIds.add(id);
-    }
-
-    for (const id of state.selectedIds) {
-      const container = shapesById().get(id);
-      if (!isContainerShape(container) || !container) continue;
-      const contents = getContainerContents(container, true);
-      for (const shape of contents.shapes) shapeIds.add(shape.id);
-      for (const stroke of contents.strokes) strokeIds.add(stroke.id);
-    }
-
+    const ids = selectionWithContents();
     doc.transact(() => {
-      for (const id of [...shapeIds, ...strokeIds]) setElementLocked(id, true);
+      for (const id of ids) setElementLocked(id, true);
     });
     clearSelection();
   }
@@ -3081,21 +3099,28 @@ export function createCanvasController(
           .sort((a, b) => area(a) - area(b))[0]
       : undefined;
     const contents = section && getContainerContents(section, true);
-    const scoped = contents
-      ? [...contents.shapes, ...contents.strokes]
-          .map((element) => element.id)
-          .filter((id) => selectable.has(id))
-      : [];
+    const scoped = withoutContainedIds(
+      new Set(
+        contents
+          ? [...contents.shapes, ...contents.strokes]
+              .map((element) => element.id)
+              .filter((id) => selectable.has(id))
+          : [],
+      ),
+    );
     const alreadySelected =
-      scoped.length === state.selectedIds.size &&
-      scoped.every((id) => state.selectedIds.has(id));
-    setSelection(scoped.length > 0 && !alreadySelected ? new Set(scoped) : selectable);
+      scoped.size === state.selectedIds.size &&
+      [...scoped].every((id) => state.selectedIds.has(id));
+    setSelection(
+      scoped.size > 0 && !alreadySelected ? scoped : withoutContainedIds(selectable),
+    );
   }
 
   function deleteSelection() {
     if (state.selectedIds.size === 0) return;
+    const ids = selectionWithContents();
     doc.transact(() => {
-      for (const id of state.selectedIds) {
+      for (const id of ids) {
         if (isElementLocked(id)) continue;
         doc.remove(id);
       }
@@ -3545,7 +3570,7 @@ export function createCanvasController(
       }
     }
 
-    setSelection(ids);
+    setSelection(withoutContainedIds(ids));
   }
 
   const hitTestHelpers: CanvasHitTestHelpers = {
@@ -4868,9 +4893,8 @@ export function createCanvasController(
         const shape = shapesById().get(id);
         return shape && isContainerShape(shape) ? [shapeAabb(shape)] : [];
       });
-      void Promise.all([
-        doc.sync.complete([...ids].filter((id) => doc.sync.isPartial(id))),
-        ...sections.map((rect) =>
+      void Promise.all(
+        sections.map((rect) =>
           doc.sync.ensureRegion([
             rect.x,
             rect.y,
@@ -4878,9 +4902,15 @@ export function createCanvasController(
             rect.y + rect.height,
           ]),
         ),
-      ]).catch((error: unknown) =>
-        host.error(error instanceof Error ? error.message : String(error)),
-      );
+      )
+        .then(() =>
+          doc.sync.complete(
+            [...selectionWithContents()].filter((id) => doc.sync.isPartial(id)),
+          ),
+        )
+        .catch((error: unknown) =>
+          host.error(error instanceof Error ? error.message : String(error)),
+        );
       const edit = state.textEdit;
       if (edit && (ids.size !== 1 || !ids.has(edit.shapeId))) finishTextEdit(true);
       const mode = state.editMode;

@@ -89,6 +89,29 @@ test("a clipping section cuts its contents and their hit area", async ({ page })
   await expect(inspector).toBeVisible();
 });
 
+test("a marquee over a whole section selects only the section", async ({ page }) => {
+  await openCanvas(page);
+  const section = await box(page, SECTION);
+  const image = await box(page, IMAGE);
+  const selected = page.locator('[role="treeitem"][aria-selected="true"]');
+
+  await page.mouse.move(section.x - 40, section.y - 40);
+  await page.mouse.down();
+  await page.mouse.move(image.x + image.width + 20, section.y + section.height + 20, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toHaveAttribute(
+    "data-element-id",
+    "shape-fixture-clip-section",
+  );
+
+  await page.keyboard.press("Delete");
+  await expect(page.locator(SECTION)).toHaveCount(0);
+  await expect(page.locator(IMAGE), "the contents go with their section").toHaveCount(0);
+});
+
 test("a section exports its contents at the chosen scale", async ({ page }) => {
   await openCanvas(page);
   // A section only shows its export controls when it is wide enough on screen for them.
