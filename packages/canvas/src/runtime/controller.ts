@@ -3627,14 +3627,19 @@ export function createCanvasController(
     () => new Map<string, { shapes: CanvasShape[]; strokes: CanvasStroke[] }>(),
   );
 
+  /** The shapes that no layout holds, which lie in whatever is around them. */
+  const looseShapes = memo(contentKey, () =>
+    state.shapes.filter((shape) => autoLayout.parentOf(shape.id) === null),
+  );
+
   function elementsInside(container: CanvasShape) {
     const known = containedElements().get(container.id);
     if (known) return known;
     const behavior = extensionManager.get(container.type).behavior.container;
     // Children of a layout belong to their container wherever they are.
     const inside = new Set(autoLayout.descendants(container.id));
-    for (const shape of state.shapes) {
-      if (shape.id === container.id || autoLayout.parentOf(shape.id) !== null) continue;
+    for (const shape of looseShapes()) {
+      if (shape.id === container.id) continue;
       if (!behavior?.containsBounds(container, shapeAabb(shape))) continue;
       inside.add(shape.id);
       for (const id of autoLayout.descendants(shape.id)) inside.add(id);
@@ -3895,14 +3900,39 @@ export function createCanvasController(
     });
   }
 
+  /** What was listed last. Rows that stay the same stay the same object, so they are not redrawn. */
+  let shownLayers: {
+    panel: CanvasLayerPanel | null;
+    byId: ReadonlyMap<string, CanvasLayer>;
+  } = { panel: null, byId: new Map() };
+
   const layerPanel = memo(
     () => [...contentKey(), state.layerSection, state.openLayers, state.presenting],
     (): CanvasLayerPanel | null => {
       const section = state.layerSection && shapesById().get(state.layerSection);
       if (!section || state.presenting) return null;
-      return { sectionId: section.id, layers: layersIn(section, []) };
+      const before = shownLayers;
+      const layers = layersIn(section, []).map((layer) => {
+        const old = before.byId.get(layer.id);
+        return old && isSameLayer(old, layer) ? old : layer;
+      });
+      const isSame =
+        before.panel?.sectionId === section.id && sameItems(before.panel.layers, layers);
+      if (!before.panel || !isSame) {
+        shownLayers = {
+          panel: { sectionId: section.id, layers },
+          byId: new Map(layers.map((layer) => [layer.id, layer])),
+        };
+      }
+      return shownLayers.panel;
     },
   );
+
+  function isSameLayer(a: CanvasLayer, b: CanvasLayer): boolean {
+    return (Object.keys(b) as (keyof CanvasLayer)[]).every((key) =>
+      key === "ids" ? sameItems(a.ids, b.ids) : a[key] === b[key],
+    );
+  }
 
   /** `above` holds the sections around it, which can lie in it as well if they are as large. */
   function layersIn(section: CanvasShape, above: readonly string[]): CanvasLayer[] {

@@ -480,6 +480,16 @@ function facesIn(blocks: readonly TextBlock[]): Set<FontFace> {
   return faces;
 }
 
+const parsed = new Map<string, TextBlock[]>();
+
+/** Layouts try many widths for the same text, which only has to be parsed once. */
+function blocksOf(source: string | LiveText, theme: RichTextTheme): readonly TextBlock[] {
+  if (typeof source !== "string") return richTextBlocks(source, theme);
+  return remembered(parsed, `${themeId(theme)}|${source}`, 4096, () =>
+    richTextBlocks(source, theme),
+  );
+}
+
 const widths = new Map<string, TextWidths>();
 
 /** The widths between which text can be laid out, or null until its fonts are loaded. */
@@ -491,7 +501,7 @@ export function richTextWidths(
   const key = `${themeId(theme)}|${source}`;
   const known = widths.get(key);
   if (known) return known;
-  const blocks = richTextBlocks(source, theme);
+  const blocks = blocksOf(source, theme);
   const fonts = fontFaces(facesIn(blocks), invalidate);
   return fonts && remembered(widths, key, 4096, () => textWidths(blocks, fonts));
 }
@@ -512,7 +522,7 @@ export function richTextLayout(
   const key = `${themeId(theme)}|${width}|${imageRevision}`;
   const cached = variants.get(key);
   if (cached) return cached;
-  const blocks = richTextBlocks(source, theme);
+  const blocks = blocksOf(source, theme);
   const fonts = fontFaces(facesIn(blocks), invalidate);
   if (!fonts) return null;
   const layout = layoutText(blocks, fonts, {
