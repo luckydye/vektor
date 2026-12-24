@@ -43,6 +43,8 @@ export function testServerCommand(port: number): string[] {
     : ["bun", "./src/server.ts", "--port", String(port)];
 }
 
+const WRANGLER = "./node_modules/.bin/wrangler";
+
 /** The same server as a Cloudflare Worker, on a local runtime with storage of its own. */
 function testWorkerCommand(
   port: number,
@@ -51,14 +53,20 @@ function testWorkerCommand(
   const vars = Object.entries({ VEKTOR_RATE_LIMIT: "0", ...env }).flatMap(
     ([name, value]) => (value === undefined ? [] : ["--var", `${name}:${value}`]),
   );
+  const storage = `--persist-to=${mkdtempSync(join(tmpdir(), "vektor-worker-"))}`;
+  const migration = Bun.spawnSync(
+    [WRANGLER, "d1", "migrations", "apply", "DB", "--local", storage],
+    { cwd: APP_DIR, env: { ...childEnv(), CI: "1", WRANGLER_SEND_METRICS: "false" } },
+  );
+  if (!migration.success) throw new Error(migration.stderr.toString());
   return [
-    "./node_modules/.bin/wrangler",
+    WRANGLER,
     "dev",
     "--ip=127.0.0.1",
     `--port=${port}`,
     "--inspector-port=0",
     "--show-interactive-dev-session=false",
-    `--persist-to=${mkdtempSync(join(tmpdir(), "vektor-worker-"))}`,
+    storage,
     ...vars,
   ];
 }

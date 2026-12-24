@@ -129,11 +129,20 @@ tasks:
     cmds:
       - bunx wrangler r2 bucket lifecycle add vektor expire-transforms transforms/ --expire-days 90
 
+  deploy:worker:
+    desc: Deploy the server to Cloudflare, after bringing the tables in D1 up to date.
+    deps: [build:worker]
+    dir: ./server
+    cmds:
+      - bunx wrangler d1 migrations apply DB --remote
+      - bunx wrangler deploy
+
   dev:worker:
     desc: Run the server as a Cloudflare Worker on the local runtime, without sign-in.
     deps: [build:worker]
     dir: ./server
     cmds:
+      - bunx wrangler d1 migrations apply DB --local
       - bunx wrangler dev --var VEKTOR_NO_AUTH:1 --var AUTH_SECRET:local-development
 
   dev:

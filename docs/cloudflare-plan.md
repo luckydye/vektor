@@ -57,9 +57,8 @@ A request goes from the Worker straight to its space's object. No shared object 
 
 ### 2. Entry points
 
-`server/src/services/cloudflare/worker.ts` answers the API and pages, and a cron trigger purges expired spaces. Still to do:
+`server/src/services/cloudflare/worker.ts` answers the API and pages, and a cron trigger purges expired spaces. The Worker expects its tables in D1 to be there: `task deploy:worker` applies `services/cloudflare/migrations` before it deploys, and `task dev:worker` does so locally. A change to `prepareAuthDb` needs a new file there, which has to work with the version still running. Still to do:
 
-- `initializeDatabases` runs once per isolate, about 23 queries. Make it a step of the deployment.
 - `/metrics` and process signals have no counterpart. Logs go to the console.
 
 ### 3. Services

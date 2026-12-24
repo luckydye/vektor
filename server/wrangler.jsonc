@@ -31,7 +31,8 @@
     {
       "binding": "DB",
       "database_name": "vektor",
-      "database_id": "vektor"
+      "database_id": "vektor",
+      "migrations_dir": "src/services/cloudflare/migrations"
     }
   ],
   "r2_buckets": [
