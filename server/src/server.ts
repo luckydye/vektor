@@ -14,7 +14,7 @@ import { attachRealtimeWebSocketServer } from "#services/bun/realtimeServer.ts";
 import { stopSerializationPool } from "#services/bun/serializationPool.ts";
 import { purgeExpiredSpaces } from "#spaces/spaces.ts";
 import { prepareSpace, startSpace } from "#spaces/startup.ts";
-import { stopAgentWorker } from "./agent/agent.ts";
+import { stopAgent } from "./agent/agent.ts";
 import { apiRoutes } from "./api/routes.ts";
 import { sendWebResponse } from "./api/server/response.ts";
 import { createApiRouter, isApiPath } from "./api/server/router.ts";
@@ -330,7 +330,7 @@ export async function startServer(services: Services): Promise<void> {
     stopDiscordBots();
     stopEventTriggers();
     stopSerializationPool();
-    stopAgentWorker(services);
+    stopAgent(services);
 
     forcedShutdownTimer = setTimeout(() => {
       appLogger.error("Forced shutdown timeout reached", { reason, timeoutMs: 10_000 });

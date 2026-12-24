@@ -2,7 +2,7 @@ import { AgentTurnError } from "@vektorapp/agent";
 import { createJobToken } from "#acl/jobToken.ts";
 import { eventAuthor } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
-import { runAgentInWorker } from "#agent/agent.ts";
+import { runAgentTurn } from "#agent/agent.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
@@ -709,7 +709,7 @@ async function runRound(
       const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
         sessionId: session.id,
       });
-      const result = await runAgentInWorker(services, {
+      const result = await runAgentTurn(services, {
         chatId: session.id,
         messages,
         userProfile: userProfile ?? undefined,

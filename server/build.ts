@@ -197,7 +197,7 @@ const commit = gitCommit.stdout.toString().trim();
 const result = await Bun.build({
   entrypoints: [
     "./vektor.ts",
-    "./src/agent/worker.ts",
+    "./src/services/bun/agentWorker.ts",
     "./src/services/bun/databaseWorker.ts",
   ],
   compile: true,
