@@ -90,6 +90,13 @@ export function chatRound(spaceId: string, sessionId: string): ChatRound | null 
   return loops.get(loopKey(spaceId, sessionId))?.round ?? null;
 }
 
+/** Drops the loops of a space's chats, for when what ran them is gone. */
+export function forgetChatLoops(spaceId: string): void {
+  for (const key of loops.keys()) {
+    if (key.startsWith(loopKey(spaceId, ""))) loops.delete(key);
+  }
+}
+
 function isChatRunning(spaceId: string, sessionId: string): boolean {
   const loop = loops.get(loopKey(spaceId, sessionId));
   // A loop outlives its last round while it compacts memory and unwinds. Only
@@ -730,12 +737,7 @@ async function runRound(
         skipDocumentContext: canvasComment,
         jobToken:
           accountsOf && !isPrivate
-            ? createJobToken(
-                spaceId,
-                context.principal,
-                { app: "agent" },
-                { accountsOf },
-              )
+            ? createJobToken(spaceId, context.principal, { app: "agent" }, { accountsOf })
             : context.jobToken,
         shellSnapshot,
         idAliases: latest.metadata.idAliases,

@@ -13,6 +13,7 @@ import type { Services } from "#services/services.ts";
 import { TranscriberUnavailableError } from "#transcribe/types.ts";
 import { parsePublicUrl, safeFetch } from "#utils/ssrf.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
+import { startObjectAgent } from "./agent.ts";
 import { currentCore } from "./core.ts";
 import { objectImageTransformer } from "./images.ts";
 import { wasmPdfReader } from "./pdf.ts";
@@ -72,7 +73,7 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
         core.wakeAt(time);
       },
     },
-    startAgent: () => unavailable("The built-in agent"),
+    startAgent: (events) => startObjectAgent(services, events),
     fetchApi,
     // Workers cannot reach private networks, so a host needs no lookup before it is called.
     fetch: (

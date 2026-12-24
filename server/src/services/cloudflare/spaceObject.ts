@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DurableObjectState } from "@cloudflare/workers-types";
+import { forgetCanvasCommentReplies } from "#chat/commentReplies.ts";
+import { forgetChatLoops } from "#chat/turns.ts";
 import { CANVAS_SWEEP_INTERVAL_MS, canvasRoomSweep } from "#realtime/canvasRooms.ts";
 import { evictSpaceSync } from "#realtime/spaceSync.ts";
 import { serveRealtimeSocket } from "#realtime/websocket.ts";
@@ -32,8 +34,10 @@ export class SpaceObject extends DurableObject {
     super(ctx, env);
     if (!ctx.id.name) throw new Error("A space's object is addressed by the space's ID");
     this.spaceId = ctx.id.name;
-    // Rooms outlive the object in the isolate's memory, while the space may have changed elsewhere.
+    // What an earlier start left in the isolate's memory is stale, and would wait on work that died.
     evictSpaceSync(this.spaceId);
+    forgetChatLoops(this.spaceId);
+    forgetCanvasCommentReplies(this.spaceId);
     currentStarts.set(this.spaceId, this.start);
     this.sweepCanvases = canvasRoomSweep(this.spaceId);
     this.core = {
