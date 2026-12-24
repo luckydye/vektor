@@ -320,12 +320,12 @@ A session is one of:
 - a **private session** (`visibility: "private"`): its creator's alone, run as them.
 
 - **Auth**: session, access token or job token, authenticated as viewer-or-above on the
-  space named in `params.spaceId`. A session is posted to by someone, so a job token
+  space named by `X-Space-Id`. A session is posted to by someone, so a job token
   must carry a user (else `403`); a workflow run's token carries the user who started
   or scheduled it. A private session answers only its creator (`404` for anyone else);
   posting to and cancelling in a channel or thread needs the channel's `access` role.
-- **Body**: `{ jsonrpc: "2.0", id?, method, params }`. Every method takes `spaceId`
-  (string, required). Supported `method`s:
+- **Headers**: `X-Space-Id` (required).
+- **Body**: `{ jsonrpc: "2.0", id?, method, params }`. Supported `method`s:
   - `session/new` — params: `visibility?` (`"private"` (default) or `"space"`),
     `title` (non-empty string; derived from the root message for a thread), `node?` and
     `nodeAgent?` (a node or runner the caller may run agents on, and the agent on it,
@@ -373,13 +373,13 @@ A session is one of:
 
 ```bash
 curl -sS -N -b "$COOKIE" -H "Content-Type: application/json" \
+  -H "X-Space-Id: $SPACE" \
   -d '{
         "jsonrpc": "2.0",
         "id": 1,
         "method": "session/prompt",
         "params": {
           "sessionId": "chat_2026-08-17-1",
-          "spaceId": "'"$SPACE"'",
           "documentId": "doc_c58a1d70-3e42-4b9f-8a16-2f7d0c9b5e31",
           "prompt": [{ "text": "Summarise this document in three bullets." }]
         }

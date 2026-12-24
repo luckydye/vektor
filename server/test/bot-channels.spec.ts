@@ -20,7 +20,8 @@ let spaceId: string;
 async function acp(method: string, params: Record<string, unknown>): Promise<Response> {
   return await apiRequest("/api/v1/chat/acp", {
     method: "POST",
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { spaceId, ...params } }),
+    headers: { "X-Space-Id": spaceId },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
 }
 

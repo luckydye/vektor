@@ -19,14 +19,13 @@ export function vektorAdapter(connection: {
   spaceId: string;
 }): Adapter {
   const { host, token, spaceId } = connection;
-  const client = acpHttpClient(
-    `${host}/api/v1/chat/acp`,
-    token ? { Authorization: `Bearer ${token}` } : {},
-  );
+  const client = acpHttpClient(`${host}/api/v1/chat/acp`, {
+    "X-Space-Id": spaceId,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  });
   return {
     async open(init) {
       const { sessionId } = await client.call<{ sessionId: string }>("session/new", {
-        spaceId,
         title: `Node session ${init.sessionId}`.slice(0, 60),
       });
       let controller = new AbortController();
@@ -39,7 +38,6 @@ export function vektorAdapter(connection: {
               "session/prompt",
               {
                 sessionId,
-                spaceId,
                 prompt: [{ type: "text", text }],
                 timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               },
@@ -53,7 +51,7 @@ export function vektorAdapter(connection: {
         },
         cancel() {
           controller.abort();
-          void client.call("session/cancel", { spaceId, sessionId }).catch(() => {});
+          void client.call("session/cancel", { sessionId }).catch(() => {});
         },
         async close() {},
       };

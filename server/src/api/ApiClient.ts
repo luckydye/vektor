@@ -3235,8 +3235,9 @@ export class ApiClient {
           jsonrpc: "2.0",
           id: crypto.randomUUID(),
           method: "session/new",
-          params: { spaceId, ...params },
+          params,
         },
+        { headers: { "Content-Type": "application/json", "X-Space-Id": spaceId } },
       );
       return result.sessionId;
     },
@@ -3313,10 +3314,9 @@ export class ApiClient {
       additionalContext?: string,
     ): Promise<void> => {
       const controller = new AbortController();
-      await acpHttpClient("/api/v1/chat/acp").stream(
+      await acpHttpClient("/api/v1/chat/acp", { "X-Space-Id": spaceId }).stream(
         "session/prompt",
         {
-          spaceId,
           sessionId,
           prompt: [{ type: "text", text }],
           additionalContext,
@@ -3330,12 +3330,12 @@ export class ApiClient {
     cancel: async (spaceId: string, sessionId: string): Promise<void> => {
       await this.apiFetch<void>(this.baseUrl, "/api/v1/chat/acp", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Space-Id": spaceId },
         credentials: "same-origin",
         body: JSON.stringify({
           jsonrpc: "2.0",
           method: "session/cancel",
-          params: { sessionId, spaceId },
+          params: { sessionId },
         }),
       });
     },

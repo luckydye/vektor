@@ -174,11 +174,12 @@ test("a bot's app opens beside its chat and follows every change", async ({
   }>;
   const spaceId = spaces[0]?.id;
   const opened = await request.post("/api/v1/chat/acp", {
+    headers: { "X-Space-Id": spaceId },
     data: {
       jsonrpc: "2.0",
       id: 1,
       method: "session/new",
-      params: { spaceId, visibility: "space", title: "Builder" },
+      params: { visibility: "space", title: "Builder" },
     },
   });
   const { result } = await opened.json();

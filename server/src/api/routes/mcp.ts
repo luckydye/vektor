@@ -9,6 +9,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireSpaceHeader } from "#api/tokenSpace.ts";
 import { handleMcpRequest, type JsonRpcRequest, type JsonRpcResponse } from "#cli/mcp.ts";
 import { getLocalOrigin } from "#config";
 import type { AccessServices } from "#services/services.ts";
@@ -70,10 +71,7 @@ async function resolveMcpAuth(
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
-    const spaceId = context.req.raw.headers.get("X-Space-Id");
-    if (!spaceId) {
-      throw badRequestResponse("X-Space-Id header is required");
-    }
+    const spaceId = requireSpaceHeader(context);
 
     const { jobToken } = await resolveMcpAuth(
       context.var.services,

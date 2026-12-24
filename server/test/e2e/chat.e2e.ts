@@ -9,11 +9,12 @@ test("a bot's answer streams in with its thinking and tools, and can be stopped"
   const spaces = await (await request.get("/api/v1/spaces")).json();
   const { id: spaceId } = spaces.find((space: { slug: string }) => space.slug === SPACE);
   const opened = await request.post("/api/v1/chat/acp", {
+    headers: { "X-Space-Id": spaceId },
     data: {
       jsonrpc: "2.0",
       id: 1,
       method: "session/new",
-      params: { spaceId, visibility: "space", title: "Scout" },
+      params: { visibility: "space", title: "Scout" },
     },
   });
   const { result } = await opened.json();
