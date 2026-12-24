@@ -24,12 +24,14 @@ let databaseReady = false;
 
 /** What a request calls its space: an ID, a slug, or nothing. */
 function spaceNameIn(request: Request): string | null {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   if (request.headers.get("Upgrade") === "websocket") return pathname.split("/")[2];
   if (pathname.startsWith(SPACE_ROUTE)) {
     return pathname.slice(SPACE_ROUTE.length).split("/")[0];
   }
-  if (isApiPath(pathname)) return request.headers.get("X-Space-Id");
+  if (isApiPath(pathname)) {
+    return request.headers.get("X-Space-Id") ?? searchParams.get("space");
+  }
   const slug = pathname.split("/")[1];
   return isReservedSpaceSlug(slug) ? null : slug;
 }
