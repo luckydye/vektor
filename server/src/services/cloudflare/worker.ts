@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { isApiPath } from "#api/server/router.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import { getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
+import { purgeExpiredSpaces } from "#spaces/spaces.ts";
 import { isReservedSpaceSlug } from "#utils/slug.ts";
 import { answer, services } from "./app.ts";
 import { openCore, type RunningCore, withCore } from "./core.ts";
@@ -51,5 +52,12 @@ export default {
       await prepareDatabase();
       const spaceId = await spaceOf(request);
       return spaceId ? env.SPACES.getByName(spaceId).fetch(request) : answer(request);
+    }),
+
+  /** Runs on the cron trigger. */
+  scheduled: (): Promise<void> =>
+    withCore(core, async () => {
+      await prepareDatabase();
+      await purgeExpiredSpaces(services);
     }),
 };

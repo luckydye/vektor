@@ -9,6 +9,7 @@
     { "type": "Text", "globs": ["**/*.md"], "fallthrough": true }
   ],
   "assets": { "directory": "dist/client" },
+  "triggers": { "crons": ["0 * * * *"] },
   "define": { "import.meta.env.DEV": "false" },
   "d1_databases": [
     { "binding": "DB", "database_name": "vektor", "database_id": "vektor" }
