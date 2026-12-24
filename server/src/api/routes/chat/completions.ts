@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   estimateProxyInput,
   InvalidBaseUrlError,
@@ -6,13 +7,9 @@ import {
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import { AIWeeklyLimitError, reserveAITokens } from "#ai/usage.ts";
-import {
-  badRequestResponse,
-  errorResponse,
-  parseJsonBody,
-  withApiErrorHandling,
-} from "#api/http.ts";
+import { errorResponse, parseJsonBody, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireSpaceHeader } from "#api/tokenSpace.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -30,10 +27,7 @@ import { SsrfError } from "#utils/ssrf.ts";
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
-      const spaceId = context.req.raw.headers.get("X-Space-Id");
-      if (!spaceId) {
-        throw badRequestResponse("X-Space-Id header is required");
-      }
+      const spaceId = requireSpaceHeader(context);
 
       await authenticateJobTokenOrSpaceRole(
         context.var.services,
@@ -45,7 +39,8 @@ export const POST: ApiRouteHandler = (context) =>
       const provider = getAIProvider();
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
-      const settle = await reserveAITokens(spaceId, inputTokens);
+      // The response stream settles after the request's own context has ended.
+      const settle = AsyncLocalStorage.bind(await reserveAITokens(spaceId, inputTokens));
 
       try {
         const response = await proxyChatCompletion({

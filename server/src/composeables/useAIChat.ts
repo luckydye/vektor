@@ -228,10 +228,12 @@ export function useAIChat(options: {
 
   function open(
     method: "session/prompt" | "session/load",
-    params: Record<string, unknown> & { sessionId: string; spaceId: string },
+    spaceId: string,
+    params: Record<string, unknown> & { sessionId: string },
     signal: AbortSignal,
   ) {
-    return acpHttpClient("/api/v1/chat/acp").stream(method, params, signal);
+    const client = acpHttpClient("/api/v1/chat/acp", { "X-Space-Id": spaceId });
+    return client.stream(method, params, signal);
   }
 
   function discardQueued() {
@@ -258,11 +260,8 @@ export function useAIChat(options: {
       next.sessionId,
       open(
         "session/prompt",
-        {
-          sessionId: next.sessionId,
-          spaceId: next.spaceId,
-          ...next.params,
-        },
+        next.spaceId,
+        { sessionId: next.sessionId, ...next.params },
         controller.signal,
       ),
       controller,
@@ -293,7 +292,7 @@ export function useAIChat(options: {
     try {
       await readTurn(
         sessionId,
-        open(method, { sessionId, spaceId, ...params }, controller.signal),
+        open(method, spaceId, { sessionId, ...params }, controller.signal),
         controller,
       );
     } finally {

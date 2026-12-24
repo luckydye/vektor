@@ -28,6 +28,9 @@ export default defineConfig({
     dedupe: ["@ironcalc/wasm", "solid-js"],
   },
 
+  // Bundled here so the server build gets Lit's DOM-free variants, which workerd would not pick.
+  ssr: { noExternal: [/^lit($|-|\/)/, /^@lit\//, /^@atrium-ui\//] },
+
   envPrefix: "VEKTOR_",
   define: {
     "import.meta.env.VEKTOR_VERSION": `"${pkg.version}"`,

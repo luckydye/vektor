@@ -16,6 +16,7 @@ import {
   objectType,
 } from "#canvas-lib/document/format/object.ts";
 import {
+  type Clock,
   createClock,
   readProperty,
   sameValue,
@@ -63,7 +64,13 @@ export function parseCanvasSnapshot(content: string): {
   return parsed as { shapes?: unknown; strokes?: unknown };
 }
 
-const serverClock = createClock();
+let clock: Clock | undefined;
+
+/** Made on first use: Workers allow no random values while a module loads. */
+function serverClock(): Clock {
+  clock ??= createClock();
+  return clock;
+}
 
 function flatten(item: Record<string, unknown>, kind: "shape" | "stroke"): FlattenedItem {
   return kind === "shape" ? flattenShape(item) : flattenStroke(item);
@@ -124,7 +131,7 @@ export async function diffCanvasSnapshot(
     }
     if (entries.length === 0 && body.length === 0) continue;
     const group =
-      entries.length > 0 ? { ...serverClock.next(state.properties), entries } : null;
+      entries.length > 0 ? { ...serverClock().next(state.properties), entries } : null;
     const after = createObject(flat.id);
     after.properties = new Map(state.properties);
     after.body = state.body;
@@ -136,7 +143,7 @@ export async function diffCanvasSnapshot(
   for (const [id, object] of current) {
     if (wantedIds.has(id)) continue;
     const group = {
-      ...serverClock.next(object.properties),
+      ...serverClock().next(object.properties),
       entries: [["deleted", true]] as [string, PropertyValue][],
     };
     const after = createObject(id);

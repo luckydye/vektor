@@ -1,5 +1,7 @@
 import type { Identity } from "@vektorapp/identity";
 import type * as Y from "yjs";
+import type { AgentWorkerRequest, AgentWorkerResponse } from "#agent/runtime.ts";
+import type { FetchApi } from "#agent/toolkit/config.ts";
 import type { ApiRoute } from "#api/server/types.ts";
 import type { Database } from "#db/client/connection.ts";
 import type { SpaceIndexRecord } from "#db/spaceIndex.ts";
@@ -126,11 +128,6 @@ export interface ModuleParser {
   parse(source: string): Promise<JsModule | { error: string }>;
 }
 
-export interface PasswordHasher {
-  hash(password: string): Promise<string>;
-  verify(password: string, hash: string): Promise<boolean>;
-}
-
 export interface Mailer {
   available(): boolean;
   send(message: EmailMessage): Promise<void>;
@@ -139,6 +136,17 @@ export interface Mailer {
 export interface SpaceHost {
   at(spaceId: string, time: Date): void;
 }
+
+export interface AgentProcess {
+  post(message: AgentWorkerRequest): void;
+  stop(): void;
+}
+
+/** Starts what runs agent turns; `onExit` means the turns it had are lost. */
+export type StartAgent = (events: {
+  onMessage(message: AgentWorkerResponse): void;
+  onExit(reason: string): void;
+}) => AgentProcess;
 
 interface GitHost {
   routes: ApiRoute[];
@@ -156,10 +164,12 @@ export interface Services {
   jobs: JobEngine;
   docSerializer: DocSerializer;
   moduleParser: ModuleParser;
-  passwordHasher: PasswordHasher;
   mailer: Mailer;
   spaceHost: SpaceHost;
+  startAgent: StartAgent;
   fetch: SafeFetch;
+  /** Reaches the server's own API. */
+  fetchApi: FetchApi;
   git: GitHost | null;
 }
 

@@ -1,0 +1,41 @@
+/** The part of the Workers runtime used here; its full types would replace the DOM's everywhere. */
+declare module "cloudflare:workers" {
+  import type {
+    D1Database,
+    DurableObjectNamespace,
+    DurableObjectState,
+    ImagesBinding,
+    R2Bucket,
+  } from "@cloudflare/workers-types";
+  import type { SpaceObject } from "#services/cloudflare/spaceObject.ts";
+
+  interface Bindings {
+    DB: D1Database;
+    FILES: R2Bucket;
+    IMAGES: ImagesBinding;
+    SPACES: DurableObjectNamespace<SpaceObject & Rpc.DurableObjectBranded>;
+  }
+
+  export const env: Bindings;
+
+  export abstract class DurableObject {
+    protected ctx: DurableObjectState;
+    protected env: Bindings;
+    constructor(ctx: DurableObjectState, env: Bindings);
+  }
+}
+
+declare const WebSocketPair: new () => {
+  0: import("@cloudflare/workers-types").WebSocket;
+  1: import("@cloudflare/workers-types").WebSocket;
+};
+
+interface ResponseInit {
+  webSocket?: import("@cloudflare/workers-types").WebSocket;
+}
+
+declare module "*.wasm" {
+  const module: WebAssembly.Module;
+  // biome-ignore lint/style/noDefaultExport: matches the runtime module shape
+  export default module;
+}

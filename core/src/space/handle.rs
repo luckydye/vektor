@@ -313,6 +313,7 @@ facade! {
         share_link(link_id: &str) -> Option<links::ShareLinkSummary> = links::get_share_link;
         create_share_link(options: &links::CreateShareLinkOptions) -> String = links::create_share_link;
         validate_share_link(link_id: &str) -> Option<acl::AclRow> = links::validate_share_link;
+        check_share_link_password(link_id: &str, password: Option<&str>) -> bool = links::check_share_link_password;
         touch_share_link(link_id: &str) -> () = links::mark_share_link_used;
         revoke_share_link(link_id: &str) -> bool = links::revoke_share_link;
     }

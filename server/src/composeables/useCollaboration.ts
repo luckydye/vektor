@@ -61,7 +61,19 @@ const CLIENT_ID_LEASE_PREFIX = "vektor:collaboration-client-lease:";
 const CLIENT_ID_LEASE_MS = 8_000;
 const CLIENT_ID_HEARTBEAT_MS = 4_000;
 
-const pageInstanceId = createClientId();
+// Both IDs are made on first use: Workers allows no random values while a module loads.
+let pageInstance: string | undefined;
+let browserClient: string | undefined;
+
+function pageInstanceId() {
+  pageInstance ??= createClientId();
+  return pageInstance;
+}
+
+function browserClientId() {
+  browserClient ??= claimBrowserClientId();
+  return browserClient;
+}
 
 function createClientId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -79,7 +91,7 @@ function hasActiveClientIdLease(clientId: string) {
   );
   if (!lease) return false;
   return (
-    lease.owner !== pageInstanceId &&
+    lease.owner !== pageInstanceId() &&
     typeof lease.updatedAt === "number" &&
     Date.now() - lease.updatedAt < CLIENT_ID_LEASE_MS
   );
@@ -87,14 +99,14 @@ function hasActiveClientIdLease(clientId: string) {
 
 function writeClientIdLease(clientId: string) {
   writeStored(clientIdLeaseKey(clientId), {
-    owner: pageInstanceId,
+    owner: pageInstanceId(),
     updatedAt: Date.now(),
   });
 }
 
 function releaseClientIdLease(clientId: string) {
   const lease = readStored<{ owner?: string }>(clientIdLeaseKey(clientId));
-  if (lease?.owner === pageInstanceId) removeStored(clientIdLeaseKey(clientId));
+  if (lease?.owner === pageInstanceId()) removeStored(clientIdLeaseKey(clientId));
 }
 
 function startClientIdHeartbeat(clientId: string) {
@@ -109,7 +121,7 @@ function startClientIdHeartbeat(clientId: string) {
 
 const CLIENT_ID_SESSION = { ...storedText, area: "session" as const };
 
-function getBrowserClientId() {
+function claimBrowserClientId() {
   if (typeof window === "undefined") {
     return createClientId();
   }
@@ -125,8 +137,6 @@ function getBrowserClientId() {
   startClientIdHeartbeat(next);
   return next;
 }
-
-const browserClientId = getBrowserClientId();
 
 export function provideCollaboration<TPresenceState>(
   collaboration: CollaborationSession<TPresenceState>,
@@ -162,7 +172,7 @@ export function useCollaboration<TPresenceState>(options: {
     CollaborationPresenceProfile<TPresenceState>[]
   >([]);
 
-  const clientId = browserClientId;
+  const clientId = browserClientId();
 
   const remotePresences = new Map<string, PresenceEnvelope<TPresenceState>>();
 

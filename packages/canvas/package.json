@@ -9,6 +9,10 @@
     "./canvas.css": "./src/ui/canvas.css"
   },
   "imports": {
+    "#canvas-lib/raster/fontFiles.ts": {
+      "workerd": "./src/raster/fontFiles.workerd.ts",
+      "default": "./src/raster/fontFiles.ts"
+    },
     "#canvas-lib/*": "./src/*",
     "#canvas-assets/*": "./assets/*"
   },

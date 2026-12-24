@@ -7,9 +7,11 @@
  * direction "min", the budget is a max constraint, and one attribute is
  * boolean. Nothing in the engine knows about jobs.
  */
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { callTool } from "#agent/tools/index.ts";
 
 const config = {
+  fetchApi: fetchApiByUrl,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",
   jobToken: `header.${Buffer.from(JSON.stringify({ user_id: "bot:flats" })).toString("base64url")}.sig`,

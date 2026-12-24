@@ -12,6 +12,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { requireSpaceHeader } from "#api/tokenSpace.ts";
 import {
   authenticateChatCaller,
   chatRoleNeeded,
@@ -442,12 +443,15 @@ async function newSession(
 /**
  * Agent sessions over the Agent Client Protocol
  *
+ * The space is named by the `X-Space-Id` header.
+ *
  * @tag AI
  * @jobToken
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
+      const spaceId = requireSpaceHeader(context);
       const body = await parseJsonBody<AcpJsonRpcRequest>(context.req.raw);
 
       if (body.jsonrpc !== "2.0" || !body.method) {
@@ -457,7 +461,6 @@ export const POST: ApiRouteHandler = (context) =>
       const { services, credentials } = context.var;
       const requestId = body.id ?? null;
       const params = (body.params ?? {}) as Record<string, unknown>;
-      const spaceId = requireStringParam(params, "spaceId");
 
       if (body.method === "session/new") {
         const sessionId = await newSession(services, credentials, spaceId, params);

@@ -243,6 +243,7 @@ async function verifyNativeAddons(): Promise<void> {
 
   const core = await CorePlatform.open(null, JSON.stringify({ inMemoryDb: true }));
   await core.embedQuery("self-test");
+  core.shutdown();
   const nativeImage = await getNativeImage();
   if (!nativeImage) {
     throw new Error("Native image runtime unavailable");

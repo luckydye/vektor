@@ -2,7 +2,7 @@ import { AgentTurnError } from "@vektorapp/agent";
 import { createJobToken } from "#acl/jobToken.ts";
 import { eventAuthor } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
-import { runAgentInWorker } from "#agent/agent.ts";
+import { runAgentTurn } from "#agent/agent.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
@@ -88,6 +88,13 @@ const loopKey = (spaceId: string, sessionId: string) => `${spaceId}:${sessionId}
 
 export function chatRound(spaceId: string, sessionId: string): ChatRound | null {
   return loops.get(loopKey(spaceId, sessionId))?.round ?? null;
+}
+
+/** Drops the loops of a space's chats, for when what ran them is gone. */
+export function forgetChatLoops(spaceId: string): void {
+  for (const key of loops.keys()) {
+    if (key.startsWith(loopKey(spaceId, ""))) loops.delete(key);
+  }
 }
 
 function isChatRunning(spaceId: string, sessionId: string): boolean {
@@ -709,7 +716,7 @@ async function runRound(
       const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
         sessionId: session.id,
       });
-      const result = await runAgentInWorker(services, {
+      const result = await runAgentTurn(services, {
         chatId: session.id,
         messages,
         userProfile: userProfile ?? undefined,
@@ -730,12 +737,7 @@ async function runRound(
         skipDocumentContext: canvasComment,
         jobToken:
           accountsOf && !isPrivate
-            ? createJobToken(
-                spaceId,
-                context.principal,
-                { app: "agent" },
-                { accountsOf },
-              )
+            ? createJobToken(spaceId, context.principal, { app: "agent" }, { accountsOf })
             : context.jobToken,
         shellSnapshot,
         idAliases: latest.metadata.idAliases,

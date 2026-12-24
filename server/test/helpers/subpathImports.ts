@@ -4,9 +4,16 @@ import { fileURLToPath } from "node:url";
 
 const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-export function subpathImports(): Record<string, string> {
-  const pkg = JSON.parse(readFileSync(join(APP_ROOT, "package.json"), "utf8"));
-  return pkg.imports ?? {};
+/** The package's import map as Bun resolves it, without the conditions of other runtimes. */
+export function subpathImports(packageDir = APP_ROOT): Record<string, string> {
+  const pkg = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+  const imports: Record<string, string | { default: string }> = pkg.imports ?? {};
+  return Object.fromEntries(
+    Object.entries(imports).map(([specifier, target]) => [
+      specifier,
+      typeof target === "string" ? target : target.default,
+    ]),
+  );
 }
 
 export interface ViteAlias {
@@ -14,10 +21,7 @@ export interface ViteAlias {
   replacement: string;
 }
 
-function aliasEntries(
-  specifier: string,
-  absolute: string,
-): ViteAlias {
+function aliasEntries(specifier: string, absolute: string): ViteAlias {
   if (!specifier.includes("*")) {
     return { find: specifier, replacement: absolute };
   }
@@ -31,12 +35,9 @@ function aliasEntries(
 function workspacePackageAliases(): ViteAlias[] {
   return ["agent", "canvas"].flatMap((name) => {
     const packageDir = resolve(APP_ROOT, "..", "packages", name);
-    const pkg = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
-    return Object.entries(pkg.imports ?? {})
+    return Object.entries(subpathImports(packageDir))
       .sort(([a], [b]) => b.length - a.length)
-      .map(([specifier, target]) =>
-        aliasEntries(specifier, resolve(packageDir, String(target))),
-      );
+      .map(([specifier, target]) => aliasEntries(specifier, resolve(packageDir, target)));
   });
 }
 

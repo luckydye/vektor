@@ -1,4 +1,5 @@
 mod body;
+mod calls;
 mod dispatch;
 mod files;
 mod git;
@@ -8,9 +9,7 @@ mod space;
 
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
-use vektor_core::documents::serialization::{
-    deserialize_to_update, serialize_update, CollaborationContentFormat,
-};
+use vektor_core::documents::serialization::{deserialize_to_update, serialize_update};
 
 pub use body::CoreBody;
 pub use platform::CorePlatform;
@@ -20,23 +19,13 @@ pub(crate) fn napi_err(error: vektor_core::Error) -> napi::Error {
     napi::Error::from_reason(error.to_string())
 }
 
-fn parse_content_format(format: &str) -> napi::Result<CollaborationContentFormat> {
-    match format {
-        "html" => Ok(CollaborationContentFormat::Html),
-        "source-code" => Ok(CollaborationContentFormat::SourceCode),
-        other => Err(napi::Error::from_reason(format!(
-            "invalid: unknown collaboration content format \"{other}\""
-        ))),
-    }
-}
-
 #[napi]
 pub async fn serialize_doc(
     format: String,
     update: Buffer,
     sanitize: Option<bool>,
 ) -> napi::Result<String> {
-    let format = parse_content_format(&format)?;
+    let format = calls::content_format(&format).map_err(napi_err)?;
     let bytes = update.to_vec();
     let sanitize = sanitize.unwrap_or(false);
     napi::tokio::task::spawn_blocking(move || serialize_update(format, &bytes, sanitize))
@@ -47,7 +36,7 @@ pub async fn serialize_doc(
 
 #[napi]
 pub async fn deserialize_doc(format: String, content: String) -> napi::Result<Buffer> {
-    let format = parse_content_format(&format)?;
+    let format = calls::content_format(&format).map_err(napi_err)?;
     let bytes =
         napi::tokio::task::spawn_blocking(move || deserialize_to_update(format, &content))
             .await

@@ -8,7 +8,6 @@ import {
   onCanvasFlushed,
   openCanvasWorkingSetKeys,
 } from "#realtime/canvasStore.ts";
-import { every } from "#utils/every.ts";
 import {
   type CanvasFlushedPayload,
   type CanvasReloadPayload,
@@ -248,12 +247,17 @@ export function leaveCanvasRoom(room: CanvasRoom, socket: RealtimeSocket): void 
 }
 
 const ROOM_GRACE_MS = 10 * 60 * 1000;
-const SWEEP_INTERVAL_MS = 60 * 1000;
+export const CANVAS_SWEEP_INTERVAL_MS = 60 * 1000;
 
-async function sweepCanvasRooms(now = Date.now()): Promise<void> {
+async function sweepCanvasRooms(
+  onlySpace: string | undefined,
+  graceMs: number,
+): Promise<void> {
+  const now = Date.now();
   for (const key of openCanvasWorkingSetKeys()) {
     const separator = key.indexOf(":");
     const spaceId = key.slice(0, separator);
+    if (onlySpace && spaceId !== onlySpace) continue;
     const documentId = key.slice(separator + 1);
     const room = canvasRoom(spaceId, documentId);
     if (room.clients.size > 0) {
@@ -261,7 +265,7 @@ async function sweepCanvasRooms(now = Date.now()): Promise<void> {
       continue;
     }
     room.idleSince ??= now;
-    if (now - room.idleSince < ROOM_GRACE_MS) continue;
+    if (now - room.idleSince < graceMs) continue;
     try {
       const ws = await roomWorkingSet(room);
       const clean = await ws.settle();
@@ -281,15 +285,15 @@ async function sweepCanvasRooms(now = Date.now()): Promise<void> {
   }
 }
 
-export function startCanvasRoomSweep(): () => void {
-  let sweeping = false;
-  return every(SWEEP_INTERVAL_MS, () => {
-    if (sweeping) return;
-    sweeping = true;
-    void sweepCanvasRooms().finally(() => {
-      sweeping = false;
-    });
-  });
+/**
+ * Closes canvases nobody has open, in every space or only one. Passes run one
+ * after another, since two at once could drop a canvas that was just reopened.
+ */
+export function canvasRoomSweep(onlySpace?: string): (graceMs?: number) => void {
+  let sweeping = Promise.resolve();
+  return (graceMs = ROOM_GRACE_MS) => {
+    sweeping = sweeping.then(() => sweepCanvasRooms(onlySpace, graceMs));
+  };
 }
 
 export async function flushAllCanvasRooms(): Promise<void> {

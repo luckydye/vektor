@@ -4,7 +4,6 @@ import { htmlTableToCsv } from "@vektorapp/spreadsheet/table";
 import {
   type Command,
   type CommandContext,
-  decodeBytesToUtf8,
   defineCommand,
   type ExecResult,
 } from "just-bash";
@@ -371,7 +370,7 @@ async function htmlToCsv(name: string, args: string[], ctx: CommandContext) {
   }
   const html = input
     ? await ctx.fs.readFile(ctx.fs.resolvePath(ctx.cwd, input))
-    : decodeBytesToUtf8(ctx.stdin);
+    : Buffer.from(String(ctx.stdin), "latin1").toString("utf8");
   const csv = htmlTableToCsv(html, { collapseWhitespace: true });
   if (csv === null) return failed(`${name}: no <table> found in input\n`);
   if (!output) return printed(`${csv}\n`);

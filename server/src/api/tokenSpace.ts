@@ -3,6 +3,13 @@ import { badRequestResponse, notFoundResponse } from "#api/http.ts";
 import type { ApiContext } from "#api/server/types.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
 
+/** For routes whose path names no space. */
+export function requireSpaceHeader(context: ApiContext): string {
+  const spaceId = context.req.header("X-Space-Id");
+  if (!spaceId) throw badRequestResponse("X-Space-Id header is required");
+  return spaceId;
+}
+
 export function requireSpaceQuery(context: ApiContext): string {
   const spaceId = new URL(context.req.url).searchParams.get("space");
   if (!spaceId) {

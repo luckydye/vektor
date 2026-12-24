@@ -90,9 +90,13 @@ afterAll(() => {
   model.stop(true);
 });
 
-async function acp(method: string, params: Record<string, unknown>) {
+async function acp(
+  method: string,
+  { spaceId, ...params }: { spaceId: string } & Record<string, unknown>,
+) {
   return await apiRequest("/api/v1/chat/acp", {
     method: "POST",
+    headers: { "X-Space-Id": spaceId },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
 }

@@ -388,8 +388,12 @@ function replySessionKey(spaceId: string, documentId: string, selector: string):
 }
 
 /** Whether an AI reply for a canvas comment thread is still running. */
-export function canvasCommentReplyPending(documentId: string, selector: string): boolean {
-  return (activeReplies.get(`${documentId}:${selector}`) ?? 0) > 0;
+export function canvasCommentReplyPending(
+  spaceId: string,
+  documentId: string,
+  selector: string,
+): boolean {
+  return (activeReplies.get(replySessionKey(spaceId, documentId, selector)) ?? 0) > 0;
 }
 
 /** Stop the AI reply that is running for a canvas comment thread. */
@@ -406,10 +410,20 @@ export function stopCanvasCommentReply(
   return true;
 }
 
+/** Drops the replies a space had running, for when what ran them is gone. */
+export function forgetCanvasCommentReplies(spaceId: string): void {
+  for (const replies of [replyQueues, activeReplies, activeReplySessions]) {
+    for (const key of replies.keys()) {
+      if (key.startsWith(`${spaceId}:`)) replies.delete(key);
+    }
+  }
+}
+
 export function queueCanvasCommentReply(
-  key: string,
+  thread: { spaceId: string; documentId: string; selector: string },
   task: () => Promise<void>,
 ): Promise<void> {
+  const key = replySessionKey(thread.spaceId, thread.documentId, thread.selector);
   const previous = replyQueues.get(key) ?? Promise.resolve();
   const next = previous.then(task, task);
   const tracked = next.catch(() => undefined);

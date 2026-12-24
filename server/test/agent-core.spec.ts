@@ -9,7 +9,9 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgentHost } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { callTool } from "#agent/tools/index.ts";
+import { getNativeExec } from "#services/bun/native.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
 import { services } from "./helpers/services.ts";
 
@@ -22,6 +24,7 @@ const provider = {
 const config = {
   fetch: services.fetch,
   pdf: services.pdf,
+  fetchApi: fetchApiByUrl,
   apiUrl: "http://vektor.test",
   spaceId: "space",
   jobToken: "token",
@@ -44,6 +47,7 @@ function openSession(): Promise<AgentSession> {
     { current: config },
     {
       fetch: services.fetch,
+      vm: getNativeExec,
       host: createAgentHost(services),
       userId: null,
       integrationCommands: [],
@@ -83,6 +87,7 @@ async function runTurn(options: {
   const messages: ChatMessage[] = [{ role: "user", content: options.prompt }];
   const turn = await prepareVektorTurn({
     config: { ...config, documentId: options.documentId },
+    canRunScripts: true,
     imageProvider: null,
     mcpTools: [],
     connectOffers: [],
@@ -133,6 +138,7 @@ describe("Vektor's agent", () => {
     try {
       await callTool(
         {
+          fetchApi: fetchApiByUrl,
           apiUrl: "http://vektor.test",
           spaceId: "space",
           jobToken: "token",
@@ -305,6 +311,7 @@ describe("Vektor's agent", () => {
     try {
       result = await callTool(
         {
+          fetchApi: fetchApiByUrl,
           apiUrl: "http://vektor.test",
           spaceId: "space",
           jobToken: "token",

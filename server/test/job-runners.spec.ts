@@ -284,11 +284,17 @@ describe("runners", () => {
 });
 
 describe("chatting with an ACP agent on a node", () => {
-  const client = acpHttpClient(`${BASE_URL}/api/v1/chat/acp`, { Origin: BASE_URL });
+  let client: ReturnType<typeof acpHttpClient>;
+
+  beforeAll(() => {
+    client = acpHttpClient(`${BASE_URL}/api/v1/chat/acp`, {
+      Origin: BASE_URL,
+      "X-Space-Id": spaceId,
+    });
+  });
 
   async function ask(sessionId: string, text: string, onText = (_text: string) => {}) {
     const stream = await client.stream("session/prompt", {
-      spaceId,
       sessionId,
       prompt: [{ type: "text", text }],
     });
@@ -306,7 +312,6 @@ describe("chatting with an ACP agent on a node", () => {
 
   it("streams its answers and stops it when asked", async () => {
     const { sessionId } = await client.call<{ sessionId: string }>("session/new", {
-      spaceId,
       title: "On a node",
       node: "test-node",
       nodeAgent: "fake",
@@ -320,7 +325,7 @@ describe("chatting with an ACP agent on a node", () => {
     });
     const stopped = await ask(sessionId, "wait", (text) => {
       if (text === "waiting") {
-        void client.call("session/cancel", { spaceId, sessionId });
+        void client.call("session/cancel", { sessionId });
       }
     });
     expect(stopped.ended).toBe("cancelled");

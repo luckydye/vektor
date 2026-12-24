@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
 import { nativePdfReader } from "#services/bun/pdf.ts";
@@ -14,6 +15,7 @@ function jobTokenFor(principal: string): string {
 const botConfig: ToolConfig = {
   fetch: services.fetch,
   pdf: nativePdfReader,
+  fetchApi: fetchApiByUrl,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",
   jobToken: jobTokenFor("bot:channel-1"),
@@ -22,6 +24,7 @@ const botConfig: ToolConfig = {
 const userConfig: ToolConfig = {
   fetch: services.fetch,
   pdf: nativePdfReader,
+  fetchApi: fetchApiByUrl,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",
   jobToken: jobTokenFor("user-1"),

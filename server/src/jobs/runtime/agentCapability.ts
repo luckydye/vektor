@@ -23,7 +23,7 @@ export async function agentPrompt(
     (
       await client.call<{ sessionId: string }>(
         "session/new",
-        { spaceId, title: text.trim().slice(0, 60) },
+        { title: text.trim().slice(0, 60) },
         signal,
       )
     ).sessionId;
@@ -31,7 +31,7 @@ export async function agentPrompt(
   onLog(`Calling ACP agent (sessionId: ${sessionId})`);
   const stream = await client.stream(
     "session/prompt",
-    { spaceId, sessionId, prompt: [{ type: "text", text }] },
+    { sessionId, prompt: [{ type: "text", text }] },
     signal,
   );
   const readUpdate = acpUpdateReader();

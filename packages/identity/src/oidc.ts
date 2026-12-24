@@ -292,7 +292,11 @@ function createOidcProvider(
     if (!sealed) return { ...ANONYMOUS, setCookie: clearedCookie(SESSION_COOKIE) };
 
     if (sealed.validUntil * 1000 > Date.now()) {
-      const [cached] = await db().select().from(user).where(eq(user.id, sealed.sub));
+      const [cached] = await db()
+        .select()
+        .from(user)
+        .where(eq(user.id, sealed.sub))
+        .$withCache();
       if (!cached) return { ...ANONYMOUS, setCookie: clearedCookie(SESSION_COOKIE) };
       return signedInWith(sealed, cached);
     }

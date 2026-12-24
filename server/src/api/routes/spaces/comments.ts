@@ -71,7 +71,7 @@ export const GET: ApiRouteHandler = (context) =>
     const enrichedComments = comments.map((comment) => {
       const anchor = parseCanvasCommentReference(comment.reference);
       const replying = anchor
-        ? canvasCommentReplyPending(documentId, anchor.selector)
+        ? canvasCommentReplyPending(spaceId, documentId, anchor.selector)
         : false;
       if (comment.createdBy === CANVAS_COMMENT_ASSISTANT) {
         return {
@@ -250,18 +250,20 @@ export const POST: ApiRouteHandler = (context) =>
         });
       };
       sendActivity("started");
-      void queueCanvasCommentReply(`${documentId}:${prepared.anchor.selector}`, () =>
-        replyToCanvasComment({
-          services: context.var.services,
-          spaceId,
-          documentId,
-          reference: prepared.reference,
-          anchor: prepared.anchor,
-          source: prepared.source,
-          comment,
-          userId: user.id,
-          jobToken: prepared.jobToken,
-        }),
+      void queueCanvasCommentReply(
+        { spaceId, documentId, selector: prepared.anchor.selector },
+        () =>
+          replyToCanvasComment({
+            services: context.var.services,
+            spaceId,
+            documentId,
+            reference: prepared.reference,
+            anchor: prepared.anchor,
+            source: prepared.source,
+            comment,
+            userId: user.id,
+            jobToken: prepared.jobToken,
+          }),
       )
         .catch((error) => logCanvasCommentReplyFailure(error, spaceId, documentId))
         .finally(() => sendActivity("finished"));

@@ -1,14 +1,5 @@
 import { marked, type Token, type Tokens } from "marked";
-import boldPath from "#canvas-assets/fonts/Inter-Bold.ttf" with { type: "file" };
-import boldItalicPath from "#canvas-assets/fonts/Inter-BoldItalic.ttf" with {
-  type: "file",
-};
-import italicPath from "#canvas-assets/fonts/Inter-Italic.ttf" with { type: "file" };
-import regularPath from "#canvas-assets/fonts/Inter-Regular.ttf" with { type: "file" };
-import semiboldPath from "#canvas-assets/fonts/Inter-SemiBold.ttf" with { type: "file" };
-import monoPath from "#canvas-assets/fonts/JetBrainsMono-Regular.ttf" with {
-  type: "file",
-};
+import { FONT_FACES, readFont } from "#canvas-lib/raster/fontFiles.ts";
 import { type Font, parseFont } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
 import {
@@ -20,23 +11,12 @@ import {
   type TextStyle,
 } from "#canvas-lib/render/textLayout.ts";
 
-const FONT_PATHS: Record<FontFace, string> = {
-  regular: regularPath,
-  italic: italicPath,
-  semibold: semiboldPath,
-  bold: boldPath,
-  boldItalic: boldItalicPath,
-  mono: monoPath,
-};
-
 let fonts: Map<FontFace, Font> | null = null;
 
 export async function serverFonts(): Promise<ReadonlyMap<FontFace, Font>> {
   if (fonts) return fonts;
   const loaded = new Map<FontFace, Font>();
-  for (const [face, path] of Object.entries(FONT_PATHS) as [FontFace, string][]) {
-    loaded.set(face, parseFont(await Bun.file(path).arrayBuffer()));
-  }
+  for (const face of FONT_FACES) loaded.set(face, parseFont(await readFont(face)));
   fonts = loaded;
   return loaded;
 }

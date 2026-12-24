@@ -81,6 +81,55 @@ tasks:
       - bun i
       - bun run build
 
+  native:core-wasm:
+    desc: Build the vektor-core data layer for Cloudflare Workers (Rust → .wasm).
+    dir: ./server/native/core-wasm
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - build.ts
+      - ../build-wasm.ts
+      - src/**/*.rs
+      - ../core/src/{calls,reservations}.rs
+      - ../core/src/dispatch/*.rs
+      - ../../../core/Cargo.toml
+      - ../../../core/src/**/*.rs
+    generates:
+      - ../../src/core/wasm/core_bg.wasm
+    cmds:
+      - bun build.ts
+
+  native:pdf-wasm:
+    desc: Build the PDF reader for Cloudflare Workers (Rust → .wasm).
+    dir: ./server/native/pdf-wasm
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - build.ts
+      - ../build-wasm.ts
+      - src/**/*.rs
+      - ../pdf/src/reader.rs
+    generates:
+      - ../../src/services/cloudflare/wasm/pdf_bg.wasm
+    cmds:
+      - bun build.ts
+
+  build:worker:
+    desc: Build the web frontend, the core and the PDF reader for Cloudflare Workers.
+    deps: [native:core-wasm, native:pdf-wasm]
+    dir: ./server
+    cmds:
+      - bun ./scripts/build-web.ts
+      - bun ./scripts/client-manifest.ts
+      - cp src/services/cloudflare/assets/_headers src/services/cloudflare/assets/.assetsignore dist/client/
+
+  dev:worker:
+    desc: Run the server as a Cloudflare Worker on the local runtime, without sign-in.
+    deps: [build:worker]
+    dir: ./server
+    cmds:
+      - bunx wrangler dev --var VEKTOR_NO_AUTH:1 --var AUTH_SECRET:local-development
+
   dev:
     deps: [setup]
     dir: ./server
