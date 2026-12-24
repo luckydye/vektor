@@ -1,9 +1,8 @@
 //! Everything about a call that does not depend on how JavaScript is reached.
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 
 use vektor_core::acl::actor::Actor;
-use vektor_core::acl::store::AclGrantee;
 use vektor_core::blob::{StoredFileListing, StoredFileStat};
 use vektor_core::documents::serialization::CollaborationContentFormat;
 use vektor_core::platform::locator::SpaceLocation;
@@ -93,22 +92,12 @@ pub async fn update_space(
     space.update(name, slug, Some(&preferences)).await?.map(|space| to_json(&space)).transpose()
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct InitialGrant {
-    user_id: Option<String>,
-    group_id: Option<String>,
-    target_name: Option<String>,
-    permission: String,
-}
-
 #[derive(Clone, Copy)]
 pub struct SpaceCreation<'a> {
     pub id: &'a str,
     pub name: &'a str,
     pub slug: &'a str,
     pub actor: &'a str,
-    pub grants: Option<&'a str>,
     pub preferences: Option<&'a str>,
 }
 
@@ -118,14 +107,6 @@ pub async fn create_space(
     new: SpaceCreation<'_>,
 ) -> Result<String> {
     let preferences: Vec<(String, String)> = list_from("preferences", new.preferences)?;
-    let grants: Vec<(AclGrantee, String)> = list_from("grants", new.grants)?
-        .into_iter()
-        .map(|InitialGrant { user_id, group_id, target_name, permission }| {
-            (AclGrantee { user_id, group_id, target_name }, permission)
-        })
-        .collect();
-    let grants: Vec<(AclGrantee, &str)> =
-        grants.iter().map(|(grantee, permission)| (grantee.clone(), permission.as_str())).collect();
     let space = platform
         .create_space(
             actor_from(Some(new.actor))?,
@@ -134,7 +115,6 @@ pub async fn create_space(
                 id: new.id,
                 name: new.name,
                 slug: new.slug,
-                grants: &grants,
                 preferences: &preferences,
             },
         )

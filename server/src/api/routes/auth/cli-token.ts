@@ -41,11 +41,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Selected space is no longer available");
     }
 
-    const permission = await getUserSpaceRole(
-      context.var.services.identity,
-      space,
-      userId,
-    );
+    const permission = await getUserSpaceRole(context.var.services, space, userId);
     if (!isPermission(permission)) {
       throw forbiddenResponse("You do not hold a role on this space");
     }

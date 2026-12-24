@@ -37,11 +37,7 @@ async function verifyCategoryRead(
     return;
   }
 
-  const auth = await tryAuthenticateRequest(
-    services.identity,
-    context.var.credentials,
-    spaceId,
-  );
+  const auth = await tryAuthenticateRequest(services, context.var.credentials, spaceId);
   if (auth?.type === "user") {
     await verifyAccess(
       services,

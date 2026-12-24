@@ -1,4 +1,3 @@
-import type { Identity } from "@vektorapp/identity";
 import {
   authenticateDocumentAccess,
   authenticateJobTokenOrSpaceRole,
@@ -110,7 +109,7 @@ async function filterReadableChatReferences(
 }
 
 export async function filterAccessibleFiles<T extends { referenceId: string | null }>(
-  identity: Identity,
+  services: AccessServices,
   spaceId: string,
   files: T[],
   viewer: AclViewer | null,
@@ -128,7 +127,7 @@ export async function filterAccessibleFiles<T extends { referenceId: string | nu
   const [readableChatIds, readableDocIds] = await Promise.all([
     filterReadableChatReferences(spaceId, chatIds, viewer),
     viewer
-      ? filterReadableResources(identity, spaceId, ResourceType.DOCUMENT, docIds, viewer)
+      ? filterReadableResources(services, spaceId, ResourceType.DOCUMENT, docIds, viewer)
       : Promise.resolve(new Set(docIds)),
   ]);
 

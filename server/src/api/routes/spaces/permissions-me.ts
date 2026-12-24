@@ -32,7 +32,7 @@ export const GET: ApiRouteHandler = (context) =>
     const userGroups = caller.groups;
 
     const spacePermission = await getPermission(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       ResourceType.SPACE,
       spaceId,
@@ -44,7 +44,7 @@ export const GET: ApiRouteHandler = (context) =>
     const features: Record<string, boolean> = {};
     for (const feature of Object.values(Feature)) {
       features[feature] = await hasFeature(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
         feature,
         caller,

@@ -41,11 +41,7 @@ async function authenticateNode(
 
   const authorization = headers.get("authorization");
   const check = async () => {
-    const result = await authenticateWithToken(
-      services.identity,
-      { authorization },
-      spaceId,
-    );
+    const result = await authenticateWithToken(services, { authorization }, spaceId);
     if (!result) return null;
     await verifyAccess(
       services,

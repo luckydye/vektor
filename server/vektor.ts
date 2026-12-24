@@ -213,7 +213,7 @@ Commands:
   vektor category edit <slug> [--name <name>] [--slug <slug>] [--description <desc>] [--color <color>] [--icon <icon>] [--sort <alphanumeric|updated|created>] [--limit <n>]
   vektor category rm <slug>
   vektor space register <libsql-url> [--token <auth-token>]
-  vektor space attach <libsql-url> [--token <auth-token>]
+  vektor space attach <libsql-url> --owner <email> [--token <auth-token>]
   vektor space enable <database-id>
   vektor space token <database-id> <auth-token>
   vektor space migrate [<space-id>]
@@ -270,13 +270,14 @@ async function runSpaceCommand(services: Services, args: string[]): Promise<void
 
   if (subcommand === "attach") {
     if (!value) throw new Error("space attach requires a <libsql-url>");
-    await commandSpaceAttach(services.authDb, value, flags.token);
+    if (!flags.owner) throw new Error("space attach requires an --owner <email>");
+    await commandSpaceAttach(services, value, flags.owner, flags.token);
     return;
   }
 
   if (subcommand === "enable") {
     if (!value) throw new Error("space enable requires a <database-id>");
-    await commandSpaceEnable(services.authDb, value);
+    await commandSpaceEnable(services, value);
     return;
   }
 
