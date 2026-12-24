@@ -81,11 +81,6 @@ export function createBunServices(): Services {
       },
     },
 
-    passwordHasher: {
-      hash: (password) => Bun.password.hash(password),
-      verify: (password, hash) => Bun.password.verify(password, hash),
-    },
-
     mailer: smtpMailer,
 
     spaceHost: createTimerSpaceHost(() => services),
