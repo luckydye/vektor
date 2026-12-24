@@ -579,7 +579,9 @@ export const coreMethods = {
     optional(extension),
   ),
   "extensions.update": method<ExtensionPackage, Extension | null>(optional(extension)),
-  "extensions.versions": method<{ id: string }, ExtensionVersion[]>(each(extensionVersion)),
+  "extensions.versions": method<{ id: string }, ExtensionVersion[]>(
+    each(extensionVersion),
+  ),
 
   "files.claimText": method<NoArgs, PendingFileText | null>(),
   "files.delete": method<{ path: string }, boolean>(),

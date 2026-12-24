@@ -1,4 +1,4 @@
-import { getTableName, is, Table } from "drizzle-orm";
+import { getTableName } from "drizzle-orm";
 import { Cache, type MutationOption } from "drizzle-orm/cache/core";
 
 const KEPT_MS = 30_000;
@@ -49,7 +49,7 @@ export class QueryCache extends Cache {
   async onMutate({ tables = [] }: MutationOption): Promise<void> {
     const written = [tables]
       .flat()
-      .map((table) => (is(table, Table) ? getTableName(table) : table));
+      .map((table) => (typeof table === "string" ? table : getTableName(table)));
     for (const table of written) {
       this.unsettledUntil.set(table, Date.now() + UNSETTLED_MS);
     }

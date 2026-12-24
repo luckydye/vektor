@@ -21,10 +21,7 @@ export interface ViteAlias {
   replacement: string;
 }
 
-function aliasEntries(
-  specifier: string,
-  absolute: string,
-): ViteAlias {
+function aliasEntries(specifier: string, absolute: string): ViteAlias {
   if (!specifier.includes("*")) {
     return { find: specifier, replacement: absolute };
   }
@@ -40,9 +37,7 @@ function workspacePackageAliases(): ViteAlias[] {
     const packageDir = resolve(APP_ROOT, "..", "packages", name);
     return Object.entries(subpathImports(packageDir))
       .sort(([a], [b]) => b.length - a.length)
-      .map(([specifier, target]) =>
-        aliasEntries(specifier, resolve(packageDir, target)),
-      );
+      .map(([specifier, target]) => aliasEntries(specifier, resolve(packageDir, target)));
   });
 }
 

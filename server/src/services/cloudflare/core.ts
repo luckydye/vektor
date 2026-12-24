@@ -1,16 +1,16 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "cloudflare:workers";
-import coreModule from "#core/wasm/core_bg.wasm";
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
-  type CoreBody as WasmBody,
-  CorePlatform as WasmPlatform,
-  type CoreSpace as WasmSpace,
   initSync,
   isSafeUploadPath,
   deserializeDoc as readDoc,
-  serializeDoc as writeDoc,
   uploadKeyFromUrl,
+  type CoreBody as WasmBody,
+  CorePlatform as WasmPlatform,
+  type CoreSpace as WasmSpace,
+  serializeDoc as writeDoc,
 } from "#core/wasm/core.js";
+import coreModule from "#core/wasm/core_bg.wasm";
 import { bucketFolder } from "./bucket.ts";
 import type { ObjectSql } from "./objectSql.ts";
 
@@ -125,8 +125,7 @@ const platform = {
     actor: string,
     grants?: string,
     preferences?: string,
-  ) =>
-    env.SPACES.getByName(spaceId).createSpace(name, slug, actor, grants, preferences),
+  ) => env.SPACES.getByName(spaceId).createSpace(name, slug, actor, grants, preferences),
 
   embedQuery: async (query: string) =>
     (await currentCore().platform.embedQuery(query)) ?? null,

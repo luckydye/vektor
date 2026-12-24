@@ -17,7 +17,8 @@ export const startAgentWorker: StartAgent = ({ onMessage, onExit }) => {
     worker.terminate();
   });
   worker.addEventListener("close", () => onExit("Agent worker exited"));
-  worker.unref();
+  // Only Bun's workers have it, and the types in use are the browser's.
+  (worker as Worker & { unref(): void }).unref();
   return {
     post: (message) => worker.postMessage(message),
     stop: () => worker.terminate(),

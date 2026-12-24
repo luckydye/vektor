@@ -47,6 +47,7 @@ async function prepareDatabase(): Promise<void> {
   databaseReady = true;
 }
 
+// biome-ignore lint/style/noDefaultExport: the runtime takes the Worker from the default export
 export default {
   fetch: (request: Request): Promise<Response> =>
     withCore(core, async () => {

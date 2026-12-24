@@ -7,11 +7,7 @@ import {
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
 import { AIWeeklyLimitError, reserveAITokens } from "#ai/usage.ts";
-import {
-  errorResponse,
-  parseJsonBody,
-  withApiErrorHandling,
-} from "#api/http.ts";
+import { errorResponse, parseJsonBody, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceHeader } from "#api/tokenSpace.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
@@ -44,9 +40,7 @@ export const POST: ApiRouteHandler = (context) =>
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
       // The response stream settles after the request's own context has ended.
-      const settle = AsyncLocalStorage.bind(
-        await reserveAITokens(spaceId, inputTokens),
-      );
+      const settle = AsyncLocalStorage.bind(await reserveAITokens(spaceId, inputTokens));
 
       try {
         const response = await proxyChatCompletion({

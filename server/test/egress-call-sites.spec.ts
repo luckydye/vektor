@@ -18,6 +18,14 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     calls: 2,
     why: "the guarded fetch's connection on Bun: the plain and the pinned call, after validation",
   },
+  "src/services/cloudflare/index.ts": {
+    calls: 1,
+    why: "the guarded fetch's connection on Cloudflare, after validation",
+  },
+  "src/services/cloudflare/spaceObject.ts": {
+    calls: 1,
+    why: "not a call: the method that answers an object's requests",
+  },
 
   "src/integrations/providerFetch.ts": { calls: 1, why: "the injected SafeFetch" },
   "../packages/agent/src/providers/ollama.ts": {

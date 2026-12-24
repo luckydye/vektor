@@ -77,9 +77,18 @@ export function createCloudflareServices(): Services {
     },
     startAgent: () => unavailable("The built-in agent"),
     // Workers cannot reach private networks, so a host needs no lookup before it is called.
-    fetch: (url, init, validate = async (raw) => ({ url: parsePublicUrl(raw), addresses: [] })) => {
+    fetch: (
+      url,
+      init,
+      validate = async (raw) => ({ url: parsePublicUrl(raw), addresses: [] }),
+    ) => {
       assertOutsideTransaction("services.fetch");
-      return safeFetch((target, request) => fetch(target.url, request), url, init, validate);
+      return safeFetch(
+        (target, request) => fetch(target.url, request),
+        url,
+        init,
+        validate,
+      );
     },
     git: null,
   };

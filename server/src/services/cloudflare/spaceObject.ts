@@ -1,5 +1,5 @@
-import { type DurableObjectState } from "@cloudflare/workers-types";
 import { DurableObject } from "cloudflare:workers";
+import type { DurableObjectState } from "@cloudflare/workers-types";
 import { CANVAS_SWEEP_INTERVAL_MS, canvasRoomSweep } from "#realtime/canvasRooms.ts";
 import { evictSpaceSync } from "#realtime/spaceSync.ts";
 import { serveRealtimeSocket } from "#realtime/websocket.ts";
@@ -104,7 +104,9 @@ export class SpaceObject extends DurableObject {
     server.addEventListener("message", ({ data }) =>
       withCore(this.core, () =>
         session.message(
-          typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data),
+          typeof data === "string"
+            ? new TextEncoder().encode(data)
+            : new Uint8Array(data),
         ),
       ),
     );

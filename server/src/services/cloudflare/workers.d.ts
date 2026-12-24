@@ -34,5 +34,6 @@ interface ResponseInit {
 
 declare module "*.wasm" {
   const module: WebAssembly.Module;
+  // biome-ignore lint/style/noDefaultExport: matches the runtime module shape
   export default module;
 }

@@ -1,3 +1,4 @@
+import { acpHttpClient } from "@vektorapp/agent/acp";
 import {
   CanvasCatchUpRefused,
   type CanvasJoined,
@@ -6,7 +7,6 @@ import {
   drainCanvasTransport,
 } from "@vektorapp/canvas";
 import { applyUpdate, encodeStateAsUpdate, encodeStateVector, Doc as YDoc } from "yjs";
-import { acpHttpClient } from "@vektorapp/agent/acp";
 import type { Attribution } from "#acl/apps.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";

@@ -26,8 +26,6 @@ export async function takeCliLogin(
   authDb: Database,
   id: string,
 ): Promise<CliLogin | null> {
-  const login = await one(
-    authDb.delete(cliLogin).where(eq(cliLogin.id, id)).returning(),
-  );
+  const login = await one(authDb.delete(cliLogin).where(eq(cliLogin.id, id)).returning());
   return login && login.expiresAt.getTime() > Date.now() ? login : null;
 }

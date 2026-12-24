@@ -30,8 +30,7 @@ export async function waitForServer(
     try {
       const res = await fetch(`${baseUrl}/api/v1/spaces`);
       if (res.status < 500) return;
-    } catch {
-    }
+    } catch {}
     await Bun.sleep(intervalMs);
   }
   throw new Error(`Server did not become ready within ${timeoutMs}ms`);
