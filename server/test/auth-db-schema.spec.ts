@@ -1,6 +1,11 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createClient } from "@libsql/client";
 import { account, user } from "@vektorapp/identity/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/libsql";
 import { beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "#db/client/connection.ts";
 import { prepareAuthDb } from "#db/client/init.ts";
 import { one } from "#db/client/query.ts";
 import { generateCreateTableSQL } from "#db/client/schemaUtils.ts";
@@ -15,6 +20,20 @@ beforeAll(async () => {
   authDb = createDatabase("file::memory:");
   await prepareAuthDb(authDb);
 });
+
+/** Columns by name, since a migration can only add them at the end. */
+async function schemaOf(database: Database) {
+  return {
+    columns: await database.all(
+      sql`SELECT m.name AS "table", c.name, c.type, c."notnull", c.dflt_value, c.pk
+          FROM sqlite_schema AS m, pragma_table_info(m.name) AS c
+          WHERE m.type = 'table' ORDER BY m.name, c.name`,
+    ),
+    indexes: await database.all(
+      sql`SELECT name, sql FROM sqlite_schema WHERE type = 'index' ORDER BY name`,
+    ),
+  };
+}
 
 describe("auth database schema", () => {
   it("round-trips a millisecond timestamp as a usable date", async () => {
@@ -54,6 +73,15 @@ describe("auth database schema", () => {
     expect(generateCreateTableSQL(user)).toContain('"email_verified" INTEGER');
   });
 
+  it("is the same after the Cloudflare migrations", async () => {
+    const client = createClient({ url: ":memory:" });
+    const directory = join(process.cwd(), "src/services/cloudflare/migrations");
+    for (const file of (await readdir(directory)).sort()) {
+      await client.executeMultiple(await readFile(join(directory, file), "utf8"));
+    }
+
+    expect(await schemaOf(drizzle(client))).toEqual(await schemaOf(authDb));
+  });
 });
 
 describe("active space slug uniqueness", () => {

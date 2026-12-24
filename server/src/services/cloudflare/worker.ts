@@ -1,4 +1,3 @@
-import { initializeDatabases } from "#db/client/db.ts";
 import { purgeExpiredSpaces } from "#spaces/spaces.ts";
 import { fetchFromSpace, services } from "./app.ts";
 import { openCore, type RunningCore, withCore } from "./core.ts";
@@ -14,26 +13,26 @@ const core: RunningCore = {
   },
 };
 
-let databaseReady = false;
+let identityReady = false;
 
-async function prepareDatabase(): Promise<void> {
-  if (databaseReady) return;
-  await initializeDatabases(services);
-  databaseReady = true;
+/** Stores what sign-in takes from the settings. The tables come from `migrations/`. */
+async function prepareIdentity(): Promise<void> {
+  if (identityReady) return;
+  await services.identity.prepare();
+  identityReady = true;
 }
 
 // biome-ignore lint/style/noDefaultExport: the runtime takes the Worker from the default export
 export default {
   fetch: (request: Request): Promise<Response> =>
     withCore(core, async () => {
-      await prepareDatabase();
+      await prepareIdentity();
       return fetchFromSpace(request);
     }),
 
   /** Runs on the cron trigger. */
   scheduled: (): Promise<void> =>
     withCore(core, async () => {
-      await prepareDatabase();
       await purgeExpiredSpaces(services);
     }),
 };

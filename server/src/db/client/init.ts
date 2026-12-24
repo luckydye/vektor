@@ -61,6 +61,7 @@ async function prepareSpaceAccess(authDb: Database) {
   }
 }
 
+/** On Cloudflare, `services/cloudflare/migrations` does this: a change here needs a new file there. */
 export async function prepareAuthDb(authDb: Database) {
   await prepareIdentityTables(authDb);
   await prepareSpaceIndex(authDb);
