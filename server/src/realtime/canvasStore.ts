@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   type CanvasDocumentHandle,
   type CanvasSnapshot,
@@ -39,16 +40,19 @@ export function onCanvasFlushed(
   };
 }
 
+/** Streams and timers call this after their request, so it keeps the context it was opened in. */
 function spaceCanvasStorage(spaceId: string): CanvasStorage {
+  const inContext = AsyncLocalStorage.snapshot();
   return {
-    stat: (key) => blobs.stat(spaceId, key),
-    readStream: (key, range) => blobs.readStream(spaceId, key, range),
-    put: (key, data) => blobs.put(spaceId, key, Buffer.from(data)),
-    putStream: (key, stream) => blobs.putStream(spaceId, key, stream),
-    list: (options) => blobs.list(spaceId, options),
-    baseKey: (documentId) => invoke(spaceId, "canvas.baseKey", { documentId }),
+    stat: (key) => inContext(blobs.stat, spaceId, key),
+    readStream: (key, range) => inContext(blobs.readStream, spaceId, key, range),
+    put: (key, data) => inContext(blobs.put, spaceId, key, Buffer.from(data)),
+    putStream: (key, stream) => inContext(blobs.putStream, spaceId, key, stream),
+    list: (options) => inContext(blobs.list, spaceId, options),
+    baseKey: (documentId) =>
+      inContext(() => invoke(spaceId, "canvas.baseKey", { documentId })),
     commitBaseKey: (documentId, from, to) =>
-      invoke(spaceId, "canvas.commitBaseKey", { documentId, from, to }),
+      inContext(() => invoke(spaceId, "canvas.commitBaseKey", { documentId, from, to })),
     warn: (message, details) => appLogger.warn(message, { spaceId, ...details }),
   };
 }

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   estimateProxyInput,
   InvalidBaseUrlError,
@@ -42,7 +43,10 @@ export const POST: ApiRouteHandler = (context) =>
       const provider = getAIProvider();
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
-      const settle = await reserveAITokens(spaceId, inputTokens);
+      // The response stream settles after the request's own context has ended.
+      const settle = AsyncLocalStorage.bind(
+        await reserveAITokens(spaceId, inputTokens),
+      );
 
       try {
         const response = await proxyChatCompletion({
