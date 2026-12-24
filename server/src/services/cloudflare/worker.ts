@@ -1,12 +1,14 @@
 import { env } from "cloudflare:workers";
+import { isApiPath } from "#api/server/router.ts";
 import { initializeDatabases } from "#db/client/db.ts";
 import { getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
+import { isReservedSpaceSlug } from "#utils/slug.ts";
 import { answer, services } from "./app.ts";
 import { openCore, type RunningCore, withCore } from "./core.ts";
 
 export { SpaceObject } from "./spaceObject.ts";
 
-const SPACE_PATH = /^\/api\/v1\/spaces\/([^/]+)/;
+const SPACE_ROUTE = "/api/v1/spaces/";
 
 const core: RunningCore = {
   spaceId: null,
@@ -19,24 +21,34 @@ const core: RunningCore = {
 
 let databaseReady = false;
 
-/** The space a request names, by ID or by slug; null when it names none. */
+/** What a request calls its space: an ID, a slug, or nothing. */
+function spaceNameIn(request: Request): string | null {
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith(SPACE_ROUTE)) {
+    return pathname.slice(SPACE_ROUTE.length).split("/")[0];
+  }
+  if (isApiPath(pathname)) return request.headers.get("X-Space-Id");
+  const slug = pathname.split("/")[1];
+  return isReservedSpaceSlug(slug) ? null : slug;
+}
+
 async function spaceOf(request: Request): Promise<string | null> {
-  const named =
-    SPACE_PATH.exec(new URL(request.url).pathname)?.[1] ??
-    request.headers.get("X-Space-Id");
-  if (!named) return null;
-  const space = decodeURIComponent(named);
-  if (space.startsWith("space_")) return space;
-  return (await getIndexedSpaceBySlug(services.authDb, space))?.spaceId ?? null;
+  const name = spaceNameIn(request);
+  if (!name) return null;
+  if (name.startsWith("space_")) return name;
+  return (await getIndexedSpaceBySlug(services.authDb, name))?.spaceId ?? null;
+}
+
+async function prepareDatabase(): Promise<void> {
+  if (databaseReady) return;
+  await initializeDatabases(services);
+  databaseReady = true;
 }
 
 export default {
   fetch: (request: Request): Promise<Response> =>
     withCore(core, async () => {
-      if (!databaseReady) {
-        await initializeDatabases(services);
-        databaseReady = true;
-      }
+      await prepareDatabase();
       const spaceId = await spaceOf(request);
       return spaceId ? env.SPACES.getByName(spaceId).fetch(request) : answer(request);
     }),

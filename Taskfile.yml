@@ -98,9 +98,18 @@ tasks:
     cmds:
       - bun build.ts
 
+  build:worker:
+    desc: Build the web frontend and the core for Cloudflare Workers.
+    deps: [native:core-wasm]
+    dir: ./server
+    cmds:
+      - bun ./scripts/build-web.ts
+      - bun ./scripts/client-manifest.ts
+      - cp src/services/cloudflare/assets/_headers src/services/cloudflare/assets/.assetsignore dist/client/
+
   dev:worker:
     desc: Run the server as a Cloudflare Worker on the local runtime, without sign-in.
-    deps: [native:core-wasm]
+    deps: [build:worker]
     dir: ./server
     cmds:
       - bunx wrangler dev --var VEKTOR_NO_AUTH:1 --var AUTH_SECRET:local-development
