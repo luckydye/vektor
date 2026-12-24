@@ -38,7 +38,11 @@ import {
   startHttpRequest,
   startMetricsMonitor,
 } from "./observability/metrics.ts";
-import { flushAllCanvasRooms, startCanvasRoomSweep } from "./realtime/canvasRooms.ts";
+import {
+  CANVAS_SWEEP_INTERVAL_MS,
+  canvasRoomSweep,
+  flushAllCanvasRooms,
+} from "./realtime/canvasRooms.ts";
 import { startYRoomSweep } from "./realtime/yjsRooms.ts";
 import { APP_CSP } from "./utils/csp.ts";
 import { every } from "./utils/every.ts";
@@ -306,7 +310,8 @@ export async function startServer(services: Services): Promise<void> {
   startEventTriggers(services);
   const stopMetricsMonitor = startMetricsMonitor();
   const stopYRoomSweep = startYRoomSweep();
-  const stopCanvasRoomSweep = startCanvasRoomSweep();
+  const sweepCanvasRooms = canvasRoomSweep();
+  const stopCanvasRoomSweep = every(CANVAS_SWEEP_INTERVAL_MS, () => sweepCanvasRooms());
   purgeExpiredSpacesLogged(services);
   const stopRetentionSweep = every(SPACE_RETENTION_SWEEP_MS, () =>
     purgeExpiredSpacesLogged(services),
