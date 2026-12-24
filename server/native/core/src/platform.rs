@@ -7,7 +7,6 @@ use napi_derive::napi;
 use serde::{Deserialize, Serialize};
 
 use vektor_core::acl::actor::Actor;
-use vektor_core::acl::store::AclGrantee;
 use vektor_core::blob::{
     BlobStore, ByteRange, ConditionalPut, ListOptions, LocalBlobStore, PutCondition,
 };
@@ -16,12 +15,12 @@ use vektor_core::platform::config::{resolve_path, Config, S3Config};
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::{SpaceLocation, SpaceLocator};
 use vektor_core::db::{create_id, IdType};
-use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::{configured_blob_store, Platform, SpaceInspection};
 use vektor_core::search::local::{LocalEmbedder, LOCAL_MODEL_LICENSES};
 use vektor_core::search::stats::search_stats;
 
 use crate::body::{body_from, BodySource, CoreBody};
+use crate::calls::{self, SpaceCreation};
 use crate::napi_err;
 use crate::reservations::{Reservations, Transactions};
 use crate::space::CoreSpace;
@@ -183,31 +182,13 @@ impl LocationInput {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct InitialGrant {
-    user_id: Option<String>,
-    group_id: Option<String>,
-    target_name: Option<String>,
-    permission: String,
-}
-
-impl InitialGrant {
-    fn grantee(&self) -> AclGrantee {
-        AclGrantee {
-            user_id: self.user_id.clone(),
-            group_id: self.group_id.clone(),
-            target_name: self.target_name.clone(),
-        }
-    }
+fn location_from(raw: &str) -> Result<SpaceLocation> {
+    let location: LocationInput = calls::from_json("space location", raw).map_err(napi_err)?;
+    Ok(location.into_location())
 }
 
 fn actor_from(raw: Option<String>) -> Result<Actor> {
-    match raw.filter(|raw| !raw.trim().is_empty()) {
-        Some(raw) => serde_json::from_str(&raw)
-            .map_err(|error| Error::from_reason(format!("invalid actor: {error}"))),
-        None => Ok(Actor::system()),
-    }
+    calls::actor_from(raw.as_deref()).map_err(napi_err)
 }
 
 #[napi]
@@ -272,11 +253,10 @@ impl CorePlatform {
         location: String,
         actor: Option<String>,
     ) -> Result<CoreSpace> {
-        let location: LocationInput = serde_json::from_str(&location)
-            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        let location = location_from(&location)?;
         let space = self
             .inner
-            .open_space_at(&space_id, &location.into_location())
+            .open_space_at(&space_id, &location)
             .await
             .map_err(napi_err)?;
         Ok(CoreSpace::new(
@@ -288,21 +268,19 @@ impl CorePlatform {
 
     #[napi]
     pub async fn wipe_space(&self, location: String) -> Result<()> {
-        let location: LocationInput = serde_json::from_str(&location)
-            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        let location = location_from(&location)?;
         self.inner
-            .wipe_space_at(&location.into_location())
+            .wipe_space_at(&location)
             .await
             .map_err(napi_err)
     }
 
     #[napi]
     pub async fn inspect_space(&self, location: String) -> Result<String> {
-        let location: LocationInput = serde_json::from_str(&location)
-            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
+        let location = location_from(&location)?;
         let inspected = self
             .inner
-            .inspect_space_at(&location.into_location())
+            .inspect_space_at(&location)
             .await
             .map_err(napi_err)?;
         let payload = match inspected {
@@ -333,38 +311,16 @@ impl CorePlatform {
         grants: Option<String>,
         preferences: Option<String>,
     ) -> Result<String> {
-        let location: LocationInput = serde_json::from_str(&location)
-            .map_err(|error| Error::from_reason(format!("invalid space location: {error}")))?;
-        let preferences: Vec<(String, String)> = match preferences {
-            Some(raw) => serde_json::from_str(&raw)
-                .map_err(|error| Error::from_reason(format!("invalid preferences: {error}")))?,
-            None => Vec::new(),
+        let location = location_from(&location)?;
+        let new = SpaceCreation {
+            id: &space_id,
+            name: &name,
+            slug: &slug,
+            actor: &actor,
+            grants: grants.as_deref(),
+            preferences: preferences.as_deref(),
         };
-        let grants: Vec<InitialGrant> = match grants {
-            Some(raw) => serde_json::from_str(&raw)
-                .map_err(|error| Error::from_reason(format!("invalid grants: {error}")))?,
-            None => Vec::new(),
-        };
-        let grants: Vec<(AclGrantee, &str)> = grants
-            .iter()
-            .map(|grant| (grant.grantee(), grant.permission.as_str()))
-            .collect();
-        let space = self
-            .inner
-            .create_space(
-                actor_from(Some(actor))?,
-                &location.into_location(),
-                NewSpace {
-                    id: &space_id,
-                    name: &name,
-                    slug: &slug,
-                    grants: &grants,
-                    preferences: &preferences,
-                },
-            )
-            .await
-            .map_err(napi_err)?;
-        serde_json::to_string(&space).map_err(|error| Error::from_reason(error.to_string()))
+        calls::create_space(&self.inner, &location, new).await.map_err(napi_err)
     }
 
     #[napi]
@@ -524,21 +480,8 @@ impl CorePlatform {
         key: String,
     ) -> Result<Option<String>> {
         let blobs = self.select_blob_store(&store)?;
-        let Some(stat) = blobs.stat(&space_id, &key).await.map_err(napi_err)? else {
-            return Ok(None);
-        };
-        let updated_ms = stat
-            .updated_at
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
-        serde_json::to_string(&serde_json::json!({
-            "size": stat.size,
-            "updatedAt": updated_ms,
-            "etag": stat.etag,
-        }))
-        .map(Some)
-        .map_err(|e| Error::from_reason(e.to_string()))
+        let stat = blobs.stat(&space_id, &key).await.map_err(napi_err)?;
+        stat.map(calls::stat_json).transpose().map_err(napi_err)
     }
 
     #[napi]
@@ -574,27 +517,7 @@ impl CorePlatform {
             )
             .await
             .map_err(napi_err)?;
-        let files: Vec<serde_json::Value> = listing
-            .files
-            .into_iter()
-            .map(|f| {
-                let updated_ms = f
-                    .updated_at
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0);
-                serde_json::json!({
-                    "key": f.key,
-                    "size": f.size,
-                    "updatedAt": updated_ms,
-                })
-            })
-            .collect();
-        serde_json::to_string(&serde_json::json!({
-            "files": files,
-            "cursor": listing.cursor,
-        }))
-        .map_err(|e| Error::from_reason(e.to_string()))
+        calls::listing_json(listing).map_err(napi_err)
     }
 
     #[napi]
