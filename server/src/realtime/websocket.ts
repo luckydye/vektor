@@ -3,7 +3,12 @@ import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { getExtension } from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
+import {
+  decrementWebSocketConnections,
+  incrementWebSocketConnections,
+} from "#observability/metrics.ts";
 import type { AccessServices, Services } from "#services/services.ts";
+import { every } from "#utils/every.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { CanvasConnection } from "./canvasConnection.ts";
 import { PresenceConnection, type PresenceRoomAccess } from "./presence.ts";
@@ -130,12 +135,12 @@ async function authenticateConnection(
   return { userId: user.id };
 }
 
-export interface RealtimeConnection {
+interface RealtimeConnection {
   message(frame: Uint8Array): Promise<void>;
   close(): void;
 }
 
-export async function acceptRealtimeConnection(
+async function acceptRealtimeConnection(
   services: Pick<Services, "authDb" | "docSerializer" | "identity">,
   websocket: RealtimeSocket,
   headers: Headers,
@@ -259,5 +264,50 @@ export async function acceptRealtimeConnection(
       for (const handler of handlers) handler.close();
       appLogger.info("Realtime WebSocket connection closed", { spaceId });
     },
+  };
+}
+
+const IDLE_TIMEOUT_MS = 90_000;
+const IDLE_CHECK_INTERVAL_MS = 30_000;
+
+/** Serves a socket that has just opened; `end` has to be called when it closes. */
+export function serveRealtimeSocket(
+  services: Pick<Services, "authDb" | "docSerializer" | "identity">,
+  websocket: RealtimeSocket,
+  headers: Headers,
+  spaceId: string,
+): { message(frame: Uint8Array): void; end(): void } {
+  incrementWebSocketConnections();
+  let lastSeenAt = Date.now();
+  let ended = false;
+
+  // Clients send as soon as the socket opens, so frames wait for authentication instead of being lost.
+  const accepting = acceptRealtimeConnection(services, websocket, headers, spaceId).catch(
+    (error: unknown) => {
+      appLogger.warn("Could not accept a realtime connection", { error, spaceId });
+      websocket.close();
+      return null;
+    },
+  );
+
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    stopIdleCheck();
+    decrementWebSocketConnections();
+    void accepting.then((connection) => connection?.close());
+  };
+  const stopIdleCheck = every(IDLE_CHECK_INTERVAL_MS, () => {
+    if (Date.now() - lastSeenAt >= IDLE_TIMEOUT_MS) websocket.close();
+  });
+
+  return {
+    message(frame) {
+      lastSeenAt = Date.now();
+      void accepting.then((connection) => {
+        if (!ended) return connection?.message(frame);
+      });
+    },
+    end,
   };
 }
