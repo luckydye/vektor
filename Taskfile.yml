@@ -123,6 +123,12 @@ tasks:
       - bun ./scripts/client-manifest.ts
       - cp src/services/cloudflare/assets/_headers src/services/cloudflare/assets/.assetsignore dist/client/
 
+  r2:expire-transforms:
+    desc: Let the R2 bucket delete resized images after 90 days. Run once per bucket.
+    dir: ./server
+    cmds:
+      - bunx wrangler r2 bucket lifecycle add vektor expire-transforms transforms/ --expire-days 90
+
   dev:worker:
     desc: Run the server as a Cloudflare Worker on the local runtime, without sign-in.
     deps: [build:worker]

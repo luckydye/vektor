@@ -73,7 +73,7 @@ These throw or answer with nothing in `services/cloudflare/index.ts` until they 
 | `transcriber` | an outside service, or unavailable |
 | `jobs` | see below |
 
-Images are resized by the `IMAGES` binding, which is billed per distinct transformation; results are kept in R2, so each is paid for once per space. It takes images up to 20 MB. PDFs are read by the crate behind the native addon, built for wasm (`native/pdf-wasm`). Each call starts with fresh wasm memory, but a large PDF still has to fit into the object's 128 MB.
+Images are resized by the `IMAGES` binding, which is billed per distinct transformation; results are kept in R2 under `transforms/`. A lifecycle rule deletes them 90 days after they were written, and the next request creates them again; `task r2:expire-transforms` sets it, once per bucket. The binding takes images up to 20 MB. PDFs are read by the crate behind the native addon, built for wasm (`native/pdf-wasm`). Each call starts with fresh wasm memory, but a large PDF still has to fit into the object's 128 MB.
 
 ### 4. Cloudflare Access
 
