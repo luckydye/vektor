@@ -4,6 +4,7 @@ declare module "cloudflare:workers" {
     D1Database,
     DurableObjectNamespace,
     DurableObjectState,
+    ImagesBinding,
     R2Bucket,
   } from "@cloudflare/workers-types";
   import type { SpaceObject } from "#services/cloudflare/spaceObject.ts";
@@ -11,6 +12,7 @@ declare module "cloudflare:workers" {
   interface Bindings {
     DB: D1Database;
     FILES: R2Bucket;
+    IMAGES: ImagesBinding;
     SPACES: DurableObjectNamespace<SpaceObject & Rpc.DurableObjectBranded>;
   }
 

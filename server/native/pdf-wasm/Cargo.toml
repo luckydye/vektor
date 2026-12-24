@@ -1,0 +1,20 @@
+[package]
+name = "vektor-pdf-wasm"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "PDF text and page images as WebAssembly, for Cloudflare Workers."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hayro = "0.10"
+hayro-syntax = "0.10"
+pdf-inspector = "1"
+wasm-bindgen = "0.2"
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = true

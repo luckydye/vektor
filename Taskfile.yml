@@ -88,6 +88,7 @@ tasks:
       - Cargo.toml
       - Cargo.lock
       - build.ts
+      - ../build-wasm.ts
       - src/**/*.rs
       - ../core/src/{calls,reservations}.rs
       - ../core/src/dispatch/*.rs
@@ -98,9 +99,24 @@ tasks:
     cmds:
       - bun build.ts
 
+  native:pdf-wasm:
+    desc: Build the PDF reader for Cloudflare Workers (Rust → .wasm).
+    dir: ./server/native/pdf-wasm
+    sources:
+      - Cargo.toml
+      - Cargo.lock
+      - build.ts
+      - ../build-wasm.ts
+      - src/**/*.rs
+      - ../pdf/src/reader.rs
+    generates:
+      - ../../src/services/cloudflare/wasm/pdf_bg.wasm
+    cmds:
+      - bun build.ts
+
   build:worker:
-    desc: Build the web frontend and the core for Cloudflare Workers.
-    deps: [native:core-wasm]
+    desc: Build the web frontend, the core and the PDF reader for Cloudflare Workers.
+    deps: [native:core-wasm, native:pdf-wasm]
     dir: ./server
     cmds:
       - bun ./scripts/build-web.ts

@@ -17,6 +17,8 @@ src/core/native/addon.ts
 src/core/native/index.d.ts
 native/core-wasm/target/
 src/core/wasm/
+native/pdf-wasm/target/
+src/services/cloudflare/wasm/
 .wrangler/
 
 # dependencies

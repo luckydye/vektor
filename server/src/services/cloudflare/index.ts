@@ -13,6 +13,8 @@ import { TranscriberUnavailableError } from "#transcribe/types.ts";
 import { parsePublicUrl, safeFetch } from "#utils/ssrf.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { currentCore } from "./core.ts";
+import { objectImageTransformer } from "./images.ts";
+import { wasmPdfReader } from "./pdf.ts";
 import { QueryCache } from "./queryCache.ts";
 import { createObjectSpaceDatabase } from "./spaceDatabase.ts";
 
@@ -32,14 +34,8 @@ export function createCloudflareServices(): Services {
       // An object cannot use another's sockets; they notice new groups at their next ping.
       onGroupsChanged: () => {},
     }),
-    imageTransformer: {
-      transform: async () => null,
-      metadata: async () => unavailable("Reading image metadata"),
-    },
-    pdf: {
-      inspect: async () => null,
-      renderPage: async () => null,
-    },
+    imageTransformer: objectImageTransformer,
+    pdf: wasmPdfReader,
     transcriber: {
       model: "none",
       available: false,

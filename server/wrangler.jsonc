@@ -40,6 +40,9 @@
       "bucket_name": "vektor"
     }
   ],
+  "images": {
+    "binding": "IMAGES"
+  },
   "durable_objects": {
     "bindings": [
       {
